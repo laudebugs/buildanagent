@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `L12h1` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (found while writing the L12h harness pages) |
 | Round / milestone | Round L (publish and docs, added 2026-11-26) |
 | Depends on | [L12h](../done/L12h-docs-harness-pages-1.md) |
@@ -55,7 +55,7 @@ Remove three workarounds that the harness examples carry. The harness ships a fi
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [ ] This file moved `ongoing/` → `done/` (Status `done`), and the plan's todo table updated
