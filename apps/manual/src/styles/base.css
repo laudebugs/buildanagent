@@ -94,8 +94,25 @@ pre {
   font-family: var(--font-code);
 }
 
+/* Inline code sits on a soft chip, a background a step from the page's, so it differs from the prose by more than its
+   letterforms (the owner's pick A1, 2026-11-28). Body, soft and muted text and links all keep 4.5:1 on the chip, so code
+   in a lede, a caption or a link reads as well as in a paragraph. The clone keeps the chip's padding and rounded ends on
+   both lines of a span that wraps. A reader's highlight paints over the chip, because a highlight's background is drawn
+   above the element's own, and an underline's line keeps 3:1 on it. Code on a panel (a listing, its notes, a replay),
+   in a figure's drawing or in a heading keeps that place's own look. */
 :not(pre) > code {
+  padding: 0.1em 0.35em;
   font-size: 0.86em;
+  border-radius: 3px;
+  background-color: var(--color-code-chip);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:is(.panel, .figure__stage, h1, h2, h3, h4, h5, h6) :not(pre) > code {
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
 }
 
 hr {

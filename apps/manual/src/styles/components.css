@@ -634,21 +634,28 @@
   outline-offset: -2px;
 }
 
-/* The table's own lines: a heavy rule under the header row in the muted text colour, which reaches 3:1 on the page in
-   both themes where a divider colour does not, and a light rule under each body row in the divider colour, which is
-   decorative only: the cell padding and the lines together separate rows, as dividers may. A header cell takes the
-   left edge only when its column has no alignment of its own, because a column written `---:` or `:---:` reaches the
-   page as an align attribute, which any rule here would override. */
+/* The table's lines, open and banded (the owner's pick B4, 2026-11-28): a 2px rule above and below the table and a
+   1px rule under the header row, all in the muted text colour, which reaches 3:1 on the page in every theme, so the
+   table's edges and its header read as lines that mean something. It has no side edges, so it stays part of the page.
+   Between columns runs a light line in the divider colour, and every other body row takes the band shade; both are
+   decorative only, and body text and links keep 4.5:1 on the band. The band, not a rule under each row, separates the
+   rows, so a row of several lines still reads as one. A printer drops backgrounds, so on paper each body row gets the
+   divider rule under it instead. A header cell aligns left only when its column has no alignment of its own, because
+   a column written `---:` or `:---:` reaches the page as an align attribute, which any rule here would override. */
 .table__scroll table {
   width: 100%;
   border-collapse: collapse;
+  border-block: 2px solid var(--color-text-muted);
 }
 
 .table__scroll th,
 .table__scroll td {
   padding: 0.5rem 0.75rem;
   vertical-align: top;
-  border-bottom: 1px solid var(--color-rule);
+}
+
+.table__scroll :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--color-rule);
 }
 
 .table__scroll th:not([align]) {
@@ -657,7 +664,17 @@
 
 .table__scroll thead th {
   font-weight: 600;
-  border-bottom: 2px solid var(--color-text-muted);
+  border-bottom: 1px solid var(--color-text-muted);
+}
+
+.table__scroll tbody tr:nth-child(even) {
+  background-color: var(--color-table-band);
+}
+
+@media print {
+  .table__scroll tbody tr + tr :is(th, td) {
+    border-top: 1px solid var(--color-rule);
+  }
 }
 
 .figure__stage {

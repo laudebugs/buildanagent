@@ -9,7 +9,7 @@ const files = readdirSync(src, { recursive: true, encoding: "utf8" })
   .filter((path) => /\.(css|astro)$/.test(path) && path !== "styles/tokens.css" && path !== "styles/themes.css")
   .map((path) => ({ path, text: readFileSync(new URL(path, src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
 
-const DECORATIVE = /var\(--(color-rule|color-highlight|panel-grid|panel-border)\)/;
+const DECORATIVE = /var\(--(color-rule|color-highlight|color-code-chip|color-table-band|panel-grid|panel-border)\)/;
 // Borders, backgrounds and column rules are the dividers, panel edges and grid lines the tokens may draw.
 const DECORATIVE_PROPERTIES = /^(border(-[a-z]+)*|background(-[a-z]+)*|column-rule(-color)?)$/;
 
@@ -20,7 +20,7 @@ function declarations(text: string): { property: string; value: string }[] {
   }));
 }
 
-test("the rule, highlight, grid and border tokens appear only on borders and backgrounds", () => {
+test("the rule, highlight, code chip, table band, grid and border tokens appear only on borders and backgrounds", () => {
   assert.ok(files.length > 0);
   // A custom property may carry a decorative token, such as a mark's --mark-fill, when every use of it is a border
   // or a background too.
@@ -107,7 +107,8 @@ test("a run matches its listing's height side by side, keeps a fixed height stac
   assert.match(beside, /block-size: auto;/);
   assert.match(beside, /min-block-size: 18rem;/);
 
-  const print = css.indexOf("@media print");
+  // The replay's print block is the first after the side-by-side query; the table's comes earlier in the file.
+  const print = css.indexOf("@media print", query);
   assert.ok(print >= 0);
   const printed = rule(".listing-replay > .replay", print);
   assert.match(printed, /contain: none;/);

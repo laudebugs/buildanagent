@@ -157,6 +157,8 @@
   --color-underline-stone: #6b655c;
   --color-underline-hover: #eee6db;
   --color-danger: #a3401c;
+  --color-code-chip: #efe5d5;
+  --color-table-band: #f5ede0;
   --panel-background: #f3eadb;
   --panel-text: #2a1e16;
   --panel-comment: #6b5b4d;
@@ -208,6 +210,8 @@
     --color-underline-stone: #a59e92;
     --color-underline-hover: #3c3028;
     --color-danger: #e2704b;
+    --color-code-chip: #382a20;
+    --color-table-band: #30231a;
     --panel-background: #17110d;
     --panel-text: #f2e8dc;
     --panel-comment: #a8968a;
@@ -259,6 +263,8 @@
   --color-underline-stone: #a59e92;
   --color-underline-hover: #3c3028;
   --color-danger: #e2704b;
+  --color-code-chip: #382a20;
+  --color-table-band: #30231a;
   --panel-background: #17110d;
   --panel-text: #f2e8dc;
   --panel-comment: #a8968a;
@@ -311,6 +317,8 @@
     --color-underline-stone: #6b655c;
     --color-underline-hover: #eee6db;
     --color-danger: #a3401c;
+    --color-code-chip: #efe5d5;
+    --color-table-band: #f5ede0;
     --panel-background: #f3eadb;
     --panel-text: #2a1e16;
     --panel-comment: #6b5b4d;

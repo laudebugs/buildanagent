@@ -42,6 +42,8 @@
   --color-underline-stone: #6b655c;
   --color-underline-hover: #e7dfcb;
   --color-danger: #a3401c;
+  --color-code-chip: #e8dec4;
+  --color-table-band: #efe6cf;
   --panel-background: #ede4d1;
   --panel-text: #3b2f1e;
   --panel-comment: #665b49;
@@ -93,6 +95,8 @@
   --color-underline-stone: #a59e92;
   --color-underline-hover: #352e23;
   --color-danger: #e2704b;
+  --color-code-chip: #31281b;
+  --color-table-band: #292116;
   --panel-background: #14100a;
   --panel-text: #efe4cc;
   --panel-comment: #9c9380;
@@ -144,6 +148,8 @@
   --color-underline-stone: #6b655c;
   --color-underline-hover: #dfe3e7;
   --color-danger: #a3401c;
+  --color-code-chip: #e1e6ed;
+  --color-table-band: #e8ecf1;
   --panel-background: #e6e9ed;
   --panel-text: #1b2430;
   --panel-comment: #59606a;
@@ -195,6 +201,8 @@
   --color-underline-stone: #a59e92;
   --color-underline-hover: #282e36;
   --color-danger: #e2704b;
+  --color-code-chip: #202833;
+  --color-table-band: #1a212b;
   --panel-background: #0c1015;
   --panel-text: #e4e9f0;
   --panel-comment: #8d929a;
@@ -246,6 +254,8 @@
   --color-underline-stone: #6b655c;
   --color-underline-hover: #dfe5dd;
   --color-danger: #a3401c;
+  --color-code-chip: #dfe8dc;
+  --color-table-band: #e7eee5;
   --panel-background: #e5ebe4;
   --panel-text: #16241b;
   --panel-comment: #566259;
@@ -297,6 +307,8 @@
   --color-underline-stone: #a59e92;
   --color-underline-hover: #27322c;
   --color-danger: #e2704b;
+  --color-code-chip: #1f2e26;
+  --color-table-band: #19261f;
   --panel-background: #0c130f;
   --panel-text: #e3ebe1;
   --panel-comment: #8d978e;
@@ -348,6 +360,8 @@
   --color-underline-stone: #6b655c;
   --color-underline-hover: #f0f0f0;
   --color-danger: #a3401c;
+  --color-code-chip: #f0f0f0;
+  --color-table-band: #f7f7f7;
   --panel-background: #f2f2f2;
   --panel-text: #000000;
   --panel-comment: #454545;
@@ -399,6 +413,8 @@
   --color-underline-stone: #a59e92;
   --color-underline-hover: #1f1f1f;
   --color-danger: #e2704b;
+  --color-code-chip: #242424;
+  --color-table-band: #121212;
   --panel-background: #0d0d0d;
   --panel-text: #ffffff;
   --panel-comment: #bdbdbd;

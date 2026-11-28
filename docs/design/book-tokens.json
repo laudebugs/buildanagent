@@ -89,7 +89,7 @@
       ]
     },
     "light": {
-      "$comment": "C4 Clay and Cream, light page. highlight is the amber background of a reader's highlight (BK24); highlightGreen, highlightBlue, highlightPink, highlightCoral, highlightViolet and highlightTeal are the other six colours a reader can choose (coral, violet and teal added by T77), drawn under the text colour, so text is the one pair measured on each. `highlightHover*` is the stronger shade a note's passage takes while its margin marker is hovered or focused; text keeps 4.5:1 on it. `highlightEdge*` is the marker's outline, a non-text colour measured in nonText. `underline*` colours the line of a reader's underline in eight colours, the seven above and stone (T77), each measured at 3:1 or more on the page and on `underlineHover`, the neutral shade an underlined passage takes while its marker is hovered, and in place of its line where the browser draws none. `danger` colours Remove in the notes popover (J4).",
+      "$comment": "C4 Clay and Cream, light page. highlight is the amber background of a reader's highlight (BK24); highlightGreen, highlightBlue, highlightPink, highlightCoral, highlightViolet and highlightTeal are the other six colours a reader can choose (coral, violet and teal added by T77), drawn under the text colour, so text is the one pair measured on each. `highlightHover*` is the stronger shade a note's passage takes while its margin marker is hovered or focused; text keeps 4.5:1 on it. `highlightEdge*` is the marker's outline, a non-text colour measured in nonText. `underline*` colours the line of a reader's underline in eight colours, the seven above and stone (T77), each measured at 3:1 or more on the page and on `underlineHover`, the neutral shade an underlined passage takes while its marker is hovered, and in place of its line where the browser draws none. `danger` colours Remove in the notes popover (J4). `codeChip` is the background of inline code in the prose and `tableBand` the shade of every other body row of a table (T79, the owner's picks A1 and B4 of 2026-11-28): body, soft and muted text and links are measured on the chip, body text and links on the band, and both are decorative on the page. The chip is the page mixed half and half with `rule`, and the band the page with 22% of `rule`, in every palette but High contrast, whose rule is too dark to mix; every underline colour is measured on the chip in nonText.",
       "values": {
         "background": "#FAF3E8",
         "text": "#2A1E16",
@@ -128,7 +128,9 @@
         "underlineTeal": "#17837C",
         "underlineStone": "#6B655C",
         "underlineHover": "#EEE6DB",
-        "danger": "#A3401C"
+        "danger": "#A3401C",
+        "codeChip": "#EFE5D5",
+        "tableBand": "#F5EDE0"
       },
       "contrast": [
         {
@@ -235,6 +237,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.76
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 13
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 8.6
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 6.38
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 6.47
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.95
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 6.94
         }
       ]
     },
@@ -278,7 +310,9 @@
         "underlineTeal": "#5CBDB5",
         "underlineStone": "#A59E92",
         "underlineHover": "#3C3028",
-        "danger": "#E2704B"
+        "danger": "#E2704B",
+        "codeChip": "#382A20",
+        "tableBand": "#30231A"
       },
       "contrast": [
         {
@@ -385,6 +419,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.13
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 11.61
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 8.54
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 5.92
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 8.57
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 12.78
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 9.43
         }
       ]
     },
@@ -428,7 +492,9 @@
         "underlineTeal": "#17837C",
         "underlineStone": "#6B655C",
         "underlineHover": "#E7DFCB",
-        "danger": "#A3401C"
+        "danger": "#A3401C",
+        "codeChip": "#E8DEC4",
+        "tableBand": "#EFE6CF"
       },
       "contrast": [
         {
@@ -535,6 +601,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.39
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 9.73
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 5.8
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 4.89
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 6.33
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 10.48
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 6.82
         }
       ]
     },
@@ -578,7 +674,9 @@
         "underlineTeal": "#5CBDB5",
         "underlineStone": "#A59E92",
         "underlineHover": "#352E23",
-        "danger": "#E2704B"
+        "danger": "#E2704B",
+        "codeChip": "#31281B",
+        "tableBand": "#292116"
       },
       "contrast": [
         {
@@ -685,6 +783,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.34
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 11.48
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 8.03
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 4.76
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 8.76
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 12.57
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 9.6
         }
       ]
     },
@@ -728,7 +856,9 @@
         "underlineTeal": "#17837C",
         "underlineStone": "#6B655C",
         "underlineHover": "#DFE3E7",
-        "danger": "#A3401C"
+        "danger": "#A3401C",
+        "codeChip": "#E1E6ED",
+        "tableBand": "#E8ECF1"
       },
       "contrast": [
         {
@@ -835,6 +965,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.6
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 12.48
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 7.27
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 4.99
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 7.03
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.19
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 7.43
         }
       ]
     },
@@ -878,7 +1038,9 @@
         "underlineTeal": "#5CBDB5",
         "underlineStone": "#A59E92",
         "underlineHover": "#282E36",
-        "danger": "#E2704B"
+        "danger": "#E2704B",
+        "codeChip": "#202833",
+        "tableBand": "#1A212B"
       },
       "contrast": [
         {
@@ -985,6 +1147,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.48
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 12.18
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 8.48
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 4.75
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 8.66
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.28
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 9.43
         }
       ]
     },
@@ -1028,7 +1220,9 @@
         "underlineTeal": "#17837C",
         "underlineStone": "#6B655C",
         "underlineHover": "#DFE5DD",
-        "danger": "#A3401C"
+        "danger": "#A3401C",
+        "codeChip": "#DFE8DC",
+        "tableBand": "#E7EEE5"
       },
       "contrast": [
         {
@@ -1135,6 +1329,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.64
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 12.83
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 7.5
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 4.93
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 6.42
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.64
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 6.82
         }
       ]
     },
@@ -1178,7 +1402,9 @@
         "underlineTeal": "#5CBDB5",
         "underlineStone": "#A59E92",
         "underlineHover": "#27322C",
-        "danger": "#E2704B"
+        "danger": "#E2704B",
+        "codeChip": "#1F2E26",
+        "tableBand": "#19261F"
       },
       "contrast": [
         {
@@ -1285,6 +1511,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 5.32
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 11.67
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 8.13
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 4.71
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 9.37
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 12.88
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 10.34
         }
       ]
     },
@@ -1328,7 +1584,9 @@
         "underlineTeal": "#17837C",
         "underlineStone": "#6B655C",
         "underlineHover": "#F0F0F0",
-        "danger": "#A3401C"
+        "danger": "#A3401C",
+        "codeChip": "#F0F0F0",
+        "tableBand": "#F7F7F7"
       },
       "contrast": [
         {
@@ -1435,6 +1693,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 6.35
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 18.43
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 14.46
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 8.41
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 8.81
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 19.6
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 9.38
         }
       ]
     },
@@ -1478,7 +1766,9 @@
         "underlineTeal": "#5CBDB5",
         "underlineStone": "#A59E92",
         "underlineHover": "#1F1F1F",
-        "danger": "#E2704B"
+        "danger": "#E2704B",
+        "codeChip": "#242424",
+        "tableBand": "#121212"
       },
       "contrast": [
         {
@@ -1585,6 +1875,36 @@
           "text": "danger",
           "on": "background",
           "ratio": 6.65
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 15.52
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 12.44
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 8.26
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 8.62
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 18.73
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 10.4
         }
       ]
     },
@@ -1989,7 +2309,7 @@
       ]
     },
     "nonText": {
-      "$comment": "Focus rings, control borders and figure lines that carry meaning need 3:1 against what they sit on (WCAG 1.4.11). The focus ring is the accent, so it is measured on the page and on the panel of each mode (proposed by T2 and accepted by the owner on 2026-11-19). A box's left rule, its boundary, is the muted text colour, measured on the page of each mode. A table's header rule is the same pair. A reader's highlight is marked by an underline in the accent, so the accent is also measured on the highlight of each mode (BK24). A note's marker outline and its dot's border are the highlight's own colour in a darker shade, `highlightEdge*`, measured on the page (J3). T77 adds each theme's pairs, every underline colour on the page and on underlineHover, and the edges of the three new highlight colours; a divider that reaches 3:1, as High contrast's rule and panel border do, is listed here instead of below.",
+      "$comment": "Focus rings, control borders and figure lines that carry meaning need 3:1 against what they sit on (WCAG 1.4.11). The focus ring is the accent, so it is measured on the page and on the panel of each mode (proposed by T2 and accepted by the owner on 2026-11-19). A box's left rule, its boundary, is the muted text colour, measured on the page of each mode. A table's header rule is the same pair. A reader's highlight is marked by an underline in the accent, so the accent is also measured on the highlight of each mode (BK24). A note's marker outline and its dot's border are the highlight's own colour in a darker shade, `highlightEdge*`, measured on the page (J3). T77 adds each theme's pairs, every underline colour on the page and on underlineHover, and the edges of the three new highlight colours; a divider that reaches 3:1, as High contrast's rule and panel border do, is listed here instead of below. T79 adds every underline colour on `codeChip`, because a reader may underline inline code; High contrast's chip is its underlineHover shade, so its lines keep the ratios they have there.",
       "contrast": [
         {
           "color": "light.accent",
@@ -3660,6 +3980,406 @@
           "color": "panelContrastDark.border",
           "on": "panelContrastDark.background",
           "ratio": 6.01
+        },
+        {
+          "color": "light.underlineAmber",
+          "on": "light.codeChip",
+          "ratio": 3.15
+        },
+        {
+          "color": "light.underlineGreen",
+          "on": "light.codeChip",
+          "ratio": 3.93
+        },
+        {
+          "color": "light.underlineBlue",
+          "on": "light.codeChip",
+          "ratio": 3.97
+        },
+        {
+          "color": "light.underlinePink",
+          "on": "light.codeChip",
+          "ratio": 4.19
+        },
+        {
+          "color": "light.underlineCoral",
+          "on": "light.codeChip",
+          "ratio": 3.31
+        },
+        {
+          "color": "light.underlineViolet",
+          "on": "light.codeChip",
+          "ratio": 5.12
+        },
+        {
+          "color": "light.underlineTeal",
+          "on": "light.codeChip",
+          "ratio": 3.68
+        },
+        {
+          "color": "light.underlineStone",
+          "on": "light.codeChip",
+          "ratio": 4.62
+        },
+        {
+          "color": "dark.underlineAmber",
+          "on": "dark.codeChip",
+          "ratio": 6.14
+        },
+        {
+          "color": "dark.underlineGreen",
+          "on": "dark.codeChip",
+          "ratio": 6.22
+        },
+        {
+          "color": "dark.underlineBlue",
+          "on": "dark.codeChip",
+          "ratio": 5.43
+        },
+        {
+          "color": "dark.underlinePink",
+          "on": "dark.codeChip",
+          "ratio": 4.85
+        },
+        {
+          "color": "dark.underlineCoral",
+          "on": "dark.codeChip",
+          "ratio": 5.75
+        },
+        {
+          "color": "dark.underlineViolet",
+          "on": "dark.codeChip",
+          "ratio": 5.23
+        },
+        {
+          "color": "dark.underlineTeal",
+          "on": "dark.codeChip",
+          "ratio": 6.18
+        },
+        {
+          "color": "dark.underlineStone",
+          "on": "dark.codeChip",
+          "ratio": 5.2
+        },
+        {
+          "color": "paperLight.underlineAmber",
+          "on": "paperLight.codeChip",
+          "ratio": 3.1
+        },
+        {
+          "color": "paperLight.underlineGreen",
+          "on": "paperLight.codeChip",
+          "ratio": 3.66
+        },
+        {
+          "color": "paperLight.underlineBlue",
+          "on": "paperLight.codeChip",
+          "ratio": 3.69
+        },
+        {
+          "color": "paperLight.underlinePink",
+          "on": "paperLight.codeChip",
+          "ratio": 3.9
+        },
+        {
+          "color": "paperLight.underlineCoral",
+          "on": "paperLight.codeChip",
+          "ratio": 3.08
+        },
+        {
+          "color": "paperLight.underlineViolet",
+          "on": "paperLight.codeChip",
+          "ratio": 4.77
+        },
+        {
+          "color": "paperLight.underlineTeal",
+          "on": "paperLight.codeChip",
+          "ratio": 3.43
+        },
+        {
+          "color": "paperLight.underlineStone",
+          "on": "paperLight.codeChip",
+          "ratio": 4.31
+        },
+        {
+          "color": "paperDark.underlineAmber",
+          "on": "paperDark.codeChip",
+          "ratio": 6.44
+        },
+        {
+          "color": "paperDark.underlineGreen",
+          "on": "paperDark.codeChip",
+          "ratio": 6.52
+        },
+        {
+          "color": "paperDark.underlineBlue",
+          "on": "paperDark.codeChip",
+          "ratio": 5.69
+        },
+        {
+          "color": "paperDark.underlinePink",
+          "on": "paperDark.codeChip",
+          "ratio": 5.08
+        },
+        {
+          "color": "paperDark.underlineCoral",
+          "on": "paperDark.codeChip",
+          "ratio": 6.03
+        },
+        {
+          "color": "paperDark.underlineViolet",
+          "on": "paperDark.codeChip",
+          "ratio": 5.49
+        },
+        {
+          "color": "paperDark.underlineTeal",
+          "on": "paperDark.codeChip",
+          "ratio": 6.48
+        },
+        {
+          "color": "paperDark.underlineStone",
+          "on": "paperDark.codeChip",
+          "ratio": 5.45
+        },
+        {
+          "color": "slateLight.underlineAmber",
+          "on": "slateLight.codeChip",
+          "ratio": 3.17
+        },
+        {
+          "color": "slateLight.underlineGreen",
+          "on": "slateLight.codeChip",
+          "ratio": 3.91
+        },
+        {
+          "color": "slateLight.underlineBlue",
+          "on": "slateLight.codeChip",
+          "ratio": 3.94
+        },
+        {
+          "color": "slateLight.underlinePink",
+          "on": "slateLight.codeChip",
+          "ratio": 4.17
+        },
+        {
+          "color": "slateLight.underlineCoral",
+          "on": "slateLight.codeChip",
+          "ratio": 3.29
+        },
+        {
+          "color": "slateLight.underlineViolet",
+          "on": "slateLight.codeChip",
+          "ratio": 5.09
+        },
+        {
+          "color": "slateLight.underlineTeal",
+          "on": "slateLight.codeChip",
+          "ratio": 3.66
+        },
+        {
+          "color": "slateLight.underlineStone",
+          "on": "slateLight.codeChip",
+          "ratio": 4.6
+        },
+        {
+          "color": "slateDark.underlineAmber",
+          "on": "slateDark.codeChip",
+          "ratio": 6.61
+        },
+        {
+          "color": "slateDark.underlineGreen",
+          "on": "slateDark.codeChip",
+          "ratio": 6.69
+        },
+        {
+          "color": "slateDark.underlineBlue",
+          "on": "slateDark.codeChip",
+          "ratio": 5.84
+        },
+        {
+          "color": "slateDark.underlinePink",
+          "on": "slateDark.codeChip",
+          "ratio": 5.22
+        },
+        {
+          "color": "slateDark.underlineCoral",
+          "on": "slateDark.codeChip",
+          "ratio": 6.19
+        },
+        {
+          "color": "slateDark.underlineViolet",
+          "on": "slateDark.codeChip",
+          "ratio": 5.63
+        },
+        {
+          "color": "slateDark.underlineTeal",
+          "on": "slateDark.codeChip",
+          "ratio": 6.65
+        },
+        {
+          "color": "slateDark.underlineStone",
+          "on": "slateDark.codeChip",
+          "ratio": 5.6
+        },
+        {
+          "color": "forestLight.underlineAmber",
+          "on": "forestLight.codeChip",
+          "ratio": 3.16
+        },
+        {
+          "color": "forestLight.underlineGreen",
+          "on": "forestLight.codeChip",
+          "ratio": 3.9
+        },
+        {
+          "color": "forestLight.underlineBlue",
+          "on": "forestLight.codeChip",
+          "ratio": 3.94
+        },
+        {
+          "color": "forestLight.underlinePink",
+          "on": "forestLight.codeChip",
+          "ratio": 4.16
+        },
+        {
+          "color": "forestLight.underlineCoral",
+          "on": "forestLight.codeChip",
+          "ratio": 3.28
+        },
+        {
+          "color": "forestLight.underlineViolet",
+          "on": "forestLight.codeChip",
+          "ratio": 5.09
+        },
+        {
+          "color": "forestLight.underlineTeal",
+          "on": "forestLight.codeChip",
+          "ratio": 3.65
+        },
+        {
+          "color": "forestLight.underlineStone",
+          "on": "forestLight.codeChip",
+          "ratio": 4.59
+        },
+        {
+          "color": "forestDark.underlineAmber",
+          "on": "forestDark.codeChip",
+          "ratio": 6.32
+        },
+        {
+          "color": "forestDark.underlineGreen",
+          "on": "forestDark.codeChip",
+          "ratio": 6.4
+        },
+        {
+          "color": "forestDark.underlineBlue",
+          "on": "forestDark.codeChip",
+          "ratio": 5.58
+        },
+        {
+          "color": "forestDark.underlinePink",
+          "on": "forestDark.codeChip",
+          "ratio": 4.99
+        },
+        {
+          "color": "forestDark.underlineCoral",
+          "on": "forestDark.codeChip",
+          "ratio": 5.92
+        },
+        {
+          "color": "forestDark.underlineViolet",
+          "on": "forestDark.codeChip",
+          "ratio": 5.39
+        },
+        {
+          "color": "forestDark.underlineTeal",
+          "on": "forestDark.codeChip",
+          "ratio": 6.36
+        },
+        {
+          "color": "forestDark.underlineStone",
+          "on": "forestDark.codeChip",
+          "ratio": 5.35
+        },
+        {
+          "color": "contrastLight.underlineAmber",
+          "on": "contrastLight.codeChip",
+          "ratio": 4
+        },
+        {
+          "color": "contrastLight.underlineGreen",
+          "on": "contrastLight.codeChip",
+          "ratio": 4.3
+        },
+        {
+          "color": "contrastLight.underlineBlue",
+          "on": "contrastLight.codeChip",
+          "ratio": 4.34
+        },
+        {
+          "color": "contrastLight.underlinePink",
+          "on": "contrastLight.codeChip",
+          "ratio": 4.58
+        },
+        {
+          "color": "contrastLight.underlineCoral",
+          "on": "contrastLight.codeChip",
+          "ratio": 4.03
+        },
+        {
+          "color": "contrastLight.underlineViolet",
+          "on": "contrastLight.codeChip",
+          "ratio": 5.61
+        },
+        {
+          "color": "contrastLight.underlineTeal",
+          "on": "contrastLight.codeChip",
+          "ratio": 4.03
+        },
+        {
+          "color": "contrastLight.underlineStone",
+          "on": "contrastLight.codeChip",
+          "ratio": 5.06
+        },
+        {
+          "color": "contrastDark.underlineAmber",
+          "on": "contrastDark.codeChip",
+          "ratio": 6.9
+        },
+        {
+          "color": "contrastDark.underlineGreen",
+          "on": "contrastDark.codeChip",
+          "ratio": 6.99
+        },
+        {
+          "color": "contrastDark.underlineBlue",
+          "on": "contrastDark.codeChip",
+          "ratio": 6.1
+        },
+        {
+          "color": "contrastDark.underlinePink",
+          "on": "contrastDark.codeChip",
+          "ratio": 5.45
+        },
+        {
+          "color": "contrastDark.underlineCoral",
+          "on": "contrastDark.codeChip",
+          "ratio": 6.46
+        },
+        {
+          "color": "contrastDark.underlineViolet",
+          "on": "contrastDark.codeChip",
+          "ratio": 5.88
+        },
+        {
+          "color": "contrastDark.underlineTeal",
+          "on": "contrastDark.codeChip",
+          "ratio": 6.95
+        },
+        {
+          "color": "contrastDark.underlineStone",
+          "on": "contrastDark.codeChip",
+          "ratio": 5.84
         }
       ]
     },
@@ -4595,6 +5315,106 @@
           "color": "contrastDark.underlineHover",
           "on": "contrastDark.background",
           "ratio": 1.27
+        },
+        {
+          "color": "light.codeChip",
+          "on": "light.background",
+          "ratio": 1.13
+        },
+        {
+          "color": "light.tableBand",
+          "on": "light.background",
+          "ratio": 1.05
+        },
+        {
+          "color": "dark.codeChip",
+          "on": "dark.background",
+          "ratio": 1.17
+        },
+        {
+          "color": "dark.tableBand",
+          "on": "dark.background",
+          "ratio": 1.07
+        },
+        {
+          "color": "paperLight.codeChip",
+          "on": "paperLight.background",
+          "ratio": 1.14
+        },
+        {
+          "color": "paperLight.tableBand",
+          "on": "paperLight.background",
+          "ratio": 1.06
+        },
+        {
+          "color": "paperDark.codeChip",
+          "on": "paperDark.background",
+          "ratio": 1.16
+        },
+        {
+          "color": "paperDark.tableBand",
+          "on": "paperDark.background",
+          "ratio": 1.06
+        },
+        {
+          "color": "slateLight.codeChip",
+          "on": "slateLight.background",
+          "ratio": 1.11
+        },
+        {
+          "color": "slateLight.tableBand",
+          "on": "slateLight.background",
+          "ratio": 1.05
+        },
+        {
+          "color": "slateDark.codeChip",
+          "on": "slateDark.background",
+          "ratio": 1.16
+        },
+        {
+          "color": "slateDark.tableBand",
+          "on": "slateDark.background",
+          "ratio": 1.07
+        },
+        {
+          "color": "forestLight.codeChip",
+          "on": "forestLight.background",
+          "ratio": 1.12
+        },
+        {
+          "color": "forestLight.tableBand",
+          "on": "forestLight.background",
+          "ratio": 1.05
+        },
+        {
+          "color": "forestDark.codeChip",
+          "on": "forestDark.background",
+          "ratio": 1.18
+        },
+        {
+          "color": "forestDark.tableBand",
+          "on": "forestDark.background",
+          "ratio": 1.07
+        },
+        {
+          "color": "contrastLight.codeChip",
+          "on": "contrastLight.background",
+          "ratio": 1.14
+        },
+        {
+          "color": "contrastLight.tableBand",
+          "on": "contrastLight.background",
+          "ratio": 1.07
+        },
+        {
+          "color": "contrastDark.codeChip",
+          "on": "contrastDark.background",
+          "ratio": 1.35
+        },
+        {
+          "color": "contrastDark.tableBand",
+          "on": "contrastDark.background",
+          "ratio": 1.12
         }
       ]
     }
