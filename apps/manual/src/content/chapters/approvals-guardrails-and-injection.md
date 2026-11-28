@@ -183,19 +183,14 @@ Willison names the combination that turns an injection into a leak: an agent wit
 
 ## Key points
 
-- An approval is more than a click: it is a pause saved as data, a decision that arrives later, and a rule for what that decision may cover.
-- An approval is one gate among several, and prompt injection can be contained but not prevented.
+- An approval is more than a click: it is a pause saved as data, a decision that arrives later, and a rule for what that decision may cover. It is also one gate among several.
 - Our SDK, the AI SDK, the OpenAI Agents SDK and LangChain each end the run with the gated call still pending and keep the paused run in a different place, so your code saves the pause and a later run resumes from the saved copy.
 - In each, the tool does not run before the decision, it runs exactly once after an approval, and a rejection never runs it.
-- A saved approval must cover exactly the call the reviewer saw, because whatever sits in storage is what the second run will trust.
-- In our November 2026 test, an edited saved call ran on the OpenAI Agents SDK 0.22.0 and, with no secret set, on the AI SDK 7.0.173; the AI SDK rejected it once a secret was set.
-- Our SDK signs every pause it writes: it rejected the answer to an edited call and asked again, though the signature protects the decision, not the reviewer's judgment.
+- A saved approval must cover exactly the call the reviewer saw: in our November 2026 test, an edited saved call ran on the OpenAI Agents SDK 0.22.0 and, with no secret set, on the AI SDK 7.0.173.
+- Our SDK signs every pause it writes and rejected the answer to an edited call, though the signature protects the decision, not the reviewer's judgment.
 - A safe SDK, or a safe server around an unsafe one, binds the decision to the exact call, checks the call again when the run resumes, learns who decided from the session, and lets a decision count once.
 - Our SDK does the first of these, offers the second when your application asks for a recheck, and leaves the other two to your application.
-- A guardrail is a check beside the agent that looks at one place: the user's input, the model's final answer or a tool call about to run.
-- OpenAI's guide recommends several specialised guardrails together because a single one is unlikely to be enough, and an approval is one of those checks, the one that asks a person.
-- No guardrail makes the agent safe: OpenAI's guide says guardrails should be coupled with authentication, access controls and standard software security measures.
-- Our SDK has no guardrail feature; its checks are interceptors, and the tool check is the gate that runs before a tool call.
+- A guardrail is a check beside the agent that looks at one place: the user's input, the model's final answer or a tool call about to run. OpenAI's guide recommends several together, and an approval is the one that asks a person.
 - Prompt injection cannot be prevented, only contained. OWASP says it is unclear whether any fool-proof method of prevention exists, so it asks for containment: limit what a successful injection can do, including human approval for high-risk actions.
 - Our rule: design each tool so that the worst call an injected memo can cause is one you would accept, and ask a person about everything worse.
 
