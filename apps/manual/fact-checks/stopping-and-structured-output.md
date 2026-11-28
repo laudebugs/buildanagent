@@ -209,11 +209,22 @@ T54 turned the three listings `#cap-ai`, `#stop-on-done` and `#triage-output` in
 | --- | --- | --- | --- | --- |
 | 123 | Corrects row 5's package version: LangGraph's default recursion limit is 25 at `@langchain/langgraph@1.7.4`, the version the harness now pins, as it was at 1.6.0 | Opening | ✏️ | `dist/pregel/utils/config.js:36`: `const DEFAULT_RECURSION_LIMIT = 25;` at 1.7.4, read from the installed package, and the same line at 1.6.0, read from its tarball (`npm pack`) on 2026-11-22. `verify/langchain`'s `pnpm test` at 1.6.6 passes the checks "the default limit is 25" and "25 super-steps allow 13 model calls (got 13)", and its transcript differs from the 1.6.1 one only in its version fields. Rows 12, 17 and 21 rest on the same limit and the same example, and stand |
 
+## Key points (2026-11-28)
+
+A summary of the chapter's key points restates claims the sections above already back, each row naming the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 124 | An agent stops when the model finishes, when a condition you wrote holds, or when a cap runs out. Trust a typed answer's shape to its schema and its truth to your own checks. | Opening and the closing paragraph | ✅ | Rows 8, 40 and 64. The three endings are rows 8 and 64; "shape to the schema, truth to your own checks" is the closing paragraph's last advice, backed by rows 40, 62 and 63 |
+| 125 | A cap ends the run wherever it is, and each SDK counts it in its own unit: model calls in our SDK and Google ADK, steps in the AI SDK, and graph super-steps in LangChain, so the same number means different things. A default cap is sized for none of your tasks, so we recommend setting your own, in model calls, from the longest run the task legitimately needs. | § A cap ends the run | ✅ | § A cap ends the run; rows 11, 16, 17, 20, 26, 66, 69 and 95. Rows 95 and 20 for model calls in our SDK and ADK, row 11 for the AI SDK's steps, row 16 for LangChain's super-steps, row 69 for the same number meaning different things, row 66 for the default sized for none of your tasks The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 26 (⚠️) records |
+| 126 | A run has two stop reasons, one for each model response and one for the run as a whole, and the SDKs part ways on the second: the Claude Agent SDK and our SDK put it in the result, the OpenAI Agents SDK, LangChain and ADK throw, and the AI SDK reports nothing for a cap you set yourself. Our rule is to read why the run ended before you read what it said, because a run the model ended or your condition ended is finished, and a run a cap cut off is not. | § A run has two stop reasons | ✅ | § A run has two stop reasons; rows 29, 32, 33, 34, 81, 93, 97 and 105. Row 29 for the two reasons; row 32 for the Claude Agent SDK's result, row 97 for ours; row 33 for OpenAI, LangChain and ADK throwing; row 34 for the AI SDK; rows 81 and 93 (⚠️) for the rule and what "finished" means in it. The ✅ covers that the bullet restates the chapter faithfully, including its "Our rule" marking, not that the rule is independently proven: it stays ours, as row 81 (⚠️) records |
+| 127 | A schema fixes the shape of the answer, never its truth: an answer can fit the schema exactly and still be wrong, and even constrained decoding lets a refusal or a cut-off answer through. We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out. | § A schema fixes the shape of the answer | ✅ | § A schema fixes the shape of the answer; rows 40, 56, 57, 62, 63, 70 and 80. Row 40 for shape without truth, row 80 for the `bug`/`urgent: false` answer that fits and is wrong (row 46, ✏️, is its earlier wording), rows 56, 57 and 70 for the refusal and the cut-off answer under constrained decoding, row 62 for the check after the fact. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 63 (⚠️) records |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 106 |
+| ✅ confirmed | 110 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 5 (rows 26, 63, 81, 93 and 116) |
-| Total | 123 |
+| Total | 127 |
