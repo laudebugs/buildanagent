@@ -97,8 +97,8 @@ export function encodeName(part: string): string {
 const MAX_NAME_BYTES = 200;
 
 /**
- * One string per session key, for a map or an id inside this process. The JSON array keeps the two parts apart, so no
- * user id and session id run together into another pair's name.
+ * One string per session key, for a map key or an id, such as the Durable Object lock's wake id. The JSON array keeps
+ * the two parts apart, so no user id and session id run together into another pair's name.
  */
 export const keyName = (key: SessionKey): string => JSON.stringify([key.userId, key.sessionId]);
 
