@@ -78,6 +78,8 @@ switchTo: [B11]
 
 The chapter's last `##` section is `## Exercises`, and it holds a list and nothing else: `check:book` fails on a paragraph or a box after the list, since either would render inside the exercises. The layout adds the chapter's sources after it, so the chapter has no sources section of its own.
 
+Directly before `## Exercises`, every chapter has a `## Key points` section: a bulleted list with no lead-in, holding the thesis and then one bullet for each `##` section's main claim. A bullet restates only what the chapter already backs, and keeps its qualifiers, such as "by default" and "we recommend". It adds no claim, number or citation. The chapter's closing paragraph stays, because the list is a reference to scan, not a replacement. Each bullet gets a row in the chapter's fact-check log, under its own `## Key points` heading, that names the rows behind it; the row's claim column matches the bullet.
+
 ## The registers keep one entry per line, so branches that add entries merge cleanly
 
 The three registers, `src/data/sources.json`, `src/data/glossary.json` and `src/content/analogies.json`, are JSON arrays with one entry per line, sorted by id. The sort compares UTF-16 code units, so the order never depends on a machine's locale. Git merges by line, so two branches that each add an entry merge cleanly. They conflict only when both add at the same place in the order. An entry that sorts last also edits the old last line's comma, so it conflicts with a neighbor too. Biome skips these three files, because it would put each entry back on many lines.

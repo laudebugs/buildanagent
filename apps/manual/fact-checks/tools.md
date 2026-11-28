@@ -253,15 +253,17 @@ A summary of the chapter's key points restates claims the sections above already
 | --- | --- | --- | --- | --- |
 | 158 | A tool is a contract between your code and a model that cannot see your code, and a tool that asks the model whose data to read is a design mistake that no prompt fixes | Opening (thesis) | ✅ | Opening; rows 1, 3, 5 and 55. The chapter's own conclusion, restated |
 | 159 | The model learns a tool from its name, description and schema; the SDK checks every argument against the schema before the function runs; the check tests types, not truth, so the function must confirm a value is real and belongs to the user | § The model learns a tool | ✅ | § The model learns a tool; rows 5, 6, 17–20 and 80 |
-| 160 | A failed call comes back to the model as a result it can read; we recommend an error that says what to try next and, where a wrong step is likely, what not to do | § A failed call | ✅ | § A failed call; rows 26, 36 and 85. The recommendation stays ours, as row 36 records |
-| 161 | Offer a few tools shaped like the work, with clear names and results that hold only the fields the model needs for its next action; split tools by what they change first, then consolidate | § A few tools | ✅ | § Offer a few tools; rows 40, 41, 45, 46, 48 and 51. The split-then-consolidate advice stays ours, as row 45 records |
-| 162 | Identity comes from the signed-in session, never from the model: it stays out of the schema, and the function reads it from trusted context that your code builds for each request | § Identity | ✅ | § Identity comes from the signed-in session; rows 54, 55, 56, 75 and 133 |
+| 160 | By default, a failed call comes back to the model as a result it can read, with two exceptions we found, both in the OpenAI Agents SDK (a tool that declares an output schema, a failed asynchronous schema check); we recommend writing each error to say what to try next and, where a wrong step is likely, what not to do | § A failed call | ✅ | § A failed call; rows 26, 36, 85 and 154. The qualifier "by default" and the two exceptions are rows 26 and 85, as row 154 rewords them. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 36 (✏️) records |
+| 161 | Offer a few tools shaped like the work, not one tool per endpoint; we recommend splitting tools by what they change first, then consolidating within the reading tools and within the writing tools | § A few tools | ✅ | § Offer a few tools; rows 40, 41, 44 and 45. "Not one tool per endpoint" is row 40; "within the reading tools and within the writing tools" keeps row 45's limit that consolidation stops at the side effect. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 45 (⚠️) records |
+| 162 | Identity comes from the signed-in session, never from the model: it stays out of the schema, and the function reads it from trusted context that your code builds for each request; where the model must name an id, such as an order id, the id stays in the schema and is checked against the session, with the same reply for "not yours" and "doesn't exist", and where you can the check goes in the downstream query | § Identity | ✅ | § Identity comes from the signed-in session; rows 54, 55, 56, 75 and 133 for the session route, rows 76, 77 and 90 for the id the model must name |
+| 163 | The SDKs' error defaults differ: OpenAI returns a fixed message that hides the cause on purpose, the other four pass the cause through, and ours can redact it | § A failed call | ✅ | § A failed call, [[tbl:tool-errors]]; rows 30, 31, 32, 120, 121 and 146. Row 31 for the fixed message and its purpose, row 32 for the other SDKs, row 121 for redaction |
+| 164 | Give tools clear names, namespaced once they come from more than one place, and return results worth their tokens: the fields that inform the model's next action | § A few tools | ✅ | § Offer a few tools; rows 46, 48 and 51. Split from row 161's earlier text, which carried these claims with the split-then-consolidate advice |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 143 |
+| ✅ confirmed | 145 |
 | ✏️ corrected | 17 (rows 1, 26, 35, 36, 59, 63, 68, 76, 108, 120, 125, 134, 139, 146, 147, 148 and 156) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 2 (rows 16 and 45) |
-| Total | 162 |
+| Total | 164 |
