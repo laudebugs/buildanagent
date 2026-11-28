@@ -201,25 +201,23 @@ test("a plain click on a link into a hidden tab shows the tab, even when the add
   await import("../src/scripts/tabs.js");
   document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
   assert.deepEqual(shownPanels(), [true, false]);
-  linkTo("/second/#lst-hello-other")?.click();
+  linkTo("/second/#lst-hello-other").click();
   assert.deepEqual(shownPanels(), [false, true]);
   assert.deepEqual(requests, []);
 });
 
 test("a click that opens the link in another tab, downloads it or that another script handled leaves the tabs alone", async () => {
   await import("../src/scripts/tabs.js");
-  const link = linkTo("/second/#lst-hello-other");
   const MouseEventClass = window.MouseEvent as unknown as typeof MouseEvent;
+  const clickWith = (link: HTMLAnchorElement, init: MouseEventInit = {}) =>
+    link.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true, ...init }));
+  const link = linkTo("/second/#lst-hello-other");
   for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
-    link?.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true, ...init }));
+    clickWith(link, init);
   }
-  for (const attributes of ['target="_blank"', "download"]) {
-    linkTo("/second/#lst-hello-other", attributes)?.dispatchEvent(
-      new MouseEventClass("click", { bubbles: true, cancelable: true }),
-    );
-  }
-  link?.addEventListener("click", (event) => event.preventDefault(), { once: true });
-  link?.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true }));
+  for (const attributes of ['target="_blank"', "download"]) clickWith(linkTo("/second/#lst-hello-other", attributes));
+  link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  clickWith(link);
   assert.deepEqual(shownPanels(), [true, false]);
 });
 
