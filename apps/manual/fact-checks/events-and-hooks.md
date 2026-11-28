@@ -150,11 +150,22 @@ The new examples are `packages/sdk/examples/08-observer-events.ts`, `09-gate-and
 | 100 | After the first code review: the gate check's message says `beforeToolCall` ran for both calls and `afterToolCall` ran only for the call that executed | § tool hooks | ✅ | Re-check of rows 95 and 96: `09-gate-and-redact.ts` check message; the hook list it compares is unchanged
 | 101 | After the writing review: the hook-shape sentences, the events and steering paragraphs and the `#steer` and `#prompt` notes are split or reworded | § events; § tool hooks; § steering | ✅ | Re-check of rows 9, 13, 88, 89, 95, 96 and 99: wording only; the cited rows' claims are unchanged, and the patch claim for our SDK is now stated beside the after moment |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Section | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 102 | We recommend three rules for an SDK: one closed stream of events describes the run, six named moments let code change it, and observers that only watch stay apart from the interceptors that can change anything. | Opening (thesis) | ✅ | Opening, last paragraph; rows 2, 25 and 57, and rows 103 to 105 for the three rules. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours |
+| 103 | A run is one closed stream of events, and each end event carries the finished item, so a log stores the end events and a replay never meets a half-built message. | § A run is one closed stream of events | ✅ | § A run is one closed stream of events; rows 9, 10 and 82. Row 9 for the end events that carry the finished item; row 10 for the log that stores them and the replay that never meets a half-built message |
+| 104 | As of November 2026, our SDK has six interceptors, named by moment, that let code change a run at the model and the tool, and a step calls them in one fixed order. | § Six interceptors | ✅ | § Six interceptors let code change a run; rows 19 and 20. The qualifier "as of November 2026" is the chapter's own, with `0.1.0-alpha.26` (row 8) |
+| 105 | An SDK has to isolate its observers, so that an observer that only watches can never fail the run. In our SDK, the run never reads what an observer returns, and an observer's throw is reported as an event while the run goes on to its normal end. | § Observers only watch | ✅ | § Observers only watch; rows 59, 62, 63 and 91. Row 91 for the return value the run never reads; row 62 for the throw reported as a `hook_error` event and the run's normal end; row 63 for the bounded wait that the chapter names as the one place the camera comparison breaks |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 91 |
+| ✅ confirmed | 95 |
 | ✏️ corrected | 6 (rows 30, 42, 74, 75, 76 and 84) |
 | ⚠️ unverified, an illustration marked as ours in the text | 4 (rows 1, 3, 52 and 69) |
-| Total | 101 |
+| Total | 105 |

@@ -158,6 +158,13 @@ The test for choosing between the two kinds is what the job needs to do to the r
 
 Start each job as an observer, and promote it to an interceptor only when it needs a veto or a replacement. An observer costs the run no decision about order or failure, an interceptor costs both, and the type tells the next reader which of the two you wrote.
 
+## Key points
+
+- We recommend three rules for an SDK: one closed stream of events describes the run, six named moments let code change it, and observers that only watch stay apart from the interceptors that can change anything.
+- A run is one closed stream of events, and each end event carries the finished item, so a log stores the end events and a replay never meets a half-built message.
+- As of November 2026, our SDK has six interceptors, named by moment, that let code change a run at the model and the tool, and a step calls them in one fixed order.
+- An SDK has to isolate its observers, so that an observer that only watches can never fail the run. In our SDK, the run never reads what an observer returns, and an observer's throw is reported as an event while the run goes on to its normal end.
+
 ## Exercises
 
 1. **Move one hook from an interceptor to an observer, and say what it can no longer do.** In `verify/copilot-sdk/examples/08-hooks.ts`, change `onPostToolUse` so that it only logs the tool's name and returns `null`, as an observer would. Predict which check fails and what the model now reads for `read_ticket`, then run `pnpm test` in `verify/copilot-sdk`. Say what the hook can still do and what it lost. Restore the folder with `git checkout -- examples results` when you are done.
