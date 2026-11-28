@@ -3507,3 +3507,35 @@ test("a mark change the browser refuses keeps the toolbar open with the reason, 
   assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /would not save the change/);
   assert.equal(storedItems(win)[0]?.kind, "highlight", "the highlight is unchanged");
 });
+
+test("a mark another tab deleted, or a stored value this page cannot read, keeps the toolbar open with the reason", () => {
+  const { win } = stage([], { popover: false });
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  const reselect = () => {
+    select(win, paragraph, 2, paragraph, 13);
+    shortcut(win);
+  };
+  reselect();
+  toolbarButton(win, "Amber").click();
+  reselect();
+  win.localStorage.setItem(KEY, stored({}));
+  toolbarButton(win, "Underline").click();
+  toolbarButton(win, "Teal").click();
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
+  assert.match(
+    q(win, ".notes-toolbar__message")?.textContent ?? "",
+    /deleted in another tab or window\. Choose a colour/,
+  );
+  toolbarButton(win, "Teal").click();
+  assert.deepEqual(
+    storedItems(win).map((found) => [found.kind, found.color]),
+    [["underline", "teal"]],
+    "the next pick marks the passage afresh",
+  );
+  reselect();
+  win.localStorage.setItem(KEY, JSON.stringify({ v: 9, chapters: {} }));
+  toolbarButton(win, "Highlight").click();
+  toolbarButton(win, "Green").click();
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false);
+  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /Nothing was changed/);
+});

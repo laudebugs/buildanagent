@@ -850,6 +850,7 @@ const MESSAGES = {
   foreign:
     "Nothing was changed: this browser holds notes in a form this page cannot read, saved by a newer or damaged version of the book. Export shows them as stored.",
   gone: "That highlight was deleted in another tab or window. Press Save note to add it back with this note.",
+  markGone: "That mark was deleted in another tab or window. Choose a colour again to mark the passage.",
 };
 
 /** What the notes panel says while the chapter has no highlights. */
@@ -2624,7 +2625,11 @@ class Notes {
       return MESSAGES.foreign;
     }
     const target = this.items.find((item) => item.id === id);
-    if (!target) return MESSAGES.gone;
+    if (!target) {
+      // Another tab deleted it; the page drops its drawing, so the next pick marks the passage afresh.
+      this.paint();
+      return MESSAGES.markGone;
+    }
     const before = markOf(target);
     const next = markOf(mark);
     // Only what changed is written, so a kind, colour or style a later version stored survives a change to another.
