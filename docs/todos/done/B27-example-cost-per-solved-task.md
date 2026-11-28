@@ -70,9 +70,10 @@ Add `packages/sdk/examples/16-cost-per-solved-task.ts`, which ranks four candida
 
 `packages/sdk/examples/16-cost-per-solved-task.ts` (89 lines) ranks four candidates on 40 scripted tasks by cost per solved task and refuses to rank a pair whose paired pass-rate difference is under two standard errors. It needs no model call and no SDK or gateway feature: each candidate's price per task comes from `priceUsage()` and `findCatalogEntry()` on the gateway's catalog, in whole nano-dollars. The header says it reproduces Anthropic's method and none of its numbers, and that every pass, fail and token count is invented. `test/book-examples.test.ts` runs the file and fails when a `check()` is false. The checks assert:
 
-- Pass counts of 18 (Haiku 5.5), 28 (Sonnet 5.5), 36 (Opus 5.5 low) and 29 (Opus 5.5 medium) of 40, with 800, 3,000, 1,000 and 2,500 output tokens and 4,000 input tokens a task.
-- Cost per solved task of $0.0018, $0.0543, $0.0400 and $0.0910 (1,777,778, 54,285,714, 40,000,000 and 91,034,483 nano-dollars).
+- Pass counts of 18 (Haiku 5.5), 28 (Sonnet 5.5), 36 (Opus 5.5 low) and 29 (Opus 5.5 medium) of 40, with 800, 2,500, 1,000 and 2,500 output tokens and 4,000 input tokens a task.
+- Cost per solved task of $0.0018, $0.0471, $0.0400 and $0.0910 (1,777,778, 47,142,857, 40,000,000 and 91,034,483 nano-dollars).
 - One tied pair, Sonnet 5.5 and Opus 5.5 at medium (one task apart), which share rank 3 although Sonnet costs less per solved task; Haiku is rank 1 and Opus at low rank 2.
-- Opus at low beats Sonnet on cost per solved task, and the pair is outside the noise (a gap of 8 tasks).
+- Opus at low beats Sonnet on cost per solved task, and the pair is outside the noise (a gap of 8 tasks). Sonnet costs less per task ($0.033 against $0.036) and more per solved task, which is the lesson. Haiku's catalog price is so low that it ranks first even at 18 of 40.
+- The table prints the tied pair, and `tied()` counts identical pass records as tied.
 
 The risk's power figures are not cited: the book's evals chapter holds none. The header says only that forty tasks resolve large gaps. No changeset: examples are not in the package's `files`.
