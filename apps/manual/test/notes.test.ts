@@ -3489,3 +3489,21 @@ test("a change to one part of a mark keeps a kind, colour or style a later versi
   const [changed] = storedItems(win);
   assert.deepEqual([changed?.color, changed?.style], ["teal", "zigzag"], "the unknown style is kept as stored");
 });
+
+test("a mark change the browser refuses keeps the toolbar open with the reason, and nothing changes", () => {
+  const { win } = stage([], { popover: false });
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  toolbarButton(win, "Amber").click();
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  vi.spyOn(win.localStorage, "setItem").mockImplementation(() => {
+    throw new win.DOMException("full", "QuotaExceededError");
+  });
+  toolbarButton(win, "Underline").click();
+  toolbarButton(win, "Teal").click();
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
+  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /would not save the change/);
+  assert.equal(storedItems(win)[0]?.kind, "highlight", "the highlight is unchanged");
+});

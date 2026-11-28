@@ -1617,7 +1617,12 @@ class Notes {
     // A passage holds one mark, so a different mark on a marked passage changes it, as a colour in the toolbar does.
     if (!withNote && existing) {
       if (!sameMark(existing, mark)) {
-        this.setMark(existing.id, mark);
+        // A change the browser refuses keeps the toolbar and the selection, with the reason in view.
+        const problem = this.setMark(existing.id, mark);
+        if (problem) {
+          this.notice(problem);
+          return;
+        }
         this.hideToolbar();
         this.pending = undefined;
         this.clearSelection();
@@ -2610,15 +2615,16 @@ class Notes {
   /**
    * Gives a stored mark another kind, colour or style, and announces the change. A colour, kind or style this script
    * did not write stays as stored until the reader picks one. `pick` names the radio that keeps focus in the popover.
+   * Gives "" when the change is stored, or the message that says why not.
    */
   setMark(id, mark, pick) {
     this.reload();
     if (this.foreign) {
       this.showForeign();
-      return;
+      return MESSAGES.foreign;
     }
     const target = this.items.find((item) => item.id === id);
-    if (!target) return;
+    if (!target) return MESSAGES.gone;
     const before = markOf(target);
     const next = markOf(mark);
     // Only what changed is written, so a kind, colour or style a later version stored survives a change to another.
@@ -2629,7 +2635,7 @@ class Notes {
     if (problem) {
       this.say(problem);
       this.popMessage.textContent = problem;
-      return;
+      return problem;
     }
     this.remember(next);
     this.say(changeMessage(before, next));
@@ -2637,6 +2643,7 @@ class Notes {
     // The panel redraws its cards with the menu open and focus on the same item, which is now the checked one.
     if (this.dialog.open) this.rerender();
     else if (this.popOpen) this.focusPick(pick ?? `color:${next.color}`);
+    return "";
   }
 
   /** Removes the highlight the popover is open on, and closes the popover. */
