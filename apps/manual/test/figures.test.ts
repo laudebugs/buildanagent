@@ -66,6 +66,7 @@ test("the book's figures hold its chapters' figures, and the fixtures hold their
     "the-session-log-and-context/session-log-tree",
     "tools-at-scale/back-room",
     "tools-at-scale/one-registry",
+    "tools/counter-form",
     "tools/tool-round-trip",
     "tools/vending-machine",
   ]);
