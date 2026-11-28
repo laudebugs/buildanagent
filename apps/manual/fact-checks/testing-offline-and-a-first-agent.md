@@ -107,11 +107,22 @@ Package claims are checked against `@buildanagent/sdk@0.1.0-alpha.26` at the com
 | 64 | The header comment of `11-scripted-turns.ts` says the chapter lists it beside the mock models of four other SDKs: the chapter's mock block holds OpenAI, LangChain, Pi and ADK beside ours | § A mock replaces the provider | ✅ | The `::::tabs` block of `mock-openai`, `mock-langchain`, `mock-pi` and `mock-adk` in the chapter |
 | 65 | The todo's Outcome says `13-triage-agent.ts` has the region `gate` only and that the capstone tab lists the whole file | Todo T61 | ✅ | Row 58; `grep -n '#region' packages/sdk/examples/13-triage-agent.ts` shows one region, `gate` |
 
+## Key points (2026-11-28)
+
+The summary at the end of the chapter restates claims the sections above already back, and each row below names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 66 | A mock model removes the model from a test, so the same code gives the same answer on every run, with no key and no bill, but a passing test proves less than it seems. | Opening (thesis) | ✅ | Opening; rows 1, 3, 23 and 24. The thesis restates the opening's own conclusion |
+| 67 | A mock replaces the provider at one of these seams: an object in your process, a shim inside workerd, or an HTTP API behind a real CLI. The seam decides what a passing test covers, and a test at any seam proves only that your code handles the answers you scripted. | § A mock replaces the provider | ✅ | § A mock replaces the provider, [[fig:mock-seams]]; rows 3, 4, 8, 9, 11, 12, 13 and 14. The three seams are rows 4, 8 and 9; "the seam decides what a passing test covers" is rows 11 to 13; "proves only that your code handles the answers you scripted" is the section's closing paragraph, which rests on row 11 |
+| 68 | A check proves only the rule you wrote, so write rules an empty answer cannot pass. Before you trust a check, ask what a do-nothing agent would do to it, and give it a condition on the answer's content, on a side effect, or on a count of calls. | § A check proves the rule you wrote | ✅ | § A check proves the rule you wrote; rows 17, 19, 23, 24, 29 and 30. "Ask what a do-nothing agent would do" is rows 23 and 30; the three kinds of condition are rows 24 and 29 |
+| 69 | A complete agent is a lookup tool, a risky tool behind a gate, a typed result and a cap, and its checks say which of them holds. The versions on our SDK, the AI SDK, the OpenAI Agents SDK, LangChain, Google ADK, Cloudflare Agents, the Copilot SDK, the Claude Agent SDK and Pi agree on that shape and differ in the gate. | § A complete agent | ✅ | § A complete agent; rows 26, 29, 32, 33, 35 and 48. The shape is row 26 and the rows of its notes; "the versions on all nine SDKs agree on the shape and differ in the gate" is rows 32 and 33, with row 35 for the table. Row 48 (✏️) is our version, as corrected by rows 57 and 61 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 56 |
+| ✅ confirmed | 60 |
 | ✏️ corrected | 6 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 3 (rows 2, 25 and 38) |
-| Total | 65 |
+| Total | 69 |
