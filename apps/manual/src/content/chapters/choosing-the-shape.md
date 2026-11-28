@@ -144,6 +144,18 @@ The README advises giving each child a budget of its own, which this unpriced sc
 
 Subagents pay when the work is wide, and they lose when it is narrow. Anthropic found that a lead Claude Opus 4 with Claude Sonnet 4 subagents beat a single Claude Opus 4 by 90.2% on its internal research eval. Token use alone explained 80% of the variance on a browsing benchmark, so much of the gain is more tokens spent. It sees the fit in "heavy parallelization, information that exceeds single context windows, and interfacing with numerous complex tools". It names the misfits too: tasks in which all agents must share one context or depend heavily on one another, and it adds that most coding tasks have fewer parallelizable parts than research. For the cost to make sense, the value of the task must be "high enough to pay for the increased performance" [@anthropic-multi-agent-research-system]. Our rule follows. Add a subagent when one context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat.
 
+## Key points
+
+- An agent's shape is set by choices made before any prompt is written: who owns the loop, how the work is planned and how many agents share it. Each choice has a price.
+- Who owns the loop decides between buying, adopting and building, and moving later costs a rewrite of what you built on top.
+- As of November 2026, the Claude Agent SDK and the Copilot SDK are the ones you buy, and our SDK is the one you build. The OpenAI Agents SDK, the Vercel AI SDK, LangChain.js, Google ADK, Pi and Cloudflare Agents are the ones you adopt.
+- The reason-act loop is the default plan, and an upfront plan or a reflection pass has to earn its extra model calls.
+- We recommend starting with a reason-act loop and adding a plan or a reflection only for a failure you can name. No controlled benchmark that we found compares these patterns under identical models, as of November 2026, so the rule is ours.
+- Code, a classifier or the model can pick the next specialist. In a workflow your code fixes the order, in a router your code or a classifier picks the branch, and in a handoff the model chooses the transfer.
+- Each pick costs a different number of model calls: none when your code picks, one when a classifier or the model does.
+- A subagent keeps its reading out of its parent's context, and the tokens of every room still land on the bill, so the saving is in context, not in cost.
+- We recommend adding a subagent when a single context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat.
+
 ## Exercises
 
 1. **Replace the handoff with a router in code.** In `verify/openai-agents-sdk/examples/03-handoff.ts`, give the billing agent the question directly with `runner.run(billing, "Where is my refund?")`, as a router that sends every refund question to billing would. Predict how many scripted answers the run needs, change the script to match, and run `pnpm test` in `verify/openai-agents-sdk`. How many model calls did the router save compared with the handoff, and what must your code now know that the triage model knew?

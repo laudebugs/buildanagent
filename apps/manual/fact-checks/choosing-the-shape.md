@@ -147,11 +147,27 @@ Checked on 2026-11-22 against `@buildanagent/sdk` 0.1.0-alpha.26 in this reposit
 | 95 | After the medium review: the 13% is a median across the study's model and harness setups, not a count of tasks | § Who owns the loop | ✅ | Re-check of rows 20 and 21: wording only; the paper reports the figure as a median, so 13% of 45 need not be a whole number |
 | 96 | After the writing review: sentences about the harness study, the Anthropic 90.2% result, the shared usage total and the chapter roadmap are split or reworded | § Who owns the loop; § Subagents | ✅ | Re-check of rows 20, 21, 75 and the Anthropic rows: wording only; 13%, 45 tasks, 90.2%, 80% and 2,740 unchanged |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 106 | An agent's shape is set by choices made before any prompt is written: who owns the loop, how the work is planned and how many agents share it. Each choice has a price. | Opening (thesis) | ✅ | Opening; rows 1 and 68. The choices are the chapter's own statement of its sections, which rows 2–12, 27–48, 49–68 and 69–85 back |
+| 107 | Who owns the loop decides between buying, adopting and building, and moving later costs a rewrite of what you built on top. | § Who owns the loop | ✅ | § Who owns the loop; rows 2–12 for the three ways to get a loop, and row 25 (⚠️) for the cost of moving. The ✅ covers that the bullet restates the chapter faithfully, not that the rewrite cost is independently proven: it stays ours, as row 25 records |
+| 108 | As of November 2026, the Claude Agent SDK and the Copilot SDK are the ones you buy, and our SDK is the one you build. The OpenAI Agents SDK, the Vercel AI SDK, LangChain.js, Google ADK, Pi and Cloudflare Agents are the ones you adopt. | § Who owns the loop | ✅ | § Who owns the loop, the three-tiers figure; rows 2, 5–12. Row 12 for the tiers of the eight SDKs this book verifies and row 26 for "as of November 2026" |
+| 109 | The reason-act loop is the default plan, and an upfront plan or a reflection pass has to earn its extra model calls. | § The reason-act loop is the default plan | ✅ | § The reason-act loop is the default plan; rows 27, 35–37, 40, 44 and 47 |
+| 110 | We recommend starting with a reason-act loop and adding a plan or a reflection only for a failure you can name. No controlled benchmark that we found compares these patterns under identical models, as of November 2026, so the rule is ours. | § Rule | ✅ | § The reason-act loop is the default plan, closing paragraph; rows 46 and 48. Row 46 for the absence of a controlled benchmark as of November 2026. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 48 (⚠️) records |
+| 111 | Code, a classifier or the model can pick the next specialist. In a workflow your code fixes the order, in a router your code or a classifier picks the branch, and in a handoff the model chooses the transfer. | § Code, a classifier or the model | ✅ | § Code, a classifier or the model; rows 49, 50, 54, 55, 59, 60 and 68 |
+| 112 | Each pick costs a different number of model calls: none when your code picks, one when a classifier or the model does. | § Code, a classifier or the model | ✅ | § Code, a classifier or the model, the table of three ways to pick; rows 52, 56, 62 and 64. Row 64 (⚠️) for the number of calls per pick. The ✅ covers that the bullet restates the chapter's table faithfully, not that the counts are independently proven: they stay ours, as row 64 records |
+| 113 | A subagent keeps its reading out of its parent's context, and the tokens of every room still land on the bill, so the saving is in context, not in cost. | § A subagent keeps its reading out | ✅ | § A subagent keeps its reading out; rows 69–72, 74–75 and 84. Row 84 (⚠️) for the saving in context, not in cost. The ✅ covers that the bullet restates the chapter faithfully, not that the point is independently proven: it stays ours, as row 84 records |
+| 114 | We recommend adding a subagent when a single context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat. | § When they pay | ✅ | § A subagent keeps its reading out, last paragraph; rows 79–83. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 83 (⚠️) records |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 85 |
+| ✅ confirmed | 94 |
 | ✏️ corrected | 1 (rows 22) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 19 |
-| Total | 105 |
+| Total | 114 |
