@@ -2,7 +2,7 @@
 title: "Fast and slow calls: effort, decision models, cascades and when a router pays"
 summary: An agent can answer with a call that emits no reasoning or with one that reasons first, and the choice costs money, time and cache. This chapter defines fast calls, slow calls and decision models by what they emit, then shows when to lower effort, when to escalate on a check that code runs, and when a model router pays for itself.
 opening: scenario
-sources: [typesafe-system-one, anthropic-haiku-5-5, anthropic-effort, talker-reasoner, swiftsage, yu-distilling-system-2, qwen3-report, adaptthink]
+sources: [typesafe-system-one, anthropic-haiku-5-5, anthropic-effort, talker-reasoner, swiftsage, yu-distilling-system-2, qwen3-report, adaptthink, anthropic-choosing-a-model, anthropic-cost-and-intelligence, chen-overthinking, cuadron-overthinking, openai-prompt-caching, openrouter-auto-router, anthropic-effort-per-message, buildanagent-gateway-readme-current]
 glossary: [fast-call, slow-call, decision-model, model-router, cascade]
 switchTo: []
 ---
@@ -32,6 +32,33 @@ We therefore define three terms by what a call emits and two more for how calls 
 A call that emits nothing before its answer is a fast call, whichever model made it. That follows the token test of [[paper:yu-distilling-system-2]], adds the vendors' typed output, and lets one model sit on both paths. Haiku 5.5 shows how. At `high`{checked=row-11} effort or below, a request that sends `thinking: {"type": "disabled"}`{checked=row-11} makes every call fast. With thinking left on, the same model at `medium`{checked=row-10} effort decides for itself, and its call is slow whenever it thinks [@anthropic-effort]. [[ch:choosing-the-shape]] uses "router" for code or a classifier that sends an input to a specialist. This chapter says model router for the component above, so the two meanings stay apart, and cascade for a check followed by an escalation.
 
 The next section starts from this split. Before you ask whether a smaller model could take the call, ask whether the same model at lower effort already can.
+
+## Lower the effort before you change the model, and change it without losing the cache
+
+Lowering the effort on the model you have is the cheapest change to try, and Anthropic's guide to choosing a model says so: "Tuning effort is often a better lever than switching models" [@anthropic-choosing-a-model]. [[ch:talking-to-a-model]] gives the first case from Anthropic's cost guide. On a subset of SWE-bench Pro, each of Opus 5.5's token prices is twice Sonnet 5.5's, yet Opus at `low`{checked=row-16} solved about the same share of tasks as Sonnet at its default, inside run-to-run noise, for about 7% more per solved task. The second case comes out the other way. Haiku 5.5 subagents added to Opus 5.5 at `medium`{checked=row-17} cut cost per attempt by 32% and the pass rate by about 4 points, which Anthropic calls "an alternative to lowering effort, not better". Anthropic labels both results internal and directional [@anthropic-cost-and-intelligence], so read them as a pattern to test and not as a rule.
+
+Both cases rank candidates by cost per solved task, and you can reproduce the method on your own results. A task's price comes from the catalog, and cost per solved task divides the total price of all tasks by the number solved. A model that costs less per task but fails more often can cost more per solved task. [[lst:rank-candidates]] ranks four candidates on forty tasks, and [[lst:tie-within-noise]] explains why it leaves two of them tied.
+
+::listing[Rank four candidates by what each solved task costs]{#rank-candidates file="packages/sdk/examples/16-cost-per-solved-task.ts" region="rank"}
+
+:::listing[Two candidates within two standard errors share a rank]{#tie-within-noise file="packages/sdk/examples/16-cost-per-solved-task.ts" region="noise"}
+::note[The sample variance divides by one less than the number of tasks, so a small sample does not look surer than it is.]{#sample-variance}
+:::
+
+The example's pass and fail marks are invented, and it measures no model. It still shows two traps. Sonnet costs less per task than Opus at `low`{checked=row-16}, and more per solved task. And Haiku ranks first at $0.0018 per solved task though it solves only 18 of 40, because its catalog price is so low. Set a pass-rate floor before you rank by cost.
+
+Raise effort only where your evals show a gain, because extra reasoning often buys nothing on easy inputs. [[paper:chen-overthinking]] report that o1-like models used 1,953% more tokens than conventional ones to answer "what is the answer of 2 plus 3?", and that the first solution was already correct in more than 92% of cases. The pilot study in [[paper:adaptthink]] found its non-thinking mode comparable to thinking on MATH levels 1 to 3. In an agent loop, [[paper:cuadron-overthinking]] scored 4,018 SWE-bench Verified trajectories and found that more overthinking, meaning internal simulation in place of acting, tracked lower resolution (R² 0.892 for reasoning models). Yet o1 at high effort resolved 29.1% of issues against 21.0% at low effort, for $1,400 against $400. More effort helped on average at 3.5 times the cost, so the question is which steps earn it. Anthropic's advice agrees: "Use `xhigh`{checked=row-26} or `max`{checked=row-26} only where your evals show a quality gain". All three studies measured math or one coding benchmark on earlier models, so they show how reasoning behaves and not what your agent should do.
+
+When your evals do call for a different effort partway through a conversation, the way you change it decides whether you keep the cache. Anthropic says that changing the top-level effort between requests "can invalidate all or part of the prompt cache". Its per-message effort, in beta as of November 2026, avoids that: you add a `role: "system"`{checked=row-19} message with empty content and the new level in `output_config.effort`{checked=row-19}, leave the top-level value alone, and "the cached prefix still matches" [@anthropic-effort]. OpenAI offers the same on supported GPT-6 and later models, through a `configuration_update`{checked=row-20} input item that changes `reasoning.effort`{checked=row-20} while "preserving the earlier cached prefix" [@openai-prompt-caching]. A model change differs. OpenRouter says that switching models "costs extra while the new model rebuilds the prompt cache", so its router favours a change in reasoning effort when that is enough [@openrouter-auto-router].
+
+Four limits narrow the mechanism, and each one decides whether you can use it today.
+
+- Per-message effort is a beta with its own header, and its page lists only some models, among them Opus 5.5, Sonnet 5.5 and Haiku 5.5. It is not available on Managed Agents [@anthropic-effort-per-message].
+- Two settings reject a change with a 400 error: Sonnet 5.5 with `between_tools`{checked=row-29} thinking, and Haiku 5.5 with thinking `disabled`{checked=row-29}. A fast-call path built on disabled thinking therefore cannot change effort mid-conversation.
+- Moving or removing the effort message later invalidates the thinking blocks on models with preserved thinking, so put it after everything already sent and keep it there.
+- Our gateway cannot send either mechanism. It has no typed `effort`{checked=row-32} option, and its `extraBody`{checked=row-21} escape hatch carries only fields such as `reasoning_effort`{checked=row-21}, in the OpenAI chat adapter, and cannot change the `messages`{checked=row-21} that a per-message effort needs [@buildanagent-gateway-readme-current]. A typed `effort`{checked=row-32} option is an open design question in our SDK plan, not something this chapter assumes.
+
+Until your stack can send a cache-preserving change, pick one effort for each role when the session starts, and change it only at a boundary, as you would a model. A per-message change, where your provider has one, may then happen mid-session, and your log should record it as it records a model change.
 
 ## Exercises
 
