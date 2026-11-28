@@ -1,6 +1,6 @@
 // A crash between a write and its record, on our SDK and @buildanagent/agent-safety. The first attempt's record never
 // settles, so the store keeps it as "started"; a later run reads that as `unknown`, asks the server under the same key
-// and finds the write already there. The server sees one write. The book's Chapter 16 lists it beside the Vercel AI SDK.
+// and finds the write already there. The server sees one write. The book's Chapter 17 lists it beside the Vercel AI SDK.
 import { effectKey, memoryEffectStore } from "@buildanagent/agent-safety";
 import { run } from "@buildanagent/sdk";
 import { type ChargeDeps, chargeKey, chargeTool, SCOPE, stateOf } from "./charge-tool.js";

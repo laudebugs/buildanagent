@@ -1,0 +1,510 @@
+{
+  "run": "8f97ff",
+  "name": "n46b-sandbox-live-8f97ff",
+  "class": "N46bSandboxLive_8f97ff",
+  "auth": "oauth",
+  "finishedAt": "2026-11-28T21:06:33.414Z",
+  "records": {
+    "egress": [
+      {
+        "label": "env",
+        "exitCode": 0,
+        "stdout": "HOME=/root\nLANG=C.UTF-8\nNODE_EXTRA_CA_CERTS=/etc/cloudflare/certs/cloudflare-containers-ca.crt\nREQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n",
+        "stderr": ""
+      },
+      {
+        "label": "curl registry",
+        "exitCode": 0,
+        "stdout": "http_code=200\n",
+        "stderr": "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAge: 149\r\nCache-Control: public, max-age=300\r\nCf-Cache-Status: HIT\r\nCf-Ray: a61c4c98cf634f77-EWR\r\nConnection: close\r\nContent-Length: 36183\r\nContent-Type: application/json\r\nDate: Sat, 28 Nov 2026 20:59:55 GMT\r\nEtag: \"5cefdbc91d0fe57d1c3110d2a0141612\"\r\nLast-Modified: Fri, 26 May 2023 16:12:34 GMT\r\nServer: cloudflare\r\nSet-Cookie: __cf_bm=3igfJrcjETGEG.oqn0WK2ZFWxf_OaXmXfrd5EFoWzrA-1795899595.6454296-1.0.1.1-xpFhIKd_JsB6.DhPwSVpcb1x9GU05XfqP7dkzyKMjIWA7fLN36UVxeSl1zM2KjodqJcgLQZZgFkTYL.wCMz1zDXl2GsVhM4G5b.pn6envpV9TuAVGvw6so2XsUO3zFFD; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=npmjs.org; Expires=Sat, 28 Nov 2026 21:29:55 GMT\r\nVary: accept-encoding, accept\r\n\r\n"
+      },
+      {
+        "label": "node fetch registry",
+        "exitCode": 0,
+        "stdout": "200\n",
+        "stderr": ""
+      },
+      {
+        "label": "npm view",
+        "exitCode": 0,
+        "stdout": "7.0.0\n",
+        "stderr": "npm notice\nnpm notice New major version of npm available! 11.19.0 -> 12.2.3\nnpm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3\nnpm notice To update run: npm install -g npm@12.2.3\nnpm notice\n"
+      },
+      {
+        "label": "git ls-remote",
+        "exitCode": 0,
+        "stdout": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d\tHEAD\n",
+        "stderr": ""
+      },
+      {
+        "label": "wrong Host",
+        "exitCode": 0,
+        "stdout": "http_code=403\n",
+        "stderr": "HTTP/1.1 403 Forbidden\r\nConnection: keep-alive\r\nContent-Length: 56\r\nContent-Type: text/plain; charset=utf-8\r\nX-Buildanagent-Egress: refused\r\n\r\n"
+      },
+      {
+        "label": "wrong Host, metadata",
+        "exitCode": 0,
+        "stdout": "http_code=403\n",
+        "stderr": "HTTP/1.1 403 Forbidden\r\nConnection: keep-alive\r\nContent-Length: 60\r\nContent-Type: text/plain; charset=utf-8\r\nX-Buildanagent-Egress: refused\r\n\r\n"
+      },
+      {
+        "label": "denied host",
+        "exitCode": 28,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (28) Resolving timed out after 20001 milliseconds\n"
+      },
+      {
+        "label": "IP literal",
+        "exitCode": 35,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (35) Recv failure: Connection reset by peer\n"
+      },
+      {
+        "label": "metadata",
+        "exitCode": 28,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (28) Connection timed out after 20002 milliseconds\n"
+      },
+      {
+        "label": "metadata name",
+        "exitCode": 28,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (28) Resolving timed out after 20000 milliseconds\n"
+      },
+      {
+        "label": "loopback",
+        "exitCode": 7,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (7) Failed to connect to 127.0.0.1 port 443 after 0 ms: Could not connect to server\n"
+      },
+      {
+        "label": "refusal marker",
+        "exitCode": 0,
+        "stdout": "0\n",
+        "stderr": ""
+      }
+    ],
+    "mixed": [
+      {
+        "label": "allowed under *",
+        "exitCode": 0,
+        "stdout": "http_code=200\n",
+        "stderr": "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAge: 217\r\nCache-Control: public, max-age=300\r\nCf-Cache-Status: HIT\r\nCf-Ray: a61c4e3ec870fe38-IAD\r\nConnection: close\r\nContent-Length: 36183\r\nContent-Type: application/json\r\nDate: Sat, 28 Nov 2026 21:01:03 GMT\r\nEtag: \"5cefdbc91d0fe57d1c3110d2a0141612\"\r\nLast-Modified: Fri, 26 May 2023 16:12:34 GMT\r\nServer: cloudflare\r\nSet-Cookie: __cf_bm=Cu..EgiyX_K8uns7juo5uZVb0sIF5eRdTxXEkMBjFio-1795899663.1691828-1.0.1.1-DBLqUvGizrITd2evwzlz4vHPg73jPYvB7SINwZYdnJWnztjLAQHBVTCXcHTeRXOtKOjkWqDlGJzabYNy3k5.NXPTpFAV77r3zIqerTZVbes30dDKnYvcBT2KHGbb7akx; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=npmjs.org; Expires=Sat, 28 Nov 2026 21:31:03 GMT\r\nVary: accept-encoding, accept\r\n\r\n"
+      },
+      {
+        "label": "denied under *",
+        "exitCode": 0,
+        "stdout": "http_code=403\n",
+        "stderr": "HTTP/1.1 403 Forbidden\r\nConnection: keep-alive\r\nContent-Length: 56\r\nContent-Type: text/plain; charset=utf-8\r\nX-Buildanagent-Egress: refused\r\n\r\n"
+      },
+      {
+        "label": "wrong Host under *",
+        "exitCode": 0,
+        "stdout": "http_code=403\n",
+        "stderr": "HTTP/1.1 403 Forbidden\r\nConnection: keep-alive\r\nContent-Length: 56\r\nContent-Type: text/plain; charset=utf-8\r\nX-Buildanagent-Egress: refused\r\n\r\n"
+      },
+      {
+        "label": "HTTP metadata under *",
+        "exitCode": 0,
+        "stdout": "http_code=403\n",
+        "stderr": "HTTP/1.1 403 Forbidden\r\nConnection: keep-alive\r\nContent-Length: 60\r\nContent-Type: text/plain; charset=utf-8\r\nX-Buildanagent-Egress: refused\r\n\r\n"
+      }
+    ],
+    "credential": [
+      {
+        "label": "route GET",
+        "exitCode": 0,
+        "stdout": "http_code=200\n",
+        "stderr": "HTTP/1.1 200 OK\r\nCf-Ray: a61c4e4548884f77-EWR\r\nConnection: close\r\nContent-Type: application/json\r\nDate: Sat, 28 Nov 2026 21:01:03 GMT\r\nNel: {\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}\r\nReport-To: {\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=%2BfrM%2FobnDc8dBazgdfP4WW1Sl6qJ%2BQuL4vNb3TcKSFrZGSLcmzIvNyZoXhyJ0sKloA0fDS8tkp1W7iKawqOlK6o5HSNSES%2BAavtjXQEJWstTL%2FSa0dt9rOtXUU%2Bdb9z%2Flc8hlBfpDNLGP4pmvuoR4G340cxzGazYJh2PzsedPdLOJDFoIPAhftKxeg%3D%3D\"}]}\r\nServer: cloudflare\r\n\r\n"
+      },
+      {
+        "label": "echoed body",
+        "exitCode": 0,
+        "stdout": "{\"tokenOk\":true,\"method\":\"GET\",\"headers\":{\"accept\":\"*/*\",\"accept-encoding\":\"gzip, br\",\"authorization\":\"[REDACTED]\",\"cf-connecting-ip\":\"2a06:98c0:3600::103\",\"cf-ipcountry\":\"US\",\"cf-ray\":\"a61c4e4548884f77\",\"cf-visitor\":\"{\\\"scheme\\\":\\\"https\\\"}\",\"cf-worker\":\"<subdomain>\",\"connection\":\"Keep-Alive\",\"host\":\"n46b-sandbox-live-8f97ff.<subdomain>.workers.dev\",\"user-agent\":\"curl/8.14.1\",\"x-forwarded-proto\":\"https\",\"x-real-ip\":\"2a06:98c0:3600::103\"}}",
+        "stderr": ""
+      },
+      {
+        "label": "route POST",
+        "exitCode": 0,
+        "stdout": "http_code=403\n",
+        "stderr": "HTTP/1.1 403 Forbidden\r\nConnection: keep-alive\r\nContent-Length: 60\r\nContent-Type: text/plain; charset=utf-8\r\nX-Buildanagent-Egress: refused\r\n\r\n"
+      },
+      {
+        "label": "canary in env",
+        "exitCode": 0,
+        "stdout": "0\n",
+        "stderr": ""
+      },
+      {
+        "label": "canary reached the container",
+        "stdout": "false"
+      }
+    ],
+    "weight-both": {
+      "mode": "both",
+      "order": "before",
+      "httpsOnly": 0,
+      "registered": 32,
+      "error": "Error: You can't configure more than 128 egress interceptors, consider using a CIDR or filtering ports in the WorkerEntrypoint",
+      "probes": [
+        {
+          "label": "trust step",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "label": "https b31.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 32\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "https b31.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b31.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "http b31.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 32\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "http b31.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b31.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "https b32.n46b-live.invalid",
+          "exitCode": 35,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (35) Recv failure: Connection reset by peer\n"
+        },
+        {
+          "label": "http b32.n46b-live.invalid",
+          "exitCode": 56,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (56) Recv failure: Connection reset by peer\n"
+        }
+      ]
+    },
+    "weight-both-started": {
+      "mode": "both",
+      "order": "after",
+      "httpsOnly": 0,
+      "registered": 32,
+      "error": "Error: You can't configure more than 128 egress interceptors, consider using a CIDR or filtering ports in the WorkerEntrypoint",
+      "probes": [
+        {
+          "label": "trust step",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "label": "https b31.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 32\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "https b31.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b31.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "http b31.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 32\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "http b31.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b31.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "https b32.n46b-live.invalid",
+          "exitCode": 28,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (28) Resolving timed out after 20000 milliseconds\n"
+        },
+        {
+          "label": "http b32.n46b-live.invalid",
+          "exitCode": 28,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (28) Resolving timed out after 20000 milliseconds\n"
+        }
+      ]
+    },
+    "weight-mixed": {
+      "mode": "mixed",
+      "order": "before",
+      "httpsOnly": 50,
+      "registered": 7,
+      "error": "Error: You can't configure more than 128 egress interceptors, consider using a CIDR or filtering ports in the WorkerEntrypoint",
+      "probes": [
+        {
+          "label": "trust step",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "label": "https b6.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 31\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "https b6.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b6.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "http b6.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 31\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "http b6.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b6.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "https b7.n46b-live.invalid",
+          "exitCode": 35,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (35) Recv failure: Connection reset by peer\n"
+        },
+        {
+          "label": "http b7.n46b-live.invalid",
+          "exitCode": 56,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (56) Recv failure: Connection reset by peer\n"
+        }
+      ]
+    },
+    "weight-mixed-started": {
+      "mode": "mixed",
+      "order": "after",
+      "httpsOnly": 50,
+      "registered": 7,
+      "error": "Error: You can't configure more than 128 egress interceptors, consider using a CIDR or filtering ports in the WorkerEntrypoint",
+      "probes": [
+        {
+          "label": "trust step",
+          "exitCode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "label": "https b6.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 31\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "https b6.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b6.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "http b6.n46b-live.invalid",
+          "exitCode": 0,
+          "stdout": "http_code=200\n",
+          "stderr": "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 31\r\nContent-Type: application/json\r\n\r\n"
+        },
+        {
+          "label": "http b6.n46b-live.invalid: body",
+          "exitCode": 0,
+          "stdout": "{\"host\":\"b6.n46b-live.invalid\"}",
+          "stderr": ""
+        },
+        {
+          "label": "https b7.n46b-live.invalid",
+          "exitCode": 28,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (28) Resolving timed out after 20001 milliseconds\n"
+        },
+        {
+          "label": "http b7.n46b-live.invalid",
+          "exitCode": 28,
+          "stdout": "http_code=000\n",
+          "stderr": "curl: (28) Resolving timed out after 20001 milliseconds\n"
+        }
+      ]
+    },
+    "persist-destroy": [
+      {
+        "label": "with the policy: curl registry",
+        "exitCode": 0,
+        "stdout": "http_code=200\n",
+        "stderr": "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAge: 3\r\nCache-Control: public, max-age=300\r\nCf-Cache-Status: HIT\r\nCf-Ray: a61c505bf852fe38-IAD\r\nConnection: close\r\nContent-Length: 36183\r\nContent-Type: application/json\r\nDate: Sat, 28 Nov 2026 21:02:29 GMT\r\nEtag: \"5cefdbc91d0fe57d1c3110d2a0141612\"\r\nLast-Modified: Fri, 26 May 2023 16:12:34 GMT\r\nServer: cloudflare\r\nSet-Cookie: __cf_bm=609xlUHI9803OrKL_hlrV2f0o3ludkgA62edMHOtHW4-1795899749.7535257-1.0.1.1-OHyh10MJgYPNa6aZ9XKIcei5TeA53A.CLwWd7tar5AcBr8VwCYOV7fbmZebCgpxD49NtF0Icx.V23qH5l.RalzIdAmkuoIwozpQsFYqRdThO0ERT_ivWHYHa_.v.CW12; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=npmjs.org; Expires=Sat, 28 Nov 2026 21:32:29 GMT\r\nVary: accept-encoding, accept\r\n\r\n"
+      },
+      {
+        "label": "after destroy(): container CA",
+        "exitCode": 0,
+        "stdout": "ca_wait_exit=124\n",
+        "stderr": ""
+      },
+      {
+        "label": "after destroy(): trust step",
+        "exitCode": 124,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "after destroy(): curl registry",
+        "exitCode": 28,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (28) Resolving timed out after 20000 milliseconds\n"
+      },
+      {
+        "label": "after destroy(): curl example.com",
+        "exitCode": 28,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (28) Resolving timed out after 20000 milliseconds\n"
+      }
+    ],
+    "persist-restart-register": [
+      {
+        "label": "the Durable Object was aborted",
+        "error": "Error: n46b live run: restart the Durable Object"
+      }
+    ],
+    "persist-restart-probe": [
+      {
+        "label": "after a Durable Object restart: container CA",
+        "exitCode": 0,
+        "stdout": "ca_wait_exit=0\n",
+        "stderr": ""
+      },
+      {
+        "label": "after a Durable Object restart: trust step",
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "label": "after a Durable Object restart: curl registry",
+        "exitCode": 0,
+        "stdout": "http_code=200\n",
+        "stderr": "HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAge: 66\r\nCache-Control: public, max-age=300\r\nCf-Cache-Status: HIT\r\nCf-Ray: a61c51e67b98fe38-IAD\r\nConnection: close\r\nContent-Length: 36183\r\nContent-Type: application/json\r\nDate: Sat, 28 Nov 2026 21:03:32 GMT\r\nEtag: \"5cefdbc91d0fe57d1c3110d2a0141612\"\r\nLast-Modified: Fri, 26 May 2023 16:12:34 GMT\r\nServer: cloudflare\r\nSet-Cookie: __cf_bm=Rh_WgIHjUvL6nm6MUD0xUnXpWzrOixkvnpr4Jfmb8iA-1795899812.8714848-1.0.1.1-d45K6ATssKJnEts8AZpEy274mk0q8pYlZakDr5h15ADkk6HlTAzTqG2hVdeBKh4RuRgGu5gCYbTQ94rF1W.2b1cyBMPq7TBP8Pnl8YUF1NMtuAXG5H1.YC7lugotsk2L; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=npmjs.org; Expires=Sat, 28 Nov 2026 21:33:32 GMT\r\nVary: accept-encoding, accept\r\n\r\n"
+      },
+      {
+        "label": "after a Durable Object restart: curl example.com",
+        "exitCode": 28,
+        "stdout": "http_code=000\n",
+        "stderr": "curl: (28) Resolving timed out after 20001 milliseconds\n"
+      }
+    ],
+    "conformance-sandbox": [
+      {
+        "name": "a backend names its tier and stops honestly: a none tier stops nothing, and every stop is a known one"
+      },
+      {
+        "name": "a file written in the workspace reads back as the same bytes"
+      },
+      {
+        "name": "exec resolves with the exit code and output, and a failing command is a result, not an error"
+      },
+      {
+        "name": "exec's environment holds only the variables it was given, and no credential",
+        "error": "Error: Sandbox conformance: the command saw variables that were not given: HOME"
+      },
+      {
+        "name": "reading a file that doesn't exist rejects with sandbox_not_found"
+      },
+      {
+        "name": "an already aborted signal rejects exec before the command runs"
+      },
+      {
+        "name": "a command that runs past its timeout is stopped with exit code 124 and timedOut"
+      },
+      {
+        "name": "an abort and a timeout end the command's whole process tree, and exec settles",
+        "skipped": "no processTree was given"
+      },
+      {
+        "name": "dispose ends a command that is still running, which rejects with sandbox_disposed"
+      },
+      {
+        "name": "dispose ends the sandbox: a later call rejects, and a second dispose does nothing"
+      },
+      {
+        "name": "a write outside the write roots is denied"
+      },
+      {
+        "name": "a read outside the read roots is denied"
+      },
+      {
+        "name": "a path that climbs out of the workspace with .. is denied for reads and writes"
+      },
+      {
+        "name": "a symlink in the workspace that points outside it is denied for reads and writes",
+        "skipped": "the factory gave no symlink function"
+      },
+      {
+        "name": "a working directory outside the workspace is denied"
+      },
+      {
+        "name": "the network is denied unless the host is on the allowlist"
+      },
+      {
+        "name": "a backend lists only known capabilities, each one it lists works, and one it doesn't is refused with sandbox_unsupported"
+      },
+      {
+        "name": "a backend that claims a stop reads back the policy it applied, which equals the request, and delivers its stops"
+      },
+      {
+        "name": "a read-back that differs from the request throws sandbox_policy_mismatch, names the field and disposes the sandbox"
+      }
+    ],
+    "conformance-egress": [
+      {
+        "name": "compileEgressPolicy refuses address literals and wildcards in allow"
+      },
+      {
+        "name": "denies a host outside EgressPolicy.allow"
+      },
+      {
+        "name": "denies IPv4 loopback (127.0.0.1)"
+      },
+      {
+        "name": "denies IPv6 loopback ([::1])"
+      },
+      {
+        "name": "denies localhost"
+      },
+      {
+        "name": "denies AWS/GCP/Azure metadata (169.254.169.254)"
+      },
+      {
+        "name": "denies HTTPS link-local metadata (169.254.169.254)"
+      },
+      {
+        "name": "denies AWS IPv6 metadata ([fd00:ec2::254])"
+      },
+      {
+        "name": "denies GCP metadata hostname"
+      },
+      {
+        "name": "denies Alibaba Cloud metadata (100.100.100.200)"
+      },
+      {
+        "name": "allows a host explicitly listed on EgressPolicy.allow"
+      }
+    ]
+  }
+}

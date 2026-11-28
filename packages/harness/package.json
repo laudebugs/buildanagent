@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/harness",
-  "version": "0.1.0-alpha.46",
+  "version": "0.1.0-alpha.47",
   "description": "The buildanagent harness: the session log, context policy, tools, permissions, sandbox and credentials around the SDK's loop.",
   "license": "Apache-2.0 OR MIT",
   "repository": {
@@ -86,6 +86,11 @@
       "source": "./src/sandbox/vercel/index.ts",
       "types": "./dist/sandbox/vercel/index.d.ts",
       "default": "./dist/sandbox/vercel/index.js"
+    },
+    "./sandbox/cloudflare": {
+      "source": "./src/sandbox/cloudflare/index.ts",
+      "types": "./dist/sandbox/cloudflare/index.d.ts",
+      "default": "./dist/sandbox/cloudflare/index.js"
     },
     "./credentials": {
       "source": "./src/credentials/index.ts",
@@ -217,6 +222,10 @@
         "types": "./dist/sandbox/vercel/index.d.ts",
         "default": "./dist/sandbox/vercel/index.js"
       },
+      "./sandbox/cloudflare": {
+        "types": "./dist/sandbox/cloudflare/index.d.ts",
+        "default": "./dist/sandbox/cloudflare/index.js"
+      },
       "./credentials": {
         "types": "./dist/credentials/index.d.ts",
         "default": "./dist/credentials/index.js"
@@ -283,13 +292,14 @@
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
     "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs",
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/cloudflare/sandbox-live/tsconfig.json",
     "test": "vitest run",
     "test:sandbox": "HARNESS_TEST_SANDBOX=1 vitest run test/sandbox/srt.test.ts test/sandbox/docker.test.ts",
     "live:cloudflare": "tsx test/cloudflare/live.ts",
     "e2b:live": "HARNESS_E2B_LIVE=1 tsx test/live/e2b-live.ts",
     "live:vercel": "node scripts/live-vercel.mjs",
-    "live:vercel-sandbox": "tsx scripts/vercel-live.ts"
+    "live:vercel-sandbox": "tsx scripts/vercel-live.ts",
+    "live:cloudflare-sandbox": "tsx test/cloudflare/sandbox-live/live.ts"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83",
@@ -329,13 +339,15 @@
     "@aws-sdk/client-scheduler": "3.1169.0",
     "@aws-sdk/client-secrets-manager": "3.1169.0",
     "@cfworker/json-schema": "4.1.6",
+    "@cloudflare/sandbox": "1.0.3",
+    "@cloudflare/workers-types": "5.20261116.1",
     "@electric-sql/pglite": "0.5.16",
     "@modelcontextprotocol/server": "2.4.0",
     "@opentelemetry/api": "1.9.1",
     "@opentelemetry/sdk-trace": "2.12.1",
     "@vercel/sandbox": "3.9.1",
-    "esbuild": "0.28.2",
     "e2b": "2.63.0",
+    "esbuild": "0.28.2",
     "json-rpc-2.0": "1.8.1",
     "miniflare": "5.20261103.0-beta",
     "pg": "8.23.1",

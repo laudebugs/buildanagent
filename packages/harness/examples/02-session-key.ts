@@ -3,9 +3,16 @@
 // one. The book's Chapter 5 lists it beside LangChain's thread_id. The model is a scripted one, so the example runs
 // offline.
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn, type SessionKey } from "@buildanagent/harness/session";
+import {
+  memoryIndex,
+  memoryLock,
+  memoryStore,
+  openSession,
+  runTurn,
+  type SessionKey,
+} from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 
 // #region sessions
 const { adapter, model } = scripted([

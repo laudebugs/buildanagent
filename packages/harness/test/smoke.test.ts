@@ -21,6 +21,7 @@ const PLANNED_ENTRIES = [
   "./sandbox/docker",
   "./sandbox/e2b",
   "./sandbox/vercel",
+  "./sandbox/cloudflare",
   "./credentials",
   "./cloudflare",
   "./extensions",

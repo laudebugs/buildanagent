@@ -48,6 +48,15 @@ function checkSource(source: unknown): asserts source is ToolSource {
     invalid(`has a source of ${JSON.stringify(source)}, which must be builtin, extension, client or mcp:<server>`);
 }
 
+/**
+ * A definition passed alone is one of the app's own tools, registered under its name with source `builtin`.
+ * Anything else is read as a registration, so `check()` reports what it lacks.
+ */
+function registrationOf(tool: ToolRegistration | ToolDefinition<unknown, unknown, unknown>): ToolRegistration {
+  const bare = typeof tool === "object" && tool !== null && !("definition" in tool) && "execute" in tool;
+  return bare ? { name: tool.name, source: "builtin", definition: tool } : (tool as ToolRegistration);
+}
+
 /** Checks a registration's fields, so a typo fails here and not when a request is built. */
 function check(tool: ToolRegistration): void {
   if (typeof tool?.name !== "string" || tool.name === "") invalid("needs a non-empty name");
@@ -127,7 +136,8 @@ class Registry implements ToolRegistry {
   readonly #entries: Entry[] = [];
   readonly #exposures = new Map<string, ToolExposure>();
 
-  register(registration: ToolRegistration): RegisteredTool {
+  register(input: ToolRegistration | ToolDefinition<unknown, unknown, unknown>): RegisteredTool {
+    const registration = registrationOf(input);
     check(registration);
     const { name, source } = registration;
     const canonicalName = this.#canonicalFor(registration);
@@ -156,7 +166,9 @@ class Registry implements ToolRegistry {
     return tool;
   }
 
-  registerAll(registrations: readonly ToolRegistration[]): RegisteredTool[] {
+  registerAll(
+    registrations: readonly (ToolRegistration | ToolDefinition<unknown, unknown, unknown>)[],
+  ): RegisteredTool[] {
     if (!Array.isArray(registrations)) invalid("list needs to be an array");
     // `register()` changes only the entry list, so a copy of it is the whole state to put back.
     const before = [...this.#entries];

@@ -297,6 +297,84 @@ The backend has four limits:
 
 The package's tests run the portability suite's sandbox and egress seams against an in-process fake of `@vercel/sandbox`, with a firewall that applies the compiled policy, and a test for each rule above that tries to break it. The opt-in live run, `HARNESS_VERCEL_LIVE=1 pnpm --filter @buildanagent/harness live:vercel-sandbox`, runs the same checks on real VMs in your Vercel account. It uses the credentials `@vercel/sandbox` finds itself, such as the `VERCEL_OIDC_TOKEN` that `vercel env pull` writes, and never reads or prints them. It injects a random canary in place of a real credential, deletes every sandbox and snapshot it makes, and never runs in CI.
 
+## The Cloudflare backend runs each sandbox in a Durable Object's container, whose Worker checks every request
+
+`cloudflareSandbox(options)` from `./sandbox/cloudflare` runs a sandbox in a Durable Object's own container, so the harness that uses it runs inside that Durable Object. The container starts with internet off. Only traffic that an outbound intercept hands to your Worker's egress handler leaves it, and the backend registers intercepts for exactly the policy's hosts. By default the sandbox holds no credential and needs none, and the handler forwards each allowed request unchanged. The module imports neither Node nor Cloudflare's packages: it takes the container, its storage, its files and the handler bindings by their shape.
+
+Your Worker supplies the egress handler. Export a `WorkerEntrypoint` class whose `fetch()` passes each request and the class's props to `cloudflareEgressFetch()`, and never route other traffic to it:
+
+```ts
+// The body of `class HarnessEgress extends WorkerEntrypoint<Env, CloudflareEgressProps>`:
+export function egressFetch(request: Request, props: CloudflareEgressProps, env: Record<string, unknown>) {
+  return cloudflareEgressFetch(request, props, { secret: (name) => env[name] });
+}
+```
+
+The Durable Object then builds the client on its container, with `Files` from `@cloudflare/sandbox` 1.0.3 for the file calls. The image needs that package's `sandbox-shim`, `ca-certificates` and a POSIX shell:
+
+```ts
+export async function provisionWorkspace({ container, storage, files, image, egress }: DurableObjectParts) {
+  const client = cloudflareSandbox({ container, storage, files, image, egressHandler: egress });
+  const workspace = ["/workspace"];
+  return client.provision({ root: "/workspace" }, { readRoots: workspace, writeRoots: workspace, network: { allow: ["registry.npmjs.org"], deny: [] } });
+}
+```
+
+In the Durable Object, pass `{ container: ctx.container, storage: ctx.storage, files: new Files(ctx.container), image: ctx.container.images.sandbox, egress: (props) => ctx.exports.HarnessEgress({ props }) }`. The full file is [`examples/cloudflare-sandbox.ts`](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/cloudflare-sandbox.ts).
+
+**HTTPS is intercepted, so every sandbox trusts a CA of its own.** With internet off, no HTTPS leaves the container unless your Worker terminates its TLS, so each allowed HTTPS host gets an `interceptOutboundHttps()` target. Cloudflare signs those connections with a CA made for each container. After the container starts, `provision()` runs `CLOUDFLARE_TRUST_COMMAND`, which rebuilds the system bundle with that CA. If the step fails, the backend destroys the container and throws `SandboxUnavailableError`. Each client then costs this much:
+
+| Client | Once per container | Per process |
+| --- | --- | --- |
+| curl, Git and other clients of the system bundle | the trust step, 17 to 396 ms when measured | nothing |
+| Node, npm included | the trust step | `NODE_EXTRA_CA_CERTS`, which the backend adds to every command |
+| Python `requests` (untested) | the trust step | `REQUESTS_CA_BUNDLE`, which the backend adds too |
+| a runtime with its own store, such as Java's | the trust step and its own import, unmeasured | depends on the runtime |
+
+`CLOUDFLARE_CA_ENV` holds both variables, and they replace any value a caller passes. A policy with no HTTPS host registers no HTTPS intercept, so it has no CA, runs no trust step and gets neither variable. Your Worker, and the Cloudflare runtime that runs it, sees every allowed request in plain text, credential or not.
+
+**The handler's check is the boundary.** An HTTPS intercept is chosen by the TLS server name, but the request's URL comes from its `Host` header, which the sandbox controls. `cloudflareEgressFetch()` therefore forwards only when the protocol and the host of `new URL(request.url)` are in its props. It refuses with 403 an IP address, an internal name such as `localhost` or `metadata.google.internal`, a port other than the protocol's own, user info and any other host.
+
+The handler sends what it forwards with `redirect: "manual"`, so a redirect goes back to the sandbox and the next request is checked again. A refusal carries the header `x-buildanagent-egress: refused`, so you can tell it from the upstream's own 403.
+
+The backend compiles the `EgressPolicy` with `compileCloudflareEgress()`. A bare host in `allow` is HTTPS, and `name:80` allows plain HTTP to it as well, or alone. A container holds 64 hostname targets, and each host takes one for each protocol it allows, so a live run fit 32 hosts with both. When the policy needs more than 64 targets, it compiles to one HTTPS `*` target and one HTTP `*` target, and the handler carries the host list instead. A policy of 50 HTTPS-only and 20 both-protocol hosts needs 90 targets, so it compiles to `*`.
+
+`compileCloudflareEgress()` refuses some policies with the code `invalid_egress_options`: a port other than `:80`, an upper-case host, an internal name, a git route, a route whose header is `host`, two routes on one host, and routes that alone need more than 64 targets.
+
+**Credential injection is a narrow opt-in.** An `egress` policy with a header route gives the route's host a handler of its own, registered before every other intercept. That handler adds the credential only to HTTPS requests for the route's host, path and methods. The path works as it does on the local egress proxy: the sandbox asks for `https://api.github.com/github/user` on a route named `github`, and the handler sends `https://api.github.com/user` with the credential. Any other path or method on the host gets no credential. A host that is also in `allow` passes it unchanged, and a route-only host refuses it.
+
+The handler reads the credential from the Worker secret the route names, at each request, and a missing secret refuses the request instead of sending it bare. It replaces any value the sandbox sent for the route's header. It also redacts the credential from the response's headers and body, as written, percent-encoded, JSON-escaped and in base64. The harness never reads the value, and no value enters the container.
+
+Use a route only for a scoped token that is revocable or short-lived and worth little. Sandboxes hold no credential by default on every backend, and code can't check a token's scope, so review enforces that rule. The opt-in has five costs:
+
+- **Every container trusts a CA**, as above, with or without a route.
+- **Your Worker holds the secret** and sees each request to the route's host in plain text.
+- **A route serves every process.** Any process that sends the route's method to a path under the route gets the credential added, with no placeholder to check.
+- **An echoing host can still hand the credential back** in a form the redaction misses, such as a hash or a compressed copy.
+- **The secret lives in your Worker's environment**, so anyone who can deploy the Worker can read it.
+
+`provision()` checks the policy and compiles it before anything is made, registers each intercept before the container starts, and starts it with `enableInternet: false`. It then runs the trust step, makes the write roots and reads the policy back from its own record of the intercepts that registered, because Cloudflare reports none. Any difference throws `SandboxPolicyMismatchError`. With `egress` set, the policy's `network.allow` must list exactly its hosts, the routes' hosts included. The backend claims `mistakes`, `exfiltration` and `hostile_process`, at tier `microvm`.
+
+A command runs with no shell, with only the variables it was given, the container's `PATH` and `HOME`, and the CA variables. Its output streams to the host, which keeps at most `maxOutputBytes` of each stream (8 MiB by default). A timeout kills the command with signal 9 and resolves with exit code 124, the output so far and a note in `stderr`.
+
+The roots apply to the file calls and to a command's working directory, each path resolved inside the container with `realpath`, and `writeFile` refuses the protected files that `srt` and Docker guard. A command itself can touch the whole container, which holds nothing of the host's.
+
+`dispose()` ends each running command and destroys the container. A failed registration or any failure after the container started destroys it too, and a container that stops on its own fails every later call. One Durable Object runs one container, so `provision()` refuses while it runs or while another provision is under way. The backend lists no `resume`, `snapshot` or `pause`.
+
+**One Durable Object serves one egress policy, for good.** Cloudflare has no call that removes an intercept, and intercepts outlive a restart of the Durable Object. Before it registers any, the backend therefore writes a claim to `storage`, under the key `buildanagent:cloudflare-sandbox:egress`. The claim is a SHA-256 digest of what the policy reaches: its HTTPS and HTTP hosts, and each route's host, name, header, methods and credential name. A later `provision()` with another policy is refused, even after a restart, so use a new Durable Object for each policy.
+
+The order of `allow` doesn't matter, nor does `deny`, which makes no intercept. A policy with no host stores no claim, but a stored claim still refuses it.
+
+The backend has three limits:
+
+- **A Durable Object never changes policy.** Destroying a started container cleared its intercepts in a live run, so the stored claim is stricter than it must be after `dispose()`. The backend keeps it anyway, because no run has measured a container that never started.
+- **A file call costs two or three commands.** `realpath`, and for a write `mkdir -p`, run before the read or write, so a hostile process could still swap a link in between.
+- **The process tree is unchecked.** A stop sends signal 9 to the command, and whether that reaches its children is unverified, so the conformance case that checks it skips offline.
+
+The package's tests run the portability suite's sandbox and egress seams against an in-process fake of the container. The fake plays the egress behaviour measured on a real container, and the tests try to break each rule above, including with a wrong `Host` header on an allowed name and a restart of the Durable Object.
+
+The opt-in live run, `HARNESS_CLOUDFLARE_SANDBOX_LIVE=1 pnpm --filter @buildanagent/harness live:cloudflare-sandbox`, deploys a test Worker with its own image to your Cloudflare account and deletes it afterwards. It never runs in CI. It needs a `CLOUDFLARE_ACCOUNT_ID`, and preferably a `CLOUDFLARE_API_TOKEN` scoped to Workers and Containers, with which it runs Wrangler under a temp `HOME`. Without the token it uses your own Wrangler login, which lives under your real `HOME`, so Wrangler gets that `HOME`.
+
 ## A backend that claims a stop reads its policy back, and one that can't resume says so
 
 A backend that claims a stop reads back the policy it applied, and `provision()` compares it with the request before it returns. `srtSandbox()` rereads its settings file from disk, and `dockerSandbox()` reports the mounts and flags it creates each container with. If any field differs, `provision()` disposes the sandbox and throws `SandboxPolicyMismatchError`, so nothing runs under a policy you didn't ask for. The check treats `readRoots`, `writeRoots`, `network.allow` and `network.deny` as sets, and a narrower policy throws too.
@@ -317,7 +395,9 @@ A client that claims a stop but gives its sandbox no read-back, or one whose rea
 
 `stopsFor(tier, policy)` computes the stops that an applied policy delivers. Only a `microvm` stops a `hostile_process`. A policy that allows `*`, `0.0.0.0/0` or `::/0` loses `exfiltration`, and a root of `/` loses `mistakes`. A client that claims a stop its applied policy doesn't deliver is refused with the field `stops`, and the message names the cause, such as that the policy allows all hosts, so the sandbox cannot stop exfiltration. `srtSandbox()` and `dockerSandbox()` both claim `mistakes` and `exfiltration`, so `provision()` refuses a policy that allows every host on either.
 
-A hosted backend can also list `capabilities`: `resume`, `snapshot` and `pause`. Call them through `resumeSandbox(client, id, policy)`, `snapshotSandbox(client, sandbox)` and `pauseSandbox(client, sandbox)`. A resume reads the policy back as `provision()` does and sets the handle's `stops` from it. Unlike `provision()`, a resume that finds a mismatch throws and leaves the sandbox alone, because disposing it would destroy a paused sandbox and its work: the caller decides whether to dispose. A capability the client doesn't list rejects with `SandboxUnsupportedError`, code `sandbox_unsupported`. The `none`, `srt` and Docker backends list none, so a resume, a snapshot or a pause on them is always refused. The Vercel backend lists `resume` and `snapshot`, and `pause` when it is persistent.
+A hosted backend can also list `capabilities`: `resume`, `snapshot` and `pause`. Call them through `resumeSandbox(client, id, policy)`, `snapshotSandbox(client, sandbox)` and `pauseSandbox(client, sandbox)`. A resume reads the policy back as `provision()` does and sets the handle's `stops` from it. Unlike `provision()`, a resume that finds a mismatch throws and leaves the sandbox alone, because disposing it would destroy a paused sandbox and its work: the caller decides whether to dispose. A capability the client doesn't list rejects with `SandboxUnsupportedError`, code `sandbox_unsupported`.
+
+The `none`, `srt` and Docker backends list none, so a resume, a snapshot or a pause on them is always refused. The Vercel backend lists `resume` and `snapshot`, and `pause` when it is persistent. The Cloudflare backend lists none.
 
 None of this authenticates a caller. The read-back shows that the sandbox applies the policy you asked for, and the host still decides who may ask.
 
@@ -451,10 +531,11 @@ Three more cases check the read-back and the capabilities: a backend that claims
 
 `@buildanagent/harness/tools` holds the tools of every source in one registry, so permission rules, tool search and the session log read one description of each. `createToolRegistry()` returns it, and `register()` adds a tool with its source: `builtin`, `extension`, `client` or `mcp:<server>`.
 
+- **Definitions.** `register()` and `registerAll()` take a definition from `defineTool()` as it is, typed input and host context included, as `examples/order-tools.ts` does with `registerAll([status, history])`. A definition alone registers under its own name with the source `builtin`, the source of your app's own tools, and every default. A registration, `{ name, source, definition }`, names another source and sets the options a definition alone can't, such as `alias`, `exposure` or `override`.
 - **Names.** A tool's canonical name is checked once, at registration, against the SDK's rule of 1 to 64 characters from `A-Z`, `a-z`, `0-9`, `_` and `-`. An MCP tool is namespaced as `mcp__<server>__<tool>`. A second tool with a name already taken throws a `DuplicateToolError`, and an extension replaces a built-in only with `override: true`.
 - **Hashes.** An MCP tool whose server or tool name needs cleaning, holds a double underscore, starts or ends with an underscore, or makes the name run past 64 characters gets `_` and an eight-digit hash of its source and name. A name therefore depends on its tool alone and never on what was registered before it.
 - **Aliases.** A native or display alias stays apart from the canonical name. No alias may equal another tool's name or alias, in either order of registration, so a rule that matches either matches one tool.
-- **All or none.** `registerAll(tools)` registers a list, or none of it: when one tool is refused, it removes the ones the list registered before it and throws the error.
+- **All or none.** `registerAll(tools)` registers a list of definitions or registrations, or none of it: when one tool is refused, it removes the ones the list registered before it and throws the error.
 - **Exposure.** Every source has an exposure that the registry writes to each tool's `exposure`: `deferred` for MCP tools and `direct` for the rest. `setExposure(source, exposure)` changes it for a source, now and for tools registered later. A run keeps the exposure `definitions()` gave its tools, so call `definitions()` again for the next run. `definitions()` returns the tools in registration order and keeps it, so the cached prefix does not move when a tool activates.
 - **Tool search.** `toolSearchTool(registry, { activated })` is a `tool_search` tool, and `activated` is required. It matches a query against the `deferred` tools' names and descriptions, records the best matches in `activated` and names them to the model, with the description of a trusted tool. An untrusted tool's description, such as an MCP server's, counts as one matched word at most and is never quoted, and one untrusted source takes at most half the results. `toolSearchInterceptors(registry, activated)` sends the run's tools, including any from outside the registry, plus the activated ones. A deferred tool is therefore absent from each request until the model asks for it, and present in the next. The search ignores common words such as `the` and `for`, counts a repeated word once, and takes a `maxResults` of 1 or more. A `hidden` tool is never found, and `tool_search` itself is always sent, so a source set to `deferred` cannot leave the model with no way to find a tool. Register `tool_search` in the registry, because the interceptor sends it by that name and throws when the registry lacks it. Pass the same set to the tool and the interceptor, and a new one to each run.
 - **Host context.** `definitions(wrap, hostContext)` runs each tool through `wrap`, which can bind a write cap, shadow mode, a sandbox or the turn's host context. The registry sets the result's name and exposure, so a wrapper cannot rename or expose a tool. The host context reaches `execute` by the wrapper's closure, never through a schema, so it is in no request, event or saved context.
@@ -516,7 +597,7 @@ Each tool's contract:
 
 ## A session belongs to a user, and every store call names both
 
-`@buildanagent/harness/session` holds the `SessionStore` interface and `memoryStore()`, and `@buildanagent/harness/session/jsonl` holds `jsonlStore({ dir })` and `fileLock({ dir })`, which need Node's file system. A store keeps each session under a `SessionKey`, `{ userId, sessionId }`. `append`, `load` and `delete` take that key, and `list` takes the user, so no call finds a session by its id alone. A type test checks that a call with the id alone fails to compile. A session under another user looks exactly like one that doesn't exist: `load` yields nothing, `delete` does nothing and `list` leaves it out. A lookup must name the user even on a host that isolates users some other way, because adding the user later would change every caller.
+`@buildanagent/harness/session` holds the `SessionStore` interface, `memoryStore()` and `memoryLock()`, and `@buildanagent/harness/session/jsonl` holds `jsonlStore({ dir })` and `fileLock({ dir })`, which need Node's file system. A store keeps each session under a `SessionKey`, `{ userId, sessionId }`. `append`, `load` and `delete` take that key, and `list` takes the user, so no call finds a session by its id alone. A type test checks that a call with the id alone fails to compile. A session under another user looks exactly like one that doesn't exist: `load` yields nothing, `delete` does nothing and `list` leaves it out. A lookup must name the user even on a host that isolates users some other way, because adding the user later would change every caller.
 
 - **Append assigns and returns.** `append(key, entries, { expectedLastId })` takes entries without `seq`, assigns each its sequence number and returns the stored entries. A session's first entry must be its `session_header`, and every entry must pass the protocol's `parseEntry()`.
 - **Append is idempotent.** An entry already stored with the same content is not written again, and one stored with different content throws a `ConflictError`. A batch that is partly stored finishes on a retry. If another writer has extended the log since, the retry throws a `ConflictError`.
@@ -536,6 +617,7 @@ Each tool's contract:
 - **Stale.** A lock is stale only when its lease has lapsed and, on the same host, its process no longer exists. A lock whose process is alive is never taken, and neither is one whose lease still runs. A lock from another host is never taken by `acquire()`, because this host can't tell whether that process lives. `unlockSession({ dir }, key)` removes any lock and says what it removed. It is the library behind `buildanagent session unlock --force`, and the caller decides that it is safe.
 - **Takeover.** Taking a stale lock runs under a short-lived guard file, so two writers racing for one stale lock can't each delete the other's new lock. A lock file with no readable record blocks until it is older than a lease, because its writer may still be writing it.
 - **Release.** `release()` stops the renewal, waits for one in progress, and removes the lock only if it still holds this handle's token, so a writer that lost its lock never frees the next holder's.
+- **In memory.** `memoryLock()` from `@buildanagent/harness/session` keeps its locks in the process's memory, for tests and for a process that keeps its sessions in `memoryStore()`. It needs no file system, so it runs anywhere, workerd included. A hold has no lease and never expires: a writer that never calls `release()` keeps the session until the process ends. Each call returns a separate lock, so every `openSession()` on one store must share the same one. Its release, like the file lock's, frees the session only while the handle's token still holds it.
 - **Local disk only.** An exclusive create is not reliable on a network file system, so NFS and similar are unsupported. Another host needs a different `SessionLock`, such as a lease row in a database.
 - **Pid reuse.** If the system reuses a dead writer's pid, the stale lock stays until that process ends. The lease and the token make this a delay and never a corruption.
 - **The crash test.** A test spawns a child that takes the lock and appends in a loop, kills it with `SIGKILL`, and requires a new writer to get the lock within one lease and every complete entry to load.
@@ -592,6 +674,8 @@ The package sets no default period, and `days` must be a positive number or the 
 | `run_end` | `turn_end` |
 
 Call `runTurn()` once at a time per `Session`: its writes stay in order within one call, but two concurrent calls on one `Session` can interleave their entries. A turn may set `system`, `output`, `model`, `maxSteps`, `turnRetries`, `modelOptions`, `budgetUsd`, `signal`, `tools` and `hostContext`. `tools` is an allowlist of registered names, and an unknown name throws `invalid_turn_options`. `hostContext` reaches a tool as `ctx.app` and reaches no entry. `onRun` hands the caller the run, so it can `steer()` or `followUp()` it. `clientTool` runs every call to a tool registered with the `client_request` pattern in place of its own `execute`; the dispatcher sets it to send `tool/call`, and without it the tool's own `execute` runs.
+
+The `TurnResult` it returns is the SDK's result plus three fields: `sessionKey`, the session's id; `lastEntryId`, the id of the last entry the turn wrote; and `answer`, the model's answer as text. `answer` joins the text blocks of the last message the turn added, when that message is the model's, calls no tool and ended without an error or an abort. A text answer cut off at the output limit still counts. Every other turn has an `answer` of `undefined`. That covers a turn that ends on a tool call or its result (a pause, an output tool, `max_steps` or a stop after a tool step), a turn whose model call failed or was aborted before it answered, and a turn whose last message holds no text. A resume returns the same fields, so `answer` holds the text the resumed run ended with.
 
 ## One dispatcher answers every client, and a client in the same process needs no framing
 

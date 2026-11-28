@@ -16,6 +16,7 @@ The sections of README.md and every public export, generated from this package's
   - [Credential injection is a narrow opt-in, for scoped, short-lived, low-value tokens only](README.md#credential-injection-is-a-narrow-opt-in-for-scoped-short-lived-low-value-tokens-only)
   - [A sandbox that fails or is disposed is killed, and E2B's timeout is the backstop](README.md#a-sandbox-that-fails-or-is-disposed-is-killed-and-e2bs-timeout-is-the-backstop)
 - [The Vercel backend runs each sandbox in a microVM that holds no credentials](README.md#the-vercel-backend-runs-each-sandbox-in-a-microvm-that-holds-no-credentials)
+- [The Cloudflare backend runs each sandbox in a Durable Object's container, whose Worker checks every request](README.md#the-cloudflare-backend-runs-each-sandbox-in-a-durable-objects-container-whose-worker-checks-every-request)
 - [A backend that claims a stop reads its policy back, and one that can't resume says so](README.md#a-backend-that-claims-a-stop-reads-its-policy-back-and-one-that-cant-resume-says-so)
 - [Credentials and sandboxes: the sandbox holds none, and an authenticated action runs on the host](README.md#credentials-and-sandboxes-the-sandbox-holds-none-and-an-authenticated-action-runs-on-the-host)
   - [An authenticated action is a host-side tool that the pipeline decides](README.md#an-authenticated-action-is-a-host-side-tool-that-the-pipeline-decides)
@@ -144,6 +145,7 @@ The sections of README.md and every public export, generated from this package's
 - `MAX_SNAPSHOT_FILE_BYTES`: The largest file a snapshot keeps, in bytes.
 - `MAX_SNAPSHOT_FILES`: The most files a snapshot keeps.
 - `memoryIndex()`: A pointer index in memory, for tests and for a process that keeps its sessions in `memoryStore()`.
+- `memoryLock()`: A lock that holds its locks in this process's memory, for tests and for a process that keeps its sessions in `memoryStore()`.
 - `memoryStore()`: A store that keeps sessions in memory, for tests and for a process that doesn't need them after it ends.
 - `interface MemoryStoreOptions`: The options of `memoryStore()`.
 - `MessageBlockEntry`: re-exported from `@buildanagent/protocol`.
@@ -206,7 +208,7 @@ The sections of README.md and every public export, generated from this package's
 - `ToolResultEntry`: re-exported from `@buildanagent/protocol`.
 - `TurnEndEntry`: re-exported from `@buildanagent/protocol`.
 - `interface TurnOptions`: The options of one turn.
-- `type TurnResult`: What a turn returns: the SDK's result, and where the turn left the log.
+- `type TurnResult`: What a turn returns: the SDK's result, where the turn left the log, and the text of the model's answer.
 - `TurnStartEntry`: re-exported from `@buildanagent/protocol`.
 - `UsageEntry`: re-exported from `@buildanagent/protocol`.
 - `type WakeHandler`: What receives a wake: the id it was asked for and the time it was asked for.
@@ -436,6 +438,32 @@ The sections of README.md and every public export, generated from this package's
 - `vercelSandboxSdk()`: The real `@vercel/sandbox` client.
 - `interface VercelSandboxSdk`: The two calls of `@vercel/sandbox`'s `Sandbox` class the backend makes.
 - `class VercelSecretError`: The thrown error for a credential the egress policy names but the host can't supply.
+
+## Exports from `@buildanagent/harness/sandbox/cloudflare`
+
+- `CLOUDFLARE_CA_ENV`: The variables every command gets once the CA is trusted.
+- `CLOUDFLARE_CA_PATH`: The per-container CA the HTTPS intercepts sign with, which appears once an HTTPS intercept is registered.
+- `CLOUDFLARE_EGRESS_REFUSED_HEADER`: The header every refusal carries, so a test or a log can tell the handler's answer from the upstream's.
+- `CLOUDFLARE_HOSTNAME_TARGETS`: The hostname targets one container holds, measured on 2026-11-28: the 65th HTTPS hostname is refused, and an HTTP target for a name takes a place of its own.
+- `CLOUDFLARE_TRUST_COMMAND`: The trust step of Cloudflare's "Move outbound rules" page: keep a copy of the image's bundle once, wait up to 10 s for the container's CA, then write the bundle from the copy and the CA.
+- `interface CloudflareContainerLike`: A Durable Object's container, `ctx.container`, as the backend uses it.
+- `interface CloudflareEgressDeps`: What `cloudflareEgressFetch()` calls out to.
+- `cloudflareEgressFetch()`: Serves one request from a sandbox's container.
+- `interface CloudflareEgressPlan`: A compiled policy: the intercepts in registration order, and how they were chosen.
+- `interface CloudflareEgressProps`: What one intercept's handler may forward: plain data, passed as the `WorkerEntrypoint`'s props.
+- `interface CloudflareEgressRoute`: A credential route, as one handler applies it: the host, the path, the methods and the header it adds a Worker secret to.
+- `interface CloudflareExecOptions`: The options the backend passes to `exec()`.
+- `interface CloudflareExecOutput`: What a command in the container ended with, as `ExecProcess.output()` reports it.
+- `interface CloudflareFetcherLike`: A Worker binding that outbound traffic is sent to, such as `ctx.exports.HarnessEgress({ props })`.
+- `interface CloudflareFilesLike`: `@cloudflare/sandbox`'s `Files`, as the backend uses it: `new Files(ctx.container)` has this shape.
+- `type CloudflareInstanceType`: A container instance type, as the Durable Object Container API names them.
+- `interface CloudflareIntercept`: One outbound intercept: which call registers it, on which target, and the props of the handler it reaches.
+- `interface CloudflareProcessLike`: A command started in the container with `exec()`.
+- `cloudflareSandbox()`: Builds the Cloudflare Sandbox backend: tier `microvm`, claiming `mistakes`, `exfiltration` and `hostile_process`.
+- `interface CloudflareSandboxOptions`: The options of `cloudflareSandbox()`.
+- `type CloudflareStartOptions`: What the backend passes to `start()`: internet off always, and the image and instance type when the options name them.
+- `interface CloudflareStorageLike`: Storage that outlives the Durable Object's memory, as the backend uses it: a Durable Object's `ctx.storage` has this shape.
+- `compileCloudflareEgress()`: Checks `egress` and compiles it to the intercepts of one container.
 
 ## Exports from `@buildanagent/harness/credentials`
 

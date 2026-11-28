@@ -1,4 +1,4 @@
-// Chapter 22's analogy illustration for a sandbox: a lab glovebox. The work happens behind the glass, and only a chosen
+// Chapter 15's analogy illustration for a sandbox: a lab glovebox. The work happens behind the glass, and only a chosen
 // item passes through the port, as only a chosen host passes through a sandbox's egress door. The register's
 // lab-glovebox entry names it.
 import { Figure } from "../lib/svgkit.js";

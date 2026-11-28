@@ -1,8 +1,8 @@
 /**
  * `@buildanagent/harness/session`: the session log. The entry union lives in `@buildanagent/protocol`, so the protocol
  * never imports the harness, and this entry re-exports it for code that already imports the harness. It holds the
- * store interface, `memoryStore()` and the read-only `secretKeyStore()`, and nothing that needs Node. `jsonlStore()` is in
- * `@buildanagent/harness/session/jsonl`.
+ * store interface, `memoryStore()`, `memoryIndex()`, `memoryLock()` and the read-only `secretKeyStore()`, and nothing
+ * that needs Node. `jsonlStore()` and `fileLock()` are in `@buildanagent/harness/session/jsonl`.
  *
  * @module @buildanagent/harness/session
  */
@@ -79,7 +79,7 @@ export {
 } from "./approvals.js";
 export { effectScope } from "./effect-scope.js";
 export { ConflictError, EntryTooLargeError } from "./errors.js";
-export type { LockHandle, SessionLock } from "./lock.js";
+export { type LockHandle, memoryLock, type SessionLock } from "./lock.js";
 export { type MemoryStoreOptions, memoryStore } from "./memory-store.js";
 export { type MigrateOptions, type Migration, type MigrationResult, migrateSession } from "./migrate.js";
 export { memoryIndex, type SessionIndex } from "./pointer.js";

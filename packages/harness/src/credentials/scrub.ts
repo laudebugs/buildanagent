@@ -61,6 +61,24 @@ export function secretForms(secrets: readonly string[]): string[] {
   return [...found].sort((a, b) => b.length - a.length);
 }
 
+// The shortest part of a header value worth looking for on its own, so a short scheme word redacts nothing.
+const MIN_TOKEN = 8;
+
+/**
+ * The values to keep out of a sandbox and scrub from what it returns, for credentials that travel as header values: each
+ * value, and the token after its scheme, such as the `ghp_…` of `Bearer ghp_…`, which a command could carry without the
+ * scheme.
+ */
+export function headerSecretParts(values: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const value of values) {
+    found.add(value);
+    const token = /^[A-Za-z][A-Za-z0-9_-]* (.+)$/.exec(value)?.[1]?.trim();
+    if (token !== undefined && token.length >= MIN_TOKEN) found.add(token);
+  }
+  return [...found];
+}
+
 function scrubText(text: string, patterns: readonly string[]): string {
   let result = text;
   for (const pattern of patterns) {

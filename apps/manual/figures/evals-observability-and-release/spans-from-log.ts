@@ -1,4 +1,4 @@
-// Chapter 25's flat figure of a run's spans projected from its session log: each span is computed from log entries,
+// Chapter 19's flat figure of a run's spans projected from its session log: each span is computed from log entries,
 // so the log stays the only record and telemetry is a view of it. The mapping is the harness's `projectSpans()`
 // (packages/harness/src/telemetry/plan.ts); the session's root `invoke_agent` span opens at no one entry, so the
 // first row shows the `turn` span a run's entries bound.
