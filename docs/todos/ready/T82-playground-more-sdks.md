@@ -11,7 +11,7 @@
 
 ## Goal
 
-Make three more harnesses' tabs runnable, so that four harnesses (ours, the AI SDK, OpenAI Agents and LangChain) cover the chapters on the loop, tools, stopping, approvals, events, memory and testing. The report's evidence for these three rests on declared export conditions, and no one has bundled and run them yet.
+Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four harnesses then cover the chapters on the loop, tools, stopping, approvals, events, memory and testing. The report's evidence for these three rests on declared export conditions, and no one has bundled and run them yet.
 
 ## Context
 
