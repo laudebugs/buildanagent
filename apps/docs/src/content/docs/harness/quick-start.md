@@ -40,6 +40,8 @@ A turn is one input and everything the agent does until it stops: the model call
 ```ts file="packages/harness/examples/quick-start.ts" region="turns"
 ```
 
+Each result's `answer` holds the text of the model's reply, such as "The codeword was PELICAN." for the second turn. A turn that ends without a text reply, such as one that pauses for an approval, has an `answer` of `undefined`.
+
 The example closes the session in a `finally` block, so a turn that throws still releases the lock:
 
 ```ts file="packages/harness/examples/quick-start.ts" region="close"

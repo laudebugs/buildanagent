@@ -206,7 +206,7 @@ The sections of README.md and every public export, generated from this package's
 - `ToolResultEntry`: re-exported from `@buildanagent/protocol`.
 - `TurnEndEntry`: re-exported from `@buildanagent/protocol`.
 - `interface TurnOptions`: The options of one turn.
-- `type TurnResult`: What a turn returns: the SDK's result, and where the turn left the log.
+- `type TurnResult`: What a turn returns: the SDK's result, where the turn left the log, and the text of the model's answer.
 - `TurnStartEntry`: re-exported from `@buildanagent/protocol`.
 - `UsageEntry`: re-exported from `@buildanagent/protocol`.
 - `type WakeHandler`: What receives a wake: the id it was asked for and the time it was asked for.
