@@ -158,13 +158,10 @@ Five of the eight other capstones set no step cap in the file, so those runs end
 ## Key points
 
 - A mock model removes the model from a test, so the same code gives the same answer on every run, with no key and no bill, but a passing test proves less than it seems.
-- A mock replaces the provider at one of three seams: an object in your process, a shim inside workerd, or an HTTP API behind a real CLI.
-- The seam decides what a passing test covers: a mock inside the process leaves the real provider adapter unexercised, and the HTTP seam brings more of the stack under test, up to the CLI's own loop.
+- A mock replaces the provider at one of three seams: an object in your process, a shim inside workerd, or an HTTP API behind a real CLI, and the seam decides what a passing test covers.
 - A test at a seam still proves only that your code handles the answers you scripted.
-- A check proves only the rule you wrote.
-- Write rules an empty answer cannot pass.
-- Before you trust a check, ask what a do-nothing agent would do to it.
-- If a do-nothing agent would still pass the check, the check is the problem, and it needs a condition on the answer's content, on a side effect, or on a count of calls.
+- A check proves only the rule you wrote, so write rules an empty answer cannot pass.
+- Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, it needs a condition on the answer's content, on a side effect, or on a count of calls.
 - A complete agent is a lookup tool, a risky tool behind a gate, a typed result and a cap, and its checks say which of them holds.
 - The seven other capstones look up a customer and gate an escalation as ours does, but the Claude Agent SDK and Pi capstones deny or block it outright, while the other five and ours stop the run and wait for an answer.
 - The cap is the part of a first agent that is easiest to forget, because a scripted model never loops and a real one can.
