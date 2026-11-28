@@ -161,6 +161,77 @@ test("the tabs show one listing at a time, switch from the keyboard and make no 
   assert.deepEqual(requests, []);
 });
 
+const shownPanels = () => [...document.querySelectorAll<HTMLElement>(".tabs__panel")].map((panel) => !panel.hidden);
+const linkTo = (href: string, attributes = "") => {
+  document.body.insertAdjacentHTML("beforeend", `<a href="${href}" ${attributes}>Listing</a>`);
+  return document.body.lastElementChild as HTMLAnchorElement;
+};
+const spyOnScroll = () =>
+  vi.spyOn(window.HTMLElement.prototype as unknown as HTMLElement, "scrollIntoView").mockImplementation(() => {});
+
+test("arriving with the fragment of a listing in a hidden tab shows that tab and scrolls to the listing", async () => {
+  const scroll = spyOnScroll();
+  window.location.hash = "#lst-hello-other";
+  await import("../src/scripts/tabs.js");
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.equal((scroll.mock.contexts[0] as unknown as HTMLElement | undefined)?.id, "lst-hello-other");
+  assert.deepEqual(requests, []);
+});
+
+for (const type of ["reload", "back_forward"]) {
+  test(`a ${type} navigation to the fragment of a hidden listing shows the tab and leaves the scroll position the browser restored`, async () => {
+    const scroll = spyOnScroll();
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type } as unknown as PerformanceEntry]);
+    window.location.hash = "#lst-hello-other";
+    await import("../src/scripts/tabs.js");
+    assert.deepEqual(shownPanels(), [false, true]);
+    assert.equal(scroll.mock.calls.length, 0);
+  });
+}
+
+test("a percent-encoded fragment finds its element as HTML does, as written first and then decoded", async () => {
+  document.getElementById("lst-hello-other")?.setAttribute("id", "lst-héllo-other");
+  window.location.hash = "#lst-h%C3%A9llo-other";
+  await import("../src/scripts/tabs.js");
+  assert.deepEqual(shownPanels(), [false, true]);
+});
+
+test("a plain click on a link into a hidden tab shows the tab, even when the address bar already holds its fragment", async () => {
+  window.location.hash = "#lst-hello-other";
+  await import("../src/scripts/tabs.js");
+  document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
+  assert.deepEqual(shownPanels(), [true, false]);
+  linkTo("/second/#lst-hello-other").click();
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.deepEqual(requests, []);
+});
+
+test("a click that opens the link in another tab, downloads it or was handled by another script leaves the tabs alone", async () => {
+  await import("../src/scripts/tabs.js");
+  const MouseEventClass = window.MouseEvent as unknown as typeof MouseEvent;
+  const clickWith = (link: HTMLAnchorElement, init: MouseEventInit = {}) =>
+    link.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true, ...init }));
+  const link = linkTo("/second/#lst-hello-other");
+  for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    clickWith(link, init);
+  }
+  for (const attributes of ['target="_blank"', "download"]) clickWith(linkTo("/second/#lst-hello-other", attributes));
+  link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  clickWith(link);
+  assert.deepEqual(shownPanels(), [true, false]);
+});
+
+test("a hash change, as going back to a fragment fires, shows the tab and scrolls to the listing", async () => {
+  const scroll = spyOnScroll();
+  await import("../src/scripts/tabs.js");
+  // happy-dom fires hashchange on its own timers, which the fake timers hold, so the test fires it as the browser does.
+  window.location.hash = "#lst-hello-other";
+  window.dispatchEvent(new window.Event("hashchange"));
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.equal((scroll.mock.contexts[0] as unknown as HTMLElement | undefined)?.id, "lst-hello-other");
+  assert.deepEqual(requests, []);
+});
+
 test("neither script names an API that can reach the network", () => {
   for (const name of ["steps", "tabs"]) {
     const source = readFileSync(new URL(`../src/scripts/${name}.ts`, import.meta.url), "utf8");
