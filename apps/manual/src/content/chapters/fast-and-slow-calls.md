@@ -2,7 +2,7 @@
 title: "Fast and slow calls: effort, decision models, cascades and when a router pays"
 summary: An agent can answer with a call that emits no reasoning or with one that reasons first, and the choice costs money, time and cache. This chapter defines fast calls, slow calls and decision models by what they emit, then shows when to lower effort, when to escalate on a check that code runs, and when a model router pays for itself.
 opening: scenario
-sources: [typesafe-system-one, anthropic-haiku-5-5, anthropic-effort, talker-reasoner, swiftsage, yu-distilling-system-2, qwen3-report, adaptthink, anthropic-choosing-a-model, anthropic-cost-and-intelligence, chen-overthinking, cuadron-overthinking, openai-prompt-caching, openrouter-auto-router, anthropic-effort-per-message, buildanagent-gateway-readme-current]
+sources: [typesafe-system-one, anthropic-haiku-5-5, anthropic-effort, talker-reasoner, swiftsage, yu-distilling-system-2, qwen3-report, adaptthink, anthropic-choosing-a-model, anthropic-cost-and-intelligence, chen-overthinking, cuadron-overthinking, openai-prompt-caching, openrouter-auto-router, anthropic-effort-per-message, buildanagent-gateway-readme-current, typesafe-models, cloudflare-clef, openai-decisions-api, typesafe-primitives, microsoft-decision-1, typesafe-model-jaggedness, typesafe-probability-routing, halimeh-nudge]
 glossary: [fast-call, slow-call, decision-model, model-router, cascade]
 switchTo: []
 ---
@@ -59,6 +59,36 @@ Four limits narrow the mechanism, and each one decides whether you can use it to
 - Our gateway cannot send either mechanism. It has no typed `effort`{checked=row-32} option, and its `extraBody`{checked=row-21} escape hatch carries only fields such as `reasoning_effort`{checked=row-21}, in the OpenAI chat adapter, and cannot change the `messages`{checked=row-21} that a per-message effort needs [@buildanagent-gateway-readme-current]. A typed `effort`{checked=row-32} option is an open design question in our SDK plan, not something this chapter assumes.
 
 Until your stack can send a cache-preserving change, pick one effort for each role when the session starts, and change it only at a boundary, as you would a model. A per-message change, where your provider has one, may then happen mid-session, and your log should record it as it records a model change.
+
+## Ask a decision model fixed-set questions, keep arithmetic and consent in code, and measure calibration on your own data
+
+Three vendors sell a decision model through one wire shape, which is why we treat them as one idea. You send a state and typed questions, and you receive a probability for every allowed answer. As of November 2026, the three differ in details but not in shape.
+
+:::table[Three vendors, one wire shape: a state and typed questions in, a probability for each allowed answer out]{#decision-wire-shapes}
+| Vendor and model | Question types | Questions per request | Input price per million tokens |
+| --- | --- | --- | --- |
+| TypeSafe Jev 1.14 | `choice`{checked=row-35}, `score`{checked=row-35}, `noul`{checked=row-35} and `box`{checked=row-35} | No fixed number, within 64,000 tokens | $0.042, output free |
+| Cloudflare Clef | `noul`{checked=row-36}, `choice`{checked=row-36} and `score`{checked=row-36} | 1 to 64 | $0.24, output free |
+| OpenAI Decisions API on `gpt-6-luna` | `predicate`{checked=row-37}, `choice`{checked=row-37} and `score`{checked=row-37} | 1 to 400 | $0.10 uncached, output free |
+:::
+
+Every price in [[tbl:decision-wire-shapes]] and every speed or accuracy figure the vendors publish is the vendor's own, and we found no independent test of any decision model's calibration. The sources are TypeSafe's, Cloudflare's and OpenAI's own pages [@typesafe-models; @cloudflare-clef; @openai-decisions-api].
+
+Ask a decision model a question only when its answers form a fixed set and a person could give one in a second. TypeSafe's guidance is to "ask for one snap judgment per question". "Does this message convey urgency?" fits, while "Analyze this message and determine the best course of action" needs slow reasoning, so you split it into smaller questions or give it to a slow call [@typesafe-primitives]. Questions in one request are independent: one answer does not become context for another, so a question that depends on an earlier answer needs a second request from your code.
+
+Act on the probability of the option your code will take, and set the threshold from labelled data. A probability from a decision model is calibrated across groups of predictions, and TypeSafe warns that this "does not guarantee that an individual answer is correct" [@typesafe-system-one]. Microsoft advises, for its Decision-1 preview, that where confidence sets a threshold you "validate their calibration on your own data" [@microsoft-decision-1], and OpenAI's guide says: "Use labeled examples from your application to set thresholds for routing, filtering, or review" [@openai-decisions-api]. All three statements are vendor guidance. None comes with an independent test.
+
+Keep anything code can compute in code. TypeSafe's page on its model's weak spots puts "Keep the arithmetic in code" in its table of failures, and says of extraction and arithmetic: "Extraction is a judgment, so give it to the model. Arithmetic is not, so keep it in code" [@typesafe-model-jaggedness]. The same page says Jev "is not trained to generate text", so a decision model cannot also write the reply. [[lst:decision-gate]] applies both rules to a refund. It gates three tool calls with a threshold for each level of risk, and it asks the model for a month and a day, then compares the date with today's in code.
+
+:::listing[A gate over a decision model: one bar per level of risk, and the date compared in code]{#decision-gate file="packages/sdk/examples/15-decision-gate.ts" region="gate"}
+::note[Each tool has its own bar. A lookup acts above 0.67 and a refund above 0.93, and at or below its bar a call asks a person. A transfer's bar is infinite, so it always asks.]{#bars}
+:::
+
+The model supplies two answers that a person would give at a glance, the month and the day, and each comes only when its probability is above 0.9. Your code turns them into a number of days and compares it with the 30-day return window, so a refund the model is sure the customer wants is still denied when the purchase is 39 days old. The day question needs the month first, so the code sends two requests, and the example's checks prove that a question naming an earlier answer throws. The decision model here is a table that imitates the request shape in [[tbl:decision-wire-shapes]]. It measures nothing, and every probability in it is one the example chose.
+
+A decision model is not a security boundary, and a probability states intent, not consent. TypeSafe says that "text that argues for its own classification" can move the answer [@typesafe-model-jaggedness]. Its banking example gave the hesitant "Um, the transfer thing... yeah, go ahead I guess" a 0.99 for `approve_transfer`{checked=row-50}, and the docs add that this shows which action the user wants, not that they checked the details [@typesafe-probability-routing]. That is why the gate in [[lst:decision-gate]] always asks about a transfer, whatever the probability.
+
+A slow call changes the weakness and does not remove it. In [[paper:halimeh-nudge]], six models from three providers made 21,600 simulated shopping decisions, with reasoning either disabled or at high effort. High effort roughly halved the odds of choosing a preselected default (an estimated 92% of choices fell to 86%) and raised the odds of choosing the option labelled as socially endorsed by 1.71 (96% rose to 98%). Reasoning moved the route a nudge takes and did not close it. A decision model therefore answers a question for your code and decides nothing that your code must not decide. Approvals, sandboxes and credentials stay with the chapters that cover them, [[ch:approvals-guardrails-and-injection]] and [[ch:permissions-sandboxes-and-credentials]].
 
 ## Exercises
 
