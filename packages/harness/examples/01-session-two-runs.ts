@@ -2,9 +2,9 @@
 // rebuilds its conversation from that log, so its request carries the first turn. The book's Chapter 5 lists it beside
 // the OpenAI Agents SDK's MemorySession. The model is a scripted one, so the example runs offline.
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 
 // #region session
 const { adapter, model } = scripted([

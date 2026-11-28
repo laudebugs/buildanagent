@@ -143,6 +143,7 @@ The sections of README.md and every public export, generated from this package's
 - `MAX_SNAPSHOT_FILE_BYTES`: The largest file a snapshot keeps, in bytes.
 - `MAX_SNAPSHOT_FILES`: The most files a snapshot keeps.
 - `memoryIndex()`: A pointer index in memory, for tests and for a process that keeps its sessions in `memoryStore()`.
+- `memoryLock()`: A lock that holds its locks in this process's memory, for tests and for a process that keeps its sessions in `memoryStore()`.
 - `memoryStore()`: A store that keeps sessions in memory, for tests and for a process that doesn't need them after it ends.
 - `interface MemoryStoreOptions`: The options of `memoryStore()`.
 - `MessageBlockEntry`: re-exported from `@buildanagent/protocol`.

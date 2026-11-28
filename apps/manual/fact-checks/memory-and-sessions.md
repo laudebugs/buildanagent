@@ -273,11 +273,21 @@ Each row reads `12-thread-owner.ts` and its transcript as committed with the exa
 | 154 | Note `not-found` and rule 3: both cases return the one `NOT_FOUND` constant, before `agent.invoke` runs, so the model never sees the call; their responses cannot differ, and a check confirms that they match | Rule 3; [[lst:thread-owner-langchain]] note and replay paragraph | ✅ | `verify/langchain/examples/12-thread-owner.ts` line 26 is the only return of `NOT_FOUND` (declared at line 17), and line 27 comes after it. The checks at lines 44–47 (the two responses match) and 48 (two model requests) pass in `verify/langchain/results/transcripts/12-thread-owner.json`. The JSON comparison only confirms what the single return path guarantees. Replaces the second half of row 146 |
 | 155 | The replay paragraph no longer adds "LangChain did nothing wrong here" and the section keeps its earlier statement that none of these SDKs is wrong | § A session id finds a session | ✅ | The section's sentence "None of these SDKs is wrong" (checked with rows 13 and 143: `MemorySaver` files snapshots by thread id and ties no user to it, which is a design choice and not a fault). Replaces row 150 |
 
+## L12h1: `memoryLock()` moves into the package (2026-11-28)
+
+The owner chose on 2026-11-28 to export `memoryLock()` from `@buildanagent/harness/session`, so the examples import it from the package and `examples/lib/check.ts` no longer holds a copy. Each row below corrects one of rows 134 to 136.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 156 | Corrects row 134: the package exports `memoryLock()`, which keeps each lock in the process's memory, beside `fileLock()`, which keeps it in a file | § A session keeps the conversation, our note 4; § Threads, our note 2; § Saving and resuming, our note 1 | ✏️ | `packages/harness/src/session/lock.ts` defines `memoryLock()`, and `src/session/index.ts` exports it from `@buildanagent/harness/session`; `src/session/jsonl.ts` still exports `fileLock`. The three examples import `memoryLock` from `@buildanagent/harness/session` (`01-session-two-runs.ts:5`, `02-session-key.ts:6`, `03-resume-from-log.ts:7`). Row 134's "the example folder's helper" stopped being true with this change |
+| 157 | Corrects row 135's source: the package's `memoryLock()` gives each hold its own token and frees the lock on release only while that token still holds it | `src/session/lock.ts` | ✏️ | `packages/harness/src/session/lock.ts`, `memoryLock()`: `held: () => holders.get(name) === token` and `if (holders.get(name) === token) holders.delete(name)`. `test/session/memory-lock.test.ts` runs the lock conformance case "release frees the session for the next writer and is safe to call twice" against it and passes. The claim of row 135 holds; only its home moved from `lib/check.ts` |
+| 158 | Corrects row 136: the `#lock` notes and the `#store` note now say that `memoryLock()` keeps the lock in memory, and none says the lock is the example folder's | § A session keeps the conversation; § Threads; § Saving and resuming | ✏️ | The chapter's three notes, rewritten with this row; the `// book:note lock` markers in `01-session-two-runs.ts:17` and `02-session-key.ts:19` and `// book:note store` in `03-resume-from-log.ts:13` are unchanged, and `check:book` passes |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 133 |
-| ✏️ corrected | 18 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146 and 150) |
+| ✏️ corrected | 21 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157 and 158) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 6 (rows 45, 74, 98, 101, 151 and 152) |
-| Total | 155 |
+| Total | 158 |
