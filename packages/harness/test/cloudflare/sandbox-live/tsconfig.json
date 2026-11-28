@@ -1,0 +1,12 @@
+{
+  // The backend's container, files and binding shapes, checked against the Workers runtime's own types with the
+  // package's strict flags. The live run's Worker itself is bundled by esbuild when the run starts: it reaches the SDK
+  // through the redaction helpers, and the SDK's sources assume Node's globals.
+  "extends": "../../../../../tsconfig.packages.json",
+  "compilerOptions": {
+    "lib": ["es2024"],
+    "types": ["@cloudflare/workers-types"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["type-fit.ts"]
+}

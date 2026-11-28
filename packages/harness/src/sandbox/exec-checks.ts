@@ -25,3 +25,17 @@ export function checkCommand(command: readonly string[]): void {
     throw new HarnessError("invalid_sandbox_options", "a sandbox command is a non-empty list of strings");
   }
 }
+
+/** The exit code a command stopped at its timeout resolves with, as `timeout(1)` uses. */
+export const TIMEOUT_EXIT_CODE = 124;
+
+const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Throws unless every variable has a shell-safe name and a string value with no NUL. */
+export function checkEnvironment(env: Readonly<Record<string, string>>): void {
+  for (const [name, value] of Object.entries(env ?? {})) {
+    if (!VARIABLE_NAME.test(name) || typeof value !== "string" || value.includes("\0")) {
+      throw new HarnessError("invalid_sandbox_options", `${JSON.stringify(name)} is not a usable variable`);
+    }
+  }
+}

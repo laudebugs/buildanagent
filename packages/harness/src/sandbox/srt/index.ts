@@ -21,12 +21,12 @@ import {
   existing,
   findOnPath,
   HostFiles,
-  isProtectedPath,
   realOrSelf,
   spellings,
   workspaceRoot,
 } from "../host-files.js";
 import { type NodeModules, nodeModules, ProcessRunner } from "../process.js";
+import { isProtectedPath } from "../protected-paths.js";
 import type { ExecOptions, ExecResult, Sandbox, SandboxClient, SandboxPolicy, WorkspaceManifest } from "../types.js";
 import { type SrtPolicyNames, type SrtSettingsInput, srtPolicyFromSettings, srtSettings } from "./settings.js";
 
