@@ -119,14 +119,14 @@ The summary at the end of the chapter restates claims the sections above already
 | 69 | A check proves only the rule you wrote, so write rules an empty answer cannot pass. | § A check proves the rule you wrote | ✅ | The section's heading, "A check proves the rule you wrote, so write rules an empty answer cannot pass"; rows 23 and 24, and row 23 shows an empty answer passing a weak check. The second half is the chapter's advice, kept as advice; the ✅ covers a faithful restatement, not proof |
 | 70 | Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, it needs a condition on the answer's content, on a side effect, or on a count of calls. | § A check proves the rule you wrote | ✅ | The section's last paragraph, "Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, the check is the problem, and it needs a condition on the answer's content, on a side effect, or on a count of calls"; rows 23 and 30, with the three kinds of condition in row 29. The chapter gives this as advice and the bullet keeps the condition "if the check still passes"; the ✅ covers a faithful restatement, not proof |
 | 71 | A complete agent is a lookup tool, a risky tool behind a gate, a typed result and a cap, and its checks say which of them holds. | § A complete agent | ✅ | § A complete agent, its heading and opening paragraph; rows 26 and 29 |
-| 72 | The seven other capstones look up a customer and gate an escalation as ours does, but the Claude Agent SDK and Pi capstones deny or block it outright, while the other five and ours stop the run and wait for an answer. | § A complete agent | ✅ | § A complete agent, the paragraphs "Seven more capstones" and "Two of the other seven do not pause"; rows 32, 33 and 34. The bullet says nothing about the step cap, which row 36 shows the capstones do not share |
+| 72 | The OpenAI Agents SDK, LangChain, Google ADK, Cloudflare Agents and Copilot SDK capstones stop the run and wait for an answer, as ours does; the Claude Agent SDK and Pi capstones deny or block the escalation. | § A complete agent | ✅ | § A complete agent, the paragraphs "Seven more capstones" and "Two of the other seven do not pause"; rows 32, 33 and 34, which name the five SDKs that pause and the two that deny or block. The bullet names the capstones where the chapter counts them, and says nothing about the step cap, which row 36 shows the capstones do not share |
 | 73 | The cap is the part of a first agent that is easiest to forget, because a scripted model never loops and a real one can. | § A complete agent | ⚠️ | The section's last sentence; row 38 (⚠️, our reading) backs it. This row restates that claim faithfully, including the marking: the ⚠️ stands, and the claim is our reading, not proof |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 67 |
+| ✅ confirmed | 63 |
 | ✏️ corrected | 6 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 77 |
+| Total | 73 |
