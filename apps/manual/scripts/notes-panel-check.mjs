@@ -125,6 +125,9 @@ function edgeColors(page) {
       ["green", "--color-highlight-edge-green"],
       ["blue", "--color-highlight-edge-blue"],
       ["pink", "--color-highlight-edge-pink"],
+      ["coral", "--color-highlight-edge-coral"],
+      ["violet", "--color-highlight-edge-violet"],
+      ["teal", "--color-highlight-edge-teal"],
     ]) {
       probe.style.color = `var(${token})`;
       out[color] = getComputedStyle(probe).color;
@@ -297,7 +300,11 @@ async function desktop(browser, name) {
   check(a.action === "share", `${name}: ArrowDown moves to Share`);
   await page.keyboard.press("ArrowDown");
   a = await active(page);
-  check(a.role === "menuitemradio" && a.text === "Amber", `${name}: then to the first colour`);
+  check(a.role === "menuitemradio" && a.text === "Highlight", `${name}: then to the kind of mark`);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  a = await active(page);
+  check(a.role === "menuitemradio" && a.text === "Amber", `${name}: then past Underline to the first colour`);
   await page.keyboard.press("ArrowRight");
   a = await active(page);
   check(a.text === "Green", `${name}: ArrowRight moves between the colours`);
@@ -321,8 +328,7 @@ async function desktop(browser, name) {
 
   // 5. A colour picked from the keyboard recolours the highlight and the card at once.
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
@@ -658,7 +664,7 @@ async function forced(browser, name) {
   await page.click(".notes-open");
   await page.click(".notes-card:first-child .notes-card__more");
   const ring = await page.evaluate(() => {
-    const checked = document.querySelector(".notes-menu:not([hidden]) [aria-checked='true']");
+    const checked = document.querySelector(".notes-menu:not([hidden]) .notes-swatch[aria-checked='true']");
     const before = getComputedStyle(checked, "::before");
     return { adjust: before.forcedColorAdjust, outline: before.outlineStyle };
   });

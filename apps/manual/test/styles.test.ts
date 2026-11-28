@@ -6,7 +6,7 @@ import { test } from "vitest";
 // the decorative tokens never colour text, focus rings or lines that carry meaning.
 const src = new URL("../src/", import.meta.url);
 const files = readdirSync(src, { recursive: true, encoding: "utf8" })
-  .filter((path) => /\.(css|astro)$/.test(path) && path !== "styles/tokens.css")
+  .filter((path) => /\.(css|astro)$/.test(path) && path !== "styles/tokens.css" && path !== "styles/themes.css")
   .map((path) => ({ path, text: readFileSync(new URL(path, src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
 
 const DECORATIVE = /var\(--(color-rule|color-highlight|panel-grid|panel-border)\)/;
@@ -22,9 +22,19 @@ function declarations(text: string): { property: string; value: string }[] {
 
 test("the rule, highlight, grid and border tokens appear only on borders and backgrounds", () => {
   assert.ok(files.length > 0);
+  // A custom property may carry a decorative token, such as a mark's --mark-fill, when every use of it is a border
+  // or a background too.
+  const carriers = new Set<string>();
+  for (const { text } of files) {
+    for (const { property, value } of declarations(text)) {
+      if (property.startsWith("--") && DECORATIVE.test(value)) carriers.add(property);
+    }
+  }
+  const used = new RegExp(`var\\((${[...carriers].join("|") || "--none"})\\b`);
   for (const { path, text } of files) {
     for (const { property, value } of declarations(text)) {
-      if (!DECORATIVE.test(value)) continue;
+      if (property.startsWith("--") && carriers.has(property)) continue;
+      if (!DECORATIVE.test(value) && !used.test(value)) continue;
       assert.match(property, DECORATIVE_PROPERTIES, `${path}: ${property} uses a decorative-only token`);
     }
   }

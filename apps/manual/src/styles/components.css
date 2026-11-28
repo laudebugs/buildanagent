@@ -54,28 +54,197 @@
   margin-left: auto;
 }
 
-/* Theme toggle */
+/* Theme picker: an icon button that opens the theme list under the header at the window's right. The list has two
+   groups of native radios: the mode, as a three-part switch, and the palettes, each beside its name and a sample of its
+   light and dark themes in their own colours, so the name, not the colour, says which it is. The list is a native
+   popover, so Escape and a click outside close it and focus returns to the button. */
 
-.theme-toggle {
+.theme-picker {
   justify-content: center;
   min-width: 2.25rem;
   padding-inline: 0.25rem;
   color: var(--color-text-muted);
 }
 
-.theme-toggle__icon {
-  display: none;
+.theme-picker__icon {
+  display: block;
   width: 1.15rem;
   height: 1.15rem;
 }
 
-.theme-toggle[data-mode="dark"] .theme-toggle__icon--sun,
-.theme-toggle[data-mode="light"] .theme-toggle__icon--moon {
-  display: block;
+.theme-picker:hover {
+  color: var(--color-text);
 }
 
-.theme-toggle:hover {
+.theme-panel {
+  position: fixed;
+  inset: calc(var(--header-height, 3.5rem) + 4px) max(8px, env(safe-area-inset-right)) auto auto;
+  box-sizing: border-box;
+  width: min(19rem, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--header-height, 3.5rem) - 16px);
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 6px;
+  background-color: var(--color-background);
   color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+}
+
+.theme-panel:not(:popover-open) {
+  display: none;
+}
+
+.theme-panel__group {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.theme-panel__title {
+  margin-block-end: 6px;
+  padding: 0;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.theme-panel__option {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-block-size: 40px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.theme-panel__option:hover {
+  background-color: var(--panel-background);
+}
+
+.theme-panel__option:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.theme-panel__input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+/* The sample shows a palette's light and dark themes side by side: "Aa" in each theme's text colour on its page, the
+   pair edged in the muted text, which reaches 3:1 on the page in every theme. */
+.theme-panel__sample {
+  display: inline-flex;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 2.75rem;
+  block-size: 1.75rem;
+  overflow: hidden;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 4px;
+  font-family: var(--font-display);
+  line-height: 1;
+}
+
+.theme-panel__sample > span {
+  display: flex;
+  flex: 1 1 50%;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+}
+
+/* The mode is a three-part switch: three native radios in one bordered row, the checked one filled in the text colour
+   with page-coloured text, the pair the page's selection uses. */
+.theme-panel__switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block-end: 10px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.theme-panel__mode {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 36px;
+  padding: 4px 6px;
+  border-inline-start: 1px solid var(--color-rule);
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.theme-panel__mode:first-of-type {
+  border-inline-start: 0;
+}
+
+.theme-panel__mode .theme-panel__input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-panel__mode:has(:checked) {
+  background-color: var(--color-text);
+  color: var(--color-background);
+}
+
+/* The focus ring is the accent, with a 2px band of page colour inside it, so it keeps its 3:1 against the page even on
+   the checked segment's text-coloured fill. */
+.theme-panel__mode:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--color-background);
+}
+
+.theme-panel__names {
+  display: grid;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.theme-panel__hint {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.theme-panel__note {
+  margin: 8px 0 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--color-rule);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+@media (pointer: coarse) {
+  .theme-panel__option,
+  .theme-panel__mode {
+    min-block-size: 44px;
+  }
+}
+
+/* In forced colours the checked mode keeps a visible mark: a system-coloured fill. */
+@media (forced-colors: active) {
+  .theme-panel__mode:has(:checked) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }
 
 /* Search box */
@@ -1127,13 +1296,14 @@
   }
 }
 
-/* A reader's highlights and notes (public/scripts/notes.js, BK24). The script draws each highlight with the CSS Custom
-   Highlight API, so no element wraps the chapter's text. Each of the four colours has a plain name and a noted name,
-   because the specification advises one name per highlight. A highlight's pale background stays decorative; the accent
-   underline marks it, at 3:1 or more on the highlight in both modes, and a dashed underline marks one with a note.
-   Firefox 140 to 145 draws no underline, so a note also has its own marker: .notes-marker, or .notes-dot when the
-   window is narrow. Highlighted text
-   takes the text colour, which keeps 4.5:1 on every highlight colour (book-tokens.json). */
+/* A reader's highlights, underlines and notes (public/scripts/notes.js, BK24). The script draws each mark with the CSS
+   Custom Highlight API, so no element wraps the chapter's text. Each of the seven highlight colours has a plain and a
+   noted name, because the specification advises one name per highlight. A highlight's pale background stays
+   decorative; the accent underline marks it, at 3:1 or more on every highlight in every theme, and a dashed underline
+   marks one with a note. Firefox 140 to 145 draws no underline, so a note also has its own marker: .notes-marker, or
+   .notes-dot when the window is narrow. Highlighted text takes the text colour, which keeps 4.5:1 on every highlight
+   colour (book-tokens.json). */
+
 ::highlight(manual-hl-amber),
 ::highlight(manual-note-amber) {
   background-color: var(--color-highlight);
@@ -1154,14 +1324,35 @@
   background-color: var(--color-highlight-pink);
 }
 
+::highlight(manual-hl-coral),
+::highlight(manual-note-coral) {
+  background-color: var(--color-highlight-coral);
+}
+
+::highlight(manual-hl-violet),
+::highlight(manual-note-violet) {
+  background-color: var(--color-highlight-violet);
+}
+
+::highlight(manual-hl-teal),
+::highlight(manual-note-teal) {
+  background-color: var(--color-highlight-teal);
+}
+
 ::highlight(manual-hl-amber),
 ::highlight(manual-hl-green),
 ::highlight(manual-hl-blue),
 ::highlight(manual-hl-pink),
+::highlight(manual-hl-coral),
+::highlight(manual-hl-violet),
+::highlight(manual-hl-teal),
 ::highlight(manual-note-amber),
 ::highlight(manual-note-green),
 ::highlight(manual-note-blue),
-::highlight(manual-note-pink) {
+::highlight(manual-note-pink),
+::highlight(manual-note-coral),
+::highlight(manual-note-violet),
+::highlight(manual-note-teal) {
   color: var(--color-text);
   text-decoration-line: underline;
   text-decoration-color: var(--color-accent);
@@ -1171,16 +1362,161 @@
 ::highlight(manual-note-amber),
 ::highlight(manual-note-green),
 ::highlight(manual-note-blue),
-::highlight(manual-note-pink) {
+::highlight(manual-note-pink),
+::highlight(manual-note-coral),
+::highlight(manual-note-violet),
+::highlight(manual-note-teal) {
   text-decoration-style: dashed;
 }
 
+/* An underline is a line in one of eight colours, each at 3:1 or more on the page in every theme, drawn in one of four
+   styles. It has no background, so the text keeps its own colour. A note leaves the line as it is, since the note's
+   marker shows it. Where the browser cannot draw a line from a highlight (Firefox before 146), the script draws every
+   underline under one fallback name instead: the neutral shade, which text keeps 4.5:1 on, with the kind and colour
+   named in the popover and the panel. */
+
+::highlight(manual-ul-solid-amber),
+::highlight(manual-ul-solid-green),
+::highlight(manual-ul-solid-blue),
+::highlight(manual-ul-solid-pink),
+::highlight(manual-ul-solid-coral),
+::highlight(manual-ul-solid-violet),
+::highlight(manual-ul-solid-teal),
+::highlight(manual-ul-solid-stone),
+::highlight(manual-ul-wavy-amber),
+::highlight(manual-ul-wavy-green),
+::highlight(manual-ul-wavy-blue),
+::highlight(manual-ul-wavy-pink),
+::highlight(manual-ul-wavy-coral),
+::highlight(manual-ul-wavy-violet),
+::highlight(manual-ul-wavy-teal),
+::highlight(manual-ul-wavy-stone),
+::highlight(manual-ul-dotted-amber),
+::highlight(manual-ul-dotted-green),
+::highlight(manual-ul-dotted-blue),
+::highlight(manual-ul-dotted-pink),
+::highlight(manual-ul-dotted-coral),
+::highlight(manual-ul-dotted-violet),
+::highlight(manual-ul-dotted-teal),
+::highlight(manual-ul-dotted-stone),
+::highlight(manual-ul-double-amber),
+::highlight(manual-ul-double-green),
+::highlight(manual-ul-double-blue),
+::highlight(manual-ul-double-pink),
+::highlight(manual-ul-double-coral),
+::highlight(manual-ul-double-violet),
+::highlight(manual-ul-double-teal),
+::highlight(manual-ul-double-stone) {
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+}
+
+::highlight(manual-ul-wavy-amber),
+::highlight(manual-ul-wavy-green),
+::highlight(manual-ul-wavy-blue),
+::highlight(manual-ul-wavy-pink),
+::highlight(manual-ul-wavy-coral),
+::highlight(manual-ul-wavy-violet),
+::highlight(manual-ul-wavy-teal),
+::highlight(manual-ul-wavy-stone) {
+  text-decoration-style: wavy;
+}
+
+::highlight(manual-ul-dotted-amber),
+::highlight(manual-ul-dotted-green),
+::highlight(manual-ul-dotted-blue),
+::highlight(manual-ul-dotted-pink),
+::highlight(manual-ul-dotted-coral),
+::highlight(manual-ul-dotted-violet),
+::highlight(manual-ul-dotted-teal),
+::highlight(manual-ul-dotted-stone) {
+  text-decoration-style: dotted;
+}
+
+::highlight(manual-ul-double-amber),
+::highlight(manual-ul-double-green),
+::highlight(manual-ul-double-blue),
+::highlight(manual-ul-double-pink),
+::highlight(manual-ul-double-coral),
+::highlight(manual-ul-double-violet),
+::highlight(manual-ul-double-teal),
+::highlight(manual-ul-double-stone) {
+  text-decoration-style: double;
+}
+
+::highlight(manual-ul-solid-amber),
+::highlight(manual-ul-wavy-amber),
+::highlight(manual-ul-dotted-amber),
+::highlight(manual-ul-double-amber) {
+  text-decoration-color: var(--color-underline-amber);
+}
+
+::highlight(manual-ul-solid-green),
+::highlight(manual-ul-wavy-green),
+::highlight(manual-ul-dotted-green),
+::highlight(manual-ul-double-green) {
+  text-decoration-color: var(--color-underline-green);
+}
+
+::highlight(manual-ul-solid-blue),
+::highlight(manual-ul-wavy-blue),
+::highlight(manual-ul-dotted-blue),
+::highlight(manual-ul-double-blue) {
+  text-decoration-color: var(--color-underline-blue);
+}
+
+::highlight(manual-ul-solid-pink),
+::highlight(manual-ul-wavy-pink),
+::highlight(manual-ul-dotted-pink),
+::highlight(manual-ul-double-pink) {
+  text-decoration-color: var(--color-underline-pink);
+}
+
+::highlight(manual-ul-solid-coral),
+::highlight(manual-ul-wavy-coral),
+::highlight(manual-ul-dotted-coral),
+::highlight(manual-ul-double-coral) {
+  text-decoration-color: var(--color-underline-coral);
+}
+
+::highlight(manual-ul-solid-violet),
+::highlight(manual-ul-wavy-violet),
+::highlight(manual-ul-dotted-violet),
+::highlight(manual-ul-double-violet) {
+  text-decoration-color: var(--color-underline-violet);
+}
+
+::highlight(manual-ul-solid-teal),
+::highlight(manual-ul-wavy-teal),
+::highlight(manual-ul-dotted-teal),
+::highlight(manual-ul-double-teal) {
+  text-decoration-color: var(--color-underline-teal);
+}
+
+::highlight(manual-ul-solid-stone),
+::highlight(manual-ul-wavy-stone),
+::highlight(manual-ul-dotted-stone),
+::highlight(manual-ul-double-stone) {
+  text-decoration-color: var(--color-underline-stone);
+}
+
+::highlight(manual-ul-fallback) {
+  background-color: var(--color-underline-hover);
+  color: var(--color-text);
+}
+
 /* While a margin marker is hovered or focused, its passage takes a stronger shade of its own colour. Text keeps 4.5:1 on
-   every shade (book-tokens.json), and the underline takes the text colour, because the accent was not measured against the hover shades. */
+   every shade (book-tokens.json), and the underline takes the text colour, because the accent was not measured against
+   the hover shades. An underline's passage takes the neutral shade instead and keeps its own line, which stays at 3:1
+   on that shade. */
+
 ::highlight(manual-hover-amber),
 ::highlight(manual-hover-green),
 ::highlight(manual-hover-blue),
-::highlight(manual-hover-pink) {
+::highlight(manual-hover-pink),
+::highlight(manual-hover-coral),
+::highlight(manual-hover-violet),
+::highlight(manual-hover-teal) {
   color: var(--color-text);
   text-decoration-line: underline;
   text-decoration-style: dashed;
@@ -1204,54 +1540,92 @@
   background-color: var(--color-highlight-hover-pink);
 }
 
-/* A note's marker takes its highlight's colour: the edge shade (3:1 on the page, book-tokens.json) as the outline and
-   the icon, on a page-coloured fill. Where the window leaves room beside the article the marker is a speech bubble in
-   the margin; where it does not, the marker is a small numbered dot after the passage (below). */
+::highlight(manual-hover-coral) {
+  background-color: var(--color-highlight-hover-coral);
+}
+
+::highlight(manual-hover-violet) {
+  background-color: var(--color-highlight-hover-violet);
+}
+
+::highlight(manual-hover-teal) {
+  background-color: var(--color-highlight-hover-teal);
+}
+
+::highlight(manual-hover-ul) {
+  background-color: var(--color-underline-hover);
+  color: var(--color-text);
+}
+
+/* Every notes control that names a mark carries its colour as data-color and its kind as data-kind, and takes three
+   custom properties from them: --mark-fill, the highlight's pale colour, --mark-edge, its edge shade (3:1 on the page,
+   book-tokens.json), and --mark-line, the underline colour of the same name. An underline's edge is its line, and its
+   fill is the page, since an underline has no background. Stone is an underline colour only. */
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color]) {
+  --mark-fill: var(--color-highlight);
+  --mark-edge: var(--color-highlight-edge);
+  --mark-line: var(--color-underline-amber);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="green"] {
+  --mark-fill: var(--color-highlight-green);
+  --mark-edge: var(--color-highlight-edge-green);
+  --mark-line: var(--color-underline-green);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="blue"] {
+  --mark-fill: var(--color-highlight-blue);
+  --mark-edge: var(--color-highlight-edge-blue);
+  --mark-line: var(--color-underline-blue);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="pink"] {
+  --mark-fill: var(--color-highlight-pink);
+  --mark-edge: var(--color-highlight-edge-pink);
+  --mark-line: var(--color-underline-pink);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="coral"] {
+  --mark-fill: var(--color-highlight-coral);
+  --mark-edge: var(--color-highlight-edge-coral);
+  --mark-line: var(--color-underline-coral);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="violet"] {
+  --mark-fill: var(--color-highlight-violet);
+  --mark-edge: var(--color-highlight-edge-violet);
+  --mark-line: var(--color-underline-violet);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="teal"] {
+  --mark-fill: var(--color-highlight-teal);
+  --mark-edge: var(--color-highlight-edge-teal);
+  --mark-line: var(--color-underline-teal);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-color="stone"] {
+  --mark-fill: var(--color-underline-hover);
+  --mark-edge: var(--color-underline-stone);
+  --mark-line: var(--color-underline-stone);
+}
+
+:is([data-notes-ui][data-color], [data-notes-ui] [data-color])[data-kind="underline"] {
+  --mark-fill: var(--color-background);
+  --mark-edge: var(--mark-line);
+}
+
+/* A note's marker takes its mark's colour: the edge shade as the outline and the icon, on a page-coloured fill. Where
+   the window leaves room beside the article the marker is a speech bubble in the margin; where it does not, the marker
+   is a small numbered dot after the passage (below). */
 .notes-marker,
 .notes-dot {
-  --notes-edge: var(--color-highlight-edge);
+  --notes-edge: var(--mark-edge);
 }
 
-.notes-dot {
-  background-color: var(--color-highlight);
-}
-
+.notes-dot,
 .notes-marker:hover,
 .notes-marker:focus-visible {
-  background-color: var(--color-highlight);
-}
-
-.notes-marker[data-color="green"],
-.notes-dot[data-color="green"] {
-  --notes-edge: var(--color-highlight-edge-green);
-}
-
-.notes-dot[data-color="green"],
-.notes-marker[data-color="green"]:hover,
-.notes-marker[data-color="green"]:focus-visible {
-  background-color: var(--color-highlight-green);
-}
-
-.notes-marker[data-color="blue"],
-.notes-dot[data-color="blue"] {
-  --notes-edge: var(--color-highlight-edge-blue);
-}
-
-.notes-dot[data-color="blue"],
-.notes-marker[data-color="blue"]:hover,
-.notes-marker[data-color="blue"]:focus-visible {
-  background-color: var(--color-highlight-blue);
-}
-
-.notes-marker[data-color="pink"],
-.notes-dot[data-color="pink"] {
-  --notes-edge: var(--color-highlight-edge-pink);
-}
-
-.notes-dot[data-color="pink"],
-.notes-marker[data-color="pink"]:hover,
-.notes-marker[data-color="pink"]:focus-visible {
-  background-color: var(--color-highlight-pink);
+  background-color: var(--mark-fill);
 }
 
 /* The margin markers live in one container outside the article. It sits at the page's origin, as wide as the page,
@@ -1421,19 +1795,55 @@
   height: 0.9rem;
   border: 1px solid var(--color-text-muted);
   border-radius: 50%;
-  background-color: var(--color-highlight);
+  background-color: var(--mark-fill);
 }
 
-.notes-swatch--green::before {
-  background-color: var(--color-highlight-green);
+/* An underline's swatch is its line: a short bar in the line colour, under a page-coloured square. */
+.notes-swatch[data-kind="underline"]::before {
+  border: 0;
+  border-block-end: 3px solid var(--mark-line);
+  border-radius: 0;
+  background-color: transparent;
 }
 
-.notes-swatch--blue::before {
-  background-color: var(--color-highlight-blue);
+/* The kind and style buttons name what they choose; a style button draws its own line under its name. */
+.notes-kinds,
+.notes-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-.notes-swatch--pink::before {
-  background-color: var(--color-highlight-pink);
+.notes-kinds[hidden],
+.notes-styles[hidden] {
+  display: none;
+}
+
+.notes-style {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+}
+
+.notes-style--wavy,
+.notes-style[data-style="wavy"] {
+  text-decoration-style: wavy;
+}
+
+.notes-style--dotted,
+.notes-style[data-style="dotted"] {
+  text-decoration-style: dotted;
+}
+
+.notes-style--double,
+.notes-style[data-style="double"] {
+  text-decoration-style: double;
+}
+
+.notes-kind[aria-pressed="true"],
+.notes-style[aria-pressed="true"] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .notes-swatch[aria-pressed="true"] {
@@ -1512,7 +1922,7 @@
 /* The passage is a small quotation: upright, muted, with a 3px bar in the highlight's edge shade, and cut to two lines
    with an ellipsis. Its full text is the tooltip. */
 .notes-pop__quote {
-  --notes-edge: var(--color-highlight-edge);
+  --notes-edge: var(--mark-edge);
   display: -webkit-box;
   margin: 0;
   padding-inline-start: 10px;
@@ -1528,16 +1938,46 @@
   overflow-wrap: anywhere;
 }
 
-.notes-pop__quote[data-color="green"] {
-  --notes-edge: var(--color-highlight-edge-green);
+/* The kind, the colours and the styles stack in the head's first column; the kinds and styles are small worded radios,
+   and the checked one is ringed, as the checked colour is. */
+.notes-pop__marks {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
 }
 
-.notes-pop__quote[data-color="blue"] {
-  --notes-edge: var(--color-highlight-edge-blue);
+.notes-pop .notes-kinds,
+.notes-pop .notes-styles {
+  gap: 4px;
 }
 
-.notes-pop__quote[data-color="pink"] {
-  --notes-edge: var(--color-highlight-edge-pink);
+.notes-pop__choice {
+  min-block-size: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+}
+
+.notes-pop__choice[aria-checked="true"] {
+  border-color: var(--color-text);
+  outline: 2px solid var(--color-text);
+  outline-offset: 1px;
+}
+
+.notes-pop__choice:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .notes-pop__choice {
+    min-block-size: 44px;
+  }
 }
 
 /* The note is the main text, at the body size. */
@@ -1971,7 +2411,7 @@
 /* A card: a bar in its highlight's edge shade (3:1 on the page, book-tokens.json) on the left, its passage and note as
    the button that goes to the passage, and the "More actions" button at its top right. */
 .notes-card {
-  --notes-edge: var(--color-highlight-edge);
+  --notes-edge: var(--mark-edge);
   position: relative;
   display: flex;
   gap: 4px;
@@ -1981,18 +2421,6 @@
   border-inline-start: 5px solid var(--notes-edge);
   border-radius: 4px;
   background-color: var(--color-background);
-}
-
-.notes-card[data-color="green"] {
-  --notes-edge: var(--color-highlight-edge-green);
-}
-
-.notes-card[data-color="blue"] {
-  --notes-edge: var(--color-highlight-edge-blue);
-}
-
-.notes-card[data-color="pink"] {
-  --notes-edge: var(--color-highlight-edge-pink);
 }
 
 .notes-card__go {
@@ -2077,7 +2505,9 @@ button.notes-card__go:hover .notes-card__quote {
 }
 
 .notes-menu__item,
-.notes-menu__colors {
+.notes-menu__kinds,
+.notes-menu__colors,
+.notes-menu__styles {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -2114,9 +2544,34 @@ button.notes-card__go:hover .notes-card__quote {
   color: var(--color-danger);
 }
 
-/* The colours are 16px dots in 24px targets, their names kept for assistive technology; the checked one is ringed. */
-.notes-menu__colors {
+/* The colours are 16px dots in 24px targets, their names kept for assistive technology; the checked one is ringed.
+   The kinds and styles are words, so each names itself. A row that runs out of room wraps. */
+.notes-menu__kinds,
+.notes-menu__colors,
+.notes-menu__styles {
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+.notes-menu__choice {
+  min-block-size: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.notes-menu__choice[aria-checked="true"] {
+  outline: 2px solid var(--color-text);
+  outline-offset: 1px;
+}
+
+.notes-menu__choice:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .notes-menu__label {
@@ -2186,7 +2641,10 @@ button.notes-card__go:hover .notes-card__quote {
   }
 
   .notes-menu__item,
-  .notes-menu__colors {
+  .notes-menu__kinds,
+  .notes-menu__colors,
+  .notes-menu__styles,
+  .notes-menu__choice {
     min-block-size: 44px;
   }
 
@@ -2286,10 +2744,49 @@ button.notes-card__go:hover .notes-card__quote {
   ::highlight(manual-hl-green),
   ::highlight(manual-hl-blue),
   ::highlight(manual-hl-pink),
+  ::highlight(manual-hl-coral),
+  ::highlight(manual-hl-violet),
+  ::highlight(manual-hl-teal),
   ::highlight(manual-note-amber),
   ::highlight(manual-note-green),
   ::highlight(manual-note-blue),
-  ::highlight(manual-note-pink) {
+  ::highlight(manual-note-pink),
+  ::highlight(manual-note-coral),
+  ::highlight(manual-note-violet),
+  ::highlight(manual-note-teal),
+  ::highlight(manual-ul-solid-amber),
+  ::highlight(manual-ul-solid-green),
+  ::highlight(manual-ul-solid-blue),
+  ::highlight(manual-ul-solid-pink),
+  ::highlight(manual-ul-solid-coral),
+  ::highlight(manual-ul-solid-violet),
+  ::highlight(manual-ul-solid-teal),
+  ::highlight(manual-ul-solid-stone),
+  ::highlight(manual-ul-wavy-amber),
+  ::highlight(manual-ul-wavy-green),
+  ::highlight(manual-ul-wavy-blue),
+  ::highlight(manual-ul-wavy-pink),
+  ::highlight(manual-ul-wavy-coral),
+  ::highlight(manual-ul-wavy-violet),
+  ::highlight(manual-ul-wavy-teal),
+  ::highlight(manual-ul-wavy-stone),
+  ::highlight(manual-ul-dotted-amber),
+  ::highlight(manual-ul-dotted-green),
+  ::highlight(manual-ul-dotted-blue),
+  ::highlight(manual-ul-dotted-pink),
+  ::highlight(manual-ul-dotted-coral),
+  ::highlight(manual-ul-dotted-violet),
+  ::highlight(manual-ul-dotted-teal),
+  ::highlight(manual-ul-dotted-stone),
+  ::highlight(manual-ul-double-amber),
+  ::highlight(manual-ul-double-green),
+  ::highlight(manual-ul-double-blue),
+  ::highlight(manual-ul-double-pink),
+  ::highlight(manual-ul-double-coral),
+  ::highlight(manual-ul-double-violet),
+  ::highlight(manual-ul-double-teal),
+  ::highlight(manual-ul-double-stone),
+  ::highlight(manual-ul-fallback) {
     background-color: transparent;
     color: inherit;
     text-decoration-line: none;

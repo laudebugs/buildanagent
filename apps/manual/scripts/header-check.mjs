@@ -7,7 +7,7 @@
 // - a phone's header hides on a scroll down, returns on the first scroll up, stays shown near the top, ignores a move
 //   under 8px, stays shown while the menu or search is open or keyboard focus is inside it, and is revealed when focus
 //   moves into it; with prefers-reduced-motion it still hides, with no transition;
-// - the settings slot holds the reading settings button, shown in the row between the search and the theme toggle;
+// - the settings slot holds the reading settings button, shown in the row between the search and the theme picker;
 // - the progress line is about 0 at the top of a chapter, about 50% in the middle and 100% at the end of its main text,
 //   rides the header's bottom edge and stays at the top of the window while a phone's header is hidden, and a page
 //   that is not a chapter has none;
@@ -92,13 +92,13 @@ async function common(page, height) {
     await page.evaluate(() => {
       const slot = document.querySelector(".site-header [data-slot='settings']");
       const button = slot?.querySelector("[data-reading-button]");
-      const theme = document.querySelector(".site-header [data-theme-toggle]");
+      const theme = document.querySelector(".site-header [data-theme-picker]");
       if (!button || button.hidden || !theme) return false;
       const box = button.getBoundingClientRect();
       // The slot is laid out as its contents, so the button is one of the tools; DOM order puts it before the toggle.
       return box.width > 0 && box.right <= theme.getBoundingClientRect().left;
     }),
-    "the settings slot's Aa button is shown in the row, before the theme toggle",
+    "the settings slot's Aa button is shown in the row, before the theme picker",
   );
   // The progress line.
   check(near(await progress(page), 0, 0.001), "the progress line is empty at the top");
@@ -505,6 +505,12 @@ async function screenshots(browser, name) {
   };
   const desk = { viewport: { width: 1280, height: 800 } };
   const top = { x: 0, y: 0, width: 1280, height: 400 };
+  // The theme button opens the theme list; a pick applies at once and Escape closes the list.
+  const pickTheme = async (p, theme) => {
+    await p.click(".site-header [data-theme-picker]");
+    await p.check(`.site-header [data-theme-panel] input[value="${theme}"]`);
+    await p.keyboard.press("Escape");
+  };
   await take(desk, "desktop-top", async () => {}, top);
   await take(desk, "desktop-scrolled", (p) => scrollTo(p, 2400), top);
   await take(iphone, "phone-top", async () => {});
@@ -513,14 +519,14 @@ async function screenshots(browser, name) {
     desk,
     "desktop-dark-scrolled",
     async (p) => {
-      await p.click("[data-theme-toggle]");
+      await pickTheme(p, "dark");
       await scrollTo(p, 2400);
     },
     top,
   );
   await take(iphone, "phone-menu", (p) => p.click("[data-menu-button]"));
   await take(iphone, "phone-dark-menu", async (p) => {
-    await p.click("[data-theme-toggle]");
+    await pickTheme(p, "dark");
     await p.click("[data-menu-button]");
   });
 }

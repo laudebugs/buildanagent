@@ -9,14 +9,21 @@ import {
   buildAnchor,
   buildIndex,
   CONTEXT,
+  changeMessage,
   cleanNote,
+  describeMark,
+  drawsUnderline,
   HIGHLIGHT_NAMES,
+  HOVER_NAMES,
   highlightName,
+  hoverName,
   KEY,
   locate,
   MAX_HIGHLIGHTS,
   MAX_NOTE,
   MAX_QUOTE,
+  markName,
+  markOf,
   newId,
   parseStored,
   pointOffset,
@@ -34,6 +41,9 @@ import {
   textDirective,
   textOffset,
   toMarkdown,
+  UNDERLINE_COLORS,
+  UNDERLINE_FALLBACK,
+  underlineName,
 } from "../public/scripts/notes.js";
 
 // public/scripts/notes.js keeps a reader's highlights and notes on a chapter. Its pure functions (the stored value, the
@@ -42,7 +52,7 @@ import {
 // storage working, blocked and throwing, and with every network API set to fail the test.
 
 type Anchor = { quote: string; prefix: string; suffix: string; section: string; offset: number };
-type Item = Anchor & { id: string; note: string; at: number; color: string };
+type Item = Anchor & { id: string; note: string; at: number; color: string; kind?: string; style?: string };
 
 /** The names an amber highlight takes, with and without a note: the colour a highlight has before a reader picks one. */
 const PLAIN = highlightName("amber", false);
@@ -111,7 +121,7 @@ test("each malformed chapter or highlight is dropped and the well-formed ones ar
     }),
   );
   assert.deepEqual([...chapters.keys()], ["tools"]);
-  assert.deepEqual(chapters.get("tools"), [good]);
+  assert.deepEqual(chapters.get("tools"), [{ ...good, kind: "highlight", style: "solid" }], "a highlight by default");
   const proto = parseStored(stored({ ["__proto__"]: [good] }));
   assert.equal(parseStored('{"v":1,"chapters":{"__proto__":[{"id":"a"}]}}').size, 0, "a __proto__ key is no chapter");
   assert.equal(proto.size, 0);
@@ -315,7 +325,7 @@ test("a note is trimmed and cut to 500 characters, and a new id is short, lower-
 test("the Markdown export quotes each passage with its note and says which passages the chapter lost", () => {
   const markdown = toMarkdown("Tools:\n schemas", "https://manual.buildanagent.fyi/tools/", [
     { quote: "a tool\nis a contract", note: "Remember this.\nTwo lines.", status: "found" },
-    { quote: "an old sentence", note: "", status: "lost" },
+    { quote: "an old sentence", note: "", status: "lost", color: "teal", kind: "underline", style: "wavy" },
   ]);
   assert.equal(
     markdown,
@@ -326,6 +336,8 @@ test("the Markdown export quotes each passage with its note and says which passa
       "",
       "> a tool is a contract",
       "",
+      "Mark: amber highlight.",
+      "",
       "Note:",
       "",
       "> Remember this.",
@@ -335,13 +347,15 @@ test("the Markdown export quotes each passage with its note and says which passa
       "",
       "> an old sentence",
       "",
+      "Mark: wavy teal underline.",
+      "",
       "_This passage is no longer in the chapter._",
       "",
       "---",
       "",
     ].join("\n"),
   );
-  assert.match(toMarkdown("T", "u", []), /No highlights yet\.\n$/);
+  assert.match(toMarkdown("T", "u", []), /No highlights or underlines yet\.\n$/);
 });
 
 test("a note's lines stay text in the export: every marker that could start a block or an inline is escaped", () => {
@@ -1132,26 +1146,35 @@ test("a version 1 value loads as amber, stays as stored until the first change, 
 });
 
 test("a colour this script does not know is kept as stored, drawn amber, and replaced only when the reader picks one", () => {
-  const kept = parseStored(stored({ tools: [CONTRACT, { ...FAILED, color: "teal" }] })).get("tools");
-  assert.equal(kept?.[1]?.color, "teal", "the colour is read as stored");
-  assert.equal(parseStored(serializeStored(new Map([["tools", kept ?? []]]))).get("tools")?.[1]?.color, "teal");
-  assert.equal(highlightName("teal", true), highlightName("amber", true), "an unknown colour draws amber");
-  const { win } = stage([{ ...CONTRACT, color: "teal" }]);
+  const kept = parseStored(stored({ tools: [CONTRACT, { ...FAILED, color: "ochre" }] })).get("tools");
+  assert.equal(kept?.[1]?.color, "ochre", "the colour is read as stored");
+  assert.equal(parseStored(serializeStored(new Map([["tools", kept ?? []]]))).get("tools")?.[1]?.color, "ochre");
+  assert.equal(highlightName("ochre", true), highlightName("amber", true), "an unknown colour draws amber");
+  const { win } = stage([{ ...CONTRACT, color: "ochre" }]);
   assert.deepEqual(painted(win, PLAIN), ["a contract with a model"]);
   click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
-  assert.equal(storedItems(win)[0]?.color, "teal", "opening the popover changes nothing");
+  assert.equal(storedItems(win)[0]?.color, "ochre", "opening the popover changes nothing");
   popButton(win, "Blue").click();
   assert.equal(storedItems(win)[0]?.color, "blue");
 });
 
-test("eight highlight names register in a fixed order, and noted ones come last with priority 1", () => {
+test("the highlight, underline and fallback names register in a fixed order, and noted highlights come last with priority 1", () => {
   const { win } = stage([CONTRACT, FAILED]);
   const registry = (win as unknown as { CSS: { highlights: Map<string, FakeHighlight & { priority: number }> } }).CSS
     .highlights;
   assert.deepEqual([...registry.keys()], HIGHLIGHT_NAMES);
   assert.deepEqual(
     [...registry.values()].map((highlight) => highlight.priority),
-    [0, 0, 0, 0, 1, 1, 1, 1],
+    HIGHLIGHT_NAMES.map((name) => (name.startsWith("manual-note-") ? 1 : 0)),
+  );
+  assert.equal(
+    HIGHLIGHT_NAMES.length,
+    7 + 32 + 1 + 7,
+    "seven colours twice, four styles in eight colours, one fallback",
+  );
+  assert.deepEqual(
+    HIGHLIGHT_NAMES.slice(-7),
+    ["amber", "green", "blue", "pink", "coral", "violet", "teal"].map((color) => `manual-note-${color}`),
   );
   assert.deepEqual(painted(win, highlightName("amber", false)), ["a contract with a model"]);
   assert.deepEqual(painted(win, highlightName("amber", true)), ["A failed call comes back again"]);
@@ -1187,15 +1210,17 @@ test("a click on a highlight opens the popover with its passage and colours, and
   click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
   assert.deepEqual(calls, ["show"]);
   assert.equal(q(win, ".notes-pop__quote")?.textContent, "a contract with a model");
-  const checked = [...(win.document as unknown as Document).querySelectorAll(".notes-pop [aria-checked='true']")];
+  const checked = [
+    ...(win.document as unknown as Document).querySelectorAll(".notes-pop .notes-colors [aria-checked='true']"),
+  ];
   assert.deepEqual(
     checked.map((button) => button.textContent),
     ["Amber"],
   );
   assert.equal(
     [...(win.document as unknown as Document).querySelectorAll(".notes-pop .notes-colors button")].length,
-    4,
-    "four colour buttons, each named in text",
+    7,
+    "seven colour buttons, each named in text",
   );
   popButton(win, "Pink").click();
   assert.equal(storedItems(win).find((found) => found.id === "one")?.color, "pink");
@@ -1238,8 +1263,8 @@ test("the popover shows the colours, the passage as a quotation, the note as the
   assert.equal(popAction(win, "delete").className.includes("notes-pop__act--remove"), true);
   assert.equal(
     [...(win.document as unknown as Document).querySelectorAll(".notes-pop .notes-colors button")].length,
-    4,
-    "four colours, each named for assistive technology",
+    7,
+    "seven highlight colours, each named for assistive technology",
   );
 });
 
@@ -1329,7 +1354,9 @@ const visibleActions = (win: Window) =>
     .filter((button) => !(button as HTMLElement).hidden)
     .map((button) => button.textContent);
 const radios = (win: Window) => [
-  ...(win.document as unknown as Document).querySelectorAll<HTMLButtonElement>(".notes-pop [role='radio']"),
+  ...(win.document as unknown as Document).querySelectorAll<HTMLButtonElement>(
+    ".notes-pop .notes-colors [role='radio']",
+  ),
 ];
 const liveText = (win: Window) => q(win, "[role='status'].visually-hidden")?.textContent ?? "";
 
@@ -1376,8 +1403,11 @@ test("the colours are a radio group: arrows, Home, End and a click recolour the 
       ["Green", "false", "-1"],
       ["Blue", "false", "-1"],
       ["Pink", "false", "-1"],
+      ["Coral", "false", "-1"],
+      ["Violet", "false", "-1"],
+      ["Teal", "false", "-1"],
     ],
-    "one tab stop, on the checked colour",
+    "one tab stop, on the checked colour, and no stone, which only an underline takes",
   );
   const press = (key: string) => {
     const event = new win.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
@@ -1397,14 +1427,14 @@ test("the colours are a radio group: arrows, Home, End and a click recolour the 
   press("ArrowUp");
   assert.deepEqual(painted(win, PLAIN), ["a contract with a model", SELECTED], "back to amber");
   press("ArrowLeft");
-  assert.deepEqual(painted(win, highlightName("pink", false)), [SELECTED], "the arrows wrap around");
+  assert.deepEqual(painted(win, highlightName("teal", false)), [SELECTED], "the arrows wrap around");
   press("Home");
   assert.equal(win.document.activeElement?.textContent, "Amber");
   press("End");
-  assert.equal(win.document.activeElement?.textContent, "Pink");
+  assert.equal(win.document.activeElement?.textContent, "Teal");
   popButton(win, "Green").click();
   assert.deepEqual(painted(win, highlightName("green", false)), [SELECTED], "a click recolours it too");
-  assert.deepEqual(painted(win, highlightName("pink", false)), []);
+  assert.deepEqual(painted(win, highlightName("teal", false)), []);
   assert.equal(win.localStorage.getItem(KEY), before, "no colour change of a new note is stored");
 });
 
@@ -1427,7 +1457,7 @@ test("Save note stores the new highlight in the checked colour with its note, cl
   select(win, paragraph, 30, paragraph, 38);
   shortcut(win);
   toolbarButton(win, "Add note").click();
-  assert.equal(q(win, ".notes-pop [aria-checked='true']")?.textContent, "Blue");
+  assert.equal(q(win, ".notes-pop .notes-colors [aria-checked='true']")?.textContent, "Blue");
 });
 
 test("Cancel, Escape and a click outside drop a new note: nothing is stored and no highlight is left", () => {
@@ -1452,7 +1482,11 @@ test("Cancel, Escape and a click outside drop a new note: nothing is stored and 
     // The popover opens again as new, with nothing kept from the dropped note.
     addNote(win);
     assert.equal((q(win, ".notes-pop__field") as HTMLTextAreaElement).value, "", `${close}: the field starts empty`);
-    assert.equal(q(win, ".notes-pop [aria-checked='true']")?.textContent, "Amber", `${close}: the colour was not kept`);
+    assert.equal(
+      q(win, ".notes-pop .notes-colors [aria-checked='true']")?.textContent,
+      "Amber",
+      `${close}: the colour was not kept`,
+    );
   }
 });
 
@@ -1463,7 +1497,7 @@ test("a keyboard reader's focus goes to the new note's marker after Save, and to
   assert.ok((saved.win.document.activeElement as unknown) === q(saved.win, ".notes-pop__field"), "the field has focus");
   (q(saved.win, ".notes-pop__field") as HTMLTextAreaElement).value = "Mine.";
   popAction(saved.win, "save").click();
-  const marker = markers(saved.win).find((found) => found.getAttribute("aria-label") === "Note 1");
+  const marker = markers(saved.win).find((found) => found.getAttribute("aria-label")?.startsWith("Note 1,"));
   assert.ok(marker && (saved.win.document.activeElement as unknown) === marker, "focus is on the new note's marker");
   const dropped = stage([CONTRACT]);
   addNote(dropped.win, { keyboard: true });
@@ -1485,7 +1519,7 @@ test("Add note on a passage already highlighted opens that highlight's own popov
   addNote(win);
   assert.equal(q(win, ".notes-pop")?.getAttribute("aria-label"), "Highlight");
   assert.deepEqual(visibleActions(win), ["Save note", "Cancel", "Share", "Remove"]);
-  assert.equal(q(win, ".notes-pop [aria-checked='true']")?.textContent, "Green");
+  assert.equal(q(win, ".notes-pop .notes-colors [aria-checked='true']")?.textContent, "Green");
   assert.ok((win.document.activeElement as unknown) === q(win, ".notes-pop__field"));
   (q(win, ".notes-pop__field") as HTMLTextAreaElement).value = "On the green one.";
   popAction(win, "save").click();
@@ -1586,7 +1620,7 @@ test("on a phone a new note opens in the sheet, and crossing the sheet's width k
   const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
   assert.equal(pop.hasAttribute("data-sheet"), true, "a sheet");
   assert.equal(pop.getAttribute("aria-label"), "New note");
-  assert.equal(radios(win).length, 4, "with the colour dots");
+  assert.equal(radios(win).length, 7, "with the colour dots");
   assert.ok((win.document.activeElement as unknown) === field, "and focus in the field");
   field.value = "Typed on the phone.";
   popButton(win, "Blue").click();
@@ -2250,7 +2284,7 @@ test("a noted highlight gets a numbered dot right after its last word, and a pla
   assert.equal(dot?.getAttribute("data-n"), "1");
   assert.equal(dot?.getAttribute("role"), "button");
   assert.equal(dot?.getAttribute("tabindex"), "0");
-  assert.equal(dot?.getAttribute("aria-label"), "Note 1");
+  assert.equal(dot?.getAttribute("aria-label"), "Note 1, amber highlight", "its number and its mark");
   assert.equal(dot?.getAttribute("data-color"), "amber");
   assert.ok(dot?.hasAttribute("data-pagefind-ignore"), "Pagefind skips it");
   assert.equal(dot?.textContent, "", "the number is generated content, so no text is added");
@@ -2312,7 +2346,7 @@ test("a dot takes its highlight's colour and an unknown colour reads as amber", 
     section: "schemas",
     offset: 13,
     note: "y",
-    color: "teal",
+    color: "ochre",
   });
   const win = page({ items: [green, odd] });
   narrow(win);
@@ -2395,7 +2429,7 @@ test("a wide window gets a speech-bubble marker in the margin, level with the fi
   const [marker, ...rest] = markers(win);
   assert.equal(rest.length, 0, "only the highlight with a note has one");
   assert.equal(marker?.tagName, "BUTTON");
-  assert.equal(marker?.getAttribute("aria-label"), "Note 1");
+  assert.equal(marker?.getAttribute("aria-label"), "Note 1, amber highlight", "its number and its mark");
   assert.equal(marker?.getAttribute("data-id"), "two");
   assert.equal(marker?.getAttribute("data-color"), "amber");
   assert.equal(marker?.querySelector("svg path")?.getAttribute("d"), "M2 3.5h12v7H8.5L5 13.5v-3H2z");
@@ -2898,7 +2932,7 @@ test("a card's passage button closes the panel and goes to the passage", async (
   assert.equal(win.document.activeElement, q(win, "article p:nth-of-type(2)"), "focus goes to the passage's block");
 });
 
-test("the menu: Edit, Share, four colour radios and Delete, with arrows, Home, End and Escape", () => {
+test("the menu: Edit, Share, the kind and colour radios and Delete, with arrows, Home, End and Escape", () => {
   const { win } = stage([CONTRACT, FAILED]);
   q<HTMLButtonElement>(win, ".notes-open")?.click();
   const button = q<HTMLButtonElement>(win, '.notes-card[data-id="one"] .notes-card__more') as HTMLButtonElement;
@@ -2915,40 +2949,50 @@ test("the menu: Edit, Share, four colour radios and Delete, with arrows, Home, E
     [
       "menuitem:Add note",
       "menuitem:Share",
+      "menuitemradio:Highlight",
+      "menuitemradio:Underline",
       "menuitemradio:Amber",
       "menuitemradio:Green",
       "menuitemradio:Blue",
       "menuitemradio:Pink",
+      "menuitemradio:Coral",
+      "menuitemradio:Violet",
+      "menuitemradio:Teal",
       "menuitem:Delete",
     ],
   );
+  const last = items.length - 1;
   assert.ok(
     items.every((found) => found.getAttribute("tabindex") === "-1"),
     "no item is a tab stop",
   );
   assert.ok(win.document.activeElement === (items[0] as unknown), "ArrowDown opens it on its first item");
   key(win, items[0] as Element, "ArrowUp");
-  assert.ok(win.document.activeElement === (items[6] as unknown), "ArrowUp wraps to the last");
-  key(win, items[6] as Element, "ArrowDown");
+  assert.ok(win.document.activeElement === (items[last] as unknown), "ArrowUp wraps to the last");
+  key(win, items[last] as Element, "ArrowDown");
   assert.ok(win.document.activeElement === (items[0] as unknown), "and ArrowDown back to the first");
   key(win, items[0] as Element, "End");
-  assert.ok(win.document.activeElement === (items[6] as unknown), "focus");
-  key(win, items[6] as Element, "Home");
+  assert.ok(win.document.activeElement === (items[last] as unknown), "focus");
+  key(win, items[last] as Element, "Home");
   assert.ok(win.document.activeElement === (items[0] as unknown), "focus");
-  (items[3] as HTMLElement).focus();
-  key(win, items[3] as Element, "ArrowLeft");
-  assert.ok(win.document.activeElement === (items[2] as unknown), "Left moves between the colours");
+  (items[5] as HTMLElement).focus();
+  key(win, items[5] as Element, "ArrowLeft");
+  assert.ok(win.document.activeElement === (items[4] as unknown), "Left moves between the colours");
+  key(win, items[4] as Element, "ArrowLeft");
+  assert.ok(win.document.activeElement === (items[10] as unknown), "and wraps inside the colours, past no kind");
+  (items[2] as HTMLElement).focus();
   key(win, items[2] as Element, "ArrowLeft");
-  assert.ok(win.document.activeElement === (items[5] as unknown), "and wraps");
+  assert.ok(win.document.activeElement === (items[3] as unknown), "the kinds wrap inside their own row");
+  (items[10] as HTMLElement).focus();
   const esc = new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  items[5]?.dispatchEvent(esc as unknown as Event);
+  items[10]?.dispatchEvent(esc as unknown as Event);
   assert.equal(esc.defaultPrevented, true, "the panel does not see the Escape");
   assert.equal(menu.hidden, true, "Escape closes the menu");
   assert.equal(button.getAttribute("aria-expanded"), "false");
   assert.ok(win.document.activeElement === (button as unknown), "and gives focus back to its button");
   assert.equal(q<HTMLDialogElement>(win, ".notes-dialog")?.open, true, "the panel stays open");
   key(win, button, "ArrowUp");
-  assert.ok(win.document.activeElement === (items[6] as unknown), "ArrowUp on the button opens on the last item");
+  assert.ok(win.document.activeElement === (items[last] as unknown), "ArrowUp on the button opens on the last item");
   q<HTMLButtonElement>(win, '.notes-card[data-id="one"] .notes-card__more')?.click();
   assert.equal(menu.hidden, true, "a second click on the button closes it");
 });
@@ -3217,4 +3261,281 @@ test("an open menu is placed again on a resize, since a card that rewraps moves 
   win.dispatchEvent(new win.Event("resize"));
   assert.equal(menu.style.getPropertyValue("--notes-menu-bottom"), "198px", "measured again from the button");
   assert.equal(menu.hidden, false, "and still open");
+});
+
+// Underlines: a second kind of mark, in four line styles and eight colours, stored in the same version 2 value.
+
+test("an underline is a version 2 item with a kind and a style, and a highlight is stored with neither", () => {
+  const line = item({ id: "line", color: "stone", kind: "underline", style: "wavy" });
+  const plain = item({ id: "plain" });
+  const read = parseStored(stored({ tools: [line, plain] })).get("tools") ?? [];
+  assert.deepEqual(
+    read.map((found) => [found.id, found.kind, found.color, found.style]),
+    [
+      ["line", "underline", "stone", "wavy"],
+      ["plain", "highlight", "amber", "solid"],
+    ],
+  );
+  const written = JSON.parse(serializeStored(new Map([["tools", read]]))) as { v: number; chapters: { tools: Item[] } };
+  assert.equal(written.v, 2, "the version stays 2");
+  assert.deepEqual(
+    written.chapters.tools[1],
+    plain,
+    "a highlight gains no field, so an older script reads it unchanged",
+  );
+  assert.deepEqual(written.chapters.tools[0], line, "an underline keeps its kind and style");
+  // A style a later version gives a highlight is kept; only the solid default is left out.
+  const styled = parseStored(stored({ tools: [item({ style: "dashed" })] }));
+  const back = JSON.parse(serializeStored(styled)) as { chapters: { tools: Item[] } };
+  assert.equal(back.chapters.tools[0]?.style, "dashed");
+  assert.equal(back.chapters.tools[0]?.kind, undefined);
+  // A kind, colour or style a later script writes is kept as stored and drawn as the nearest one this script knows.
+  const later = parseStored(stored({ tools: [item({ kind: "strike", style: "zigzag", color: "ochre" })] })).get(
+    "tools",
+  );
+  assert.deepEqual([later?.[0]?.kind, later?.[0]?.style, later?.[0]?.color], ["strike", "zigzag", "ochre"]);
+  assert.deepEqual(markOf(later?.[0] as Item), { kind: "highlight", color: "amber", style: "solid" });
+});
+
+test("each mark has its name: highlights by colour and note, underlines by style and colour, one fallback", () => {
+  assert.equal(markName({ color: "coral", note: "" }), "manual-hl-coral");
+  assert.equal(markName({ color: "coral", note: "x" }), "manual-note-coral");
+  assert.equal(markName({ color: "stone", note: "" }), "manual-hl-amber", "stone is no highlight colour");
+  assert.equal(markName({ kind: "underline", color: "stone", style: "double", note: "" }), "manual-ul-double-stone");
+  assert.equal(
+    markName({ kind: "underline", color: "teal", style: "dotted", note: "x" }),
+    "manual-ul-dotted-teal",
+    "a note does not change an underline's line",
+  );
+  assert.equal(markName({ kind: "underline", color: "teal", style: "dotted", note: "" }, false), UNDERLINE_FALLBACK);
+  assert.equal(underlineName("ochre", "zigzag"), "manual-ul-solid-amber");
+  assert.deepEqual(UNDERLINE_COLORS, ["amber", "green", "blue", "pink", "coral", "violet", "teal", "stone"]);
+  assert.ok(HIGHLIGHT_NAMES.includes("manual-ul-wavy-stone"));
+  assert.deepEqual(HOVER_NAMES.slice(-2), ["manual-hover-teal", "manual-hover-ul"]);
+  assert.equal(describeMark({ color: "violet" }), "violet highlight");
+  assert.equal(describeMark({ kind: "underline", color: "stone", style: "double" }), "double stone underline");
+  const amber = { kind: "highlight", color: "amber", style: "solid" };
+  const wavy = { kind: "underline", color: "amber", style: "wavy" };
+  assert.equal(changeMessage(amber, wavy), "Changed to a wavy amber underline.");
+  assert.equal(changeMessage(wavy, { ...wavy, style: "dotted" }), "Underline style changed to dotted.");
+  assert.equal(changeMessage(wavy, { ...wavy, color: "teal" }), "Underline colour changed to teal.");
+  assert.equal(changeMessage(wavy, amber), "Changed to an amber highlight.");
+});
+
+test("Firefox before 146 draws no line from a highlight; every other browser does", () => {
+  const firefox = (version: number) =>
+    `Mozilla/5.0 (X11; Linux x86_64; rv:${version}.0) Gecko/20100101 Firefox/${version}.0`;
+  assert.equal(drawsUnderline(firefox(140)), false);
+  assert.equal(drawsUnderline(firefox(145)), false);
+  assert.equal(drawsUnderline(firefox(146)), true);
+  assert.equal(drawsUnderline(firefox(152)), true);
+  assert.equal(
+    drawsUnderline(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15",
+    ),
+    true,
+  );
+  assert.equal(drawsUnderline(""), true);
+});
+
+test("the toolbar underlines: Underline shows the styles and eight colours, and a colour marks the passage", () => {
+  const win = page();
+  start(win as unknown as globalThis.Window);
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  const styles = q<HTMLElement>(win, ".notes-toolbar .notes-styles") as HTMLElement;
+  assert.equal(styles.hidden, true, "a highlight has no styles");
+  assert.equal(toolbarButton(win, "Highlight").getAttribute("aria-pressed"), "true");
+  assert.equal(toolbarButton(win, "Stone"), undefined, "and no stone");
+  toolbarButton(win, "Underline").click();
+  assert.equal(toolbarButton(win, "Underline").getAttribute("aria-pressed"), "true");
+  assert.equal(styles.hidden, false);
+  assert.equal(q(win, ".notes-toolbar .notes-colors")?.getAttribute("aria-label"), "Underline in colour");
+  assert.equal(win.document.querySelectorAll(".notes-toolbar .notes-swatch").length, 8);
+  assert.equal(toolbarButton(win, "Solid").getAttribute("aria-pressed"), "true", "solid by default");
+  toolbarButton(win, "Wavy").click();
+  assert.equal(toolbarButton(win, "Wavy").getAttribute("aria-pressed"), "true");
+  assert.equal(storedItems(win).length, 0, "a style alone marks nothing");
+  toolbarButton(win, "Stone").click();
+  const [made] = storedItems(win);
+  assert.deepEqual([made?.kind, made?.color, made?.style], ["underline", "stone", "wavy"]);
+  assert.deepEqual(painted(win, "manual-ul-wavy-stone"), [SELECTED]);
+  assert.match(liveText(win), /^Underlined “failed call”\.$/);
+  // The next selection starts on the mark the reader made last.
+  select(win, paragraph, 40, paragraph, 51);
+  shortcut(win);
+  assert.equal(toolbarButton(win, "Underline").getAttribute("aria-pressed"), "true");
+  toolbarButton(win, "Highlight").click();
+  assert.equal(toolbarButton(win, "Stone"), undefined);
+  toolbarButton(win, "Add note").click();
+  noteForm(win).field.value = "A stone highlight is amber.";
+  noteForm(win).save();
+  const noted = storedItems(win).find((found) => found.note !== "");
+  assert.deepEqual([noted?.kind, noted?.color], ["highlight", "amber"], "stone falls back to amber for a highlight");
+});
+
+test("a browser that draws no underline from a highlight draws an underline as the neutral fallback shade", () => {
+  const win = page({ items: [item({ ...CONTRACT, kind: "underline", color: "coral", style: "double" })] });
+  Object.defineProperty(win.navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0",
+  });
+  start(win as unknown as globalThis.Window);
+  assert.deepEqual(painted(win, UNDERLINE_FALLBACK), ["a contract with a model"]);
+  assert.deepEqual(painted(win, "manual-ul-double-coral"), []);
+  // The fallback already shows the neutral shade, so a hovered marker takes the colour's stronger shade instead.
+  assert.equal(hoverName({ kind: "underline", color: "coral" }, false), "manual-hover-coral");
+  assert.equal(hoverName({ kind: "underline", color: "stone" }, false), "manual-hover-amber");
+  assert.equal(hoverName({ kind: "underline", color: "coral" }), "manual-hover-ul");
+});
+
+test("the popover turns a highlight into an underline, offers stone and the styles, and back to a highlight is amber", () => {
+  const { win } = stage([CONTRACT, FAILED]);
+  click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
+  const kinds = [
+    ...(win.document as unknown as Document).querySelectorAll<HTMLElement>(".notes-pop .notes-kinds [role='radio']"),
+  ];
+  assert.deepEqual(
+    kinds.map((radio) => [radio.textContent, radio.getAttribute("aria-checked")]),
+    [
+      ["Highlight", "true"],
+      ["Underline", "false"],
+    ],
+  );
+  assert.equal(q<HTMLElement>(win, ".notes-pop .notes-styles")?.hidden, true);
+  popButton(win, "Underline").click();
+  assert.deepEqual([storedItems(win)[0]?.kind, storedItems(win)[0]?.color], ["underline", "amber"]);
+  assert.deepEqual(painted(win, "manual-ul-solid-amber"), ["a contract with a model"]);
+  assert.equal(liveText(win), "Changed to a solid amber underline.");
+  assert.equal(q<HTMLElement>(win, ".notes-pop .notes-styles")?.hidden, false);
+  assert.equal(q(win, ".notes-pop .notes-colors")?.getAttribute("aria-label"), "Underline colour");
+  assert.equal(q(win, ".notes-pop")?.getAttribute("aria-label"), "Underline");
+  popButton(win, "Stone").click();
+  popButton(win, "Double").click();
+  assert.deepEqual([storedItems(win)[0]?.color, storedItems(win)[0]?.style], ["stone", "double"]);
+  assert.equal((win.document.activeElement as unknown as Element)?.getAttribute("data-pick"), "style:double");
+  // The arrow keys stay inside the styles' own group.
+  const press = (key: string) =>
+    (win.document.activeElement as unknown as Element).dispatchEvent(
+      new win.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }) as unknown as Event,
+    );
+  press("ArrowRight");
+  assert.equal(storedItems(win)[0]?.style, "solid", "the styles wrap");
+  press("End");
+  assert.equal(storedItems(win)[0]?.style, "double");
+  popButton(win, "Highlight").click();
+  assert.deepEqual([storedItems(win)[0]?.kind, storedItems(win)[0]?.color], ["highlight", "amber"]);
+  assert.equal(q<HTMLElement>(win, ".notes-pop .notes-styles")?.hidden, true);
+});
+
+test("a noted underline keeps its marker and a hover shade of its own; the panel and the export name its mark", () => {
+  const line = { ...FAILED, kind: "underline", color: "violet", style: "dotted" };
+  const win = page({ items: [CONTRACT, line] });
+  layout(win, RECTS);
+  start(win as unknown as globalThis.Window);
+  const [marker] = markers(win);
+  assert.equal(marker?.getAttribute("data-kind"), "underline");
+  assert.equal(marker?.getAttribute("data-color"), "violet");
+  marker?.dispatchEvent(new win.MouseEvent("mouseover", { bubbles: true }) as unknown as Event);
+  assert.deepEqual(painted(win, "manual-hover-ul"), ["A failed call comes back again"]);
+  assert.deepEqual(painted(win, "manual-hover-amber"), []);
+  q<HTMLButtonElement>(win, ".notes-open")?.click();
+  assert.deepEqual(
+    cards(win).map((card) => card.querySelector(".notes-card__mark")?.textContent),
+    ["Amber highlight", "Dotted violet underline"],
+  );
+  assert.equal(cards(win)[1]?.getAttribute("data-kind"), "underline");
+  const styles = menuAction(win, "two", "style-dotted");
+  assert.equal(styles.getAttribute("aria-checked"), "true", "an underline's menu holds its styles");
+  menuAction(win, "two", "style-wavy").click();
+  assert.equal(storedItems(win)[1]?.style, "wavy");
+  assert.equal(
+    q(win, '.notes-card[data-id="one"] .notes-menu [data-action="style-solid"]'),
+    null,
+    "a highlight's menu has no styles",
+  );
+  menuAction(win, "two", "color-stone").click();
+  assert.equal(storedItems(win)[1]?.color, "stone");
+  q<HTMLButtonElement>(win, ".notes-panel__icon[aria-label='Export as Markdown']")?.click();
+  const exported = (q(win, "#notes-export") as HTMLTextAreaElement).value;
+  assert.match(exported, /> A failed call comes back again\n\nMark: wavy stone underline\.\n\nNote:/);
+  assert.match(exported, /> a contract with a model\n\nMark: amber highlight\./);
+});
+
+test("the panel's Underline on a highlighted passage turns it into an underline, with no second mark", () => {
+  const { win } = stage([], { popover: false });
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  toolbarButton(win, "Amber").click();
+  select(win, paragraph, 2, paragraph, 13);
+  // A press on the Notes button reads the selection, as it does for a reader.
+  const open = q<HTMLButtonElement>(win, ".notes-open") as HTMLButtonElement;
+  open.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true }) as unknown as Event);
+  open.click();
+  [...(win.document as unknown as Document).querySelectorAll<HTMLButtonElement>(".notes-dialog__selection button")]
+    .find((button) => button.textContent === "Underline")
+    ?.click();
+  assert.equal(storedItems(win).length, 1, "still one mark");
+  assert.deepEqual([storedItems(win)[0]?.kind, storedItems(win)[0]?.color], ["underline", "amber"]);
+  assert.equal(liveText(win), "Changed to a solid amber underline.");
+});
+
+test("a change to one part of a mark keeps a kind, colour or style a later version stored in the others", () => {
+  const { win } = stage([{ ...CONTRACT, style: "zigzag" }]);
+  click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
+  popButton(win, "Teal").click();
+  const [changed] = storedItems(win);
+  assert.deepEqual([changed?.color, changed?.style], ["teal", "zigzag"], "the unknown style is kept as stored");
+});
+
+test("a mark change the browser refuses keeps the toolbar open with the reason, and nothing changes", () => {
+  const { win } = stage([], { popover: false });
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  toolbarButton(win, "Amber").click();
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  vi.spyOn(win.localStorage, "setItem").mockImplementation(() => {
+    throw new win.DOMException("full", "QuotaExceededError");
+  });
+  toolbarButton(win, "Underline").click();
+  toolbarButton(win, "Teal").click();
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
+  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /would not save the change/);
+  assert.equal(storedItems(win)[0]?.kind, "highlight", "the highlight is unchanged");
+});
+
+test("a mark another tab deleted, or a stored value this page cannot read, keeps the toolbar open with the reason", () => {
+  const { win } = stage([], { popover: false });
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  const reselect = () => {
+    select(win, paragraph, 2, paragraph, 13);
+    shortcut(win);
+  };
+  reselect();
+  toolbarButton(win, "Amber").click();
+  reselect();
+  win.localStorage.setItem(KEY, stored({}));
+  toolbarButton(win, "Underline").click();
+  toolbarButton(win, "Teal").click();
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
+  assert.match(
+    q(win, ".notes-toolbar__message")?.textContent ?? "",
+    /deleted in another tab or window\. Choose a colour/,
+  );
+  toolbarButton(win, "Teal").click();
+  assert.deepEqual(
+    storedItems(win).map((found) => [found.kind, found.color]),
+    [["underline", "teal"]],
+    "the next pick marks the passage afresh",
+  );
+  reselect();
+  win.localStorage.setItem(KEY, JSON.stringify({ v: 9, chapters: {} }));
+  toolbarButton(win, "Highlight").click();
+  toolbarButton(win, "Green").click();
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false);
+  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /Nothing was changed/);
 });

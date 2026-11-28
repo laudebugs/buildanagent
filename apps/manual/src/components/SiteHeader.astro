@@ -1,7 +1,7 @@
 ---
 import { SITE_CHROME, siteChromeLinks } from "../design/site-chrome.js";
 import SearchBox from "./SearchBox.astro";
-import ThemeToggle from "./ThemeToggle.astro";
+import ThemePicker from "./ThemePicker.astro";
 
 // The site header, sticky on every page: 56 px on a desktop, one 52 px row on a phone (styles/header.css). On a phone
 // the book links and the shared cross-site links move into a menu, with Notes on a chapter, and the search box moves
@@ -10,7 +10,7 @@ import ThemeToggle from "./ThemeToggle.astro";
 // show in a wrapped, shown header.
 //
 // The "settings" slot holds the reading settings: BaseLayout renders ReadingSettings.astro (the "Aa" button of design
-// S1 and its panel) into it, so the button sits between the search and the theme toggle on a desktop and a phone alike.
+// S1 and its panel) into it, so the button sits between the search and the theme picker on a desktop and a phone alike.
 // The wrapper is laid out as its contents, so the button is one of the tools' flex items; an empty slot is not drawn.
 const bookLinks = [
   { label: "Contents", href: "/" },
@@ -61,7 +61,7 @@ const wordmark = SITE_CHROME.sites.manual;
         </svg>
       </button>
       <div class="site-header__slot" data-slot="settings"><slot name="settings" /></div>
-      <ThemeToggle />
+      <ThemePicker />
       <button
         type="button"
         class="control site-header__icon-button site-header__menu-button"

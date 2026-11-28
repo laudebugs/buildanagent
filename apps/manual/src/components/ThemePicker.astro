@@ -1,0 +1,97 @@
+---
+import tokens from "../../../../docs/design/book-tokens.json";
+import type { BookTokens, Theme } from "../design/tokens.js";
+
+// The theme picker: a button that names the theme in use and opens a popover with two radio groups: the mode (light,
+// dark or matching this device) and the palette (Clay and Cream, Paper, Slate, Forest and High contrast), each palette
+// beside a sample of its light and dark themes in their own colours. public/scripts/theme.js applies and stores the
+// choice, names the button and shows it and, where popovers work, the list; the same script, in <head>, applies a
+// stored theme before the first paint. Both render hidden. Without the popover API the button switches between light
+// and dark; without JavaScript it stays hidden and the page follows prefers-color-scheme. The gallery renders the
+// picker more than once, so each copy takes its own id.
+interface Props {
+  readonly id?: string;
+}
+
+const { id = "theme-panel" } = Astro.props;
+const themes = (tokens as unknown as BookTokens).color.themes.list;
+// One entry per palette, with its light and its dark theme found by scheme, in the token file's order.
+const themeOf = (palette: string, scheme: Theme["scheme"]): Theme => {
+  const theme = themes.find((found) => found.palette === palette && found.scheme === scheme);
+  if (!theme) throw new Error(`book-tokens.json has no ${scheme} theme for the palette ${palette}`);
+  return theme;
+};
+const palettes = [...new Set(themes.map((theme) => theme.palette))].map((palette) => ({
+  id: palette,
+  label: themeOf(palette, "light").label,
+  light: themeOf(palette, "light").id,
+  dark: themeOf(palette, "dark").id,
+}));
+const modes = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "device", label: "Match this device" },
+];
+---
+
+<button
+  type="button"
+  class="control theme-picker"
+  data-theme-picker
+  aria-label="Theme"
+  aria-controls={id}
+  popovertarget={id}
+  hidden
+>
+  <svg class="theme-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="12" r="8.5"></circle>
+    <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"></path>
+  </svg>
+</button>
+<div class="theme-panel" id={id} popover="auto" data-theme-panel hidden>
+  <fieldset class="theme-panel__group">
+    <legend class="theme-panel__title">Mode</legend>
+    <div class="theme-panel__switch">
+      {
+        modes.map((mode) => (
+          <label class="theme-panel__mode">
+            <input
+              class="theme-panel__input"
+              type="radio"
+              name={`${id}-mode`}
+              value={mode.value}
+              checked={mode.value === "device"}
+              data-theme-group="mode"
+            />
+            <span data-theme-name>{mode.label}</span>
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+  <fieldset class="theme-panel__group">
+    <legend class="theme-panel__title">Palette</legend>
+    {
+      palettes.map((palette) => (
+        <label class="theme-panel__option">
+          <input
+            class="theme-panel__input"
+            type="radio"
+            name={`${id}-palette`}
+            value={palette.id}
+            data-theme-group="palette"
+            checked={palette.id === "clay"}
+          />
+          <span class="theme-panel__sample" aria-hidden="true">
+            <span data-theme={palette.light}>Aa</span>
+            <span data-theme={palette.dark}>Aa</span>
+          </span>
+          <span class="theme-panel__names">
+            <span data-theme-name>{palette.label}</span>
+          </span>
+        </label>
+      ))
+    }
+  </fieldset>
+  <p class="theme-panel__note" data-theme-note>Saved on this device</p>
+</div>
