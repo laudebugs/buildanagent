@@ -49,8 +49,8 @@ function checkSource(source: unknown): asserts source is ToolSource {
 }
 
 /**
- * A definition passed alone is a tool of the app's own, registered under its name with source `builtin`. Anything
- * else is read as a registration, so `check()` reports what it lacks.
+ * A definition passed alone is one of the app's own tools, registered under its name with source `builtin`.
+ * Anything else is read as a registration, so `check()` reports what it lacks.
  */
 function registrationOf(tool: ToolRegistration | ToolDefinition<unknown, unknown, unknown>): ToolRegistration {
   const bare = typeof tool === "object" && tool !== null && !("definition" in tool) && "execute" in tool;

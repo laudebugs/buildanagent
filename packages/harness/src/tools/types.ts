@@ -78,8 +78,8 @@ export interface PreambleOptions {
 /** One registry for the tools of every source. */
 export interface ToolRegistry {
   /**
-   * Adds a tool and returns it as registered. It takes a registration, or a definition from `defineTool()` alone,
-   * which registers under the definition's name with source `builtin` and every default, as a tool of your own app.
+   * Adds a tool and returns it as registered. It takes a registration or, alone, a definition from `defineTool()`.
+   * A definition alone registers under its own name with source `builtin` and every default, as a tool of your own app.
    * Throws a `DuplicateToolError` when the canonical name or alias is taken, and a `HarnessError`, code
    * `invalid_tool_registration`, for a name, source or option that is unusable. An MCP tool whose server or tool name
    * needs cleaning, holds `__`, starts or ends with `_`, or runs past 64 characters gets a hash of its source and name

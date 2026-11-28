@@ -122,7 +122,7 @@ export type TurnResult = RunResult<unknown> & {
    * The model's answer as text: the text blocks of the last message the turn added, joined, when that message is the
    * model's, calls no tool and ended without an error or an abort. A text answer cut off at the output limit counts.
    * It is `undefined` when the turn ended on a tool call or its result (a pause, an output tool, `max_steps` or a
-   * stop after a tool step included), when the model failed or was aborted before it answered, and when its last
+   * stop after a tool step included), when the model failed or was aborted before it answered, and when the last
    * message holds no text.
    */
   answer: string | undefined;

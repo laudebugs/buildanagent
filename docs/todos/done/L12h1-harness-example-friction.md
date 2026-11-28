@@ -60,7 +60,7 @@ Remove three workarounds that the harness examples carry. The harness ships a fi
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`), and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed
 
 ## Outcome
 
