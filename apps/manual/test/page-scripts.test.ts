@@ -162,6 +162,10 @@ test("the tabs show one listing at a time, switch from the keyboard and make no 
 });
 
 const shownPanels = () => [...document.querySelectorAll<HTMLElement>(".tabs__panel")].map((panel) => !panel.hidden);
+const linkTo = (href: string, attributes = "") => {
+  document.body.insertAdjacentHTML("beforeend", `<a href="${href}" ${attributes}>Listing</a>`);
+  return document.body.lastElementChild;
+};
 const spyOnScroll = () =>
   vi.spyOn(window.HTMLElement.prototype as unknown as HTMLElement, "scrollIntoView").mockImplementation(() => {});
 
@@ -174,13 +178,22 @@ test("arriving with the fragment of a listing in a hidden tab shows that tab and
   assert.deepEqual(requests, []);
 });
 
-test("a reload with that fragment shows the tab but keeps the scroll position the browser restored", async () => {
-  const scroll = spyOnScroll();
-  vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload" } as unknown as PerformanceEntry]);
-  window.location.hash = "#lst-hello-other";
+for (const type of ["reload", "back_forward"]) {
+  test(`a ${type} navigation with that fragment shows the tab but keeps the scroll position the browser restored`, async () => {
+    const scroll = spyOnScroll();
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type } as unknown as PerformanceEntry]);
+    window.location.hash = "#lst-hello-other";
+    await import("../src/scripts/tabs.js");
+    assert.deepEqual(shownPanels(), [false, true]);
+    assert.equal(scroll.mock.calls.length, 0);
+  });
+}
+
+test("a percent-encoded fragment finds its element as HTML does, as written first and then decoded", async () => {
+  document.getElementById("lst-hello-other")?.setAttribute("id", "lst-héllo-other");
+  window.location.hash = "#lst-h%C3%A9llo-other";
   await import("../src/scripts/tabs.js");
   assert.deepEqual(shownPanels(), [false, true]);
-  assert.equal(scroll.mock.calls.length, 0);
 });
 
 test("a plain click on a link into a hidden tab shows the tab, even when the address bar already holds its fragment", async () => {
@@ -188,19 +201,22 @@ test("a plain click on a link into a hidden tab shows the tab, even when the add
   await import("../src/scripts/tabs.js");
   document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
   assert.deepEqual(shownPanels(), [true, false]);
-  document.body.insertAdjacentHTML("beforeend", '<a id="to-other" href="/second/#lst-hello-other">Listing</a>');
-  document.getElementById("to-other")?.click();
+  linkTo("/second/#lst-hello-other")?.click();
   assert.deepEqual(shownPanels(), [false, true]);
   assert.deepEqual(requests, []);
 });
 
-test("a click that opens the link elsewhere or that another script handled leaves the tabs as they are", async () => {
+test("a click that opens the link in another tab, downloads it or that another script handled leaves the tabs alone", async () => {
   await import("../src/scripts/tabs.js");
-  document.body.insertAdjacentHTML("beforeend", '<a id="to-other" href="/second/#lst-hello-other">Listing</a>');
-  const link = document.getElementById("to-other");
+  const link = linkTo("/second/#lst-hello-other");
   const MouseEventClass = window.MouseEvent as unknown as typeof MouseEvent;
-  for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }]) {
+  for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
     link?.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true, ...init }));
+  }
+  for (const attributes of ['target="_blank"', "download"]) {
+    linkTo("/second/#lst-hello-other", attributes)?.dispatchEvent(
+      new MouseEventClass("click", { bubbles: true, cancelable: true }),
+    );
   }
   link?.addEventListener("click", (event) => event.preventDefault(), { once: true });
   link?.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true }));

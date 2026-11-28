@@ -22,7 +22,7 @@ function nextIndex(key: string, index: number, count: number): number | undefine
 }
 
 // Each enhanced panel and the call that shows it, so a link to anything inside a hidden panel can show it first.
-const showPanel = new Map<HTMLElement, () => void>();
+const panelShowers = new Map<HTMLElement, () => void>();
 
 function enhance(root: HTMLElement): void {
   const panels = [...root.querySelectorAll<HTMLElement>(":scope > .tabs__panel")];
@@ -48,7 +48,7 @@ function enhance(root: HTMLElement): void {
   tabs.forEach((tab, i) => {
     const show = () => select(tabs, panels, i, false);
     const panel = panels[i];
-    if (panel) showPanel.set(panel, show);
+    if (panel) panelShowers.set(panel, show);
     tab.addEventListener("click", show);
     tab.addEventListener("keydown", (event) => {
       const next = nextIndex(event.key, i, tabs.length);
@@ -85,7 +85,7 @@ function fragmentTarget(hash: string): HTMLElement | null {
 function reveal(hash: string): HTMLElement | undefined {
   const target = fragmentTarget(hash);
   const panel = target?.closest<HTMLElement>(".tabs__panel");
-  const show = panel?.hidden ? showPanel.get(panel) : undefined;
+  const show = panel?.hidden ? panelShowers.get(panel) : undefined;
   if (!target || !show) return undefined;
   show();
   return target;
@@ -95,12 +95,14 @@ for (const root of document.querySelectorAll<HTMLElement>(".tabs")) enhance(root
 
 // A plain click on a link into this page shows the tab before the browser follows the link, so the browser's own
 // scroll finds the target visible. That covers a link to the fragment already in the address bar too, which fires no
-// hashchange. A click that opens the link elsewhere, or that another script has handled, leaves this page as it is.
+// hashchange. A click that opens the link in another tab or window, downloads it, or that another script has handled
+// leaves this page as it is.
 document.addEventListener("click", (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href*='#']") : null;
-  if (link && link.pathname === window.location.pathname && link.origin === window.location.origin) reveal(link.hash);
+  if (!link || link.hasAttribute("download") || (link.target !== "" && link.target !== "_self")) return;
+  if (link.pathname === window.location.pathname && link.origin === window.location.origin) reveal(link.hash);
 });
 
 // Going back or forward to a fragment, the browser has already tried to scroll while the panel was hidden, so the
@@ -109,10 +111,14 @@ window.addEventListener("hashchange", () => reveal(window.location.hash)?.scroll
 
 // Arriving with a fragment, the same holds. A reload or a return through history restores the reader's own scroll
 // position, so the tab shows without moving the page.
-const arrival = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-const restored = arrival?.type === "reload" || arrival?.type === "back_forward";
-const revealed = reveal(window.location.hash);
-if (!restored) revealed?.scrollIntoView();
+function arrive(): void {
+  const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  const restored = navigation?.type === "reload" || navigation?.type === "back_forward";
+  const target = reveal(window.location.hash);
+  if (!restored) target?.scrollIntoView();
+}
+
+arrive();
 
 // A module, so its functions stay out of the global scope the other page scripts share.
 export {};
