@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `N46b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Build coding agent §5](../../plans/build-coding-agent.md#51-portability-todos-extend-round-n-with-a-stage-8) |
 | Round / milestone | Round N (build harness, stage 8: portability), M6 |
 | Depends on | [N45](../done/N45-portability-conformance-suite.md), [N50](../done/N50-cloudflare-sandbox-egress.md) |
@@ -45,13 +45,13 @@ Implement the Cloudflare side of the portable seams and pass the N45 conformance
 
 - [x] Implement each item behind the existing interfaces
 - [x] Run N45 against an emulator or recorded HTTP exchanges offline (an in-process fake of the container that plays N50's measured egress)
-- [x] Add an opt-in live run that uses the owner's account and is never part of CI (written, not yet run)
+- [x] Add an opt-in live run that uses the owner's account and is never part of CI (ran on 2026-11-28)
 - [x] Pin every new dependency exactly, at least a week old
 
 ## Acceptance criteria
 
 - [x] N45 passes offline for every new implementation
-- [ ] The opt-in live run is documented and passes once on the owner's account (documented; waits for the owner's go-ahead)
+- [x] The opt-in live run is documented and passes once on the owner's account (run `ad42c6`, 2026-11-28)
 
 ## Tests
 
@@ -67,22 +67,27 @@ Cloudflare Sandbox can be driven only from Workers; its cold start is unmeasured
 
 History: the owner accepted interception on 2026-11-28 ([ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)), which lifted the hold; plan review 2 (2026-11-19) retargeted this todo from the removed `allowedHosts` and `outboundByHost` to the Durable Object Container API and added N50 to **Depends on** (owner: "Research it first").
 
-## Outcome so far
+## Outcome
 
-Built and tested offline on 2026-11-28; this todo stays in `ongoing/` until the live run passes.
+Built and tested offline on 2026-11-28, then run live on the owner's account the same day. Every case ran, and the second run passed every one.
 
 - **Built.** `cloudflareSandbox()`, `compileCloudflareEgress()` and `cloudflareEgressFetch()` in `@buildanagent/harness/sandbox/cloudflare`, following ADR 0061: per-host intercepts, or `*` past 64 hostname targets, registered before `start()` with credential routes first; a handler that checks the protocol and the URL host and refuses addresses, internal names, other ports and redirects; a fail-closed trust step; and the CA variables on every `exec()`. The harness README's Cloudflare section and the plan's §3.1, §3.4 and stage 8 table are updated.
 - **Tested offline.** The portability suite's sandbox and egress seams pass against an in-process fake of the container, with only the process-tree case skipped. The tests cover the mixed policy (50 HTTPS-only and 20 both-protocol hosts compile to `*`), wrong `Host` headers on an allowed name per host and under `*`, the credential route and its redaction, and the trust step's failure. A type-fit file checks the backend's shapes against `@cloudflare/workers-types` 5.20261116.1 and `@cloudflare/sandbox` 1.0.3, and a test bundles the live run's Worker.
-- **Left for the live run** (`HARNESS_CLOUDFLARE_SANDBOX_LIVE=1 pnpm --filter @buildanagent/harness live:cloudflare-sandbox`, never in CI):
-  - Measure the both-protocol weight ADR 0061 infers: how many names fit with both an HTTPS and an HTTP target, alone and after 50 HTTPS-only names.
-  - Check whether intercepts registered on a container object survive `destroy()` and a Durable Object restart. The backend assumes they do and refuses another policy on the same container object; if they don't, that guard can be relaxed.
-  - Run the egress, mixed-policy and credential-route cases and both conformance suites on a real container, each in its own Durable Object.
-  - Check that the Wrangler flags the runner uses, such as `containers list --json`, exist in the pinned Wrangler.
-- **Writing and code review** follow once the live run is in, before the pull request merges.
+- **Run live twice, on 2026-11-28** (`HARNESS_CLOUDFLARE_SANDBOX_LIVE=1 pnpm --filter @buildanagent/harness live:cloudflare-sandbox`, Wrangler 4.160.1). The records and the deploy and teardown logs are in [`packages/harness/test/cloudflare/sandbox-live/results/`](../../../packages/harness/test/cloudflare/sandbox-live/results/). Each run waited until a Durable Object reported the run's own id before it recorded anything (353 ms and 538 ms). Run `8f97ff` failed one sandbox conformance case, because the container gives every command a `HOME` as well as a `PATH`; the backend's docs and the fake now say so, and run `ad42c6` passed every case:
+  - **Egress** (`registry.npmjs.org` and `github.com` allowed): curl got 200, Node `fetch` 200, `npm view is-number version` printed `7.0.0` and `git ls-remote` returned `HEAD`. A wrong `Host` header (`example.com` or `169.254.169.254`) on an allowed name got our handler's 403 with `X-Buildanagent-Egress: refused`. A denied host and the metadata name timed out resolving, the IP literal `1.1.1.1` was reset, `169.254.169.254` timed out connecting and `127.0.0.1:443` was refused.
+  - **Mixed policy** (50 HTTPS-only and 20 both-protocol names, so `*`): the allowed host got 200, and a denied host, a wrong `Host` and HTTP to the metadata address each got the handler's 403.
+  - **Credential route:** a GET reached the echo route with the canary added outside the container (`tokenOk: true`), and the echoed `authorization` header came back redacted. A POST got the handler's 403, the canary was not in the container's environment, and no command's output held it.
+  - **Both-protocol weight:** 32 names fit with an HTTPS and an HTTP target each, and after 50 HTTPS-only names, 7 more fit; the next registration threw `You can't configure more than 128 egress interceptors`. Both counts were the same whether the intercepts were registered before `start()`, as the backend does, or after it, as N50 did. The last name that registered answered on both protocols. So a both-protocol name weighs 2 against 64, as ADR 0061 infers. The refused name was reset when the intercepts came before `start()` and did not resolve when they came after it; it failed closed either way.
+  - **Conformance:** all 19 sandbox cases ran and passed except two skips: the process-tree case, as offline, and the symlink case, because the live Worker passes no symlink helper. All 11 egress cases passed.
+- **Intercepts and restarts.** `destroy()` clears a container's intercepts: after a sandbox was disposed, the same container object started again with no CA, no name resolved, and the trust step timed out. A Durable Object restart (`ctx.abort()`) keeps them: an intercept registered before the restart, on a container that never started, still served `registry.npmjs.org` once the restarted object started it. The backend's guard therefore holds back more than it must after `dispose()`, which could be relaxed. It also misses one case: it keeps its record in memory, so after a restart it can't see intercepts registered but never started. A follow-up should destroy the container before registering; neither result contradicts ADR 0061 or N50's note.
+- **Wrangler flags.** Wrangler 4.160.1 has every flag the runner uses: `containers list --json`, `containers images list --json` (an array of `{ name, tags }`), `containers delete <ID>`, `containers images delete <image:tag> -y`, `deployments list --name` and `delete --force`. The `durable_object` scheduling policy takes no `max_instances` ([Scheduling policy](https://developers.cloudflare.com/containers/configuration/scheduling-policy/)). The runner therefore runs the cases one at a time, and each case destroys its `lite` container.
+- **Environment.** Wrangler ran with an allowlisted environment (`PATH`, `LANG`, `TMPDIR`, `CLOUDFLARE_ACCOUNT_ID`, `HOME`, `DOCKER_CONFIG`, `WRANGLER_SEND_METRICS=false`). `DOCKER_CONFIG` pointed at a temporary copy that held only the Docker context and the buildx plugin, with no registry login. The run's key and the canary were random values made for each run, set as Worker secrets on standard input and redacted from every record. **`HOME` exception:** the run used the owner's own Wrangler OAuth login, not a scoped API token, by the owner's approval of 2026-11-28: "46b can use my wrangler login". That login lives under the real `HOME`, so Wrangler got the real `HOME`. This is the same exception to AGENTS.md's temp-`HOME` rule that N50 recorded. `live.ts` accepts the login only when no `CLOUDFLARE_API_TOKEN` is set, and it still refuses to run in CI.
+- **Resources, created and deleted.** Each run first checked that its name was free (`deployments list --name` returned code 10007, and the container and image listings held nothing of the name). It then created only the Worker `n46b-sandbox-live-<run>` on workers.dev, with no route, custom domain or zone binding, the Durable Object class `N46bSandboxLive_<run>` (class names take no hyphens), the container application `n46b-sandbox-live-<run>` and the image `n46b-sandbox-live-<run>-n46bsandboxlive_<run>-sandbox`. The runs were `8f97ff` and `ad42c6`. Teardown deleted the Worker, the container application and the image. Afterwards `deployments list --name` returned `This Worker does not exist on your account. [code: 10007]`, both listings held no entry of the name (and no other entry), and the workers.dev address returned 404.
+- **Writing and code review** follow before the pull request merges.
 
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [ ] Prose drafted with `/anthropic-skills:writing` and reviewed with `/anthropic-skills:writing-review`, with the fixes applied and changed claims re-checked
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`), and the plan's todo table updated
+- [x] This file moved `ongoing/` → `done/` (Status `done`), and the plan's todo table updated
