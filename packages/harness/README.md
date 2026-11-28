@@ -361,7 +361,9 @@ The roots apply to the file calls and to a command's working directory, each pat
 
 `dispose()` ends each running command and destroys the container. A failed registration or any failure after the container started destroys it too, and a container that stops on its own fails every later call. One Durable Object runs one container, so `provision()` refuses while it runs or while another provision is under way. The backend lists no `resume`, `snapshot` or `pause`.
 
-**One Durable Object serves one egress policy, for good.** Cloudflare has no call that removes an intercept, and intercepts outlive a restart of the Durable Object. Before it registers any, the backend therefore writes the policy to `storage`, under the key `buildanagent:cloudflare-sandbox:egress`. A later `provision()` with another policy is refused, even after a restart, so use a new Durable Object for each policy.
+**One Durable Object serves one egress policy, for good.** Cloudflare has no call that removes an intercept, and intercepts outlive a restart of the Durable Object. Before it registers any, the backend therefore writes a claim to `storage`, under the key `buildanagent:cloudflare-sandbox:egress`. The claim is a SHA-256 digest of what the policy reaches: its HTTPS and HTTP hosts, and each route's host, name, header, methods and credential name. A later `provision()` with another policy is refused, even after a restart, so use a new Durable Object for each policy.
+
+The order of `allow` doesn't matter, nor does `deny`, which makes no intercept. A policy with no host stores no claim, but a stored claim still refuses it.
 
 The backend has three limits:
 
@@ -393,7 +395,9 @@ A client that claims a stop but gives its sandbox no read-back, or one whose rea
 
 `stopsFor(tier, policy)` computes the stops that an applied policy delivers. Only a `microvm` stops a `hostile_process`. A policy that allows `*`, `0.0.0.0/0` or `::/0` loses `exfiltration`, and a root of `/` loses `mistakes`. A client that claims a stop its applied policy doesn't deliver is refused with the field `stops`, and the message names the cause, such as that the policy allows all hosts, so the sandbox cannot stop exfiltration. `srtSandbox()` and `dockerSandbox()` both claim `mistakes` and `exfiltration`, so `provision()` refuses a policy that allows every host on either.
 
-A hosted backend can also list `capabilities`: `resume`, `snapshot` and `pause`. Call them through `resumeSandbox(client, id, policy)`, `snapshotSandbox(client, sandbox)` and `pauseSandbox(client, sandbox)`. A resume reads the policy back as `provision()` does and sets the handle's `stops` from it. Unlike `provision()`, a resume that finds a mismatch throws and leaves the sandbox alone, because disposing it would destroy a paused sandbox and its work: the caller decides whether to dispose. A capability the client doesn't list rejects with `SandboxUnsupportedError`, code `sandbox_unsupported`. The `none`, `srt` and Docker backends list none, so a resume, a snapshot or a pause on them is always refused. The Vercel backend lists `resume` and `snapshot`, and `pause` when it is persistent. The Cloudflare backend lists none.
+A hosted backend can also list `capabilities`: `resume`, `snapshot` and `pause`. Call them through `resumeSandbox(client, id, policy)`, `snapshotSandbox(client, sandbox)` and `pauseSandbox(client, sandbox)`. A resume reads the policy back as `provision()` does and sets the handle's `stops` from it. Unlike `provision()`, a resume that finds a mismatch throws and leaves the sandbox alone, because disposing it would destroy a paused sandbox and its work: the caller decides whether to dispose. A capability the client doesn't list rejects with `SandboxUnsupportedError`, code `sandbox_unsupported`.
+
+The `none`, `srt` and Docker backends list none, so a resume, a snapshot or a pause on them is always refused. The Vercel backend lists `resume` and `snapshot`, and `pause` when it is persistent. The Cloudflare backend lists none.
 
 None of this authenticates a caller. The read-back shows that the sandbox applies the policy you asked for, and the host still decides who may ask.
 

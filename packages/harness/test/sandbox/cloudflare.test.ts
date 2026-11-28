@@ -551,6 +551,88 @@ describe("one container holds one sandbox and one policy's intercepts", () => {
     await (await backend(fake).provision({ root: ROOT }, policy(["a.example.com"]))).dispose();
   });
 
+  test("the claim is a short digest: 64 long hosts store 93 characters", async () => {
+    const fake = fakeCloudflare();
+    const long = Array.from({ length: 64 }, (_, i) => `h${i}.${"a".repeat(50)}.example.com`);
+    await (await backend(fake).provision({ root: ROOT }, policy(long))).dispose();
+    const [claim] = [...fake.storage.values.values()];
+    assert.match(claim ?? "", /^buildanagent-claim-v1:sha256:[0-9a-f]{64}$/);
+  });
+
+  test("the same hosts in another order are the same policy, and a real difference is refused", async () => {
+    const fake = fakeCloudflare();
+    await (await backend(fake).provision({ root: ROOT }, policy(["a.example.com", "b.example.com"]))).dispose();
+    fake.restart();
+    await (await backend(fake).provision({ root: ROOT }, policy(["b.example.com", "a.example.com"]))).dispose();
+    // A deny entry makes no intercept, so a policy that differs only there is accepted on purpose.
+    const denying = {
+      ...policy(["a.example.com", "b.example.com"]),
+      network: { allow: ["a.example.com", "b.example.com"], deny: ["c.example.com"] },
+    };
+    await (await backend(fake).provision({ root: ROOT }, denying)).dispose();
+    for (const allow of [
+      ["a.example.com"],
+      ["a.example.com", "b.example.com", "c.example.com"],
+      ["a.example.com", "b.example.com:80"],
+    ]) {
+      await assert.rejects(
+        backend(fake).provision({ root: ROOT }, policy(allow)),
+        /another egress policy/,
+        allow.join(),
+      );
+    }
+  });
+
+  test("a route that differs only in its methods or its credential is another policy", async () => {
+    const hostsOf = policy(["registry.npmjs.org", "api.github.com"]);
+    const [route] = GITHUB.routes;
+    assert.ok(route !== undefined && route.kind === "header");
+    for (const changed of [
+      { ...route, methods: ["GET", "POST"] },
+      { ...route, credential: "OTHER_TOKEN" },
+    ]) {
+      const fake = fakeCloudflare({ secrets: { GITHUB_TOKEN: TOKEN } });
+      await (await backend(fake, { egress: GITHUB }).provision({ root: ROOT }, hostsOf)).dispose();
+      const egress = { ...GITHUB, routes: [changed] };
+      await assert.rejects(backend(fake, { egress }).provision({ root: ROOT }, hostsOf), /another egress policy/);
+    }
+  });
+
+  test("a policy with no host stores no claim, but a stored claim still refuses it", async () => {
+    const fake = fakeCloudflare();
+    await (await backend(fake).provision({ root: ROOT }, policy())).dispose();
+    assert.equal(fake.storage.values.size, 0);
+    await (await backend(fake).provision({ root: ROOT }, policy(["a.example.com"]))).dispose();
+    await assert.rejects(backend(fake).provision({ root: ROOT }, policy()), /another egress policy/);
+  });
+
+  test("an egress handler that throws fails provisioning and destroys the container", async () => {
+    const fake = fakeCloudflare();
+    let made = 0;
+    const egressHandler = (props: CloudflareEgressProps) => {
+      made += 1;
+      if (made === 2) throw new TypeError("ctx.exports.HarnessEgress is not a function");
+      return fake.egressHandler(props);
+    };
+    const egress = { ...GITHUB };
+    const error = await backend(fake, { egress, egressHandler })
+      .provision({ root: ROOT }, policy(["registry.npmjs.org", "api.github.com"]))
+      .catch((caught: unknown) => caught);
+    assert.ok(error instanceof SandboxUnavailableError, String(error));
+    assert.equal(fake.calls.at(-1)?.kind, "destroy");
+    assert.ok(!fake.calls.some((call) => call.kind === "start"));
+  });
+
+  test("a storage that can't be written refuses the provision before anything registers", async () => {
+    const fake = fakeCloudflare();
+    const storage = { get: async () => undefined, put: async () => Promise.reject(new Error("storage full")) };
+    await assert.rejects(
+      backend(fake, { storage }).provision({ root: ROOT }, policy(["a.example.com"])),
+      /storage could not be written/,
+    );
+    assert.ok(!fake.calls.some((call) => call.kind === "intercept"));
+  });
+
   test("the fake keeps intercepts over a restart and clears them when a started container is destroyed", async () => {
     const fake = fakeCloudflare();
     const sandbox = await backend(fake).provision({ root: ROOT }, policy(["a.example.com"]));

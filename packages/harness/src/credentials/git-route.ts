@@ -126,7 +126,7 @@ interface PushCommand {
   readonly ref: string;
 }
 
-const DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+const DECODER = new TextDecoder("utf-8", { fatal: true });
 const LENGTH = /^[0-9a-fA-F]{4}$/;
 const BAD: { readonly refused: string } = { refused: "git_bad_pkt_line" };
 const FLUSH_LENGTH = 4;

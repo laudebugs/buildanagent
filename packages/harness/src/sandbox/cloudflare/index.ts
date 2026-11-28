@@ -83,7 +83,7 @@ export interface CloudflareSandboxOptions {
   readonly instance?: CloudflareInstanceType;
 }
 
-// The storage key under which the backend records the policy whose intercepts the container holds. Cloudflare offers
+// The storage key under which the backend records a digest of the policy whose intercepts the container holds. Cloudflare offers
 // no call that removes an intercept, and intercepts outlive a restart of the Durable Object, so the record lives in
 // the Durable Object's storage, not in memory: a container that may hold one policy's intercepts is never handed
 // another policy, however often the Durable Object restarts.
@@ -119,12 +119,12 @@ async function register(options: CloudflareSandboxOptions, plan: CloudflareEgres
   const bindings = new Map<CloudflareEgressProps, CloudflareFetcherLike>();
   const registered: CloudflareIntercept[] = [];
   for (const intercept of plan.intercepts) {
-    let binding = bindings.get(intercept.props);
-    if (binding === undefined) {
-      binding = egressHandler(intercept.props);
-      bindings.set(intercept.props, binding);
-    }
     try {
+      let binding = bindings.get(intercept.props);
+      if (binding === undefined) {
+        binding = egressHandler(intercept.props);
+        bindings.set(intercept.props, binding);
+      }
       if (intercept.call === "https") await container.interceptOutboundHttps(intercept.target, binding);
       else if (intercept.call === "http") await container.interceptOutboundHttp(intercept.target, binding);
       else await container.interceptAllOutboundHttp(binding);
@@ -177,8 +177,46 @@ async function startContainer(options: CloudflareSandboxOptions, plan: Cloudflar
 }
 
 /**
+ * What a plan lets the container reach, and which credential goes where, in a canonical form: the HTTPS and HTTP
+ * hosts its handlers forward, each route's host, name, header, methods, credential name and whether it tunnels, and
+ * whether it used `*` targets. Everything is sorted and de-duplicated, so the order of `allow` can't change it, and
+ * nothing of the plan's internal shape is kept, so a later change to that shape keeps the same claim.
+ */
+function reachOf(plan: CloudflareEgressPlan): string {
+  const https = new Set<string>();
+  const http = new Set<string>();
+  const routes = new Map<string, readonly unknown[]>();
+  for (const { call, target, props } of plan.intercepts) {
+    const { route } = props;
+    if (route !== undefined) {
+      const methods = [...new Set(route.methods)].sort();
+      routes.set(route.host, [route.host, route.route, route.header, methods, route.credential, route.tunnel]);
+      continue;
+    }
+    const listed = call === "https" ? props.https : props.http;
+    for (const host of target === "*" ? listed : [target]) (call === "https" ? https : http).add(host);
+  }
+  const sorted = (hosts: Set<string>) => [...hosts].sort();
+  const byHost = [...routes.keys()].sort().map((host) => routes.get(host));
+  return JSON.stringify({ https: sorted(https), http: sorted(http), routes: byHost, wildcard: plan.wildcard });
+}
+
+/**
+ * The claim a plan stores: a versioned tag and the SHA-256 of `reachOf(plan)`, 93 characters whatever the policy's
+ * size. A plan with no intercept registers nothing, so it has no claim. A policy that differs only in `deny` makes the
+ * same intercepts and so the same claim; its own read-back still compares `deny` with the request.
+ */
+async function claimOf(plan: CloudflareEgressPlan): Promise<string | undefined> {
+  if (plan.intercepts.length === 0) return undefined;
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(reachOf(plan)));
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `buildanagent-claim-v1:sha256:${hex}`;
+}
+
+/**
  * Checks the policy, compiles it and claims the container for it, before anything is registered or started. The claim
- * is stored before the first intercept registers, and a different stored claim refuses the policy.
+ * is stored before the first intercept registers, and a different stored claim refuses the policy. A policy with no
+ * intercept stores nothing, but any stored claim still refuses it, because that claim's intercepts may still be held.
  */
 async function claim(
   options: CloudflareSandboxOptions,
@@ -191,7 +229,7 @@ async function claim(
   if (container.running) {
     throw unavailable("the Durable Object's container is already running; dispose of its sandbox first");
   }
-  const key = JSON.stringify(plan.intercepts);
+  const key = await claimOf(plan);
   let held: unknown;
   try {
     held = await storage.get(CLAIM_KEY);
@@ -204,7 +242,7 @@ async function claim(
         "provision it from a new Durable Object",
     );
   }
-  if (held === undefined) {
+  if (held === undefined && key !== undefined) {
     try {
       await storage.put(CLAIM_KEY, key);
     } catch (error) {

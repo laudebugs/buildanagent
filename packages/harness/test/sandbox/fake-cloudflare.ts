@@ -7,9 +7,10 @@
 // its intercepts and a restart of the Durable Object keeps them, as that run measured. A matched request reaches the backend's real `cloudflareEgressFetch()` with its URL built from the
 // `Host` header, as the platform builds it, and an allowed one reaches the fake upstream, which records it.
 //
-// Two things it plays that were not measured, chosen so a test can't lean on them: `destroy()` of a container that never
-// started keeps its intercepts, and registering a target again with other props throws (N50 saw only that registering
-// a target again succeeds).
+// Three things it plays were not measured, and are chosen so a test can't lean on them: `destroy()` of a container that
+// never started keeps its intercepts; registering a target again with other props throws (N50 saw only that
+// registering a target again succeeds); and `restart()` keeps whether the container runs (the live run restarted only
+// a Durable Object whose container had never started).
 //
 // Its file system holds folders and symlinks, and it understands the programs the backend and the suites run: `echo`,
 // `env`, `true`, `false`, `sleep [seconds [printed-first]]`, `flood`, `mkdir -p`, `realpath -m`, the trust step and
@@ -89,7 +90,7 @@ export interface FakeCloudflare {
   crash(): void;
   /**
    * Restarts the Durable Object: `container` becomes a new object, as `ctx.container` is after a restart, over the same
-   * container, which keeps its intercepts and whether it runs; `storage` keeps its values.
+   * container, which keeps its intercepts (measured) and whether it runs (unmeasured); `storage` keeps its values.
    */
   restart(): void;
   /** The targets the container holds intercepts for, in registration order. */
