@@ -104,8 +104,9 @@ describe("the portability suite's sandbox and egress seams", () => {
             blocked: "blocked.test",
             command: (host) => ["net-probe", `https://${host}/`],
           },
-          // The container gives every command its PATH, and the backend adds the CA variables.
-          addedEnvironment: ["PATH", ...Object.keys(CLOUDFLARE_CA_ENV)],
+          // The container gives every command its PATH and HOME (the live run of 2026-11-28 saw both), and the
+          // backend adds the CA variables.
+          addedEnvironment: ["PATH", "HOME", ...Object.keys(CLOUDFLARE_CA_ENV)],
         },
       },
       egress,

@@ -277,7 +277,7 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
       case "env":
         return done(
           0,
-          Object.entries({ PATH: "/usr/local/bin:/usr/bin:/bin", ...env })
+          Object.entries({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/root", ...env })
             .map(([key, value]) => `${key}=${value}\n`)
             .join(""),
         );

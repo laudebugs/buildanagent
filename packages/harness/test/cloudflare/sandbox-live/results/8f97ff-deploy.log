@@ -1,0 +1,118 @@
+# N46b live run 8f97ff, 2026-11-28T20:59:21.277Z, auth: oauth
+$ wrangler deployments list --name n46b-sandbox-live-8f97ff
+Error: wrangler deployments list --name n46b-sandbox-live-8f97ff exited with 1:
+
+ ⛅️ wrangler 4.160.1 (update available 4.169.0)
+───────────────────────────────────────────────
+
+✘ [ERROR] A request to the Cloudflare API (/accounts/[REDACTED]/workers/scripts/n46b-sandbox-live-8f97ff/deployments) failed.
+
+  This Worker does not exist on your account. [code: 10007]
+  
+  If you think this is a bug, please open an issue at: https://github.com/cloudflare/workers-sdk/issues/new/choose
+
+
+🪵  Logs were written to "<home>/Library/Preferences/.wrangler/logs/wrangler-2026-11-28_20-59-21_924.log"
+
+$ wrangler containers list --json; wrangler containers images list --json
+{"apps":[],"images":[],"others":{"apps":0,"images":0}}
+$ wrangler deploy
+
+ ⛅️ wrangler 4.160.1 (update available 4.169.0)
+───────────────────────────────────────────────
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+Login Succeeded
+Image does not exist remotely, pushing: registry.cloudflare.com/[REDACTED]/n46b-sandbox-live-8f97ff-n46bsandboxlive_8f97ff-sandbox:wrangler-mx0w8ekf
+The push refers to repository [registry.cloudflare.com/[REDACTED]/n46b-sandbox-live-8f97ff-n46bsandboxlive_8f97ff-sandbox]
+6310eb16bf42: Waiting
+de61e764aefe: Waiting
+0f2155a59774: Waiting
+636d97508c53: Waiting
+81f16c265830: Waiting
+289649f71038: Waiting
+c04f797437f1: Waiting
+9e6395f18bb2: Waiting
+6310eb16bf42: Waiting
+de61e764aefe: Waiting
+0f2155a59774: Waiting
+636d97508c53: Waiting
+81f16c265830: Waiting
+289649f71038: Waiting
+c04f797437f1: Waiting
+9e6395f18bb2: Waiting
+636d97508c53: Layer already exists
+81f16c265830: Layer already exists
+289649f71038: Layer already exists
+c04f797437f1: Waiting
+9e6395f18bb2: Waiting
+6310eb16bf42: Layer already exists
+de61e764aefe: Layer already exists
+0f2155a59774: Layer already exists
+c04f797437f1: Waiting
+9e6395f18bb2: Layer already exists
+c04f797437f1: Layer already exists
+wrangler-mx0w8ekf: digest: sha256:36ca3e08dc06e98dd3cc63d5a6643598726ae8e59fea4b268a7c40c93bd75dcd size: 1880
+├ Preparing sandbox for Cloudflare Containers
+│   registry.cloudflare.com/[REDACTED]/n46b-sandbox-live-8f97ff-n46bsandboxlive_8f97ff-sandbox@sha256:36ca3e08dc06e98dd3cc63d5a6643598726ae8e59fea4b268a7c40c93bd75dcd
+│
+├ sandbox is ready to run
+│   registry.cloudflare.com/[REDACTED]/n46b-sandbox-live-8f97ff-n46bsandboxlive_8f97ff-sandbox@sha256:36ca3e08dc06e98dd3cc63d5a6643598726ae8e59fea4b268a7c40c93bd75dcd
+│
+Total Upload: 269.47 KiB / gzip: 58.88 KiB
+Worker Startup Time: 8 ms
+Your Worker has access to the following bindings:
+Binding                                   Resource                  
+env.SANDBOX (N46bSandboxLive_8f97ff)      Durable Object            
+env.RUN_ID ("8f97ff")                     Environment Variable      
+
+The following containers are available:
+- N46bSandboxLive_8f97ff (durable_object)
+
+Uploaded n46b-sandbox-live-8f97ff (13.40 sec)
+Deployed n46b-sandbox-live-8f97ff triggers (0.74 sec)
+  https://n46b-sandbox-live-8f97ff.<subdomain>.workers.dev
+Current Version ID: f6a5626f-f603-4bab-9490-a8aebd41bb7c
+Untagged: n46b-sandbox-live-8f97ff-n46bsandboxlive_8f97ff-sandbox:wrangler-mx0w8ekf
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 866B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:24.20.0-trixie-slim@sha256:a747ad80c8a161b650d79a6da9c422005b91148b18b8d2c669eb5a0b7c07e600
+#2 DONE 0.6s
+
+#3 [internal] load metadata for docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec
+#3 DONE 0.6s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 FROM docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec
+#5 resolve docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec 0.0s done
+#5 DONE 0.0s
+
+#6 [stage-0 1/4] FROM docker.io/library/node:24.20.0-trixie-slim@sha256:a747ad80c8a161b650d79a6da9c422005b91148b18b8d2c669eb5a0b7c07e600
+#6 resolve docker.io/library/node:24.20.0-trixie-slim@sha256:a747ad80c8a161b650d79a6da9c422005b91148b18b8d2c669eb5a0b7c07e600 0.0s done
+#6 DONE 0.0s
+
+#7 [stage-0 2/4] RUN apt-get update 	&& apt-get install -y --no-install-recommends ca-certificates curl git 	&& rm -rf /var/lib/apt/lists/*
+#7 CACHED
+
+#8 [stage-0 3/4] COPY --from=docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+#8 CACHED
+
+#9 [stage-0 4/4] WORKDIR /workspace
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers done
+#10 exporting manifest sha256:36ca3e08dc06e98dd3cc63d5a6643598726ae8e59fea4b268a7c40c93bd75dcd done
+#10 exporting config sha256:c625d8660c2820e2d5a5819bf9d7dc9b2f4ddba7d9544a5d76819461f20fbd9b done
+#10 naming to docker.io/library/n46b-sandbox-live-8f97ff-n46bsandboxlive_8f97ff-sandbox:wrangler-mx0w8ekf done
+#10 DONE 0.0s
+
+$ wrangler secret put RUN_KEY, CANARY_TOKEN (stdin)
+the Durable Object reported run 8f97ff after 353 ms

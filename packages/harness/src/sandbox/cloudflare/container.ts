@@ -34,7 +34,7 @@ export interface CloudflareProcessLike {
 
 /** The options the backend passes to `exec()`. */
 export interface CloudflareExecOptions {
-  /** The command's whole environment, besides `PATH`, which the container gives every command. */
+  /** The command's whole environment, besides `PATH` and `HOME`, which the container gives every command. */
   readonly env: Record<string, string>;
   /** The absolute working directory. */
   readonly cwd: string;
