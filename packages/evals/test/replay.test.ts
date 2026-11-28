@@ -17,7 +17,9 @@ import { rerun } from "./triage.js";
  */
 const unreleased = (entries: readonly SessionEntry[]) =>
   entries.map((entry) =>
-    entry.type === "session_header" ? { ...entry, sdkVersion: "*", defaultsHash: "*", capabilities: ["*"] } : entry,
+    entry.type === "session_header"
+      ? { ...entry, sdkVersion: "*", harnessVersion: "*", defaultsHash: "*", capabilities: ["*"] }
+      : entry,
   );
 
 /** Runs the case again on its pairs and compares every entry with the fixture's. */
