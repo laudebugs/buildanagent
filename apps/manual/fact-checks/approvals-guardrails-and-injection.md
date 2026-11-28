@@ -141,11 +141,23 @@ The new examples are `packages/sdk/examples/11-approval-resume.ts` and `12-appro
 | --- | --- | --- | --- | --- |
 | 83 | `@buildanagent/agent-safety` is a separate package that none of this chapter's listings imports; they import only the SDK | § intro | ✏️ | `npm view @buildanagent/agent-safety dist-tags --json` (2026-11-22): `alpha` is `0.1.0-alpha.29`; `packages/agent-safety/package.json` has no `private` field. `packages/sdk/examples/11-approval-resume.ts` and `12-approval-tamper.ts`, the files the chapter's listings show for our SDK, import only `@buildanagent/sdk`, `zod` and a local `lib/check.js`. Other chapters differ: `packages/sdk/examples/charge-tool.ts`, `11-charge-crash-resume.ts` and `12-approval-gate.ts` import `@buildanagent/agent-safety`. The SDK still carries its vendored copies in `packages/sdk/src/vendor/agent-safety/` |
 
+## Key points (2026-11-28)
+
+The chapter's key-points summary restates claims the sections above already back, each row naming the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 84 | An approval is more than a click: it is a pause saved as data, a decision that arrives later, and a rule for what that decision may cover. It is one gate among several, and prompt injection can be contained but not prevented. | Opening (thesis) | ✅ | Opening, second paragraph; rows 1 to 5, 9, 28 and 45. The chapter's own conclusion, restated |
+| 85 | Our SDK, the AI SDK, the OpenAI Agents SDK and LangChain each end the run with the gated call still pending and keep the paused run in a different place, so your code saves the pause and a later run resumes from the saved copy. In each, the tool does not run before the decision, and it runs exactly once after an approval. | § An approval is a pause | ✅ | § An approval is a pause; rows 9, 13, 15, 64, 66, 67 and 69. Row 13 backs "exactly once" for the three SDKs it checked; rows 64, 66, 67 and 69 carry it for ours, and the chapter says "All four keep the same promise" |
+| 86 | A saved approval must cover exactly the call the reviewer saw. In our November 2026 test, an edited saved call ran on the OpenAI Agents SDK and, with no secret set, on the AI SDK; the AI SDK rejected it once a secret was set, and our SDK signs every pause it writes. | § A saved approval | ✅ | § A saved approval; rows 1, 2, 19, 21, 65 and 70. Rows 1 and 2 for the edited call running on the OpenAI Agents SDK and, with no secret, on the AI SDK; row 21 for the rejection once a secret is set; rows 65 and 70 for ours |
+| 87 | A guardrail is a check beside the agent that looks at one place: the user's input, the model's final answer or a tool call about to run. OpenAI's guide recommends several specialised guardrails together because a single one is unlikely to be enough, and an approval is the guardrail that asks a person. | § guardrails | ✅ | § guardrails; rows 28, 29 and 31. Row 28 for "several together" and "a single one is unlikely"; the places a guardrail looks are row 31, our classification (⚠️). "The guardrail that asks a person" is the chapter's own sentence, which row 32 and row 42 support for the approval's place among the guide's checks. The ✅ covers a faithful restatement of those marked-as-ours readings, not proof |
+| 88 | Prompt injection cannot be prevented, only contained. OWASP says it is unclear whether any fool-proof method of prevention exists, so it asks for containment: limit what a successful injection can do, including human approval for high-risk actions. | § prompt injection | ✅ | § prompt injection; rows 45, 46 and 51. Row 45 for "unclear whether any fool-proof method"; rows 46 and 51 for human approval of high-risk actions as a containment limit |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 72 |
+| ✅ confirmed | 77 |
 | ✏️ corrected | 5 (rows 57, 58, 71, 73 and 83, correcting rows 35, 26, and themselves by rows 80 and 81) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 6 (rows 26, 27, 31, 41, 53 and 79) |
-| Total | 83 |
+| Total | 88 |
