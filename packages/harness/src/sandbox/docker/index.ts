@@ -21,13 +21,12 @@ import {
   findOnPath,
   HostFiles,
   inside,
-  isProtectedPath,
-  PROTECTED_TOP_LEVEL,
   realOrSelf,
   spellings,
   workspaceRoot,
 } from "../host-files.js";
 import { type NodeModules, nodeModules, type ProcessResult, ProcessRunner } from "../process.js";
+import { isProtectedPath, PROTECTED_TOP_LEVEL } from "../protected-paths.js";
 import type { ExecOptions, ExecResult, Sandbox, SandboxClient, SandboxPolicy, WorkspaceManifest } from "../types.js";
 
 /** The options of `dockerSandbox()`. */
