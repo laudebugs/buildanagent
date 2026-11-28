@@ -212,11 +212,25 @@ T50 turned five of the chapter's six listings into tabs blocks, with a listing o
 | 136 | After the writing review, the reworded sentences keep their claims: our SDK has no workflow class (row 114), and our `maxSteps: 1` run ends after one model call that ran the tool but brought no answer (row 125) | § Workflow; § The loop | ✅ | Re-read against the same sources on 2026-11-22; the review split two paragraphs and reordered two sentences, and changed no claim |
 | 137 | Row 53's transcript cites line 11 of `verify/pi/examples/01-hello-session.ts`, where the `prompt()` call now sits | Listings | ✏️ | Corrects row 53, which said line 10. Chapter 10's marker pass on the example added one line above the call, and `results/transcripts/01-hello-session.json` records `"line": 11` for the request (`grep -n 'prompt(' verify/pi/examples/01-hello-session.ts` gives line 11). No other row or page of this chapter cites that line |
 
+## Key points (2026-11-28)
+
+The Key points section restates what each section of the chapter already claims, and each row below checks one bullet against the rows that back it.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 138 | Use the least autonomy that works: pick a call, a workflow or a loop by asking who decides the next step, your code or the model | Opening; § Choose the shape | ✅ | Restates the chapter's thesis and its closing split. Rows 56 and 59 back it: in a call and a workflow your code lays out every path, in a loop the model chooses, and the four questions set the shape. |
+| 139 | Start with one model call, and stop there if it does the job, because in our view a program with one step has one place to fail, one bill to read and one output to test | § One call | ✅ | Rows 2 and 3 back the advice to start simple, and row 11 backs the reason. Row 11 is ⚠️, our judgement marked "In our view": the ✅ here covers a faithful restatement that keeps the "in our view" marking, not proof. |
+| 140 | When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review, and nothing inspects a step's output unless your code adds a check | § A workflow | ✅ | Rows 12, 14 and 15 back the definition, the chain and draft-then-review as a prompt chain; rows 19 and 21 back the unexpected result at a station and the programmatic check in code. |
+| 141 | When the next step depends on what the last step returned, the model chooses it in an agent loop: it asks for tools, your code runs them and appends each result, and that append is the loop's only memory. We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK | § The loop | ✅ | Rows 22 and 23 back the model directing its own steps; rows 24, 30 and 32 back the ask-run-append cycle and the append as memory; rows 40, 121 and 126 back the differing defaults. Row 41 is ⚠️, our recommendation marked "We recommend": the ✅ covers a faithful restatement that keeps the "we recommend" marking, not proof. |
+| 142 | A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session. As of November 2026 Pi starts with the tools read, bash, edit and write, and bash and write can run commands and change files, so handing the model the next step also hands it whatever its tools can reach | § A harness | ✅ | Rows 44, 89, 90 and 91 back the three jobs; rows 49, 50 and 94 back the tools and the November 2026 dating; rows 55 and 81 back the model deciding the next step and the reach of its tools. |
+| 143 | Choose the shape by asking who decides the next step: your code, before the run, in a call and in a workflow; the model, after each result, in a loop. Each step up that list gains flexibility and gives up control, so we ask whether one call does the job, then whether you know the steps in advance, and only then whether the next step depends on what a tool returns | § Choose the shape | ✅ | Rows 56, 57 and 58 back who decides and the model calls per shape; row 82 backs flexibility gained and control given up; row 59 backs the order of the questions, which the chapter marks as ours ("we ask"). |
+| 144 | Every listing runs against a mock model that plays back answers written in advance, so a passing example proves that your code handles the scripted answers, not that a real model will give them | § How these examples run without a key (box) | ✅ | Rows 64 and 73 back the mock model and what it plays back; rows 71 and 72 back the limit of what a passing example proves. |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 123 |
+| ✅ confirmed | 130 |
 | ✏️ corrected | 10 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135 and 137) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 4 (rows 11, 41, 63 and 97) |
-| Total | 137 |
+| Total | 144 |
