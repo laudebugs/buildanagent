@@ -1,7 +1,7 @@
 // A slow model plans and a fast one executes. One slow call returns a buffer of actions, and the fast model runs them
-// as tool calls, so a ten-step task takes two slow calls, where a slow call at every step takes ten. Three
-// rules in code hand control back: the buffer is empty, the last action was invalid, or three steps in a row made no
-// progress. The book's fast-and-slow-calls chapter lists it.
+// as tool calls. A ten-step task then takes two slow calls, where a slow call at every step takes ten. Three rules in
+// code hand control back: the buffer is empty, the last action was invalid, or three steps in a row made no progress.
+// The book's fast-and-slow-calls chapter lists it.
 //
 // The pattern is SwiftSage's (Lin et al., 2023), whose evidence is one simulator, ScienceWorld, with hand-written
 // rules. SwiftSage waits for five steps without reward; three keeps this run short. Progress here is the number of
@@ -45,7 +45,7 @@ const interceptors = (state: State, packed: () => number, slow: Model, why: stri
 
 const STUCK_STEPS = ITEMS.length + STUCK_AFTER; // the `look` steps that trip the stuck rule
 
-/** Runs the task with the slow model's `plans` and `acts` fast steps; reports the calls, hand-backs and items packed. */
+/** Runs the task: the slow model plays `plans`, the fast model takes `acts` steps; returns calls, hand-backs, packed. */
 async function solve(plans: string[][], acts: number) {
   const world = makeWorld();
   const state: State = { buffer: [], invalid: false, idle: 0, packedBefore: 0 };

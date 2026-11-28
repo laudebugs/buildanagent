@@ -47,7 +47,7 @@ export const slowSteps = (plans: string[][]): ScriptStep[] =>
     content: [{ type: "tool_call", callId: `plan-${i}`, name: "plan", input: { actions } }],
   }));
 
-/** The fast model's script: `calls` steps that each run the head of the buffer, which `next()` reads. */
+/** The fast model's script: `calls` steps that each run the buffer's head, read through `next()`. */
 export const fastSteps = (calls: number, next: () => string | undefined): ScriptStep[] =>
   Array.from({ length: calls }, (_, i) => () => ({
     content: [{ type: "tool_call" as const, callId: `act-${i}`, name: "act", input: { action: next() } }],
