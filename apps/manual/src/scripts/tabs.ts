@@ -21,7 +21,7 @@ function nextIndex(key: string, index: number, count: number): number | undefine
   return undefined;
 }
 
-// Each enhanced panel and the call that shows it, so a link to anything inside a hidden panel can show it first.
+// Maps each enhanced panel to the call that shows it, so a link to anything inside a hidden panel can show the panel.
 const panelShowers = new Map<HTMLElement, () => void>();
 
 function enhance(root: HTMLElement): void {
@@ -63,7 +63,7 @@ function enhance(root: HTMLElement): void {
 }
 
 /**
- * The element a fragment names, looked up as HTML does: the fragment as written first, then percent-decoded.
+ * Finds the element a fragment names, as HTML does: the fragment as written first, then percent-decoded.
  */
 function fragmentTarget(hash: string): HTMLElement | null {
   const raw = hash.slice(1);
@@ -80,7 +80,7 @@ function fragmentTarget(hash: string): HTMLElement | null {
 /**
  * Shows the tab that holds the element a fragment names, such as a listing in a tab other than the first. A browser
  * cannot scroll to an element inside a hidden panel, so a link to one would otherwise do nothing. Returns the element
- * when its tab was hidden and is now shown.
+ * if its tab was hidden and is now shown.
  */
 function reveal(hash: string): HTMLElement | undefined {
   const target = fragmentTarget(hash);
@@ -94,9 +94,9 @@ function reveal(hash: string): HTMLElement | undefined {
 for (const root of document.querySelectorAll<HTMLElement>(".tabs")) enhance(root);
 
 // A plain click on a link into this page shows the tab before the browser follows the link, so the browser's own
-// scroll finds the target visible. That covers a link to the fragment already in the address bar too, which fires no
-// hashchange. A click that opens the link in another tab or window, downloads it, or that another script has handled
-// leaves this page as it is.
+// scroll finds the target visible. This covers a link to the fragment already in the address bar, which fires no
+// hashchange. Three kinds of click leave the page as it is: one that opens the link in another tab or window, one that
+// downloads it, and one that another script has handled.
 document.addEventListener("click", (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -105,12 +105,12 @@ document.addEventListener("click", (event) => {
   if (link.pathname === window.location.pathname && link.origin === window.location.origin) reveal(link.hash);
 });
 
-// Going back or forward to a fragment, the browser has already tried to scroll while the panel was hidden, so the
-// script scrolls once the tab shows.
+// When the fragment changes, as on going back or forward, the browser has already tried to scroll while the panel was
+// hidden, so the script scrolls once the tab shows.
 window.addEventListener("hashchange", () => reveal(window.location.hash)?.scrollIntoView());
 
-// Arriving with a fragment, the same holds. A reload or a return through history restores the reader's own scroll
-// position, so the tab shows without moving the page.
+// On arrival with a fragment the browser fails to scroll for the same reason, so the script scrolls too. A reload or a
+// return through history restores the reader's own scroll position, so there the tab shows and the page stays put.
 function arrive(): void {
   const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
   const restored = navigation?.type === "reload" || navigation?.type === "back_forward";

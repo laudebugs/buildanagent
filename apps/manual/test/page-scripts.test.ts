@@ -179,7 +179,7 @@ test("arriving with the fragment of a listing in a hidden tab shows that tab and
 });
 
 for (const type of ["reload", "back_forward"]) {
-  test(`a ${type} navigation with that fragment shows the tab but keeps the scroll position the browser restored`, async () => {
+  test(`a ${type} navigation to the fragment of a hidden listing shows the tab and leaves the scroll position the browser restored`, async () => {
     const scroll = spyOnScroll();
     vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type } as unknown as PerformanceEntry]);
     window.location.hash = "#lst-hello-other";
@@ -206,7 +206,7 @@ test("a plain click on a link into a hidden tab shows the tab, even when the add
   assert.deepEqual(requests, []);
 });
 
-test("a click that opens the link in another tab, downloads it or that another script handled leaves the tabs alone", async () => {
+test("a click that opens the link in another tab, downloads it or was handled by another script leaves the tabs alone", async () => {
   await import("../src/scripts/tabs.js");
   const MouseEventClass = window.MouseEvent as unknown as typeof MouseEvent;
   const clickWith = (link: HTMLAnchorElement, init: MouseEventInit = {}) =>
@@ -221,7 +221,7 @@ test("a click that opens the link in another tab, downloads it or that another s
   assert.deepEqual(shownPanels(), [true, false]);
 });
 
-test("a hash change, as going back to a fragment makes, shows the tab and scrolls to the listing", async () => {
+test("a hash change, as going back to a fragment fires, shows the tab and scrolls to the listing", async () => {
   const scroll = spyOnScroll();
   await import("../src/scripts/tabs.js");
   // happy-dom fires hashchange on its own timers, which the fake timers hold, so the test fires it as the browser does.
