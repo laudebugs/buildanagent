@@ -7,6 +7,7 @@ import { HarnessError } from "./errors.js";
 import type { ExtensionLoadedRecord } from "./extensions/types.js";
 import type { Harness, HarnessOptions } from "./harness.js";
 import { invokeCodeCall } from "./session/code-call.js";
+import { HARNESS_VERSION } from "./version.js";
 
 function filterExtensionRecords(
   records: readonly ExtensionLoadedRecord[] | undefined,
@@ -70,7 +71,7 @@ export function createHarness<H = unknown>(options: HarnessOptions<H>): Harness<
       approvalPolicy: options.env?.approvalPolicy ?? "on-request",
       sandbox,
     },
-    harnessVersion: options.harnessVersion ?? "0.0.0",
+    harnessVersion: options.harnessVersion ?? HARNESS_VERSION,
     ablationHash: ablation === undefined ? (options.ablationHash ?? "none") : ablationHash(ablation),
     // `this`, not a captured harness, so a copy made with a spread runs with its own settings.
     invokeTool(session, call) {
