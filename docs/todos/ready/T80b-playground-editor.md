@@ -27,7 +27,7 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 - TypeScript running in a worker that loads only when the reader opens a playground, with each SDK's pinned types in its virtual file system, so a squiggle reflects the version the reader is reading.
 - Diagnostics drawn as squiggles and listed in a strip below the editor, each with its line, and reachable by keyboard.
 - Syntax highlighting in both themes, autocomplete from each SDK's pinned types, and hints shown on hover or when the cursor sits on an error, because the owner asked for "autocomplete/editor hints, errors and syntax highlighting".
-- Compiling the reader's edit in the page (esbuild's WebAssembly build or an equivalent, pinned and measured) and running it in the T79 frame. The frame's policy already allows what compiling needs, as T79 set it.
+- Compiling the reader's edit in the page (esbuild's WebAssembly build or an equivalent, pinned and measured) and running it in the T79 frame. The frame's policy has no `'unsafe-eval'`, because T79's prebuilt bundles need none, so this todo adds it for the compiled code.
 - A Reset button that restores the listing's original source.
 
 **Out of scope**
@@ -70,6 +70,8 @@ Vitest tests for the type-file loading and the Reset; a Playwright check, `check
 - The pinned type files may be large; if the first diagnostic takes too long, load only the open tab's SDK and its dependencies.
 - The in-page compiler's size is unmeasured; the owner decides if it is too heavy.
 - Autocomplete quality depends on the virtual file system holding the right files.
+- The reader's code can call `__manualPlayground.check` itself or post its own messages, so the results the playground shows can be faked by the code being run. That is acceptable when the reader runs their own code.
+- A busy loop in the frame may stall the host's timeout when the frame shares the page's process. This needs a remedy, such as running the code in a Worker inside the frame, or a frame with its own process.
 
 ## Definition of done
 

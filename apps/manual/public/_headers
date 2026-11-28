@@ -7,7 +7,7 @@
 # compile its WebAssembly, worker-src lets it start pagefind-worker.js, and data: in img-src lets its stylesheet draw
 # the search icon as a data: SVG. None of them allows eval() of script text. worker-src also covers the offline
 # service worker, /sw.js, and manifest-src lets a browser read the installed app's manifest, which default-src 'none'
-# would block (ADR 0059). frame-src 'self' lets a page frame the playground's runner, /playground/frame.html, the
+# would block (ADR 0059). frame-src 'self' lets a page frame the playground's runner, /playground/frame, the
 # only frame the book has (book plan BK25).
 #
 # Strict-Transport-Security tells a browser to use HTTPS only, for a year. Its includeSubDomains covers the names

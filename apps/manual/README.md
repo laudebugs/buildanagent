@@ -743,7 +743,7 @@ A reader's browser can run the examples of `packages/sdk` that a listing shows, 
 An example is runnable when it passes three tests.
 
 - **It is a program.** Its file name starts with digits, as in `05-order-status-tool.ts`. The build skips a helper that examples import, such as `charge-tool.ts` or `lib/check.ts`, as "a helper module that examples import, not a program of its own".
-- **Its bundle needs no Node built-in.** esbuild builds for `platform: "browser"` with `node:*` external, and the build never writes a bundle that still imports one. `11-charge-crash-resume.ts` imports `node:http`, so the build skips it and names that import.
+- **Its bundle needs no Node built-in.** esbuild builds for `platform: "browser"` with `node:*` external, and `bundleHarness()` refuses to write a bundle that still imports one, and a test proves the refusal. A skipped example does not fail the build: the manifest records why it was skipped. `11-charge-crash-resume.ts` imports `node:http`, so the build skips it and names that import.
 - **Its bundle runs the version its caption shows.** Each `@buildanagent/*` package resolves to its `src/`, and the build fails when the resolved version of the harness's main package differs from the pin in the listing's caption.
 
 Two more resolution rules let the examples run unchanged. The harness's `lib/check` resolves to a browser stand-in, `src/playground/shims/sdk-check.ts`. The gateway's Node-side test guard, which blocks real requests, resolves to an empty module, because the frame's own policy blocks every request. The examples share chunks of the SDK and zod, so `dist/playground/` is about 712 KB, where bundles without sharing would take about 15 MB. A content hash in each file name lets the files cache for good.
@@ -754,14 +754,16 @@ Two more resolution rules let the examples run unchanged. The harness's `lib/che
 
 ### The frame runs one bundle and the host listens
 
-`public/playground/frame.html` and `frame.js` are the runner, and a page embeds them through `runInFrame(bundle, options)` in `src/playground/host.ts`. That function creates a hidden iframe with `sandbox="allow-scripts"` and never `allow-same-origin`. The frame therefore has an opaque origin, and the example's code cannot read the book's storage or cookies. The host frames a fresh copy for every run.
+`public/playground/frame.html` and `frame.js` are the runner, and a page embeds them through `runInFrame(bundle, options)` in `src/playground/host.ts`. The Worker's default `html_handling`, `auto-trailing-slash`, redirects `/playground/frame.html` to `/playground/frame`, so the book serves and frames the runner at `/playground/frame`. `FRAME_URL` in `src/playground/paths.ts` holds that path for the host and the manifest. `runInFrame` creates a hidden iframe with `sandbox="allow-scripts"` and never `allow-same-origin`. The frame therefore has an opaque origin, and the example's code cannot read the book's storage or cookies. The host frames a fresh copy for every run.
 
 The two sides talk by `postMessage`, and every message carries `manualPlayground: 1`.
 
 1. The frame sends `ready` once it listens.
 2. The host answers with `{ type: "run", bundle }`. The frame accepts one such message, from its parent only, and only when the bundle's path has the shape the build writes under `/playground/`. It reports anything else as an error.
-3. While the bundle runs, the frame sends a `check` event for each `check()` the example makes and a `log` event for each console line.
+3. While the bundle runs, the frame sends a `check` event for each `check()` the example makes, a failed one included, and a `log` event for each console line.
 4. The frame ends with `done`, or with `error` for a thrown error or an unhandled rejection.
+
+The run happens once per frame. The host sends `run` after the first `ready` only, and a second `ready` ends the run with the error "the frame reloaded during the run". A frame whose code reloads it would otherwise run the bundle again and mix two runs' events.
 
 The host accepts a message only when `event.source` is the frame's window, because an opaque origin leaves no origin to compare. `runInFrame` resolves with the status (`done`, `error` or `timeout`), the checks and the logs, and it removes the frame at the end. The default timeout is 20 seconds.
 
@@ -771,23 +773,23 @@ The new rules at the end of `public/_headers` do three things.
 
 - **The book may frame its own files.** The `/*` rule's policy gains `frame-src 'self'`.
 - **The bundles allow cross-origin imports.** `/playground/*` sends `Access-Control-Allow-Origin: *`, because an import from the opaque-origin frame is a cross-origin request. The files hold nothing private.
-- **The frame gets a policy of its own.** `/playground/frame.html` first drops the book's policy with `! Content-Security-Policy`, then sets `sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`.
+- **The frame gets a policy of its own.** `/playground/frame`, the path the frame is served at, first drops the book's policy with `! Content-Security-Policy`, then sets `sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`.
 
-The frame's policy replaces the book's because Cloudflare applies every policy a response carries, and a response with two policies must satisfy both. The book's `frame-ancestors 'none'` would then stop the book from framing its own runner. The new policy keeps what the runner needs. `sandbox` holds the frame at an opaque origin even when someone opens the page directly, `script-src 'self'` limits it to the book's scripts, `connect-src 'none'` blocks every request the example's code makes, and `frame-ancestors 'self'` lets only the book frame it. `stage-dist.mjs` still finds exactly one `/*` rule, so a preview keeps its `noindex` header.
+The frame's policy replaces the book's because Cloudflare applies every policy a response carries, and a response with two policies must satisfy both. The book's `frame-ancestors 'none'` would then stop the book from framing its own runner. The new policy keeps what the runner needs. `sandbox` holds the frame at an opaque origin even when someone opens the page directly, `script-src 'self'` limits it to the book's scripts, `connect-src 'none'` blocks every request the example's code makes, and `frame-ancestors 'self'` lets only the book frame it. The policy has no `'unsafe-eval'`, because the prebuilt bundles need none; T80b adds it when it compiles the reader's code. `stage-dist.mjs` still finds exactly one `/*` rule, so a preview keeps its `noindex` header.
 
 `scripts/lib/headers.mjs` applies `_headers` the way Cloudflare does, `!` included: every matching rule applies in file order, a repeated header joins its earlier values with a comma, and a detach removes what earlier rules set. The tests and the check's local server use it, so they see the headers a deployed page gets.
 
 ### The offline list leaves the playground out
 
-`EXCLUDED_FOLDERS` in `scripts/offline-build.mjs` holds `playground/`. The runner and its bundles are optional and large next to the book, so a reader who saves the book for offline reading never downloads them, and a reader who never opens the playground pays nothing. The playground loads from the network when a reader runs an example. The frame page is no page of the book either, so the worker never serves it and it carries no build mark.
+`EXCLUDED_FOLDERS` in `scripts/offline-build.mjs` holds `playground/`. The runner and its bundles are optional and large next to the book, so a reader who saves the book for offline reading never downloads them, and a reader who never opens the playground pays nothing. The playground loads from the network when a reader runs an example. The frame page is no page of the book either, so it carries no build mark. The service worker leaves `/playground/` to the browser (`PASSED_THROUGH` in `src/offline/worker.ts`, which a test keeps in step with `EXCLUDED_FOLDERS`). The frame is loaded as a navigation, so a worker that answered it would show an offline reader the offline page inside the frame instead of a failed load.
 
-### The stand-in's `check()` throws, as the Node one does
+### The stand-in's `check()` reports every check, then throws on a failure, as the Node one does
 
-`check(cond, msg)` in the stand-in reports a check that holds and throws on one that fails. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, and T81b takes it up there.
+`check(cond, msg)` in the stand-in reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, and T81b still decides how a real model's failures read.
 
 ### How to run `check:playground`
 
-`check:playground` runs every bundle in Chromium on a real book page, under the book's own headers. Build the book first. The check needs Playwright's Chromium, like the other `check:*` scripts, and loads Playwright through `scripts/lib/browser-check.mjs`.
+`check:playground` runs every bundle in Chromium on a real book page, under the book's own headers and the Worker's `html_handling`, which `serveBook()` in `scripts/lib/offline-site.mjs` imitates: a request for `/playground/frame.html` redirects to `/playground/frame`. The check therefore reaches the frame at its served path. Build the book first. The check needs Playwright's Chromium, like the other `check:*` scripts, and loads Playwright through `scripts/lib/browser-check.mjs`.
 
 ```sh
 pnpm --filter @buildanagent/manual build
@@ -796,12 +798,13 @@ pnpm --filter @buildanagent/manual check:playground
 
 The check fails unless:
 
-- each example finishes with every check holding;
-- for each example with a Node transcript, its checks match the transcript's checks in order;
+- each example finishes, and at least one of its checks holds;
+- for each example with a Node transcript, the checks that held match the transcript's checks in order;
 - every message from the frame comes from the origin `"null"`;
 - the page's attempt to read the frame's `localStorage` throws a `SecurityError`;
 - the frame's response carries its own policy with `connect-src 'none'`;
-- no request leaves the local server.
+- a probe bundle, served only to the check, tries a `fetch` from inside the frame, and the browser blocks it;
+- no request leaves the local server, which blocks any that tries and records it.
 
 As of 2026-11-28, all 26 examples pass, and 25 have a transcript to match. `test/playground.test.ts` covers the rest without a browser: the header rules over the real `_headers` and `previewHeaders` from `stage-dist.mjs`, the stand-in's exports against the real module's, the Node-import and pin checks, the shared chunks and the offline exclusion. `typecheck` also runs `src/playground/shims/tsconfig.json`, because the stand-in imports packages whose gateway code needs Node's types, not the manual's DOM library.
 
