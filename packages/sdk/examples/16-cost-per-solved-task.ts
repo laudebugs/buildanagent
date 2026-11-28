@@ -1,6 +1,6 @@
 // A model that costs less per task but fails more often can cost more per solved task, and a lower effort on a large
 // model can beat a smaller model outright. Here Sonnet costs less per task than Opus at low effort and more per solved
-// task. Haiku's catalog price is so low that it ranks first even at 18 of 40 tasks.
+// task. Haiku's catalog price is so low that it ranks first though it solves only 18 of 40 tasks.
 //
 // The example ranks four candidates on forty tasks by what each solved task costs. It ranks two candidates against
 // each other only when their pass rates differ by more than two standard errors of the paired difference. Inside that
@@ -47,7 +47,7 @@ function taskNanos(c: Candidate): number {
 // #endregion
 
 // #region noise
-/** True when two candidates' paired pass-rate difference is under two standard errors, so a ranking would be luck. Identical records are tied. */
+/** True when two candidates' paired pass-rate difference is within two standard errors, so a ranking would be luck. Identical records are tied. */
 function tied(a: Candidate, b: Candidate): boolean {
   const diffs = [...a.passed].map((mark, task) => Number(mark) - Number(b.passed[task]));
   const mean = diffs.reduce((sum, d) => sum + d, 0) / diffs.length;
