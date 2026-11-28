@@ -643,7 +643,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T17](../todos/done/T17-chapter-choosing-the-shape.md) | Chapter: Choosing the shape: buy, adopt or build, how to plan, and when subagents pay | T5, T6, T26, T42 | M |
 | [T18](../todos/done/T18-chapter-the-model-gateway.md) | Chapter: The model gateway: one streaming method, retries, prompt caching, reasoning replay and cost | T5, T6, T26, T29, T55 | M |
 | [T19](../todos/done/T19-chapter-events-and-hooks.md) | Chapter: Events and hooks: one event union, interceptors and observers | T5, T6, T26 | M |
-| [T76](../todos/ready/T76-chapter-fast-and-slow-calls.md) | Chapter: Fast and slow calls: effort, decision models, cascades and when a router pays | T5, T6, T18, T19, T26, B24, B25, B26, B27, B28 | M |
+| [T76](../todos/ongoing/T76-chapter-fast-and-slow-calls.md) | Chapter: Fast and slow calls: effort, decision models, cascades and when a router pays | T5, T6, T18, T19, T26, B24, B25, B26, B27, B28 | M |
 | [T20](../todos/done/T20-chapter-the-session-log-and-context.md) | Chapter: The session log and context policy | T5, T7, T26 | M |
 | [T36](../todos/done/T36-chapter-retrieval-and-long-term-memory.md) | Chapter: Retrieval and long-term memory | U18, T5, T6, T26, T41, T43, T44 | M |
 | [T21](../todos/done/T21-chapter-tools-at-scale.md) | Chapter: Tools at scale: the registry, deferred tools, MCP and skills | T5, T6, T26, T30 | M |
