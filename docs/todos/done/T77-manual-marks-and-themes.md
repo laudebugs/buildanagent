@@ -11,7 +11,7 @@
 
 ## Goal
 
-A reader of the manual can mark a passage two ways and read it in more themes. The owner approved the options on a design review page on 2026-11-28 and revised them the same day. The approved list has three parts. First, three more highlight colours (coral, violet and teal, seven in all). Second, a second kind of mark, the underline, in four styles (solid, wavy, dotted and double) and eight colours (the seven plus stone). Third, four more themes beside Clay and Cream (Paper, Slate, Forest and High contrast). Midnight was skipped. The underline is stored, anchored, exported, shared and listed like a highlight, and the theme toggle becomes a theme picker.
+A reader of the manual can mark a passage two ways and read it in more themes. The owner approved the options on a design review page on 2026-11-28 and revised them the same day. The approved list has three parts. First, three more highlight colours (coral, violet and teal, seven in all). Second, a second kind of mark, the underline, in four styles (solid, wavy, dotted and double) and eight colours (the seven plus stone). Third, four more palettes beside Clay and Cream (Paper, Slate, Forest and High contrast). Midnight was skipped. Later that day, after seeing design options, the owner asked for every palette in light and dark and for the mode (light, dark or matching the device) to be its own control, design D. The underline is stored, anchored, exported, shared and listed like a highlight, and the theme toggle becomes a mode switch beside the palette list.
 
 ## Context
 
@@ -28,8 +28,8 @@ A reader of the manual can mark a passage two ways and read it in more themes. T
 - Coral, violet and teal highlights, with their hover and edge shades, in every theme.
 - Underlines in four styles and eight colours: chosen in the toolbar, the popover and the panel's menu; stored with the highlight's anchor; listed, exported to Markdown and shared like a highlight; a noted underline keeps its margin marker.
 - A fallback for browsers that cannot draw an underline from a highlight.
-- Paper, Slate, Forest and High contrast, each with its page, panel, highlight and underline colours, recorded with their contrast in the token file.
-- A theme picker in the header that keeps the system-following default, Clay and Cream light and dark, and the no-flash head script.
+- Paper, Slate, Forest and High contrast, each in light and dark with its page, panel, highlight and underline colours, recorded with their contrast in the token file.
+- A theme picker in the header: a mode switch (light, dark or matching the device) and the five palettes, keeping the system-following default, a stored light or dark from before, and the no-flash head script.
 
 **Out of scope**
 
@@ -47,7 +47,7 @@ A reader of the manual can mark a passage two ways and read it in more themes. T
 
 ## Acceptance criteria
 
-- [x] Every text pair reaches 4.5:1 and every underline, edge and accent line reaches 3:1 in all six themes, recorded in `book-tokens.json` and checked by `test/contrast.test.ts`.
+- [x] Every text pair reaches 4.5:1 and every underline, edge and accent line reaches 3:1 in all ten themes, recorded in `book-tokens.json` and checked by `test/contrast.test.ts`.
 - [x] A version 2 value written before this change reads unchanged, and a highlight without a kind stays a highlight.
 - [x] A stored theme applies before the first paint, and no stored theme follows the system.
 - [x] `pnpm check`, `pnpm typecheck` and the manual's tests and build pass.
@@ -76,9 +76,10 @@ A reader of the manual can mark a passage two ways and read it in more themes. T
 
 ## Outcome
 
-The manual now has seven highlight colours, an underline in four styles and eight colours, and six themes behind a theme picker. `check:marks` passes 30 checks in Chromium, and the note, panel, sheet, editor, settings, reading and touch-field checks pass with their updated expectations.
+The manual now has seven highlight colours, an underline in four styles and eight colours, and ten themes, five palettes in light and dark, behind a mode switch and a palette list. `check:marks` passes in Chromium, and the note, panel, sheet, editor, settings, reading and touch-field checks pass with their updated expectations.
 
-- **Decisions.** An underline is a version 2 item with `kind` and `style`, and a highlight is stored exactly as before, so the version stays 2 and an older copy of the page still reads every mark. Such a copy draws an underline as a highlight of its colour and drops the two fields if it saves a change. A note leaves an underline's line as it is; its marker carries the note, outlined in the line's colour. Firefox 140 to 145 draws no line from a highlight, so there the script draws every underline in one neutral shade, read from the user agent because no feature query can tell. The themes live in a new `themes.css`, so the docs site's tokens file gains no theme it cannot pick. Without the popover API the theme button switches between light and dark, as the toggle did.
-- **Colours changed for contrast.** The proposed amber underline missed 3:1 on its hover shade in Clay and Cream light and on the page in Paper and Slate, so it became `#A87805`, `#A37405` and `#A77705` there. High contrast keeps its lines at 4.5:1, so its amber and coral underlines became `#9A6E04` and `#C5511D`. Every other proposed value passed unchanged ([fact-check rows T77-5 and T77-6](../../plans/reviews/fact-check-build-book.md#t77-underlines-three-highlight-colours-and-four-themes-in-the-manual)).
+- **Decisions.** An underline is a version 2 item with `kind` and `style`, and a highlight is stored exactly as before, so the version stays 2 and an older copy of the page still reads every mark. Such a copy draws an underline as a highlight of its colour and drops the two fields if it saves a change. A note leaves an underline's line as it is; its marker carries the note, outlined in the line's colour. Firefox 140 to 145 draws no line from a highlight, so there the script draws every underline in one neutral shade, read from the user agent because no feature query can tell. The themes live in a new `themes.css`, so the docs site's tokens file gains no theme it cannot pick. The mode stays in `manual-theme`, where a stored light or dark from before still reads as Clay and Cream, and the palette goes in a new `manual-palette` key. Without the popover API the theme button switches the mode between light and dark.
+- **Colours changed for contrast.** The proposed amber underline missed 3:1 on its hover shade in Clay and Cream light and on the page in Paper and Slate, so it became `#A87805`, `#A37405` and `#A77705` there. High contrast keeps its lines at 4.5:1, so its amber and coral underlines became `#9A6E04` and `#C5511D`. Forest light's amber underline needed the same change, to `#A77705`. The four sets T77 proposed for design D, Paper dark, Slate dark, Forest light and High contrast dark, pass every check the owner's sets pass. Every other proposed value passed unchanged ([fact-check rows T77-5, T77-6 and T77-9](../../plans/reviews/fact-check-build-book.md#t77-underlines-three-highlight-colours-and-four-themes-in-the-manual)).
 - **Not checked.** Firefox and WebKit were not run, so the fallback shade and Safari's lines are checked only by the unit tests and MDN's data. `check:header` fails at 761 and 800 pixels on this machine, where the header row is wider than the window; T77 replaced a 36 pixel button with a 36 pixel button, and the same build from `main` fails the same way.
 - **Reviews.** The first review (high) confirmed 16 findings: 10 fixed, 6 left with a reason. The fixes hide the theme list where popovers are missing, give a hovered underline a visible shade in Firefox 140 to 145, and name each note marker with its mark. The medium review confirmed 11: 7 fixed, 4 left; a different mark on a marked passage now changes it from the panel too, and a change writes only the part that changed. The low review confirmed 4: 2 fixed, 2 left; a refused change now keeps the toolbar open with its reason. The writing review raised its rubric from 3.4 to 4.0.
+- **Design D.** After the reviews the owner asked for every palette in light and dark and for the mode to be its own control. That change added four colour sets, replaced the seven-choice list with a mode switch and five palettes, moved the palette into its own storage key and renamed the theme ids to `<palette>-<mode>`. A further review pass covered it.

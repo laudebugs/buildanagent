@@ -151,7 +151,14 @@ async function stripUnder(page, name) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "dark" });
   for (const theme of tokens.color.themes.list) {
     const page = await context.newPage();
-    await page.addInitScript((picked) => localStorage.setItem("manual-theme", picked), theme.id);
+    // A theme is stored as its mode and, beyond Clay and Cream, its palette.
+    await page.addInitScript(
+      ([mode, palette]) => {
+        localStorage.setItem("manual-theme", mode);
+        if (palette !== "clay") localStorage.setItem("manual-palette", palette);
+      },
+      [theme.scheme, theme.palette],
+    );
     // The page's first module script runs after the blocking head scripts and the stylesheet, so what it reads is
     // the first frame's theme.
     await page.route("**/scripts/reading.js", async (route) => {
@@ -164,7 +171,7 @@ async function stripUnder(page, name) {
     const expected = rgb(tokens.color[theme.page].values.background);
     check(
       attribute === theme.id && background === expected,
-      `${theme.label}: the first frame is ${theme.id} on ${expected} under a dark system (${attribute}, ${background})`,
+      `${theme.label} ${theme.scheme}: the first frame is ${theme.id} on ${expected} under a dark system (${attribute}, ${background})`,
     );
     if (shots)
       await page.screenshot({
@@ -178,11 +185,14 @@ async function stripUnder(page, name) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   const button = page.locator(".site-header [data-theme-picker]");
-  check((await button.getAttribute("aria-label")) === "Theme: Match this device", "the button names the theme in use");
+  check(
+    (await button.getAttribute("aria-label")) === "Theme: Clay and Cream, matching this device (dark)",
+    "the button names the palette and the mode in use",
+  );
   await button.click();
   await page.waitForSelector(".site-header .theme-panel:popover-open");
   const names = await page.locator(".site-header .theme-panel [data-theme-name]").allTextContents();
-  check(names.length === 7, `the list names seven choices (${names.join(", ")})`);
+  check(names.length === 8, `the list names three modes and five palettes (${names.join(", ")})`);
   if (shots) await page.locator(".site-header .theme-panel").screenshot({ path: join(shots, "theme-list.png") });
   await page.keyboard.press("Tab");
   check(
@@ -190,14 +200,25 @@ async function stripUnder(page, name) {
     "Tab from the button moves into the list",
   );
   await page.check(".site-header .theme-panel input[value='forest']");
-  check((await page.evaluate(() => document.documentElement.dataset.theme)) === "forest", "Forest applies at once");
+  check(
+    (await page.evaluate(() => document.documentElement.dataset.theme)) === "forest-dark",
+    "Forest applies at once, dark like the device",
+  );
+  await page.check(".site-header .theme-panel input[value='light']");
+  check(
+    (await page.evaluate(() => document.documentElement.dataset.theme)) === "forest-light",
+    "Light turns it into Forest light",
+  );
   await page.keyboard.press("Escape");
   check(
     await page.evaluate(() => document.activeElement?.matches("[data-theme-picker]")),
     "Escape closes the list and gives focus back to the button",
   );
   await page.reload();
-  check((await page.evaluate(() => document.documentElement.dataset.theme)) === "forest", "Forest survives a reload");
+  check(
+    (await page.evaluate(() => document.documentElement.dataset.theme)) === "forest-light",
+    "Forest light survives a reload",
+  );
   await context.close();
 }
 

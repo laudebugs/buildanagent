@@ -486,7 +486,7 @@ test("every response asks for HTTPS for a year, subdomains included, without joi
   }
 });
 
-test("the theme picker is an icon button that opens a list of every theme, each named and shown in its colours", () => {
+test("the theme picker opens a mode switch and every palette, each named and shown in its light and dark colours", () => {
   const html = gallery();
   const button =
     html.match(/<button[^>]*data-theme-picker[^>]*popovertarget="light-theme"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
@@ -497,25 +497,36 @@ test("the theme picker is an icon button that opens a list of every theme, each 
   const panel = html.match(/<div class="theme-panel" id="light-theme"[\s\S]*?<\/div>\s*(?=<\/div>)/)?.[0] ?? "";
   assert.match(panel, /popover="auto"/);
   assert.match(panel, /<legend class="theme-panel__title">Theme<\/legend>/);
-  const options = [...panel.matchAll(/value="([a-z]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(options, ["system", "light", "dark", "paper", "slate", "forest", "contrast"]);
+  assert.match(panel, /<legend class="theme-panel__title">Mode<\/legend>/);
+  const modes = [...panel.matchAll(/name="light-theme-mode" value="([a-z]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(modes, ["light", "dark", "device"]);
+  const options = [...panel.matchAll(/name="light-theme-palette" value="([a-z]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(options, ["clay", "paper", "slate", "forest", "contrast"]);
   const names = [...panel.matchAll(/<span data-theme-name>([^<]+)<\/span>/g)].map((match) => match[1]?.trim());
   assert.deepEqual(names, [
+    "Light",
+    "Dark",
     "Match this device",
-    "Clay and Cream light",
-    "Clay and Cream dark",
+    "Clay and Cream",
     "Paper",
     "Slate",
     "Forest",
     "High contrast",
   ]);
-  for (const theme of ["paper", "slate", "forest", "contrast"]) {
-    assert.match(panel, new RegExp(`class="theme-panel__sample" data-theme="${theme}"`), `${theme} shows a sample`);
+  for (const palette of ["paper", "slate", "forest", "contrast"]) {
+    for (const scheme of ["light", "dark"]) {
+      assert.match(
+        panel,
+        new RegExp(`<span data-theme="${palette}-${scheme}">Aa</span>`),
+        `${palette} shows its ${scheme} sample`,
+      );
+    }
   }
   const css = files(".css")
     .map((path) => readFileSync(join(out, path), "utf8"))
     .join("");
-  assert.match(css, /:root\[data-theme=forest\],\[data-theme=forest\]\{color-scheme:dark;/);
+  assert.match(css, /:root\[data-theme=forest-dark\],\[data-theme=forest-dark\]\{color-scheme:dark;/);
+  assert.match(css, /:root\[data-theme=forest-light\],\[data-theme=forest-light\]\{color-scheme:light;/);
 });
 
 test("every page ends with a footer whose links to the repository and the author's profiles open in a new window", () => {

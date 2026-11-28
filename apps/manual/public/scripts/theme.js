@@ -1,40 +1,55 @@
-// The reader's theme choice. The page loads this file as a blocking script in <head>, so a stored theme applies before
-// the first paint and the page never flashes another theme. Without a stored theme the page follows
-// prefers-color-scheme in Clay and Cream, light or dark. The header's theme button opens a popover of radios, one for
-// following the device and one for each theme in docs/design/book-tokens.json; where the popover API is missing the
-// list stays hidden and the button switches between light and dark. Without JavaScript the page follows
-// prefers-color-scheme and the button and the list stay hidden. The file is served as-is from public/, not bundled, so
-// it stays a same-origin script that a content security policy can allow by path.
+// The reader's theme: a palette in a mode. The page loads this file as a blocking script in <head>, so a stored choice
+// applies before the first paint and the page never flashes another theme. The palette is Clay and Cream, Paper,
+// Slate, Forest or High contrast, and the mode is light, dark or matching the device. With nothing stored the page
+// shows Clay and Cream and follows prefers-color-scheme. The header's theme button opens a popover with the mode as
+// three radios and the palettes as five; where the popover API is missing the list stays hidden and the button switches
+// between light and dark. Without JavaScript the page follows prefers-color-scheme in Clay and Cream, and the button and
+// the list stay hidden. The file is served as-is from public/, not bundled, so a content security policy can allow it
+// by path.
 (() => {
-  const KEY = "manual-theme";
-  // The ids book-tokens.json's themes list holds, in its order; test/theme.test.ts keeps the two equal.
-  const THEMES = ["light", "dark", "paper", "slate", "forest", "contrast"];
-  // The themes whose scheme is dark: the light and dark fallback and the button's icon read them.
-  const DARK = ["dark", "forest"];
-  const SYSTEM = "system";
+  // The mode key holds "light" or "dark", as it did before palettes existed, and nothing while the page follows the
+  // device. The palette key holds a palette other than Clay and Cream.
+  const MODE_KEY = "manual-theme";
+  const PALETTE_KEY = "manual-palette";
+  const CLAY = "clay";
+  const DEVICE = "device";
+  // The palettes book-tokens.json's themes list names, in its order; test/theme.test.ts keeps the two equal.
+  const PALETTES = ["clay", "paper", "slate", "forest", "contrast"];
   const root = document.documentElement;
-  const read = () => {
+  const read = (key, allowed) => {
     try {
-      const value = localStorage.getItem(KEY);
-      return THEMES.includes(value) ? value : null;
+      const value = localStorage.getItem(key);
+      return allowed.includes(value) ? value : null;
     } catch {
       return null;
     }
   };
-  const stored = read();
-  if (stored) root.dataset.theme = stored;
-
   const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-  const current = () => root.dataset.theme ?? (scheme.matches ? "dark" : "light");
-  const mode = () => (DARK.includes(current()) ? "dark" : "light");
+  const state = { mode: DEVICE, palette: CLAY };
+  const load = () => {
+    state.mode = read(MODE_KEY, ["light", "dark"]) ?? DEVICE;
+    state.palette = read(PALETTE_KEY, PALETTES) ?? CLAY;
+  };
+  /** The mode in effect: the stored one, or the device's. */
+  const mode = () => (state.mode === DEVICE ? (scheme.matches ? "dark" : "light") : state.mode);
+  /**
+   * Puts the theme on <html>: `light` or `dark` for Clay and Cream, `<palette>-<mode>` for any other palette. Clay and
+   * Cream following the device takes no attribute, so the stylesheet's own media query follows the device.
+   */
+  const apply = () => {
+    if (state.palette === CLAY && state.mode === DEVICE) delete root.dataset.theme;
+    else root.dataset.theme = state.palette === CLAY ? mode() : `${state.palette}-${mode()}`;
+  };
+  load();
+  apply();
+  // A palette other than Clay and Cream follows the device through this script, so it changes with the device.
+  scheme.addEventListener("change", apply);
 
-  /** Applies a choice and stores it; says whether storage kept it. */
-  const choose = (value) => {
-    if (value === SYSTEM) delete root.dataset.theme;
-    else root.dataset.theme = value;
+  /** Stores one choice, or forgets it for its default; says whether storage kept it. */
+  const store = (key, value, fallback) => {
     try {
-      if (value === SYSTEM) localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, value);
+      if (value === fallback) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
       return true;
     } catch {
       // Storage can be off; the choice then lasts for this page only.
@@ -50,37 +65,45 @@
       panels[0]?.querySelector(`input[value="${value}"]`)?.closest("label")?.querySelector("[data-theme-name]")
         ?.textContent ?? value;
     let saved = true;
-    // The button names the theme in use, so a reader knows it before opening the list. Without the popover API it
-    // names the other mode, which a press switches to.
+    // The button names the palette and the mode, such as "Theme: Paper, dark". Without the popover API it names the
+    // other mode, which a press switches to.
     const sync = () => {
-      const choice = root.dataset.theme ?? SYSTEM;
+      const how = state.mode === DEVICE ? `matching this device (${mode()})` : mode();
+      const other = mode() === "dark" ? "light" : "dark";
       for (const button of buttons) {
-        const label = popover ? `Theme: ${nameOf(choice)}` : `Switch to ${mode() === "dark" ? "light" : "dark"} theme`;
+        const label = popover ? `Theme: ${nameOf(state.palette)}, ${how}` : `Switch to ${other} theme`;
         button.dataset.mode = mode();
         button.setAttribute("aria-label", label);
         button.title = label;
       }
       for (const panel of panels) {
-        for (const input of panel.querySelectorAll("input[type=radio]")) input.checked = input.value === choice;
+        for (const input of panel.querySelectorAll("input[type=radio]")) {
+          input.checked = input.value === (input.name.endsWith("-mode") ? state.mode : state.palette);
+        }
         const note = panel.querySelector("[data-theme-note]");
         if (note) note.textContent = saved ? "Saved on this device" : "Not saved: this browser blocked storage";
       }
     };
-    // With no stored theme the page follows the system, so the button's name follows it too.
     scheme.addEventListener("change", sync);
-    // Another tab of the book may pick a theme; this page then shows it.
+    // Another tab of the book may change the theme; this page then shows it.
     window.addEventListener("storage", (event) => {
-      if (event.key !== KEY && event.key !== null) return;
-      const value = read();
-      if (value) root.dataset.theme = value;
-      else delete root.dataset.theme;
+      if (event.key !== MODE_KEY && event.key !== PALETTE_KEY && event.key !== null) return;
+      load();
+      apply();
       sync();
     });
     for (const panel of panels) {
       panel.addEventListener("change", (event) => {
         const input = event.target;
         if (!(input instanceof HTMLInputElement) || input.type !== "radio") return;
-        saved = choose(input.value === SYSTEM || THEMES.includes(input.value) ? input.value : SYSTEM);
+        if (input.name.endsWith("-mode")) {
+          state.mode = ["light", "dark"].includes(input.value) ? input.value : DEVICE;
+          saved = store(MODE_KEY, state.mode, DEVICE);
+        } else {
+          state.palette = PALETTES.includes(input.value) ? input.value : CLAY;
+          saved = store(PALETTE_KEY, state.palette, CLAY);
+        }
+        apply();
         sync();
       });
     }
@@ -93,7 +116,9 @@
       // Without the popover API the button never opens the list; it switches between light and dark.
       button.removeAttribute("popovertarget");
       button.addEventListener("click", () => {
-        saved = choose(mode() === "dark" ? "light" : "dark");
+        state.mode = mode() === "dark" ? "light" : "dark";
+        saved = store(MODE_KEY, state.mode, DEVICE);
+        apply();
         sync();
       });
     }

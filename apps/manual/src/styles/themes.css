@@ -1,8 +1,8 @@
 /* Generated from docs/design/book-tokens.json by apps/manual/scripts/generate-tokens.ts. Do not edit: change the
    JSON file and run `pnpm --filter @buildanagent/manual tokens`. */
 
-:root[data-theme="paper"],
-[data-theme="paper"] {
+:root[data-theme="paper-light"],
+[data-theme="paper-light"] {
   color-scheme: light;
   --color-background: #f4ecd8;
   --color-text: #3b2f1e;
@@ -52,8 +52,59 @@
   --panel-border: #dccfaf;
 }
 
-:root[data-theme="slate"],
-[data-theme="slate"] {
+:root[data-theme="paper-dark"],
+[data-theme="paper-dark"] {
+  color-scheme: dark;
+  --color-background: #231c12;
+  --color-text: #efe4cc;
+  --color-text-soft: #cac0ab;
+  --color-text-muted: #9c9380;
+  --color-rule: #3e3324;
+  --color-accent: #d9a36a;
+  --color-link: #e8c39a;
+  --color-highlight: #4f3f1e;
+  --color-highlight-green: #34452a;
+  --color-highlight-blue: #2b4152;
+  --color-highlight-pink: #573341;
+  --color-highlight-coral: #5e3a28;
+  --color-highlight-violet: #43365e;
+  --color-highlight-teal: #1f4b4a;
+  --color-highlight-edge: #d9a441;
+  --color-highlight-hover: #644e23;
+  --color-highlight-edge-green: #8dbb6b;
+  --color-highlight-hover-green: #415734;
+  --color-highlight-edge-blue: #6fa8d6;
+  --color-highlight-hover-blue: #37546a;
+  --color-highlight-edge-pink: #e07a92;
+  --color-highlight-hover-pink: #744252;
+  --color-highlight-edge-coral: #ee8f62;
+  --color-highlight-hover-coral: #724630;
+  --color-highlight-edge-violet: #a794e0;
+  --color-highlight-hover-violet: #574978;
+  --color-highlight-edge-teal: #5cbdb5;
+  --color-highlight-hover-teal: #275a58;
+  --color-underline-amber: #d9a441;
+  --color-underline-green: #8dbb6b;
+  --color-underline-blue: #6fa8d6;
+  --color-underline-pink: #e07a92;
+  --color-underline-violet: #a794e0;
+  --color-underline-coral: #ee8f62;
+  --color-underline-teal: #5cbdb5;
+  --color-underline-stone: #a59e92;
+  --color-underline-hover: #352e23;
+  --color-danger: #e2704b;
+  --panel-background: #14100a;
+  --panel-text: #efe4cc;
+  --panel-comment: #9c9380;
+  --panel-amber: #f2a541;
+  --panel-olive: #c9d68e;
+  --panel-terracotta: #e2704b;
+  --panel-grid: #211d16;
+  --panel-border: #3e3324;
+}
+
+:root[data-theme="slate-light"],
+[data-theme="slate-light"] {
   color-scheme: light;
   --color-background: #eef1f5;
   --color-text: #1b2430;
@@ -103,8 +154,110 @@
   --panel-border: #d3dae4;
 }
 
-:root[data-theme="forest"],
-[data-theme="forest"] {
+:root[data-theme="slate-dark"],
+[data-theme="slate-dark"] {
+  color-scheme: dark;
+  --color-background: #151b24;
+  --color-text: #e4e9f0;
+  --color-text-soft: #bfc4cb;
+  --color-text-muted: #8d929a;
+  --color-rule: #2a3442;
+  --color-accent: #8db4ea;
+  --color-link: #a9c8f2;
+  --color-highlight: #4a421c;
+  --color-highlight-green: #2c4632;
+  --color-highlight-blue: #22405a;
+  --color-highlight-pink: #4f2f3f;
+  --color-highlight-coral: #5e3a28;
+  --color-highlight-violet: #43365e;
+  --color-highlight-teal: #1f4b4a;
+  --color-highlight-edge: #d9a441;
+  --color-highlight-hover: #5d4f21;
+  --color-highlight-edge-green: #8dbb6b;
+  --color-highlight-hover-green: #3a563a;
+  --color-highlight-edge-blue: #6fa8d6;
+  --color-highlight-hover-blue: #2f526f;
+  --color-highlight-edge-pink: #e07a92;
+  --color-highlight-hover-pink: #724153;
+  --color-highlight-edge-coral: #ee8f62;
+  --color-highlight-hover-coral: #724630;
+  --color-highlight-edge-violet: #a794e0;
+  --color-highlight-hover-violet: #564877;
+  --color-highlight-edge-teal: #5cbdb5;
+  --color-highlight-hover-teal: #275a58;
+  --color-underline-amber: #d9a441;
+  --color-underline-green: #8dbb6b;
+  --color-underline-blue: #6fa8d6;
+  --color-underline-pink: #e07a92;
+  --color-underline-violet: #a794e0;
+  --color-underline-coral: #ee8f62;
+  --color-underline-teal: #5cbdb5;
+  --color-underline-stone: #a59e92;
+  --color-underline-hover: #282e36;
+  --color-danger: #e2704b;
+  --panel-background: #0c1015;
+  --panel-text: #e4e9f0;
+  --panel-comment: #8d929a;
+  --panel-amber: #f2a541;
+  --panel-olive: #c9d68e;
+  --panel-terracotta: #e2704b;
+  --panel-grid: #191d22;
+  --panel-border: #2a3442;
+}
+
+:root[data-theme="forest-light"],
+[data-theme="forest-light"] {
+  color-scheme: light;
+  --color-background: #eef3ec;
+  --color-text: #16241b;
+  --color-text-soft: #3d4941;
+  --color-text-muted: #58645b;
+  --color-rule: #cfdccb;
+  --color-accent: #3e6b2c;
+  --color-link: #2f5a20;
+  --color-highlight: #ead98c;
+  --color-highlight-green: #c2ddb0;
+  --color-highlight-blue: #b6d3e6;
+  --color-highlight-pink: #ecc3cb;
+  --color-highlight-coral: #f8cdb5;
+  --color-highlight-violet: #dacff0;
+  --color-highlight-teal: #bce3df;
+  --color-highlight-edge: #a77705;
+  --color-highlight-hover: #cdae51;
+  --color-highlight-edge-green: #4e7d22;
+  --color-highlight-hover-green: #99bb7e;
+  --color-highlight-edge-blue: #2475b0;
+  --color-highlight-hover-blue: #89b6d5;
+  --color-highlight-edge-pink: #c9304f;
+  --color-highlight-hover-pink: #e39eac;
+  --color-highlight-edge-coral: #d2561f;
+  --color-highlight-hover-coral: #eaa07c;
+  --color-highlight-edge-violet: #6a4bb5;
+  --color-highlight-hover-violet: #b8a7de;
+  --color-highlight-edge-teal: #17837c;
+  --color-highlight-hover-teal: #7abdb7;
+  --color-underline-amber: #a77705;
+  --color-underline-green: #4e7d22;
+  --color-underline-blue: #2475b0;
+  --color-underline-pink: #c9304f;
+  --color-underline-violet: #6a4bb5;
+  --color-underline-coral: #d2561f;
+  --color-underline-teal: #17837c;
+  --color-underline-stone: #6b655c;
+  --color-underline-hover: #dfe5dd;
+  --color-danger: #a3401c;
+  --panel-background: #e5ebe4;
+  --panel-text: #16241b;
+  --panel-comment: #566259;
+  --panel-amber: #8a4f00;
+  --panel-olive: #4b5e1f;
+  --panel-terracotta: #a3401c;
+  --panel-grid: #dbe1da;
+  --panel-border: #cfdccb;
+}
+
+:root[data-theme="forest-dark"],
+[data-theme="forest-dark"] {
   color-scheme: dark;
   --color-background: #14201a;
   --color-text: #e3ebe1;
@@ -154,8 +307,8 @@
   --panel-border: #2a3b31;
 }
 
-:root[data-theme="contrast"],
-[data-theme="contrast"] {
+:root[data-theme="contrast-light"],
+[data-theme="contrast-light"] {
   color-scheme: light;
   --color-background: #ffffff;
   --color-text: #000000;
@@ -203,4 +356,55 @@
   --panel-terracotta: #8c3718;
   --panel-grid: #e6e6e6;
   --panel-border: #6b6b6b;
+}
+
+:root[data-theme="contrast-dark"],
+[data-theme="contrast-dark"] {
+  color-scheme: dark;
+  --color-background: #000000;
+  --color-text: #ffffff;
+  --color-text-soft: #e6e6e6;
+  --color-text-muted: #bdbdbd;
+  --color-rule: #8f8f8f;
+  --color-accent: #9cc3ff;
+  --color-link: #9cc3ff;
+  --color-highlight: #5c4a00;
+  --color-highlight-green: #1f5a1f;
+  --color-highlight-blue: #003f73;
+  --color-highlight-pink: #6b1f45;
+  --color-highlight-coral: #5e3a28;
+  --color-highlight-violet: #43365e;
+  --color-highlight-teal: #1f4b4a;
+  --color-highlight-edge: #d9a441;
+  --color-highlight-hover: #695307;
+  --color-highlight-edge-green: #8dbb6b;
+  --color-highlight-hover-green: #2a6427;
+  --color-highlight-edge-blue: #6fa8d6;
+  --color-highlight-hover-blue: #0e4d80;
+  --color-highlight-edge-pink: #e07a92;
+  --color-highlight-hover-pink: #7b2c50;
+  --color-highlight-edge-coral: #ee8f62;
+  --color-highlight-hover-coral: #6f442f;
+  --color-highlight-edge-violet: #a794e0;
+  --color-highlight-hover-violet: #50426f;
+  --color-highlight-edge-teal: #5cbdb5;
+  --color-highlight-hover-teal: #265856;
+  --color-underline-amber: #d9a441;
+  --color-underline-green: #8dbb6b;
+  --color-underline-blue: #6fa8d6;
+  --color-underline-pink: #e07a92;
+  --color-underline-violet: #a794e0;
+  --color-underline-coral: #ee8f62;
+  --color-underline-teal: #5cbdb5;
+  --color-underline-stone: #a59e92;
+  --color-underline-hover: #1f1f1f;
+  --color-danger: #e2704b;
+  --panel-background: #0d0d0d;
+  --panel-text: #ffffff;
+  --panel-comment: #bdbdbd;
+  --panel-amber: #f2a541;
+  --panel-olive: #c9d68e;
+  --panel-terracotta: #e5805f;
+  --panel-grid: #1c1c1c;
+  --panel-border: #8f8f8f;
 }

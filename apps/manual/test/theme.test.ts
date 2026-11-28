@@ -11,17 +11,27 @@ import { readTokens } from "../src/design/tokens.js";
 
 const SOURCE = readFileSync(new URL("../public/scripts/theme.js", import.meta.url), "utf8");
 const themes = readTokens().color.themes.list;
+const palettes = [...new Set(themes.map((theme) => theme.palette))];
 
-/** The picker's markup, as ThemePicker.astro renders it. */
+/** The picker's markup, as ThemePicker.astro renders it: the mode radios, then one radio per palette. */
 const PICKER = `
   <button type="button" data-theme-picker aria-label="Theme" popovertarget="theme-panel" hidden></button>
   <div id="theme-panel" popover="auto" data-theme-panel hidden>
-    <label><input type="radio" name="t" value="system" checked><span data-theme-name>Match this device</span></label>
-    ${themes
+    ${[
+      ["light", "Light"],
+      ["dark", "Dark"],
+      ["device", "Match this device"],
+    ]
       .map(
-        (theme) =>
-          `<label><input type="radio" name="t" value="${theme.id}"><span data-theme-name>${theme.label}</span></label>`,
+        ([value, label]) =>
+          `<label><input type="radio" name="theme-panel-mode" value="${value}"><span data-theme-name>${label}</span></label>`,
       )
+      .join("")}
+    ${palettes
+      .map((palette) => {
+        const label = themes.find((theme) => theme.palette === palette)?.label;
+        return `<label><input type="radio" name="theme-panel-palette" value="${palette}"><span data-theme-name>${label}</span></label>`;
+      })
       .join("")}
     <p data-theme-note>Saved on this device</p>
   </div>`;
@@ -31,34 +41,41 @@ interface Run {
   root: HTMLElement;
   store: Map<string, string>;
   button: () => HTMLButtonElement;
-  pick: (value: string) => void;
+  pick: (name: "mode" | "palette", value: string) => void;
   note: () => string;
-  checked: () => string | undefined;
+  checked: (name: "mode" | "palette") => string | undefined;
+  setDevice: (dark: boolean) => void;
 }
 
 /** Runs the script as a page's <head> would, then fires DOMContentLoaded once the body holds the picker. */
 function run(
-  options: { stored?: string | undefined; dark?: boolean; storage?: "throws"; popover?: boolean } = {},
+  options: { stored?: Record<string, string>; dark?: boolean; storage?: "throws"; popover?: boolean } = {},
 ): Run {
   const win = new Window({ url: "https://manual.buildanagent.fyi/" });
   const document = win.document as unknown as Document;
-  const store = new Map<string, string>(options.stored ? [["manual-theme", options.stored]] : []);
+  const store = new Map<string, string>(Object.entries(options.stored ?? {}));
+  const guard = () => {
+    if (options.storage === "throws") throw new Error("storage is off");
+  };
   const storage = {
     getItem: (key: string) => {
-      if (options.storage === "throws") throw new Error("storage is off");
+      guard();
       return store.get(key) ?? null;
     },
     setItem: (key: string, value: string) => {
-      if (options.storage === "throws") throw new Error("storage is off");
+      guard();
       store.set(key, value);
     },
     removeItem: (key: string) => {
-      if (options.storage === "throws") throw new Error("storage is off");
+      guard();
       store.delete(key);
     },
   };
   const listeners: (() => void)[] = [];
-  const media = { matches: options.dark === true, addEventListener: (_: string, fn: () => void) => listeners.push(fn) };
+  const media = {
+    matches: options.dark === true,
+    addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+  };
   const HTMLElementLike = win.HTMLElement as unknown as { prototype: Record<string, unknown> };
   if (options.popover === false) Reflect.deleteProperty(HTMLElementLike.prototype, "showPopover");
   else HTMLElementLike.prototype.showPopover ??= () => undefined;
@@ -74,101 +91,130 @@ function run(
   runInContext(SOURCE, createContext(context));
   document.body.innerHTML = PICKER;
   document.dispatchEvent(new win.Event("DOMContentLoaded") as unknown as Event);
-  const root = document.documentElement;
+  const input = (name: string, value: string) =>
+    document.querySelector(`input[name="theme-panel-${name}"][value="${value}"]`) as HTMLInputElement;
   return {
     win,
-    root,
+    root: document.documentElement,
     store,
     button: () => document.querySelector("[data-theme-picker]") as HTMLButtonElement,
-    pick: (value) => {
-      const input = document.querySelector(`input[value="${value}"]`) as HTMLInputElement;
-      input.checked = true;
-      input.dispatchEvent(new win.Event("change", { bubbles: true }) as unknown as Event);
+    pick: (name, value) => {
+      const radio = input(name, value);
+      radio.checked = true;
+      radio.dispatchEvent(new win.Event("change", { bubbles: true }) as unknown as Event);
     },
     note: () => document.querySelector("[data-theme-note]")?.textContent ?? "",
-    checked: () => (document.querySelector("input:checked") as HTMLInputElement | null)?.value,
+    checked: (name) =>
+      (document.querySelector(`input[name="theme-panel-${name}"]:checked`) as HTMLInputElement | null)?.value,
+    setDevice: (dark) => {
+      media.matches = dark;
+      for (const listener of listeners) listener();
+    },
   };
 }
 
-test("the script knows every theme in book-tokens.json, in its order", () => {
-  const list = /const THEMES = (\[[^\]]*\]);/.exec(SOURCE)?.[1] ?? "";
-  assert.deepEqual(
-    JSON.parse(list),
-    themes.map((theme) => theme.id),
-  );
-  const dark = /const DARK = (\[[^\]]*\]);/.exec(SOURCE)?.[1] ?? "";
-  assert.deepEqual(
-    JSON.parse(dark),
-    themes.filter((theme) => theme.scheme === "dark").map((theme) => theme.id),
-  );
+test("the script knows every palette in book-tokens.json, in its order", () => {
+  const list = /const PALETTES = (\[[^\]]*\]);/.exec(SOURCE)?.[1] ?? "";
+  assert.deepEqual(JSON.parse(list), palettes);
+  assert.deepEqual(palettes, ["clay", "paper", "slate", "forest", "contrast"]);
 });
 
-test("a stored theme is on <html> before the body exists, and a stored light or dark still works", () => {
-  for (const theme of ["paper", "slate", "forest", "contrast", "light", "dark"]) {
-    const { root, checked } = run({ stored: theme });
-    assert.equal(root.dataset.theme, theme);
-    assert.equal(checked(), theme, `${theme} is the checked radio`);
-  }
-});
-
-test("no stored theme, or one this script does not know, follows the device", () => {
-  for (const stored of [undefined, "midnight", ""]) {
-    const { root, checked, button } = run({ stored, dark: true });
+test("with nothing stored the page shows Clay and Cream and leaves the device's mode to the stylesheet", () => {
+  for (const dark of [false, true]) {
+    const { root, checked, button } = run({ dark });
     assert.equal(root.dataset.theme, undefined);
-    assert.equal(checked(), "system");
-    assert.equal(button().getAttribute("aria-label"), "Theme: Match this device");
-    assert.equal(button().dataset.mode, "dark");
+    assert.deepEqual([checked("mode"), checked("palette")], ["device", "clay"]);
+    assert.equal(
+      button().getAttribute("aria-label"),
+      `Theme: Clay and Cream, matching this device (${dark ? "dark" : "light"})`,
+    );
   }
 });
 
-test("a pick applies at once, is stored, names the button, and Match this device forgets the choice", () => {
-  const { win, root, store, pick, button, note } = run();
-  assert.equal(button().hidden, false);
-  assert.equal(
-    ((win.document as unknown as Document).querySelector("[data-theme-panel]") as HTMLElement).hidden,
-    false,
-    "where popovers work the list takes part",
-  );
-  pick("forest");
-  assert.equal(root.dataset.theme, "forest");
-  assert.equal(store.get("manual-theme"), "forest");
-  assert.equal(button().getAttribute("aria-label"), "Theme: Forest");
-  assert.equal(button().title, "Theme: Forest");
-  assert.equal(button().dataset.mode, "dark", "Forest is a dark theme");
-  assert.equal(note(), "Saved on this device");
-  pick("contrast");
-  assert.equal(button().getAttribute("aria-label"), "Theme: High contrast");
-  assert.equal(button().dataset.mode, "light");
-  pick("system");
+test("a stored light or dark from before palettes still applies, as Clay and Cream", () => {
+  for (const mode of ["light", "dark"]) {
+    const { root, checked } = run({ stored: { "manual-theme": mode } });
+    assert.equal(root.dataset.theme, mode);
+    assert.deepEqual([checked("mode"), checked("palette")], [mode, "clay"]);
+  }
+});
+
+test("a stored palette and mode are on <html> before the body exists, as <palette>-<mode>", () => {
+  for (const theme of themes.filter((found) => found.palette !== "clay")) {
+    const { root, checked } = run({ stored: { "manual-theme": theme.scheme, "manual-palette": theme.palette } });
+    assert.equal(root.dataset.theme, theme.id);
+    assert.deepEqual([checked("mode"), checked("palette")], [theme.scheme, theme.palette]);
+  }
+});
+
+test("a stored palette that follows the device takes the device's mode, and changes with it", () => {
+  const { root, setDevice, button } = run({ stored: { "manual-palette": "forest" }, dark: false });
+  assert.equal(root.dataset.theme, "forest-light");
+  setDevice(true);
+  assert.equal(root.dataset.theme, "forest-dark");
+  assert.equal(button().getAttribute("aria-label"), "Theme: Forest, matching this device (dark)");
+});
+
+test("values this script does not know are ignored", () => {
+  const { root, checked } = run({ stored: { "manual-theme": "midnight", "manual-palette": "neon" }, dark: true });
   assert.equal(root.dataset.theme, undefined);
-  assert.equal(store.has("manual-theme"), false);
+  assert.deepEqual([checked("mode"), checked("palette")], ["device", "clay"]);
+});
+
+test("a pick applies at once and is stored; the defaults are forgotten rather than stored", () => {
+  const { root, store, pick, button, note } = run({ dark: true });
+  assert.equal(button().hidden, false);
+  pick("palette", "paper");
+  assert.equal(root.dataset.theme, "paper-dark", "the device is dark");
+  assert.equal(store.get("manual-palette"), "paper");
+  assert.equal(store.has("manual-theme"), false, "the mode still follows the device");
+  pick("mode", "light");
+  assert.equal(root.dataset.theme, "paper-light");
+  assert.equal(store.get("manual-theme"), "light");
+  assert.equal(button().getAttribute("aria-label"), "Theme: Paper, light");
+  assert.equal(button().title, "Theme: Paper, light");
+  assert.equal(note(), "Saved on this device");
+  pick("palette", "contrast");
+  assert.equal(root.dataset.theme, "contrast-light");
+  assert.equal(button().getAttribute("aria-label"), "Theme: High contrast, light");
+  pick("palette", "clay");
+  pick("mode", "device");
+  assert.equal(root.dataset.theme, undefined);
+  assert.equal(store.size, 0);
 });
 
 test("with storage blocked a pick still applies, and the list says it was not saved", () => {
   const { root, pick, note } = run({ storage: "throws" });
-  pick("paper");
-  assert.equal(root.dataset.theme, "paper");
+  pick("palette", "slate");
+  assert.equal(root.dataset.theme, "slate-light");
   assert.equal(note(), "Not saved: this browser blocked storage");
 });
 
 test("another tab's pick reaches this page", () => {
   const { win, root, store, checked } = run();
-  store.set("manual-theme", "slate");
+  store.set("manual-palette", "slate");
+  store.set("manual-theme", "dark");
   const event = new win.Event("storage");
-  Object.defineProperty(event, "key", { value: "manual-theme" });
+  Object.defineProperty(event, "key", { value: "manual-palette" });
   win.dispatchEvent(event);
-  assert.equal(root.dataset.theme, "slate");
-  assert.equal(checked(), "slate");
+  assert.equal(root.dataset.theme, "slate-dark");
+  assert.deepEqual([checked("mode"), checked("palette")], ["dark", "slate"]);
 });
 
-test("without the popover API the button switches between light and dark, as the toggle did", () => {
-  const { win, root, button, store } = run({ popover: false });
+test("without the popover API the list stays hidden and the button switches the mode, keeping the palette", () => {
+  const { win, root, button, store } = run({ popover: false, stored: { "manual-palette": "forest" } });
   assert.equal(button().hasAttribute("popovertarget"), false);
   const panel = (win.document as unknown as Document).querySelector("[data-theme-panel]") as HTMLElement;
   assert.equal(panel.hidden, true, "the list stays hidden, since the :popover-open rule that hides it is dropped");
   assert.equal(button().getAttribute("aria-label"), "Switch to dark theme");
   button().click();
-  assert.equal(root.dataset.theme, "dark");
+  assert.equal(root.dataset.theme, "forest-dark");
   assert.equal(store.get("manual-theme"), "dark");
   assert.equal(button().getAttribute("aria-label"), "Switch to light theme");
+});
+
+test("where popovers work the list takes part", () => {
+  const { win } = run();
+  const panel = (win.document as unknown as Document).querySelector("[data-theme-panel]") as HTMLElement;
+  assert.equal(panel.hidden, false);
 });

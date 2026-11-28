@@ -16,17 +16,32 @@ export const READING_CSS_URL = new URL("../styles/reading.css", import.meta.url)
 /** Where the generated theme CSS lives: the themes a reader picks beyond Clay and Cream's light and dark. */
 export const THEMES_CSS_URL = new URL("../styles/themes.css", import.meta.url);
 
-/** The page colour sets: Clay and Cream's light and dark, then the four themes a reader can pick. */
-export const PAGE_SETS = ["light", "dark", "paper", "slate", "forest", "contrast"] as const;
+/** The page colour sets: Clay and Cream's light and dark, then each other palette in light and dark. */
+export const PAGE_SETS = [
+  "light",
+  "dark",
+  "paperLight",
+  "paperDark",
+  "slateLight",
+  "slateDark",
+  "forestLight",
+  "forestDark",
+  "contrastLight",
+  "contrastDark",
+] as const;
 
 /** The code and figure panel sets, one for each page set and in the same order. */
 export const PANEL_SETS = [
   "panelLight",
   "panelDark",
-  "panelPaper",
-  "panelSlate",
-  "panelForest",
-  "panelContrast",
+  "panelPaperLight",
+  "panelPaperDark",
+  "panelSlateLight",
+  "panelSlateDark",
+  "panelForestLight",
+  "panelForestDark",
+  "panelContrastLight",
+  "panelContrastDark",
 ] as const;
 
 /** Every colour set: the pages, then the panels. tokens.css holds the first two of each, themes.css the others. */
@@ -38,9 +53,13 @@ export function isPanelSet(set: ColorSet): boolean {
   return (PANEL_SETS as readonly string[]).includes(set);
 }
 
-/** One theme a reader can pick: its id, as `data-theme` writes it, its name, its scheme and its two colour sets. */
+/**
+ * One theme a reader can pick: its id, as `data-theme` writes it, its palette's id and name, its scheme and its two
+ * colour sets. A palette has one theme in each scheme.
+ */
 export interface Theme {
   readonly id: string;
+  readonly palette: string;
   readonly label: string;
   readonly scheme: "light" | "dark";
   readonly page: ColorSet;
@@ -50,7 +69,7 @@ export interface Theme {
 /** The themes tokens.css writes: Clay and Cream, which the page follows from prefers-color-scheme. */
 export const SYSTEM_THEMES = ["light", "dark"] as const;
 
-/** The themes a reader picks beyond Clay and Cream, which themes.css writes, in the token file's order. */
+/** The themes beyond Clay and Cream's light and dark, which themes.css writes, in the token file's order. */
 export function pickedThemes(tokens: BookTokens): Theme[] {
   return tokens.color.themes.list.filter((theme) => !(SYSTEM_THEMES as readonly string[]).includes(theme.id));
 }
@@ -181,12 +200,19 @@ export function tokenProblems(tokens: BookTokens): string[] {
   if (pages.join() !== PAGE_SETS.join()) problems.push(`the themes name the page sets ${pages.join(", ")}`);
   themes.forEach((theme, index) => {
     if (theme.panel !== PANEL_SETS[index]) problems.push(`theme ${theme.id} names the panel ${theme.panel}`);
-    if (!/^[a-z]+$/.test(theme.id)) problems.push(`theme id ${theme.id} is not lower-case letters`);
     if (theme.scheme !== "light" && theme.scheme !== "dark")
       problems.push(`theme ${theme.id} has no light or dark scheme`);
+    // Clay and Cream keeps the ids light and dark; every other theme is <palette>-<scheme>.
+    const id = theme.palette === "clay" ? theme.scheme : `${theme.palette}-${theme.scheme}`;
+    if (!/^[a-z]+$/.test(theme.palette) || theme.id !== id) problems.push(`theme ${theme.id} should be ${id}`);
   });
   if (themes[0]?.id !== "light" || themes[1]?.id !== "dark")
     problems.push("the first two themes must be light and dark");
+  for (const palette of new Set(themes.map((theme) => theme.palette))) {
+    const schemes = themes.filter((theme) => theme.palette === palette).map((theme) => theme.scheme);
+    if (schemes.join() !== "light,dark")
+      problems.push(`palette ${palette} needs a light and a dark theme, in that order`);
+  }
   return problems;
 }
 

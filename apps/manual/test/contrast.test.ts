@@ -94,8 +94,8 @@ test("every text pair on every page and panel meets WCAG AA and matches its reco
       pairs += 1;
     }
   }
-  // 21 on each of the six pages and 5 on each of the six panels.
-  assert.equal(pairs, 156);
+  // 21 on each of the ten pages and 5 on each of the ten panels.
+  assert.equal(pairs, 260);
 });
 
 // The keys the decorative list names (rule, grid, border) and the backgrounds are the only colours that carry no text.
@@ -357,6 +357,8 @@ test("themes.css loads right after tokens.css, so a picked theme wins over the d
   const layout = readFileSync(new URL("../src/layouts/BaseLayout.astro", import.meta.url), "utf8");
   const imports = [...layout.matchAll(/^import "\.\.\/styles\/([a-z-]+)\.css";$/gm)].map((match) => match[1]);
   assert.deepEqual(imports.slice(0, 2), ["tokens", "themes"]);
-  assert.match(themesCss, /^:root\[data-theme="forest"\],\n\[data-theme="forest"\] \{\n {2}color-scheme: dark;/m);
-  assert.match(themesCss, /^:root\[data-theme="paper"\],\n\[data-theme="paper"\] \{\n {2}color-scheme: light;/m);
+  for (const theme of tokens.color.themes.list.filter((found) => found.palette !== "clay")) {
+    const head = `:root[data-theme="${theme.id}"],\n[data-theme="${theme.id}"] {\n  color-scheme: ${theme.scheme};`;
+    assert.ok(themesCss.includes(head), `themes.css opens ${theme.id} with its ${theme.scheme} scheme`);
+  }
 });
