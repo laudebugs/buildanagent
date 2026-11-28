@@ -80,6 +80,7 @@ function routeIntercept(route: HeaderEgressRoute, https: readonly string[]): Clo
       http: [],
       route: {
         host: route.host,
+        route: route.route,
         methods: route.methods.map((method) => method.toUpperCase()),
         header: route.header.toLowerCase(),
         credential: route.credential,

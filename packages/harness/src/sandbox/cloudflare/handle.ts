@@ -7,7 +7,7 @@
 import { HarnessError } from "../../errors.js";
 import { ConfirmedSandbox } from "../confirmed.js";
 import { SandboxDeniedError } from "../errors.js";
-import { checkCommand, checkOptions } from "../exec-checks.js";
+import { checkCommand, checkEnvironment, checkOptions, TIMEOUT_EXIT_CODE } from "../exec-checks.js";
 import { normalize, parentOf } from "../posix-paths.js";
 import { RemoteRoots } from "../remote-roots.js";
 import type { ExecOptions, ExecResult, Sandbox, SandboxPolicy } from "../types.js";
@@ -40,7 +40,6 @@ export const CLOUDFLARE_CA_ENV: Readonly<Record<string, string>> = {
 
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const SIGKILL = 9;
-const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** What a handle is built from. */
 export interface CloudflareHandleState {
@@ -73,7 +72,7 @@ async function call<T>(what: string, work: () => Promise<T>): Promise<T> {
 }
 
 /** Runs a helper program outside the caller's environment and resolves with its standard output, or throws. */
-export async function runHelper(container: CloudflareContainerLike, command: string[]): Promise<string> {
+async function runHelper(container: CloudflareContainerLike, command: string[]): Promise<string> {
   const output = await call(command[0] ?? "command", async () => {
     const started = await container.exec(command, { env: {}, cwd: "/" });
     return started.output();
@@ -144,7 +143,7 @@ function result(exitCode: number, stdout: CappedText, stderr: CappedText): ExecR
 /** The result of a command stopped at its timeout, with what it printed before. */
 function timedOut(kept: readonly [CappedText, CappedText, ...unknown[]], timeoutMs: number): ExecResult {
   const [stdout, stderr] = kept;
-  const base = result(124, stdout, stderr);
+  const base = result(TIMEOUT_EXIT_CODE, stdout, stderr);
   return { ...base, stderr: `${"stderr" in base ? base.stderr : ""}timed out after ${timeoutMs} ms\n`, timedOut: true };
 }
 
@@ -214,11 +213,7 @@ export class CloudflareSandbox extends ConfirmedSandbox implements Sandbox {
 
   /** The command's environment: its own variables, then the CA variables, which no caller may point elsewhere. */
   #environment(env: Readonly<Record<string, string>>): Record<string, string> {
-    for (const [name, value] of Object.entries(env ?? {})) {
-      if (!VARIABLE_NAME.test(name) || typeof value !== "string" || value.includes("\0")) {
-        throw new HarnessError("invalid_sandbox_options", `${JSON.stringify(name)} is not a usable variable`);
-      }
-    }
+    checkEnvironment(env);
     return { ...env, ...(this.#state.trusted ? CLOUDFLARE_CA_ENV : {}) };
   }
 

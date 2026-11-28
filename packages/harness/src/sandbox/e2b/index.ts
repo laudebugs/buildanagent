@@ -25,7 +25,7 @@ import {
   SandboxSecretUnresolvedError,
   SandboxUnavailableError,
 } from "../errors.js";
-import { checkCommand, checkOptions } from "../exec-checks.js";
+import { checkCommand, checkOptions, TIMEOUT_EXIT_CODE } from "../exec-checks.js";
 import type {
   ExecOptions,
   ExecResult,
@@ -131,7 +131,6 @@ const DEFAULT_TEMPLATE = "base";
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
 // E2B's longest sandbox life, on Pro.
 const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
-const TIMEOUT_EXIT_CODE = 124;
 const NOT_FOUND_EXIT_CODE = 127;
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 // How often a kill that failed is tried again before `dispose()` gives up and leaves the sandbox to its timeout.

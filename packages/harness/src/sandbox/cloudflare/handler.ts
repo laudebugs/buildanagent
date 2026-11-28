@@ -9,10 +9,19 @@ import { isAddressLiteral } from "../../credentials/addresses.js";
 import { headerSecretParts, scrubString, secretForms } from "../../credentials/scrub.js";
 import { redactingStream } from "./redact-stream.js";
 
-/** A credential route, as one handler applies it: the host, the methods and the header it adds a Worker secret to. */
+/**
+ * A credential route, as one handler applies it: the host, the path, the methods and the header it adds a Worker
+ * secret to. The sandbox asks for `https://<host>/<route>/<path>`, and the handler sends `https://<host>/<path>` with
+ * the credential, as the local egress proxy sends `<proxy>/<route>/<path>`.
+ */
 export interface CloudflareEgressRoute {
   /** The HTTPS host the credential is for, such as `api.github.com`. */
   readonly host: string;
+  /**
+   * The route's name, such as `github`: the first part of the path the sandbox requests, which the handler removes
+   * before it forwards. A request for any other path on the host gets no credential.
+   */
+  readonly route: string;
   /** The methods that carry the credential, in upper case, such as `["GET"]`. */
   readonly methods: readonly string[];
   /** The request header the credential goes in, in lower case, such as `authorization`. */
@@ -53,6 +62,7 @@ export const CLOUDFLARE_EGRESS_REFUSED_HEADER = "x-buildanagent-egress";
 // Suffixes, and whole names, that never name a public host: a request for one is refused whatever the props say.
 const INTERNAL_SUFFIXES = ["localhost", "local", "internal", "localdomain", "lan", "intranet", "home.arpa"];
 const CREDENTIAL_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+const ROUTE_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
 
 /** Whether `host` is an internal name: one label, or a name under a suffix that only a private network resolves. */
@@ -98,11 +108,20 @@ const usableValue = (value: unknown): value is string =>
 
 /**
  * Sends `request` on without following a redirect, so a `3xx` goes back to the sandbox, whose next request is checked
- * again. `header`, when given, is set on the copy that is sent.
+ * again. `to`, when given, is the URL the copy is sent to, and `header` is set on the copy.
  */
-function forward(request: Request, deps: CloudflareEgressDeps, header?: [string, string]): Promise<Response> {
-  const outgoing = new Request(request, { redirect: "manual" });
-  if (header !== undefined) outgoing.headers.set(header[0], header[1]);
+function forward(
+  request: Request,
+  deps: CloudflareEgressDeps,
+  to?: { readonly url: string; readonly header: [string, string] },
+): Promise<Response> {
+  // `duplex` is needed by runtimes that stream a request body, and ignored by those that don't.
+  const init = { method: request.method, headers: request.headers, body: request.body, duplex: "half" };
+  const outgoing =
+    to === undefined
+      ? new Request(request, { redirect: "manual" })
+      : new Request(to.url, { ...(init as RequestInit), redirect: "manual" });
+  if (to !== undefined) outgoing.headers.set(to.header[0], to.header[1]);
   return (deps.fetch ?? ((next: Request) => fetch(next)))(outgoing);
 }
 
@@ -121,17 +140,38 @@ function redacted(response: Response, value: string): Response {
   return new Response(body, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** Serves a request for a credential route's host: with the credential for the route's methods, or as a tunnel. */
+/** The path the route forwards for `url`, with the route's name removed, or `undefined` when it isn't the route's. */
+function routedPath(url: URL, name: string): string | undefined {
+  const prefix = `/${name}`;
+  if (url.pathname === prefix) return "/";
+  return url.pathname.startsWith(`${prefix}/`) ? url.pathname.slice(prefix.length) : undefined;
+}
+
+/**
+ * Serves a request for a credential route's host: with the credential for the route's path and methods, or as a
+ * tunnel, unchanged and without the credential, when the host is also allowed.
+ */
 async function serveRoute(
   request: Request,
+  url: URL,
   route: CloudflareEgressRoute,
   deps: CloudflareEgressDeps,
 ): Promise<Response> {
+  if (
+    typeof route.route !== "string" ||
+    !ROUTE_NAME.test(route.route) ||
+    !CREDENTIAL_NAME.test(route.credential) ||
+    !HEADER_NAME.test(route.header) ||
+    route.header === "host"
+  ) {
+    return refuse(500, "the route is not usable");
+  }
+  const path = routedPath(url, route.route);
+  if (path === undefined) {
+    return route.tunnel ? forward(request, deps) : refuse(403, "the path is not under the route");
+  }
   if (!route.methods.includes(request.method.toUpperCase())) {
     return route.tunnel ? forward(request, deps) : refuse(403, "the method is not one the route allows");
-  }
-  if (!CREDENTIAL_NAME.test(route.credential) || !HEADER_NAME.test(route.header) || route.header === "host") {
-    return refuse(500, "the route is not usable");
   }
   let value: unknown;
   try {
@@ -140,7 +180,8 @@ async function serveRoute(
     value = undefined;
   }
   if (!usableValue(value)) return refuse(502, "the route's credential is not available");
-  return redacted(await forward(request, deps, [route.header, value]), value);
+  const to = `https://${route.host}${path}${url.search}`;
+  return redacted(await forward(request, deps, { url: to, header: [route.header, value] }), value);
 }
 
 /**
@@ -149,8 +190,10 @@ async function serveRoute(
  * `localhost` or `metadata.google.internal`, a port other than the protocol's own, user info and any other host. A
  * forwarded request is sent with `redirect: "manual"`, so a redirect goes back to the sandbox and its next request is
  * checked again. With no credential route, a request is forwarded unchanged. A route's handler adds the credential,
- * read from a Worker secret through `deps.secret`, only to HTTPS requests for the route's host and methods, and
- * redacts the credential from the response. Export it from the Worker inside a `WorkerEntrypoint` whose `fetch()`
+ * read from a Worker secret through `deps.secret`, only to HTTPS requests for the route's host, path and methods:
+ * `https://<host>/<route>/<path>` is sent to `https://<host>/<path>` with the credential, and the credential is
+ * redacted from the response. Another path or method on the host is forwarded unchanged when the host is also
+ * allowed, and refused otherwise. Export it from the Worker inside a `WorkerEntrypoint` whose `fetch()`
  * calls it with `this.ctx.props`, and never route other traffic to that class.
  */
 export async function cloudflareEgressFetch(
@@ -163,7 +206,7 @@ export async function cloudflareEgressFetch(
   const host = url.hostname;
   const https = url.protocol === "https:";
   const route = props.route;
-  if (route !== undefined && https && host === route.host) return serveRoute(request, route, deps);
+  if (route !== undefined && https && host === route.host) return serveRoute(request, url, route, deps);
   const listed = https ? props.https : props.http;
   if (!Array.isArray(listed) || !listed.includes(host)) {
     return refuse(403, `${url.protocol}//${host} is not allowed`);

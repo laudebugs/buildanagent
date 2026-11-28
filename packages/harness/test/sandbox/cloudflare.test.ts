@@ -31,6 +31,7 @@ function policy(allow: readonly string[] = [], root = ROOT): SandboxPolicy {
 function backend(fake: FakeCloudflare, options: Partial<CloudflareSandboxOptions> = {}) {
   return cloudflareSandbox({
     container: fake.container,
+    storage: fake.storage,
     files: fake.files,
     egressHandler: fake.egressHandler,
     ...options,
@@ -270,10 +271,12 @@ describe("the handler checks the host it forwards to, not the name that selected
 
   test("an HTTPS IP literal under * fails without reaching the handler, and a denied name never resolves per host", async () => {
     const star = await backend(fakeCloudflare()).provision({ root: ROOT }, policy(hosts(70, "h")));
-    assert.match((await probe(star, "https://169.254.169.254/")).stderr, /could not resolve/);
+    assert.match((await probe(star, "https://169.254.169.254/")).stderr, /reset by peer/);
     const perHost = await backend(fakeCloudflare()).provision({ root: ROOT }, policy(["a.example.com"]));
-    assert.match((await probe(perHost, "https://b.example.com/")).stderr, /could not resolve/);
-    assert.match((await probe(perHost, "http://a.example.com/")).stderr, /could not resolve/);
+    assert.match((await probe(perHost, "https://b.example.com/")).stderr, /Resolving timed out/);
+    assert.match((await probe(perHost, "http://a.example.com/")).stderr, /Resolving timed out/);
+    assert.match((await probe(perHost, "http://169.254.169.254/")).stderr, /Connection timed out/);
+    assert.match((await probe(perHost, "https://127.0.0.1/")).stderr, /Could not connect/);
   });
 
   test("a redirect goes back to the sandbox and is not followed", async () => {
@@ -343,8 +346,10 @@ describe("by default no credential is added, and a route adds one only on its ow
 
   test("the route adds the Worker secret for its methods over HTTPS, and nothing enters the container", async () => {
     const { fake, sandbox } = await withGithub();
-    assert.equal((await probe(sandbox, "https://api.github.com/user")).exitCode, 0);
+    assert.equal((await probe(sandbox, "https://api.github.com/github/user?page=2")).exitCode, 0);
     assert.equal(fake.upstream[0]?.headers.authorization, TOKEN);
+    // The route's name is removed before the request goes on, as the local egress proxy removes it.
+    assert.equal(fake.upstream[0]?.url, "https://api.github.com/user?page=2");
     const sent = fake.calls.flatMap((call) =>
       call.kind === "exec" ? [...call.command, ...Object.values(call.env)] : [],
     );
@@ -355,24 +360,44 @@ describe("by default no credential is added, and a route adds one only on its ow
 
   test("another method on a route-only host is refused, and a wrong Host on the route's name gets no credential", async () => {
     const { fake, sandbox } = await withGithub();
-    assert.match((await probe(sandbox, "https://api.github.com/repos", "POST")).stderr, /refused 403/);
+    assert.match((await probe(sandbox, "https://api.github.com/github/repos", "POST")).stderr, /refused 403/);
     assert.match((await probe(sandbox, "https://api.github.com/", "GET", "example.com")).stderr, /refused 403/);
     // The route's handler forwards only its own host, so even another allowed host is refused through it.
     assert.match((await probe(sandbox, "https://api.github.com/", "GET", "registry.npmjs.org")).stderr, /refused 403/);
     assert.ok(fake.upstream.every((request) => request.headers.authorization === undefined));
   });
 
+  test("a path outside the route gets no credential: refused on a route-only host, passed unchanged on an allowed one", async () => {
+    const { fake, sandbox } = await withGithub();
+    for (const url of ["https://api.github.com/user", "https://api.github.com/githubber", "https://api.github.com/"]) {
+      assert.match((await probe(sandbox, url)).stderr, /refused 403/, url);
+    }
+    // The URL parser resolves dot segments before the handler reads the path, so they can't climb into the route.
+    assert.match((await probe(sandbox, "https://api.github.com/x/../user")).stderr, /refused 403/);
+    assert.equal(fake.upstream.length, 0);
+    const allowed = fakeCloudflare({ secrets: { GITHUB_TOKEN: TOKEN } });
+    const tunnel = await backend(allowed, { egress: { ...GITHUB, allow: ["api.github.com"] } }).provision(
+      { root: ROOT },
+      policy(["api.github.com"]),
+    );
+    assert.equal((await probe(tunnel, "https://api.github.com/user")).exitCode, 0);
+    assert.deepEqual(
+      allowed.upstream.map((request) => [request.url, request.headers.authorization]),
+      [["https://api.github.com/user", undefined]],
+    );
+  });
+
   test("a route host that is also allowed passes its other methods without the credential", async () => {
     const fake = fakeCloudflare({ secrets: { GITHUB_TOKEN: TOKEN } });
     const egress = { ...GITHUB, allow: ["api.github.com"] };
     const sandbox = await backend(fake, { egress }).provision({ root: ROOT }, policy(["api.github.com"]));
-    assert.equal((await probe(sandbox, "https://api.github.com/repos", "POST")).exitCode, 0);
+    assert.equal((await probe(sandbox, "https://api.github.com/github/repos", "POST")).exitCode, 0);
     assert.equal(fake.upstream[0]?.headers.authorization, undefined);
   });
 
   test("a missing secret refuses the request instead of sending it without the credential", async () => {
     const { fake, sandbox } = await withGithub({ secrets: {} });
-    assert.match((await probe(sandbox, "https://api.github.com/user")).stderr, /refused 502/);
+    assert.match((await probe(sandbox, "https://api.github.com/github/user")).stderr, /refused 502/);
     assert.equal(fake.upstream.length, 0);
   });
 
@@ -380,13 +405,14 @@ describe("by default no credential is added, and a route adds one only on its ow
     const upstream: Request[] = [];
     const route = {
       host: "api.github.com",
+      route: "github",
       methods: ["GET"],
       header: "authorization",
       credential: "GITHUB_TOKEN",
       tunnel: false,
     };
     await cloudflareEgressFetch(
-      new Request("https://api.github.com/", { headers: { authorization: "Bearer sandbox-chosen" } }),
+      new Request("https://api.github.com/github/", { headers: { authorization: "Bearer sandbox-chosen" } }),
       { https: [], http: [], route },
       {
         secret: () => TOKEN,
@@ -401,16 +427,23 @@ describe("by default no credential is added, and a route adds one only on its ow
 
   test("a host that echoes the credential hands back only [REDACTED], in the body and the headers", async () => {
     const { sandbox } = await withGithub({ echo: true });
-    const result = await probe(sandbox, "https://api.github.com/user");
+    const result = await probe(sandbox, "https://api.github.com/github/user");
     assert.equal(result.exitCode, 0);
     assert.ok(!result.stdout.includes("ghp_live"), result.stdout);
     assert.match(result.stdout, /\[REDACTED\]/);
     const response = await cloudflareEgressFetch(
-      new Request("https://api.github.com/"),
+      new Request("https://api.github.com/github/"),
       {
         https: [],
         http: [],
-        route: { host: "api.github.com", methods: ["GET"], header: "authorization", credential: "T", tunnel: false },
+        route: {
+          host: "api.github.com",
+          route: "github",
+          methods: ["GET"],
+          header: "authorization",
+          credential: "T",
+          tunnel: false,
+        },
       },
       { secret: () => TOKEN, fetch: async () => new Response(`echo ${btoa(TOKEN)}`, { headers: { "x-echo": TOKEN } }) },
     );
@@ -428,11 +461,18 @@ describe("by default no credential is added, and a route adds one only on its ow
       },
     });
     const response = await cloudflareEgressFetch(
-      new Request("https://api.github.com/"),
+      new Request("https://api.github.com/github/"),
       {
         https: [],
         http: [],
-        route: { host: "api.github.com", methods: ["GET"], header: "authorization", credential: "T", tunnel: false },
+        route: {
+          host: "api.github.com",
+          route: "github",
+          methods: ["GET"],
+          header: "authorization",
+          credential: "T",
+          tunnel: false,
+        },
       },
       { secret: () => TOKEN, fetch: async () => new Response(body) },
     );
@@ -471,7 +511,7 @@ describe("the CA is trusted at every start, failing closed, and every command ca
     assert.ok(!fake.calls.some((call) => call.kind === "exec" && call.command[0] === "sh"));
     const result = await sandbox.exec(["env"], { env: {}, signal: never() });
     assert.ok(!("denied" in result) && !result.stdout.includes("NODE_EXTRA_CA_CERTS"));
-    assert.match((await probe(sandbox, "https://example.com/")).stderr, /could not resolve/);
+    assert.match((await probe(sandbox, "https://example.com/")).stderr, /Resolving timed out/);
   });
 });
 
@@ -491,6 +531,50 @@ describe("one container holds one sandbox and one policy's intercepts", () => {
     await assert.rejects(client.provision({ root: ROOT }, policy(["b.example.com"])), /another egress policy/);
   });
 
+  test("a restarted Durable Object refuses another policy, because the claim is in its storage", async () => {
+    // The intercepts register and the container never starts, so they stay, and then the Durable Object restarts.
+    const held = fakeCloudflare({ fail: new Set(["start"]) });
+    await assert.rejects(backend(held).provision({ root: ROOT }, policy(["a.example.com"])), SandboxUnavailableError);
+    held.restart();
+    assert.deepEqual(held.intercepted(), ["a.example.com"]);
+    await assert.rejects(backend(held).provision({ root: ROOT }, policy(["b.example.com"])), /another egress policy/);
+    await assert.rejects(
+      backend(held, { egress: GITHUB }).provision({ root: ROOT }, policy(["registry.npmjs.org", "api.github.com"])),
+      /another egress policy/,
+    );
+    assert.deepEqual(held.intercepted(), ["a.example.com"]);
+    // After a dispose and a restart, the same policy provisions again and another is still refused.
+    const fake = fakeCloudflare();
+    await (await backend(fake).provision({ root: ROOT }, policy(["a.example.com"]))).dispose();
+    fake.restart();
+    await assert.rejects(backend(fake).provision({ root: ROOT }, policy(["b.example.com"])), /another egress policy/);
+    await (await backend(fake).provision({ root: ROOT }, policy(["a.example.com"]))).dispose();
+  });
+
+  test("the fake keeps intercepts over a restart and clears them when a started container is destroyed", async () => {
+    const fake = fakeCloudflare();
+    const sandbox = await backend(fake).provision({ root: ROOT }, policy(["a.example.com"]));
+    fake.restart();
+    assert.deepEqual(fake.intercepted(), ["a.example.com"]);
+    await sandbox.dispose();
+    assert.deepEqual(fake.intercepted(), []);
+  });
+
+  test("a storage that can't be read refuses the provision before anything registers", async () => {
+    const fake = fakeCloudflare();
+    const storage = { get: async () => Promise.reject(new Error("storage down")), put: async () => undefined };
+    await assert.rejects(backend(fake, { storage }).provision({ root: ROOT }, policy(["a.example.com"])), /storage/);
+    assert.ok(!fake.calls.some((call) => call.kind === "intercept"));
+  });
+
+  test("two provisions at once in one Durable Object: the second is refused", async () => {
+    const fake = fakeCloudflare();
+    const client = backend(fake);
+    const first = client.provision({ root: ROOT }, policy(["a.example.com"]));
+    await assert.rejects(client.provision({ root: ROOT }, policy(["a.example.com"])), /already in use/);
+    await (await first).dispose();
+  });
+
   test("a container that stops on its own fails every later call", async () => {
     const fake = fakeCloudflare();
     const sandbox = await backend(fake).provision({ root: ROOT }, policy());
@@ -499,13 +583,16 @@ describe("one container holds one sandbox and one policy's intercepts", () => {
     await assert.rejects(sandbox.exec(["true"], { env: {}, signal: never() }), { code: "sandbox_io_failed" });
   });
 
-  test("an intercept the container refuses fails provisioning before anything starts", async () => {
+  test("an intercept the container refuses fails provisioning before anything starts, and destroys the container", async () => {
     const fake = fakeCloudflare({ targetLimit: 1 });
     await assert.rejects(
       backend(fake).provision({ root: ROOT }, policy(["a.example.com", "b.example.com"])),
       SandboxUnavailableError,
     );
     assert.ok(!fake.calls.some((call) => call.kind === "start"));
+    assert.equal(fake.calls.at(-1)?.kind, "destroy");
+    // The first intercept may still be held, so the stored claim keeps another policy off the container.
+    await assert.rejects(backend(fake).provision({ root: ROOT }, policy(["c.example.com"])), /another egress policy/);
   });
 
   test("a failure after start destroys the container", async () => {

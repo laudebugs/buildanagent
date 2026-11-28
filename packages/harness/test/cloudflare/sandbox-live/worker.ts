@@ -90,6 +90,7 @@ export class HarnessSandboxLive extends DurableObject<Env> {
     const container = this.#container();
     return cloudflareSandbox({
       container,
+      storage: this.ctx.storage,
       files: new Files(container),
       image: container.images.sandbox,
       instance: "lite",
@@ -185,9 +186,11 @@ export class HarnessSandboxLive extends DurableObject<Env> {
     const sandbox = await this.#client(egress).provision({ root: ROOT }, policyOf([echoHost]));
     try {
       const steps = await this.#steps(sandbox, [
-        ["route GET", curl(`https://${echoHost}/echo`)],
+        // The route is named echo, so /echo/echo reaches the Worker's /echo with the canary added.
+        ["route GET", curl(`https://${echoHost}/echo/echo`)],
         ["echoed body", ["cat", "/tmp/body"]],
-        ["route POST", curl(`https://${echoHost}/echo`, ["-X", "POST"])],
+        ["route POST", curl(`https://${echoHost}/echo/echo`, ["-X", "POST"])],
+        ["path outside the route", curl(`https://${echoHost}/echo-other`)],
         ["canary in env", ["sh", "-c", "env | grep -c CANARY || true"]],
       ]);
       const leaked = steps.some((step) => (step.stdout ?? "").includes(this.env.CANARY_TOKEN));

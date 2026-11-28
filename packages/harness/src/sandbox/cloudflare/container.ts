@@ -74,6 +74,17 @@ export interface CloudflareContainerLike {
   interceptAllOutboundHttp(binding: CloudflareFetcherLike): Promise<void>;
 }
 
+/**
+ * Storage that outlives the Durable Object's memory, as the backend uses it: a Durable Object's `ctx.storage` has this
+ * shape. The backend keeps one key in it, the egress policy whose intercepts the container holds.
+ */
+export interface CloudflareStorageLike {
+  /** Resolves with the value stored under `key`, or `undefined`. */
+  get(key: string): Promise<unknown>;
+  /** Stores `value` under `key`. */
+  put(key: string, value: string): Promise<void>;
+}
+
 /** `@cloudflare/sandbox`'s `Files`, as the backend uses it: `new Files(ctx.container)` has this shape. */
 export interface CloudflareFilesLike {
   /** Resolves with the file's bytes as a response, or rejects with a `SandboxFileError` whose `code` is `ENOENT`. */

@@ -5,6 +5,7 @@ import {
   type CloudflareEgressProps,
   type CloudflareFetcherLike,
   type CloudflareFilesLike,
+  type CloudflareStorageLike,
   cloudflareEgressFetch,
   cloudflareSandbox,
 } from "@buildanagent/harness/sandbox/cloudflare";
@@ -14,17 +15,18 @@ export function egressFetch(request: Request, props: CloudflareEgressProps, env:
   return cloudflareEgressFetch(request, props, { secret: (name) => env[name] });
 }
 
-/** What a Durable Object hands the backend: its container, `new Files(container)` and its egress binding. */
+/** What a Durable Object hands the backend: its container and storage, `new Files(container)` and its egress binding. */
 export interface DurableObjectParts {
   readonly container: CloudflareContainerLike;
+  readonly storage: CloudflareStorageLike;
   readonly files: CloudflareFilesLike;
   readonly image: string;
   readonly egress: (props: CloudflareEgressProps) => CloudflareFetcherLike;
 }
 
 /** Provisions a workspace at `/workspace` that can reach the npm registry. */
-export async function provisionWorkspace({ container, files, image, egress }: DurableObjectParts) {
-  const client = cloudflareSandbox({ container, files, image, egressHandler: egress });
+export async function provisionWorkspace({ container, storage, files, image, egress }: DurableObjectParts) {
+  const client = cloudflareSandbox({ container, storage, files, image, egressHandler: egress });
   const workspace = ["/workspace"];
   return client.provision(
     { root: "/workspace" },

@@ -7,7 +7,7 @@
 import { headerSecretParts, scrubCutString, scrubString, secretForms } from "../../credentials/scrub.js";
 import { HarnessError } from "../../errors.js";
 import { SandboxDeniedError, SandboxUnsupportedError } from "../errors.js";
-import { checkCommand, checkOptions } from "../exec-checks.js";
+import { checkCommand, checkEnvironment, checkOptions, TIMEOUT_EXIT_CODE } from "../exec-checks.js";
 import { APPLY_STOPS, confirmPolicy } from "../policy.js";
 import { normalize, parentOf } from "../posix-paths.js";
 import { checkSandboxPath, RemoteRoots } from "../remote-roots.js";
@@ -18,7 +18,6 @@ import type { VercelCommand, VercelSandboxInstance, VercelSandboxSdk } from "./s
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 // Vercel stops a command on its own this long after the host's timeout, in case the host's kill never arrives.
 const BACKSTOP_MS = 5000;
-const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ENCODER = new TextEncoder();
 
 /** What a handle is built from. */
@@ -233,13 +232,8 @@ export class VercelSandbox implements Sandbox {
     checkOptions(options);
     options.signal.throwIfAborted();
     const env = options.env ?? {};
-    const assignments: string[] = [];
-    for (const [name, value] of Object.entries(env)) {
-      if (!VARIABLE_NAME.test(name) || typeof value !== "string" || value.includes("\0")) {
-        throw new HarnessError("invalid_sandbox_options", `${JSON.stringify(name)} is not a usable variable`);
-      }
-      assignments.push(`${name}=${value}`);
-    }
+    checkEnvironment(env);
+    const assignments = Object.entries(env).map(([name, value]) => `${name}=${value}`);
     this.#refuseSecrets([...command, ...assignments, options.cwd ?? ""], "the command");
     const cwd = await this.#workingDirectory(options.cwd);
     if (typeof cwd !== "string") return cwd;
@@ -296,7 +290,7 @@ export class VercelSandbox implements Sandbox {
         timer = setTimeout(
           () =>
             stop(() => {
-              const partial = this.#result(124, kept, limit);
+              const partial = this.#result(TIMEOUT_EXIT_CODE, kept, limit);
               resolve({ ...partial, stderr: `${partial.stderr}${note}`, timedOut: true });
             }),
           options.timeoutMs,

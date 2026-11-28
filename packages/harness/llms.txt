@@ -449,7 +449,7 @@ The sections of README.md and every public export, generated from this package's
 - `cloudflareEgressFetch()`: Serves one request from a sandbox's container.
 - `interface CloudflareEgressPlan`: A compiled policy: the intercepts in registration order, and how they were chosen.
 - `interface CloudflareEgressProps`: What one intercept's handler may forward: plain data, passed as the `WorkerEntrypoint`'s props.
-- `interface CloudflareEgressRoute`: A credential route, as one handler applies it: the host, the methods and the header it adds a Worker secret to.
+- `interface CloudflareEgressRoute`: A credential route, as one handler applies it: the host, the path, the methods and the header it adds a Worker secret to.
 - `interface CloudflareExecOptions`: The options the backend passes to `exec()`.
 - `interface CloudflareExecOutput`: What a command in the container ended with, as `ExecProcess.output()` reports it.
 - `interface CloudflareFetcherLike`: A Worker binding that outbound traffic is sent to, such as `ctx.exports.HarnessEgress({ props })`.
@@ -460,6 +460,7 @@ The sections of README.md and every public export, generated from this package's
 - `cloudflareSandbox()`: Builds the Cloudflare Sandbox backend: tier `microvm`, claiming `mistakes`, `exfiltration` and `hostile_process`.
 - `interface CloudflareSandboxOptions`: The options of `cloudflareSandbox()`.
 - `type CloudflareStartOptions`: What the backend passes to `start()`: internet off always, and the image and instance type when the options name them.
+- `interface CloudflareStorageLike`: Storage that outlives the Durable Object's memory, as the backend uses it: a Durable Object's `ctx.storage` has this shape.
 - `compileCloudflareEgress()`: Checks `egress` and compiles it to the intercepts of one container.
 
 ## Exports from `@buildanagent/harness/credentials`

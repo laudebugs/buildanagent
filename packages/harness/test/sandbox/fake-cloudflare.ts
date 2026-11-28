@@ -1,9 +1,15 @@
 // An in-process fake of a Durable Object's container, of `@cloudflare/sandbox`'s `Files` and of the Worker bindings the
 // Cloudflare backend registers. It plays the egress behaviour N50 measured on a real container: with internet off, an
 // HTTPS request leaves only through an HTTPS intercept that matches its TLS server name (the URL's host), never for an
-// IP address; a plain-HTTP request leaves only through an HTTP intercept that matches its `Host` header; anything else
-// never resolves. A matched request reaches the backend's real `cloudflareEgressFetch()` with its URL built from the
+// IP address; a plain-HTTP request leaves only through an HTTP intercept that matches its `Host` header. Anything else
+// fails as the live run of 2026-11-28 saw it: an unmatched name times out resolving, HTTPS to an address is reset,
+// plain HTTP to an address times out connecting, and loopback is refused. `destroy()` of a started container clears
+// its intercepts and a restart of the Durable Object keeps them, as that run measured. A matched request reaches the backend's real `cloudflareEgressFetch()` with its URL built from the
 // `Host` header, as the platform builds it, and an allowed one reaches the fake upstream, which records it.
+//
+// Two things it plays that were not measured, chosen so a test can't lean on them: `destroy()` of a container that never
+// started keeps its intercepts, and registering a target again with other props throws (N50 saw only that registering
+// a target again succeeds).
 //
 // Its file system holds folders and symlinks, and it understands the programs the backend and the suites run: `echo`,
 // `env`, `true`, `false`, `sleep [seconds [printed-first]]`, `flood`, `mkdir -p`, `realpath -m`, the trust step and
@@ -19,6 +25,7 @@ import {
   type CloudflareFilesLike,
   type CloudflareProcessLike,
   type CloudflareStartOptions,
+  type CloudflareStorageLike,
   cloudflareEgressFetch,
 } from "@buildanagent/harness/sandbox/cloudflare";
 
@@ -63,7 +70,10 @@ export interface FakeCloudflareOptions {
 
 /** The fake, and what it holds. */
 export interface FakeCloudflare {
+  /** The Durable Object's container, as this incarnation of the Durable Object sees it. */
   readonly container: CloudflareContainerLike;
+  /** The Durable Object's storage, which outlives a restart. */
+  readonly storage: CloudflareStorageLike & { readonly values: Map<string, string> };
   readonly files: CloudflareFilesLike;
   readonly egressHandler: (props: CloudflareEgressProps) => CloudflareFetcherLike;
   readonly calls: FakeCall[];
@@ -77,6 +87,13 @@ export interface FakeCloudflare {
   symlink(link: string, target: string): void;
   /** Stops the container on its own, as a lost container does. */
   crash(): void;
+  /**
+   * Restarts the Durable Object: `container` becomes a new object, as `ctx.container` is after a restart, over the same
+   * container, which keeps its intercepts and whether it runs; `storage` keeps its values.
+   */
+  restart(): void;
+  /** The targets the container holds intercepts for, in registration order. */
+  intercepted(): string[];
   /** The upstream handler, for tests that call `cloudflareEgressFetch()` directly. */
   readonly upstreamFetch: (request: Request) => Promise<Response>;
 }
@@ -133,11 +150,23 @@ const done = (exitCode: number, stdout = "", stderr = ""): Ran => ({
 
 /** An address literal, which no HTTPS intercept matches by name. */
 const isLiteral = (host: string) => host.startsWith("[") || /^[0-9.]+$/.test(host);
+const isLoopback = (host: string) => host === "localhost" || host === "[::1]" || /^127\.[0-9.]+$/.test(host);
+
+/** How curl fails for a request no intercept takes, by what the live run saw for each kind of target. */
+function unmatched(url: URL): Ran {
+  const host = url.hostname;
+  if (isLoopback(host)) return done(7, "", `Failed to connect to ${host}: Could not connect to server\n`);
+  if (isLiteral(host) && url.protocol === "https:") return done(35, "", "Recv failure: Connection reset by peer\n");
+  if (isLiteral(host)) return done(28, "", "Connection timed out\n");
+  return done(28, "", `Resolving timed out (${host})\n`);
+}
 
 interface Intercept {
   readonly call: "https" | "http" | "all-http";
   readonly target: string;
   readonly binding: CloudflareFetcherLike;
+  /** The props of the handler behind the binding, as JSON, to tell a re-registration with other props apart. */
+  readonly props: string;
 }
 
 /** The first intercept that takes a request, by the rules the platform applies, or `undefined`. */
@@ -211,7 +240,11 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
   const calls: FakeCall[] = [];
   const upstream: UpstreamRequest[] = [];
   const bindings: CloudflareEgressProps[] = [];
-  const intercepts: Intercept[] = [];
+  let intercepts: Intercept[] = [];
+  // Whether the container has started since its intercepts were registered: only then does `destroy()` clear them.
+  let startedSinceRegistering = false;
+  const props = new WeakMap<CloudflareFetcherLike, string>();
+  const values = new Map<string, string>();
   let files = new Map<string, Node>([["/", { kind: "dir" }]]);
   let running = false;
   let stopped: (() => void) | undefined;
@@ -238,7 +271,7 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
     const url = new URL(args[0] ?? "");
     const hostHeader = args[2] ?? url.host;
     const intercept = matchIntercept(intercepts, url, hostHeader);
-    if (intercept === undefined) return done(6, "", `could not resolve ${url.hostname}\n`);
+    if (intercept === undefined) return unmatched(url);
     const request = new Request(`${url.protocol}//${hostHeader}${url.pathname}${url.search}`, {
       method: args[1] ?? "GET",
     });
@@ -306,14 +339,20 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
   const register = async (call: Intercept["call"], target: string, binding: CloudflareFetcherLike) => {
     calls.push({ kind: "intercept", call, target });
     fail("intercept");
-    const same = intercepts.some((i) => i.call === call && i.target === target);
-    if (!same && intercepts.length >= (options.targetLimit ?? 64)) {
+    const json = props.get(binding) ?? "";
+    const same = intercepts.find((i) => i.call === call && i.target === target);
+    if (same !== undefined && same.props !== json) {
+      throw new Error(
+        `fake: which binding serves ${target} after it is registered again with other props is unmeasured`,
+      );
+    }
+    if (same === undefined && intercepts.length >= (options.targetLimit ?? 64)) {
       throw new Error("You can't configure more than 128 egress interceptors");
     }
-    if (!same) intercepts.push({ call, target, binding });
+    if (same === undefined) intercepts.push({ call, target, binding, props: json });
   };
 
-  const container: CloudflareContainerLike = {
+  const makeContainer = (): CloudflareContainerLike => ({
     get running() {
       return running;
     },
@@ -321,6 +360,7 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
       calls.push({ kind: "start", options: structuredClone(startOptions) });
       fail("start");
       files = new Map([["/", { kind: "dir" }]]);
+      startedSinceRegistering = true;
       if (intercepts.some((i) => i.call === "https")) {
         mkdirs(files, "/etc/cloudflare/certs");
         files.set(CLOUDFLARE_CA_PATH, { kind: "file", data: ENCODER.encode("-----BEGIN CERTIFICATE-----\n") });
@@ -335,6 +375,8 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
       calls.push({ kind: "destroy" });
       fail("destroy");
       running = false;
+      if (startedSinceRegistering) intercepts = [];
+      startedSinceRegistering = false;
       stopped?.();
     },
     async exec(command: string[], execOptions: CloudflareExecOptions) {
@@ -349,7 +391,8 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
     interceptOutboundHttps: (target, binding) => register("https", target, binding),
     interceptOutboundHttp: (target, binding) => register("http", target, binding),
     interceptAllOutboundHttp: (binding) => register("all-http", "*", binding),
-  };
+  });
+  let container = makeContainer();
 
   const fakeFiles: CloudflareFilesLike = {
     async readFile(path) {
@@ -365,18 +408,33 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
     },
   };
 
-  const egressHandler = (props: CloudflareEgressProps): CloudflareFetcherLike => {
+  const egressHandler = (handlerProps: CloudflareEgressProps): CloudflareFetcherLike => {
     // The props cross into the binding as a Worker's props do: as a structured clone.
-    const cloned = structuredClone(props);
+    const cloned = structuredClone(handlerProps);
     bindings.push(cloned);
-    return {
+    const binding: CloudflareFetcherLike = {
       fetch: (request) =>
         cloudflareEgressFetch(request, cloned, { fetch: upstreamFetch, secret: (name) => options.secrets?.[name] }),
     };
+    props.set(binding, JSON.stringify(cloned));
+    return binding;
+  };
+
+  const storage = {
+    values,
+    async get(key: string) {
+      return values.get(key);
+    },
+    async put(key: string, value: string) {
+      values.set(key, value);
+    },
   };
 
   return {
-    container,
+    get container() {
+      return container;
+    },
+    storage,
     files: fakeFiles,
     egressHandler,
     calls,
@@ -391,6 +449,10 @@ export function fakeCloudflare(options: FakeCloudflareOptions = {}): FakeCloudfl
       running = false;
       stopped?.();
     },
+    restart() {
+      container = makeContainer();
+    },
+    intercepted: () => intercepts.map((intercept) => intercept.target),
     upstreamFetch,
   };
 }

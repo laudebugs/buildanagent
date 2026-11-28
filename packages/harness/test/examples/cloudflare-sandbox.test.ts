@@ -9,6 +9,7 @@ test("the Cloudflare example reaches only the npm registry through the egress ha
   const fake = fakeCloudflare();
   const sandbox = await provisionWorkspace({
     container: fake.container,
+    storage: fake.storage,
     files: fake.files,
     image: "sandbox",
     egress: (props) => ({ fetch: (request) => egressFetch(request, props, {}) }),

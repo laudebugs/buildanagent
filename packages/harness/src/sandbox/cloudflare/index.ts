@@ -20,6 +20,7 @@ import type {
   CloudflareFetcherLike,
   CloudflareFilesLike,
   CloudflareInstanceType,
+  CloudflareStorageLike,
 } from "./container.js";
 import { CLOUDFLARE_TRUST_COMMAND, CloudflareSandbox } from "./handle.js";
 import type { CloudflareEgressProps } from "./handler.js";
@@ -34,6 +35,7 @@ export type {
   CloudflareInstanceType,
   CloudflareProcessLike,
   CloudflareStartOptions,
+  CloudflareStorageLike,
 } from "./container.js";
 export { CLOUDFLARE_CA_ENV, CLOUDFLARE_CA_PATH, CLOUDFLARE_TRUST_COMMAND } from "./handle.js";
 export {
@@ -54,6 +56,11 @@ export {
 export interface CloudflareSandboxOptions {
   /** The Durable Object's container, `ctx.container`. The backend runs one sandbox in it at a time. */
   readonly container: CloudflareContainerLike;
+  /**
+   * The Durable Object's own storage, `ctx.storage`. The backend records there which egress policy's intercepts the
+   * container holds, because intercepts outlive a restart of the Durable Object while its memory doesn't.
+   */
+  readonly storage: CloudflareStorageLike;
   /** The container's file calls, `new Files(ctx.container)` from `@cloudflare/sandbox`. Its image needs the `sandbox-shim`. */
   readonly files: CloudflareFilesLike;
   /**
@@ -76,9 +83,13 @@ export interface CloudflareSandboxOptions {
   readonly instance?: CloudflareInstanceType;
 }
 
-// The intercepts a container object has had registered, by the policy they came from. Cloudflare offers no call that
-// removes an intercept, so a container that holds one policy's intercepts must never be handed another policy.
-const REGISTERED = new WeakMap<CloudflareContainerLike, string>();
+// The storage key under which the backend records the policy whose intercepts the container holds. Cloudflare offers
+// no call that removes an intercept, and intercepts outlive a restart of the Durable Object, so the record lives in
+// the Durable Object's storage, not in memory: a container that may hold one policy's intercepts is never handed
+// another policy, however often the Durable Object restarts.
+const CLAIM_KEY = "buildanagent:cloudflare-sandbox:egress";
+// The containers a provision is under way on, so two provisions in one Durable Object can't both pass the claim.
+const PROVISIONING = new WeakSet<CloudflareContainerLike>();
 
 const unavailable = (reason: string, cause?: unknown) =>
   new SandboxUnavailableError("cloudflare", reason, cause === undefined ? undefined : { cause });
@@ -88,6 +99,7 @@ function checkOptions(options: CloudflareSandboxOptions): void {
   const bad = (what: string) => new HarnessError("invalid_sandbox_options", `${what} is not usable`);
   if (typeof options?.container !== "object" || options.container === null) throw bad("container");
   if (typeof options.files !== "object" || options.files === null) throw bad("files");
+  if (typeof options.storage?.get !== "function" || typeof options.storage.put !== "function") throw bad("storage");
   if (typeof options.egressHandler !== "function") throw bad("egressHandler");
   for (const [name, value] of [
     ["image", options.image],
@@ -97,7 +109,11 @@ function checkOptions(options: CloudflareSandboxOptions): void {
   }
 }
 
-/** Registers each intercept in order, before the container starts, and resolves with those that registered. */
+/**
+ * Registers each intercept in order, before the container starts, and resolves with those that registered. When one
+ * fails, it destroys the container, so no intercept registered before the failure is left to a later caller; the
+ * stored claim stays, so the container is still never given another policy.
+ */
 async function register(options: CloudflareSandboxOptions, plan: CloudflareEgressPlan): Promise<CloudflareIntercept[]> {
   const { container, egressHandler } = options;
   const bindings = new Map<CloudflareEgressProps, CloudflareFetcherLike>();
@@ -113,6 +129,7 @@ async function register(options: CloudflareSandboxOptions, plan: CloudflareEgres
       else if (intercept.call === "http") await container.interceptOutboundHttp(intercept.target, binding);
       else await container.interceptAllOutboundHttp(binding);
     } catch (error) {
+      await destroyQuietly(container);
       throw unavailable(`the outbound intercept ${registered.length + 1} could not be registered`, error);
     }
     registered.push(intercept);
@@ -159,23 +176,41 @@ async function startContainer(options: CloudflareSandboxOptions, plan: Cloudflar
   return trusted;
 }
 
-/** Checks the policy, compiles it and claims the container for it, before anything is registered or started. */
-function claim(options: CloudflareSandboxOptions, root: string, policy: SandboxPolicy): CloudflareEgressPlan {
+/**
+ * Checks the policy, compiles it and claims the container for it, before anything is registered or started. The claim
+ * is stored before the first intercept registers, and a different stored claim refuses the policy.
+ */
+async function claim(
+  options: CloudflareSandboxOptions,
+  root: string,
+  policy: SandboxPolicy,
+): Promise<CloudflareEgressPlan> {
   checkLayout(root, policy);
   const plan = compileCloudflareEgress(egressFor(policy, options.egress));
-  const { container } = options;
+  const { container, storage } = options;
   if (container.running) {
     throw unavailable("the Durable Object's container is already running; dispose of its sandbox first");
   }
   const key = JSON.stringify(plan.intercepts);
-  const held = REGISTERED.get(container);
+  let held: unknown;
+  try {
+    held = await storage.get(CLAIM_KEY);
+  } catch (error) {
+    throw unavailable("the Durable Object's storage could not be read", error);
+  }
   if (held !== undefined && held !== key) {
     throw unavailable(
-      "this container already holds the intercepts of another egress policy, which Cloudflare can't remove; " +
+      "this container may hold the intercepts of another egress policy, which Cloudflare can't remove; " +
         "provision it from a new Durable Object",
     );
   }
-  REGISTERED.set(container, key);
+  if (held === undefined) {
+    try {
+      await storage.put(CLAIM_KEY, key);
+    } catch (error) {
+      throw unavailable("the Durable Object's storage could not be written", error);
+    }
+  }
   return plan;
 }
 
@@ -186,10 +221,21 @@ async function provision(
   manifest: WorkspaceManifest,
   policy: SandboxPolicy,
 ): Promise<Sandbox> {
-  const plan = claim(options, manifest.root, policy);
-  const registered = await register(options, plan);
-  const trusted = await startContainer(options, plan);
-  const { container, files } = options;
+  const { container } = options;
+  if (PROVISIONING.has(container)) {
+    throw unavailable("the Durable Object's container is already in use; dispose of its sandbox first");
+  }
+  PROVISIONING.add(container);
+  let started: { registered: CloudflareIntercept[]; trusted: boolean };
+  try {
+    const plan = await claim(options, manifest.root, policy);
+    const registered = await register(options, plan);
+    started = { registered, trusted: await startContainer(options, plan) };
+  } finally {
+    PROVISIONING.delete(container);
+  }
+  const { registered, trusted } = started;
+  const { files } = options;
   const sandbox = new CloudflareSandbox({
     container,
     files,
@@ -217,8 +263,10 @@ async function provision(
  * command's working directory, against each path resolved inside the container; a command itself can touch the whole
  * container, which holds nothing of the host's.
  *
- * One Durable Object runs one container, so a provision while it runs is refused, and a container object that holds
- * one policy's intercepts is never given another's, because no call removes an intercept. It offers no resume, snapshot
+ * One Durable Object runs one container, so a provision while it runs, or while another provision is under way, is
+ * refused. The backend records in `storage` which policy's intercepts the container may hold, before it registers
+ * any, and a container is never given another policy's, because no call removes an intercept and a restart of the
+ * Durable Object keeps them. A registration that fails destroys the container. It offers no resume, snapshot
  * or pause.
  */
 export function cloudflareSandbox(options: CloudflareSandboxOptions): SandboxClient {

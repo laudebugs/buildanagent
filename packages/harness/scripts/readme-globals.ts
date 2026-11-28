@@ -29,6 +29,7 @@ declare global {
   type CloudflareEgressProps = cloudflareBackend.CloudflareEgressProps;
   type DurableObjectParts = {
     container: cloudflareBackend.CloudflareContainerLike;
+    storage: cloudflareBackend.CloudflareStorageLike;
     files: cloudflareBackend.CloudflareFilesLike;
     image: string;
     egress: (props: CloudflareEgressProps) => cloudflareBackend.CloudflareFetcherLike;
