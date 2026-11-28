@@ -75,7 +75,7 @@ Round T (the textbook, added 2026-11-19) needs nothing from Rounds B, N or E to 
  U21 ─► T39 (in T11, after T28)                T45 ─► T48 (held for A2A 1.0)
 ```
 
-Round E also feeds later todos, which list it in **Depends on**: E1 ─► B10 and B14, E3 ─► B15, E2 ─► N7, N40 and W6, and E7 ─► N45. Plan review 2 also added two edges outside Round E: N50 ─► N46b (Cloudflare egress, which also waits for the owner's decision) and W12 ─► W8 (the ten coding-agent eval tasks).
+Round E also feeds later todos, which list it in **Depends on**: E1 ─► B10 and B14, E3 ─► B15, E2 ─► N7, N40 and W6, and E7 ─► N45. Plan review 2 also added two edges outside Round E: N50 ─► N46b (Cloudflare egress, whose interception the owner accepted on 2026-11-28 as [ADR 0061](../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)) and W12 ─► W8 (the ten coding-agent eval tasks).
 
 - **SDK references first.** S3 (OpenAI) and then S4 (Vercel) follow the eight-step process in [AGENTS.md](../../AGENTS.md#process-for-documenting-an-sdk). Each SDK splits into a verification todo (a) and a reference-docs todo (b).
 - **Comparison after all four references.** C1 (the feature table) and C2 (the deep comparison) need every reference's verified facts.

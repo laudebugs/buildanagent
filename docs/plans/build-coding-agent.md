@@ -60,7 +60,7 @@ The agent serves one person. The model key is one secret held by the host and ad
 | `Scheduler.wake` | in-process timer | Durable Object alarm | EventBridge Scheduler one-time schedule | Workflow `sleep()` and hooks |
 | `KeyStore` | key file (HD5) | Worker secret or Secrets Store | Secrets Manager | secret environment variable |
 | `SandboxClient` | `srt`, Docker | Cloudflare Sandbox (E2B as a swap) | E2B | Vercel Sandbox |
-| `EgressPolicy` | HD15 proxy | per-host `interceptOutboundHttp()` / `interceptOutboundHttps()` on the Durable Object Container API; HTTPS design set by N50; the owner rules on interception for the opt-in credential route, and for the default too if plain allowlisted HTTPS fails without it ([ADR 0060](../decisions/0060-sandboxes-hold-no-credentials-by-default.md)) | deny-all plus the policy's hosts; E2B egress Secrets as the opt-in | deny-all plus the policy's hosts; firewall `transform` as the opt-in, `subnets.allow` banned |
+| `EgressPolicy` | HD15 proxy | per-host `interceptOutboundHttp()` / `interceptOutboundHttps()` on the Durable Object Container API; HTTPS design set by N50; our Worker intercepts TLS for each allowed host behind a host check ([ADR 0061](../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)) | deny-all plus the policy's hosts; E2B egress Secrets as the opt-in | deny-all plus the policy's hosts; firewall `transform` as the opt-in, `subnets.allow` banned |
 | Transport | stdio | WebSocket on the Durable Object | Lambda response streaming | WebSocket (beta) or SSE |
 | `EffectStore` | `memoryEffectStore()` | Durable Object SQLite | DynamoDB, conditional put | Postgres, insert on conflict do nothing |
 
@@ -166,7 +166,7 @@ Two harness non-goals change. "A WebSocket or HTTP-with-SSE transport" leaves th
 | [N44](../todos/done/N44-web-stream-websocket-transport.md) | A WebSocket transport, and Web-stream cases for the stdio transport | N29 | M |
 | [N45](../todos/done/N45-portability-conformance-suite.md) | One conformance suite over the eight seams (`EffectStore` added by ADR 0043); local implementations pass | N41, N42, N43, N44, E7 | M |
 | [N46a](../todos/done/N46a-cloudflare-state-adapters.md) | Cloudflare store, lock, scheduler, key store and workerd smoke test | N45 | M |
-| [N46b](../todos/ready/N46b-cloudflare-sandbox-backend.md) | Cloudflare Sandbox backend and per-host outbound interception egress, blocked on the owner's ruling after N50 on interception for the opt-in credential route, and for the default too if plain allowlisted HTTPS fails without it ([ADR 0060](../decisions/0060-sandboxes-hold-no-credentials-by-default.md)) | N45, N50 | M |
+| [N46b](../todos/ready/N46b-cloudflare-sandbox-backend.md) | Cloudflare Sandbox backend and per-host outbound interception egress, built to the owner's ruling of 2026-11-28 that our Worker terminates TLS for each allowed host behind a host check ([ADR 0061](../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)) | N45, N50 | M |
 | [N47a](../todos/done/N47a-aws-state-adapters.md) | DynamoDB store and lock, EventBridge Scheduler wake, Secrets Manager key store | N45 | M |
 | [N47b](../todos/done/N47b-e2b-sandbox-backend.md) | E2B backend and egress Secrets | N45 | M |
 | [N48a](../todos/done/N48a-vercel-state-adapters.md) | Postgres store and lock, Workflow wake, environment key store | N45 | M |

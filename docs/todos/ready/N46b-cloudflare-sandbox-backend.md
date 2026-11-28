@@ -1,6 +1,6 @@
 # N46b: Cloudflare Sandbox backend and per-host outbound interception egress
 
-> **On hold (plan review 2, 2026-11-19): do not start until the owner rules on N50's proposed ADR, even though N50 is done.** Once the owner rules, build `EgressPolicy` to the six compile steps in the [N50 findings](../../research/deployment/cloudflare-sandbox-egress.md#n46b-should-compile-egresspolicy-to-per-host-https-intercepts-with-checking-handlers), or to the note's plain-HTTP fallback if the owner declines interception. `@cloudflare/sandbox` 1.0 removed `allowedHosts` and `outboundByHost`, and HTTPS egress without interception fails. [N50](../done/N50-cloudflare-sandbox-egress.md) tested the replacement on a real sandbox and drafted an ADR. *Narrowed on 2026-11-25:* [ADR 0060](../../decisions/0060-sandboxes-hold-no-credentials-by-default.md) makes no credentials the default for every sandbox, so the ruling covered interception for the opt-in credential route only, unless N50 found that plain allowlisted HTTPS also needs it. *Widened on 2026-11-28:* N50 found that it does, because no HTTPS leaves a Cloudflare sandbox with internet off unless a Worker intercepts its TLS, so the ruling now covers the default as well as the opt-in ([N50 findings](../../research/deployment/cloudflare-sandbox-egress.md)).
+> **Ready (owner, 2026-11-28): build option 1 of the N50 findings, as recorded in [ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md).** Our Worker terminates TLS for each allowed host behind a host check, and every sandbox runs a trust step that fails closed. Build `EgressPolicy` to the six compile steps in the [N50 findings](../../research/deployment/cloudflare-sandbox-egress.md#n46b-should-compile-egresspolicy-to-per-host-https-intercepts-with-checking-handlers): per-host HTTPS intercepts (`*` past 64 hostnames), a handler that checks the host, the fail-closed trust step, and `NODE_EXTRA_CA_CERTS` on every `exec()`. `@cloudflare/sandbox` 1.0 removed `allowedHosts` and `outboundByHost`, and [N50](../done/N50-cloudflare-sandbox-egress.md) tested the replacement on a real sandbox. The checked plain-HTTP route is the fallback if interception proves unworkable. *History:* plan review 2 (2026-11-19) held this todo for the owner's ruling; [ADR 0060](../../decisions/0060-sandboxes-hold-no-credentials-by-default.md) narrowed it on 2026-11-25 and N50 widened it on 2026-11-28 to the default as well as the opt-in.
 
 | Field | Value |
 | --- | --- |
@@ -19,7 +19,7 @@ Implement the Cloudflare side of the portable seams and pass the N45 conformance
 
 - [Portable agents report, sandboxes](../../research/deployment/portable-agents.md#four-hosted-sandboxes-meet-our-three-hard-rules-and-e2b-should-come-first): Cloudflare Sandbox's egress model.
 - [ADR 0033](../../decisions/0033-three-deployment-targets.md): the target table.
-- [N50](../done/N50-cloudflare-sandbox-egress.md): the measured egress behaviour of Sandbox SDK 1.0 and the owner's decision on interception.
+- [N50](../done/N50-cloudflare-sandbox-egress.md): the measured egress behaviour of Sandbox SDK 1.0 and the owner's decision on interception ([ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)).
 - [Cloudflare Containers, outbound traffic](https://developers.cloudflare.com/containers/configuration/outbound-traffic/) and [Sandbox SDK 0.x migration, outbound rules](https://developers.cloudflare.com/sandbox/sdk/migrate/outbound-traffic/): the 1.0 API, as of November 2026.
 
 ## Scope
@@ -27,7 +27,10 @@ Implement the Cloudflare side of the portable seams and pass the N45 conformance
 **In scope**
 
 - A `SandboxClient` on `@cloudflare/sandbox` 1.0.3 and the Durable Object Container API
-- `EgressPolicy` compiled to internet off plus exactly the policy's hosts, with no credential route unless the caller adds one ([ADR 0060](../../decisions/0060-sandboxes-hold-no-credentials-by-default.md)); for an opt-in credential route, per-host `interceptOutboundHttp()` and `interceptOutboundHttps()` handlers that add credentials outside the sandbox. The final design follows N50's findings and the owner's ADR decision, including the CA trust step for HTTPS and the 128-intercept-entry limit
+- `EgressPolicy` compiled to internet off plus exactly the policy's hosts, with no credential route unless the caller adds one ([ADR 0060](../../decisions/0060-sandboxes-hold-no-credentials-by-default.md)), following [ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md): per-host `interceptOutboundHttps()` (and `interceptOutboundHttp()` only where the policy allows plain HTTP) handlers that check protocol and host, refuse IP literals and internal names, and never follow redirects; `*` with the host list in the handler past 64 hostnames
+- The per-container CA trust step at every start and resume, failing provisioning (and destroying the container) if it fails, and the CA variables (`NODE_EXTRA_CA_CERTS`) on every `exec()`
+- For an opt-in credential route, a handler on its own host, registered first, that also checks method and path and adds the credential from a Worker secret
+- Tests that send a wrong `Host` header to an allowed name and expect a refusal
 - N45's egress cases (non-allowlisted host, loopback, metadata addresses) on this backend
 
 **Out of scope**
@@ -58,7 +61,7 @@ Harness plan §4 stage 8 table; README of the new adapter.
 
 Cloudflare Sandbox can be driven only from Workers; its cold start is unmeasured until N49.
 
-History: plan review 2 (2026-11-19) retargeted this todo from the removed `allowedHosts` and `outboundByHost` to the Durable Object Container API and added N50 to **Depends on** (owner: "Research it first").
+History: the owner accepted interception on 2026-11-28 ([ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)), which lifted the hold; plan review 2 (2026-11-19) retargeted this todo from the removed `allowedHosts` and `outboundByHost` to the Durable Object Container API and added N50 to **Depends on** (owner: "Research it first").
 
 ## Definition of done
 
