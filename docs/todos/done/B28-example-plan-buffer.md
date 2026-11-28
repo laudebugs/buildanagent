@@ -72,9 +72,9 @@ Add `packages/sdk/examples/17-plan-buffer.ts`, in which a scripted slow model re
 
 The example's `check()` calls assert each claim, and `test/book-examples.test.ts` runs the file as its own process:
 
-- Ten items take two slow calls and ten fast steps, where asking the slow model at every step takes ten. The hand-backs are `empty, empty`.
+- Ten items take two slow calls and ten fast steps, one per item, where a slow call at every step takes ten. The hand-backs are `empty, empty`.
 - An invalid action (`pack unicorn`) in a buffer of five costs a third slow call: eleven fast steps, hand-backs `empty, invalid, empty`, and the two actions behind it are dropped.
-- Three `look` steps in a row hand back after the third, so the action behind them never runs: thirteen fast steps, hand-backs `empty, stuck, empty`.
+- Three `look` steps in a row hand back after the third, so the action behind them never runs: three slow calls, thirteen fast steps, hand-backs `empty, stuck, empty`.
 - Two `look` steps followed by progress do not hand back: two slow calls, twelve fast steps. That pins the rule's edge at three.
 
 The transcript is `packages/sdk/results/transcripts/17-plan-buffer.json`. No changeset: examples are not in the published files.
