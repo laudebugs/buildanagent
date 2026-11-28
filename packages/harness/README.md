@@ -297,6 +297,68 @@ The backend has four limits:
 
 The package's tests run the portability suite's sandbox and egress seams against an in-process fake of `@vercel/sandbox`, with a firewall that applies the compiled policy, and a test for each rule above that tries to break it. The opt-in live run, `HARNESS_VERCEL_LIVE=1 pnpm --filter @buildanagent/harness live:vercel-sandbox`, runs the same checks on real VMs in your Vercel account. It uses the credentials `@vercel/sandbox` finds itself, such as the `VERCEL_OIDC_TOKEN` that `vercel env pull` writes, and never reads or prints them. It injects a random canary in place of a real credential, deletes every sandbox and snapshot it makes, and never runs in CI.
 
+## The Cloudflare backend runs each sandbox in a Durable Object's container, whose Worker checks every request
+
+`cloudflareSandbox(options)` from `./sandbox/cloudflare` runs a sandbox in a Durable Object's own container, so the harness that uses it runs inside that Durable Object. The container starts with internet off. Only traffic that an outbound intercept hands to your Worker's egress handler leaves it, and the backend registers intercepts for exactly the policy's hosts. By default the sandbox holds no credential and needs none, and the handler forwards each allowed request unchanged ([ADR 0061](https://github.com/laudebugs/buildanagent/blob/main/docs/decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)). The module imports neither Node nor Cloudflare's packages: it takes the container, its files and the handler bindings by their shape.
+
+Your Worker supplies the egress handler. Export a `WorkerEntrypoint` class whose `fetch()` passes each request and the class's props to `cloudflareEgressFetch()`, and never route other traffic to it:
+
+```ts
+// The body of `class HarnessEgress extends WorkerEntrypoint<Env, CloudflareEgressProps>`:
+export function egressFetch(request: Request, props: CloudflareEgressProps, env: Record<string, unknown>) {
+  return cloudflareEgressFetch(request, props, { secret: (name) => env[name] });
+}
+```
+
+The Durable Object then builds the client on its container, with `Files` from `@cloudflare/sandbox` 1.0.3 for the file calls. The image needs that package's `sandbox-shim`, `ca-certificates` and a POSIX shell:
+
+```ts
+export async function provisionWorkspace({ container, files, image, egress }: DurableObjectParts) {
+  const client = cloudflareSandbox({ container, files, image, egressHandler: egress });
+  const workspace = ["/workspace"];
+  return client.provision({ root: "/workspace" }, { readRoots: workspace, writeRoots: workspace, network: { allow: ["registry.npmjs.org"], deny: [] } });
+}
+```
+
+In the Durable Object, pass `{ container: ctx.container, files: new Files(ctx.container), image: ctx.container.images.sandbox, egress: (props) => ctx.exports.HarnessEgress({ props }) }`. The full file is [`examples/cloudflare-sandbox.ts`](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/cloudflare-sandbox.ts).
+
+**HTTPS is intercepted, so every sandbox trusts a CA of its own.** With internet off, no HTTPS leaves the container unless your Worker terminates its TLS, so each allowed HTTPS host gets an `interceptOutboundHttps()` target. Cloudflare signs those connections with a CA made for each container. After the container starts, `provision()` runs `CLOUDFLARE_TRUST_COMMAND`, which rebuilds the system bundle with that CA. If the step fails, the backend destroys the container and throws `SandboxUnavailableError`. Each client then costs this much:
+
+| Client | Once per container | Per process |
+| --- | --- | --- |
+| curl, Git and other clients of the system bundle | the trust step, 17 to 396 ms when measured | nothing |
+| Node, npm included | the trust step | `NODE_EXTRA_CA_CERTS`, which the backend adds to every command |
+| Python `requests` (untested) | the trust step | `REQUESTS_CA_BUNDLE`, which the backend adds too |
+| a runtime with its own store, such as Java's | the trust step and its own import, unmeasured | depends on the runtime |
+
+`CLOUDFLARE_CA_ENV` holds both variables, and they replace any value a caller passes. A policy with no HTTPS host registers no HTTPS intercept, so it has no CA, runs no trust step and gets neither variable. Your Worker, and the Cloudflare runtime that runs it, sees every allowed request in plain text, credential or not.
+
+**The handler's check is the boundary.** An HTTPS intercept is chosen by the TLS server name, but the request's URL comes from its `Host` header, which the sandbox controls. `cloudflareEgressFetch()` therefore forwards only when the protocol and the host of `new URL(request.url)` are in its props. It refuses with 403 an IP address, an internal name such as `localhost` or `metadata.google.internal`, a port other than the protocol's own, user info and any other host. It sends what it forwards with `redirect: "manual"`, so a redirect goes back to the sandbox and the next request is checked again. A refusal carries the header `x-buildanagent-egress: refused`.
+
+The backend compiles the `EgressPolicy` with `compileCloudflareEgress()`. A bare host in `allow` is HTTPS. `name:80` allows plain HTTP to it as well, or alone. A container holds 64 hostname targets, and HTTP and HTTPS share them, so each host takes one target for each protocol it allows. When the policy needs more than 64, it compiles to one HTTPS `*` target and one HTTP `*` target, and the handler carries the host list instead. A policy of 50 HTTPS-only and 20 both-protocol hosts needs 90 targets, so it compiles to `*`. It refuses, with the code `invalid_egress_options`, a port other than `:80`, an upper-case host, an internal name, a git route, a route whose header is `host`, two routes on one host, and routes that alone need more than 64 targets.
+
+**Credential injection is a narrow opt-in.** An `egress` policy with a header route gives the route's host a handler of its own, registered before every other intercept. That handler adds the credential only to HTTPS requests for the route's host and methods, reading it from the Worker secret the route names at each request. A missing secret refuses the request instead of sending it bare. A host that is also in `allow` passes its other methods without the credential, and a route-only host refuses them. The handler replaces any value the sandbox sent for the route's header, and it redacts the credential from the response's headers and body as written, percent-encoded, JSON-escaped and in base64. The harness never reads the value, and no value enters the container. Use a route only for a scoped token that is revocable or short-lived and worth little; review enforces that rule, not code ([ADR 0060](https://github.com/laudebugs/buildanagent/blob/main/docs/decisions/0060-sandboxes-hold-no-credentials-by-default.md)). The opt-in has five costs:
+
+- **Every container trusts a CA**, as above, with or without a route.
+- **Your Worker holds the secret** and sees each request to the route's host in plain text.
+- **A route serves every process.** Any process that sends the route's method to the route's host gets the credential added, with no placeholder to check.
+- **An echoing host can still hand the credential back** in a form the redaction misses, such as a hash or a compressed copy.
+- **The secret lives in your Worker's environment**, so anyone who can deploy the Worker can read it.
+
+`provision()` checks the policy and compiles it before anything is made, registers each intercept before the container starts, and starts it with `enableInternet: false`. It then runs the trust step, makes the write roots and reads the policy back from its own record of the intercepts that registered, because Cloudflare reports none. Any difference throws `SandboxPolicyMismatchError`. With `egress` set, the policy's `network.allow` must list exactly its hosts, the routes' hosts included. The backend claims `mistakes`, `exfiltration` and `hostile_process`, at tier `microvm`.
+
+A command runs with no shell, with only the variables it was given, the container's `PATH` and the CA variables. Its output streams to the host, which keeps at most `maxOutputBytes` of each stream (8 MiB by default). A timeout kills the command with signal 9 and resolves with exit code 124, the output so far and a note in `stderr`. The roots apply to the file calls and to a command's working directory, each path resolved inside the container with `realpath`, and `writeFile` refuses the protected files that `srt` and Docker guard. A command itself can touch the whole container, which holds nothing of the host's.
+
+`dispose()` ends each running command and destroys the container. A failure after the container started destroys it too, and a container that stops on its own fails every later call. One Durable Object runs one container, so `provision()` refuses while it runs. Cloudflare has no call that removes an intercept, so a container that has held one policy's intercepts is never given another policy's: use a new Durable Object for that. The backend lists no `resume`, `snapshot` or `pause`.
+
+The backend has three limits:
+
+- **The weight of a both-protocol host is inferred.** The 64-target limit is measured, but that an HTTP target takes a place of its own comes from Cloudflare's entry counts, and the live run measures it.
+- **A file call costs two or three commands.** `realpath`, and for a write `mkdir -p`, run before the read or write, so a hostile process could still swap a link in between.
+- **The process tree is unchecked.** A stop sends signal 9 to the command, and whether that reaches its children is unverified, so the conformance case that checks it skips offline.
+
+The package's tests run the portability suite's sandbox and egress seams against an in-process fake of the container that plays the egress behaviour measured on a real one, and a test for each rule above that tries to break it, including a wrong `Host` header on an allowed name. The opt-in live run, `HARNESS_CLOUDFLARE_SANDBOX_LIVE=1 pnpm --filter @buildanagent/harness live:cloudflare-sandbox`, deploys a test Worker with its own image to your Cloudflare account and deletes it afterwards. It needs a `CLOUDFLARE_API_TOKEN` scoped to Workers and Containers and a `CLOUDFLARE_ACCOUNT_ID`, runs Wrangler with a temp `HOME`, and never runs in CI.
+
 ## A backend that claims a stop reads its policy back, and one that can't resume says so
 
 A backend that claims a stop reads back the policy it applied, and `provision()` compares it with the request before it returns. `srtSandbox()` rereads its settings file from disk, and `dockerSandbox()` reports the mounts and flags it creates each container with. If any field differs, `provision()` disposes the sandbox and throws `SandboxPolicyMismatchError`, so nothing runs under a policy you didn't ask for. The check treats `readRoots`, `writeRoots`, `network.allow` and `network.deny` as sets, and a narrower policy throws too.
@@ -317,7 +379,7 @@ A client that claims a stop but gives its sandbox no read-back, or one whose rea
 
 `stopsFor(tier, policy)` computes the stops that an applied policy delivers. Only a `microvm` stops a `hostile_process`. A policy that allows `*`, `0.0.0.0/0` or `::/0` loses `exfiltration`, and a root of `/` loses `mistakes`. A client that claims a stop its applied policy doesn't deliver is refused with the field `stops`, and the message names the cause, such as that the policy allows all hosts, so the sandbox cannot stop exfiltration. `srtSandbox()` and `dockerSandbox()` both claim `mistakes` and `exfiltration`, so `provision()` refuses a policy that allows every host on either.
 
-A hosted backend can also list `capabilities`: `resume`, `snapshot` and `pause`. Call them through `resumeSandbox(client, id, policy)`, `snapshotSandbox(client, sandbox)` and `pauseSandbox(client, sandbox)`. A resume reads the policy back as `provision()` does and sets the handle's `stops` from it. Unlike `provision()`, a resume that finds a mismatch throws and leaves the sandbox alone, because disposing it would destroy a paused sandbox and its work: the caller decides whether to dispose. A capability the client doesn't list rejects with `SandboxUnsupportedError`, code `sandbox_unsupported`. The `none`, `srt` and Docker backends list none, so a resume, a snapshot or a pause on them is always refused. The Vercel backend lists `resume` and `snapshot`, and `pause` when it is persistent.
+A hosted backend can also list `capabilities`: `resume`, `snapshot` and `pause`. Call them through `resumeSandbox(client, id, policy)`, `snapshotSandbox(client, sandbox)` and `pauseSandbox(client, sandbox)`. A resume reads the policy back as `provision()` does and sets the handle's `stops` from it. Unlike `provision()`, a resume that finds a mismatch throws and leaves the sandbox alone, because disposing it would destroy a paused sandbox and its work: the caller decides whether to dispose. A capability the client doesn't list rejects with `SandboxUnsupportedError`, code `sandbox_unsupported`. The `none`, `srt` and Docker backends list none, so a resume, a snapshot or a pause on them is always refused. The Vercel backend lists `resume` and `snapshot`, and `pause` when it is persistent. The Cloudflare backend lists none.
 
 None of this authenticates a caller. The read-back shows that the sandbox applies the policy you asked for, and the host still decides who may ask.
 

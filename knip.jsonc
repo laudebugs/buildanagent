@@ -44,12 +44,15 @@
     // The book examples are run by path (`tsx examples/01-session-two-runs.ts`) from the shared runner, so nothing
     // imports them.
     // The AWS live run is run by path, by the owner only. The project-config tests' fixture server is started by the
-    // project's own `.mcp.json`, so nothing imports it.
+    // project's own `.mcp.json`, so nothing imports it. The Cloudflare sandbox live run's Worker is bundled by path,
+    // and its type-fit file is only type-checked.
     "packages/harness": {
       "entry": [
         "examples/*.ts",
         "scripts/readme-globals.ts",
         "scripts/aws-live.mjs",
+        "test/cloudflare/sandbox-live/worker.ts",
+        "test/cloudflare/sandbox-live/type-fit.ts",
         "test/fixtures/mcp-project/server.mjs"
       ],
       "ignoreBinaries": ["mkfifo", "openssl"]

@@ -14,6 +14,7 @@ import type * as memory from "@buildanagent/harness/memory";
 import type * as memoryNode from "@buildanagent/harness/memory/node";
 import type * as permissions from "@buildanagent/harness/permissions";
 import type * as sandbox from "@buildanagent/harness/sandbox";
+import type * as cloudflareBackend from "@buildanagent/harness/sandbox/cloudflare";
 import type * as server from "@buildanagent/harness/server";
 import type * as sessions from "@buildanagent/harness/session";
 import type * as jsonl from "@buildanagent/harness/session/jsonl";
@@ -25,6 +26,15 @@ import type * as protocol from "@buildanagent/protocol";
 import type * as sdk from "@buildanagent/sdk";
 
 declare global {
+  type CloudflareEgressProps = cloudflareBackend.CloudflareEgressProps;
+  type DurableObjectParts = {
+    container: cloudflareBackend.CloudflareContainerLike;
+    files: cloudflareBackend.CloudflareFilesLike;
+    image: string;
+    egress: (props: CloudflareEgressProps) => cloudflareBackend.CloudflareFetcherLike;
+  };
+  const cloudflareEgressFetch: typeof cloudflareBackend.cloudflareEgressFetch;
+  const cloudflareSandbox: typeof cloudflareBackend.cloudflareSandbox;
   type AgentEvent = sdk.AgentEvent;
   type McpEgressFetch = mcp.McpEgressFetch;
   type Extension = extensions.Extension;
