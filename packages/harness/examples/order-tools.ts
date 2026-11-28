@@ -5,7 +5,7 @@ import type { Model } from "@buildanagent/gateway";
 import { createHarness } from "@buildanagent/harness/server";
 import { runTurn, type Session } from "@buildanagent/harness/session";
 import { createToolRegistry, type ToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, type ToolDefinition } from "@buildanagent/sdk";
+import { defineTool } from "@buildanagent/sdk";
 
 /** What the tools read from your own order store. */
 export interface OrderStore {
@@ -13,7 +13,6 @@ export interface OrderStore {
   history(customerId: string): Promise<readonly string[]>;
 }
 
-type AnyTool = ToolDefinition<unknown, unknown, unknown>;
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 
 // #region registry
@@ -32,9 +31,7 @@ export function orderRegistry(store: OrderStore): ToolRegistry {
     execute: async ({ customerId }) => text((await store.history(customerId)).join(", ")),
   });
   const registry = createToolRegistry();
-  for (const definition of [status, history] as AnyTool[]) {
-    registry.register({ name: definition.name, source: "builtin", definition });
-  }
+  registry.registerAll([status, history]);
   return registry;
 }
 // #endregion

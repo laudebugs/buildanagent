@@ -5,9 +5,9 @@
 import type { ModelContext } from "@buildanagent/gateway";
 import { createMcpManager } from "@buildanagent/harness/mcp";
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry, toolSearchInterceptors, toolSearchTool } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 import { weatherServer } from "./lib/mcp-servers.js";
 
 const registry = createToolRegistry();

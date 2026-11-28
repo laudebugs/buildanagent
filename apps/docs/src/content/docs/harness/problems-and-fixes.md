@@ -23,7 +23,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 **Cause.** You opened the session without a `lock`. A session with no lock reads and never writes, because readers do not lock.
 
-**Fix.** Pass a lock to `openSession()`, such as `fileLock({ dir })`, in every process that runs turns.
+**Fix.** Pass a lock to `openSession()` in every process that runs turns: `fileLock({ dir })` for a session on disk, or `memoryLock()` for one in `memoryStore()`.
 
 ### A fork throws `entry_not_found` and says the session has no entries
 

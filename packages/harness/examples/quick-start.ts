@@ -3,22 +3,16 @@
 import { join } from "node:path";
 import type { Model } from "@buildanagent/gateway";
 import { createHarness } from "@buildanagent/harness/server";
-import { openSession, runTurn, type SessionKey, type TurnResult } from "@buildanagent/harness/session";
+import { openSession, runTurn, type SessionKey } from "@buildanagent/harness/session";
 import { fileIndex, fileLock, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { createToolRegistry } from "@buildanagent/harness/tools";
 
 /** What the two turns said, and what the log holds afterwards. */
 export interface QuickStartRun {
-  /** The text of each turn's answer. */
-  readonly answers: readonly string[];
+  /** The text of each turn's answer, or `undefined` for a turn that ended without one. */
+  readonly answers: readonly (string | undefined)[];
   /** The type of every entry in the log, in order. */
   readonly entryTypes: readonly string[];
-}
-
-/** The text the model wrote in a turn's last message. */
-function answerOf(result: TurnResult): string {
-  const last = result.messages.at(-1);
-  return last?.content.map((block) => (block.type === "text" ? block.text : "")).join("") ?? "";
 }
 
 /** Asks two questions in one session and reads the log the harness wrote. Files go under `folder`. */
@@ -50,7 +44,7 @@ export async function askTwice(model: Model, folder: string, key: SessionKey): P
     const entryTypes: string[] = [];
     for await (const entry of session.playback()) entryTypes.push(entry.type);
     // #endregion
-    return { answers: [answerOf(first), answerOf(second)], entryTypes };
+    return { answers: [first.answer, second.answer], entryTypes };
   } finally {
     // #region close
     await session.close();

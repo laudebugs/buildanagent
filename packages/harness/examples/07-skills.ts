@@ -5,8 +5,8 @@
 // SDK's skills. The model is a scripted one, so the example runs offline.
 import { parseSkill, type Skill, withSkills } from "@buildanagent/harness/extensions";
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { check, scripted } from "./lib/check.js";
 import { builtinRegistry, WORKSPACE_ROOT } from "./lib/workspace.js";
 
 const FILES: Record<string, string> = {

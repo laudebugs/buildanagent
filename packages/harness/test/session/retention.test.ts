@@ -11,13 +11,14 @@ import {
   type EntryInput,
   type LockHandle,
   listSessions,
+  memoryLock,
   openSession,
   type SessionKey,
   type SessionLock,
 } from "@buildanagent/harness/session";
 import { fileIndex, fileLock, jsonlStore, pruneSessions } from "@buildanagent/harness/session/jsonl";
 import { afterAll, describe, test } from "vitest";
-import { counter, header, memoryLock, NOW, record } from "./session-helpers.js";
+import { counter, header, NOW, record } from "./session-helpers.js";
 
 const dirs: string[] = [];
 afterAll(() => {
