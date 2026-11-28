@@ -174,11 +174,10 @@ An agent, then, stops for one of three reasons: the model finishes, a condition 
 ## Key points
 
 - An agent stops when the model finishes, when a condition you wrote holds, or when a cap runs out.
-- A cap ends the run wherever it is, and each SDK counts it in its own unit, from model calls to steps, turns and graph super-steps, so the same number means different things.
-- We recommend setting your own cap, in model calls, from the longest run the task legitimately needs.
+- A cap ends the run wherever it is, and the SDKs that have one count in different units: model calls, steps, turns or graph super-steps. The same number means different things.
+- We recommend setting your own cap from the longest run the task legitimately needs, in model calls or in the unit your SDK counts.
 - A run has two stop reasons: one for each model response and one for the run as a whole.
-- The SDKs part ways on the run's stop reason: our SDK returns it in the result, the OpenAI Agents SDK, LangChain and ADK report a cap by throwing, and the Claude Agent SDK yields a result and then throws.
-- The AI SDK reports nothing for a cap you set yourself, so a capped run looks finished unless your code checks the last finish reason or counts the steps against its cap.
+- The SDKs report a cap differently: ours returns a stop reason in the result; the OpenAI Agents SDK, LangChain and ADK throw; the Claude Agent SDK yields a result, then throws; the AI SDK reports nothing for a cap you set.
 - Our rule is to read why the run ended before you read what it said: a run a cap cut off is not finished, and a finished run may still not have succeeded.
 - A schema fixes the shape of the answer, never its truth, and even constrained decoding lets a refusal or a cut-off answer through.
 - We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out.
