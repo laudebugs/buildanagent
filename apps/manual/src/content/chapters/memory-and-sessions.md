@@ -24,7 +24,7 @@ A run is one call of the SDK's run function: a new user message goes in, the loo
 ::note[`scripted` puts our SDK's test model behind the gateway's `createModel()`{checked=row-109}, so the turns need no key and send nothing over the network. A real run passes a model from `createModel()`{checked=row-109} and nothing else changes.]{#scripted}
 ::note[A session's key is its user and its id together. No call to the store finds a session by its id alone.]{#key}
 ::note[`memoryStore()` keeps the log inside this process, as `MemorySession` does. `jsonlStore()`{checked=row-117} keeps the same entries in a file.]{#store}
-::note[A writable session needs a lock. `memoryLock()`{checked=row-134} comes from this example's folder, not from the package, which exports only `fileLock`{checked=row-134}, so a reader with an in-memory store needs a lock of their own.]{#lock}
+::note[A writable session needs a lock. `memoryLock()`{checked=row-156} keeps it in this process's memory, beside the store; `fileLock()`{checked=row-156} keeps it in a file.]{#lock}
 ::note[`runTurn()` writes the question into the log before the first model call, then the answer. For this second turn it rebuilds the conversation from the log and puts it in front of the new question.]{#second}
 ::note[The first turn starts from an empty log, so its request holds one message.]{#first-run}
 :::
@@ -45,7 +45,7 @@ LangChain calls the same idea a thread and stores it in a checkpointer. The `thr
 ::::tabs
 :::listing[Our harness]{#thread-ours file="packages/harness/examples/02-session-key.ts" region="sessions" replay}
 ::note[Every turn is scripted, so the example runs offline. The harness holds one model for all four turns, and each turn picks its session by the key it passes.]{#scripted}
-::note[`memoryLock()`{checked=row-134} is an in-memory lock from this example's folder, because the package exports only `fileLock`{checked=row-134}.]{#lock}
+::note[`memoryLock()`{checked=row-156} keeps each session's lock in memory, so one writer at a time can extend each of the three logs.]{#lock}
 ::note[The second turn names the same user and the same session id, so the model receives the first exchange before "Who am I?".]{#same-key}
 ::note[A new session id under the same user starts empty.]{#new-id}
 ::note[Bob passes Ada's session id with his own user id. The store treats the pair as another session, which has no entries yet.]{#other-user}
@@ -73,7 +73,7 @@ Saving comes first, and each SDK saves at its own moments. The OpenAI Agents SDK
 
 ::::tabs
 :::listing[Our harness]{#resume-log-ours file="packages/harness/examples/03-resume-from-log.ts" region="resume" replay}
-::note[The store, its index and its lock are what both turns share. They live in memory because our examples write no file, and the lock comes from this example's folder, since the package exports only `fileLock`{checked=row-134}. `jsonlStore()`{checked=row-117} and `fileIndex()`{checked=row-133} keep the same entries and pointers under one folder.]{#store}
+::note[The store, its index and its lock are what both turns share. They live in memory because our examples write no file, and `memoryLock()`{checked=row-156} is the package's in-memory lock. `jsonlStore()`{checked=row-117} and `fileIndex()`{checked=row-133} keep the same entries and pointers under one folder.]{#store}
 ::note[Each turn uses a scripted model, so the example runs offline.]{#scripted}
 ::note[Each turn builds a new harness, a new model and a new `Session`, as a new process would, and opens the session under the same key.]{#fresh}
 ::note[The resumed turn's first entry in the log follows the first turn's last entry, so the two turns form one chain.]{#linked}

@@ -4,9 +4,9 @@
 // same entries to disk for a second process to open. The book's Chapter 5 lists it beside the Claude Agent SDK's
 // resume. The models are scripted ones, so the example runs offline.
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 
 // #region resume
 const key = { userId: "ada", sessionId: "chat-1" };

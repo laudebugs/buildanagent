@@ -112,8 +112,30 @@ export interface TurnOptions<H = unknown> {
   readonly newId?: () => string;
 }
 
-/** What a turn returns: the SDK's result, and where the turn left the log. */
-export type TurnResult = RunResult<unknown> & { sessionKey: string; lastEntryId: string };
+/** What a turn returns: the SDK's result, where the turn left the log, and the text of the model's answer. */
+export type TurnResult = RunResult<unknown> & {
+  /** The session's id. */
+  sessionKey: string;
+  /** The id of the last entry the turn wrote. */
+  lastEntryId: string;
+  /**
+   * The model's answer as text: the text blocks of the last message the turn added, joined, when that message is the
+   * model's, calls no tool and ended without an error or an abort. A text answer cut off at the output limit counts.
+   * It is `undefined` when the turn ended on a tool call or its result (a pause, an output tool, `max_steps` or a
+   * stop after a tool step included), when the model failed or was aborted before it answered, and when the last
+   * message holds no text.
+   */
+  answer: string | undefined;
+};
+
+/** The text of the turn's last message, when that message is the model's finished answer. */
+function answerOf(messages: readonly Message[]): string | undefined {
+  const last = messages.at(-1);
+  if (last?.role !== "assistant" || (last.stopReason !== "stop" && last.stopReason !== "length")) return undefined;
+  if (last.content.some((block) => block.type === "tool_call")) return undefined;
+  const texts = last.content.flatMap((block) => (block.type === "text" ? [block.text] : []));
+  return texts.length === 0 ? undefined : texts.join("");
+}
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DistributiveOmit<EntryInput, "id" | "parentId" | "timestamp" | "origin">;
@@ -664,7 +686,12 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
   const failed = writer.failure();
   if (failed !== undefined) throw failed.error;
   if (result === undefined) throw runError;
-  return { ...result, sessionKey: session.key.sessionId, lastEntryId: session.head() as string };
+  return {
+    ...result,
+    sessionKey: session.key.sessionId,
+    lastEntryId: session.head() as string,
+    answer: answerOf(result.messages),
+  };
 }
 
 /** What every turn and every resume needs: a writer whose failure aborts the run, the run's signal and its id source. */

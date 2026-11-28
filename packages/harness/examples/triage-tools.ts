@@ -2,7 +2,7 @@
 // engineer, and the output tool that ends the run with a typed record. The customer comes from the turn's host
 // context, never from the model's arguments. triage-session.ts runs them on the harness.
 import { createToolRegistry, type ToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, type ToolDefinition } from "@buildanagent/sdk";
+import { defineTool } from "@buildanagent/sdk";
 
 /** What a tool reads from the turn's host context: the signed-in customer. */
 export interface TriageApp {
@@ -15,7 +15,6 @@ export interface TriageDeps {
   escalate(reason: string, callId: string): Promise<{ readonly text: string; readonly receipt?: unknown }>;
 }
 
-type AnyTool = ToolDefinition<unknown, unknown, unknown>;
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 const choice = (...values: string[]) => ({ enum: values });
 const TRIAGE_SCHEMA = {
@@ -34,7 +33,7 @@ export const submitTriage = defineTool({
   description: "Submit the triage: its category, priority and a one-line summary. Call it once, last.",
   inputSchema: TRIAGE_SCHEMA,
   execute: async (input: unknown) => ({ ...text("triage recorded"), structured: input, terminate: true }),
-}) as AnyTool;
+});
 
 /** A registry with the agent's two tools and no built-in tools. The page is a write, keyed by its reason. */
 export function triageRegistry(deps: TriageDeps): ToolRegistry {
@@ -55,8 +54,6 @@ export function triageRegistry(deps: TriageDeps): ToolRegistry {
     },
   });
   const registry = createToolRegistry();
-  for (const definition of [lookup, escalate] as AnyTool[]) {
-    registry.register({ name: definition.name, source: "builtin", definition });
-  }
+  registry.registerAll([lookup, escalate]);
   return registry;
 }

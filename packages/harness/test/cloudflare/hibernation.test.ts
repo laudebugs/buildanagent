@@ -7,12 +7,11 @@ import { serialize } from "node:v8";
 import { createModel, type Model } from "@buildanagent/gateway";
 import { type HibernatableWebSocketLike, webSocketHibernation } from "@buildanagent/harness/cloudflare";
 import { createDispatcher, createHarness, type Dispatcher } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, type SessionStore } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, type SessionStore } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
 import { type ClientMessage, decode, encode, type ServerMessage } from "@buildanagent/protocol";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
-import { memoryLock } from "../session/memory-backend.js";
 
 class FakeSocket implements HibernatableWebSocketLike {
   readyState = 1;

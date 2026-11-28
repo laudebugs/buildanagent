@@ -5,9 +5,9 @@
 import { createMcpManager } from "@buildanagent/harness/mcp";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 import { ordersServer } from "./lib/mcp-servers.js";
 
 // #region mcp-client
