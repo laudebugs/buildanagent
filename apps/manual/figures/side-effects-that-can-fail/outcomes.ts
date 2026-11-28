@@ -1,4 +1,4 @@
-// Chapter 23's flat figure of the five write outcomes and which of them may be retried: a write reports exactly one,
+// Chapter 17's flat figure of the five write outcomes and which of them may be retried: a write reports exactly one,
 // and each one carries its own rule for what may happen next. Only `unknown` is settled by asking the other side.
 import { Figure } from "../lib/svgkit.js";
 

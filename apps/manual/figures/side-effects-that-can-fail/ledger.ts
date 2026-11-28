@@ -1,4 +1,4 @@
-// Chapter 23's analogy illustration for persist-before-execute: a shop writes the order in its ledger before the
+// Chapter 17's analogy illustration for persist-before-execute: a shop writes the order in its ledger before the
 // courier leaves, and writes the result in a second line when the courier is back. A missing second line says the
 // order went out and nobody knows how it ended. The register's ledger-before-courier entry names it.
 import { Figure } from "../lib/svgkit.js";

@@ -1,4 +1,4 @@
-// Chapter 22's flat figure of where the credential is added: the sandbox sends a placeholder, and the proxy on the host
+// Chapter 15's flat figure of where the credential is added: the sandbox sends a placeholder, and the proxy on the host
 // swaps in the real secret from a vault outside the sandbox on the way to the service.
 import { Figure } from "../lib/svgkit.js";
 
