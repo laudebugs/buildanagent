@@ -9,6 +9,7 @@ import { delimiter, dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { writeOffline } from "../offline-build.mjs";
+import { headersFor, parseHeaders } from "./headers.mjs";
 
 /** The manual's folder, `apps/manual/`. */
 export const app = fileURLToPath(new URL("../..", import.meta.url));
@@ -50,28 +51,11 @@ export async function buildTestBook(work, env) {
     env: { ...env, MANUAL_OFFLINE_TEST_HOST: "127.0.0.1" },
   });
   await run(nearestBin("pagefind"), ["--site", dist], { cwd: app, env });
+  await run(nearestBin("tsx"), ["scripts/playground-build.ts", dist], { cwd: app, env });
   return { dist, manifest: await writeOffline(dist) };
 }
 
-// The rules of public/_headers, applied as Cloudflare's asset server would: `/*`, a path prefix ending in `*`, or an
-// exact path. Values of the same header from two rules are joined with a comma.
-function parseHeaders(text) {
-  const rules = [];
-  for (const line of text.split("\n")) {
-    if (line.startsWith("#") || line.trim() === "") continue;
-    if (!line.startsWith(" ")) rules.push({ pattern: line.trim(), headers: [] });
-    else
-      rules.at(-1)?.headers.push(
-        line
-          .trim()
-          .split(/:\s*(.*)/s)
-          .slice(0, 2),
-      );
-  }
-  return rules;
-}
 const RULES = parseHeaders(readFileSync(join(app, "public", "_headers"), "utf8"));
-const matches = (pattern, path) => (pattern.endsWith("*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern);
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -107,14 +91,9 @@ export async function serveBook(root, rewrite = (html) => html) {
       }
       file = join(file, "index.html");
     }
-    const headers = new Map([["content-type", TYPES[extname(file)] ?? "application/octet-stream"]]);
-    for (const rule of RULES) {
-      if (!matches(rule.pattern, path)) continue;
-      for (const [name, value] of rule.headers) {
-        const key = name.toLowerCase();
-        headers.set(key, headers.has(key) && key !== "content-type" ? `${headers.get(key)}, ${value}` : value);
-      }
-    }
+    // The rules' headers, then the content type from the file's extension, which a rule may replace but never join.
+    const headers = headersFor(RULES, path);
+    if (!headers.has("content-type")) headers.set("content-type", TYPES[extname(file)] ?? "application/octet-stream");
     response.writeHead(status, Object.fromEntries(headers));
     if (file.endsWith(".html")) response.end(rewrite(readFileSync(file, "utf8")));
     else createReadStream(file).pipe(response);

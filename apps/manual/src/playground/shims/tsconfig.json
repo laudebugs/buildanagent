@@ -1,0 +1,12 @@
+{
+  // The playground's stand-ins import our packages' testing entries, which reach the gateway's Node-side mock server.
+  // That server type-checks against Node's fetch types, not the DOM's, so the stand-ins are checked here, without the
+  // manual's DOM library; the main tsconfig.json leaves them out.
+  "extends": "../../../../../tsconfig.packages.json",
+  "compilerOptions": {
+    "lib": ["es2024"],
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["*.ts"]
+}

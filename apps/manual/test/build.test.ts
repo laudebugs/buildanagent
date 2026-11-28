@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, test } from "vitest";
+import { EXCLUDED_FOLDERS } from "../scripts/offline-build.mjs";
 import { builtBook } from "./built.js";
 
 // Reads the pages test/built-book.ts built once for the whole run: the gallery renders every component in both themes
@@ -16,8 +17,12 @@ beforeAll(() => {
   out = builtBook();
 });
 
+// The book's own files: the playground's runner frame and bundles (book plan BK25) are no pages of the book, and
+// test/playground.test.ts and scripts/playground-check.mjs check them.
 function files(extension: string): string[] {
-  return readdirSync(out, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(extension));
+  return readdirSync(out, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(extension))
+    .filter((path) => ![...EXCLUDED_FOLDERS.keys()].some((folder) => path.split("\\").join("/").startsWith(folder)));
 }
 
 function chapter(): string {

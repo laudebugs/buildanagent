@@ -13,7 +13,9 @@ import {
   BUILD_PLACEHOLDER,
   buildId,
   EXCLUDED,
+  EXCLUDED_FOLDERS,
   FORMAT_VERSION,
+  isExcluded,
   OPTIONAL_FONTS,
   SHELL_PAGES,
   urlFor,
@@ -107,12 +109,12 @@ test("every listed file exists with the size and SHA-256 the list records, a pag
   );
 });
 
-test("every file of dist/ is listed or excluded by name, and the list holds Pagefind's index", () => {
+test("every file of dist/ is listed or excluded by name or folder, and the list holds Pagefind's index", () => {
   const listed = new Set(manifest.files.map((file) => file.path));
   for (const path of allFiles()) {
-    assert.ok(listed.has(path) !== EXCLUDED.has(path), `${path} is listed or excluded, not both or neither`);
+    assert.ok(listed.has(path) !== isExcluded(path), `${path} is listed or excluded, not both or neither`);
   }
-  assert.deepEqual(manifest.excluded, [...EXCLUDED.keys()]);
+  assert.deepEqual(manifest.excluded, [...EXCLUDED.keys(), ...EXCLUDED_FOLDERS.keys()]);
   for (const name of ["sw.js", "offline-manifest.json", "_headers", "404.html"]) assert.ok(!listed.has(name), name);
   for (const pattern of [
     /^pagefind\/pagefind\.js$/,
@@ -279,7 +281,10 @@ test("a second build of the same files gives the same id and the same worker", a
 });
 
 test("every built page links the manifest and the touch icon, sets the theme colours and loads offline.js", () => {
-  for (const path of allFiles().filter((file) => file.endsWith(".html"))) {
+  // The playground's runner frame is no page of the book, so it is left out (test/playground.test.ts checks it).
+  for (const path of allFiles().filter(
+    (file) => file.endsWith(".html") && ![...EXCLUDED_FOLDERS.keys()].some((folder) => file.startsWith(folder)),
+  )) {
     const html = readFileSync(join(out, path), "utf8");
     assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/, path);
     assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png">/, path);

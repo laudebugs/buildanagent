@@ -7,7 +7,8 @@
 # compile its WebAssembly, worker-src lets it start pagefind-worker.js, and data: in img-src lets its stylesheet draw
 # the search icon as a data: SVG. None of them allows eval() of script text. worker-src also covers the offline
 # service worker, /sw.js, and manifest-src lets a browser read the installed app's manifest, which default-src 'none'
-# would block (ADR 0059).
+# would block (ADR 0059). frame-src 'self' lets a page frame the playground's runner, /playground/frame.html, the
+# only frame the book has (book plan BK25).
 #
 # Strict-Transport-Security tells a browser to use HTTPS only, for a year. Its includeSubDomains covers the names
 # under the host that sends it, such as anything.manual.buildanagent.fyi, not the sibling sites. No preload: joining
@@ -17,7 +18,7 @@
 # stage-dist.mjs --preview adds it, and Cloudflare adds it only to previews on workers.dev. HTTPS-only suits the
 # previews too, since Cloudflare gives them a certificate. Keep exactly one /* rule and no X-Robots-Tag here.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -40,3 +41,17 @@
 # The installed app's manifest, with the media type its specification names.
 /manifest.webmanifest
   Content-Type: application/manifest+json
+
+# The playground's files (book plan BK25). Its runner frame has an opaque origin, so its module imports of the bundles
+# here are cross-origin requests, which need CORS. They carry nothing private: every reader may fetch them anyway.
+/playground/*
+  Access-Control-Allow-Origin: *
+
+# The runner frame replaces the book's policy instead of joining it, because two policies would both apply and the
+# book's frame-ancestors 'none' would stop the book from framing its own runner. `!` drops the policy the /* rule set.
+# The new one keeps the frame on an opaque origin even when the page is opened on its own (sandbox allow-scripts),
+# lets it load only the book's own scripts, blocks every request the example's code makes (connect-src 'none'), and
+# lets only the book frame it.
+/playground/frame.html
+  ! Content-Security-Policy
+  Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
