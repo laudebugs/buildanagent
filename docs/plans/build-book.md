@@ -18,8 +18,8 @@ This repository already holds most of what a book on building agents needs. It h
 - **Sign-in, analytics or cookies.** The owner made the book public with no sign-in (BK2), so the site needs no Worker code and collects nothing about its readers.
 - **PDF and EPUB in Round T.** The web book comes first; export follows once the chapter model settles (BK13).
 - **Offline reading.** *Reversed on 2026-11-23 ([ADR 0059](../decisions/0059-offline-manual-service-worker.md)).* The garment book's hand-written service worker needed its own build script and offline end-to-end test, so the plan first left offline reading to a later PDF or EPUB. The owner answered [issue #175](https://github.com/laudebugs/buildanagent/issues/175) with a yes on 2026-11-23: [T67a](../todos/done/T67a-manual-offline-pwa.md) makes the book installable and readable offline with a per-build service worker, and [T67b](../todos/done/T67b-manual-save-for-offline.md) adds the reader's control that saves the whole book.
-- **Live code that calls a real model, in a browser or in CI.** No provider key ever reaches a browser, and CI never holds one. Tier 4 of the interactive listings, a later option, runs only against a scripted model (BK9). The one live path is a workflow the owner starts by hand (BK18).
-  *Narrowed on 2026-11-28 ([BK25](#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)).* The rule now bars live code that calls "a hosted model reached with a key", in a browser or in CI. A model that runs on the reader's device sends no request to a provider and needs no key, so the playground may run one. No key reaches a browser, and CI never downloads a model.
+- **Live code that calls a real model, in a browser or in CI.** No provider key ever reaches a browser, and CI never holds one. Tier 4 of the interactive listings, a later option, runs only against a scripted model (BK9). *Superseded on 2026-11-28 by the narrowing below and by BK25, which brings live editing into Round T.* The one live path is a workflow the owner starts by hand (BK18).
+  *Narrowed on 2026-11-28 ([BK25](#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)).* The owner asked for "a sandbox where we can download a model in the browser for the user to experiment as they read", and that request needs the rule narrowed, so BK25 applies the first of the two edits the research report offered. The rule now bars live code that calls "a hosted model reached with a key", in a browser or in CI. A model that runs on the reader's device sends no request to a provider and needs no key, so the playground may run one. No key reaches a browser, and CI never downloads a model. The wording itself is still the owner's to change.
 - **Research inside a chapter.** Chapters draw on sources already in this repo. The four topics the repo lacks get research todos first (BK19), and a chapter that finds another gap records it as a follow-up research todo instead of filling it from memory. No topic of the coverage review is a non-goal.
 
 ## 2. Decisions
@@ -34,7 +34,7 @@ This repository already holds most of what a book on building agents needs. It h
 | BK6 | A source register whose every entry points at the fact-check that verified it, with citations that fail the build when unknown | Proposed | none |
 | BK7 | A glossary kept as data, with each tagged term linked once per paragraph | Proposed | none |
 | BK8 | Code comes from the verified `verify/` examples now; as our own packages gain each feature, a chapter adds their listing as the first tab beside the third-party one | Accepted (owner, 2026-11-19); tabs beside the third-party listings (owner, 2026-11-19) | [0057](../decisions/0057-book-keeps-third-party-listings-and-adds-ours-as-tabs.md) |
-| BK9 | Listings are included from real files by named region, show their path, lines and pinned version, and become interactive in three tiers | Accepted (owner, 2026-11-19) for the three tiers and live editing later; the mechanism is Proposed | none |
+| BK9 | Listings are included from real files by named region, show their path, lines and pinned version, and become interactive in three tiers | Accepted (owner, 2026-11-19) for the three tiers; live editing, first listed as later, is taken up by BK25 (2026-11-28); the mechanism is Proposed | none |
 | BK10 | Figures mix flat SVG diagrams with a few interactive isometric centerpieces, which may carry several real labels | Accepted (owner, 2026-11-19); several labels per figure (owner, 2026-11-19) | none |
 | BK11 | Every figure is generated from a committed script, checked for staleness, inlined, readable without JavaScript and drawn for both themes | Proposed | none |
 | BK12 | Direction C's layout, C4's page colours, code and figure panels that follow the theme, and Instrument Serif, Literata and Google Sans Code | Accepted (owner, 2026-11-19) | none |
@@ -162,7 +162,7 @@ Every harness's `test` script runs `tsc -p tsconfig.json` over `examples/**/*.ts
 
 ### BK9. Listings come from real regions and become interactive in three tiers (accepted; the mechanism is proposed)
 
-**The owner's addition (2026-11-19):** code blocks should be interactive, in tiers built "from the same real file regions so they stay checked in CI". The three tiers below, and live editing as a later fourth, are the owner's decision; how each is built is our proposal.
+**The owner's addition (2026-11-19):** code blocks should be interactive, in tiers built "from the same real file regions so they stay checked in CI". The three tiers below, and live editing as a later fourth (BK25 brings it into Round T), are the owner's decision; how each is built is our proposal.
 
 **The static listing.** A chapter includes code with a directive:
 
@@ -184,7 +184,7 @@ The example file marks the region with `// #region loop` and `// #endregion` com
 
 **T55's change (2026-11-22).** The transcript format is now version 2. A response event may carry `usage`, the token counts the mock reported in the four billed classes, `uncachedInput`, `cacheRead`, `cacheWrite` and `output`, plus `reasoning`, the part of the output spent on reasoning, where the SDK reports it. It may also carry `modelId`, the model id the mock reported, kept apart from `model`, which stays the writer's key. Both appear only where the example's script set them: a default that no script chose, such as the AI SDK helper's 10 and 5 tokens, ai/test's `mock-model-id` or the HTTP mocks' fixed counts, is left out, and so is a class the mock did not report, never written as zero. Pi's faux provider replaces a step's usage with an estimate and its model with its own id, so Pi's transcripts carry neither. The replay shows both under the answer's text, with or without JavaScript, and reads format 1 too. Every committed transcript was rewritten at version 2, and only the format line and the new fields changed.
 
-**Tier 4, live editing (later, not in Round T).** A reader could edit a listing and run it in the browser against our SDK's `ScriptedModel`, which lives in `@buildanagent/sdk/testing` and implements the gateway's adapter type (fact-check row 12). Another route is a WebContainer or StackBlitz embed. Each has costs: the first needs a browser build of our SDK and a sandboxed worker for user code; the second loads a third-party runtime and sends the page's code to another origin, which the content security policy must then allow. Both stay safe for the same reason: the scripted model never calls a provider, so no provider key has to reach the browser. A later todo weighs them once our SDK ships. *Taken up on 2026-11-28 by [BK25](#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open): a spike ran one example in a sandboxed iframe, so BK25 builds that route and leaves WebContainers out (see the [report](../research/book/browser-playground.md)).*
+**Tier 4, live editing (later, not in Round T).** *BK25 now brings it into Round T; the paragraph below is the original text.* A reader could edit a listing and run it in the browser against our SDK's `ScriptedModel`, which lives in `@buildanagent/sdk/testing` and implements the gateway's adapter type (fact-check row 12). Another route is a WebContainer or StackBlitz embed. Each has costs: the first needs a browser build of our SDK and a sandboxed worker for user code; the second loads a third-party runtime and sends the page's code to another origin, which the content security policy must then allow. Both stay safe for the same reason: the scripted model never calls a provider, so no provider key has to reach the browser. A later todo weighs them once our SDK ships. *Taken up on 2026-11-28 by [BK25](#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open): a spike ran one example in a sandboxed iframe, so BK25 builds that route and leaves WebContainers out (see the [report](../research/book/browser-playground.md)).*
 
 ### BK10. Flat diagrams and a few isometric centerpieces (accepted)
 
@@ -496,6 +496,33 @@ The CSS Custom Highlight API draws the highlights, so no element wraps the chapt
 
 [`apps/manual/README.md`](../../apps/manual/README.md#a-readers-notes-stay-in-their-own-browser) describes the script, its stored value, its colours and its tests.
 
+### BK25. The manual offers a playground that runs a listing's example in a sandboxed iframe (accepted for the playground and layout A; the rest is open)
+
+**The request.** On 2026-11-28 the owner asked: "can we add a feature for having a sandbox where we can download a model in the browser for the user to experiment as they read …", then decided: "Then let's work on adding this feature." The research report [browser-playground.md](../research/book/browser-playground.md) (T78) weighs the request against this plan, and its fact-check log is [fact-check-browser-playground.md](../research/book/fact-check-browser-playground.md).
+
+**Accepted (owner, 2026-11-28).** The manual may offer a playground that runs a listing's example, bundled at build time, in a sandboxed iframe, against a scripted model or a model that runs on the reader's device. The owner chose layout A, a panel docked beside the chapter: "continue, yes, layout A is our choice". The panel has a draggable divider with collapse buttons and arrow-key resizing. Its entry points are a "Playground" button in the header and a "Try it" button in a runnable listing's caption.
+
+**What the rule protects, and what it leaves free.** No provider key ever reaches a browser, and CI never downloads a model. The non-goal in §1 narrows from "a real model, in a browser" to "a hosted model reached with a key". The narrowing follows from the owner's request for "a sandbox where we can download a model in the browser", which a ban on any model in a browser would block, and a model on the reader's device sends no request to a provider and needs no key. The wording itself is still the owner's to change. The recorded replay stays beside every listing, and a reader who never opens the playground sees the book as it is today. Everything runs in the reader's browser, so the Worker stays assets-only (BK15) and learns nothing about its readers.
+
+**How it works.**
+
+- **Runner.** The example's own file runs whole, bundled with the esbuild the manual already pins, with its harness's `lib/check.ts` swapped for a playground version that injects the model and reports a failed check instead of throwing. The frame carries `sandbox="allow-scripts"` and never `allow-same-origin`, and a worker on the host page holds the model, so one set of weights serves every frame. A spike on 2026-11-28 ran our SDK's `05-order-status-tool.ts` this way in Chrome: all 10 checks passed with no request leaving the page.
+- **Which tabs run.** Our SDK, the AI SDK, OpenAI Agents and LangChain run in a browser; Google ADK probably runs with shims. Claude Agent SDK, Copilot, Cloudflare Agents and Pi tabs stay visible with read-only code, the recorded replay and a command that runs the example locally.
+- **Models.** A scripted model with no download, then Qwen3 0.6B, 1.7B (proposed default) and 4B and SmolLM3 3B through WebLLM, grouped by provider with monogram badges. The owner suggested provider and model icons ("Maybe use the providers/models icons too"); the design drew monograms because copying vendors' logos into a mockup risks misusing their marks, and the coordinating session told the owner so, with no objection. The build uses each vendor's official marks only where its brand guidelines allow, and monograms otherwise. Phones offer the scripted model and Qwen3 0.6B, and the larger models read "On a computer".
+- **Editor.** CodeMirror 6 with TypeScript diagnostics from a worker, drawn as squiggles and a diagnostics strip in both themes.
+- **Replay and side note.** The replay keeps its behaviour and layout, and its Restart, Back, Play/Pause and Next buttons keep their text labels and gain icons. The side note beside a listing, which explains the playground's entry points, can be dismissed.
+- **WebContainers and Sandpack lose.** WebContainers require a license for commercial production use, with terms that leave a free educational site unclear, and cross-origin isolation headers on the whole book, and Sandpack's Node templates fall under Nodebox's commercial restrictions. A reader on Firefox or an iPhone also gets a weaker WebContainers product.
+
+**The risk is the model, not the runner.** WebLLM labels its `tools` support "(WIP)", and no source reports how often a 0.6B or 1.7B model finishes the chapters' multi-step loops. T81a therefore opens with a measured spike, and its go/no-go rule decides whether the picker offers the small models at all. T79 and T80a ship value before that, because readers can edit and run the scripted examples with no download.
+
+**Open, and the owner's to settle.**
+
+1. Weight hosting: Hugging Face (free, a third-party dependency, the design's default) or a copy on R2 (ours, with a CORS rule).
+2. The desktop default model: Qwen3 1.7B is proposed, pending the T81a spike.
+3. Whether the inline scripted "Run" stays beside the replay. We propose yes, because it runs the reader's own tool code with no download.
+
+**Todos.** T79 builds the runner, T80a the docked panel and T80b the editor, T81a measures tool calling, T81b builds the local model's engine and T81c its picker, T82 the AI SDK, OpenAI Agents and LangChain, T83 Google ADK and T84 the phone sheet (§5). The report's first plan had one T80 and one T81; each was too large for one pull request, so they became T80a and T80b, and T81a to T81c. T79 can start at once, because it needs no download and none of the open answers.
+
 ## 3. Every chapter is written section by section, each fact-checked before the next
 
 A chapter is a document, so it goes through the [five steps](../../AGENTS.md#every-document-is-drafted-fact-checked-and-reviewed-before-it-merges), with the owner's per-section rule (BK21): each section is fact-checked as soon as it is drafted, before the next one starts. Each chapter todo also starts with a research question, answered from the sources the todo names, so a chapter does not repeat a guide's structure for a reader the guide did not address. The writing review of a whole chapter adds the voice check of BK22 to the 5Cs.
@@ -572,33 +599,6 @@ The three research rounds behind the sections each confirmed its placement, and 
 | Fine-tuning versus prompting | T39 after U21 |
 | Responsible use: red-teaming and the kill switch | T14 and T22 (OWASP), T25 (release and kill switch) |
 
-
-### BK25. The manual offers a playground that runs a listing's example in a sandboxed iframe (accepted for the playground and layout A; the rest is open)
-
-**The request.** On 2026-11-28 the owner asked: "can we add a feature for having a sandbox where we can download a model in the browser for the user to experiment as they read …", then decided: "Then let's work on adding this feature." The research report [browser-playground.md](../research/book/browser-playground.md) (T78) weighs the request against this plan, and its fact-check log is [fact-check-browser-playground.md](../research/book/fact-check-browser-playground.md).
-
-**Accepted (owner, 2026-11-28).** The manual may offer a playground that runs a listing's example, bundled at build time, in a sandboxed iframe, against a scripted model or a model that runs on the reader's device. The owner chose layout A, a panel docked beside the chapter: "continue, yes, layout A is our choice". The panel has a draggable divider with collapse buttons and arrow-key resizing. Its entry points are a "Playground" button in the header and a "Try it" button in a runnable listing's caption.
-
-**What the rule protects, and what it leaves free.** No provider key ever reaches a browser, and CI never downloads a model. The non-goal in §1 narrows from "a real model, in a browser" to "a hosted model reached with a key", because a model on the reader's device sends no request to a provider and needs no key. The recorded replay stays beside every listing, and a reader who never opens the playground sees the book as it is today. Everything runs in the reader's browser, so the Worker stays assets-only (BK15) and learns nothing about its readers.
-
-**How it works.**
-
-- **Runner.** The example's own file runs whole, bundled with the esbuild the manual already pins, with its harness's `lib/check.ts` swapped for a playground version that injects the model and reports a failed check instead of throwing. The frame carries `sandbox="allow-scripts"` and never `allow-same-origin`, and a worker on the host page holds the model, so one set of weights serves every frame. A spike on 2026-11-28 ran our SDK's `05-order-status-tool.ts` this way in Chrome: all 10 checks passed with no request leaving the page.
-- **Which tabs run.** Our SDK, the AI SDK, OpenAI Agents and LangChain run in a browser; Google ADK probably runs with shims. Claude Agent SDK, Copilot, Cloudflare Agents and Pi tabs stay visible with read-only code, the recorded replay and a command that runs the example locally.
-- **Models.** A scripted model with no download, then Qwen3 0.6B, 1.7B (proposed default) and 4B and SmolLM3 3B through WebLLM, grouped by provider with monogram badges. Phones offer the scripted model and Qwen3 0.6B, and the larger models read "On a computer".
-- **Editor.** CodeMirror 6 with TypeScript diagnostics from a worker, drawn as squiggles and a diagnostics strip in both themes.
-- **WebContainers and Sandpack lose.** WebContainers require a license for commercial production use, with terms that leave a free educational site unclear, and cross-origin isolation headers on the whole book, and Sandpack's Node templates fall under Nodebox's commercial restrictions. A reader on Firefox or an iPhone also gets a weaker WebContainers product.
-
-**The risk is the model, not the runner.** WebLLM labels its `tools` support "(WIP)", and no source reports how often a 0.6B or 1.7B model finishes the chapters' multi-step loops. T81 therefore opens with a measured spike, and its go/no-go rule decides whether the picker offers the small models at all. T79 and T80 ship value before that, because readers can edit and run the scripted examples with no download.
-
-**Open, and the owner's to settle.**
-
-1. Weight hosting: Hugging Face (free, a third-party dependency, the design's default) or a copy on R2 (ours, with a CORS rule).
-2. The desktop default model: Qwen3 1.7B is proposed, pending the T81 spike.
-3. Whether the inline scripted "Run" stays beside the replay. We propose yes, because it runs the reader's own tool code with no download.
-
-**Todos.** T79 builds the runner, T80a the docked panel and T80b the editor, T81a measures tool calling, T81b builds the local model's engine and T81c its picker, T82 the AI SDK, OpenAI Agents and LangChain, T83 Google ADK and T84 the phone sheet (§5). The report's T80 and T81 are split because each was too large for one pull request. T79 can start at once, because it needs no download and none of the open answers.
-
 ## 5. Round T and its todos
 
 | ID | Title | Depends on | Size |
@@ -657,6 +657,16 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T68e](../todos/done/T68e-manual-paper-references-voice-and-unregistered.md) | Research-paper references for the four voice papers and the unregistered research names the audit finds | T68a | S |
 | [T69](../todos/done/T69-manual-reading-fonts-and-early-script.md) | Reading settings, part 1: four typeface pairings (Book, Readable, Sans, Slab) and five text sizes (90–150%) as self-hosted fonts, an early script that applies a stored choice before the first paint, generated CSS variables, a header that keeps its size, and the optional fonts kept out of the offline shell (owner's pick S1, 2026-11-23) | T68 | L |
 | [T70](../todos/done/T70-manual-reading-settings-ui.md) | Reading settings, part 2: the header's "Aa" button, a popover and phone sheet with the four pairings and five sizes, Reset, and saving the optional fonts for offline use | T69, T68 | L |
+| [T78](../todos/done/T78-browser-playground-research.md) | Research a browser playground that runs the book's listings against a model on the reader's device | T5 | M |
+| [T79](../todos/ready/T79-playground-runner.md) | Playground runner: a sandboxed iframe, browser bundles of our SDK's examples, the scripted model and the header policy | T5, T78 | M |
+| [T80a](../todos/ready/T80a-playground-panel.md) | Playground panel: the docked panel, the header and caption buttons and Node-only tabs, with the scripted model | T79 | M |
+| [T80b](../todos/ready/T80b-playground-editor.md) | Playground editor: CodeMirror with TypeScript diagnostics in both themes | T80a | M |
+| [T81a](../todos/ready/T81a-playground-tool-calling-spike.md) | Playground tool-calling spike: Qwen3 0.6B, 1.7B and 4B through every runnable listing, with a go or no-go rule | T79 | M |
+| [T81b](../todos/ready/T81b-playground-local-model-engine.md) | Playground local model: the WebLLM worker, the tool-call bridge, the header rules and a service-worker test | T81a, T80a | M |
+| [T81c](../todos/ready/T81c-playground-model-picker.md) | Playground model picker, setup dialog and storage notice | T81b | M |
+| [T82](../todos/ready/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
+| [T83](../todos/ready/T83-playground-google-adk.md) | Playground: Google ADK with browser shims and a hand-written model class | T82 | M |
+| [T84](../todos/ready/T84-playground-phone-sheet.md) | Playground phone sheet: the scripted model and Qwen3 0.6B, measured on real devices | T81c | M |
 | [U18](../todos/done/U18-research-retrieval-and-long-term-memory.md) | Research: retrieval and long-term memory, for the book | None | L |
 | [U19](../todos/done/U19-research-a2a.md) | Research: agent-to-agent protocols (a2a), for the book | None | L |
 | [U20](../todos/done/U20-research-voice-and-realtime.md) | Research: voice and realtime agents, for the book | None | L |
@@ -672,16 +682,6 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T18](../todos/done/T18-chapter-the-model-gateway.md) | Chapter: The model gateway: one streaming method, retries, prompt caching, reasoning replay and cost | T5, T6, T26, T29, T55 | M |
 | [T19](../todos/done/T19-chapter-events-and-hooks.md) | Chapter: Events and hooks: one event union, interceptors and observers | T5, T6, T26 | M |
 | [T76](../todos/done/T76-chapter-fast-and-slow-calls.md) | Chapter: Fast and slow calls: effort, decision models, cascades and when a router pays | T5, T6, T18, T19, T26, B24, B25, B26, B27, B28 | M |
-| [T78](../todos/done/T78-browser-playground-research.md) | Research a browser playground that runs the book's listings against a model on the reader's device | T5 | M |
-| [T79](../todos/ready/T79-playground-runner.md) | Playground runner: a sandboxed iframe, browser bundles of our SDK's examples, the scripted model and the header policy | T5, T78 | M |
-| [T80a](../todos/ready/T80a-playground-panel.md) | Playground panel: the docked panel, the header and caption buttons and Node-only tabs, with the scripted model | T79 | M |
-| [T80b](../todos/ready/T80b-playground-editor.md) | Playground editor: CodeMirror with TypeScript diagnostics in both themes | T80a | M |
-| [T81a](../todos/ready/T81a-playground-tool-calling-spike.md) | Playground tool-calling spike: Qwen3 0.6B, 1.7B and 4B through every runnable listing, with a go or no-go rule | T79 | M |
-| [T81b](../todos/ready/T81b-playground-local-model-engine.md) | Playground local model: the WebLLM worker, the tool-call bridge, the header rules and a service-worker test | T81a, T80a | M |
-| [T81c](../todos/ready/T81c-playground-model-picker.md) | Playground model picker, setup dialog and storage notice | T81b | M |
-| [T82](../todos/ready/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
-| [T83](../todos/ready/T83-playground-google-adk.md) | Playground: Google ADK with browser shims and a hand-written model class | T82 | M |
-| [T84](../todos/ready/T84-playground-phone-sheet.md) | Playground phone sheet: the scripted model and Qwen3 0.6B, measured on real devices | T81c | M |
 | [T20](../todos/done/T20-chapter-the-session-log-and-context.md) | Chapter: The session log and context policy | T5, T7, T26 | M |
 | [T36](../todos/done/T36-chapter-retrieval-and-long-term-memory.md) | Chapter: Retrieval and long-term memory | U18, T5, T6, T26, T41, T43, T44 | M |
 | [T21](../todos/done/T21-chapter-tools-at-scale.md) | Chapter: Tools at scale: the registry, deferred tools, MCP and skills | T5, T6, T26, T30 | M |
