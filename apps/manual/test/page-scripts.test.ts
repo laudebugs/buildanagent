@@ -164,7 +164,7 @@ test("the tabs show one listing at a time, switch from the keyboard and make no 
 const shownPanels = () => [...document.querySelectorAll<HTMLElement>(".tabs__panel")].map((panel) => !panel.hidden);
 const linkTo = (href: string, attributes = "") => {
   document.body.insertAdjacentHTML("beforeend", `<a href="${href}" ${attributes}>Listing</a>`);
-  return document.body.lastElementChild;
+  return document.body.lastElementChild as HTMLAnchorElement;
 };
 const spyOnScroll = () =>
   vi.spyOn(window.HTMLElement.prototype as unknown as HTMLElement, "scrollIntoView").mockImplementation(() => {});
