@@ -366,6 +366,7 @@ declare function jsonlStore(options: { dir: string; maxEntryBytes?: number }): S
 interface SessionLock { acquire(key: SessionKey): Promise<LockHandle | "would_block"> }    // HD2; keyed like the store (N3)
 interface LockHandle { readonly token: string; held(): boolean; release(): Promise<void> } // revision (N4): held() turns false when a renewal finds another token
 declare function fileLock(options: { dir: string; leaseMs?: number; renewMs?: number }): SessionLock; // @buildanagent/harness/session/jsonl, Node and local disk only
+declare function memoryLock(): SessionLock;                    // revision (L12h1, owner 2026-11-28): @buildanagent/harness/session, beside memoryStore() and memoryIndex(); in memory, no lease, runs anywhere
 declare function unlockSession(options: { dir: string }, key: SessionKey): Promise<LockRecord | "unreadable" | undefined>; // revision (N4): the library behind `session unlock --force`
 
 interface Session {
@@ -404,7 +405,7 @@ interface TurnOptions<H = unknown> {
   history?: Message[];                      // built in N7: left out, runTurn rebuilds it from the log
   clock?: Clock; newId?: () => string;      // built in N7: the same bytes twice, for a determinism test
 }
-type TurnResult = RunResult<unknown> & { sessionKey: string; lastEntryId: string };
+type TurnResult = RunResult<unknown> & { sessionKey: string; lastEntryId: string; answer: string | undefined }; // revision (L12h1, owner 2026-11-28): answer is the text of the last message when the model finished it
 declare function runTurn<H>(session: Session, harness: Harness<H>, options: TurnOptions<H>): Promise<TurnResult>;
 // writes the input message_block entries durably before the first model call (guide §2), labelled inputOrigin,
 // then turn_start with the system prompt, block entries on model_call_end, tool_result on tool_call_end, usage, turn_end.
@@ -467,6 +468,7 @@ interface RegisteredTool {
 }
 interface ToolRegistry {
   register(tool: Omit<RegisteredTool, "canonicalName"> & { name: string; override?: boolean }): RegisteredTool;
+  // revision (L12h1, owner 2026-11-28): register() and registerAll() also take a bare ToolDefinition from defineTool(), registered under its name with source "builtin"
   // throws DuplicateToolError; an MCP collision gets a deterministic suffix; replacing a built-in needs override: true
   setExposure(source: ToolSource, exposure: RegisteredTool["exposure"]): void;    // MCP defaults to "deferred"
   definitions<H>(wrap: ToolWrapper<H>, hostContext: H): ToolDefinition<any, any>[]; // per turn, for RunOptions.tools
@@ -1014,6 +1016,14 @@ N24 ([Outcome](../todos/done/N24-mcp-stdio.md#outcome)) built the MCP client ove
 1. **A server's request for user input keeps failing the call.** The call ends with an `McpError` whose `failure` is `input_required`, and no pause path is built. A server-supplied prompt is untrusted text that a person would read as if the harness had asked it. A pause would need binding to the call and to N13's signed pause, a wire form (N28 has none for grouped or sticky answers, nor an "authorization required" request; §6.3, questions 2 and 5) and HD16's taint handling. The question returns with the connectors work.
 2. **A project-supplied MCP config needs project trust, as N22's extensions do.** It is denied by default, the user sees each server's exact command and args, and the config is pinned by content hash, so a change asks again. N24 takes configs from host code only and builds none of this. Todo [N54](../todos/done/N54-project-mcp-configs.md) built it on 2026-11-26 as `loadProjectMcpServers()`, which reads `.mcp.json` at the project root with that gate. Its [Outcome](../todos/done/N54-project-mcp-configs.md#outcome) leaves one question open for the owner: whether approvals should live outside the project, since the lock file in the project lets a `git pull` that changes both `.mcp.json` and the lock file start a new command without asking.
 3. **A connected server writes an `extension_loaded` entry of tier `mcp`.** N24 built it. The entry records the server's name, the transport kind, a hash of the command and its args (never the args), the era and a hash of the tool list, and never an environment value. The protocol's `ExtensionLoadedEntry` gains an optional `mcp` member for these fields.
+
+### 6.7 The owner answered L12h1's three questions on 2026-11-28
+
+Writing the harness pages, [L12h](../todos/done/L12h-docs-harness-pages-1.md) found three workarounds in the examples, and [L12h1](../todos/done/L12h1-harness-example-friction.md) put each to the owner as a public API question. The owner chose the recommended option for each on 2026-11-28, and L12h1 built all three as additive changes in one `minor` changeset.
+
+1. **`@buildanagent/harness/session` exports `memoryLock()`**, next to `memoryStore()` and `memoryIndex()`. It keeps its locks in the process's memory, checks the key as the stores do, gives each hold its own token and has no lease, so a hold lasts until `release()` or the end of the process. It passes the lock conformance suite, whose lease case it skips. The book examples' `examples/lib/check.ts` and the session tests' `test/session/memory-backend.ts` drop their own locks.
+2. **`TurnResult` gains `answer`**, the text of the turn's last message when that message is the model's, calls no tool and has the stop reason `stop` or `length`, and `undefined` otherwise. A turn that ends on a tool call or its result, an approval pause, a failed or aborted model call or a hook's stop after a tool step has no answer. The quick start drops its `answerOf()` helper.
+3. **The registry takes `defineTool()` results as they are.** `register()` and `registerAll()` widen their input to a registration or a bare definition, which registers under its own name with the source `builtin`. A typed definition was already assignable to a registration's `definition`, so the cast guarded nothing; the friction was the loop that wrapped each definition. `order-tools.ts` and `triage-tools.ts` now make one `registerAll()` call.
 
 [hg]: ../guides/agent-harness.md
 [u18]: ../research/memory/retrieval-and-memory.md
