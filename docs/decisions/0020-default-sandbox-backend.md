@@ -1,6 +1,6 @@
 # 0020. Default to `srt` for interactive runs and Docker for headless runs, and run `none` only on an explicit unsafe flag
 
-- **Status:** Accepted (owner, 2026-11-18); todo N19's measurements can still revise it
+- **Status:** Accepted (owner, 2026-11-18); todo N19's measurements can still revise it; the no-interception rule gains a Cloudflare exception from [0061](0061-cloudflare-backend-intercepts-allowed-tls.md) (2026-11-28)
 - **Date:** 2026-11-18
 - **Plan:** [build-harness.md, HD4](../plans/build-harness.md#hd4-srt-for-interactive-runs-and-docker-for-headless-runs-accepted)
 

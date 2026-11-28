@@ -1,6 +1,6 @@
 # Cloudflare Sandbox 1.0 sends no HTTPS without a Worker in the middle, so N46b must intercept TLS or route each client
 
-**Plain allowlisted HTTPS fails on Cloudflare without interception, so the default needs a ruling too: N46b should intercept TLS for each allowed host with a handler that checks the host, at the cost of one trust step per container and one environment variable per Node process.** A reverse-proxy route over plain HTTP is the fallback that needs no CA.
+**Plain allowlisted HTTPS fails on Cloudflare without interception, so the default needs a ruling too: N46b should intercept TLS for each allowed host with a handler that checks the host, at the cost of one trust step per container and one environment variable per Node process.** A reverse-proxy route over plain HTTP is the fallback that needs no CA. The owner accepted interception on 2026-11-28 ([ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)).
 
 N46b, the Cloudflare sandbox backend, waits on one question: how does an allowlisted HTTPS request leave a Cloudflare sandbox, and where can a credential be added outside it? Its first design compiled `EgressPolicy` to `enableInternet = false`, `allowedHosts` and `outboundByHost`, and `@cloudflare/sandbox` 1.0 removed all three ([Move outbound rules][migrate]). On SDK 0.x, every HTTPS request failed with internet off and no interception ([browser-use fact-check][bu-fc], rows 112, 114 and 117). [ADR 0060](../../decisions/0060-sandboxes-hold-no-credentials-by-default.md) narrowed the owner's ruling to TLS interception for the opt-in credential route, unless plain allowlisted HTTPS also needs it. This note records todo [N50](../../todos/done/N50-cloudflare-sandbox-egress.md)'s live run on 2026-11-28, which answers that question on a real sandbox.
 
@@ -128,13 +128,13 @@ The CA changes with every container, so the step runs at every start and resume,
 
 If the owner rejects interception for the default, the fallback is case (a)'s reverse-proxy route. N46b would compile each allowed host to `interceptOutboundHttp("<host>.egress.internal", Route)`, and the harness would configure each client: npm's `registry`, Git's `insteadOf` and an environment variable or config file for each other tool. That route needs no CA and matches HD15, but any code that opens an `https://` URL itself fails, so a coding agent's arbitrary build steps would break.
 
-## Proposed ADR: on the Cloudflare backend, our own Worker terminates allowed TLS behind host checks
+## Accepted ADR: on the Cloudflare backend, our own Worker terminates allowed TLS behind host checks
 
-The text below is proposed for the owner to accept or reject, and it carries no number. It changes nothing on `srt`, Docker, E2B or Vercel. Accepting it adopts option 1; rejecting option 1 makes the Decision's last paragraph apply.
+The owner accepted option 1 of the text below on 2026-11-28 ("let's do 1"), and [ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md) is the record. The text stays here as it was proposed, with the number and status changed; where it differs from ADR 0061, the ADR rules. It changes nothing on `srt`, Docker, E2B or Vercel. Option 2, the checked plain-HTTP route in the Decision's last paragraph, is the fallback if interception later proves unworkable.
 
-> **NNNN. On the Cloudflare backend, our Worker intercepts TLS for each allowed host behind a host check, and adds an opt-in credential only on a checked route**
+> **0061. On the Cloudflare backend, our Worker intercepts TLS for each allowed host behind a host check, and adds an opt-in credential only on a checked route**
 >
-> - **Status:** Proposed — owner to confirm
+> - **Status:** Accepted (owner, 2026-11-28), option 1
 > - **Date:** 2026-11-28
 > - **Plan:** [build-harness.md, HD15](../../plans/build-harness.md#hd15-the-credential-proxy-injects-on-reverse-proxy-routes-not-by-intercepting-tls), as extended by [ADR 0060](../../decisions/0060-sandboxes-hold-no-credentials-by-default.md); the backend is todo [N46b](../../todos/ready/N46b-cloudflare-sandbox-backend.md)
 >
@@ -153,7 +153,7 @@ The text below is proposed for the owner to accept or reject, and it carries no 
 >
 > Authenticated actions stay host-side tools by default either way.
 >
-> If the owner declines option 1, the backend uses option 2 for the default and keeps the opt-in on option 2 as well. A credential route then becomes a checked plain-HTTP route in our Worker. It checks the host, method and path, adds the credential and sends the request on over HTTPS, as N50's route did (`"tokenOk":true`). That follows ADR 0060, which says reversing the opt-in means running our own routes.
+> The owner did not choose option 2, which stays the fallback. If interception proves unworkable, the backend would use option 2 for the default and keeps the opt-in on option 2 as well. A credential route then becomes a checked plain-HTTP route in our Worker. It checks the host, method and path, adds the credential and sends the request on over HTTPS, as N50's route did (`"tokenOk":true`). That follows ADR 0060, which says reversing the opt-in means running our own routes.
 >
 > **Consequences.**
 > - Each Cloudflare sandbox's trust store carries a CA that changes with each container. Our Worker, and the Cloudflare runtime that runs it, sees every allowed request in plaintext, credential or not.
@@ -177,9 +177,9 @@ The run created four resources, all on workers.dev with no route, custom domain,
 
 The run did not separately check the Durable Object namespace, because wrangler 4.160.1 has no command that lists namespaces; deleting the Worker removed the only code that could reach it. The containers ran for under an hour in all, counting the earlier attempts, on `lite`. At the overage rates of the Workers Paid plan that would cost under $0.01 ([Containers pricing][pricing]). The run probably stayed within the plan's included usage, but this session could not see the bill.
 
-## The owner's ruling now covers the default as well as the opt-in
+## The owner's ruling covers the default as well as the opt-in, and it chose interception
 
-Case (a) settled the question ADR 0060 left open: on Cloudflare, plain allowlisted HTTPS needs interception, so the owner's ruling covers the default as well as the opt-in. The run showed that per-host interception works for curl, Git, Node and npm. Its costs are one trust step per container, `NODE_EXTRA_CA_CERTS` in every Node process and a host check in every handler. A plain-HTTP route avoids the CA but breaks any client not configured for it. The owner's answer to the proposed ADR above decides N46b's route: accept it, and N46b compiles `EgressPolicy` as the six steps say; reject option 1, and N46b takes the plain-HTTP route. N46b waits for that answer.
+Case (a) settled the question ADR 0060 left open: on Cloudflare, plain allowlisted HTTPS needs interception, so the owner's ruling covers the default as well as the opt-in. The run showed that per-host interception works for curl, Git, Node and npm. Its costs are one trust step per container, `NODE_EXTRA_CA_CERTS` in every Node process and a host check in every handler. A plain-HTTP route avoids the CA but breaks any client not configured for it. On 2026-11-28 the owner accepted option 1 of the ADR above ([ADR 0061](../../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)), so N46b compiles `EgressPolicy` as the six steps say and is no longer on hold. The plain-HTTP route stays the fallback.
 
 [outbound]: https://developers.cloudflare.com/containers/configuration/outbound-traffic/
 [migrate]: https://developers.cloudflare.com/sandbox/sdk/migrate/outbound-traffic/

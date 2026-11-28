@@ -1,6 +1,6 @@
 # 0060. A sandbox holds no credentials by default, and provider-side injection is a narrow opt-in on the hosted backends
 
-- **Status:** Accepted (owner, 2026-11-25)
+- **Status:** Accepted (owner, 2026-11-25); the Cloudflare question it left open is settled by [0061](0061-cloudflare-backend-intercepts-allowed-tls.md) (2026-11-28)
 - **Date:** 2026-11-25
 - **Plan:** [build-harness.md, HD15](../plans/build-harness.md#hd15-the-credential-proxy-injects-on-reverse-proxy-routes-not-by-intercepting-tls), which this record extends to the hosted backends; the E2B and Vercel backends are todos N47b ([#421](https://github.com/laudebugs/buildanagent/pull/421)) and N48b ([#422](https://github.com/laudebugs/buildanagent/pull/422))
 
