@@ -2,9 +2,10 @@
 // It keeps the three exports the examples import, check(), scripted() and pricedScripted(), and leaves out what only
 // a Node run needs: the live mode, the gateway's offline test setup and the transcript recorder.
 //
-// check() behaves as the Node one does: a check that holds is reported, and one that fails throws. Some examples rely
-// on the throw; 12-weak-check.ts catches it to show that a strong check rejects an empty answer. A failure that nothing
-// catches ends the run with an error, as it ends the Node process.
+// check() behaves as the Node one does: a check that fails throws, and some examples rely on it; 12-weak-check.ts catches
+// the throw to show that a strong check rejects an empty answer. Every check is reported first, a failed one too, so
+// the reader sees a failure that the example caught, and a failure that nothing catches ends the run with an error, as
+// it ends the Node process.
 import { createModel, type Model } from "@buildanagent/gateway";
 import { ScriptedModel, type ScriptStep } from "@buildanagent/sdk/testing";
 
@@ -18,12 +19,14 @@ declare global {
   var __manualPlayground: PlaygroundSink | undefined;
 }
 
-// The id the Node examples record their scripted model under, kept so a run reads the same in both places.
+// The id the Node examples record their scripted model under (SCRIPTED_MODEL_ID in packages/sdk/examples/lib/
+// transcript.ts), so a run reads the same in both places. It is copied, not imported, because that module is the Node
+// transcript recorder, which the browser bundle must leave out; test/playground.test.ts checks that the two agree.
 const SCRIPTED_MODEL_ID = "scripted-model";
 
 export function check(cond: unknown, msg: string): asserts cond {
+  globalThis.__manualPlayground?.check(Boolean(cond), msg);
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
-  globalThis.__manualPlayground?.check(true, msg);
   console.log(`ok - ${msg}`);
 }
 

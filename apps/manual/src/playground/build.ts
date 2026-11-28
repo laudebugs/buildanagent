@@ -8,13 +8,11 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { Book } from "../book/load.js";
 import { transcriptPathOf } from "../book/transcripts.js";
-import { analyseExample, bundleHarness, PLAYGROUND_HARNESSES, pinMismatch } from "./bundle.js";
+import { analyseExample, bundleHarness, harnessOf, PLAYGROUND_HARNESSES, pinMismatch } from "./bundle.js";
+import { FRAME_URL } from "./paths.js";
 
 /** The manifest's format, raised when a field changes meaning. */
 export const PLAYGROUND_FORMAT = 1;
-
-/** Where the frame page is served; public/playground/frame.html. */
-export const FRAME_URL = "/playground/frame.html";
 
 /** One runnable example: its bundle's URL, the pin its listing's caption shows and its Node run's transcript. */
 export interface PlaygroundEntry {
@@ -69,15 +67,15 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
     try {
       analysis = await analyseExample(repoRoot, source);
     } catch (error) {
-      skipped[source.path] = `does not bundle for the browser: ${(error as Error).message.split("\n")[0]}`;
+      const message = error instanceof Error ? error.message : String(error);
+      skipped[source.path] = `does not bundle for the browser: ${message.split("\n")[0]}`;
       continue;
     }
     if (analysis.nodeImports.length > 0) {
       skipped[source.path] = `imports ${analysis.nodeImports.join(", ")}, which a browser does not have`;
       continue;
     }
-    const harness = PLAYGROUND_HARNESSES.get(source.harness);
-    const mismatch = harness && pinMismatch(source.pin, harness.mainPackage, analysis.resolvedVersion);
+    const mismatch = pinMismatch(source.pin, harnessOf(source.harness).mainPackage, analysis.resolvedVersion);
     if (mismatch !== undefined) throw new Error(`${source.path}: ${mismatch}`);
     runnable.set(source.harness, [...(runnable.get(source.harness) ?? []), source]);
   }

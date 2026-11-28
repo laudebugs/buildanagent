@@ -15,6 +15,7 @@ import {
   EXCLUDED,
   EXCLUDED_FOLDERS,
   FORMAT_VERSION,
+  inExcludedFolder,
   isExcluded,
   OPTIONAL_FONTS,
   SHELL_PAGES,
@@ -282,9 +283,7 @@ test("a second build of the same files gives the same id and the same worker", a
 
 test("every built page links the manifest and the touch icon, sets the theme colours and loads offline.js", () => {
   // The playground's runner frame is no page of the book, so it is left out (test/playground.test.ts checks it).
-  for (const path of allFiles().filter(
-    (file) => file.endsWith(".html") && ![...EXCLUDED_FOLDERS.keys()].some((folder) => file.startsWith(folder)),
-  )) {
+  for (const path of allFiles().filter((file) => file.endsWith(".html") && !inExcludedFolder(file))) {
     const html = readFileSync(join(out, path), "utf8");
     assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/, path);
     assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png">/, path);

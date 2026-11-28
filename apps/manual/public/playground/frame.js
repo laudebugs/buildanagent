@@ -13,6 +13,7 @@
   const describe = (value) => (value instanceof Error ? `${value.name}: ${value.message}` : String(value));
   const format = (value) => {
     if (typeof value === "string") return value;
+    if (value instanceof Error) return describe(value);
     try {
       return JSON.stringify(value);
     } catch {

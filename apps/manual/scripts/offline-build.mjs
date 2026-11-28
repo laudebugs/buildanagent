@@ -35,9 +35,14 @@ export const EXCLUDED_FOLDERS = new Map([
   ["playground/", "the optional playground, which loads from the network when a reader runs an example"],
 ]);
 
-/** Whether a file of dist/, by its path with forward slashes, is left out of the list. */
-export const isExcluded = (path) =>
-  EXCLUDED.has(path) || [...EXCLUDED_FOLDERS.keys()].some((folder) => path.startsWith(folder));
+/** Whether a file of dist/, by its relative path with either separator, sits in an excluded folder. */
+export const inExcludedFolder = (path) => {
+  const posix = path.split(sep).join("/");
+  return [...EXCLUDED_FOLDERS.keys()].some((folder) => posix.startsWith(folder));
+};
+
+/** Whether a file of dist/, by its relative path, is left out of the list. */
+export const isExcluded = (path) => EXCLUDED.has(path.split(sep).join("/")) || inExcludedFolder(path);
 
 /**
  * Returns the font files only a non-default reading pairing uses: every file of every pairing's faces but the default
@@ -140,7 +145,7 @@ function stampPages(dist, value) {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".html"))
     .map((entry) => relative(root, join(entry.parentPath, entry.name)))
     // The playground's frame page is no page of the book: the worker never serves it, so it carries no build mark.
-    .filter((page) => ![...EXCLUDED_FOLDERS.keys()].some((folder) => page.split(sep).join("/").startsWith(folder)));
+    .filter((page) => !inExcludedFolder(page));
   for (const page of pages) {
     const path = join(root, page);
     const html = readFileSync(path, "utf8");

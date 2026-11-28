@@ -1,7 +1,8 @@
 // The page's side of the playground runner (book plan BK25). runInFrame() frames a fresh, sandboxed copy of
-// /playground/frame.html, sends it one bundle to run, and collects what the frame reports until it finishes, fails or
+// the runner frame (FRAME_URL), sends it one bundle to run, and collects what the frame reports until it finishes, fails or
 // runs out of time. The frame gets `sandbox="allow-scripts"` and never `allow-same-origin`, so the code it runs has an
 // opaque origin and cannot reach the book's storage. Messages count only when they come from that frame's window.
+import { FRAME_URL } from "./paths.js";
 
 /** One check the example made: whether it held, and what it claimed. */
 export interface PlaygroundCheck {
@@ -35,7 +36,6 @@ export interface RunOptions {
   readonly onEvent?: (event: PlaygroundCheck | PlaygroundLog) => void;
 }
 
-const DEFAULT_FRAME = "/playground/frame.html";
 const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Runs one bundle, a URL the playground manifest lists, in a fresh sandboxed frame. */
@@ -44,9 +44,10 @@ export function runInFrame(bundle: string, options: RunOptions = {}): Promise<Pl
   frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "Playground runner";
   frame.hidden = true;
-  frame.src = options.frameUrl ?? DEFAULT_FRAME;
+  frame.src = options.frameUrl ?? FRAME_URL;
   const checks: PlaygroundCheck[] = [];
   const logs: PlaygroundLog[] = [];
+  let sent = false;
   return new Promise((resolveRun) => {
     const finish = (status: PlaygroundRun["status"], error?: string) => {
       clearTimeout(timer);
@@ -58,8 +59,15 @@ export function runInFrame(bundle: string, options: RunOptions = {}): Promise<Pl
       if (event.source !== frame.contentWindow) return;
       const data = event.data as Record<string, unknown> | null;
       if (data?.manualPlayground !== 1) return;
-      if (data.type === "ready") frame.contentWindow?.postMessage({ type: "run", bundle }, "*");
-      else if (data.type === "check") {
+      // The first "ready" starts the run. A later one means the frame's code reloaded the frame, which would run the
+      // bundle again and mix two runs' events, so it ends the run instead.
+      if (data.type === "ready") {
+        if (sent) finish("error", "the frame reloaded during the run");
+        else {
+          sent = true;
+          frame.contentWindow?.postMessage({ type: "run", bundle }, "*");
+        }
+      } else if (data.type === "check") {
         const check = { ok: data.ok === true, message: String(data.message) };
         checks.push(check);
         options.onEvent?.(check);

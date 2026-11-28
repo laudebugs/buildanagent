@@ -8,12 +8,18 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, test } from "vitest";
 import { directives, headersFor, parseHeaders } from "../scripts/lib/headers.mjs";
-import { isExcluded, listFiles } from "../scripts/offline-build.mjs";
+import { serveBook } from "../scripts/lib/offline-site.mjs";
+import { EXCLUDED_FOLDERS, isExcluded, listFiles } from "../scripts/offline-build.mjs";
 import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
+import type { Book } from "../src/book/load.js";
+import { PASSED_THROUGH } from "../src/offline/worker.js";
+import { buildPlayground } from "../src/playground/build.js";
 import { analyseExample, bundleHarness, pinMismatch } from "../src/playground/bundle.js";
+import { FRAME_URL } from "../src/playground/paths.js";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const fromRepo = (file: string) => relative(repoRoot, file).split(sep).join("/");
 const headersText = readFileSync(join(app, "public", "_headers"), "utf8");
 const rules = parseHeaders(headersText);
 const policyAt = (path: string) => directives(headersFor(rules, path).get("content-security-policy") ?? "");
@@ -34,9 +40,9 @@ test("a later rule's `!` drops what earlier rules set, and repeated values other
 });
 
 test("the runner frame gets one policy of its own: sandboxed, no network, framed only by the book", () => {
-  const frame = headersFor(rules, "/playground/frame.html").get("content-security-policy") ?? "";
+  const frame = headersFor(rules, FRAME_URL).get("content-security-policy") ?? "";
   assert.doesNotMatch(frame, /frame-ancestors 'none'/, "the book's policy was dropped, not joined");
-  const policy = policyAt("/playground/frame.html");
+  const policy = policyAt(FRAME_URL);
   assert.deepEqual(policy.get("sandbox"), ["allow-scripts"]);
   assert.deepEqual(policy.get("connect-src"), ["'none'"]);
   assert.deepEqual(policy.get("script-src"), ["'self'"]);
@@ -45,7 +51,7 @@ test("the runner frame gets one policy of its own: sandboxed, no network, framed
 });
 
 test("every other page keeps the book's policy, which now lets it frame the runner", () => {
-  for (const path of ["/", "/talking-to-a-model/", "/playground/packages-sdk/01-one-call.ABC.js"]) {
+  for (const path of ["/", "/talking-to-a-model/", "/playground/frame.html", "/playground/packages-sdk/01.ABC.js"]) {
     const policy = policyAt(path);
     assert.deepEqual(policy.get("frame-src"), ["'self'"], path);
     assert.deepEqual(policy.get("frame-ancestors"), ["'none'"], path);
@@ -62,10 +68,33 @@ test("the bundles allow the frame's cross-origin module imports, and nothing els
   assert.equal(headersFor(rules, "/_astro/page.js").get("access-control-allow-origin"), undefined);
 });
 
-test("the deploy still finds exactly one /* rule, so a preview's noindex header still applies", () => {
+test("a preview keeps the frame's own policy and adds its noindex header", () => {
   const preview = parseHeaders(previewHeaders(headersText));
   assert.equal(headersFor(preview, "/").get("x-robots-tag"), "noindex");
-  assert.equal(headersFor(preview, "/playground/frame.html").get("x-robots-tag"), "noindex");
+  assert.equal(headersFor(preview, FRAME_URL).get("x-robots-tag"), "noindex");
+  assert.equal(
+    headersFor(preview, FRAME_URL).get("content-security-policy"),
+    headersFor(rules, FRAME_URL).get("content-security-policy"),
+  );
+});
+
+test("the frame is served without .html, as the Worker's auto-trailing-slash serves it, under its own policy", async () => {
+  const root = join(work, "served");
+  mkdirSync(join(root, "playground"), { recursive: true });
+  writeFileSync(join(root, "playground", "frame.html"), "<p>frame</p>");
+  writeFileSync(join(root, "404.html"), "<p>missing</p>");
+  const { origin, close } = await serveBook(() => root);
+  try {
+    const redirect = await fetch(`${origin}/playground/frame.html`, { redirect: "manual" });
+    assert.equal(redirect.status, 307);
+    assert.equal(redirect.headers.get("location"), FRAME_URL);
+    const served = await fetch(`${origin}${FRAME_URL}`);
+    assert.equal(served.status, 200);
+    assert.equal(await served.text(), "<p>frame</p>");
+    assert.deepEqual(directives(served.headers.get("content-security-policy") ?? "").get("connect-src"), ["'none'"]);
+  } finally {
+    close();
+  }
 });
 
 test("the stand-in for lib/check.ts exports what the real module exports", async () => {
@@ -81,6 +110,14 @@ test("the stand-in for lib/check.ts exports what the real module exports", async
   );
 });
 
+test("the stand-in reports runs under the model id the Node transcripts record", () => {
+  const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
+  const node = readFileSync(join(repoRoot, "packages", "sdk", "examples", "lib", "transcript.ts"), "utf8");
+  const id = (text: string) => text.match(/SCRIPTED_MODEL_ID = "([^"]+)"/)?.[1];
+  assert.ok(id(node));
+  assert.equal(id(stand), id(node));
+});
+
 test("an example bundles with no Node built-in and with the SDK version its caption shows", async () => {
   const example = { path: "packages/sdk/examples/05-order-status-tool.ts", harness: "packages/sdk" };
   const analysis = await analyseExample(repoRoot, example);
@@ -94,11 +131,27 @@ test("an example that needs a Node built-in is found out", async () => {
   assert.ok(analysis.nodeImports.includes("node:http"), analysis.nodeImports.join(", "));
 });
 
+test("a bundle that keeps a node: import is never written", async () => {
+  const fixture = fromRepo(join(app, "test", "fixtures", "playground", "needs-node.ts"));
+  await assert.rejects(
+    bundleHarness(repoRoot, "packages/sdk", [fixture], join(work, "needs-node")),
+    /still imports node:fs/,
+  );
+});
+
 test("a bundle of another version than the caption shows is a mismatch", () => {
   assert.equal(pinMismatch(`@buildanagent/sdk@${sdkVersion}`, "@buildanagent/sdk", sdkVersion), undefined);
   assert.match(pinMismatch("@buildanagent/sdk@0.0.1", "@buildanagent/sdk", sdkVersion) ?? "", /caption shows/);
   assert.match(pinMismatch("ai@7.0.173", "@buildanagent/sdk", sdkVersion) ?? "", /another package/);
+  assert.match(pinMismatch("ai@7.0.173", "@buildanagent/sdk", undefined) ?? "", /another package/);
   assert.equal(pinMismatch("@buildanagent/sdk@0.0.1", "@buildanagent/sdk", undefined), undefined);
+});
+
+test("the build fails when a listing's caption shows another version than the bundle runs", async () => {
+  const path = "packages/sdk/examples/05-order-status-tool.ts";
+  const source = { path, harness: "packages/sdk", pin: "@buildanagent/sdk@0.0.1" };
+  const book = { inputs: { repoRoot }, index: { blocks: new Map([["listing", { source }]]) } } as unknown as Book;
+  await assert.rejects(buildPlayground(book, join(work, "pinned")), /caption shows @buildanagent\/sdk@0\.0\.1/);
 });
 
 test("examples built together share one copy of the SDK, and each keeps a small entry", async () => {
@@ -114,6 +167,13 @@ test("examples built together share one copy of the SDK, and each keeps a small 
     const text = bundles.files.find((file) => file.path === entry)?.text ?? "";
     assert.ok(text.length < 32 * 1024, `${entry} is ${text.length} bytes; the SDK belongs in a shared chunk`);
   }
+});
+
+test("the worker leaves to the browser exactly the folders the offline list leaves out", () => {
+  assert.deepEqual(
+    PASSED_THROUGH,
+    [...EXCLUDED_FOLDERS.keys()].map((folder) => `/${folder}`),
+  );
 });
 
 test("the offline list leaves the playground out, so saving the book never downloads it", () => {

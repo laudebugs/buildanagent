@@ -51,7 +51,8 @@
 # book's frame-ancestors 'none' would stop the book from framing its own runner. `!` drops the policy the /* rule set.
 # The new one keeps the frame on an opaque origin even when the page is opened on its own (sandbox allow-scripts),
 # lets it load only the book's own scripts, blocks every request the example's code makes (connect-src 'none'), and
-# lets only the book frame it.
-/playground/frame.html
+# lets only the book frame it. The path has no .html: under the Worker's default html_handling, auto-trailing-slash,
+# /playground/frame.html redirects to /playground/frame, which serves the file, and a rule matches the path served.
+/playground/frame
   ! Content-Security-Policy
   Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'

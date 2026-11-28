@@ -70,7 +70,8 @@ function sourceEntry(manifest: PackageManifest, subpath: string): string | undef
 }
 
 /** The resolution rules described at the top of this file. */
-function playgroundResolver(repoRoot: string, harness: PlaygroundHarness): Plugin {
+function playgroundResolver(repoRoot: string, harnessDir: string, harness: PlaygroundHarness): Plugin {
+  const checkModule = join(repoRoot, harnessDir, "examples", "lib", "check");
   return {
     name: "manual-playground",
     setup(b) {
@@ -91,11 +92,11 @@ function playgroundResolver(repoRoot: string, harness: PlaygroundHarness): Plugi
         if (target === undefined) return { errors: [{ text: `${args.path} is not an export of ${scope}/${name}` }] };
         return { path: resolve(dir, target) };
       });
-      // An example's `lib/check`, from the example itself or from a helper beside it.
+      // This harness's `lib/check`, from an example or from a helper beside it; any other `check` resolves as usual.
       b.onResolve({ filter: /(^|\/)check(\.js|\.ts)?$/ }, (args) => {
         if (!args.path.startsWith(".")) return undefined;
         const target = resolve(args.resolveDir, args.path).replace(/\.(js|ts)$/, "");
-        return target.endsWith("/examples/lib/check") ? { path: harness.checkShim } : undefined;
+        return target === checkModule ? { path: harness.checkShim } : undefined;
       });
     },
   };
@@ -131,11 +132,12 @@ function buildOptions(repoRoot: string, harnessDir: string, harness: PlaygroundH
     logLevel: "silent" as const,
     // Packages an example imports, such as zod, resolve from its harness, at the versions the harness pins.
     nodePaths: [join(repoRoot, harnessDir, "node_modules")],
-    plugins: [playgroundResolver(repoRoot, harness)],
+    plugins: [playgroundResolver(repoRoot, harnessDir, harness)],
   };
 }
 
-function harnessOf(harnessDir: string): PlaygroundHarness {
+/** The playground's entry for a harness directory; throws for a harness the playground cannot bundle. */
+export function harnessOf(harnessDir: string): PlaygroundHarness {
   const harness = PLAYGROUND_HARNESSES.get(harnessDir);
   if (harness === undefined) throw new Error(`the playground cannot bundle examples of ${harnessDir}`);
   return harness;
@@ -209,11 +211,15 @@ export async function bundleHarness(
   return { files: result.outputFiles.map((file) => ({ path: file.path, text: file.text })), entries };
 }
 
-/** Why a bundle's version differs from the listing's pin, `name@version`, or undefined when it does not. */
+/**
+ * Why a bundle's version differs from the listing's pin, `name@version`, or undefined when it agrees. A pin of another
+ * package is always a mismatch; an example that does not import the main package is not checked.
+ */
 export function pinMismatch(pin: string, mainPackage: string, resolvedVersion: string | undefined): string | undefined {
+  if (!pin.startsWith(`${mainPackage}@`)) return `the pin ${pin} names another package than ${mainPackage}`;
+  // An example that never imports the main package, such as one that calls only the gateway, has no version to check.
   if (resolvedVersion === undefined) return undefined;
   const expected = pin.slice(pin.lastIndexOf("@") + 1);
-  if (!pin.startsWith(`${mainPackage}@`)) return `the pin ${pin} names another package than ${mainPackage}`;
   return resolvedVersion === expected
     ? undefined
     : `bundled ${mainPackage}@${resolvedVersion}, but the listing's caption shows ${pin}`;

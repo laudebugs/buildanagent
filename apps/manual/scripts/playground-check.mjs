@@ -1,9 +1,9 @@
 // Runs every example the playground built, in Chromium, the way a reader's page will (book plan BK25). It serves the
-// built book with public/_headers' rules, opens the home page under the book's real content security policy, and runs
-// each bundle in the manifest through src/playground/host.ts. It fails unless every example finishes with all its
-// checks holding, the frame's messages come from an opaque origin, the page cannot reach the frame's storage, the
-// frame's response carries its own policy with `connect-src 'none'`, and no request leaves the local server. Each run
-// must make the same checks, in the same order, as the example's Node run, where its committed transcript records them.
+// built book with public/_headers' rules and the Worker's html_handling, opens the home page under the book's real
+// content security policy, and runs each bundle in the manifest through src/playground/host.ts. It fails unless every
+// example finishes, the checks that held are the ones the example's Node run recorded, in order, the frame's messages
+// come from an opaque origin, the page cannot reach the frame's storage, the frame's own policy is the one served and
+// blocks a fetch made inside the frame, and no request leaves the local server, which blocks any that tries.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground`. It needs Chromium through Playwright, as the other check:* scripts do.
@@ -12,23 +12,30 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
+import { directives } from "./lib/headers.mjs";
+import { serveBook } from "./lib/offline-site.mjs";
 
 /** The repository's root, which the manifest's transcript paths start from. */
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+
+// The host module, built for the check and served at a path the book never uses, so the check runs the same code a
+// page will without adding a file to the build.
+const HOST_URL = "/__playground-check/host.js";
+
+// A bundle served only to the check, under a name the frame accepts, that tries a request from inside the frame. The
+// frame's policy has connect-src 'none', so the browser must refuse it.
+const PROBE_URL = "/playground/check-probe/connect.PROBE.js";
+const PROBE = `let blocked = false;
+try { await fetch("/"); } catch { blocked = true; }
+globalThis.__manualPlayground.check(blocked, "a fetch from inside the frame is blocked");
+`;
 
 /** The checks an example's Node run made, in order, from its committed transcript. */
 function nodeChecks(transcript) {
   const events = JSON.parse(readFileSync(join(repoRoot, transcript), "utf8")).events;
   return events.filter((event) => event.kind === "check" && event.pass).map((event) => event.message);
 }
-
-import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
-import { directives } from "./lib/headers.mjs";
-import { serveBook } from "./lib/offline-site.mjs";
-
-// The host module, built for the check and served at a path the book never uses, so the check runs the same code a
-// page will without adding a file to the build.
-const HOST_URL = "/__playground-check/host.js";
 
 async function hostScript() {
   const result = await build({
@@ -45,6 +52,32 @@ async function hostScript() {
   return result.outputFiles[0].text;
 }
 
+/** Runs one bundle on the page, probing the frame's storage from the page while it runs. */
+function runOnPage(page, bundle) {
+  return page.evaluate(async (url) => {
+    const origins = [];
+    const record = (event) => {
+      if (event.data?.manualPlayground === 1) origins.push(event.origin);
+    };
+    addEventListener("message", record);
+    // While the run is under way, try to read the frame's storage from the page, as hostile code would.
+    let storage = "not probed";
+    const probe = setInterval(() => {
+      const frame = document.querySelector('iframe[sandbox="allow-scripts"]');
+      if (frame === null || storage !== "not probed") return;
+      try {
+        storage = String(frame.contentWindow.localStorage);
+      } catch (error) {
+        storage = error.name;
+      }
+    }, 1);
+    const result = await globalThis.manualPlaygroundCheck.runInFrame(url);
+    clearInterval(probe);
+    removeEventListener("message", record);
+    return { ...result, origins: [...new Set(origins)], storage };
+  }, bundle);
+}
+
 /** Runs the check with a Playwright module (`chromium` and the rest); returns what it found, or throws. */
 export async function checkPlayground(playwright) {
   const manifest = JSON.parse(readFileSync(join(dist, "playground", "manifest.json"), "utf8"));
@@ -57,58 +90,47 @@ export async function checkPlayground(playwright) {
     const page = await browser.newPage();
     const outside = [];
     const framePolicies = [];
-    page.on("request", (request) => {
-      if (!request.url().startsWith(origin)) outside.push(request.url());
-    });
     page.on("response", (response) => {
       if (new URL(response.url()).pathname === manifest.frame) {
         framePolicies.push(response.headers()["content-security-policy"] ?? "");
       }
     });
+    // Playwright tries the route registered last first: the two served files, then every other request, which goes
+    // to the local server or is blocked.
+    await page.route("**/*", (route) => {
+      if (route.request().url().startsWith(origin)) return route.continue();
+      outside.push(route.request().url());
+      return route.abort();
+    });
     await page.route(`${origin}${HOST_URL}`, (route) =>
       route.fulfill({ status: 200, contentType: "text/javascript", body: host }),
+    );
+    await page.route(`${origin}${PROBE_URL}`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: PROBE,
+      }),
     );
     await page.goto(`${origin}/`);
     await page.addScriptTag({ url: HOST_URL });
     const results = [];
     for (const [path, entry] of examples) {
-      const run = await page.evaluate(async (bundle) => {
-        const origins = [];
-        const record = (event) => {
-          if (event.data?.manualPlayground === 1) origins.push(event.origin);
-        };
-        addEventListener("message", record);
-        // While the run is under way, try to read the frame's storage from the page, as hostile code would.
-        let storage = "not probed";
-        const probe = setInterval(() => {
-          const frame = document.querySelector('iframe[sandbox="allow-scripts"]');
-          if (frame === null || storage !== "not probed") return;
-          try {
-            storage = String(frame.contentWindow.localStorage);
-          } catch (error) {
-            storage = error.name;
-          }
-        }, 1);
-        const result = await globalThis.manualPlaygroundCheck.runInFrame(bundle);
-        clearInterval(probe);
-        removeEventListener("message", record);
-        return { ...result, origins: [...new Set(origins)], storage };
-      }, entry.bundle);
+      const run = await runOnPage(page, entry.bundle);
       results.push({ path, ...run });
-      const failed = run.checks.filter((check) => !check.ok).map((check) => check.message);
+      const held = run.checks.filter((check) => check.ok).map((check) => check.message);
       assert.equal(run.status, "done", `${path}: ${run.status} ${run.error ?? ""}`);
-      assert.ok(run.checks.length > 0, `${path}: made no checks`);
-      assert.deepEqual(failed, [], `${path}: checks failed`);
+      assert.ok(held.length > 0, `${path}: no check held`);
       if (entry.transcript !== undefined) {
-        assert.deepEqual(
-          run.checks.map((check) => check.message),
-          nodeChecks(entry.transcript),
-          `${path}: its checks differ from its Node run's`,
-        );
+        assert.deepEqual(held, nodeChecks(entry.transcript), `${path}: its checks differ from its Node run's`);
       }
       assert.deepEqual(run.origins, ["null"], `${path}: the frame's origin is not opaque`);
       assert.equal(run.storage, "SecurityError", `${path}: the page reached the frame's storage`);
     }
+    const probe = await runOnPage(page, PROBE_URL);
+    assert.equal(probe.status, "done", `the connect probe: ${probe.status} ${probe.error ?? ""}`);
+    assert.deepEqual(probe.checks, [{ ok: true, message: "a fetch from inside the frame is blocked" }]);
     assert.ok(framePolicies.length > 0, "the frame page was never served");
     for (const policy of framePolicies) {
       const rules = directives(policy);
@@ -116,16 +138,18 @@ export async function checkPlayground(playwright) {
       assert.deepEqual(rules.get("frame-ancestors"), ["'self'"], policy);
       assert.deepEqual(rules.get("sandbox"), ["allow-scripts"], policy);
     }
-    assert.deepEqual(outside, [], "a request left the local server");
+    assert.deepEqual(outside, [], "a request tried to leave the local server");
     return results;
   } finally {
     await browser.close();
-    await close();
+    close();
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const results = await checkPlayground(loadPlaywright());
-  for (const run of results) console.log(`ok - ${run.path}: ${run.checks.length} checks held`);
-  console.log(`check:playground: ${results.length} examples ran in a sandboxed frame`);
+  for (const run of results) console.log(`ok - ${run.path}: ${run.checks.length} checks`);
+  console.log(
+    `check:playground: ${results.length} examples ran in a sandboxed frame, and a fetch inside it was blocked`,
+  );
 }
