@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T77` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan](../../plans/build-book.md) (Round T, the manual's reading experience; BK24) |
 | Round / milestone | Round T (the manual) |
 | Depends on | [T70](../done/T70-manual-reading-settings-ui.md) |
@@ -39,18 +39,18 @@ A reader of the manual can mark a passage two ways and read it in more themes. T
 
 ## Tasks
 
-- [ ] Derive the new themes' remaining colours and the new highlight and underline colours, and record every pair in `book-tokens.json`.
-- [ ] Generate the theme blocks and test their contrast with the existing checks.
-- [ ] Store, draw, list, export and share underlines, keeping version 2 values readable.
-- [ ] Replace the theme toggle with the picker.
-- [ ] Update the tests, the browser checks, the README, BK24 and the fact-check log.
+- [x] Derive the new themes' remaining colours and the new highlight and underline colours, and record every pair in `book-tokens.json`.
+- [x] Generate the theme blocks and test their contrast with the existing checks.
+- [x] Store, draw, list, export and share underlines, keeping version 2 values readable.
+- [x] Replace the theme toggle with the picker.
+- [x] Update the tests, the browser checks, the README, BK24 and the fact-check log.
 
 ## Acceptance criteria
 
-- [ ] Every text pair reaches 4.5:1 and every underline, edge and accent line reaches 3:1 in all six themes, recorded in `book-tokens.json` and checked by `test/contrast.test.ts`.
-- [ ] A version 2 value written before this change reads unchanged, and a highlight without a kind stays a highlight.
-- [ ] A stored theme applies before the first paint, and no stored theme follows the system.
-- [ ] `pnpm check`, `pnpm typecheck` and the manual's tests and build pass.
+- [x] Every text pair reaches 4.5:1 and every underline, edge and accent line reaches 3:1 in all six themes, recorded in `book-tokens.json` and checked by `test/contrast.test.ts`.
+- [x] A version 2 value written before this change reads unchanged, and a highlight without a kind stays a highlight.
+- [x] A stored theme applies before the first paint, and no stored theme follows the system.
+- [x] `pnpm check`, `pnpm typecheck` and the manual's tests and build pass.
 
 ## Tests
 
@@ -68,12 +68,16 @@ A reader of the manual can mark a passage two ways and read it in more themes. T
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` to `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` to `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` to `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Outcome
 
-To be written when the work is done.
+The manual now has seven highlight colours, an underline in four styles and eight colours, and six themes behind a theme picker. `check:marks` passes 30 checks in Chromium, and the note, panel, sheet, editor, settings, reading and touch-field checks pass with their updated expectations.
+
+- **Decisions.** An underline is a version 2 item with `kind` and `style`, and a highlight is stored exactly as before, so the version stays 2 and an older copy of the page still reads every mark. It draws an underline as a highlight of its colour and drops the two fields if it saves a change. A note leaves an underline's line as it is; its marker carries the note, outlined in the line's colour. Firefox 140 to 145 draws no line from a highlight, so there the script draws every underline in one neutral shade, read from the user agent because no feature query can tell. The themes live in a new `themes.css`, so the docs site's tokens file gains no theme it cannot pick. Without the popover API the theme button switches between light and dark, as the toggle did.
+- **Colours changed for contrast.** The proposed amber underline missed 3:1 on its hover shade in Clay and Cream light and on the page in Paper and Slate, so it became `#A87805`, `#A37405` and `#A77705` there. High contrast keeps its lines at 4.5:1, so its amber and coral underlines became `#9A6E04` and `#C5511D`. Every other proposed value passed unchanged ([fact-check rows T77-5 and T77-6](../../plans/reviews/fact-check-build-book.md#t77-underlines-three-highlight-colours-and-four-themes-in-the-manual)).
+- **Not checked.** Firefox and WebKit were not run, so the fallback shade and Safari's lines are checked only by the unit tests and MDN's data. `check:header` fails at 761 and 800 pixels on this machine, where the header row is wider than the window; T77 replaced a 36 pixel button with a 36 pixel button, and the same build from `main` fails the same way.

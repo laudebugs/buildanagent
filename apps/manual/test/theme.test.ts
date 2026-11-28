@@ -37,7 +37,9 @@ interface Run {
 }
 
 /** Runs the script as a page's <head> would, then fires DOMContentLoaded once the body holds the picker. */
-function run(options: { stored?: string | undefined; dark?: boolean; storage?: "throws"; popover?: boolean } = {}): Run {
+function run(
+  options: { stored?: string | undefined; dark?: boolean; storage?: "throws"; popover?: boolean } = {},
+): Run {
   const win = new Window({ url: "https://manual.buildanagent.fyi/" });
   const document = win.document as unknown as Document;
   const store = new Map<string, string>(options.stored ? [["manual-theme", options.stored]] : []);

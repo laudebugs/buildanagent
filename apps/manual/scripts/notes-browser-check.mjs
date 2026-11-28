@@ -324,7 +324,10 @@ async function runAt(name, viewport, mobile) {
   });
   await page.goto(CHAPTER);
   await page.waitForSelector(".notes-open");
-  check(await page.evaluate(() => CSS.highlights.size === 47), `${name}: the 47 highlight and underline names are registered`);
+  check(
+    await page.evaluate(() => CSS.highlights.size === 47),
+    `${name}: the 47 highlight and underline names are registered`,
+  );
 
   // 1. Pick a colour on the toolbar.
   const quote = await selectIn(page, 1, 20, 60);
