@@ -72,7 +72,7 @@ export interface CloudflareSandboxOptions {
   /**
    * The hosts and credential routes the sandbox may use. Its hosts, those in `allow` and those of its routes, must be
    * exactly the `network.allow` of each policy `provision()` is given. Without it, or with no route, `network.allow` is
-   * the whole allowlist and no credential is added, which is the default to keep. A route is an opt-in for a scoped,
+   * the whole allowlist and no credential is added; keep that default. A route is an opt-in for a scoped,
    * revocable or short-lived, low-value token only: the handler adds it from the Worker secret the route names, and
    * the Worker sees those requests in plain text. A git route is refused, because the handler can't filter git's refs.
    */
@@ -204,7 +204,8 @@ function reachOf(plan: CloudflareEgressPlan): string {
 /**
  * The claim a plan stores: a versioned tag and the SHA-256 of `reachOf(plan)`, 93 characters whatever the policy's
  * size. A plan with no intercept registers nothing, so it has no claim. A policy that differs only in `deny` makes the
- * same intercepts and so the same claim; its own read-back still compares `deny` with the request.
+ * same intercepts and so the same claim. `deny` creates no intercepts, so it has no effect on what the container
+ * reaches, and the read-back echoes it from the request.
  */
 async function claimOf(plan: CloudflareEgressPlan): Promise<string | undefined> {
   if (plan.intercepts.length === 0) return undefined;

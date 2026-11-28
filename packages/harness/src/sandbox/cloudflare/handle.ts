@@ -32,7 +32,7 @@ export const CLOUDFLARE_TRUST_COMMAND: readonly string[] = [
 timeout 10 sh -c 'until [ -s ${CLOUDFLARE_CA_PATH} ]; do sleep 0.1; done' && cat ${SYSTEM} ${CLOUDFLARE_CA_PATH} >${BUNDLE}.tmp && mv ${BUNDLE}.tmp ${BUNDLE}`,
 ];
 
-/** The variables every command gets once the CA is trusted: Node reads only its own list, and Python's `requests` too. */
+/** The variables every command gets once the CA is trusted. Node and Python's `requests` each read a CA list of their own. */
 export const CLOUDFLARE_CA_ENV: Readonly<Record<string, string>> = {
   NODE_EXTRA_CA_CERTS: CLOUDFLARE_CA_PATH,
   REQUESTS_CA_BUNDLE: BUNDLE,

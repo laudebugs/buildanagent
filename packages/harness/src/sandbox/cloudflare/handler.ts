@@ -186,7 +186,7 @@ async function serveRoute(
 
 /**
  * Serves one request from a sandbox's container. It forwards only when the request's protocol and host, read from
- * `new URL(request.url)`, are in `props`, and it refuses with `403` an IP address, an internal name such as
+ * `new URL(request.url)`, are in `props`. It refuses with `403` an IP address, an internal name such as
  * `localhost` or `metadata.google.internal`, a port other than the protocol's own, user info and any other host. A
  * forwarded request is sent with `redirect: "manual"`, so a redirect goes back to the sandbox and its next request is
  * checked again. With no credential route, a request is forwarded unchanged. A route's handler adds the credential,

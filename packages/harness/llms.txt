@@ -441,7 +441,7 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/harness/sandbox/cloudflare`
 
-- `CLOUDFLARE_CA_ENV`: The variables every command gets once the CA is trusted: Node reads only its own list, and Python's `requests` too.
+- `CLOUDFLARE_CA_ENV`: The variables every command gets once the CA is trusted.
 - `CLOUDFLARE_CA_PATH`: The per-container CA the HTTPS intercepts sign with, which appears once an HTTPS intercept is registered.
 - `CLOUDFLARE_EGRESS_REFUSED_HEADER`: The header every refusal carries, so a test or a log can tell the handler's answer from the upstream's.
 - `CLOUDFLARE_HOSTNAME_TARGETS`: The hostname targets one container holds, measured on 2026-11-28: the 65th HTTPS hostname is refused, and an HTTP target for a name takes a place of its own.
