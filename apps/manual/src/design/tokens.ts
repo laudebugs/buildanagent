@@ -13,9 +13,66 @@ export const TOKENS_CSS_URL = new URL("../styles/tokens.css", import.meta.url);
 /** Where the generated reading-settings CSS lives: the pairings' faces and the text-size steps. */
 export const READING_CSS_URL = new URL("../styles/reading.css", import.meta.url);
 
-/** The four colour sets: the page and the code or figure panel, each in a light and a dark mode. */
-export const COLOR_SETS = ["light", "dark", "panelLight", "panelDark"] as const;
+/** Where the generated theme CSS lives: the themes a reader picks beyond Clay and Cream's light and dark. */
+export const THEMES_CSS_URL = new URL("../styles/themes.css", import.meta.url);
+
+/** The page colour sets: Clay and Cream's light and dark, then each other palette in light and dark. */
+export const PAGE_SETS = [
+  "light",
+  "dark",
+  "paperLight",
+  "paperDark",
+  "slateLight",
+  "slateDark",
+  "forestLight",
+  "forestDark",
+  "contrastLight",
+  "contrastDark",
+] as const;
+
+/** The code and figure panel sets, one for each page set and in the same order. */
+export const PANEL_SETS = [
+  "panelLight",
+  "panelDark",
+  "panelPaperLight",
+  "panelPaperDark",
+  "panelSlateLight",
+  "panelSlateDark",
+  "panelForestLight",
+  "panelForestDark",
+  "panelContrastLight",
+  "panelContrastDark",
+] as const;
+
+/** Every colour set: the pages, then the panels. tokens.css holds the first two of each, themes.css the others. */
+export const COLOR_SETS = [...PAGE_SETS, ...PANEL_SETS] as const;
 export type ColorSet = (typeof COLOR_SETS)[number];
+
+/** Whether a set colours a code or figure panel rather than a page. */
+export function isPanelSet(set: ColorSet): boolean {
+  return (PANEL_SETS as readonly string[]).includes(set);
+}
+
+/**
+ * One theme a reader can pick: its id, as `data-theme` writes it, its palette's id and name, its scheme and its two
+ * colour sets. A palette has one theme in each scheme.
+ */
+export interface Theme {
+  readonly id: string;
+  readonly palette: string;
+  readonly label: string;
+  readonly scheme: "light" | "dark";
+  readonly page: ColorSet;
+  readonly panel: ColorSet;
+}
+
+/** The themes tokens.css writes: Clay and Cream, which the page follows from prefers-color-scheme. */
+export const SYSTEM_THEMES = ["light", "dark"] as const;
+
+/** The themes beyond Clay and Cream's light and dark, which themes.css writes, in the token file's order. */
+export function pickedThemes(tokens: BookTokens): Theme[] {
+  return tokens.color.themes.list.filter((theme) => !(SYSTEM_THEMES as readonly string[]).includes(theme.id));
+}
 
 /** A text colour measured on a background, both named by their key in the same set. */
 export interface TextPair {
@@ -78,6 +135,7 @@ export interface FluidSize {
 
 export interface BookTokens {
   readonly color: Readonly<Record<ColorSet, ColorGroup>> & {
+    readonly themes: { readonly list: readonly Theme[] };
     readonly nonText: { readonly contrast: readonly ColorPair[] };
     readonly decorativeOnly: { readonly contrast: readonly ColorPair[] };
   };
@@ -112,8 +170,9 @@ function missingKeys(from: ColorGroup, to: ColorGroup): string[] {
 }
 
 /**
- * Every reason the token file cannot generate CSS: a colour that is not `#rrggbb`, or a page or panel token that has
- * a value in one mode only, which would leave the other mode showing the wrong colour.
+ * Every reason the token file cannot generate CSS: a colour that is not `#rrggbb`, a page or panel token that one set
+ * has and another lacks, which would leave that theme showing another theme's colour, or a theme list that does not
+ * name each page set once with its own panel, Clay and Cream first.
  */
 export function tokenProblems(tokens: BookTokens): string[] {
   const problems: string[] = [];
@@ -122,16 +181,37 @@ export function tokenProblems(tokens: BookTokens): string[] {
       if (!HEX_COLOR.test(value)) problems.push(`${set}.${key} is ${value}, not a #rrggbb colour`);
     }
   }
-  const twins: readonly [ColorSet, ColorSet][] = [
-    ["light", "dark"],
-    ["dark", "light"],
-    ["panelLight", "panelDark"],
-    ["panelDark", "panelLight"],
-  ];
-  for (const [from, to] of twins) {
-    for (const key of missingKeys(tokens.color[from], tokens.color[to])) {
-      problems.push(`${from}.${key} has no ${to} value`);
+  // Each set is compared both ways with the first of its kind, so a key in either one alone is reported.
+  for (const sets of [PAGE_SETS, PANEL_SETS]) {
+    const [first, ...others] = sets;
+    for (const other of others) {
+      for (const [from, to] of [
+        [first, other],
+        [other, first],
+      ] as const) {
+        for (const key of missingKeys(tokens.color[from], tokens.color[to])) {
+          problems.push(`${from}.${key} has no ${to} value`);
+        }
+      }
     }
+  }
+  const themes = tokens.color.themes.list;
+  const pages = themes.map((theme) => theme.page);
+  if (pages.join() !== PAGE_SETS.join()) problems.push(`the themes name the page sets ${pages.join(", ")}`);
+  themes.forEach((theme, index) => {
+    if (theme.panel !== PANEL_SETS[index]) problems.push(`theme ${theme.id} names the panel ${theme.panel}`);
+    if (theme.scheme !== "light" && theme.scheme !== "dark")
+      problems.push(`theme ${theme.id} has no light or dark scheme`);
+    // Clay and Cream keeps the ids light and dark; every other theme is <palette>-<scheme>.
+    const id = theme.palette === "clay" ? theme.scheme : `${theme.palette}-${theme.scheme}`;
+    if (!/^[a-z]+$/.test(theme.palette) || theme.id !== id) problems.push(`theme ${theme.id} should be ${id}`);
+  });
+  if (themes[0]?.id !== "light" || themes[1]?.id !== "dark")
+    problems.push("the first two themes must be light and dark");
+  for (const palette of new Set(themes.map((theme) => theme.palette))) {
+    const schemes = themes.filter((theme) => theme.palette === palette).map((theme) => theme.scheme);
+    if (schemes.join() !== "light,dark")
+      problems.push(`palette ${palette} needs a light and a dark theme, in that order`);
   }
   return problems;
 }
@@ -142,7 +222,7 @@ function kebab(name: string): string {
 
 /** The custom property a colour token becomes: `--color-text-soft` for the page, `--panel-comment` for a panel. */
 export function colorProperty(set: ColorSet, key: string): string {
-  return set === "light" || set === "dark" ? `--color-${kebab(key)}` : `--panel-${kebab(key)}`;
+  return isPanelSet(set) ? `--panel-${kebab(key)}` : `--color-${kebab(key)}`;
 }
 
 function declarations(tokens: BookTokens, sets: readonly ColorSet[], scheme: string, indent: string): string[] {
@@ -277,6 +357,33 @@ export function tokensCss(tokens: BookTokens, options: TokensCssOptions = {}): s
     "}",
     "",
   ].join("\n");
+}
+
+const THEMES_HEADER = [
+  "Generated from docs/design/book-tokens.json by apps/manual/scripts/generate-tokens.ts. Do not edit: change the",
+  "JSON file and run `pnpm --filter @buildanagent/manual tokens`.",
+];
+
+/**
+ * The themes a reader picks beyond Clay and Cream: each one's page and panel values under `:root[data-theme="<id>"]`
+ * and `[data-theme="<id>"]`. The root selector has the same specificity as tokens.css's dark rule,
+ * `:root:not([data-theme="light"])`, so this file must load after tokens.css to win under a dark system setting; a
+ * test checks that order. The plain attribute selector lets an element, such as the picker's sample, show a theme.
+ */
+export function themesCss(tokens: BookTokens): string {
+  const problems = tokenProblems(tokens);
+  if (problems.length > 0) throw new Error(`book-tokens.json cannot generate CSS:\n${problems.join("\n")}`);
+  const lines = [...comment(THEMES_HEADER), ""];
+  for (const theme of pickedThemes(tokens)) {
+    lines.push(
+      `:root[data-theme="${theme.id}"],`,
+      `[data-theme="${theme.id}"] {`,
+      ...declarations(tokens, [theme.page, theme.panel], theme.scheme, "  "),
+      "}",
+      "",
+    );
+  }
+  return lines.join("\n");
 }
 
 /** The face a pairing names: the book's own display or body font, or one of the reading faces. */

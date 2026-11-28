@@ -1,6 +1,6 @@
 // Checks the note editor's flow, in desktop and iPhone 14 touch Chromium and, when a WebKit build is installed, in
 // iPhone 14 WebKit (the engine Safari uses):
-//  - Add note on a selection opens the note editor, not the notes panel, with the four colours and focus in the field,
+//  - Add note on a selection opens the note editor, not the notes panel, with the seven colours and focus in the field,
 //    and Escape then drops the new highlight;
 //  - the note field has focus as soon as the add-note sheet opens, and on Edit with the caret at the end of the note;
 //  - Save, Remove, the Close button, Escape and a swipe down all close the editor, leave it display:none and out of
@@ -136,8 +136,8 @@ async function run(label, context, mobile) {
     `${label}: Add note focuses it inside the click (${await atClick()})`,
   );
   check(
-    (await page.locator(".notes-pop [role='radio']").count()) === 4,
-    `${label}: the new note has the four colour dots`,
+    (await page.locator(".notes-pop .notes-colors [role='radio']").count()) === 7,
+    `${label}: the new note has the seven colour dots`,
   );
   check(s.highlights === 1 && s.stored === null, `${label}: the new highlight is drawn and nothing is stored yet`);
   await page.keyboard.press("Escape");

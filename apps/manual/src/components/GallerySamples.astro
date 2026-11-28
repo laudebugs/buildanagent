@@ -19,7 +19,7 @@ import Sidebar from "./Sidebar.astro";
 import SideNote from "./SideNote.astro";
 import TabPanel from "./TabPanel.astro";
 import Tabs from "./Tabs.astro";
-import ThemeToggle from "./ThemeToggle.astro";
+import ThemePicker from "./ThemePicker.astro";
 import type { ContentsPart, FigureStep, ListingLine, ListingNote, ReplayEvent } from "./types.js";
 
 // Every component with sample data, for the gallery page. The page renders this twice, once per theme, so every id
@@ -99,10 +99,10 @@ const events: ReplayEvent[] = [
 ---
 
 <div class="gallery__item">
-  <h3>Header controls: search box and theme toggle</h3>
+  <h3>Header controls: search box and theme picker</h3>
   <div class="controls">
     <SearchBox id={id("search")} />
-    <ThemeToggle />
+    <ThemePicker id={id("theme")} />
   </div>
 </div>
 

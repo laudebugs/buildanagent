@@ -46,7 +46,8 @@ const COMPONENTS = [
   "contents",
   "sidebar",
   "prev-next",
-  "theme-toggle",
+  "theme-picker",
+  "theme-panel",
 ];
 
 test("the gallery shows the page line in its three states", () => {
@@ -64,7 +65,8 @@ test("the gallery renders every component once in the light theme and once in th
   const html = gallery();
   assert.match(html, /<section class="gallery__theme layout" data-theme="light"/);
   assert.match(html, /<section class="gallery__theme layout" data-theme="dark"/);
-  const [light = "", dark = ""] = html.split('data-theme="dark"');
+  // The header's theme list holds a dark sample too, so the page is split at the dark section itself.
+  const [light = "", dark = ""] = html.split('<section class="gallery__theme layout" data-theme="dark"');
   for (const name of COMPONENTS) {
     const pattern = new RegExp(`class="([^"]* )?${name}( [^"]*)?"`);
     assert.match(light, pattern, `the light half renders .${name}`);
@@ -80,7 +82,7 @@ test("the gallery stays out of the search index and out of search engines", () =
 
 test("without JavaScript the gallery shows no dead controls and every step and event", () => {
   const html = gallery();
-  for (const tag of html.match(/<[a-z]+[^>]*data-(step-controls|theme-toggle)[^>]*>/g) ?? []) {
+  for (const tag of html.match(/<[a-z]+[^>]*data-(step-controls|theme-picker)[^>]*>/g) ?? []) {
     assert.match(tag, /\shidden(\s|>|=)/, `${tag} renders hidden until its script runs`);
   }
   assert.equal((html.match(/class="stepper__step"/g) ?? []).length, 6);
@@ -484,19 +486,47 @@ test("every response asks for HTTPS for a year, subdomains included, without joi
   }
 });
 
-test("the theme toggle is an icon button whose name says what a press does, and the stylesheet picks the icon", () => {
+test("the theme picker opens a mode switch and every palette, each named and shown in its light and dark colours", () => {
   const html = gallery();
-  const button = html.match(/<button[^>]*data-theme-toggle[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
-  assert.match(button, /aria-label="Switch theme"/);
-  assert.match(button, /theme-toggle__icon--sun/);
-  assert.match(button, /theme-toggle__icon--moon/);
-  assert.equal((button.match(/aria-hidden="true"/g) ?? []).length, 2, "each icon is hidden from screen readers");
-  assert.doesNotMatch(button, />\s*Switch theme\s*</, "the button holds no visible text");
+  const button =
+    html.match(/<button[^>]*data-theme-picker[^>]*popovertarget="light-theme"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+  assert.match(button, /aria-label="Theme"/, "theme.js names the theme in use; the markup starts with the plain name");
+  assert.match(button, /popovertarget="light-theme"/);
+  assert.equal((button.match(/aria-hidden="true"/g) ?? []).length, 1, "its icon is hidden from screen readers");
+  assert.doesNotMatch(button, />\s*Theme\s*</, "the button holds no visible text");
+  const panel = html.match(/<div class="theme-panel" id="light-theme"[\s\S]*?<\/div>\s*(?=<\/div>)/)?.[0] ?? "";
+  assert.match(panel, /popover="auto"/);
+  assert.match(panel, /<legend class="theme-panel__title">Palette<\/legend>/);
+  assert.match(panel, /<legend class="theme-panel__title">Mode<\/legend>/);
+  const modes = [...panel.matchAll(/name="light-theme-mode" value="([a-z]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(modes, ["light", "dark", "device"]);
+  const options = [...panel.matchAll(/name="light-theme-palette" value="([a-z]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(options, ["clay", "paper", "slate", "forest", "contrast"]);
+  const names = [...panel.matchAll(/<span data-theme-name>([^<]+)<\/span>/g)].map((match) => match[1]?.trim());
+  assert.deepEqual(names, [
+    "Light",
+    "Dark",
+    "Match this device",
+    "Clay and Cream",
+    "Paper",
+    "Slate",
+    "Forest",
+    "High contrast",
+  ]);
+  for (const palette of ["paper", "slate", "forest", "contrast"]) {
+    for (const scheme of ["light", "dark"]) {
+      assert.match(
+        panel,
+        new RegExp(`<span data-theme="${palette}-${scheme}">Aa</span>`),
+        `${palette} shows its ${scheme} sample`,
+      );
+    }
+  }
   const css = files(".css")
     .map((path) => readFileSync(join(out, path), "utf8"))
     .join("");
-  assert.match(css, /\.theme-toggle\[data-mode=dark\] \.theme-toggle__icon--sun/);
-  assert.match(css, /\.theme-toggle\[data-mode=light\] \.theme-toggle__icon--moon/);
+  assert.match(css, /:root\[data-theme=forest-dark\],\[data-theme=forest-dark\]\{color-scheme:dark;/);
+  assert.match(css, /:root\[data-theme=forest-light\],\[data-theme=forest-light\]\{color-scheme:light;/);
 });
 
 test("every page ends with a footer whose links to the repository and the author's profiles open in a new window", () => {

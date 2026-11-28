@@ -246,7 +246,7 @@ async function run(name, context) {
   );
   checkPlaced(s, `${name} new note`, "below");
 
-  // 2. The accessibility tree: a named dialog, a named radio group of four named radios, a labelled field.
+  // 2. The accessibility tree: a named dialog, the kinds and the seven named colour radios, a labelled field.
   const tree = await page.locator(".notes-pop").ariaSnapshot();
   for (const line of [
     'dialog "New note"',
@@ -255,6 +255,12 @@ async function run(name, context) {
     'radio "Green"',
     'radio "Blue"',
     'radio "Pink"',
+    'radio "Coral"',
+    'radio "Violet"',
+    'radio "Teal"',
+    'radiogroup "Mark"',
+    'radio "Highlight" [checked]',
+    'radio "Underline"',
     'textbox "Note"',
     'button "Save note"',
     'button "Cancel"',
@@ -273,7 +279,7 @@ async function run(name, context) {
       described: described?.textContent ?? null,
       duplicateIds: ids.filter((id, i) => ids.indexOf(id) !== i),
       unnamed: unnamed.length,
-      tabStops: [...pop.querySelectorAll("[role='radio']")].filter((el) => el.tabIndex === 0).length,
+      tabStops: [...pop.querySelectorAll(".notes-colors [role='radio']")].filter((el) => el.tabIndex === 0).length,
     };
   });
   check(a11y.described === "0 / 500", `${name}: the field is described by its count`);
@@ -298,7 +304,7 @@ async function run(name, context) {
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   s = await read(page);
-  check((s.painted["manual-hl-pink"] ?? []).includes(quote.trim()), `${name}: ArrowLeft wraps round to pink`);
+  check((s.painted["manual-hl-teal"] ?? []).includes(quote.trim()), `${name}: ArrowLeft wraps round to teal`);
   await page.click(".notes-pop [role='radio'][data-color='blue']");
   s = await read(page);
   check(
@@ -489,7 +495,10 @@ async function run(name, context) {
   await page.waitForSelector(".notes-pop:popover-open");
   s = await read(page);
   check(s.label === "Highlight", `${name}: a highlight's popover is labelled Highlight`);
-  check((await page.locator(".notes-pop [role='radio']").count()) === 4, `${name}: it has the same four colour radios`);
+  check(
+    (await page.locator(".notes-pop .notes-colors [role='radio']").count()) === 7,
+    `${name}: it has the same seven colour radios`,
+  );
   checkPlaced(s, `${name} saved highlight`, "below");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(100);
@@ -543,7 +552,7 @@ async function run(name, context) {
   await page.keyboard.press("Alt+Shift+N");
   const toolbarFocus = await page.evaluate(() => Boolean(document.activeElement?.closest(".notes-toolbar")));
   check(toolbarFocus, `${name}: Alt+Shift+N moves focus into the toolbar`);
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 16; i += 1) {
     if ((await page.evaluate(() => document.activeElement?.textContent)) === "Add note") break;
     await page.keyboard.press("Tab");
   }
@@ -566,8 +575,8 @@ async function run(name, context) {
   s = await read(page);
   checkClosed(s, `${name} keyboard Save`);
   check(
-    storedNotes(s)[0]?.note === "From the keyboard." && storedNotes(s)[0]?.color === "pink",
-    `${name} keyboard: the note is saved in pink, the colour End chose`,
+    storedNotes(s)[0]?.note === "From the keyboard." && storedNotes(s)[0]?.color === "teal",
+    `${name} keyboard: the note is saved in teal, the colour End chose`,
   );
   check(
     s.activeTag.includes("notes-marker") || s.activeTag.includes("notes-dot"),
