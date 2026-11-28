@@ -161,24 +161,60 @@ test("the tabs show one listing at a time, switch from the keyboard and make no 
   assert.deepEqual(requests, []);
 });
 
-test("a link into a hidden tab selects that tab, whether clicked, in the address bar on arrival, or reached by going back", async () => {
-  const shown = () => [...document.querySelectorAll<HTMLElement>(".tabs__panel")].map((panel) => !panel.hidden);
+const shownPanels = () => [...document.querySelectorAll<HTMLElement>(".tabs__panel")].map((panel) => !panel.hidden);
+const spyOnScroll = () =>
+  vi.spyOn(window.HTMLElement.prototype as unknown as HTMLElement, "scrollIntoView").mockImplementation(() => {});
+
+test("arriving with the fragment of a listing in a hidden tab shows that tab and scrolls to the listing", async () => {
+  const scroll = spyOnScroll();
   window.location.hash = "#lst-hello-other";
   await import("../src/scripts/tabs.js");
-  assert.deepEqual(shown(), [false, true], "arriving with the second listing's fragment shows its tab");
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.equal((scroll.mock.contexts[0] as unknown as HTMLElement | undefined)?.id, "lst-hello-other");
+  assert.deepEqual(requests, []);
+});
 
+test("a reload with that fragment shows the tab but keeps the scroll position the browser restored", async () => {
+  const scroll = spyOnScroll();
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload" } as unknown as PerformanceEntry]);
+  window.location.hash = "#lst-hello-other";
+  await import("../src/scripts/tabs.js");
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.equal(scroll.mock.calls.length, 0);
+});
+
+test("a plain click on a link into a hidden tab shows the tab, even when the address bar already holds its fragment", async () => {
+  window.location.hash = "#lst-hello-other";
+  await import("../src/scripts/tabs.js");
   document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
-  assert.deepEqual(shown(), [true, false]);
+  assert.deepEqual(shownPanels(), [true, false]);
   document.body.insertAdjacentHTML("beforeend", '<a id="to-other" href="/second/#lst-hello-other">Listing</a>');
   document.getElementById("to-other")?.click();
-  assert.deepEqual(shown(), [false, true], "a click on a link to the fragment already in the address bar shows it");
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.deepEqual(requests, []);
+});
 
-  // Going back to that fragment changes the address without a click; the browser then fires hashchange, which
-  // happy-dom fires on its own timers, so the test fires it here.
-  document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
-  assert.equal(window.location.hash, "#lst-hello-other");
+test("a click that opens the link elsewhere or that another script handled leaves the tabs as they are", async () => {
+  await import("../src/scripts/tabs.js");
+  document.body.insertAdjacentHTML("beforeend", '<a id="to-other" href="/second/#lst-hello-other">Listing</a>');
+  const link = document.getElementById("to-other");
+  const MouseEventClass = window.MouseEvent as unknown as typeof MouseEvent;
+  for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }]) {
+    link?.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true, ...init }));
+  }
+  link?.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  link?.dispatchEvent(new MouseEventClass("click", { bubbles: true, cancelable: true }));
+  assert.deepEqual(shownPanels(), [true, false]);
+});
+
+test("a hash change, as going back to a fragment makes, shows the tab and scrolls to the listing", async () => {
+  const scroll = spyOnScroll();
+  await import("../src/scripts/tabs.js");
+  // happy-dom fires hashchange on its own timers, which the fake timers hold, so the test fires it as the browser does.
+  window.location.hash = "#lst-hello-other";
   window.dispatchEvent(new window.Event("hashchange"));
-  assert.deepEqual(shown(), [false, true], "a hash change, as going back makes, shows the tab");
+  assert.deepEqual(shownPanels(), [false, true]);
+  assert.equal((scroll.mock.contexts[0] as unknown as HTMLElement | undefined)?.id, "lst-hello-other");
   assert.deepEqual(requests, []);
 });
 

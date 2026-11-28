@@ -222,7 +222,7 @@ A `:::tabs` block holds two or more file listings, usually from different harnes
 :::
 ```
 
-Each listing keeps its own number, path and pin, and its caption names its tab. Without JavaScript the listings follow one another, each under a heading made from its caption, one level below the heading the block follows. Because the heading shows the caption, the caption line below it shows only the number, path, lines and pin. The chapter's "On this page" list leaves these headings out. With JavaScript, `scripts/tabs.ts` turns those headings into a tab list that the arrow keys, Home and End move through. The block fails when it holds anything but file listings, holds fewer than two, or has a caption of its own.
+Each listing keeps its own number, path and pin, and its caption names its tab. Without JavaScript the listings follow one another, each under a heading made from its caption, one level below the heading the block follows. Because the heading shows the caption, the caption line below it shows only the number, path, lines and pin. The chapter's "On this page" list leaves these headings out. With JavaScript, `scripts/tabs.ts` turns those headings into a tab list that the arrow keys, Home and End move through. A link to anything in a hidden tab, such as `[[lst:id]]` for a listing in the second tab, shows that tab first: on a plain click, on arrival with the fragment and on going back or forward. The block fails when it holds anything but file listings, holds fewer than two, or has a caption of its own.
 
 ### A replay steps through a recorded run
 

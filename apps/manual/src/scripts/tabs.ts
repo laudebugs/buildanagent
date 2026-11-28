@@ -21,8 +21,8 @@ function nextIndex(key: string, index: number, count: number): number | undefine
   return undefined;
 }
 
-// Each enhanced panel and the call that selects its tab, so a link to anything inside a hidden panel can show it first.
-const selectors = new Map<HTMLElement, () => void>();
+// Each enhanced panel and the call that shows it, so a link to anything inside a hidden panel can show it first.
+const showPanel = new Map<HTMLElement, () => void>();
 
 function enhance(root: HTMLElement): void {
   const panels = [...root.querySelectorAll<HTMLElement>(":scope > .tabs__panel")];
@@ -43,11 +43,13 @@ function enhance(root: HTMLElement): void {
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
     list.append(tab);
-    selectors.set(panel, () => select(tabs, panels, i, false));
     return tab;
   });
   tabs.forEach((tab, i) => {
-    tab.addEventListener("click", () => select(tabs, panels, i, false));
+    const show = () => select(tabs, panels, i, false);
+    const panel = panels[i];
+    if (panel) showPanel.set(panel, show);
+    tab.addEventListener("click", show);
     tab.addEventListener("keydown", (event) => {
       const next = nextIndex(event.key, i, tabs.length);
       if (next === undefined) return;
@@ -61,40 +63,56 @@ function enhance(root: HTMLElement): void {
 }
 
 /**
+ * The element a fragment names, looked up as HTML does: the fragment as written first, then percent-decoded.
+ */
+function fragmentTarget(hash: string): HTMLElement | null {
+  const raw = hash.slice(1);
+  if (raw === "") return null;
+  const found = document.getElementById(raw);
+  if (found) return found;
+  try {
+    return document.getElementById(decodeURIComponent(raw));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Shows the tab that holds the element a fragment names, such as a listing in a tab other than the first. A browser
  * cannot scroll to an element inside a hidden panel, so a link to one would otherwise do nothing. Returns the element
- * when its tab was hidden and is now selected.
+ * when its tab was hidden and is now shown.
  */
 function reveal(hash: string): HTMLElement | undefined {
-  if (hash.length < 2) return undefined;
-  let target: HTMLElement | null;
-  try {
-    target = document.getElementById(decodeURIComponent(hash.slice(1)));
-  } catch {
-    return undefined;
-  }
+  const target = fragmentTarget(hash);
   const panel = target?.closest<HTMLElement>(".tabs__panel");
-  const selectTab = panel?.hidden ? selectors.get(panel) : undefined;
-  if (!target || !selectTab) return undefined;
-  selectTab();
+  const show = panel?.hidden ? showPanel.get(panel) : undefined;
+  if (!target || !show) return undefined;
+  show();
   return target;
 }
 
-const revealAndScroll = (): void => reveal(window.location.hash)?.scrollIntoView();
-
 for (const root of document.querySelectorAll<HTMLElement>(".tabs")) enhance(root);
 
-// A click on a link into this page selects the tab before the browser follows the link, so the browser's own scroll
-// finds the target visible. That covers a link to the fragment already in the address bar too, which fires no
-// hashchange.
+// A plain click on a link into this page shows the tab before the browser follows the link, so the browser's own
+// scroll finds the target visible. That covers a link to the fragment already in the address bar too, which fires no
+// hashchange. A click that opens the link elsewhere, or that another script has handled, leaves this page as it is.
 document.addEventListener("click", (event) => {
-  const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href*='#']");
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href*='#']") : null;
   if (link && link.pathname === window.location.pathname && link.origin === window.location.origin) reveal(link.hash);
 });
-// Arriving from another page, or going back and forward, the browser has already tried to scroll while the panel was
-// hidden, so the script scrolls once the tab shows.
-window.addEventListener("hashchange", revealAndScroll);
-revealAndScroll();
+
+// Going back or forward to a fragment, the browser has already tried to scroll while the panel was hidden, so the
+// script scrolls once the tab shows.
+window.addEventListener("hashchange", () => reveal(window.location.hash)?.scrollIntoView());
+
+// Arriving with a fragment, the same holds. A reload or a return through history restores the reader's own scroll
+// position, so the tab shows without moving the page.
+const arrival = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+const restored = arrival?.type === "reload" || arrival?.type === "back_forward";
+const revealed = reveal(window.location.hash);
+if (!restored) revealed?.scrollIntoView();
 
 // A module, so its functions stay out of the global scope the other page scripts share.
 export {};
