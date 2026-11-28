@@ -1,0 +1,3510 @@
+{
+  "format": 2,
+  "example": "17-plan-buffer",
+  "file": "packages/sdk/examples/17-plan-buffer.ts",
+  "harness": "packages/sdk",
+  "pin": "@buildanagent/sdk@workspace",
+  "mock": "@buildanagent/sdk@workspace",
+  "events": [
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-1",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-1",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-0",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack bread",
+                "pack milk",
+                "pack eggs",
+                "pack tea",
+                "pack rice"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-0",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack bread",
+                  "pack milk",
+                  "pack eggs",
+                  "pack tea",
+                  "pack rice"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-0",
+            "name": "act",
+            "input": {
+              "action": "pack bread"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 5,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-1",
+            "name": "act",
+            "input": {
+              "action": "pack milk"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 7,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-2",
+            "name": "act",
+            "input": {
+              "action": "pack eggs"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 9,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-3",
+            "name": "act",
+            "input": {
+              "action": "pack tea"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 11,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-4",
+            "name": "act",
+            "input": {
+              "action": "pack rice"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-1",
+      "repeated": 3,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-0",
+              "name": "act",
+              "input": {
+                "action": "pack bread"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-1",
+              "name": "act",
+              "input": {
+                "action": "pack milk"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-2",
+              "name": "act",
+              "input": {
+                "action": "pack eggs"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-3",
+              "name": "act",
+              "input": {
+                "action": "pack tea"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-4",
+              "name": "act",
+              "input": {
+                "action": "pack rice"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-1",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-1",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack salt",
+                "pack soap",
+                "pack rope",
+                "pack tape",
+                "pack twine"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 13,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-1",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack salt",
+                  "pack soap",
+                  "pack rope",
+                  "pack tape",
+                  "pack twine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-1",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-5",
+            "name": "act",
+            "input": {
+              "action": "pack salt"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 17,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack salt."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-6",
+            "name": "act",
+            "input": {
+              "action": "pack soap"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 19,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack soap."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-7",
+            "name": "act",
+            "input": {
+              "action": "pack rope"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 21,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-7",
+              "name": "act",
+              "output": "Done: pack rope."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-8",
+            "name": "act",
+            "input": {
+              "action": "pack tape"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-2",
+      "repeated": 23,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-8",
+              "name": "act",
+              "output": "Done: pack tape."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-9",
+            "name": "act",
+            "input": {
+              "action": "pack twine"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "check",
+      "line": 71,
+      "message": "10 steps take 2 slow calls, where a slow call at every step takes 10",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 75,
+      "message": "the buffer started empty and ran out once, so the slow model planned twice",
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-3",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-3",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-0",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack bread",
+                "pack milk",
+                "pack unicorn",
+                "pack eggs",
+                "pack tea"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-0",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack bread",
+                  "pack milk",
+                  "pack unicorn",
+                  "pack eggs",
+                  "pack tea"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-0",
+            "name": "act",
+            "input": {
+              "action": "pack bread"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 5,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-1",
+            "name": "act",
+            "input": {
+              "action": "pack milk"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 7,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-2",
+            "name": "act",
+            "input": {
+              "action": "pack unicorn"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-3",
+      "repeated": 3,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-0",
+              "name": "act",
+              "input": {
+                "action": "pack bread"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-1",
+              "name": "act",
+              "input": {
+                "action": "pack milk"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-2",
+              "name": "act",
+              "input": {
+                "action": "pack unicorn"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Invalid action: pack unicorn.",
+              "error": true
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-3",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-1",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack eggs",
+                "pack tea",
+                "pack rice",
+                "pack salt",
+                "pack soap"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 9,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Invalid action: pack unicorn.",
+              "error": true
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-1",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack eggs",
+                  "pack tea",
+                  "pack rice",
+                  "pack salt",
+                  "pack soap"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-1",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-3",
+            "name": "act",
+            "input": {
+              "action": "pack eggs"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 13,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-4",
+            "name": "act",
+            "input": {
+              "action": "pack tea"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 15,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-5",
+            "name": "act",
+            "input": {
+              "action": "pack rice"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 17,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-6",
+            "name": "act",
+            "input": {
+              "action": "pack salt"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 19,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack salt."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-7",
+            "name": "act",
+            "input": {
+              "action": "pack soap"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-3",
+      "repeated": 11,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-1",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-3",
+              "name": "act",
+              "input": {
+                "action": "pack eggs"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-4",
+              "name": "act",
+              "input": {
+                "action": "pack tea"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-5",
+              "name": "act",
+              "input": {
+                "action": "pack rice"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-6",
+              "name": "act",
+              "input": {
+                "action": "pack salt"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack salt."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-7",
+              "name": "act",
+              "input": {
+                "action": "pack soap"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-7",
+              "name": "act",
+              "output": "Done: pack soap."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-3",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-2",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack rope",
+                "pack tape",
+                "pack twine"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 21,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-7",
+              "name": "act",
+              "output": "Done: pack soap."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-2",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack rope",
+                  "pack tape",
+                  "pack twine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-2",
+              "name": "plan",
+              "output": "Buffered 3 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-8",
+            "name": "act",
+            "input": {
+              "action": "pack rope"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 25,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-8",
+              "name": "act",
+              "output": "Done: pack rope."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-9",
+            "name": "act",
+            "input": {
+              "action": "pack tape"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-4",
+      "repeated": 27,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-9",
+              "name": "act",
+              "output": "Done: pack tape."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-10",
+            "name": "act",
+            "input": {
+              "action": "pack twine"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "check",
+      "line": 77,
+      "message": "an invalid action costs a third slow call, and the rest of its buffer is dropped",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 81,
+      "message": "the invalid action handed control back with two actions left",
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-5",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-5",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-0",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack bread",
+                "look",
+                "look",
+                "look",
+                "pack milk"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-0",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack bread",
+                  "look",
+                  "look",
+                  "look",
+                  "pack milk"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-0",
+            "name": "act",
+            "input": {
+              "action": "pack bread"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 5,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-1",
+            "name": "act",
+            "input": {
+              "action": "look"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 7,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-2",
+            "name": "act",
+            "input": {
+              "action": "look"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 9,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-3",
+            "name": "act",
+            "input": {
+              "action": "look"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-5",
+      "repeated": 3,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-0",
+              "name": "act",
+              "input": {
+                "action": "pack bread"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-1",
+              "name": "act",
+              "input": {
+                "action": "look"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-2",
+              "name": "act",
+              "input": {
+                "action": "look"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-3",
+              "name": "act",
+              "input": {
+                "action": "look"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-5",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-1",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack milk",
+                "pack eggs",
+                "pack tea",
+                "pack rice",
+                "pack salt"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 11,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-1",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack milk",
+                  "pack eggs",
+                  "pack tea",
+                  "pack rice",
+                  "pack salt"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-1",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-4",
+            "name": "act",
+            "input": {
+              "action": "pack milk"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 15,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-5",
+            "name": "act",
+            "input": {
+              "action": "pack eggs"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 17,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-6",
+            "name": "act",
+            "input": {
+              "action": "pack tea"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 19,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-7",
+            "name": "act",
+            "input": {
+              "action": "pack rice"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 21,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-7",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-8",
+            "name": "act",
+            "input": {
+              "action": "pack salt"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-5",
+      "repeated": 13,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-1",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-4",
+              "name": "act",
+              "input": {
+                "action": "pack milk"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-5",
+              "name": "act",
+              "input": {
+                "action": "pack eggs"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-6",
+              "name": "act",
+              "input": {
+                "action": "pack tea"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-7",
+              "name": "act",
+              "input": {
+                "action": "pack rice"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-7",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-8",
+              "name": "act",
+              "input": {
+                "action": "pack salt"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-8",
+              "name": "act",
+              "output": "Done: pack salt."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-5",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-2",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack soap",
+                "pack rope",
+                "pack tape",
+                "pack twine"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 23,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-8",
+              "name": "act",
+              "output": "Done: pack salt."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-2",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack soap",
+                  "pack rope",
+                  "pack tape",
+                  "pack twine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-2",
+              "name": "plan",
+              "output": "Buffered 4 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-9",
+            "name": "act",
+            "input": {
+              "action": "pack soap"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 27,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-9",
+              "name": "act",
+              "output": "Done: pack soap."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-10",
+            "name": "act",
+            "input": {
+              "action": "pack rope"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 29,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-10",
+              "name": "act",
+              "output": "Done: pack rope."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-11",
+            "name": "act",
+            "input": {
+              "action": "pack tape"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-6",
+      "repeated": 31,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-11",
+              "name": "act",
+              "output": "Done: pack tape."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-12",
+            "name": "act",
+            "input": {
+              "action": "pack twine"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "check",
+      "line": 86,
+      "message": "three steps without progress hand back, and the action behind them never runs",
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-7",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-7",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-0",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "look",
+                "look",
+                "pack bread",
+                "pack milk",
+                "pack eggs",
+                "pack tea",
+                "pack rice"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack every item."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Pack the items."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-0",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "look",
+                  "look",
+                  "pack bread",
+                  "pack milk",
+                  "pack eggs",
+                  "pack tea",
+                  "pack rice"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 7 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-0",
+            "name": "act",
+            "input": {
+              "action": "look"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 5,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-1",
+            "name": "act",
+            "input": {
+              "action": "look"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 7,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-2",
+            "name": "act",
+            "input": {
+              "action": "pack bread"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 9,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-3",
+            "name": "act",
+            "input": {
+              "action": "pack milk"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 11,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-4",
+            "name": "act",
+            "input": {
+              "action": "pack eggs"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 13,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-5",
+            "name": "act",
+            "input": {
+              "action": "pack tea"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 15,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-6",
+            "name": "act",
+            "input": {
+              "action": "pack rice"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-7",
+      "repeated": 3,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-0",
+              "name": "plan",
+              "output": "Buffered 7 actions."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-0",
+              "name": "act",
+              "input": {
+                "action": "look"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-0",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-1",
+              "name": "act",
+              "input": {
+                "action": "look"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-1",
+              "name": "act",
+              "output": "Done: look."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-2",
+              "name": "act",
+              "input": {
+                "action": "pack bread"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-2",
+              "name": "act",
+              "output": "Done: pack bread."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-3",
+              "name": "act",
+              "input": {
+                "action": "pack milk"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-3",
+              "name": "act",
+              "output": "Done: pack milk."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-4",
+              "name": "act",
+              "input": {
+                "action": "pack eggs"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-4",
+              "name": "act",
+              "output": "Done: pack eggs."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-5",
+              "name": "act",
+              "input": {
+                "action": "pack tea"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-5",
+              "name": "act",
+              "output": "Done: pack tea."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "act-6",
+              "name": "act",
+              "input": {
+                "action": "pack rice"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-7",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "plan-1",
+            "name": "plan",
+            "input": {
+              "actions": [
+                "pack salt",
+                "pack soap",
+                "pack rope",
+                "pack tape",
+                "pack twine"
+              ]
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 17,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-6",
+              "name": "act",
+              "output": "Done: pack rice."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool-call",
+              "id": "plan-1",
+              "name": "plan",
+              "input": {
+                "actions": [
+                  "pack salt",
+                  "pack soap",
+                  "pack rope",
+                  "pack tape",
+                  "pack twine"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "plan-1",
+              "name": "plan",
+              "output": "Buffered 5 actions."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-7",
+            "name": "act",
+            "input": {
+              "action": "pack salt"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 21,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-7",
+              "name": "act",
+              "output": "Done: pack salt."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-8",
+            "name": "act",
+            "input": {
+              "action": "pack soap"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 23,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-8",
+              "name": "act",
+              "output": "Done: pack soap."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-9",
+            "name": "act",
+            "input": {
+              "action": "pack rope"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 25,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-9",
+              "name": "act",
+              "output": "Done: pack rope."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-10",
+            "name": "act",
+            "input": {
+              "action": "pack tape"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "request",
+      "line": 57,
+      "model": "model-8",
+      "repeated": 27,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "act-10",
+              "name": "act",
+              "output": "Done: pack tape."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "plan",
+        "act"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 57,
+      "model": "model-8",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "act-11",
+            "name": "act",
+            "input": {
+              "action": "pack twine"
+            }
+          }
+        ]
+      },
+      "finish": "tool_calls"
+    },
+    {
+      "kind": "check",
+      "line": 91,
+      "message": "two steps without progress do not hand back",
+      "pass": true
+    }
+  ]
+}
