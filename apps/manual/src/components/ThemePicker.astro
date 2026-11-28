@@ -1,0 +1,61 @@
+---
+import tokens from "../../../../docs/design/book-tokens.json";
+import type { BookTokens } from "../design/tokens.js";
+
+// The theme picker: a button that names the theme in use and opens a popover of radios, one for following the device
+// (Clay and Cream, light or dark) and one for each theme in book-tokens.json, each beside a sample in its own colours.
+// public/scripts/theme.js applies and stores the choice, names the button and shows it; the same script, in <head>,
+// applies a stored theme before the first paint. Without the popover API the button switches between light and dark;
+// without JavaScript it stays hidden and the page follows prefers-color-scheme. The gallery renders the picker more
+// than once, so each copy takes its own id.
+interface Props {
+  readonly id?: string;
+}
+
+const { id = "theme-panel" } = Astro.props;
+const themes = (tokens as unknown as BookTokens).color.themes.list;
+---
+
+<button
+  type="button"
+  class="control theme-picker"
+  data-theme-picker
+  aria-label="Theme"
+  aria-controls={id}
+  popovertarget={id}
+  hidden
+>
+  <svg class="theme-picker__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="12" r="8.5"></circle>
+    <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"></path>
+  </svg>
+</button>
+<div class="theme-panel" id={id} popover="auto" data-theme-panel>
+  <fieldset class="theme-panel__group">
+    <legend class="theme-panel__title">Theme</legend>
+    <label class="theme-panel__option">
+      <input class="theme-panel__input" type="radio" name={`${id}-choice`} value="system" checked />
+      <span class="theme-panel__sample theme-panel__sample--split" aria-hidden="true">
+        <span data-theme="light">Aa</span><span data-theme="dark">Aa</span>
+      </span>
+      <span class="theme-panel__names">
+        <span data-theme-name>Match this device</span>
+        <span class="theme-panel__hint">Clay and Cream, light or dark</span>
+      </span>
+    </label>
+    {
+      themes.map((theme) => (
+        <label class="theme-panel__option">
+          <input class="theme-panel__input" type="radio" name={`${id}-choice`} value={theme.id} />
+          <span class="theme-panel__sample" data-theme={theme.id} aria-hidden="true">
+            Aa
+          </span>
+          <span class="theme-panel__names">
+            <span data-theme-name>{theme.label}</span>
+          </span>
+        </label>
+      ))
+    }
+  </fieldset>
+  <p class="theme-panel__note" data-theme-note>Saved on this device</p>
+</div>

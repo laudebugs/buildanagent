@@ -352,13 +352,13 @@ html {
 }
 
 .site-header .site-header__icon-button,
-.site-header .theme-toggle {
+.site-header .theme-picker {
   min-width: calc(2.25rem / var(--reading-scale));
   padding-inline: calc(0.25rem / var(--reading-scale));
 }
 
 .site-header__icon-button svg,
-.site-header .theme-toggle__icon {
+.site-header .theme-picker__icon {
   width: calc(1.15rem / var(--reading-scale));
   height: calc(1.15rem / var(--reading-scale));
 }

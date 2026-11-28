@@ -54,28 +54,145 @@
   margin-left: auto;
 }
 
-/* Theme toggle */
+/* Theme picker: an icon button that opens a list of the themes, under the header at the window's right. Each theme is
+   a native radio beside its name and a sample drawn in its own colours, so the name, not the colour, says which it is.
+   The list is a native popover, so Escape and a click outside close it and focus returns to the button. */
 
-.theme-toggle {
+.theme-picker {
   justify-content: center;
   min-width: 2.25rem;
   padding-inline: 0.25rem;
   color: var(--color-text-muted);
 }
 
-.theme-toggle__icon {
-  display: none;
+.theme-picker__icon {
+  display: block;
   width: 1.15rem;
   height: 1.15rem;
 }
 
-.theme-toggle[data-mode="dark"] .theme-toggle__icon--sun,
-.theme-toggle[data-mode="light"] .theme-toggle__icon--moon {
-  display: block;
+.theme-picker:hover {
+  color: var(--color-text);
 }
 
-.theme-toggle:hover {
+.theme-panel {
+  position: fixed;
+  inset: calc(var(--header-height, 3.5rem) + 4px) max(8px, env(safe-area-inset-right)) auto auto;
+  box-sizing: border-box;
+  width: min(19rem, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--header-height, 3.5rem) - 16px);
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 6px;
+  background-color: var(--color-background);
   color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+}
+
+.theme-panel:not(:popover-open) {
+  display: none;
+}
+
+.theme-panel__group {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.theme-panel__title {
+  margin-block-end: 6px;
+  padding: 0;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.theme-panel__option {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-block-size: 40px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.theme-panel__option:hover {
+  background-color: var(--panel-background);
+}
+
+.theme-panel__option:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.theme-panel__input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+/* The sample is the theme's own page and text: "Aa" in its text colour on its background, edged in its muted text,
+   which reaches 3:1 on that background in every theme. "Match this device" shows Clay and Cream's two halves. */
+.theme-panel__sample {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 2.5rem;
+  block-size: 1.75rem;
+  overflow: hidden;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.theme-panel__sample--split {
+  border-color: var(--color-text-muted);
+}
+
+.theme-panel__sample--split > span {
+  display: flex;
+  flex: 1 1 50%;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  font-size: 0.7rem;
+}
+
+.theme-panel__names {
+  display: grid;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.theme-panel__hint {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.theme-panel__note {
+  margin: 8px 0 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--color-rule);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+@media (pointer: coarse) {
+  .theme-panel__option {
+    min-block-size: 44px;
+  }
 }
 
 /* Search box */

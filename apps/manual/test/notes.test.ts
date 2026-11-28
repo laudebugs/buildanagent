@@ -3383,7 +3383,9 @@ test("a browser that draws no underline from a highlight draws an underline as t
 test("the popover turns a highlight into an underline, offers stone and the styles, and back to a highlight is amber", () => {
   const { win } = stage([CONTRACT, FAILED]);
   click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
-  const kinds = [...win.document.querySelectorAll<HTMLElement>(".notes-pop .notes-kinds [role='radio']")];
+  const kinds = [
+    ...(win.document as unknown as Document).querySelectorAll<HTMLElement>(".notes-pop .notes-kinds [role='radio']"),
+  ];
   assert.deepEqual(
     kinds.map((radio) => [radio.textContent, radio.getAttribute("aria-checked")]),
     [

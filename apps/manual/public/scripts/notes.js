@@ -213,7 +213,7 @@ const isHeadingId = (value) =>
 
 /**
  * @typedef {{ quote: string, prefix: string, suffix: string, section: string, offset: number }} Anchor
- * @typedef {Anchor & { id: string, note: string, at: number, color: string, kind: string, style: string }} Item
+ * @typedef {Anchor & { id: string, note: string, at: number, color: string, kind?: string, style?: string }} Item
  * @typedef {{ id: string, start: number }} Section
  * @typedef {{ text: string, before: number[][], seg: number[], off: number[] }} TextIndex
  * @typedef {{ start: number, end: number, status: "found" | "moved" } | { status: "lost" }} Located

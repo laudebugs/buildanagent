@@ -165,8 +165,8 @@
     --panel-text: #f2e8dc;
     --panel-comment: #a8968a;
     --panel-amber: #f2a541;
-    --panel-olive: #c9d68e;
     --panel-terracotta: #e2704b;
+    --panel-olive: #c9d68e;
     --panel-grid: #251b14;
     --panel-border: #45352a;
   }
@@ -216,8 +216,8 @@
   --panel-text: #f2e8dc;
   --panel-comment: #a8968a;
   --panel-amber: #f2a541;
-  --panel-olive: #c9d68e;
   --panel-terracotta: #e2704b;
+  --panel-olive: #c9d68e;
   --panel-grid: #251b14;
   --panel-border: #45352a;
 }
