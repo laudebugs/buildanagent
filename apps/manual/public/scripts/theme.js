@@ -55,7 +55,8 @@
   };
   load();
   apply();
-  // A palette other than Clay and Cream follows the device through this script, so it changes with the device.
+  // A palette other than Clay and Cream follows the device through this script, so it changes with the device. Any other
+  // choice puts the same attribute back, which changes nothing.
   scheme.addEventListener("change", apply);
 
   /** Stores one choice, or forgets it for its default; says whether storage kept it. */
@@ -107,6 +108,8 @@
       if (event.key !== MODE_KEY && event.key !== PALETTE_KEY && event.key !== null) return;
       load();
       apply();
+      // The other tab's write was stored, so the note stops saying this tab's own pick was not.
+      saved = true;
       sync();
     });
     for (const panel of panels) {

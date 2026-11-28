@@ -55,7 +55,7 @@ function run(
   const document = win.document as unknown as Document;
   const store = new Map<string, string>(Object.entries(options.stored ?? {}));
   const guard = () => {
-    if (options.storage === "throws") throw new Error("storage is off");
+    if (options.storage === "throws" || options.blocked?.on) throw new Error("storage is off");
   };
   const storage = {
     getItem: (key: string) => {
@@ -203,6 +203,19 @@ test("another tab's pick reaches this page", () => {
   win.dispatchEvent(event);
   assert.equal(root.dataset.theme, "slate-dark");
   assert.deepEqual([checked("mode"), checked("palette")], ["dark", "slate"]);
+});
+
+test("another tab's stored pick clears this tab's \"Not saved\" note", () => {
+  const blocked = { on: true };
+  const { win, store, pick, note } = run({ blocked });
+  pick("palette", "slate");
+  assert.equal(note(), "Not saved: this browser blocked storage");
+  blocked.on = false;
+  store.set("manual-palette", "paper");
+  const event = new win.Event("storage");
+  Object.defineProperty(event, "key", { value: "manual-palette" });
+  win.dispatchEvent(event);
+  assert.equal(note(), "Saved on this device");
 });
 
 test("without the popover API the list stays hidden and the button switches the mode, keeping the palette", () => {
