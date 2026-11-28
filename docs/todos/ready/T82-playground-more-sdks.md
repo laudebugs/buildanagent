@@ -46,6 +46,7 @@ Make three more harnesses' tabs runnable, so that four harnesses (ours, the AI S
 - [ ] One example per harness passes its checks in Chromium against the scripted model, and the table in the report's "Four harnesses run in a browser" section is updated with what the bundling showed.
 - [ ] No bundle holds a `node:` import.
 - [ ] Every example that stays replay-only has a recorded reason.
+- [ ] Each bundle runs the SDK version its listing's caption shows: the build resolves the AI SDK, OpenAI Agents and LangChain from their own harnesses' `node_modules` (the exact pins), records each main package's resolved version in the manifest, and fails when it differs from the pin the caption shows, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
 - [ ] If any of the three needs a Node shim that changes a package, a changeset exists; otherwise none is added.
 
 ## Tests

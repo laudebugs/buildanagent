@@ -52,6 +52,8 @@ Give the runner a home: layout A, the panel the owner chose on 2026-11-28 ("cont
 - [ ] The divider moves with the mouse, with touch and with the arrow keys, and each side collapses and restores.
 - [ ] A Node-only tab shows read-only code, its replay and a local-run command, and has no Run button.
 - [ ] The replay beside each listing behaves and lays out as before when the panel is closed, and its Restart, Back, Play/Pause and Next buttons show an icon beside their text labels.
+- [ ] With the panel closed, a listing that has a replay still renders its `.listing-replay` pair: code and run side by side from 52rem of container width, stacked below that. A browser check, loaded through `apps/manual/scripts/lib/browser-check.mjs`, measures both widths.
+- [ ] The SDK tab the playground opens shows the same pin as the listing's caption.
 - [ ] The side note can be dismissed, stays dismissed on reload, and the page still renders it if `localStorage` throws.
 - [ ] The panel passes the book's contrast checks in both themes and has no horizontal page scroll at 360 pixels wide.
 - [ ] `pnpm --filter @buildanagent/manual check:book` and the new Playwright check pass.

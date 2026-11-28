@@ -49,6 +49,7 @@ Run one of our SDK's examples in the reader's browser, in a frame that cannot re
 - [ ] Add the `_headers` rules and the test over the real `_headers` and `stage-dist.mjs` rules.
 - [ ] Decide the offline manifest question, apply it in `offline-build.mjs` and extend its test.
 - [ ] Turn `run.mjs` into a Playwright check loaded through `scripts/lib/browser-check.mjs`, with an allowlisted browser environment, and add a `check:playground` script.
+- [ ] Resolve each example's SDK from its own harness's `node_modules` (for a `verify/<sdk>` example, the harness's exact pins; for `packages/*`, the workspace source), record each bundle's resolved main-package version in the bundle manifest, and fail the build when that version differs from the pin the listing's caption shows.
 - [ ] Describe the runner in `apps/manual/README.md`.
 
 ## Acceptance criteria
@@ -59,6 +60,7 @@ Run one of our SDK's examples in the reader's browser, in a frame that cannot re
 - [ ] The frame's final `Content-Security-Policy` after the real `_headers` and `stage-dist.mjs` rules has `connect-src 'none'` and `frame-ancestors 'self'`, and every other path keeps the book's policy.
 - [ ] `stage-dist.mjs` still finds exactly one `/*` rule, and `guard-deploy.mjs` accepts the build.
 - [ ] The offline manifest's treatment of the bundles matches the recorded decision.
+- [ ] Each bundle runs the SDK version its listing's caption shows. The build resolves the SDK from the example's own harness (the exact pins in a `verify/<sdk>` harness; the workspace source, at the version the package declares, for `packages/*`), records the main package's resolved version in the manifest, and fails when it differs from the caption's pin, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
 
 ## Tests
 

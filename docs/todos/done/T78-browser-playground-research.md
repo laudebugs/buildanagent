@@ -61,7 +61,7 @@ The owner still settles weight hosting, the desktop default model and the inline
 
 - [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`) (created directly in `ongoing/`; it never sat in `ready/`)
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step (docs only: `pnpm check`, `pnpm check:links` and `pnpm fact-check-logs` pass; `typecheck` and `test` cover no file this change touches)
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
@@ -69,3 +69,8 @@ The owner still settles weight hosting, the desktop default model and the inline
 ## Outcome
 
 Report and fact-check log written on 2026-11-28 ([browser-playground.md](../../research/book/browser-playground.md)). The owner accepted BK25 for the playground and layout A, so the book plan now holds BK25 and the todos T79, T80a, T80b, T81a, T81b, T81c, T82, T83 and T84 (the report's T80 and T81 are split because each was too large for one pull request). Three questions stay with the owner: where the weights live, the desktop default model and the inline scripted Run. The spike showed a sandboxed iframe runs our SDK's example with no request leaving the page, and that no package change is needed, only a `node:*` external setting and a build check.
+
+Checks on 2026-11-28, after the medium review's fixes:
+
+- `pnpm -s check:links`: "Markdown links: 870 files checked, no problems."
+- `pnpm -s fact-check-logs`: "Fact-check logs: 41 checked, no problems."
