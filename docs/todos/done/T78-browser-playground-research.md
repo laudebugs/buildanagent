@@ -43,7 +43,7 @@ The owner asked on 2026-11-28 for a playground in the manual: an "Open playgroun
 - [x] The report states which SDKs' listings can run in a browser, with file evidence at the pinned versions.
 - [x] It names the main technical risk (tool calling on small in-browser models) and the spike that settles it.
 - [x] Every claim has a row in the fact-check log.
-- [x] The open decisions are listed for the owner: layout, default model, model hosting and the inline scripted run.
+- [x] The open decisions are listed for the owner. Layout is decided (A, 2026-11-28); the three that remain open are the default model, model hosting and the inline scripted run.
 
 ## Tests
 
@@ -59,7 +59,7 @@ The owner still settles weight hosting, the desktop default model and the inline
 
 ## Definition of done
 
-- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`) (created directly in `ongoing/`; it never sat in `ready/`)
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated

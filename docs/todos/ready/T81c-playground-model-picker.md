@@ -11,7 +11,7 @@
 
 ## Goal
 
-Give the reader the owner's model switcher: a scripted model with no download, and the local models grouped by provider with monogram badges, plus a setup dialog that shows each model's download source and size and a notice that the browser may take a download back.
+Give the reader the owner's model switcher: a scripted model with no download, and the local models grouped by provider with a mark for each provider (a vendor's official mark where its brand guidelines allow it, a monogram badge otherwise), plus a setup dialog that shows each model's download source and size and a notice that the browser may take a download back.
 
 ## Context
 
@@ -24,7 +24,7 @@ Give the reader the owner's model switcher: a scripted model with no download, a
 
 **In scope**
 
-- A picker grouped by provider (Qwen, SmolLM3's maker and the scripted model), with a monogram badge instead of a vendor logo, a size, a "recommended" mark on the default and a "download needed" or "ready" state.
+- A picker grouped by provider (Qwen, SmolLM3's maker and the scripted model), with a mark for each provider and model (see the brand-terms task below), a size, a "recommended" mark on the default and a "download needed" or "ready" state.
 - A setup dialog, shown before the first download, that names the source host, the size, what stays in the browser's cache and a button to remove it. It reads each model's size from the weights' repository at build time instead of repeating numbers that go stale.
 - A storage notice in the dialog: the browser may delete the download, and the reader can download again.
 - The choice and the readiness remembered in `localStorage`, with a try/catch and a working page without it.
@@ -36,14 +36,15 @@ Give the reader the owner's model switcher: a scripted model with no download, a
 
 ## Tasks
 
-- [ ] Build the picker and its badges with the book's tokens in both themes.
+- [ ] Check each vendor's brand terms (Alibaba's Qwen, Hugging Face and any other maker the picker names) for whether the book may show its official mark, and record the terms and the verdict in the todo's notes. The owner suggested provider and model icons ("Maybe use the providers/models icons too"); the design drew monograms because copying vendors' logos into a mockup risks misusing their marks, and the coordinating session told the owner so, with no objection. Use an official mark only where the guidelines allow it, and a monogram otherwise.
+- [ ] Build the picker and its marks with the book's tokens in both themes.
 - [ ] Build the setup dialog and the remove button, and read the sizes at build time.
 - [ ] Add the storage notice and the persistence-request wording, without asking the browser for persistent storage unless the owner decides to.
 - [ ] Add a Playwright check for the dialog, the picker and the remove button against a stub engine.
 
 ## Acceptance criteria
 
-- [ ] The picker lists only models T81a cleared, grouped by provider, with a badge and a size each.
+- [ ] The picker lists only models T81a cleared, grouped by provider, with a mark and a size each, and every official mark has a recorded brand-terms verdict that allows it.
 - [ ] The dialog states the source host and the size before any download starts, and no weight is requested before the reader confirms.
 - [ ] Removing a model deletes its cache, and the picker shows "download needed" again.
 - [ ] Sizes in the dialog come from the build, and a test fails if one is hard-coded.
