@@ -247,24 +247,25 @@ A writing review of the whole chapter reworded several checked claims, and we ad
 
 ## Key points (2026-11-28)
 
-A summary of the chapter's key points restates claims the sections above already back, each row naming the section and the rows that carry the evidence.
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
 | 158 | A tool is a contract between your code and a model that cannot see your code, and a tool that asks the model whose data to read is a design mistake that no prompt fixes. | Opening (thesis) | ✅ | Opening; rows 1, 3, 5 and 55. The chapter's own conclusion, restated |
 | 159 | The model learns a tool from its name, description and schema, and the SDK checks every argument against the schema before your function runs. That check tests types, not truth, so your function still has to confirm that a value is real and belongs to the user. | § The model learns a tool | ✅ | § The model learns a tool; rows 5, 6, 17–20 and 80 |
-| 160 | By default, a failed call comes back to the model as a result it can read, with two exceptions we found, both in the OpenAI Agents SDK: a tool that declares an output schema, and a failed asynchronous schema check. We recommend writing each error to say what to try next and, where a wrong step is likely, what not to do. | § A failed call | ✅ | § A failed call; rows 26, 36, 85 and 154. The qualifier "by default" and the two exceptions are rows 26 and 85, as row 154 rewords them. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 36 (✏️) records |
+| 160 | By default, a failed call comes back to the model as a result it can read, with exceptions we found in the OpenAI Agents SDK: a tool that declares an output schema, and a failed asynchronous schema check. | § A failed call | ✅ | § A failed call; rows 26, 85 and 154. The qualifier "by default" and the two exceptions are rows 26 and 85, as row 154 rewords them |
 | 161 | Offer a few tools shaped like the work, not one tool per endpoint. We recommend splitting tools by what they change first, then consolidating within the reading tools and within the writing tools. | § A few tools | ✅ | § Offer a few tools; rows 40, 41, 44 and 45. "Not one tool per endpoint" is row 40; "within the reading tools and within the writing tools" keeps row 45's limit that consolidation stops at the side effect. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 45 (⚠️) records |
 | 162 | Identity comes from the signed-in session, never from the model: leave it out of the schema, and let the function read it from trusted context that your code builds for each request. | § Identity | ✅ | § Identity comes from the signed-in session; rows 54, 55, 56, 75 and 133 |
 | 163 | The OpenAI Agents SDK's default error returns a fixed message that hides the cause on purpose. Pi, Google ADK, the Claude Agent SDK and our SDK pass the cause through by default, and ours lets a tool hide it. | § A failed call | ✅ | § A failed call, [[tbl:tool-errors]]; rows 30, 31, 32, 120, 121 and 146. Row 31 for the fixed message and its purpose (row 146 for its current wording); row 32 for "by default" in the Claude Agent SDK, Google ADK and Pi, the other three of the four; rows 120 and 121 for ours, which passes the cause through by default and lets a tool hide it with `redactErrors` |
 | 164 | Give tools clear names, namespaced once they come from more than one place, and return results worth their tokens: the fields that inform the model's next action. | § A few tools | ✅ | § Offer a few tools; rows 46, 48 and 51 |
 | 165 | Where the model must name an id, such as an order id, keep it in the schema and check it against the session, with the same reply for "not yours" and "doesn't exist"; where you can, put that check in the downstream query. | § Identity | ✅ | § Identity, the paragraph on ids the model must name; rows 76, 77 and 90. Row 90 for the same reply for "not yours" and "doesn't exist"; row 77 for putting the check in the downstream query; row 76 for keeping the id in the schema and checking it against the session |
+| 166 | We recommend writing each error to say what to try next and, where a wrong step is likely, what not to do. | § A failed call | ✅ | § A failed call; rows 36 and 154. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 36 (✏️) records |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 146 |
+| ✅ confirmed | 147 |
 | ✏️ corrected | 17 (rows 1, 26, 35, 36, 59, 63, 68, 76, 108, 120, 125, 134, 139, 146, 147, 148 and 156) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 2 (rows 16 and 45) |
-| Total | 165 |
+| Total | 166 |
