@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (owner, 2026-11-28); makes the Cloudflare backend an exception to [0020](0020-default-sandbox-backend.md)'s no-interception rule and settles what [0060](0060-sandboxes-hold-no-credentials-by-default.md) left open
 - **Date:** 2026-11-28
-- **Plan:** [build-harness.md, HD15](../plans/build-harness.md#hd15-the-credential-proxy-injects-on-reverse-proxy-routes-not-by-intercepting-tls), as extended by ADR 0060; the backend is todo [N46b](../todos/ready/N46b-cloudflare-sandbox-backend.md)
+- **Plan:** [build-harness.md, HD15](../plans/build-harness.md#hd15-the-credential-proxy-injects-on-reverse-proxy-routes-not-by-intercepting-tls), as extended by ADR 0060; the backend is todo [N46b](../todos/done/N46b-cloudflare-sandbox-backend.md)
 
 ## Context
 

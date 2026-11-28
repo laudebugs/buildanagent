@@ -4,29 +4,20 @@
  * variable and file is scanned for the credential values the firewall injects, which never enter the sandbox. The
  * underlying `@vercel/sandbox` object lives in a private field, so the handle serializes to its id alone.
  */
-import { scrubCutString, scrubString, secretForms } from "../../credentials/scrub.js";
+import { headerSecretParts, scrubCutString, scrubString, secretForms } from "../../credentials/scrub.js";
 import { HarnessError } from "../../errors.js";
 import { SandboxDeniedError, SandboxUnsupportedError } from "../errors.js";
-import { checkCommand, checkOptions } from "../exec-checks.js";
-import { isProtectedPath } from "../host-files.js";
+import { checkCommand, checkEnvironment, checkOptions, TIMEOUT_EXIT_CODE } from "../exec-checks.js";
 import { APPLY_STOPS, confirmPolicy } from "../policy.js";
-import { inside, normalize, parentOf, relativeTo, resolveAgainst } from "../posix-paths.js";
-import type {
-  ExecOptions,
-  ExecResult,
-  Sandbox,
-  SandboxClient,
-  SandboxDenial,
-  SandboxPolicy,
-  SandboxStop,
-} from "../types.js";
+import { normalize, parentOf } from "../posix-paths.js";
+import { checkSandboxPath, RemoteRoots } from "../remote-roots.js";
+import type { ExecOptions, ExecResult, Sandbox, SandboxClient, SandboxPolicy, SandboxStop } from "../types.js";
 import { type CompiledFirewall, readBackHosts } from "./firewall.js";
 import type { VercelCommand, VercelSandboxInstance, VercelSandboxSdk } from "./sdk.js";
 
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 // Vercel stops a command on its own this long after the host's timeout, in case the host's kill never arrives.
 const BACKSTOP_MS = 5000;
-const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ENCODER = new TextEncoder();
 
 /** What a handle is built from. */
@@ -62,23 +53,6 @@ export function sanitized(error: unknown, secrets: readonly string[]): Error {
   const copy = new Error(scrubString(message, secrets));
   copy.name = error instanceof Error ? error.name : "Error";
   return copy;
-}
-
-// The shortest part of a header value worth looking for on its own, so a short scheme word redacts nothing.
-const MIN_TOKEN = 8;
-
-/**
- * The values to keep out of the sandbox and scrub from what it returns: each header value, and the token after its
- * scheme, such as the `ghp_…` of `Bearer ghp_…`, which a command could carry without the scheme.
- */
-export function guarded(values: readonly string[]): string[] {
-  const found = new Set<string>();
-  for (const value of values) {
-    found.add(value);
-    const token = /^[A-Za-z][A-Za-z0-9_-]* (.+)$/.exec(value)?.[1]?.trim();
-    if (token !== undefined && token.length >= MIN_TOKEN) found.add(token);
-  }
-  return [...found];
 }
 
 /** Where `needle` starts in `data` at or after `from`, or -1. */
@@ -137,14 +111,18 @@ export class VercelSandbox implements Sandbox {
   #disposing: Promise<void> | undefined;
   readonly #running = new Set<Running>();
   readonly #kills = new Set<Promise<unknown>>();
-  // The real paths of the roots, which a path is checked against once the VM has resolved its links.
-  #realRead: readonly string[] = [];
-  #realWrite: readonly string[] = [];
+  readonly #roots: RemoteRoots;
 
   constructor(state: HandleState) {
     this.#state = state;
     this.id = state.vm.name;
-    this.#secrets = guarded(state.firewall.secrets);
+    this.#secrets = headerSecretParts(state.firewall.secrets);
+    this.#roots = new RemoteRoots({
+      root: state.root,
+      policy: state.requested,
+      realPath: (path) => this.#realPath(path),
+      live: () => this.#live(),
+    });
   }
 
   get stops(): readonly SandboxStop[] {
@@ -175,12 +153,9 @@ export class VercelSandbox implements Sandbox {
 
   /** Makes the roots and the workspace, and records their real paths. Run once, before the sandbox is handed out. */
   async prepareRoots(): Promise<void> {
-    const { requested, root } = this.#state;
-    const folders = [...new Set([...requested.writeRoots, root].map(normalize))];
+    const folders = this.#roots.folders();
     if (folders.length > 0) await this.#helper("mkdir", ["-p", "--", ...folders]);
-    const real = async (paths: readonly string[]) => Promise.all(paths.map((path) => this.#realPath(normalize(path))));
-    this.#realWrite = await real(requested.writeRoots);
-    this.#realRead = [...(await real(requested.readRoots)), ...this.#realWrite];
+    await this.#roots.prepare();
   }
 
   /** Reads the policy back and checks it against `requested`, or disposes the sandbox and throws on a difference. */
@@ -219,38 +194,11 @@ export class VercelSandbox implements Sandbox {
     return normalize(printed.replace(/\n$/, ""));
   }
 
-  /** The real path of `path` for a read or a write, or a `SandboxDeniedError` when the policy refuses it. */
+  /** The real path of `path` for a read or a write, refusing a path that holds a credential before anything is sent. */
   async #allowed(path: string, kind: "filesystem_read" | "filesystem_write"): Promise<string> {
-    if (typeof path !== "string" || path === "" || /[\0\n\r]/.test(path)) {
-      throw new HarnessError("invalid_sandbox_options", "a sandbox path is a non-empty string with no NUL or newline");
-    }
+    checkSandboxPath(path);
     this.#refuseSecrets([path], "the path");
-    const requested = this.#state.requested;
-    const lexical = resolveAgainst(this.#state.root, path);
-    this.#check(
-      lexical,
-      kind,
-      kind === "filesystem_write" ? requested.writeRoots : [...requested.readRoots, ...requested.writeRoots],
-      path,
-    );
-    const real = await this.#realPath(lexical);
-    this.#live();
-    this.#check(real, kind, kind === "filesystem_write" ? this.#realWrite : this.#realRead, path);
-    return real;
-  }
-
-  /**
-   * Throws `SandboxDeniedError` unless `path` lies in one of `roots` and, for a write, is not a protected file. With
-   * nested roots, a path protected under any root that holds it is refused, so an outer root can't reach an inner one's.
-   */
-  #check(path: string, kind: SandboxDenial["kind"], roots: readonly string[], target: string): void {
-    const holding = roots.map(normalize).filter((root) => inside(root, path));
-    if (holding.length === 0) {
-      throw new SandboxDeniedError({ kind, target, reason: "the path is outside the sandbox's roots" });
-    }
-    if (kind === "filesystem_write" && holding.some((root) => isProtectedPath(relativeTo(root, path)))) {
-      throw new SandboxDeniedError({ kind, target, reason: "the path is a protected file" });
-    }
+    return this.#roots.allowed(path, kind);
   }
 
   async readFile(path: string): Promise<Uint8Array> {
@@ -284,13 +232,8 @@ export class VercelSandbox implements Sandbox {
     checkOptions(options);
     options.signal.throwIfAborted();
     const env = options.env ?? {};
-    const assignments: string[] = [];
-    for (const [name, value] of Object.entries(env)) {
-      if (!VARIABLE_NAME.test(name) || typeof value !== "string" || value.includes("\0")) {
-        throw new HarnessError("invalid_sandbox_options", `${JSON.stringify(name)} is not a usable variable`);
-      }
-      assignments.push(`${name}=${value}`);
-    }
+    checkEnvironment(env);
+    const assignments = Object.entries(env).map(([name, value]) => `${name}=${value}`);
     this.#refuseSecrets([...command, ...assignments, options.cwd ?? ""], "the command");
     const cwd = await this.#workingDirectory(options.cwd);
     if (typeof cwd !== "string") return cwd;
@@ -347,7 +290,7 @@ export class VercelSandbox implements Sandbox {
         timer = setTimeout(
           () =>
             stop(() => {
-              const partial = this.#result(124, kept, limit);
+              const partial = this.#result(TIMEOUT_EXIT_CODE, kept, limit);
               resolve({ ...partial, stderr: `${partial.stderr}${note}`, timedOut: true });
             }),
           options.timeoutMs,

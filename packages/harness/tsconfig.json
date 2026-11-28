@@ -6,5 +6,7 @@
     // this type-check allows `.ts` specifiers, as agent-safety's does; the build config still forbids them.
     "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "scripts/vercel-live.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "scripts/vercel-live.ts", "vitest.config.ts"],
+  // The live run's Worker is bundled by esbuild, and its shape check runs against the Workers types in its own config.
+  "exclude": ["test/cloudflare/sandbox-live/worker.ts", "test/cloudflare/sandbox-live/type-fit.ts"]
 }
