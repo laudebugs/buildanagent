@@ -26,7 +26,7 @@ Run one of our SDK's examples in the reader's browser, in a frame that cannot re
 
 **In scope**
 
-- A build step that bundles each runnable example of our SDK with the manual's pinned esbuild (platform `browser`, ESM, `external: ["node:*"]`), with a resolve plugin that points `@buildanagent/*` at `src/` through each package's `source` export condition and swaps `./lib/check.js` for a browser stand-in. The stand-in keeps `check`, `scripted` and `pricedScripted`, drops the live mode, the Node offline setup and the transcript recorder, and reports a failed check instead of throwing.
+- A build step that bundles each runnable example of our SDK with the manual's pinned esbuild (platform `browser`, ESM, `external: ["node:*"]`), with a resolve plugin that points `@buildanagent/*` at `src/` through each package's `source` export condition and swaps `./lib/check.js` for a browser stand-in. The stand-in keeps `check`, `scripted` and `pricedScripted`, drops the live mode, the Node offline setup and the transcript recorder, and throws on a failed check as the Node one does, because `12-weak-check.ts` catches the throw. Reporting a failed check instead of throwing is left to T81b, for real models.
 - A build check that fails when any `node:` import survives in a playground bundle. This replaces a package change. `@buildanagent/sdk/testing` reaches the gateway's testing index, whose mock server imports `node:http` and `node:fs/promises` dynamically. With `node:*` external, esbuild drops the unused server, and the spike's bundle held no `node:` import. The SDK's public API stays unchanged, so no changeset is needed. The fallback, a narrower gateway export such as `./testing/credentials` with a changeset, applies only if a later example's bundle keeps a `node:` import.
 - A frame page served as a real file with its own response headers: `sandbox="allow-scripts"` on the iframe, never `allow-same-origin`, and a bridge that checks each message's `source`. The bundle needs `Access-Control-Allow-Origin`, because a module import from an opaque origin is cross-origin.
 - The header policy in `_headers`: `frame-src 'self'`; a rule for the frame's path that detaches the book's policy with `! Content-Security-Policy` and sets its own, with `frame-ancestors 'self'`, `connect-src 'none'` and what compiling the reader's code needs, such as `'unsafe-eval'`. A test applies the real `_headers` file and the real `stage-dist.mjs` rules to prove the frame's final policy and that the book's other pages keep theirs.
@@ -42,25 +42,25 @@ Run one of our SDK's examples in the reader's browser, in a frame that cannot re
 
 ## Tasks
 
-- [ ] Move the spike's bundler into `apps/manual` as a build module with its plugin, and bundle every example in `packages/sdk/examples/` that has a recorded replay; list the ones that fail and why.
-- [ ] Add the browser stand-in for `lib/check.ts` and a test that its exports match the real module's `check`, `scripted` and `pricedScripted`.
-- [ ] Add the build check for surviving `node:` imports, and a test that a bundle with one fails it.
-- [ ] Write the frame page, the host bridge and the `source` check on messages.
-- [ ] Add the `_headers` rules and the test over the real `_headers` and `stage-dist.mjs` rules.
-- [ ] Decide the offline manifest question, apply it in `offline-build.mjs` and extend its test.
-- [ ] Turn `run.mjs` into a Playwright check loaded through `scripts/lib/browser-check.mjs`, with an allowlisted browser environment, and add a `check:playground` script.
-- [ ] Resolve each example's SDK from its own harness, and fail the build when a bundle's SDK version differs from the pin the listing's caption shows. A `verify/<sdk>` example uses the harness's exact pins in its `node_modules`, and a `packages/*` example uses the workspace source. Record each bundle's resolved main-package version in the bundle manifest.
-- [ ] Describe the runner in `apps/manual/README.md`.
+- [x] Move the spike's bundler into `apps/manual` as a build module with its plugin, and bundle every example in `packages/sdk/examples/` that has a recorded replay; list the ones that fail and why.
+- [x] Add the browser stand-in for `lib/check.ts` and a test that its exports match the real module's `check`, `scripted` and `pricedScripted`.
+- [x] Add the build check for surviving `node:` imports, and a test that a bundle with one fails it.
+- [x] Write the frame page, the host bridge and the `source` check on messages.
+- [x] Add the `_headers` rules and the test over the real `_headers` and `stage-dist.mjs` rules.
+- [x] Decide the offline manifest question, apply it in `offline-build.mjs` and extend its test.
+- [x] Turn `run.mjs` into a Playwright check loaded through `scripts/lib/browser-check.mjs`, with an allowlisted browser environment, and add a `check:playground` script.
+- [x] Resolve each example's SDK from its own harness, and fail the build when a bundle's SDK version differs from the pin the listing's caption shows. A `verify/<sdk>` example uses the harness's exact pins in its `node_modules`, and a `packages/*` example uses the workspace source. Record each bundle's resolved main-package version in the bundle manifest.
+- [x] Describe the runner in `apps/manual/README.md`.
 
 ## Acceptance criteria
 
-- [ ] Every bundled example of ours that runs offline today passes its checks in Chromium with the scripted model, or is listed with its reason.
-- [ ] No playground bundle contains a `node:` import, and the build fails when one appears.
-- [ ] The frame's origin is opaque, its `localStorage` is unreachable from the host, and the frame makes no request to any origin.
-- [ ] The frame's final `Content-Security-Policy` after the real `_headers` and `stage-dist.mjs` rules has `connect-src 'none'` and `frame-ancestors 'self'`, and every other path keeps the book's policy.
-- [ ] `stage-dist.mjs` still finds exactly one `/*` rule, and `guard-deploy.mjs` accepts the build.
-- [ ] The offline manifest's treatment of the bundles matches the recorded decision.
-- [ ] Each bundle runs the SDK version its listing's caption shows. The build resolves the SDK from the example's own harness (the exact pins in a `verify/<sdk>` harness; the workspace source, at the version the package declares, for `packages/*`), records the main package's resolved version in the manifest, and fails when it differs from the caption's pin, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
+- [x] Every bundled example of ours that runs offline today passes its checks in Chromium with the scripted model, or is listed with its reason.
+- [x] No playground bundle contains a `node:` import, and the build fails when one appears.
+- [x] The frame's origin is opaque, its `localStorage` is unreachable from the host, and the frame makes no request to any origin.
+- [x] The frame's final `Content-Security-Policy` after the real `_headers` and `stage-dist.mjs` rules has `connect-src 'none'` and `frame-ancestors 'self'`, and every other path keeps the book's policy.
+- [ ] `stage-dist.mjs` still finds exactly one `/*` rule, and `guard-deploy.mjs` accepts the build. The first half holds and a test checks it; nothing ran `guard-deploy.mjs`.
+- [x] The offline manifest's treatment of the bundles matches the recorded decision.
+- [x] Each bundle runs the SDK version its listing's caption shows. The build resolves the SDK from the example's own harness (the exact pins in a `verify/<sdk>` harness; the workspace source, at the version the package declares, for `packages/*`), records the main package's resolved version in the manifest, and fails when it differs from the caption's pin, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
 
 ## Tests
 
@@ -79,8 +79,18 @@ Vitest tests beside the build module for the plugin, the stand-in and the `node:
 ## Definition of done
 
 - [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+The runner works for our SDK's examples. [`apps/manual/README.md`](../../../apps/manual/README.md#the-playground-runs-our-sdks-examples-in-a-sandboxed-frame) describes it, and the book plan's BK25 records the result.
+
+- **What it bundles.** As of 2026-11-28 the build bundles 26 examples of `packages/sdk` and skips 3, each with its reason in `dist/playground/manifest.json`: `11-charge-crash-resume.ts` imports `node:http`, and `charge-tool.ts` and `lib/check.ts` are helper modules. The examples share chunks of the SDK and zod, so `dist/playground/` is about 712 KB, against about 15 MB without sharing.
+- **The offline decision.** The playground is excluded. `EXCLUDED_FOLDERS` in `offline-build.mjs` lists `playground/`, so saving the book never downloads the bundles, and a test checks it.
+- **A decision beyond the brief.** The stand-in's `check()` throws on a failed check, as the Node one does, and Scope now says so. `12-weak-check.ts` catches that throw, and a design that reported instead of throwing broke the example. Reporting without throwing is left to T81b, for real models.
+- **Verification.** `check:playground`, run locally in Chromium through playwright-core, finished all 26 examples with every check holding. For the 25 with a Node transcript, the checks matched the transcript's in order. Every frame message came from the origin `"null"`, and the page's attempt to read the frame's `localStorage` threw `SecurityError`.
+- **What was not run.** The header test runs over the real `_headers` and the `previewHeaders` function of `stage-dist.mjs`, so it proves the frame's final policy and that the book's other pages keep theirs. Nobody ran `guard-deploy.mjs` against the build, so that half of its acceptance criterion is open. The two code-review rounds and the `/anthropic-skills:writing-review` pass are also open.
