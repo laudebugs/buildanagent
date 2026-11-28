@@ -15,7 +15,7 @@ const themes = readTokens().color.themes.list;
 /** The picker's markup, as ThemePicker.astro renders it. */
 const PICKER = `
   <button type="button" data-theme-picker aria-label="Theme" popovertarget="theme-panel" hidden></button>
-  <div id="theme-panel" popover="auto" data-theme-panel>
+  <div id="theme-panel" popover="auto" data-theme-panel hidden>
     <label><input type="radio" name="t" value="system" checked><span data-theme-name>Match this device</span></label>
     ${themes
       .map(
@@ -122,8 +122,13 @@ test("no stored theme, or one this script does not know, follows the device", ()
 });
 
 test("a pick applies at once, is stored, names the button, and Match this device forgets the choice", () => {
-  const { root, store, pick, button, note } = run();
+  const { win, root, store, pick, button, note } = run();
   assert.equal(button().hidden, false);
+  assert.equal(
+    ((win.document as unknown as Document).querySelector("[data-theme-panel]") as HTMLElement).hidden,
+    false,
+    "where popovers work the list takes part",
+  );
   pick("forest");
   assert.equal(root.dataset.theme, "forest");
   assert.equal(store.get("manual-theme"), "forest");
@@ -157,8 +162,10 @@ test("another tab's pick reaches this page", () => {
 });
 
 test("without the popover API the button switches between light and dark, as the toggle did", () => {
-  const { root, button, store } = run({ popover: false });
+  const { win, root, button, store } = run({ popover: false });
   assert.equal(button().hasAttribute("popovertarget"), false);
+  const panel = (win.document as unknown as Document).querySelector("[data-theme-panel]") as HTMLElement;
+  assert.equal(panel.hidden, true, "the list stays hidden, since the :popover-open rule that hides it is dropped");
   assert.equal(button().getAttribute("aria-label"), "Switch to dark theme");
   button().click();
   assert.equal(root.dataset.theme, "dark");

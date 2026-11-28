@@ -16,6 +16,7 @@ import {
   HIGHLIGHT_NAMES,
   HOVER_NAMES,
   highlightName,
+  hoverName,
   KEY,
   locate,
   MAX_HIGHLIGHTS,
@@ -1496,7 +1497,7 @@ test("a keyboard reader's focus goes to the new note's marker after Save, and to
   assert.ok((saved.win.document.activeElement as unknown) === q(saved.win, ".notes-pop__field"), "the field has focus");
   (q(saved.win, ".notes-pop__field") as HTMLTextAreaElement).value = "Mine.";
   popAction(saved.win, "save").click();
-  const marker = markers(saved.win).find((found) => found.getAttribute("aria-label") === "Note 1");
+  const marker = markers(saved.win).find((found) => found.getAttribute("aria-label")?.startsWith("Note 1,"));
   assert.ok(marker && (saved.win.document.activeElement as unknown) === marker, "focus is on the new note's marker");
   const dropped = stage([CONTRACT]);
   addNote(dropped.win, { keyboard: true });
@@ -2283,7 +2284,7 @@ test("a noted highlight gets a numbered dot right after its last word, and a pla
   assert.equal(dot?.getAttribute("data-n"), "1");
   assert.equal(dot?.getAttribute("role"), "button");
   assert.equal(dot?.getAttribute("tabindex"), "0");
-  assert.equal(dot?.getAttribute("aria-label"), "Note 1");
+  assert.equal(dot?.getAttribute("aria-label"), "Note 1, amber highlight", "its number and its mark");
   assert.equal(dot?.getAttribute("data-color"), "amber");
   assert.ok(dot?.hasAttribute("data-pagefind-ignore"), "Pagefind skips it");
   assert.equal(dot?.textContent, "", "the number is generated content, so no text is added");
@@ -2428,7 +2429,7 @@ test("a wide window gets a speech-bubble marker in the margin, level with the fi
   const [marker, ...rest] = markers(win);
   assert.equal(rest.length, 0, "only the highlight with a note has one");
   assert.equal(marker?.tagName, "BUTTON");
-  assert.equal(marker?.getAttribute("aria-label"), "Note 1");
+  assert.equal(marker?.getAttribute("aria-label"), "Note 1, amber highlight", "its number and its mark");
   assert.equal(marker?.getAttribute("data-id"), "two");
   assert.equal(marker?.getAttribute("data-color"), "amber");
   assert.equal(marker?.querySelector("svg path")?.getAttribute("d"), "M2 3.5h12v7H8.5L5 13.5v-3H2z");
@@ -3283,6 +3284,11 @@ test("an underline is a version 2 item with a kind and a style, and a highlight 
     "a highlight gains no field, so an older script reads it unchanged",
   );
   assert.deepEqual(written.chapters.tools[0], line, "an underline keeps its kind and style");
+  // A style a later version gives a highlight is kept; only the solid default is left out.
+  const styled = parseStored(stored({ tools: [item({ style: "dashed" })] }));
+  const back = JSON.parse(serializeStored(styled)) as { chapters: { tools: Item[] } };
+  assert.equal(back.chapters.tools[0]?.style, "dashed");
+  assert.equal(back.chapters.tools[0]?.kind, undefined);
   // A kind, colour or style a later script writes is kept as stored and drawn as the nearest one this script knows.
   const later = parseStored(stored({ tools: [item({ kind: "strike", style: "zigzag", color: "ochre" })] })).get(
     "tools",
@@ -3378,6 +3384,10 @@ test("a browser that draws no underline from a highlight draws an underline as t
   start(win as unknown as globalThis.Window);
   assert.deepEqual(painted(win, UNDERLINE_FALLBACK), ["a contract with a model"]);
   assert.deepEqual(painted(win, "manual-ul-double-coral"), []);
+  // The fallback already shows the neutral shade, so a hovered marker takes the colour's stronger shade instead.
+  assert.equal(hoverName({ kind: "underline", color: "coral" }, false), "manual-hover-coral");
+  assert.equal(hoverName({ kind: "underline", color: "stone" }, false), "manual-hover-amber");
+  assert.equal(hoverName({ kind: "underline", color: "coral" }), "manual-hover-ul");
 });
 
 test("the popover turns a highlight into an underline, offers stone and the styles, and back to a highlight is amber", () => {

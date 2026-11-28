@@ -4,8 +4,8 @@ import type { BookTokens } from "../design/tokens.js";
 
 // The theme picker: a button that names the theme in use and opens a popover of radios, one for following the device
 // (Clay and Cream, light or dark) and one for each theme in book-tokens.json, each beside a sample in its own colours.
-// public/scripts/theme.js applies and stores the choice, names the button and shows it; the same script, in <head>,
-// applies a stored theme before the first paint. Without the popover API the button switches between light and dark;
+// public/scripts/theme.js applies and stores the choice, names the button and shows it and, where popovers work, the
+// list; the same script, in <head>, applies a stored theme before the first paint. Both render hidden. Without the popover API the button switches between light and dark;
 // without JavaScript it stays hidden and the page follows prefers-color-scheme. The gallery renders the picker more
 // than once, so each copy takes its own id.
 interface Props {
@@ -30,7 +30,7 @@ const themes = (tokens as unknown as BookTokens).color.themes.list;
     <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"></path>
   </svg>
 </button>
-<div class="theme-panel" id={id} popover="auto" data-theme-panel>
+<div class="theme-panel" id={id} popover="auto" data-theme-panel hidden>
   <fieldset class="theme-panel__group">
     <legend class="theme-panel__title">Theme</legend>
     <label class="theme-panel__option">

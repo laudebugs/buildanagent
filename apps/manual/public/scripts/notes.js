@@ -4,9 +4,10 @@
 // quote again, so a highlight survives small edits to the chapter, and one it cannot place stays listed in the notes
 // panel with its text. The CSS Custom Highlight API draws the highlights, so the chapter's markup is never wrapped or
 // changed. Everything stays in this browser's localStorage: the script makes no request, and it writes stored text
-// into the page only as text. Each highlight has one of four colours. Add note on a selection opens a popover under the
-// passage to write the note, and a click on a highlight or its note marker opens the same popover with colour, Share
-// and Remove. A highlight with a note gets a marker, because Firefox 140 to 145 draws
+// into the page only as text. Each highlight has one of seven colours. Add note on a selection opens a popover under the
+// passage to write the note, and a click on a mark or its note marker opens the same popover with the mark's kind,
+// colour and style, Share and Remove. A reader can also underline a passage: a line in one of four styles and eight
+// colours instead of a background. A mark with a note gets a marker, because Firefox 140 to 145 draws
 // no underline from a CSS highlight: a speech bubble in the margin where the window leaves room beside the article,
 // and a numbered dot after the passage's last word where it does not. The Notes button opens the notes panel on the
 // window's right, below the sticky header: one card per highlight, which goes to its passage, and one menu per card
@@ -30,8 +31,8 @@ export const MAX_QUOTE = 1000;
 export const CONTEXT = 32;
 
 /**
- * The seven colours a highlight can take, in the order their highlights register, and the one a new mark takes. Coral,
- * violet and teal joined amber, green, blue and pink in 2026-11; stone is an underline colour only.
+ * The seven colours a highlight can take, in the order their highlights register, and the one a new mark takes. Stone
+ * is an underline colour only.
  */
 export const COLORS = ["amber", "green", "blue", "pink", "coral", "violet", "teal"];
 export const DEFAULT_COLOR = "amber";
@@ -64,7 +65,7 @@ export const STYLE_LABELS = { solid: "Solid", wavy: "Wavy", dotted: "Dotted", do
 /**
  * The version of the stored value this script writes; it also reads version 1, which had no colours. Underlines did
  * not change the version: an underline is a version 2 highlight with `kind: "underline"` and a `style`, and a highlight
- * is stored exactly as before, with neither field. An older copy of this script keeps reading and writing the value;
+ * is stored with the same fields as one written before underlines. An older copy of this script keeps reading and writing the value;
  * it draws an underline as a highlight of its colour and, when it saves, drops the two fields it does not know.
  */
 export const STORE_VERSION = 2;
@@ -94,9 +95,15 @@ export function underlineName(color, style) {
 /** The name an underline takes where the browser cannot draw a line from a highlight: a neutral shade instead. */
 export const UNDERLINE_FALLBACK = "manual-ul-fallback";
 
-/** The name the passage of a hovered marker takes: its highlight colour's stronger shade, or the underline's shade. */
-export const hoverName = (item) =>
-  markOf(item).kind === "underline" ? "manual-hover-ul" : `manual-hover-${colorKey(item.color)}`;
+/**
+ * The name the passage of a hovered marker takes: its highlight colour's stronger shade, or the underline's neutral
+ * shade. Where the browser draws no line, an underline already shows that neutral shade, so its hover takes the stronger
+ * shade of its colour instead, amber for stone, and the hover still shows.
+ * @param {{ kind?: string, color: string }} item
+ * @param {boolean} [lines] false where the browser draws no underline from a highlight
+ */
+export const hoverName = (item, lines = true) =>
+  markOf(item).kind === "underline" && lines ? "manual-hover-ul" : `manual-hover-${colorKey(item.color)}`;
 
 /** Every name a hovered passage can take. */
 export const HOVER_NAMES = [...COLORS.map((color) => `manual-hover-${color}`), "manual-hover-ul"];
@@ -182,7 +189,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ITEM_ID = /^[a-z0-9]{1,40}$/;
 // A stored colour, kind or style this version does not know, written by a later one, is kept as stored and drawn as
 // the default.
-const COLOR_ID = /^[a-z0-9-]{1,32}$/i;
+const STORED_WORD = /^[a-z0-9-]{1,32}$/i;
 const MAX_HEADING_ID = 200;
 // Text inside these elements is not part of the chapter's prose: figures and listings, replays, controls that scripts
 // add or relabel, hidden glossary cards and this script's own panel. Leaving them out keeps the text the script
@@ -238,17 +245,33 @@ function parseItem(value) {
     offset,
     note: note.slice(0, MAX_NOTE),
     at,
-    color: typeof color === "string" && COLOR_ID.test(color) ? color : DEFAULT_COLOR,
+    color: typeof color === "string" && STORED_WORD.test(color) ? color : DEFAULT_COLOR,
     // A version 2 highlight written before underlines has neither field, so it reads as a highlight.
-    kind: typeof kind === "string" && COLOR_ID.test(kind) ? kind : DEFAULT_KIND,
-    style: typeof style === "string" && COLOR_ID.test(style) ? style : DEFAULT_STYLE,
+    kind: typeof kind === "string" && STORED_WORD.test(kind) ? kind : DEFAULT_KIND,
+    style: typeof style === "string" && STORED_WORD.test(style) ? style : DEFAULT_STYLE,
   };
 }
 
-/** An item as stored: a highlight without the kind and style it does not need, so it is stored exactly as before. */
+/**
+ * An item as stored. A highlight leaves out its kind and a solid style, the defaults parseItem fills in, so a highlight
+ * is stored with the same fields as one written before underlines. Any other style, such as one a later version gives
+ * a highlight, is kept.
+ */
 function storedItem(item) {
   const { kind, style, ...rest } = item;
-  return kind === DEFAULT_KIND ? rest : { ...rest, kind, style };
+  if (kind !== DEFAULT_KIND) return { ...rest, kind, style };
+  return style === undefined || style === DEFAULT_STYLE ? rest : { ...rest, style };
+}
+
+/** Whether two marks draw the same: the same kind, colour and, for an underline, style. */
+function sameMark(a, b) {
+  const [x, y] = [markOf(a), markOf(b)];
+  return [x.kind, x.color, x.style].join() === [y.kind, y.color, y.style].join();
+}
+
+/** What a note's marker and dot are called: its number and its mark, such as "Note 2, wavy coral underline". */
+function noteLabel(number, item) {
+  return `Note ${number}, ${describeMark(item)}`;
 }
 
 /**
@@ -936,7 +959,9 @@ class Notes {
     const ui = { "data-pagefind-ignore": true, "data-notes-ui": true };
     this.live = element(doc, "div", { ...ui, className: "visually-hidden", role: "status" });
     // The toolbar picks the kind of mark first, then a colour, which marks the selection at once. An underline's
-    // style is picked before its colour, so a press on a colour always makes the mark the toolbar shows.
+    // style is picked before its colour, so a press on a colour always makes the mark the toolbar shows. The kind and
+    // style are pressed-state buttons here, because a press in the toolbar acts at once and marks nothing; the popover
+    // and the menu show the same choices as radios, because there each pick changes the mark.
     this.kindButtons = KINDS.map((kind) =>
       element(doc, "button", {
         type: "button",
@@ -965,6 +990,8 @@ class Notes {
       this.styleButtons,
     );
     this.swatches = [];
+    /** Whether the selection cannot be marked, too long or past the cap, so every marking button is off. */
+    this.toolbarProblem = false;
     this.noteButton = element(doc, "button", { type: "button", className: "control", text: "Add note" });
     this.toolbarMessage = element(doc, "p", { className: "notes-toolbar__message", hidden: true });
     this.toolbar = element(
@@ -1040,10 +1067,9 @@ class Notes {
     }
     this.styleGroup.hidden = mark.kind !== "underline";
     const colors = mark.kind === "underline" ? UNDERLINE_COLORS : COLORS;
-    const disabled = this.swatches[0]?.disabled ?? false;
     this.swatches = colors.map((color) => this.swatch(color, mark.kind));
     for (const button of this.swatches) {
-      button.disabled = disabled;
+      button.disabled = this.toolbarProblem;
       button.setAttribute("data-style", mark.style);
     }
     this.toolbarColors.setAttribute("aria-label", `${KIND_LABELS[mark.kind]} in colour`);
@@ -1522,8 +1548,9 @@ class Notes {
     const isNew = this.pending !== undefined && this.existing(this.pending) === undefined;
     const full = isNew && this.items.length >= MAX_HIGHLIGHTS;
     const problem = "reason" in built ? MESSAGES.long : full ? MESSAGES.full : "";
-    const buttons = [...this.kindButtons, ...this.styleButtons, ...this.swatches, this.noteButton];
-    for (const button of buttons) button.disabled = problem !== "";
+    this.toolbarProblem = problem !== "";
+    for (const button of [...this.kindButtons, ...this.styleButtons, this.noteButton])
+      button.disabled = this.toolbarProblem;
     this.renderToolbar();
     this.toolbarMessage.textContent = problem;
     this.toolbarMessage.hidden = problem === "";
@@ -1807,7 +1834,7 @@ class Notes {
     if (!entry) return;
     const highlight = new win.Highlight(entry.range);
     highlight.priority = 2;
-    win.CSS.highlights.set(hoverName(entry.item), highlight);
+    win.CSS.highlights.set(hoverName(entry.item, this.lines), highlight);
   }
 
   /** The number of each noted highlight the page draws, in the order the notes panel lists them, from 1. */
@@ -1885,7 +1912,7 @@ class Notes {
         });
         marker.append(bubble(doc));
       }
-      marker.setAttribute("aria-label", `Note ${number}`);
+      marker.setAttribute("aria-label", noteLabel(number, item));
       marker.setAttribute("data-n", String(number));
       marker.setAttribute("data-color", markOf(item).color);
       marker.setAttribute("data-kind", markOf(item).kind);
@@ -1924,7 +1951,7 @@ class Notes {
         className: "notes-dot",
         role: "button",
         tabindex: "0",
-        "aria-label": `Note ${number}`,
+        "aria-label": noteLabel(number, item),
         "data-id": item.id,
         "data-n": String(number),
         "data-color": markOf(item).color,
@@ -2527,7 +2554,7 @@ class Notes {
 
   /**
    * Changes the mark the popover is open on: its kind, colour or style. A draft is redrawn on the page and nothing is
-   * stored; a stored mark is stored at once, as before. Choosing what the mark already has changes nothing. A
+   * stored; a stored mark is stored at once. Choosing what the mark already has changes nothing. A
    * highlight turned stone, which only an underline has, takes amber.
    */
   pickMark(change, pick) {
@@ -2535,7 +2562,7 @@ class Notes {
     if (!subject) return;
     const before = markOf(subject);
     const next = markOf({ ...before, ...change });
-    if (describeMark(next) === describeMark(before)) {
+    if (sameMark(next, before)) {
       this.focusPick(pick);
       return;
     }
@@ -2878,7 +2905,7 @@ class Notes {
 
   /**
    * Draws one card per highlight. A card is its passage and its note, a button that goes to the passage, and one
-   * "More actions" button whose menu holds Edit, Share, the four colours and Delete. A passage the chapter lost has no
+   * "More actions" button whose menu holds Edit, Share, the kind, the colours, an underline's styles and Delete. A passage the chapter lost has no
    * button to go to and no Share, since there is nothing to go to or link.
    */
   renderList() {
@@ -3131,19 +3158,19 @@ class Notes {
     const menu = event.currentTarget;
     const items = this.menuItems(menu);
     const at = items.indexOf(this.doc.activeElement);
-    const isColor = this.doc.activeElement?.getAttribute?.("role") === "menuitemradio";
+    const inRow = this.doc.activeElement?.getAttribute?.("role") === "menuitemradio";
     let next;
     if (event.key === "ArrowDown") next = items[(at + 1) % items.length];
     else if (event.key === "ArrowUp") next = items[(at - 1 + items.length) % items.length];
     else if (event.key === "Home") next = items[0];
     else if (event.key === "End") next = items[items.length - 1];
-    else if (isColor && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+    else if (inRow && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
       // Left and Right stay inside the active item's own row: the kinds, the colours or the styles.
       const row = this.doc.activeElement.closest("[role='group']");
-      const colors = items.filter((item) => item.getAttribute("role") === "menuitemradio" && row?.contains(item));
-      const here = colors.indexOf(this.doc.activeElement);
+      const choices = items.filter((item) => item.getAttribute("role") === "menuitemradio" && row?.contains(item));
+      const here = choices.indexOf(this.doc.activeElement);
       const step = event.key === "ArrowRight" ? 1 : -1;
-      next = colors[(here + step + colors.length) % colors.length];
+      next = choices[(here + step + choices.length) % choices.length];
     } else if (event.key === "Escape") {
       // Escape closes the menu only; the panel stays open.
       event.preventDefault();

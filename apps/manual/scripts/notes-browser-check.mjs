@@ -209,7 +209,10 @@ async function checkMarker(page, name, shots) {
     };
   });
   const hovered = () => page.evaluate(() => [...CSS.highlights.keys()].some((key) => key.startsWith("manual-hover-")));
-  check(info.tag === "BUTTON" && info.label === "Note 1", `${name}: the marker is a button named "Note 1"`);
+  check(
+    info.tag === "BUTTON" && info.label.startsWith("Note 1, "),
+    `${name}: the marker is a button named "Note 1" and its mark (${info.label})`,
+  );
   check(info.w === 28 && info.h === 28, `${name}: the marker is 28 by 28 CSS pixels (${info.w}x${info.h})`);
   check(info.left >= info.articleRight, `${name}: the marker sits in the margin, right of the text column`);
   check(
@@ -276,7 +279,10 @@ async function checkDot(page, name, shots) {
       markers: document.querySelectorAll(".notes-markers .notes-marker").length,
     };
   });
-  check(dot.label === "Note 1" && dot.text === "", `${name}: the dot is named "Note 1" and holds no text`);
+  check(
+    dot.label.startsWith("Note 1, ") && dot.text === "",
+    `${name}: the dot is named "Note 1" and its mark, and holds no text`,
+  );
   check(dot.focusable, `${name}: the dot can take keyboard focus`);
   check(dot.markers === 0, `${name}: a narrow window draws no margin marker`);
   check(dot.w >= 14 && dot.w <= 26 && dot.h >= 12 && dot.h <= 22, `${name}: the dot is about 16px (${dot.w}x${dot.h})`);

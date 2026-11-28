@@ -2,12 +2,12 @@
 // the first paint and the page never flashes another theme. Without a stored theme the page follows
 // prefers-color-scheme in Clay and Cream, light or dark. The header's theme button opens a popover of radios, one for
 // following the device and one for each theme in docs/design/book-tokens.json; where the popover API is missing the
-// button switches between light and dark as the toggle did. Without JavaScript the page follows prefers-color-scheme
-// and the button stays hidden. The file is served as-is from public/, not bundled, so it stays a same-origin script
+// list stays hidden and the button switches between light and dark. Without JavaScript the page follows
+// prefers-color-scheme and the button and the list stay hidden. The file is served as-is from public/, not bundled, so it stays a same-origin script
 // that a content security policy can allow by path.
 (() => {
   const KEY = "manual-theme";
-  // The ids book-tokens.json's themes list holds, in its order; test/page-scripts.test.ts keeps the two equal.
+  // The ids book-tokens.json's themes list holds, in its order; test/theme.test.ts keeps the two equal.
   const THEMES = ["light", "dark", "paper", "slate", "forest", "contrast"];
   // The themes whose scheme is dark: the light and dark fallback and the button's icon read them.
   const DARK = ["dark", "forest"];
@@ -51,7 +51,7 @@
         ?.textContent ?? value;
     let saved = true;
     // The button names the theme in use, so a reader knows it before opening the list. Without the popover API it
-    // offers the other mode, as the toggle did.
+    // names the other mode, which a press switches to.
     const sync = () => {
       const choice = root.dataset.theme ?? SYSTEM;
       for (const button of buttons) {
@@ -84,10 +84,13 @@
         sync();
       });
     }
+    // The list renders hidden, because a browser without the popover API also drops the `:popover-open` rule that
+    // hides a closed one; only where popovers work does it take part.
+    for (const panel of panels) panel.hidden = !popover;
     for (const button of buttons) {
       button.hidden = false;
       if (popover) continue;
-      // Without the popover API the button is the old toggle: it never opens the list.
+      // Without the popover API the button never opens the list; it switches between light and dark.
       button.removeAttribute("popovertarget");
       button.addEventListener("click", () => {
         saved = choose(mode() === "dark" ? "light" : "dark");
