@@ -245,11 +245,23 @@ A writing review of the whole chapter reworded several checked claims, and we ad
 | 156 | Row 137's sentence about `scriptedMcpServer()` was cut. The chapter had said "Our SDK has no MCP client yet, so this listing has no tab of ours"; it now says "Our SDK has no MCP client of its own, so this listing has no tab of ours; our harness has one, which [[ch:tools-at-scale]] lists" | § Offer a few tools | ✏️ | Row 137's sentence (the test double and its `mcp__<server>__<tool>` naming) is removed; its facts are unchanged and nothing else in the chapter cites it. The remaining claim held for `packages/sdk` (no MCP client in `src`; only `src/testing/scripted-mcp.ts` and comments at `tools/pipeline.ts:378` and `tools/types.ts:140,175`), but "yet" had gone stale: todo N24 is done (`docs/todos/done/N24-mcp-stdio.md`, commit `cd399f59`, 2026-11-22; N25 adds HTTP and SSE), and `packages/harness/src/mcp/` ships the client as `@buildanagent/harness/mcp` (`createMcpManager()`, `mcp/index.ts`), which names tools `mcp__<server>__<tool>`. Row 137's "N24 still in `docs/todos/ready/`" is superseded. Chapter 13 lists the harness client as `packages/harness/examples/06-mcp-client.ts` (`tools-at-scale.md:117`), hence the pointer. No marker: the sentence holds no inline code, and the README attaches `{checked=row-N}` to inline code only |
 | 157 | The writing review reworded rows 60 and 75: "The Copilot capstone, our triage agent on the GitHub Copilot SDK, has a `lookup_orders`" | § Identity | ✅ | Rows 60 and 75 still hold. The agent is the Copilot SDK's triage example: `verify/copilot-sdk/examples/09-triage-agent.ts` opens "Capstone: a support-triage agent", imports `CopilotClient` and `defineTool` from `@github/copilot-sdk`, defines `lookup_orders` at `:18` and closes over the module-level `customer` at `:14`. "GitHub Copilot SDK" is the name the book uses: the register's publisher field reads "GitHub Copilot SDK" (`sources.json`, `copilot-sdk-nodejs-readme`) and the memory chapter's tables use "GitHub Copilot SDK"; other chapters shorten it to "Copilot SDK" after the first mention |
 
+## Key points (2026-11-28)
+
+A summary of the chapter's key points restates claims the sections above already back, each row naming the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 158 | A tool is a contract between your code and a model that cannot see your code, and a tool that asks the model whose data to read is a design mistake that no prompt fixes | Opening (thesis) | ✅ | Opening; rows 1, 3, 5 and 55. The chapter's own conclusion, restated |
+| 159 | The model learns a tool from its name, description and schema; the SDK checks every argument against the schema before the function runs; the check tests types, not truth, so the function must confirm a value is real and belongs to the user | § The model learns a tool | ✅ | § The model learns a tool; rows 5, 6, 17–20 and 80 |
+| 160 | A failed call comes back to the model as a result it can read; we recommend an error that says what to try next and, where a wrong step is likely, what not to do | § A failed call | ✅ | § A failed call; rows 26, 36 and 85. The recommendation stays ours, as row 36 records |
+| 161 | Offer a few tools shaped like the work, with clear names and results that hold only the fields the model needs for its next action; split tools by what they change first, then consolidate | § A few tools | ✅ | § Offer a few tools; rows 40, 41, 45, 46, 48 and 51. The split-then-consolidate advice stays ours, as row 45 records |
+| 162 | Identity comes from the signed-in session, never from the model: it stays out of the schema, and the function reads it from trusted context that your code builds for each request | § Identity | ✅ | § Identity comes from the signed-in session; rows 54, 55, 56, 75 and 133 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 138 |
+| ✅ confirmed | 143 |
 | ✏️ corrected | 17 (rows 1, 26, 35, 36, 59, 63, 68, 76, 108, 120, 125, 134, 139, 146, 147, 148 and 156) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 2 (rows 16 and 45) |
-| Total | 157 |
+| Total | 162 |
