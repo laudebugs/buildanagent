@@ -159,11 +159,28 @@ The claims log for [`fast-and-slow-calls.md`](../src/content/chapters/fast-and-s
 | 108 | The review added "As of November 2026" to the Haiku 5.5 latency and default-effort sentence and to the Opus 5.5 at `low` against Sonnet 5.5 case | § fast or slow, § effort | ✅ | Rows 10 and 16, read 2026-11-28; wording only |
 | 109 | RouterBench §5.2 says a cascading router's performance "may deteriorate rapidly, particularly when the error rate exceeds 0.2", which is the authors' prediction about a judge's error rate, not a measured result | § cascade | ✏️ | Corrects the draft's "whose simulated cascade deteriorated", which dropped "may". [Hu et al.](https://arxiv.org/abs/2403.12031), full PDF, §5.2 Cascading Router: "as the judge's error rates increase, the performance of the cascading router may deteriorate rapidly, particularly when the error rate exceeds 0.2". The chapter now says the authors say a cascade with a faulty judge "may deteriorate rapidly …". Row 65 points here |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 110 | A call is fast or slow by what it emits, and the choice costs money, time and cache. | Opening (thesis) | ✅ | Opening and the section heads; rows 3, 5, 12 and 14. The chapter's own thesis, restated. Row 12 is ⚠️ (our definitions); the ✅ covers a faithful restatement, not proof |
+| 111 | A fast call emits no reasoning tokens before its answer, a slow call emits them, and a decision model is a fast call whose answer is a typed value with a probability for each allowed option. | § A call is fast or slow | ✅ | § A call is fast or slow, [[tbl:terms]]; rows 5, 8, 11 and 12. Row 12 (⚠️) records that the definitions are ours; the ✅ covers a faithful restatement of them, not proof |
+| 112 | Lower the effort before you change the model: Anthropic's guide to choosing a model says tuning effort is often a better lever than switching models. | § Lower the effort | ✅ | § Lower the effort; rows 14, 16 and 18. Row 14 for the guide's wording; rows 16 and 18 for the two cases, which Anthropic labels internal and directional |
+| 113 | Change effort without losing the cache. As of November 2026, Anthropic's per-message effort, in beta, keeps the cached prefix, while changing the top-level effort between requests can invalidate it. | § Lower the effort | ✅ | § Lower the effort; rows 19, 27 and 28. Row 19 for the beta, the cached prefix and the "can invalidate" wording; row 28 for the beta's limits; row 27 for the cost of a model change |
+| 114 | Ask a decision model questions whose answers form a fixed set, and measure its calibration on your own data, because every vendor figure is the vendor's own. | § Ask a decision model | ✅ | § Ask a decision model; rows 38, 39, 42 and 43. Row 39 for the fixed set; rows 42 and 43 for calibration on your own data; row 38 (⚠️) for the vendors' own figures. The ✅ covers a faithful restatement, not proof of row 38's claim |
+| 115 | Keep arithmetic and consent in code: a decision model is not a security boundary, and a probability states intent, not consent. | § Ask a decision model | ✅ | § Ask a decision model; rows 44, 45, 50, 52 and 53. Row 45 for arithmetic in code; row 50 for the banking example; rows 52 and 53 (⚠️) for the security boundary and consent, which are our argument. The ✅ covers a faithful restatement, not proof of them |
+| 116 | A cascade escalates on a check that code can run, not on the cheap model's own confidence. | § A cascade escalates | ✅ | § A cascade escalates; rows 54, 58 and 60. Row 54 for the signals code observes; rows 58 and 60 for the two measured cascades |
+| 117 | A weak check costs more than it saves: the verifier has to cost far less than the slow call, and a check of the schema alone accepts a wrong answer that parses. | § A cascade escalates | ✅ | § A cascade escalates; rows 62, 63 and 64. Row 62 for the schema-only check on scripted tasks, which measures no real model (row 63); row 64 for the verifier's cost |
+| 118 | A model router needs a baseline it can beat, a priced cache and a result on your own traffic. | § A router needs a baseline | ✅ | § A router needs a baseline; rows 74, 75, 76, 86 and 91. Rows 74 to 76 for the weak baselines; rows 86 and 91 for the cache |
+| 119 | Pick a fixed tier first, then measure what a router adds. | § A router needs a baseline | ✅ | § A router needs a baseline; rows 93 and 95. Row 95 (⚠️) is our recommendation, so the ✅ covers a faithful restatement of it, not proof |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 89 |
+| ✅ confirmed | 99 |
 | ✏️ corrected | 7 |
 | ⚠️ unverified, our argument or an inference marked as such | 13 |
-| Total | 109 |
+| Total | 119 |
