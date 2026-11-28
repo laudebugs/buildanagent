@@ -850,7 +850,8 @@ const MESSAGES = {
   foreign:
     "Nothing was changed: this browser holds notes in a form this page cannot read, saved by a newer or damaged version of the book. Export shows them as stored.",
   gone: "That highlight was deleted in another tab or window. Press Save note to add it back with this note.",
-  markGone: "That mark was deleted in another tab or window. Choose a colour again to mark the passage.",
+  markGone:
+    "That highlight or underline was deleted in another tab or window. Choose a colour to mark the passage again.",
 };
 
 /** What the notes panel says while the chapter has no highlights. */
