@@ -187,9 +187,12 @@ Mocks part company with simulators where a simulator is at its best. A flight si
 - Use the least autonomy that works: pick a call, a workflow or a loop by asking who decides the next step, your code or the model.
 - Start with one model call, and stop there if it does the job, because in our view a program with one step has one place to fail, one bill to read and one output to test.
 - When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review, and nothing inspects a step's output unless your code adds a check.
-- When the next step depends on what the last step returned, the model chooses it in an agent loop: it asks for tools, your code runs them and appends each result, and that append is the loop's only memory. We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK.
-- A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session. As of November 2026 Pi starts with the tools read, bash, edit and write, and bash and write can run commands and change files, so handing the model the next step also hands it whatever its tools can reach.
-- Choose the shape by asking who decides the next step: your code, before the run, in a call and in a workflow; the model, after each result, in a loop. Each step up that list gains flexibility and gives up control, so we ask whether one call does the job, then whether you know the steps in advance, and only then whether the next step depends on what a tool returns.
+- When the next step depends on what the last step returned, the model chooses it in an agent loop: for the tools in this chapter it asks for tools, your code runs them and appends each result, and that append is the loop's only memory.
+- We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK.
+- A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session.
+- As of November 2026 Pi starts with the tools read, bash, edit and write by default. Because bash and write can run commands and change files, handing the model the next step also hands it whatever its tools can reach.
+- To sort a new task, we ask in order whether one call does the job, whether you know the steps in advance, and whether the next step depends on what a tool returns, and we let the first yes set the shape.
+- We recommend combining the shapes: your code does what must happen the same way every time, and one capped loop handles only the steps no one could write down in advance.
 - Every listing runs against a mock model that plays back answers written in advance, so a passing example proves that your code handles the scripted answers, not that a real model will give them.
 
 ## Exercises
