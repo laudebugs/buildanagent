@@ -68,6 +68,11 @@ export const outline: Outline = [
         opening: "question",
       },
       {
+        slug: "fast-and-slow-calls",
+        title: "Fast and slow calls: effort, decision models, cascades and when a router pays",
+        opening: "scenario",
+      },
+      {
         slug: "the-session-log-and-context",
         title: "The session log and context policy",
         opening: "analogy",
