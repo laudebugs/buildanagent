@@ -161,6 +161,27 @@ test("the tabs show one listing at a time, switch from the keyboard and make no 
   assert.deepEqual(requests, []);
 });
 
+test("a link into a hidden tab selects that tab, whether clicked, in the address bar on arrival, or reached by going back", async () => {
+  const shown = () => [...document.querySelectorAll<HTMLElement>(".tabs__panel")].map((panel) => !panel.hidden);
+  window.location.hash = "#lst-hello-other";
+  await import("../src/scripts/tabs.js");
+  assert.deepEqual(shown(), [false, true], "arriving with the second listing's fragment shows its tab");
+
+  document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
+  assert.deepEqual(shown(), [true, false]);
+  document.body.insertAdjacentHTML("beforeend", '<a id="to-other" href="/second/#lst-hello-other">Listing</a>');
+  document.getElementById("to-other")?.click();
+  assert.deepEqual(shown(), [false, true], "a click on a link to the fragment already in the address bar shows it");
+
+  // Going back to that fragment changes the address without a click; the browser then fires hashchange, which
+  // happy-dom fires on its own timers, so the test fires it here.
+  document.querySelector<HTMLButtonElement>(".tabs [role='tab']")?.click();
+  assert.equal(window.location.hash, "#lst-hello-other");
+  window.dispatchEvent(new window.Event("hashchange"));
+  assert.deepEqual(shown(), [false, true], "a hash change, as going back makes, shows the tab");
+  assert.deepEqual(requests, []);
+});
+
 test("neither script names an API that can reach the network", () => {
   for (const name of ["steps", "tabs"]) {
     const source = readFileSync(new URL(`../src/scripts/${name}.ts`, import.meta.url), "utf8");

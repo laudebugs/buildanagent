@@ -21,6 +21,9 @@ function nextIndex(key: string, index: number, count: number): number | undefine
   return undefined;
 }
 
+// Each enhanced panel and the call that selects its tab, so a link to anything inside a hidden panel can show it first.
+const selectors = new Map<HTMLElement, () => void>();
+
 function enhance(root: HTMLElement): void {
   const panels = [...root.querySelectorAll<HTMLElement>(":scope > .tabs__panel")];
   if (panels.length === 0) return;
@@ -40,6 +43,7 @@ function enhance(root: HTMLElement): void {
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
     list.append(tab);
+    selectors.set(panel, () => select(tabs, panels, i, false));
     return tab;
   });
   tabs.forEach((tab, i) => {
@@ -56,7 +60,41 @@ function enhance(root: HTMLElement): void {
   select(tabs, panels, 0, false);
 }
 
+/**
+ * Shows the tab that holds the element a fragment names, such as a listing in a tab other than the first. A browser
+ * cannot scroll to an element inside a hidden panel, so a link to one would otherwise do nothing. Returns the element
+ * when its tab was hidden and is now selected.
+ */
+function reveal(hash: string): HTMLElement | undefined {
+  if (hash.length < 2) return undefined;
+  let target: HTMLElement | null;
+  try {
+    target = document.getElementById(decodeURIComponent(hash.slice(1)));
+  } catch {
+    return undefined;
+  }
+  const panel = target?.closest<HTMLElement>(".tabs__panel");
+  const selectTab = panel?.hidden ? selectors.get(panel) : undefined;
+  if (!target || !selectTab) return undefined;
+  selectTab();
+  return target;
+}
+
+const revealAndScroll = (): void => reveal(window.location.hash)?.scrollIntoView();
+
 for (const root of document.querySelectorAll<HTMLElement>(".tabs")) enhance(root);
+
+// A click on a link into this page selects the tab before the browser follows the link, so the browser's own scroll
+// finds the target visible. That covers a link to the fragment already in the address bar too, which fires no
+// hashchange.
+document.addEventListener("click", (event) => {
+  const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href*='#']");
+  if (link && link.pathname === window.location.pathname && link.origin === window.location.origin) reveal(link.hash);
+});
+// Arriving from another page, or going back and forward, the browser has already tried to scroll while the panel was
+// hidden, so the script scrolls once the tab shows.
+window.addEventListener("hashchange", revealAndScroll);
+revealAndScroll();
 
 // A module, so its functions stay out of the global scope the other page scripts share.
 export {};
