@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PACKAGE_NAME } from "@buildanagent/harness";
+import { HARNESS_VERSION, PACKAGE_NAME } from "@buildanagent/harness";
 import { test } from "vitest";
 
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -41,6 +41,15 @@ const PLANNED_ENTRIES = [
 test("the package imports by its own name", () => {
   assert.equal(PACKAGE_NAME, "@buildanagent/harness");
   assert.equal(manifest.name, PACKAGE_NAME);
+});
+
+test("HARNESS_VERSION is the package's own version, and a harness stamps it by default", async () => {
+  const { createHarness } = await import("@buildanagent/harness/server");
+  const { createToolRegistry } = await import("@buildanagent/harness/tools");
+  assert.equal(HARNESS_VERSION, manifest.version);
+  const options = { registry: createToolRegistry(), model: {} as never, system: "s" };
+  assert.equal(createHarness(options).harnessVersion, HARNESS_VERSION);
+  assert.equal(createHarness({ ...options, harnessVersion: "9.9.9" }).harnessVersion, "9.9.9");
 });
 
 test("the shared setup blocks a non-loopback fetch", async () => {
