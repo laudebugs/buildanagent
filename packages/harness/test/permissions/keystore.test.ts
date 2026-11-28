@@ -5,10 +5,16 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, syml
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isHarnessError } from "@buildanagent/harness";
-import { createApprovals, memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import {
+  createApprovals,
+  memoryIndex,
+  memoryLock,
+  memoryStore,
+  openSession,
+  runTurn,
+} from "@buildanagent/harness/session";
 import { defaultKeyPath, fileKeyStore } from "@buildanagent/harness/session/jsonl";
 import { afterAll, test } from "vitest";
-import { memoryLock } from "../session/session-helpers.js";
 import { refundHarness } from "./approvals-fixture.js";
 import { asTurn } from "./helpers.js";
 

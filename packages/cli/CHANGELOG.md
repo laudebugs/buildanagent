@@ -1,5 +1,26 @@
 # @buildanagent/cli
 
+## 0.1.0-alpha.47
+
+### Patch Changes
+
+- Updated dependencies [59aae26]
+  - @buildanagent/harness@0.1.0-alpha.47
+  - @buildanagent/gateway@0.1.0-alpha.47
+  - @buildanagent/protocol@0.1.0-alpha.47
+  - @buildanagent/sdk@0.1.0-alpha.47
+
+## 0.1.0-alpha.46
+
+### Patch Changes
+
+- 5c332ee: Stamp the harness's real version into each session header and `initialize` answer. `createHarness()` now defaults `harnessVersion` to the new `HARNESS_VERSION` export, not `0.0.0`. `buildanagent rpc` therefore reports the installed version in `serverInfo.version`.
+- Updated dependencies [5c332ee]
+  - @buildanagent/harness@0.1.0-alpha.46
+  - @buildanagent/gateway@0.1.0-alpha.46
+  - @buildanagent/protocol@0.1.0-alpha.46
+  - @buildanagent/sdk@0.1.0-alpha.46
+
 ## 0.1.0-alpha.45
 
 ### Patch Changes

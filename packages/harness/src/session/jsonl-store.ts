@@ -27,6 +27,7 @@ import {
   type EntryInput,
   encodeName,
   extendState,
+  keyName,
   type LoadOptions,
   type LogState,
   planAppend,
@@ -152,8 +153,6 @@ interface Expiry {
   retryAt?: number;
 }
 
-const busyName = (key: SessionKey): string => JSON.stringify([key.userId, key.sessionId]);
-
 class JsonlStore implements SessionStore {
   readonly #dir: string;
   readonly #maxBytes: number;
@@ -206,7 +205,7 @@ class JsonlStore implements SessionStore {
         now: () => new Date(this.#now()),
         ...(this.#options.lock === undefined ? {} : { lock: this.#options.lock }),
       };
-      const result = await expireSessions(options, (fileId) => this.#busy.has(busyName({ userId, sessionId: fileId })));
+      const result = await expireSessions(options, (fileId) => this.#busy.has(keyName({ userId, sessionId: fileId })));
       for (const { error } of result.errors) this.#report(error);
       return result.errors.length > 0;
     } catch (error) {
@@ -222,7 +221,7 @@ class JsonlStore implements SessionStore {
   async #afterExpiry<T>(key: SessionKey, task: () => Promise<T>): Promise<T> {
     await this.#expire(key.userId);
     for (let pass = this.#running(key.userId); pass !== undefined; pass = this.#running(key.userId)) await pass;
-    const name = busyName(key);
+    const name = keyName(key);
     this.#busy.set(name, (this.#busy.get(name) ?? 0) + 1);
     try {
       return await task();

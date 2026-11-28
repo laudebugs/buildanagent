@@ -1,13 +1,13 @@
 // Connecting an MCP server to our harness: `createMcpManager()` connects it, negotiates its era and registers its tools
 // as `mcp__<server>__<tool>`; the model then calls one like any other tool. The server runs in this process, over the
-// real server library. The book's Chapter 13 lists it beside the AI SDK's, Cloudflare's and the Copilot SDK's clients.
+// real server library. The book's Chapter 14 lists it beside the AI SDK's, Cloudflare's and the Copilot SDK's clients.
 // The model is a scripted one, so the example runs offline.
 import { createMcpManager } from "@buildanagent/harness/mcp";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 import { ordersServer } from "./lib/mcp-servers.js";
 
 // #region mcp-client

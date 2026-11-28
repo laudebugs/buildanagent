@@ -90,6 +90,7 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/harness`
 
+- `HARNESS_VERSION`: The version of `@buildanagent/harness` in use, such as `0.1.0-alpha.45`.
 - `class HarnessError`: Thrown for a mistake in how the harness is called, and for a sandbox that is unavailable or refuses a file operation.
 - `type HarnessErrorCode`: Why a `HarnessError` was thrown.
 - `isHarnessError()`: True for a `HarnessError`, including one from another copy of the package.
@@ -144,6 +145,7 @@ The sections of README.md and every public export, generated from this package's
 - `MAX_SNAPSHOT_FILE_BYTES`: The largest file a snapshot keeps, in bytes.
 - `MAX_SNAPSHOT_FILES`: The most files a snapshot keeps.
 - `memoryIndex()`: A pointer index in memory, for tests and for a process that keeps its sessions in `memoryStore()`.
+- `memoryLock()`: A lock that holds its locks in this process's memory, for tests and for a process that keeps its sessions in `memoryStore()`.
 - `memoryStore()`: A store that keeps sessions in memory, for tests and for a process that doesn't need them after it ends.
 - `interface MemoryStoreOptions`: The options of `memoryStore()`.
 - `MessageBlockEntry`: re-exported from `@buildanagent/protocol`.
@@ -206,7 +208,7 @@ The sections of README.md and every public export, generated from this package's
 - `ToolResultEntry`: re-exported from `@buildanagent/protocol`.
 - `TurnEndEntry`: re-exported from `@buildanagent/protocol`.
 - `interface TurnOptions`: The options of one turn.
-- `type TurnResult`: What a turn returns: the SDK's result, and where the turn left the log.
+- `type TurnResult`: What a turn returns: the SDK's result, where the turn left the log, and the text of the model's answer.
 - `TurnStartEntry`: re-exported from `@buildanagent/protocol`.
 - `UsageEntry`: re-exported from `@buildanagent/protocol`.
 - `type WakeHandler`: What receives a wake: the id it was asked for and the time it was asked for.

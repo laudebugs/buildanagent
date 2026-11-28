@@ -1,4 +1,4 @@
-// Chapter 24's analogy illustration for portable seams: a standard shipping container fits any ship, crane and truck,
+// Chapter 18's analogy illustration for portable seams: a standard shipping container fits any ship, crane and truck,
 // as a seam's interface fits any target. Each port still needs its own crane, as each target needs its own adapter.
 // The register's shipping-containers entry names it.
 import { Figure } from "../lib/svgkit.js";

@@ -1,6 +1,6 @@
 // One tool call that waits for a person, on our SDK. A beforeToolCall gate reads the call's arguments and returns `ask`
 // for a large refund. The run does not run the call: it ends `awaiting_approval` with a signed pending request, and
-// the call stays open in the transcript. The book's Chapter 16 lists it beside Cloudflare's needsApproval.
+// the call stays open in the transcript. The book's Chapter 17 lists it beside Cloudflare's needsApproval.
 import { canonicalInputHash, ephemeralSigner, verifyResolution } from "@buildanagent/agent-safety";
 import { defineTool, type Interceptors, run } from "@buildanagent/sdk";
 import { z } from "zod";

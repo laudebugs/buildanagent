@@ -6,6 +6,7 @@
  * @module @buildanagent/harness
  */
 export { HarnessError, type HarnessErrorCode, isHarnessError } from "./errors.js";
+export { HARNESS_VERSION } from "./version.js";
 
 /** The package's npm name, `@buildanagent/harness`. */
 export const PACKAGE_NAME = "@buildanagent/harness";

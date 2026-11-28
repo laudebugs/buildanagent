@@ -1,4 +1,4 @@
-// Chapter 22's isometric centerpiece: the deny-first permission pipeline, the sandbox and its egress allowlist as one
+// Chapter 15's isometric centerpiece: the deny-first permission pipeline, the sandbox and its egress allowlist as one
 // bench. A tool call enters at the left and passes six gates in the order the harness decides it: hooks, deny rules, ask
 // rules, the mode, allow rules and the host callback. A call that survives becomes a command in the sandbox, a walled
 // floor with a writable workspace and a read-only folder. The one door out of the sandbox leads to the egress proxy,
