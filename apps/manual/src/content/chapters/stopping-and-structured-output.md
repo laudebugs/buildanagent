@@ -173,10 +173,20 @@ An agent, then, stops for one of three reasons: the model finishes, a condition 
 
 ## Key points
 
-- An agent stops when the model finishes, when a condition you wrote holds, or when a cap runs out. Trust a typed answer's shape to its schema and its truth to your own checks.
-- A cap ends the run wherever it is, and each SDK counts it in its own unit: model calls in our SDK and Google ADK, steps in the AI SDK, and graph super-steps in LangChain, so the same number means different things. A default cap is sized for none of your tasks, so we recommend setting your own, in model calls, from the longest run the task legitimately needs.
-- A run has two stop reasons, one for each model response and one for the run as a whole, and the SDKs part ways on the second: the Claude Agent SDK and our SDK put it in the result, the OpenAI Agents SDK, LangChain and ADK throw, and the AI SDK reports nothing for a cap you set yourself. Our rule is to read why the run ended before you read what it said, because a run the model ended or your condition ended is finished, and a run a cap cut off is not.
-- A schema fixes the shape of the answer, never its truth: an answer can fit the schema exactly and still be wrong, and even constrained decoding lets a refusal or a cut-off answer through. We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out.
+- An agent stops when the model finishes, when a condition you wrote holds, or when a cap runs out.
+- A cap ends the run wherever it is, and each SDK counts it in its own unit, so the same number means different things.
+- Our SDK, the OpenAI Agents SDK and Google ADK count model calls, the AI SDK counts steps, the Claude Agent SDK counts turns, and LangChain counts graph super-steps.
+- We recommend setting your own cap, in model calls, from the longest run the task legitimately needs.
+- The Claude Agent SDK's budget cap checks after each response, so spend can pass it by up to the cost of one response; our SDK's budget cap checks before each model call.
+- A run has two stop reasons: one for each model response and one for the run as a whole.
+- The SDKs part ways on the run's stop reason: our SDK returns it in the result, the OpenAI Agents SDK, LangChain and ADK report a cap by throwing, and the Claude Agent SDK yields a result and then throws.
+- The AI SDK reports nothing for a cap you set yourself, so a capped run looks finished unless your code checks the last finish reason or counts the steps against its cap.
+- Our rule is to read why the run ended before you read what it said.
+- In our rule, a run the model ended or your condition ended is finished, and a run a cap cut off is not; finished means the loop ended, not that the task succeeded.
+- A schema fixes the shape of the answer, never its truth, so trust its shape to the schema and its truth to your own checks.
+- Even constrained decoding lets a refusal or a cut-off answer through.
+- Google ADK's TypeScript port, as of November 2026, raises no error for an answer that breaks the schema and stores it anyway, so validate it again yourself.
+- We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out.
 
 ## Exercises
 
