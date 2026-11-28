@@ -39,6 +39,19 @@
   const apply = () => {
     if (state.palette === CLAY && state.mode === DEVICE) delete root.dataset.theme;
     else root.dataset.theme = state.palette === CLAY ? mode() : `${state.palette}-${mode()}`;
+    paintBar();
+  };
+  /**
+   * The browser's own bar takes the page's colour. The layout's two theme-color tags give Clay and Cream's colours for
+   * the device's light and dark; a picked theme puts its own page colour in both, read from the stylesheet once it has
+   * loaded, and no pick gives the tags back their own colours.
+   */
+  const bars = [];
+  const paintBar = () => {
+    if (bars.length === 0) return;
+    const picked = root.dataset.theme !== undefined;
+    const color = picked ? getComputedStyle(root).backgroundColor : "";
+    for (const bar of bars) bar.meta.setAttribute("content", picked && color ? color : bar.own);
   };
   load();
   apply();
@@ -61,6 +74,10 @@
     const buttons = [...document.querySelectorAll("[data-theme-picker]")];
     const panels = [...document.querySelectorAll("[data-theme-panel]")];
     const popover = typeof HTMLElement.prototype.showPopover === "function";
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+      bars.push({ meta, own: meta.getAttribute("content") ?? "" });
+    }
+    paintBar();
     const nameOf = (value) =>
       panels[0]?.querySelector(`input[value="${value}"]`)?.closest("label")?.querySelector("[data-theme-name]")
         ?.textContent ?? value;
@@ -78,7 +95,7 @@
       }
       for (const panel of panels) {
         for (const input of panel.querySelectorAll("input[type=radio]")) {
-          input.checked = input.value === (input.name.endsWith("-mode") ? state.mode : state.palette);
+          input.checked = input.value === (input.dataset.themeGroup === "mode" ? state.mode : state.palette);
         }
         const note = panel.querySelector("[data-theme-note]");
         if (note) note.textContent = saved ? "Saved on this device" : "Not saved: this browser blocked storage";
@@ -95,8 +112,8 @@
     for (const panel of panels) {
       panel.addEventListener("change", (event) => {
         const input = event.target;
-        if (!(input instanceof HTMLInputElement) || input.type !== "radio") return;
-        if (input.name.endsWith("-mode")) {
+        if (!(input instanceof HTMLInputElement) || input.type !== "radio" || !input.dataset.themeGroup) return;
+        if (input.dataset.themeGroup === "mode") {
           state.mode = ["light", "dark"].includes(input.value) ? input.value : DEVICE;
           saved = store(MODE_KEY, state.mode, DEVICE);
         } else {

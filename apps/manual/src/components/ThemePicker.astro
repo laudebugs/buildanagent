@@ -15,11 +15,18 @@ interface Props {
 
 const { id = "theme-panel" } = Astro.props;
 const themes = (tokens as unknown as BookTokens).color.themes.list;
-// One entry per palette, with its light and its dark theme, in the token file's order.
-const palettes = [...new Set(themes.map((theme) => theme.palette))].map((palette) => {
-  const pair = themes.filter((theme) => theme.palette === palette) as [Theme, Theme];
-  return { id: palette, label: pair[0].label, light: pair[0].id, dark: pair[1].id };
-});
+// One entry per palette, with its light and its dark theme found by scheme, in the token file's order.
+const themeOf = (palette: string, scheme: Theme["scheme"]): Theme => {
+  const theme = themes.find((found) => found.palette === palette && found.scheme === scheme);
+  if (!theme) throw new Error(`book-tokens.json has no ${scheme} theme for the palette ${palette}`);
+  return theme;
+};
+const palettes = [...new Set(themes.map((theme) => theme.palette))].map((palette) => ({
+  id: palette,
+  label: themeOf(palette, "light").label,
+  light: themeOf(palette, "light").id,
+  dark: themeOf(palette, "dark").id,
+}));
 const modes = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
@@ -48,7 +55,14 @@ const modes = [
       {
         modes.map((mode) => (
           <label class="theme-panel__mode">
-            <input class="theme-panel__input" type="radio" name={`${id}-mode`} value={mode.value} checked={mode.value === "device"} />
+            <input
+              class="theme-panel__input"
+              type="radio"
+              name={`${id}-mode`}
+              value={mode.value}
+              checked={mode.value === "device"}
+              data-theme-group="mode"
+            />
             <span data-theme-name>{mode.label}</span>
           </label>
         ))
@@ -65,6 +79,7 @@ const modes = [
             type="radio"
             name={`${id}-palette`}
             value={palette.id}
+            data-theme-group="palette"
             checked={palette.id === "clay"}
           />
           <span class="theme-panel__sample" aria-hidden="true">

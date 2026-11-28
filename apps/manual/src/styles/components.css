@@ -205,9 +205,12 @@
   color: var(--color-background);
 }
 
+/* The focus ring is the accent, with a 2px band of page colour inside it, so it keeps its 3:1 against the page even on
+   the checked segment's text-coloured fill. */
 .theme-panel__mode:has(:focus-visible) {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--color-background);
 }
 
 .theme-panel__names {

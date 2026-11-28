@@ -120,6 +120,21 @@ test("every text colour on a page or panel has a recorded pair against its backg
   }
 });
 
+test("every theme records its focus ring on its page and its panel, and its muted text on its page", () => {
+  for (const theme of tokens.color.themes.list) {
+    for (const [color, on] of [
+      ["accent", `${theme.page}.background`],
+      ["accent", `${theme.panel}.background`],
+      ["textMuted", `${theme.page}.background`],
+    ]) {
+      const pair = tokens.color.nonText.contrast.find(
+        (found) => found.color === `${theme.page}.${color}` && found.on === on,
+      );
+      assert.ok(pair, `nonText records ${theme.page}.${color} on ${on}`);
+    }
+  }
+});
+
 test("focus rings, the box's left rule and every underline reach 3:1 in every theme, as recorded", () => {
   for (const pair of tokens.color.nonText.contrast) {
     const ratio = contrastRatio(qualified(pair.color), qualified(pair.on));

@@ -24,13 +24,13 @@ const PICKER = `
     ]
       .map(
         ([value, label]) =>
-          `<label><input type="radio" name="theme-panel-mode" value="${value}"><span data-theme-name>${label}</span></label>`,
+          `<label><input type="radio" name="theme-panel-mode" value="${value}" data-theme-group="mode"><span data-theme-name>${label}</span></label>`,
       )
       .join("")}
     ${palettes
       .map((palette) => {
         const label = themes.find((theme) => theme.palette === palette)?.label;
-        return `<label><input type="radio" name="theme-panel-palette" value="${palette}"><span data-theme-name>${label}</span></label>`;
+        return `<label><input type="radio" name="theme-panel-palette" value="${palette}" data-theme-group="palette"><span data-theme-name>${label}</span></label>`;
       })
       .join("")}
     <p data-theme-note>Saved on this device</p>
@@ -81,6 +81,8 @@ function run(
   else HTMLElementLike.prototype.showPopover ??= () => undefined;
   const context: Record<string, unknown> = {
     document,
+    // The page colour the stylesheet would give <html>, so the browser bar's colour can be checked.
+    getComputedStyle: () => ({ backgroundColor: "rgb(20, 32, 26)" }),
     localStorage: storage,
     HTMLElement: win.HTMLElement,
     HTMLInputElement: win.HTMLInputElement,
@@ -89,6 +91,8 @@ function run(
   };
   context.window = context;
   runInContext(SOURCE, createContext(context));
+  document.head.innerHTML =
+    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF3E8"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2A1E16">';
   document.body.innerHTML = PICKER;
   document.dispatchEvent(new win.Event("DOMContentLoaded") as unknown as Event);
   const input = (name: string, value: string) =>
@@ -217,4 +221,17 @@ test("where popovers work the list takes part", () => {
   const { win } = run();
   const panel = (win.document as unknown as Document).querySelector("[data-theme-panel]") as HTMLElement;
   assert.equal(panel.hidden, false);
+});
+
+test("a picked theme gives the browser bar its page colour, and following the device gives the bar back", () => {
+  const { win, pick } = run();
+  const bars = () =>
+    [...(win.document as unknown as Document).querySelectorAll('meta[name="theme-color"]')].map((meta) =>
+      meta.getAttribute("content"),
+    );
+  assert.deepEqual(bars(), ["#FAF3E8", "#2A1E16"], "nothing picked: the layout's own colours");
+  pick("palette", "forest");
+  assert.deepEqual(bars(), ["rgb(20, 32, 26)", "rgb(20, 32, 26)"]);
+  pick("palette", "clay");
+  assert.deepEqual(bars(), ["#FAF3E8", "#2A1E16"]);
 });
