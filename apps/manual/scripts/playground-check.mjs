@@ -23,13 +23,18 @@ const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 // page will without adding a file to the build.
 const HOST_URL = "/__playground-check/host.js";
 
-// A bundle served only to the check, under a name the frame accepts, that tries a request from inside the frame. The
-// frame's policy has connect-src 'none', so the browser must refuse it.
-const PROBE_URL = "/playground/check-probe/connect.PROBE.js";
-const PROBE = `let blocked = false;
-try { await fetch("/"); } catch { blocked = true; }
+// Two bundles served only to the check, under names the frame accepts. The first tries a request from inside the frame:
+// the manifest carries Access-Control-Allow-Origin, so CORS would let the opaque-origin frame read it, and only the
+// frame's connect-src 'none' can refuse it. The second reloads its own frame, which the host must end as an error
+// rather than run the bundle again.
+const PROBES = {
+  "/playground/check-probe/connect.PROBE.js": `let blocked = false;
+try { await fetch("/playground/manifest.json"); } catch { blocked = true; }
 globalThis.__manualPlayground.check(blocked, "a fetch from inside the frame is blocked");
-`;
+`,
+  // It never finishes, so only the reload can end the run.
+  "/playground/check-probe/reload.PROBE.js": "location.reload();\nawait new Promise(() => {});\n",
+};
 
 /** The checks an example's Node run made, in order, from its committed transcript. */
 function nodeChecks(transcript) {
@@ -105,14 +110,16 @@ export async function checkPlayground(playwright) {
     await page.route(`${origin}${HOST_URL}`, (route) =>
       route.fulfill({ status: 200, contentType: "text/javascript", body: host }),
     );
-    await page.route(`${origin}${PROBE_URL}`, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/javascript",
-        headers: { "access-control-allow-origin": "*" },
-        body: PROBE,
-      }),
-    );
+    for (const [url, body] of Object.entries(PROBES)) {
+      await page.route(`${origin}${url}`, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "text/javascript",
+          headers: { "access-control-allow-origin": "*" },
+          body,
+        }),
+      );
+    }
     await page.goto(`${origin}/`);
     await page.addScriptTag({ url: HOST_URL });
     const results = [];
@@ -128,9 +135,12 @@ export async function checkPlayground(playwright) {
       assert.deepEqual(run.origins, ["null"], `${path}: the frame's origin is not opaque`);
       assert.equal(run.storage, "SecurityError", `${path}: the page reached the frame's storage`);
     }
-    const probe = await runOnPage(page, PROBE_URL);
-    assert.equal(probe.status, "done", `the connect probe: ${probe.status} ${probe.error ?? ""}`);
-    assert.deepEqual(probe.checks, [{ ok: true, message: "a fetch from inside the frame is blocked" }]);
+    const connect = await runOnPage(page, "/playground/check-probe/connect.PROBE.js");
+    assert.equal(connect.status, "done", `the connect probe: ${connect.status} ${connect.error ?? ""}`);
+    assert.deepEqual(connect.checks, [{ ok: true, message: "a fetch from inside the frame is blocked" }]);
+    const reload = await runOnPage(page, "/playground/check-probe/reload.PROBE.js");
+    assert.equal(reload.status, "error", `the reload probe ended ${reload.status}`);
+    assert.match(reload.error ?? "", /reloaded/);
     assert.ok(framePolicies.length > 0, "the frame page was never served");
     for (const policy of framePolicies) {
       const rules = directives(policy);

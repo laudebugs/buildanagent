@@ -80,13 +80,14 @@ export async function serveBook(root, rewrite = (html) => html) {
       .split(sep)
       .join("/");
     // Cloudflare's default html_handling, auto-trailing-slash, which the book's Worker uses: a page asked for by its
-    // file name redirects to the path it is served at (/x.html to /x, /x/index.html to /x/), and /x serves x.html. The
-    // headers then come from the served path, as they do on Cloudflare.
-    if (path.endsWith(".html")) {
+    // file name redirects, query kept, to the path it is served at (/x.html to /x, /x/index.html to /x/), and /x serves
+    // x.html; a name with no file behind it is not redirected. The headers then come from the served path, as they do
+    // on Cloudflare.
+    if (path.endsWith(".html") && existsSync(join(base, path))) {
       const served = path.endsWith("/index.html")
         ? path.slice(0, -"index.html".length)
         : path.slice(0, -".html".length);
-      response.writeHead(307, { location: served }).end();
+      response.writeHead(307, { location: `${served}${new URL(request.url ?? "/", "http://x").search}` }).end();
       return;
     }
     let file = join(base, path);

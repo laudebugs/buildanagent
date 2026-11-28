@@ -51,6 +51,7 @@ test("the runner frame gets one policy of its own: sandboxed, no network, framed
 });
 
 test("every other page keeps the book's policy, which now lets it frame the runner", () => {
+  // /playground/frame.html only redirects to FRAME_URL; it is listed to pin that a stray path fails closed.
   for (const path of ["/", "/talking-to-a-model/", "/playground/frame.html", "/playground/packages-sdk/01.ABC.js"]) {
     const policy = policyAt(path);
     assert.deepEqual(policy.get("frame-src"), ["'self'"], path);

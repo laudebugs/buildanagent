@@ -78,7 +78,8 @@ const NEVER_CACHED = new Set(["/sw.js", "/offline-manifest.json"]);
  * Folders the worker leaves to the browser entirely: the playground's runner and bundles (book plan BK25), which the
  * build leaves off the list (EXCLUDED_FOLDERS in scripts/offline-build.mjs, which a test keeps in step). The runner is
  * framed by a page, so its load reaches the worker as a navigation; answered from the cache, an offline reader would
- * get the offline page inside the frame instead of a failed load.
+ * get the offline page inside the frame instead of a failed load. The folder is the runner's alone: a page of the book
+ * placed under it would never be saved or served offline.
  */
 export const PASSED_THROUGH = ["/playground/"];
 
