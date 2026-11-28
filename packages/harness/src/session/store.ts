@@ -97,6 +97,12 @@ export function encodeName(part: string): string {
 const MAX_NAME_BYTES = 200;
 
 /**
+ * One string per session key, for a map or an id inside this process. The JSON array keeps the two parts apart, so no
+ * user id and session id run together into another pair's name.
+ */
+export const keyName = (key: SessionKey): string => JSON.stringify([key.userId, key.sessionId]);
+
+/**
  * Throws a `HarnessError` with code `invalid_session_key` unless `userId` and `sessionId` are each 1 to 64 characters
  * with no control characters or lone surrogates and fit in a file name once encoded. Both backends apply this rule.
  */

@@ -2,7 +2,7 @@
  * The session lock's interface, one writer per session, and `memoryLock()`, which holds its locks in memory. The
  * file-backed implementation is in `./file-lock.ts`.
  */
-import { checkKey, type SessionKey } from "./store.js";
+import { checkKey, keyName, type SessionKey } from "./store.js";
 
 /** What `acquire()` returns to the writer that got the lock. */
 export interface LockHandle {
@@ -23,8 +23,6 @@ export interface SessionLock {
   acquire(key: SessionKey): Promise<LockHandle | "would_block">;
 }
 
-const slot = (key: SessionKey): string => JSON.stringify([key.userId, key.sessionId]);
-
 /**
  * A lock that holds its locks in this process's memory, for tests and for a process that keeps its sessions in
  * `memoryStore()`. It runs anywhere, workerd included. A hold never expires, so a writer that never releases keeps the
@@ -36,7 +34,7 @@ export function memoryLock(): SessionLock {
   return {
     async acquire(key) {
       checkKey(key);
-      const name = slot(key);
+      const name = keyName(key);
       if (holders.has(name)) return "would_block";
       const token = globalThis.crypto.randomUUID();
       holders.set(name, token);
