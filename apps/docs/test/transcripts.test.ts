@@ -77,7 +77,7 @@ test("a fence language with a hyphen is read whole, so a shell-session fence is 
   }
 });
 
-test("the quick start's transcript shows the harness's version as a placeholder, not the 0.0.0 a harness without one reports", () => {
+test("the quick start's transcript shows both versions as placeholders, and the page never mentions 0.0.0", () => {
   const page = readFileSync(`${DOCS_DIR}protocol/quick-start.md`, "utf8");
   const transcript = exampleSource({ file: "packages/cli/transcripts/rpc-initialize.txt" });
   assert.ok(
