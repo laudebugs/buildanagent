@@ -280,6 +280,12 @@ importers:
         specifier: workspace:*
         version: link:../sdk
 
+  packages/coding-agent:
+    devDependencies:
+      '@buildanagent/gateway':
+        specifier: workspace:*
+        version: link:../gateway
+
   packages/evals:
     dependencies:
       '@buildanagent/gateway':
