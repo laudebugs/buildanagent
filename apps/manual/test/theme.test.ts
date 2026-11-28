@@ -49,7 +49,13 @@ interface Run {
 
 /** Runs the script as a page's <head> would, then fires DOMContentLoaded once the body holds the picker. */
 function run(
-  options: { stored?: Record<string, string>; dark?: boolean; storage?: "throws"; popover?: boolean } = {},
+  options: {
+    stored?: Record<string, string>;
+    dark?: boolean;
+    storage?: "throws";
+    blocked?: { on: boolean };
+    popover?: boolean;
+  } = {},
 ): Run {
   const win = new Window({ url: "https://manual.buildanagent.fyi/" });
   const document = win.document as unknown as Document;
