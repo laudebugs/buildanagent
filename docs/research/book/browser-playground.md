@@ -1,8 +1,8 @@
 # A browser playground can run the book's listings against a model on the reader's device, and the model, not the runner, is the risk
 
-**Status:** proposed. The owner asked for this feature on 2026-11-28 and reviewed a design the same day. Nothing is built, and the owner decides every choice marked "proposed" below. On 2026-11-28 the owner chose the docked layout ("continue, yes, layout A is our choice"). The facts below are as of November 2026, and the fact-check log is [fact-check-browser-playground.md](fact-check-browser-playground.md).
+**Status:** the owner accepted the playground and the docked layout on 2026-11-28 ("Then let's work on adding this feature" and "continue, yes, layout A is our choice"), and the book plan records the decision as BK25. Nothing is built. The owner still decides the choices marked "proposed" below. The facts below are as of November 2026, and the fact-check log is [fact-check-browser-playground.md](fact-check-browser-playground.md).
 
-The owner asked whether the manual can offer "a sandbox where we can download a model in the browser for the user to experiment as they read", with an open-playground button and, for each chapter's samples, code "written with the sdk version that they are looking at". The book plan already holds this idea as tier 4 of its interactive listings, "live editing (later, not in Round T)" ([BK9](../../plans/build-book.md#bk9-listings-come-from-real-regions-and-become-interactive-in-three-tiers-accepted-the-mechanism-is-proposed)). This report answers four questions: whether the plan's non-goal blocks it, which listings can run in a browser, which model and runtime can serve them, and how to build and host the pieces. Running the code is the easy half, because five of our packages and SDKs already work in a browser, and a spike has run one example in a sandboxed frame. Getting a small local model to call tools reliably is the hard half. We therefore propose to build the runner ourselves, ship it first with a scripted model, and measure tool calling on small local models before promising more. The owner decides, and nothing here changes the plan.
+The owner asked whether the manual can offer "a sandbox where we can download a model in the browser for the user to experiment as they read", with an open-playground button and, for each chapter's samples, code "written with the sdk version that they are looking at". The book plan already holds this idea as tier 4 of its interactive listings, "live editing (later, not in Round T)" ([BK9](../../plans/build-book.md#bk9-listings-come-from-real-regions-and-become-interactive-in-three-tiers-accepted-the-mechanism-is-proposed)). This report answers four questions: whether the plan's non-goal blocks it, which listings can run in a browser, which model and runtime can serve them, and how to build and host the pieces. Running the code is the easy half, because our own packages and three other SDKs already work in a browser, and a spike has run one example in a sandboxed frame. Getting a small local model to call tools reliably is the hard half. We therefore propose to build the runner ourselves, ship it first with a scripted model, and measure tool calling on small local models before promising more.
 
 ## The plan's non-goal forbids provider keys in a browser, and a local model needs none
 
@@ -26,7 +26,7 @@ The owner reviewed a design canvas named "Manual playground designs", a private 
 
 Three questions remain open: where the model weights live (Hugging Face, the design's default, or a copy on R2), which model is the desktop default (we propose Qwen3 1.7B), and whether the inline scripted "Run" stays beside the replay. That Run executes the reader's tool code against the scripted model with no download.
 
-## Five harnesses run in a browser, one needs stubs, and four never will
+## Four harnesses run in a browser, two more need shims, and four never will
 
 The book's chapters include 198 listings (counting `file=` attributes in `apps/manual/src/content/chapters/*.md`): 43 from our SDK, 42 from the AI SDK, 22 from OpenAI Agents, 15 from Cloudflare Agents, 14 from LangChain, 12 each from Claude Agent SDK and Google ADK, 11 from Pi, 10 each from our gateway and harness, and 7 from Copilot. We inspected each pinned package for Node-only imports, as of this branch.
 
@@ -45,7 +45,7 @@ The book's chapters include 198 listings (counting `file=` attributes in `apps/m
 
 The OpenAI Agents and LangChain rows rest on declared export conditions, and no one has bundled and run them yet. Whether the Google ADK web bundle imports Node built-ins stays unconfirmed, because the shipped file is minified. A spike must bundle each one, as the todos below say.
 
-Four of the five harnesses are therefore tab-complete in a browser: our SDK, the AI SDK, OpenAI Agents and LangChain. They cover the main chapters on the loop, tools, stopping, approvals, events, memory and testing. Claude, Copilot, Cloudflare and Pi tabs show the recorded replay and a command, as the owner's design says. A few listings in otherwise runnable harnesses also stay replay-only because they use child processes, a filesystem or an MCP transport.
+Four harnesses are therefore tab-complete in a browser: our SDK, the AI SDK, OpenAI Agents and LangChain. They cover the main chapters on the loop, tools, stopping, approvals, events, memory and testing. Claude, Copilot, Cloudflare and Pi tabs show the recorded replay and a command, as the owner's design says. A few listings in otherwise runnable harnesses also stay replay-only because they use child processes, a filesystem or an MCP transport.
 
 ## Examples run whole, and one module swap points them at the playground's model
 
@@ -70,9 +70,9 @@ The VRAM figures are WebLLM's own estimates in `src/config.ts`. SmolLM3 arrived 
 
 **Tool calling is the risk.** WebLLM's README labels function calling with `tools` and `tool_choice` "(WIP)" with "preliminary support", and its `functionCallingModelIds` list holds only Hermes 2 Pro and Hermes 3 models of 7B and 8B size. Qwen3 and SmolLM3 are not on it. The Qwen3 card says the model "excels in tool calling" and points to Qwen-Agent, which "encapsulates tool-calling templates and tool-calling parsers". For us, that means we write the equivalent. The README also supports "manual function calling without `tools` or `tool_choice`", so a bridge can put the tool schemas in the prompt, constrain the output with WebLLM's JSON mode and map the parsed result to a tool call. No one has tested that design, and no source here reports how reliably a 0.6B or 1.7B model completes the chapters' multi-step loops. T81 therefore opens with a measured spike: run Qwen3 0.6B, 1.7B and 4B through every runnable listing, and count the loops that finish. If the small models fail, the picker offers only the larger ones, or the playground keeps the scripted model and treats the local model as an experiment.
 
-**WebGPU decides who can run a model.** WebGPU needs a secure context. By the gpuweb implementation status page, Chrome ships it on Mac, Windows and ChromeOS from version 113, and on Android 12 and later with ARM, Qualcomm or Intel GPUs from 121. Safari ships it from 26 on macOS, iOS and iPadOS, and Firefox on Windows from 141. A reader without it gets the scripted model. The phone cutoff in the owner's design, scripted plus Qwen3 0.6B, is a judgment: WebLLM's estimate of 1.4 GB for the smallest model says nothing about what a phone's browser will grant, and the spike should measure it on real devices.
+**WebGPU decides who can run a model.** WebGPU needs a secure context. The gpuweb implementation status page says where it ships. Chrome has it on Mac, Windows and ChromeOS from version 113, and on Android 12 and later with ARM, Qualcomm or Intel GPUs from 121. Safari has it from 26 on macOS, iOS and iPadOS, and Firefox on Windows from 141. A reader without it gets the scripted model. The phone cutoff in the owner's design, scripted plus Qwen3 0.6B, is a judgment: WebLLM's estimate of 1.4 GB for the smallest model says nothing about what a phone's browser will grant, and the spike should measure it on real devices.
 
-**Storage.** Browsers allow an origin a large share of the disk (up to 60% in Chromium and Safari's browser app, and the smaller of 10% of the disk or 10 GiB in Firefox's best-effort mode), evict a whole origin at once under pressure, and Safari deletes script-written data after seven days of browser use without a visit when tracking prevention is on ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)). A model download is therefore a convenience the browser may take back, and the dialog should say so.
+**Storage.** Browsers allow an origin a large share of the disk: up to 60% in Chromium and Safari's browser app, and the smaller of 10% of the disk or 10 GiB in Firefox's best-effort mode. Under pressure they evict a whole origin at once, and Safari deletes script-written data after seven days of browser use without a visit when tracking prevention is on ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)). A model download is therefore a convenience the browser may take back, and the dialog should say so.
 
 **Hosting.** WebLLM's prebuilt configuration fetches weights from huggingface.co and its compiled model libraries from raw.githubusercontent.com, so the default needs no hosting of ours. We cannot ship the weights as Worker assets: Cloudflare caps a static asset at 25 MiB, and the Qwen3 1.7B repository's largest shard, `params_shard_0.bin`, is 155,582,464 bytes. A copy on R2 with a custom domain and a CORS rule is the alternative to Hugging Face; the owner chooses.
 
@@ -86,7 +86,7 @@ A spike on 2026-11-28 shows the runner is feasible. We bundled `packages/sdk/exa
 
 We ran it in Google Chrome, driven by playwright-core, with the host page, the frame page and the bundle on a local server and every other origin blocked. The frame carried `sandbox="allow-scripts"`, and its page sent `Content-Security-Policy: sandbox allow-scripts; connect-src 'none'`. All 10 of the example's checks passed, in 110 to 150 ms over two runs. The frame's message origin was `"null"`, the host's probe of the frame's `localStorage` threw `SecurityError`, and no request left the local origin. The bundle needed `Access-Control-Allow-Origin`, because a module import from an opaque origin is cross-origin: a run without the header failed with "Failed to fetch dynamically imported module".
 
-The spike found one blocker. `@buildanagent/sdk/testing` re-exports `recording.ts`, which imports `stripCredentials` from `@buildanagent/gateway/testing`, and that index also exports the HTTP mock server, which dynamically imports `node:http` and `node:fs/promises`. The spike marked `node:*` external, and no `node:` import remained in the output. T79 should add a browser-safe export path, for example the SDK's `ScriptedModel` without the recorder, or `stripCredentials` moved out of the gateway's testing index.
+The spike found one trap, and it does not need a package change. `@buildanagent/sdk/testing` re-exports `recording.ts`, which imports `stripCredentials` from `@buildanagent/gateway/testing`, and that index also exports the HTTP mock server, which dynamically imports `node:http` and `node:fs/promises`. Those imports make esbuild fail at build time unless the build marks `node:*` external, and the spike did. The bundle then held no `node:` import, because esbuild dropped the unused mock server. T79 should keep that setting and add a build check that fails when a `node:` import survives in a playground bundle. A narrower gateway export such as `./testing/credentials`, with a changeset, is the fallback if a later example's bundle keeps one.
 
 ## Reader code runs in a sandboxed iframe on an opaque origin
 
@@ -106,22 +106,22 @@ Code a reader edits is code the page did not write, and the book keeps the reade
 
 The stage script requires exactly one `/*` rule, and a second rule on another path respects that. A document created from a `srcdoc`, `blob:` or `data:` URL inherits a copy of its creator's policy ([CSP Level 3 §7.8](https://www.w3.org/TR/CSP3/)), so the frame must be a real file with its own response. The spike showed that an opaque-origin frame needs CORS headers on the bundle it imports. The rest of the policy above is our design, and T79 tests it against the real `_headers` rules.
 
-## Recommendation: build it in six steps, scripted model first
+## Recommendation: build it in order, scripted model first
 
-Build the playground ourselves, in the order below. Every item is proposed, and the owner approves each one.
+Build the playground ourselves, in the order below. The owner accepted the playground and layout A; the other choices stay proposed until the owner answers.
 
-**Proposed BK25.** The manual may offer a playground that runs a listing's example, bundled at build time, in a sandboxed iframe, against either a scripted model or a model that runs on the reader's device. No provider key ever reaches a browser, and CI never downloads a model. The book plan's non-goal narrows from "live code that calls a real model, in a browser" to "a hosted model reached with a key". The recorded replay stays beside every listing, and the playground is optional.
+**BK25** (accepted by the owner for the playground and layout A on 2026-11-28). The manual may offer a playground that runs a listing's example, bundled at build time, in a sandboxed iframe, against either a scripted model or a model that runs on the reader's device. No provider key ever reaches a browser, and CI never downloads a model. The book plan's non-goal narrows from "live code that calls a real model, in a browser" to "a hosted model reached with a key". The recorded replay stays beside every listing, and the playground is optional.
 
-**Proposed todos.**
+**Todos.** The book plan splits the report's T80 and T81, because each was too large for one pull request.
 
-- **T79, the runner.** A sandboxed iframe, browser bundles of our SDK's examples, the scripted model, and check reporting, including the browser-safe export path the spike asks for, and a test of the header policy against the real `_headers` rules. Depends on T5 (done).
-- **T80, the docked panel and editor.** Option A's panel, CodeMirror with TypeScript diagnostics, the header and caption buttons, and Node-only tabs, with the scripted model only. Depends on T79.
-- **T81, the local model.** The WebLLM worker, the tool-call bridge, the model picker, the setup dialog, storage and a service-worker test, starting with a measured spike of tool calling on Qwen3 across the runnable listings. Depends on T80.
-- **T82, more SDKs.** Browser bundles for the AI SDK, OpenAI Agents and LangChain. Depends on T79, and T81 if the local model is to serve them.
+- **T79, the runner.** A sandboxed iframe, browser bundles of our SDK's examples, the scripted model, and check reporting, including a build check that no `node:` import survives in a bundle, and a test of the header policy against the real `_headers` rules. Depends on T5 (done).
+- **T80a, the docked panel, and T80b, the editor.** Option A's panel, the header and caption buttons and Node-only tabs, then CodeMirror with TypeScript diagnostics, with the scripted model only. T80a depends on T79 and T80b on T80a.
+- **T81a, T81b and T81c, the local model.** First a measured spike of tool calling on Qwen3 across the runnable listings, then the WebLLM worker, the tool-call bridge and a service-worker test, then the model picker, the setup dialog and the storage notice. T81a depends on T79, T81b on T81a and T80a, and T81c on T81b.
+- **T82, more SDKs.** Browser bundles for the AI SDK, OpenAI Agents and LangChain. Depends on T79, and T81b if the local model is to serve them.
 - **T83, Google ADK with shims.** Depends on T82.
-- **T84, the phone sheet.** The small-model sheet for phones, with measurements on real devices. Depends on T81.
+- **T84, the phone sheet.** The small-model sheet for phones, with measurements on real devices. Depends on T81c.
 
-T79 and T80 ship value without any download, because readers could edit and run the scripted examples. That order lets the owner see the playground before betting on small models.
+T79, T80a and T80b ship value without any download, because readers could edit and run the scripted examples. That order lets the owner see the playground before betting on small models.
 
 ## Three questions wait on the owner
 
@@ -129,4 +129,4 @@ T79 and T80 ship value without any download, because readers could edit and run 
 2. Which model is the desktop default? We propose Qwen3 1.7B, pending the T81 spike.
 3. Does the inline scripted "Run" stay beside the replay? We propose yes, because it runs the reader's own tool code with no download.
 
-With those answered, T79 can start at once: it needs no download, no model decision and no layout decision, and it settles the header policy and the browser-safe export that every later todo depends on.
+With those answered, T79 can start at once: it needs no download, no model decision and no layout decision, and it settles the header policy and the Node-free bundle check that every later todo depends on.

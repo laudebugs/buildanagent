@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T78` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan §BK9, tier 4](../../plans/build-book.md#bk9-listings-come-from-real-regions-and-become-interactive-in-three-tiers-accepted-the-mechanism-is-proposed) |
 | Round / milestone | Round T (textbook) |
 | Depends on | [T5](../done/T5-book-interactive-listings.md) |
@@ -25,25 +25,25 @@ The owner asked on 2026-11-28 for a playground in the manual: an "Open playgroun
 **In scope**
 
 - `docs/research/book/browser-playground.md` and its fact-check log.
-- Proposed decision BK25 and proposed todos T79–T84 in the book plan, marked proposed until the owner approves.
+- Decision BK25 and todos T79–T84 in the book plan. The owner accepted the playground and layout A on 2026-11-28.
 
 **Out of scope**
 
-- Any code. T79 onwards builds it once the owner approves.
+- Any code. T79 onwards builds it.
 
 ## Tasks
 
-- [ ] Draft the report section by section with `/anthropic-skills:writing`, fact-checking each section before the next.
-- [ ] Review the whole report with `/anthropic-skills:writing-review` and fix every finding.
-- [ ] Add BK25 to the book plan as proposed, with the proposed todos in §5.
-- [ ] Run `pnpm check:links` and the fact-check log check.
+- [x] Draft the report section by section with `/anthropic-skills:writing`, fact-checking each section before the next.
+- [x] Review the whole report with `/anthropic-skills:writing-review` and fix every finding.
+- [x] Add BK25 to the book plan, accepted for the playground and layout A, with todos T79–T84 in §5 (T80 and T81 split).
+- [x] Run `pnpm check:links` and the fact-check log check.
 
 ## Acceptance criteria
 
-- [ ] The report states which SDKs' listings can run in a browser, with file evidence at the pinned versions.
-- [ ] It names the main technical risk (tool calling on small in-browser models) and the spike that settles it.
-- [ ] Every claim has a row in the fact-check log.
-- [ ] The open decisions are listed for the owner: layout, default model, model hosting and the inline scripted run.
+- [x] The report states which SDKs' listings can run in a browser, with file evidence at the pinned versions.
+- [x] It names the main technical risk (tool calling on small in-browser models) and the spike that settles it.
+- [x] Every claim has a row in the fact-check log.
+- [x] The open decisions are listed for the owner: layout, default model, model hosting and the inline scripted run.
 
 ## Tests
 
@@ -55,13 +55,17 @@ The book plan (BK25 and §5) and `AGENTS.md`'s list of `docs/research/book/` rep
 
 ## Risks and open questions
 
-The owner decides BK25. Until then the build todos stay proposed.
+The owner still settles weight hosting, the desktop default model and the inline scripted Run. T79 needs none of them.
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+Report and fact-check log written on 2026-11-28 ([browser-playground.md](../../research/book/browser-playground.md)). The owner accepted BK25 for the playground and layout A, so the book plan now holds BK25 and the todos T79, T80a, T80b, T81a, T81b, T81c, T82, T83 and T84 (the report's T80 and T81 are split because each was too large for one pull request). Three questions stay with the owner: where the weights live, the desktop default model and the inline scripted Run. The spike showed a sandboxed iframe runs our SDK's example with no request leaving the page, and that no package change is needed, only a `node:*` external setting and a build check.
