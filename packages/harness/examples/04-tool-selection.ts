@@ -1,5 +1,5 @@
 // Choosing the tools a turn offers, and what happens when the model calls one that was not offered. The registry holds
-// the six built-in tools, and each turn's `tools` list picks the ones its requests send. The book's Chapter 13 lists it
+// the six built-in tools, and each turn's `tools` list picks the ones its requests send. The book's Chapter 14 lists it
 // beside Pi's tool selection. The models are scripted ones, so the example runs offline.
 import { createHarness } from "@buildanagent/harness/server";
 import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";

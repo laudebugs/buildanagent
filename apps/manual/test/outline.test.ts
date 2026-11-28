@@ -3,12 +3,12 @@ import { test } from "vitest";
 import { numberChapters } from "../src/book/outline-rules.js";
 import { outline } from "../src/outline.js";
 
-test("the outline holds both parts and all eighteen chapters in the plan's reading order", () => {
+test("the outline holds both parts and all nineteen chapters in the plan's reading order", () => {
   assert.deepEqual(
     outline.map((part) => [part.title, part.chapters.length]),
     [
       ["Part I: Foundations", 7],
-      ["Part II: In depth", 11],
+      ["Part II: In depth", 12],
     ],
   );
   assert.deepEqual(
@@ -24,14 +24,15 @@ test("the outline holds both parts and all eighteen chapters in the plan's readi
       "8 choosing-the-shape fact",
       "9 the-model-gateway code",
       "10 events-and-hooks question",
-      "11 the-session-log-and-context analogy",
-      "12 retrieval-and-long-term-memory scenario",
-      "13 tools-at-scale fact",
-      "14 permissions-sandboxes-and-credentials incident",
-      "15 agents-people-can-watch question",
-      "16 side-effects-that-can-fail incident",
-      "17 durable-and-portable-agents code",
-      "18 evals-observability-and-release analogy",
+      "11 fast-and-slow-calls scenario",
+      "12 the-session-log-and-context analogy",
+      "13 retrieval-and-long-term-memory scenario",
+      "14 tools-at-scale fact",
+      "15 permissions-sandboxes-and-credentials incident",
+      "16 agents-people-can-watch question",
+      "17 side-effects-that-can-fail incident",
+      "18 durable-and-portable-agents code",
+      "19 evals-observability-and-release analogy",
     ],
   );
 });

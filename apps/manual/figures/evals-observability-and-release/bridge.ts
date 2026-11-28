@@ -1,4 +1,4 @@
-// Chapter 25's analogy illustration for pass^k: a bridge that must hold every crossing, not just one. A bridge that
+// Chapter 19's analogy illustration for pass^k: a bridge that must hold every crossing, not just one. A bridge that
 // held three crossings is not trusted if it gives way on the fourth, as an agent that passed three runs is not trusted
 // for passing them: one run in four failing is the 75% example. The register's bridge-every-crossing entry names it.
 import { Figure } from "../lib/svgkit.js";

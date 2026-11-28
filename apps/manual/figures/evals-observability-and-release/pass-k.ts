@@ -1,4 +1,4 @@
-// Chapter 25's flat figure of pass@k against pass^k on the same results: an agent that succeeds on 75% of single
+// Chapter 19's flat figure of pass@k against pass^k on the same results: an agent that succeeds on 75% of single
 // attempts looks better and better under pass@k as k grows, and worse and worse under pass^k. The values are computed
 // from the per-attempt rate p: pass@k = 1 - (1 - p)^k and pass^k = p^k.
 import { Figure } from "../lib/svgkit.js";

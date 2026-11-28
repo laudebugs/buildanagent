@@ -1,4 +1,4 @@
-// Chapter 13's analogy illustration for deferred tools: a hardware store shelves the common tools where a customer sees
+// Chapter 14's analogy illustration for deferred tools: a hardware store shelves the common tools where a customer sees
 // them and keeps the rest in the back room, fetched on request. The shelf stands for the definitions every request
 // carries and the back room for the tools a search loads. The register's hardware-store-back-room entry names it.
 import { Figure } from "../lib/svgkit.js";
