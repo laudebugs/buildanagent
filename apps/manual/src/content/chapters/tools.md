@@ -208,10 +208,11 @@ The contract this chapter set out to write has four clauses. The model reads a n
 - A tool is a contract between your code and a model that cannot see your code, and a tool that asks the model whose data to read is a design mistake that no prompt fixes.
 - The model learns a tool from its name, description and schema, and the SDK checks every argument against the schema before your function runs. That check tests types, not truth, so your function still has to confirm that a value is real and belongs to the user.
 - By default, a failed call comes back to the model as a result it can read, with two exceptions we found, both in the OpenAI Agents SDK: a tool that declares an output schema, and a failed asynchronous schema check. We recommend writing each error to say what to try next and, where a wrong step is likely, what not to do.
-- The SDKs' error defaults differ: OpenAI returns a fixed message that hides the cause on purpose, the other four pass the cause through, and ours can redact it.
+- The OpenAI Agents SDK's default error returns a fixed message that hides the cause on purpose. The other four SDKs pass the cause through by default; ours is one of the four and lets a tool hide it.
 - Offer a few tools shaped like the work, not one tool per endpoint. We recommend splitting tools by what they change first, then consolidating within the reading tools and within the writing tools.
 - Give tools clear names, namespaced once they come from more than one place, and return results worth their tokens: the fields that inform the model's next action.
-- Identity comes from the signed-in session, never from the model: leave it out of the schema, and let the function read it from trusted context that your code builds for each request. Where the model must name an id, such as an order id, keep it in the schema and check it against the session, with the same reply for "not yours" and "doesn't exist"; where you can, put that check in the downstream query.
+- Identity comes from the signed-in session, never from the model: leave it out of the schema, and let the function read it from trusted context that your code builds for each request.
+- Where the model must name an id, such as an order id, keep it in the schema and check it against the session, with the same reply for "not yours" and "doesn't exist"; where you can, put that check in the downstream query.
 
 ## Exercises
 
