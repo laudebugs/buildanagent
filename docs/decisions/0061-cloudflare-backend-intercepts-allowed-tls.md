@@ -14,7 +14,7 @@ On Cloudflare, the party that decrypts is our own `WorkerEntrypoint` handler, wh
 2. **Route each client over plain HTTP to the Worker.** No CA is needed, but only a client configured to use a route reaches its host. Code that opens an `https://` URL itself fails.
 3. **Allow no HTTPS on Cloudflare.** Nothing that needs a registry or a Git host works.
 
-In the coordinating session on 2026-11-28, the two options and their trade-offs were set out to the owner before the ruling: the Worker sees allowed traffic in plaintext, the host check is the whole safety, every sandbox needs a trust step that fails closed, and the choice reverses ADR 0020's rule for Cloudflare.
+In the coordinating session on 2026-11-28, options 1 and 2 and their trade-offs were set out to the owner before the ruling; option 3 was not: the Worker sees allowed traffic in plaintext, the host check is the whole safety, every sandbox needs a trust step that fails closed, and the choice reverses ADR 0020's rule for Cloudflare.
 
 ## Decision
 
