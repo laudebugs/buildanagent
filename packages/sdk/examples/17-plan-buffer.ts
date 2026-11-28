@@ -14,7 +14,6 @@ import { fastSteps, ITEMS, makeWorld, PlanInput, pack, slowSteps } from "./lib/p
 const MAX_STEPS = 30;
 const INVALID_STEPS = ITEMS.length + 1; // the invalid action is one extra fast step
 const TWO_IDLE_STEPS = ITEMS.length + 2; // two `look` steps
-const STUCK_STEPS = ITEMS.length + 3; // three `look` steps
 
 // #region hand-back
 type State = { buffer: string[]; invalid: boolean; idle: number; packedBefore: number };
@@ -43,6 +42,8 @@ const interceptors = (state: State, packed: () => number, slow: Model, why: stri
   },
 });
 // #endregion
+
+const STUCK_STEPS = ITEMS.length + STUCK_AFTER; // the `look` steps that trip the stuck rule
 
 /** Runs the task with the slow model's `plans` and `acts` fast steps; reports the calls, hand-backs and items packed. */
 async function solve(plans: string[][], acts: number) {
