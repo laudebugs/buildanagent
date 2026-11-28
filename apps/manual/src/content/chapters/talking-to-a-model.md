@@ -265,13 +265,23 @@ An SDK that keeps the session for you keeps these blocks for you too. The Copilo
 ## Key points
 
 - A model call sends the whole conversation and gets back one message, often as a stream of pieces. Every token lands on a bill, the system prompt should be short and stay the same, the model is a choice you can test, and its thinking goes back to it untouched.
-- The model keeps nothing between calls, so each request carries the whole conversation, with a role on every message. We recommend that your code write the system prompt and that nothing a user typed go back to the model under the system role.
-- A stream hands you the answer in deltas, and a delta is provisional: only the message at the end says what the model finished saying. We recommend showing deltas to people as they arrive but storing, billing and acting on the final message alone.
-- A call is billed for the tokens you send and the tokens you get back, each class at its own rate: uncached input, cache read, cache write and output. A cache read costs a fraction of an uncached input token, so an agent, whose input grows with every call, gains from a conversation that keeps its front unchanged.
-- Keep the system prompt short and freeze it for the session. In our view it holds the agent's role, reply format, policy and examples. Facts that change go in a later message, procedures for one kind of request load when that request arrives, and rules that must hold every time belong in code. Changing the prompt breaks the cache and, on models that check thinking blocks, can fail the next request.
-- Start with the most capable model, then try smaller ones against your evals, and lower the effort on the model you have before you swap it. We recommend comparing models by the cost of each task that passes your evals, not by the price of a call.
-- Tune a model only for a behaviour gap that prompting could not close, and treat the tuned model as a new model. It has its own price, it lives only as long as its base model, and it needs the same safety and regression evals as any new model.
-- A thinking block comes back with a signature, and your code must send every thinking block back complete and unmodified, alongside the tool call it accompanied. The signature is also why the front of the request stays frozen: change the system prompt, the tools or an earlier message, and the blocks after the change fail the prefix check.
+- The model keeps nothing between calls, so each request carries the whole conversation, with a role on every message.
+- We recommend that your code write the system prompt and, when you store conversations, that nothing a user typed go back to the model under the system role.
+- A stream hands you the answer in deltas, and a delta is provisional: only the message at the end says what the model finished saying.
+- We recommend showing deltas to people as they arrive but storing, billing and acting on the final message alone.
+- A call is billed for the tokens you send and the tokens you get back, each class at its own rate: uncached input, cache read, cache write and output.
+- A cache read costs a fraction of an uncached input token while the cache holds it, so an agent, whose input grows with every call, gains from a conversation that keeps its front unchanged.
+- Keep the system prompt short and freeze it for the session, because changing it breaks the cache.
+- In our view the order-status agent's system prompt holds its role, reply format, policy and examples.
+- Three kinds of text stay off the system prompt: facts that change go in a later message, procedures for one kind of request load when that request arrives, and rules that must hold every time belong in code.
+- Start with the most capable model, then try smaller ones against your evals.
+- Lower the effort on the model you have before you swap it, since Anthropic's guide says effort is often a better lever than switching models.
+- We recommend comparing models by the cost of each task that passes your evals, not by the price of a call.
+- Our rule is to prompt, retrieve and measure first, and to tune a model only for a behaviour gap that prompting could not close.
+- A tuned model has its own price, and it lives only as long as its base model.
+- We conclude that a tuned model needs the same safety and regression evals as any new model.
+- A thinking block comes back with a signature. In a tool call, Anthropic's rule is to pass every thinking block back complete and unmodified, alongside the tool use block it accompanied.
+- On models with preserved thinking, a change to the system prompt, the tools or an earlier message makes the blocks after the change fail the prefix check.
 
 ## Exercises
 
