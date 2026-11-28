@@ -6,7 +6,7 @@ import { Figure } from "../lib/svgkit.js";
 export default function draw(): Figure {
   const figure = new Figure({ id: "counter-form", width: 520, height: 300 });
 
-  figure.text({ x: 260, y: 16 }, "what the reader sees", { tone: "muted" });
+  figure.text({ x: 260, y: 16 }, "all the reader has to go on", { tone: "muted" });
 
   figure.group("form", () => {
     figure.text({ x: 130, y: 40 }, "form at the counter", { tone: "muted" });
@@ -39,7 +39,10 @@ export default function draw(): Figure {
   );
   figure.text({ x: 260, y: 222 }, "what stays out of sight", { tone: "muted" });
 
-  figure.box({ x: 20, y: 234, width: 220, height: 40 }, { label: "the clerk's back office", dashed: true });
+  figure.box(
+    { x: 20, y: 234, width: 220, height: 40 },
+    { label: ["the clerk's back office:", "never explains the job"], dashed: true },
+  );
   figure.box({ x: 280, y: 234, width: 220, height: 40 }, { label: "execute(): your code", dashed: true });
 
   figure.text({ x: 260, y: 294 }, "the model has only what the definition says", { tone: "accent" });

@@ -24,7 +24,7 @@ svg{--font-code:"Manual Code",ui-monospace, "SF Mono", Menlo, Consolas, monospac
 .fig-head--muted{fill:var(--panel-comment)}
 .fig-head--accent{fill:var(--panel-terracotta)}
 </style>
-<text x="260" y="16" text-anchor="middle" class="fig-text fig-text--muted">what the reader sees</text>
+<text x="260" y="16" text-anchor="middle" class="fig-text fig-text--muted">all the reader has to go on</text>
 <g id="counter-form--form">
 <text x="130" y="40" text-anchor="middle" class="fig-text fig-text--muted">form at the counter</text>
 <rect x="20" y="50" width="220" height="134" rx="4" class="fig-paper"/>
@@ -52,7 +52,8 @@ svg{--font-code:"Manual Code",ui-monospace, "SF Mono", Menlo, Consolas, monospac
 <path d="M20 204 L500 204" class="fig-line fig-line--muted fig-line--dashed"/>
 <text x="260" y="222" text-anchor="middle" class="fig-text fig-text--muted">what stays out of sight</text>
 <rect x="20" y="234" width="220" height="40" rx="4" class="fig-paper fig-line--dashed"/>
-<text x="130" y="258.2" text-anchor="middle" class="fig-text">the clerk's back office</text>
+<text x="130" y="250.1" text-anchor="middle" class="fig-text">the clerk's back office:</text>
+<text x="130" y="266.3" text-anchor="middle" class="fig-text">never explains the job</text>
 <rect x="280" y="234" width="220" height="40" rx="4" class="fig-paper fig-line--dashed"/>
 <text x="390" y="258.2" text-anchor="middle" class="fig-text">execute(): your code</text>
 <text x="260" y="294" text-anchor="middle" class="fig-text fig-text--accent">the model has only what the definition says</text>
