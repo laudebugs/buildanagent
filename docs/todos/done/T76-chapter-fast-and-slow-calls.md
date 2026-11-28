@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T76` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan §4.2](../../plans/build-book.md#42-part-ii-in-depth-for-experienced-builders) |
 | Round / milestone | Round T (textbook), MT |
 | Depends on | [T5](../done/T5-book-interactive-listings.md), [T6](../done/T6-book-flat-figures.md), [T18](../done/T18-chapter-the-model-gateway.md), [T19](../done/T19-chapter-events-and-hooks.md), [T26](../done/T26-book-checked-inline-code.md), [B24](../done/B24-example-cascade-with-check.md), [B25](../done/B25-example-decision-gate.md), [B26](../done/B26-example-switch-or-stay.md), [B27](../done/B27-example-cost-per-solved-task.md), [B28](../done/B28-example-plan-buffer.md) |
@@ -50,23 +50,23 @@ Write the chapter "Fast and slow calls: effort, decision models, cascades and wh
 
 ## Tasks
 
-- [ ] Answer the research question in a short note at the top of the fact-check file, from the report only, before drafting.
-- [ ] Vet any analogy and register the ones the chapter uses in `analogies.json` (BK22); the chapter may use none.
-- [ ] Add the `outline.ts` entry and confirm the later chapters' numbers and every reference to them still resolve.
-- [ ] For each section, in order: draft it with `/anthropic-skills:writing`; fact-check every claim against its primary source into the chapter's log before drafting the next section; commit the section and its rows together (BK21).
-- [ ] Define "fast call", "slow call", "decision model", "model router" and "cascade" once, and use each term for one concept.
-- [ ] Read each paper the chapter cites in full before citing it (AGENTS.md, the owner's rule of 2026-11-20), and say "as of <month year>" on every price, version and status.
-- [ ] Run `/anthropic-skills:writing-review` on the whole chapter with the voice check, fix with `/anthropic-skills:writing`, re-check touched claims and log them.
-- [ ] Recheck the report at the release of any Anthropic or OpenAI model that lands before this todo ends (see Risks).
+- [x] Answer the research question in a short note at the top of the fact-check file, from the report only, before drafting.
+- [x] Vet any analogy and register the ones the chapter uses in `analogies.json` (BK22); the chapter may use none.
+- [x] Add the `outline.ts` entry and confirm the later chapters' numbers and every reference to them still resolve.
+- [x] For each section, in order: draft it with `/anthropic-skills:writing`; fact-check every claim against its primary source into the chapter's log before drafting the next section; commit the section and its rows together (BK21).
+- [x] Define "fast call", "slow call", "decision model", "model router" and "cascade" once, and use each term for one concept.
+- [x] Read each paper the chapter cites in full before citing it (AGENTS.md, the owner's rule of 2026-11-20), and say "as of <month year>" on every price, version and status.
+- [x] Run `/anthropic-skills:writing-review` on the whole chapter with the voice check, fix with `/anthropic-skills:writing`, re-check touched claims and log them.
+- [x] Recheck the report at the release of any Anthropic or OpenAI model that lands before this todo ends (see Risks).
 
 ## Acceptance criteria
 
-- [ ] The chapter builds with no unknown citation, reference or glossary term, and every listing comes from a checked file
-- [ ] Every inline identifier resolves or carries a hand-checked marker citing a ✅ or ✏️ row (BK17)
-- [ ] The front matter's `opening` is `scenario` and `check:book` passes the opening-rotation rule (the fourth `scenario` of 19 chapters, under the cap of five)
-- [ ] The chapter's log has one block of rows per section, plus re-check rows, with a ✅/✏️/⚠️ tally
+- [x] The chapter builds with no unknown citation, reference or glossary term, and every listing comes from a checked file
+- [x] Every inline identifier resolves or carries a hand-checked marker citing a ✅ or ✏️ row (BK17)
+- [x] The front matter's `opening` is `scenario` and `check:book` passes the opening-rotation rule (the fourth `scenario` of 19 chapters, under the cap of five)
+- [x] The chapter's log has one block of rows per section, plus re-check rows, with a ✅/✏️/⚠️ tally
 - [ ] The pull request records the writing review's scores, before and after
-- [ ] `pnpm check`, `pnpm typecheck`, `pnpm test` and `pnpm --filter @buildanagent/manual check:book` pass
+- [x] `pnpm check`, `pnpm typecheck`, `pnpm test` and `pnpm --filter @buildanagent/manual check:book` pass
 
 ## Tests
 
@@ -85,9 +85,13 @@ The book's build and `check:book` in the CI `book` job.
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+The chapter is `apps/manual/src/content/chapters/fast-and-slow-calls.md`, Chapter 11, with five sections (what a call emits, effort and the cache, decision models, cascades, routers), four exercises and five listings from `packages/` alone (`::listing` accepts a `packages/` path with no `verify/` twin, so no change to the book was needed). The outline entry sits after `events-and-hooks` and renumbers the later chapters (the session log is now Chapter 12 and evals Chapter 19), so `test/outline.test.ts` and `test/build.test.ts` now expect nineteen chapters. Its log, `apps/manual/fact-checks/fast-and-slow-calls.md`, has 103 rows: 87 confirmed, 3 corrected and 13 unverified (illustrations, our own recommendations and negative claims). Every paper was read as a full PDF; the vendor pages were read on 2026-11-28. The research report was corrected in three places (the chapter's rows 44, 73 and 100): TypeSafe's failure list ranks arithmetic second, SwiftSage's best baseline is Reflexion at 45.34 and not ReAct at 36.43, and only Anthropic's first case is priced per solved task. Twenty-nine sources, five glossary terms and no analogies were added to the registers. The writing review scored coherence 3, continuity 3, clarity 3, concision 4 and cadence 3 before the fixes, and 4, 4, 4, 4 and 3 after them (the long paragraphs of sections 4 and 5 keep cadence at 3); the pull request description repeats the scores. Two code-review rounds are still open.

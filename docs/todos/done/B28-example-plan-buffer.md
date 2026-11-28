@@ -5,7 +5,7 @@
 | ID | `B28` |
 | Status | `done` |
 | Plan | [Build SDK §4.7](../../plans/build-sdk.md#47-five-offline-examples-for-the-fast-and-slow-calls-chapter-added-2026-11-28) |
-| Round / milestone | Round B (build SDK), M5, for the book's `fast-and-slow-calls` chapter ([T76](../ongoing/T76-chapter-fast-and-slow-calls.md)) |
+| Round / milestone | Round B (build SDK), M5, for the book's `fast-and-slow-calls` chapter ([T76](../done/T76-chapter-fast-and-slow-calls.md)) |
 | Depends on | [B10](../done/B10-tool-runtime.md), [B11](../done/B11-loop-core.md) |
 | Size | M |
 
@@ -29,7 +29,7 @@ Add `packages/sdk/examples/17-plan-buffer.ts`, in which a scripted slow model re
 
 **Out of scope** (and which todo covers it)
 
-- The chapter that lists this example: [T76](../ongoing/T76-chapter-fast-and-slow-calls.md)
+- The chapter that lists this example: [T76](../done/T76-chapter-fast-and-slow-calls.md)
 - Any new SDK or gateway feature: the example uses the exports that exist today
 
 ## Tasks
