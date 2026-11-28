@@ -27,6 +27,8 @@ By default, the holder renews its lease, a time limit on the lock, every 10 seco
 
 Another process may take a lock only when its lease has lapsed and, on the same host, its process no longer exists. A lock from another host is never taken. Use the file lock on a local disk only, because an exclusive file create is not reliable on a network file system.
 
+A session kept in `memoryStore()` needs no lock file. `memoryLock()` from `@buildanagent/harness/session` keeps its locks in the process's memory, and a hold lasts until `release()` or the end of the process. Each call returns a separate lock, so pass the same one to every `openSession()` on that store.
+
 ## A new process goes on from the log
 
 A turn that passes no `history` rebuilds the session's conversation from the log. A process that opens the session later therefore goes on from the log without any state of its own. If the harness has a [context policy](/harness/context/), the policy may shrink what the model reads.

@@ -285,7 +285,7 @@ test('a box marked top has a level-2 title, listed in the page\'s "On this page"
 
 test("the contents list every chapter in the outline, linking only the written ones", () => {
   const html = readFileSync(join(out, "index.html"), "utf8");
-  assert.equal((html.match(/class="contents__chapter"/g) ?? []).length, 18);
+  assert.equal((html.match(/class="contents__chapter"/g) ?? []).length, 19);
   assert.match(html, /<a href="\/call-workflow-loop\/">Use the least autonomy that works/);
   assert.match(html, /<span class="contents__planned">Tools: schemas/);
 });

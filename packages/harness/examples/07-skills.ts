@@ -1,12 +1,12 @@
 // Skills on our harness: the system prompt lists each listed skill's name, description and path, the model loads a
 // body by reading its SKILL.md with the built-in `read` tool, and the session's log gets a `skill_loaded` entry. The
 // files live in an in-memory sandbox, and parseSkill() reads their text, because a book example reads no host file;
-// discoverSkills() finds the same files under .agents/skills. The book's Chapter 13 lists it beside the Claude Agent
+// discoverSkills() finds the same files under .agents/skills. The book's Chapter 14 lists it beside the Claude Agent
 // SDK's skills. The model is a scripted one, so the example runs offline.
 import { parseSkill, type Skill, withSkills } from "@buildanagent/harness/extensions";
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { check, scripted } from "./lib/check.js";
 import { builtinRegistry, WORKSPACE_ROOT } from "./lib/workspace.js";
 
 const FILES: Record<string, string> = {

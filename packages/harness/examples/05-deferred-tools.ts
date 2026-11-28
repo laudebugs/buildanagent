@@ -1,13 +1,13 @@
 // Deferred tools on our harness: an MCP server's tools are registered deferred by default, so a request sends none of
 // their definitions until the model calls `tool_search` and names a match. A second copy of the same server opts out
-// with `exposure: "direct"`. The book's Chapter 13 lists it beside the Claude Agent SDK's deferred tools. The model is
+// with `exposure: "direct"`. The book's Chapter 14 lists it beside the Claude Agent SDK's deferred tools. The model is
 // a scripted one, so the example runs offline.
 import type { ModelContext } from "@buildanagent/gateway";
 import { createMcpManager } from "@buildanagent/harness/mcp";
 import { createHarness } from "@buildanagent/harness/server";
-import { memoryIndex, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
+import { memoryIndex, memoryLock, memoryStore, openSession, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry, toolSearchInterceptors, toolSearchTool } from "@buildanagent/harness/tools";
-import { check, memoryLock, scripted } from "./lib/check.js";
+import { check, scripted } from "./lib/check.js";
 import { weatherServer } from "./lib/mcp-servers.js";
 
 const registry = createToolRegistry();

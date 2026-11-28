@@ -1,6 +1,6 @@
 // A charge tool that changes the world, on our SDK and @buildanagent/agent-safety. guardedWrite() stores a record of the
 // write before the server is asked and settles it with the outcome afterwards, so a crash in between leaves a record
-// that says "started" and the tool answers `unknown`, never "failed". The book's Chapter 16 lists the regions beside the
+// that says "started" and the tool answers `unknown`, never "failed". The book's Chapter 17 lists the regions beside the
 // same step in the Vercel AI SDK.
 import {
   type EffectRecord,

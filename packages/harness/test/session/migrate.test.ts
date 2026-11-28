@@ -9,6 +9,7 @@ import { isHarnessError } from "@buildanagent/harness";
 import {
   type Migration,
   memoryIndex,
+  memoryLock,
   memoryStore,
   migrateSession,
   openSession,
@@ -16,7 +17,7 @@ import {
 } from "@buildanagent/harness/session";
 import { fileIndex, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { afterAll, test } from "vitest";
-import { header, KEY, memoryLock, record } from "./session-helpers.js";
+import { header, KEY, record } from "./session-helpers.js";
 
 const dirs: string[] = [];
 afterAll(() => {

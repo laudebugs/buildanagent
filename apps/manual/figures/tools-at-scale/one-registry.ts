@@ -1,4 +1,4 @@
-// Chapter 13's registry: tools of four sources enter one registry, which names each once, sets whether a request
+// Chapter 14's registry: tools of four sources enter one registry, which names each once, sets whether a request
 // carries its definition and marks how far its output is trusted; the permission pipeline then decides every call
 // from that one description. It draws the design of our harness's registry, not an SDK's.
 import { Figure } from "../lib/svgkit.js";

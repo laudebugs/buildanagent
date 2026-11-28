@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   type EntryInput,
   memoryIndex,
+  memoryLock,
   memoryStore,
   PURGED_TEXT,
   type PurgeMark,
@@ -11,7 +12,7 @@ import {
   type SessionKey,
 } from "@buildanagent/harness/session";
 import { describe, test } from "vitest";
-import { header, memoryLock } from "../session/session-helpers.js";
+import { header } from "../session/session-helpers.js";
 
 const FACT = "The staging database is reset every Friday at 18:00 UTC.";
 const MODEL = { api: "test", provider: "test", id: "m" };

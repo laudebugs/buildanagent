@@ -3,13 +3,13 @@ import { createModel, type Model } from "@buildanagent/gateway";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
 import { createHarness } from "@buildanagent/harness/server";
 import { openSession, type SessionEntry } from "@buildanagent/harness/session";
-import { createToolRegistry, type ToolRegistry } from "@buildanagent/harness/tools";
+import { type ApprovalReuse, createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool, hmacSigner } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { type Backend, KEY } from "../session/session-helpers.js";
 
 type Steps = ConstructorParameters<typeof ScriptedModel>[0];
-type Reuse = NonNullable<Parameters<ToolRegistry["register"]>[0]["approvalReuse"]>;
+type Reuse = ApprovalReuse;
 
 const KEY_BYTES = Uint8Array.from({ length: 32 }, (_, index) => index + 7);
 

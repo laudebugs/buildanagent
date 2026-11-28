@@ -12,7 +12,7 @@ import { HarnessError } from "../errors.js";
 import { armRenewal } from "../session/lease-renewals.js";
 import type { LockHandle, SessionLock } from "../session/lock.js";
 import { type ProcessScheduler, processScheduler } from "../session/scheduler.js";
-import { checkKey, type SessionKey } from "../session/store.js";
+import { checkKey, keyName, type SessionKey } from "../session/store.js";
 import { integer, type SqlDurableStorageLike, type SqlStorageLike, text } from "./storage.js";
 
 const DEFAULT_LEASE_MS = 30_000;
@@ -96,7 +96,7 @@ class Hold implements LockHandle {
     this.token = token;
     this.#key = key;
     this.#settings = settings;
-    this.#wakeId = `lease:${JSON.stringify([key.userId, key.sessionId])}/${token}`;
+    this.#wakeId = `lease:${keyName(key)}/${token}`;
     this.#stopListening = settings.scheduler.onWake((id, at) => {
       if (id !== this.#wakeId || at.getTime() !== this.#armedAt || !this.#held) return;
       this.#renew();
