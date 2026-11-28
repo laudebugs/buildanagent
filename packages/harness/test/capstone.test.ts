@@ -185,6 +185,7 @@ describe("Tool surface: the capstone's tools and no built-ins reach the model", 
 const normalized = (text: string): string =>
   text
     .replace(/"sdkVersion":"[^"]*"/g, '"sdkVersion":"*"')
+    .replace(/"harnessVersion":"[^"]*"/g, '"harnessVersion":"*"')
     .replace(/"defaultsHash":"[^"]*"/g, '"defaultsHash":"*"')
     .replace(/"capabilities":\[[^\]]*\]/g, '"capabilities":["*"]');
 

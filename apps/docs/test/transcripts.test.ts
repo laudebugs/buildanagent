@@ -77,14 +77,14 @@ test("a fence language with a hyphen is read whole, so a shell-session fence is 
   }
 });
 
-test("the quick start's note that the server reports version 0.0.0 holds only while the transcript still shows it", () => {
-  // The note describes a known bug in the CLI. When the CLI is fixed and the transcript is rewritten, this fails until
-  // the sentence goes, so the page cannot go on describing a bug that is gone.
+test("the quick start's transcript shows the harness's version as a placeholder, not the 0.0.0 a harness without one reports", () => {
   const page = readFileSync(`${DOCS_DIR}protocol/quick-start.md`, "utf8");
   const transcript = exampleSource({ file: "packages/cli/transcripts/rpc-initialize.txt" });
-  const notesBug = page.includes("reads `0.0.0` because of a known bug");
-  assert.equal(transcript.includes('"version":"0.0.0"'), notesBug, "the note and the transcript disagree");
-  assert.ok(notesBug === false || /As of [A-Z][a-z]+ \d{4}/.test(page), "the note needs an as-of date");
+  assert.ok(
+    transcript.includes('"version":"<version>","sdkVersion":"<version>"'),
+    "the transcript names both versions",
+  );
+  assert.ok(!page.includes("0.0.0"), "the page describes a version bug that the CLI no longer has");
 });
 
 test("fences of every shape keep the language and meta they had before hyphenated languages were allowed", () => {
