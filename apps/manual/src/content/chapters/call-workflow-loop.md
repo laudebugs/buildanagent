@@ -186,12 +186,12 @@ Mocks part company with simulators where a simulator is at its best. A flight si
 
 - Use the least autonomy that works: pick a call, a workflow or a loop by asking who decides the next step, your code or the model.
 - Start with one model call, and stop there if it does the job, because in our view a program with one step has one place to fail, one bill to read and one output to test.
-- When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review, and nothing inspects a step's output unless your code adds a check.
-- When the next step depends on what the last step returned, the model chooses it in an agent loop: for the tools in this chapter it asks for tools, your code runs them and appends each result, and that append is the loop's only memory.
+- When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review.
+- When the next step depends on what the last step returned, the model chooses it in an agent loop, and for the tools in this chapter your code runs each tool and appends the result.
 - We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK.
 - A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session.
-- As of November 2026 Pi starts with the tools read, bash, edit and write by default. Because bash and write can run commands and change files, handing the model the next step also hands it whatever its tools can reach.
-- To sort a new task, we ask in order whether one call does the job, whether you know the steps in advance, and whether the next step depends on what a tool returns, and we let the first yes set the shape.
+- As of November 2026 Pi starts with the tools read, bash, edit and write by default, and bash and write can run commands and change files.
+- Each step up from a call to a workflow to a loop gains flexibility and gives up control, and Anthropic names higher costs and compounding errors as the price of agents.
 - We recommend combining the shapes: your code does what must happen the same way every time, and one capped loop handles only the steps no one could write down in advance.
 - Every listing runs against a mock model that plays back answers written in advance, so a passing example proves that your code handles the scripted answers, not that a real model will give them.
 
