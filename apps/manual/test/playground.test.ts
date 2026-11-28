@@ -3,13 +3,13 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, test } from "vitest";
 import { directives, headersFor, parseHeaders } from "../scripts/lib/headers.mjs";
 import { isExcluded, listFiles } from "../scripts/offline-build.mjs";
-import { previewHeaders } from "../scripts/stage-dist.mjs";
+import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
 import { analyseExample, bundleHarness, pinMismatch } from "../src/playground/bundle.js";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -108,6 +108,8 @@ test("examples built together share one copy of the SDK, and each keeps a small 
   assert.deepEqual([...bundles.entries.keys()].sort(), paths);
   const shared = bundles.files.filter((file) => file.path.includes(`${sep}shared${sep}`));
   assert.ok(shared.length > 0, "no shared chunk");
+  // The deploy refuses an artifact with a name Cloudflare might read as configuration or as a hidden file.
+  for (const file of bundles.files) checkName(`playground/${relative(outdir, file.path).split(sep).join("/")}`);
   for (const entry of bundles.entries.values()) {
     const text = bundles.files.find((file) => file.path === entry)?.text ?? "";
     assert.ok(text.length < 32 * 1024, `${entry} is ${text.length} bytes; the SDK belongs in a shared chunk`);
