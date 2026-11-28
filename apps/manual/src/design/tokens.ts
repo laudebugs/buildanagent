@@ -50,6 +50,11 @@ export interface Theme {
 /** The themes tokens.css writes: Clay and Cream, which the page follows from prefers-color-scheme. */
 export const SYSTEM_THEMES = ["light", "dark"] as const;
 
+/** The themes a reader picks beyond Clay and Cream, which themes.css writes, in the token file's order. */
+export function pickedThemes(tokens: BookTokens): Theme[] {
+  return tokens.color.themes.list.filter((theme) => !(SYSTEM_THEMES as readonly string[]).includes(theme.id));
+}
+
 /** A text colour measured on a background, both named by their key in the same set. */
 export interface TextPair {
   readonly text: string;
@@ -343,8 +348,7 @@ export function themesCss(tokens: BookTokens): string {
   const problems = tokenProblems(tokens);
   if (problems.length > 0) throw new Error(`book-tokens.json cannot generate CSS:\n${problems.join("\n")}`);
   const lines = [...comment(THEMES_HEADER), ""];
-  for (const theme of tokens.color.themes.list) {
-    if ((SYSTEM_THEMES as readonly string[]).includes(theme.id)) continue;
+  for (const theme of pickedThemes(tokens)) {
     lines.push(
       `:root[data-theme="${theme.id}"],`,
       `[data-theme="${theme.id}"] {`,

@@ -1,4 +1,4 @@
-// Checks the reader's underlines and themes in Chromium against a built book (T77):
+// Checks the reader's underlines and themes in Chromium against a built book:
 //  - every underline style draws a line in its colour under the passage, and the line is not a background;
 //  - a browser that reports Firefox 145 gets the neutral fallback shade instead of a line;
 //  - the toolbar makes an underline in the style and colour picked, and the popover changes its kind;
@@ -141,7 +141,7 @@ async function stripUnder(page, name) {
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("manual-notes")).chapters.tools[0]);
   check(
     after.kind === undefined && after.style === undefined && after.color === "amber",
-    `Highlight turns it into an amber highlight, stored without a kind or style as before (${JSON.stringify([after.kind, after.color, after.style])})`,
+    `Highlight turns it into an amber highlight, stored without a kind or style, as a highlight always is (${JSON.stringify([after.kind, after.color, after.style])})`,
   );
   await context.close();
 }

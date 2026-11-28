@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { readTokens, SYSTEM_THEMES, type Theme } from "./tokens.js";
+import { pickedThemes, readTokens, type Theme } from "./tokens.js";
 
 // The anatomy skill's figure styles in the book's colours. The skill's kit/iso.css sets a grey palette on `.iso` and
 // draws every part through `--anatomy-*` custom properties. This module keeps the kit's rules for the parts and maps
@@ -100,21 +100,20 @@ function declarations(mode: "light" | "dark"): string {
  * the same two selectors. They come after the dark rule, which has the root selector's specificity, so they win.
  */
 function themeBlocks(themes: readonly Theme[]): string[] {
-  return themes
-    .filter((theme) => !(SYSTEM_THEMES as readonly string[]).includes(theme.id))
-    .flatMap((theme) => [
-      `:root[data-theme="${theme.id}"],\n[data-theme="${theme.id}"] {`,
-      declarations(theme.scheme),
-      "}",
-      "",
-    ]);
+  return themes.flatMap((theme) => [
+    `:root[data-theme="${theme.id}"],\n[data-theme="${theme.id}"] {`,
+    declarations(theme.scheme),
+    "}",
+    "",
+  ]);
 }
 
 /**
  * The generated stylesheet: the palette for each mode under the same selectors tokens.css uses, then each picked
  * theme's, then the kit rules.
  */
-export function anatomyCss(css?: string, themes: readonly Theme[] = readTokens().color.themes.list): string {
+export function anatomyCss(css?: string): string {
+  const themes = pickedThemes(readTokens());
   const constants = Object.entries(ANATOMY_CONSTANTS).map(([name, value]) => `  ${name}: ${value};`);
   return [
     "/* Generated from .agents/skills/anatomy/kit/iso.css by apps/manual/scripts/generate-anatomy-css.ts. Do not edit:",

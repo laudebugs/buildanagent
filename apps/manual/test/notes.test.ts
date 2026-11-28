@@ -3263,9 +3263,9 @@ test("an open menu is placed again on a resize, since a card that rewraps moves 
   assert.equal(menu.hidden, false, "and still open");
 });
 
-// Underlines (T77): a second kind of mark, in four line styles and eight colours, stored in the same version 2 value.
+// Underlines: a second kind of mark, in four line styles and eight colours, stored in the same version 2 value.
 
-test("an underline is a version 2 item with a kind and a style, and a highlight is stored exactly as before", () => {
+test("an underline is a version 2 item with a kind and a style, and a highlight is stored with neither", () => {
   const line = item({ id: "line", color: "stone", kind: "underline", style: "wavy" });
   const plain = item({ id: "plain" });
   const read = parseStored(stored({ tools: [line, plain] })).get("tools") ?? [];
@@ -3461,4 +3461,31 @@ test("a noted underline keeps its marker and a hover shade of its own; the panel
   const exported = (q(win, "#notes-export") as HTMLTextAreaElement).value;
   assert.match(exported, /> A failed call comes back again\n\nMark: wavy stone underline\.\n\nNote:/);
   assert.match(exported, /> a contract with a model\n\nMark: amber highlight\./);
+});
+
+test("the panel's Underline on a highlighted passage turns it into an underline, with no second mark", () => {
+  const { win } = stage([], { popover: false });
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  select(win, paragraph, 2, paragraph, 13);
+  shortcut(win);
+  toolbarButton(win, "Amber").click();
+  select(win, paragraph, 2, paragraph, 13);
+  // A press on the Notes button reads the selection, as it does for a reader.
+  const open = q<HTMLButtonElement>(win, ".notes-open") as HTMLButtonElement;
+  open.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true }) as unknown as Event);
+  open.click();
+  [...(win.document as unknown as Document).querySelectorAll<HTMLButtonElement>(".notes-dialog__selection button")]
+    .find((button) => button.textContent === "Underline")
+    ?.click();
+  assert.equal(storedItems(win).length, 1, "still one mark");
+  assert.deepEqual([storedItems(win)[0]?.kind, storedItems(win)[0]?.color], ["underline", "amber"]);
+  assert.equal(liveText(win), "Changed to a solid amber underline.");
+});
+
+test("a change to one part of a mark keeps a kind, colour or style a later version stored in the others", () => {
+  const { win } = stage([{ ...CONTRACT, style: "zigzag" }]);
+  click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
+  popButton(win, "Teal").click();
+  const [changed] = storedItems(win);
+  assert.deepEqual([changed?.color, changed?.style], ["teal", "zigzag"], "the unknown style is kept as stored");
 });

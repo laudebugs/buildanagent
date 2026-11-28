@@ -3,8 +3,8 @@
 // prefers-color-scheme in Clay and Cream, light or dark. The header's theme button opens a popover of radios, one for
 // following the device and one for each theme in docs/design/book-tokens.json; where the popover API is missing the
 // list stays hidden and the button switches between light and dark. Without JavaScript the page follows
-// prefers-color-scheme and the button and the list stay hidden. The file is served as-is from public/, not bundled, so it stays a same-origin script
-// that a content security policy can allow by path.
+// prefers-color-scheme and the button and the list stay hidden. The file is served as-is from public/, not bundled, so
+// it stays a same-origin script that a content security policy can allow by path.
 (() => {
   const KEY = "manual-theme";
   // The ids book-tokens.json's themes list holds, in its order; test/theme.test.ts keeps the two equal.

@@ -1,5 +1,6 @@
-// Writes src/styles/tokens.css, src/styles/themes.css and src/styles/reading.css from docs/design/book-tokens.json. A token change starts in
-// the JSON file; the app's tests fail when any committed CSS file differs from what this script writes.
+// Writes src/styles/tokens.css, src/styles/themes.css and src/styles/reading.css from docs/design/book-tokens.json. A
+// token change starts in the JSON file; the app's tests fail when any committed CSS file differs from what this script
+// writes.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
