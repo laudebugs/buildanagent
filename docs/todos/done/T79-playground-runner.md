@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T79` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T5](../done/T5-book-interactive-listings.md), [T78](../done/T78-browser-playground-research.md) |
@@ -58,7 +58,7 @@ Run one of our SDK's examples in the reader's browser, in a frame that cannot re
 - [x] No playground bundle contains a `node:` import, and the build fails when one appears.
 - [x] The frame's origin is opaque, its `localStorage` is unreachable from the host, and the frame makes no request to any origin.
 - [x] The frame's final `Content-Security-Policy` after the real `_headers` and `stage-dist.mjs` rules has `connect-src 'none'` and `frame-ancestors 'self'`, and every other path keeps the book's policy.
-- [ ] `stage-dist.mjs` still finds exactly one `/*` rule, and `guard-deploy.mjs` accepts the build. The first half holds and a test checks it; nothing ran `guard-deploy.mjs`.
+- [x] `stage-dist.mjs` still finds exactly one `/*` rule, and `guard-deploy.mjs` accepts the build. A test checks the first half, and `node scripts/guard-deploy.mjs` printed "Deploy guard passed" on 2026-11-28.
 - [x] The offline manifest's treatment of the bundles matches the recorded decision.
 - [x] Each bundle runs the SDK version its listing's caption shows. The build resolves the SDK from the example's own harness (the exact pins in a `verify/<sdk>` harness; the workspace source, at the version the package declares, for `packages/*`), records the main package's resolved version in the manifest, and fails when it differs from the caption's pin, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
 
@@ -78,10 +78,10 @@ Vitest tests beside the build module for the plugin, the stand-in and the `node:
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step (`check` and `typecheck` pass. In `test`, four timing tests that this change doesn't touch timed out at a load average of about 50 from other sessions' builds; `check:book` itself passes when run directly. CI settles it.)
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 

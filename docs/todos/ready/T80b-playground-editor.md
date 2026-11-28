@@ -16,7 +16,7 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md), "We should build the runner ourselves": CodeMirror 6 (`@codemirror/view` 6.44.2, MIT), `@valtown/codemirror-ts` 2.3.1 and `@typescript/vfs` 1.6.6, with Monaco ruled out because its README says it does not support mobile browsers.
-- [T79](../ongoing/T79-playground-runner.md): the bundler compiles at build time; here the page compiles the reader's edit.
+- [T79](../done/T79-playground-runner.md): the bundler compiles at build time; here the page compiles the reader's edit.
 - The book's tokens, `docs/design/book-tokens.json`, and its contrast check.
 
 ## Scope
