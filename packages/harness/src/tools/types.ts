@@ -78,17 +78,20 @@ export interface PreambleOptions {
 /** One registry for the tools of every source. */
 export interface ToolRegistry {
   /**
-   * Adds a tool and returns it as registered. Throws a `DuplicateToolError` when the canonical name or alias is
-   * taken, and a `HarnessError`, code `invalid_tool_registration`, for a name, source or option that is unusable. An
-   * MCP tool whose server or tool name needs cleaning, holds `__`, starts or ends with `_`, or runs past 64 characters gets a hash of its source
-   * and name in its canonical name, so the name depends on the tool alone. Only a final name that is still taken throws.
+   * Adds a tool and returns it as registered. It takes a registration, or a definition from `defineTool()` alone,
+   * which registers under the definition's name with source `builtin` and every default, as a tool of your own app.
+   * Throws a `DuplicateToolError` when the canonical name or alias is taken, and a `HarnessError`, code
+   * `invalid_tool_registration`, for a name, source or option that is unusable. An MCP tool whose server or tool name
+   * needs cleaning, holds `__`, starts or ends with `_`, or runs past 64 characters gets a hash of its source and name
+   * in its canonical name, so the name depends on the tool alone. Only a final name that is still taken throws.
    */
-  register(tool: ToolRegistration): RegisteredTool;
+  register(tool: ToolRegistration | ToolDefinition<unknown, unknown, unknown>): RegisteredTool;
   /**
    * Registers every tool in the list, or none of them: when one registration throws, the tools registered before it in
-   * the list are removed again and the error is thrown. Returns the tools as registered, in the list's order.
+   * the list are removed again and the error is thrown. Each item is a registration or a definition, as `register()`
+   * takes. Returns the tools as registered, in the list's order.
    */
-  registerAll(tools: readonly ToolRegistration[]): RegisteredTool[];
+  registerAll(tools: readonly (ToolRegistration | ToolDefinition<unknown, unknown, unknown>)[]): RegisteredTool[];
   /** The tool with this canonical name or alias, or `undefined`. */
   get(name: string): RegisteredTool | undefined;
   /** Every tool, in registration order. A replaced built-in keeps its place. */
