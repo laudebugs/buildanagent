@@ -185,15 +185,14 @@ Mocks part company with simulators where a simulator is at its best. A flight si
 ## Key points
 
 - Use the least autonomy that works: pick a call, a workflow or a loop by asking who decides the next step, your code or the model.
-- Start with one model call, and stop there if it does the job, because in our view a program with one step has one place to fail, one bill to read and one output to test.
+- Start with one model call and stop there if it does the job, because in our view a program with one step has one place to fail.
 - When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review.
-- When the next step depends on what the last step returned, the model chooses it in an agent loop, and for the tools in this chapter your code runs each tool and appends the result.
+- When the next step depends on what the last step returned, the model chooses it in an agent loop. For the tools in this chapter, your code runs each tool and appends the result.
 - We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK.
-- A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session.
-- As of November 2026 Pi starts with the tools read, bash, edit and write by default, and bash and write can run commands and change files.
-- Each step up from a call to a workflow to a loop gains flexibility and gives up control, and Anthropic names higher costs and compounding errors as the price of agents.
+- A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session. As of November 2026 Pi starts with the tools read, bash, edit and write by default, and bash and write can run commands and change files.
+- Each step up from a call to a workflow to a loop gains flexibility and gives up control, and Anthropic names higher costs and the potential for compounding errors as the price of agents.
 - We recommend combining the shapes: your code does what must happen the same way every time, and one capped loop handles only the steps no one could write down in advance.
-- Every listing runs against a mock model that plays back answers written in advance, so a passing example proves that your code handles the scripted answers, not that a real model will give them.
+- Every listing runs against a mock model that plays back scripted answers, so a passing example proves that your code handles those answers, not that a real model will give them.
 
 ## Exercises
 
