@@ -219,6 +219,7 @@ Round L runs beside Round B. L9 to L11 (added 2026-11-22) extend it to the proto
 | [L12d](../todos/done/L12d-docs-figure-pipeline.md) | The docs figure pipeline on the book's `svgkit`, with the `package-map` and `run-loop` figures | L12a | M |
 | [L12f](../todos/done/L12f-docs-api-reference-four-packages.md) | Generated API reference for `agent-safety`, `protocol`, `harness` and `cli`, with `sidebar: "modules"` on `harness` and six-package measurements | L12c | S to M |
 | [L12g](../todos/done/L12g-docs-protocol-cli-pages.md) | The protocol and CLI pages, a quick start for each, figure 9 and CLI transcripts that a test re-runs | L12d, L12f | M |
+| [L12g1](../todos/done/L12g1-cli-reports-harness-version.md) | The CLI reports the harness's real version in `initialize` and each session header, through a new `HARNESS_VERSION` export | L12g | S |
 | [L12h](../todos/done/L12h-docs-harness-pages-1.md) | The harness quick start, overview, sessions, context and tools pages, figure 7 and a Problems and fixes page | L12g | M |
 | [L12i](../todos/done/L12i-docs-harness-pages-2.md) | The harness permissions, sandbox and credentials, server and extensions pages, figure 8 and fourteen more Problems and fixes entries | L12h | M |
 | [L12h1](../todos/done/L12h1-harness-example-friction.md) | `memoryLock()`, `TurnResult.answer` and a registry that takes `defineTool()` results, after the owner's decisions of 2026-11-28, so the harness examples drop three workarounds | L12h | S |

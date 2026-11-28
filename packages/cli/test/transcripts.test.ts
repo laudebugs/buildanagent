@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { HARNESS_VERSION } from "@buildanagent/harness";
 import { spawnEnv } from "@buildanagent/harness/sandbox";
 import { SDK_VERSION } from "@buildanagent/sdk";
 import { afterAll, test } from "vitest";
@@ -64,9 +65,11 @@ function commandLine(run: Transcript): string {
   return run.input === undefined ? `$ ${command}` : `$ echo '${run.input.trimEnd()}' | ${command}`;
 }
 
-/** The SDK's version changes with every release, so a transcript names it as a placeholder, not as a number. */
+/** The versions change with every release, so a transcript names each as a placeholder, not as a number. */
 function withoutVersion(text: string): string {
-  return text.replaceAll(`"sdkVersion":"${SDK_VERSION}"`, '"sdkVersion":"<version>"');
+  return text
+    .replaceAll(`"version":"${HARNESS_VERSION}","sdkVersion"`, '"version":"<version>","sdkVersion"')
+    .replaceAll(`"sdkVersion":"${SDK_VERSION}"`, '"sdkVersion":"<version>"');
 }
 
 function record(run: Transcript): { text: string; status: number | null } {

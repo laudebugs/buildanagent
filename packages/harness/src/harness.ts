@@ -39,7 +39,7 @@ export interface HarnessOptions<H = unknown> {
    * for a host that has one user. `effectScope()` puts it in the scope a guarded write takes.
    */
   readonly tenant?: string;
-  /** The harness's version, stamped into each session header. */
+  /** The harness's version, stamped into each session header. Default `HARNESS_VERSION`. */
   readonly harnessVersion?: string;
   /** A hash of the ablation switches, stamped into each session header. Default `none`, or `ablationHash(ablation)`. */
   readonly ablationHash?: string;

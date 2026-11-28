@@ -89,6 +89,7 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/harness`
 
+- `HARNESS_VERSION`: The version of `@buildanagent/harness` in use, such as `0.1.0-alpha.45`.
 - `class HarnessError`: Thrown for a mistake in how the harness is called, and for a sandbox that is unavailable or refuses a file operation.
 - `type HarnessErrorCode`: Why a `HarnessError` was thrown.
 - `isHarnessError()`: True for a `HarnessError`, including one from another copy of the package.
