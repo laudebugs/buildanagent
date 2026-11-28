@@ -5,12 +5,12 @@
  */
 import { HarnessError } from "../errors.js";
 import { SandboxUnavailableError } from "./errors.js";
+import { TIMEOUT_EXIT_CODE } from "./exec-checks.js";
 import type { ExecOptions, ExecResult } from "./types.js";
 
 export { checkCommand, checkOptions } from "./exec-checks.js";
 
 // The exit code GNU `timeout` uses, which callers already know.
-const TIMEOUT_EXIT_CODE = 124;
 // The exit code a shell gives for a program it can't find.
 const NOT_FOUND_EXIT_CODE = 127;
 // A shell reports a command that a signal killed as 128 plus the signal's number.

@@ -10,14 +10,13 @@
  * @module @buildanagent/harness/sandbox/vercel
  */
 import type { EgressPolicy } from "../../credentials/egress-policy.js";
-import { scrubString } from "../../credentials/scrub.js";
+import { headerSecretParts, scrubString } from "../../credentials/scrub.js";
 import { HarnessError } from "../../errors.js";
 import { SandboxUnavailableError } from "../errors.js";
-import { sameEntries } from "../policy.js";
-import { checkAbsolute, inside, normalize } from "../posix-paths.js";
+import { checkLayout, egressFor, finishSandbox } from "../remote-policy.js";
 import type { Sandbox, SandboxCapability, SandboxClient, SandboxPolicy, WorkspaceManifest } from "../types.js";
 import { type CompiledFirewall, compileFirewall, VERCEL_DENIED_SUBNETS } from "./firewall.js";
-import { guarded, sanitized, VercelSandbox } from "./handle.js";
+import { sanitized, VercelSandbox } from "./handle.js";
 import { type VercelCreateParams, type VercelSandboxSdk, vercelSandboxSdk } from "./sdk.js";
 
 export { checkVercelNetworkPolicy, VERCEL_DENIED_SUBNETS, VercelSecretError } from "./firewall.js";
@@ -95,33 +94,6 @@ function checkOptions(options: VercelSandboxOptions): void {
   }
 }
 
-/** The egress policy for `policy`: the configured one, which must name the same hosts, or the bare allowlist. */
-function egressFor(policy: SandboxPolicy, configured: EgressPolicy | undefined): EgressPolicy {
-  const { allow, deny } = policy.network;
-  if (allow.some((host) => deny.includes(host))) {
-    throw new HarnessError("invalid_sandbox_options", "a host can't be both allowed and denied");
-  }
-  if (configured === undefined) return { allow: [...allow], routes: [] };
-  const hosts = [...configured.allow, ...configured.routes.map((route) => route.host)];
-  if (!sameEntries(hosts, allow)) {
-    throw new HarnessError(
-      "invalid_sandbox_options",
-      "the policy's network.allow must list exactly the hosts of the egress policy, its routes' hosts included",
-    );
-  }
-  return configured;
-}
-
-/** Throws unless the roots are absolute and the workspace lies in one of them. */
-function checkLayout(root: string, policy: SandboxPolicy): void {
-  checkAbsolute([root], "the workspace root");
-  checkAbsolute([...policy.readRoots, ...policy.writeRoots], "a sandbox root");
-  const roots = [...policy.readRoots, ...policy.writeRoots].map(normalize);
-  if (!roots.some((candidate) => inside(candidate, normalize(root)))) {
-    throw new HarnessError("invalid_sandbox_options", "the workspace root must lie inside a read or write root");
-  }
-}
-
 /** What provisioning and resuming share. */
 interface Backend {
   readonly sdk: VercelSandboxSdk;
@@ -180,24 +152,9 @@ async function createVm(backend: Backend, firewall: CompiledFirewall, snapshotId
   } catch (error) {
     if (!refusedByVercel(error)) await deleteIfMade(sdk, name);
     // The request carried the credential values, so neither the message nor a cause may quote it.
-    const message = error instanceof Error ? scrubString(error.message, guarded(firewall.secrets)) : "an unknown error";
+    const message =
+      error instanceof Error ? scrubString(error.message, headerSecretParts(firewall.secrets)) : "an unknown error";
     throw new SandboxUnavailableError("vercel", `the sandbox could not be created: ${message}`);
-  }
-}
-
-/** Prepares a new sandbox's roots, confirms its policy and writes the manifest, or deletes the sandbox and throws. */
-async function finish(sandbox: VercelSandbox, backend: Backend, policy: SandboxPolicy, manifest?: WorkspaceManifest) {
-  try {
-    await sandbox.prepareRoots();
-    await sandbox.confirm(backend.client, policy);
-    const encoder = new TextEncoder();
-    for (const [path, data] of Object.entries(manifest?.files ?? {})) {
-      await sandbox.writeFile(path, typeof data === "string" ? encoder.encode(data) : data);
-    }
-    return sandbox;
-  } catch (error) {
-    await sandbox.dispose().catch(() => undefined);
-    throw error;
   }
 }
 
@@ -214,7 +171,7 @@ async function start(
   const vm = await createVm(backend, firewall, snapshotId);
   const persistent = backend.options.persistent ?? false;
   const sandbox = new VercelSandbox({ sdk: backend.sdk, vm, root, requested: policy, firewall, persistent });
-  return finish(sandbox, backend, policy, manifest);
+  return finishSandbox(sandbox, backend.client, policy, manifest);
 }
 
 /**
@@ -227,7 +184,7 @@ async function reattach(backend: Backend, name: string, policy: SandboxPolicy): 
   const root = policy.writeRoots[0] ?? policy.readRoots[0] ?? "";
   checkLayout(root, policy);
   const firewall = await firewallFor(backend, policy);
-  const secrets = guarded(firewall.secrets);
+  const secrets = headerSecretParts(firewall.secrets);
   const vm = await backend.sdk.get({ name, resume: true }).catch((error: unknown) => {
     throw new SandboxUnavailableError("vercel", `the sandbox ${name} could not be found`, {
       cause: sanitized(error, secrets),
