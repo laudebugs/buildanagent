@@ -496,7 +496,7 @@ test("the theme picker opens a mode switch and every palette, each named and sho
   assert.doesNotMatch(button, />\s*Theme\s*</, "the button holds no visible text");
   const panel = html.match(/<div class="theme-panel" id="light-theme"[\s\S]*?<\/div>\s*(?=<\/div>)/)?.[0] ?? "";
   assert.match(panel, /popover="auto"/);
-  assert.match(panel, /<legend class="theme-panel__title">Theme<\/legend>/);
+  assert.match(panel, /<legend class="theme-panel__title">Palette<\/legend>/);
   assert.match(panel, /<legend class="theme-panel__title">Mode<\/legend>/);
   const modes = [...panel.matchAll(/name="light-theme-mode" value="([a-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual(modes, ["light", "dark", "device"]);
