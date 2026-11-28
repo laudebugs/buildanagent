@@ -1,9 +1,11 @@
 // Runs every example the playground built, in Chromium, the way a reader's page will (book plan BK25). It serves the
 // built book with public/_headers' rules and the Worker's html_handling, opens the home page under the book's real
-// content security policy, and runs each bundle in the manifest through src/playground/host.ts. It fails unless every
-// example finishes, the checks that held are the ones the example's Node run recorded, in order, the frame's messages
-// come from an opaque origin, the page cannot reach the frame's storage, the frame's own policy is the one served and
-// blocks a fetch made inside the frame, and no request leaves the local server, which blocks any that tries.
+// content security policy, and runs each bundle in the manifest through src/playground/host.ts. It fails unless:
+// - every example finishes, and the checks that held are the ones its Node run recorded, in order;
+// - the frame's messages come from an opaque origin, and the page cannot reach the frame's storage;
+// - the frame's own policy is the one served, and it blocks a fetch made inside the frame;
+// - a frame that reloads itself ends as an error;
+// - no request leaves the local server, which blocks any that tries.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground`. It needs Chromium through Playwright, as the other check:* scripts do.

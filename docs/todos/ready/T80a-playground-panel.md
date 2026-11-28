@@ -69,6 +69,7 @@ Vitest tests for the runnable flag and the stored width; a Playwright check, `ch
 ## Risks and open questions
 
 - The chapter's measure is narrow, so a wide panel may crowd it; the minimum widths need the owner's eye on a real screen.
+- The panel's page or route must not live under `/playground/`: the offline worker passes that folder through to the network and the offline list leaves it out, so a panel there would never be saved or served offline.
 - The inline scripted Run's fate (the owner's open question 3) may change the caption's buttons.
 
 ## Definition of done

@@ -4,8 +4,8 @@
 //
 // check() behaves as the Node one does: a check that fails throws, and some examples rely on it; 12-weak-check.ts catches
 // the throw to show that a strong check rejects an empty answer. Every check is reported first, a failed one too, so
-// the reader sees a failure that the example caught, and a failure that nothing catches ends the run with an error, as
-// it ends the Node process.
+// the reader sees a failure that the example caught. A failure that nothing catches ends the run with an error, as it
+// ends the Node process.
 import { createModel, type Model } from "@buildanagent/gateway";
 import { ScriptedModel, type ScriptStep } from "@buildanagent/sdk/testing";
 

@@ -1,8 +1,8 @@
 // The rules of public/_headers, applied as Cloudflare's static-asset server applies them, for the local servers of the
 // browser checks and for the tests that prove which headers a path gets. A rule is a path pattern on a line of its own:
 // `/*`, a prefix ending in `*`, or an exact path. Its indented lines are headers, `Name: value`, or detaches,
-// `! Name`. Every rule that matches a path applies, in file order: a header that an earlier rule already set gets the
-// later value joined to it with a comma, and a detach removes what the earlier rules set for that name, so a later rule
+// `! Name`. Every rule that matches a path applies, in file order. A header that an earlier rule already set gets the
+// later value joined to it with a comma. A detach removes what the earlier rules set for that name, so a later rule
 // can replace a header instead of joining it (https://developers.cloudflare.com/workers/static-assets/headers/).
 
 /** Parses `_headers` text into its rules, each `{ pattern, lines }`, where a line is `{ name, value }` or `{ detach }`. */
