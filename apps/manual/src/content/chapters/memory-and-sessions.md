@@ -203,11 +203,16 @@ Until then, treat the session as the chart for the task in hand. Your server kee
 
 ## Key points
 
-- A model keeps nothing between calls, so an agent's memory is a session that your SDK or your code stores and sends back. Your server keeps the session where it survives the restarts you expect, looks it up by the user who owns it, and expects a resume to bring back only what was saved.
+- A model keeps nothing between calls, so an agent's memory is a session that your SDK or your code stores and sends back.
 - A session is the stored history that outlives a run: the SDK puts its items in front of each new message and appends what the run added. A thread id names the session in LangChain, and our harness names it with a user and a session id together.
-- A resume brings back the saved state, and your code supplies the rest. The Claude Agent SDK restores the conversation but not the new call's tools, permissions or changed files, while the OpenAI Agents SDK also restores a paused run's pending calls, approval decisions and app context.
-- As of November 2026, each SDK keeps a session in a different place by default: the OpenAI Agents SDK, LangChain and Google ADK in process memory; the Claude Agent SDK, Pi and the GitHub Copilot SDK on the host's disk; Cloudflare Agents in the agent's own SQLite database; and the Vercel AI SDK nowhere, so the messages you store are the state. Of those SDKs only Google ADK scopes a session lookup by user, as our harness's store does, so for the others the check is yours.
-- A session remembers one conversation, however many runs it spans, so a fact about a user that must outlive any one session needs a long-term store. A later chapter covers what to keep, when to recall it and when to forget it.
+- As of November 2026, a resume brings back the saved state, and your code supplies the rest. The Claude Agent SDK restores the conversation but not the new call's tools, permissions or changed files, while the OpenAI Agents SDK also restores a paused run's pending calls, approval decisions and app context.
+- As of November 2026, each SDK keeps a session in a different place by default: the OpenAI Agents SDK, LangChain and Google ADK in process memory; the Claude Agent SDK, Pi and the GitHub Copilot SDK on the host's disk; Cloudflare Agents in the agent's own SQLite database; and the Vercel AI SDK nowhere, so the messages you store are the state.
+- Of the eight SDKs, only Google ADK's session lookup asks for the user id, though its session listing returns every user's sessions unless your code passes one; every other SDK leaves the check to you.
+- A session id finds a session and proves nothing about who may open it, so your server decides whose it is, using the signed-in user.
+- We recommend four rules: generate each session id on the server, look sessions up by owner and id together, answer a missing session and someone else's with the same "not found", and keep transcripts and snapshots where only the server can read them.
+- A resumed run trusts whatever was saved, because nothing in the state says who wrote it; OpenAI's guide says restoring a paused run's state does not authenticate the snapshot or the person submitting it.
+- We follow OpenAI's remedy: keep the snapshot in storage that only the server reads, and accept no serialized state from the client.
+- A session remembers one conversation, however many runs it spans, so a fact about a user that must outlive any one session needs a long-term store. [[ch:retrieval-and-long-term-memory]] covers what to keep, when to recall it and when to forget it.
 
 ## Exercises
 
