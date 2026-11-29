@@ -23,7 +23,7 @@ Make every exercise in the book something the reader can do in the playground. T
 
 **In scope**
 
-- Reword and split every exercise in the 18 other chapters: 56 exercises, of which 34 name a file and 22 name none. Long exercises split into labelled steps with a bold title; a file exercise gets its button; "Run `pnpm test`" becomes "Press Run", as board 6 of the canvas "Manual playground designs" shows, which the owner saw on 2026-11-28; the clone-and-terminal route moves to one closing line. The exact wording is a proposal, and each chapter's writing review settles it.
+- Reword and split every exercise in the 18 other chapters: 56 exercises, of which 34 name a file and 22 name none. Long exercises split into labelled steps with a bold title; a file exercise gets its button; "Run `pnpm test`" becomes "Press Run" and the clone-and-terminal route moves to one closing line, with the wording and its status as T86a sets them.
 - "Run locally" for every exercise whose file has no playground bundle: the Node-only harnesses and `packages/gateway/examples/05-switch-or-stay.ts` (T86a's Context counts them). None is in Chapter 3.
 - The three exercises that name a scratch file the reader creates (`zz-recall.ts`, `zz-fork-compact.ts`, `10-haiku-usage.ts`). Each names the existing example to copy, as T86a's Risks set out.
 - Paper exercises keep their text and get only the bold title, and a split if they run long. They get no button.
@@ -44,8 +44,8 @@ Make every exercise in the book something the reader can do in the playground. T
 ## Acceptance criteria
 
 - [ ] Every exercise that names a runnable file has an "Edit & run" button, and every one that names a file with no bundle has "Run locally".
-- [ ] No step runs past 60 words, and each exercise split into steps labels every step. A paper exercise keeps only its bold title.
-- [ ] No exercise says "run `pnpm test`" in its steps (each says "Press Run"); the closing line carries the terminal route.
+- [ ] No step runs past 60 words (T86a's rule), and each exercise split into steps labels every step. A paper exercise keeps only its bold title.
+- [ ] No step of an exercise with an "Edit & run" button says "run `pnpm test`"; it says "Press Run", and the closing line carries the terminal route. An exercise with "Run locally" keeps its command, and a paper exercise has no run step.
 - [ ] `check:book`, `check` and `pnpm --filter @buildanagent/manual test` pass.
 - [ ] Each chapter's fact-check log has a row for every claim the rewording touched.
 
