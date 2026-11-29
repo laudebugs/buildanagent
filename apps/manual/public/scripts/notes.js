@@ -908,6 +908,8 @@ class Notes {
     /** Whether the reader has moved the note box aside, and the drag in progress, if any. */
     this.popFree = false;
     this.move = undefined;
+    /** True while the popover's attribute changes between auto and manual, which hides and shows it at once. */
+    this.switching = false;
     this.reload();
     // The chapter's text model is built once and rebuilt only after the article's text or the attributes that decide
     // which text counts have changed.
@@ -1443,6 +1445,10 @@ class Notes {
     this.popGrip.addEventListener("pointermove", (event) => this.onMove(event));
     this.popGrip.addEventListener("pointerup", (event) => this.endMove(event));
     this.popGrip.addEventListener("pointercancel", (event) => this.endMove(event));
+    // Losing the capture ends the drag, unless the grip holds it again, as it does after freeing the box re-shows it.
+    this.popGrip.addEventListener("lostpointercapture", (event) => {
+      if (!this.popGrip.hasPointerCapture?.(event.pointerId)) this.endMove(event);
+    });
     this.popGrip.addEventListener("dblclick", () => this.dockPop());
     this.popGrip.addEventListener("keydown", (event) => this.onGripKey(event));
     this.toolbar.addEventListener("keydown", (event) => {
@@ -1542,7 +1548,10 @@ class Notes {
     // Escape on an open popover, wherever focus is, closes it through closeEditor before the browser's own light
     // dismiss can, so a new highlight that was never saved is dropped and focus goes back to the passage.
     // An Escape that ends an input method's composition belongs to the field, not to the popover.
-    if (event.key === "Escape" && this.popOpen && !event.isComposing && event.keyCode !== 229) {
+    // A moved box stays open while the reader uses the page, so an Escape meant for the notes panel, the reading panel
+    // or the theme list closes only that; it closes the box when it comes from inside the box or nothing else is open.
+    const forOther = this.popFree && !this.pop.contains(event.target) && this.otherLayerOpen();
+    if (event.key === "Escape" && this.popOpen && !forOther && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       this.closeEditor("escape");
       return;
@@ -2141,6 +2150,13 @@ class Notes {
   openPop(target, editing = false) {
     const { win } = this;
     let entry = target;
+    // A moved box gives way, as Cancel would, to a highlight opened from the notes panel. Dropping its draft redraws
+    // the highlights, so the entry is found again among the new ones.
+    if (this.popFree) {
+      this.closePop();
+      entry = target && this.drawn.find((drawn) => drawn.item.id === target.item.id);
+      if (target && !entry) return;
+    }
     // A highlight opened while a new note is being written replaces the new note, which is dropped as Cancel drops it.
     if (entry && this.draft) {
       this.draft = undefined;
@@ -2299,6 +2315,11 @@ class Notes {
   onMove(event) {
     const move = this.move;
     if (!move || event.pointerId !== move.id) return;
+    // A button let go where the grip never heard it, such as outside the window, ends the drag.
+    if (event.buttons === 0) {
+      this.endMove();
+      return;
+    }
     const dx = event.clientX - move.x;
     const dy = event.clientY - move.y;
     if (!move.moved) {
@@ -2368,12 +2389,34 @@ class Notes {
     this.say("Note back under its passage.");
   }
 
-  /** Ends a free box's freedom, without placing it: the caller puts it under its passage or lays out the sheet. */
+  /**
+   * Ends a free box's freedom, without placing it: the caller puts it under its passage or lays out the sheet. The box
+   * becomes popover="auto" again, so a click outside closes it, unless another popover or the notes panel is open:
+   * showing an auto popover closes every other auto popover, such as the reading panel the reader is using. Then it
+   * stays manual, closing only on Escape and its buttons, until it closes, when resetPopoverMode makes it auto.
+   */
   unfree() {
+    this.clearFree();
+    if (!this.otherLayerOpen()) this.setPopoverMode("auto");
+  }
+
+  /** Clears what makes a box free and any drag in progress, leaving its popover attribute to the caller. */
+  clearFree() {
     this.popFree = false;
+    this.move = undefined;
     this.pop.removeAttribute("data-free");
-    this.endMove();
-    this.setPopoverMode("auto");
+    this.pop.removeAttribute("data-dragging");
+  }
+
+  /** Whether another popover, such as the reading panel or the theme list, or the notes panel is open on the page. */
+  otherLayerOpen() {
+    if (this.dialog.open) return true;
+    try {
+      return [...this.doc.querySelectorAll(":popover-open")].some((other) => other !== this.pop);
+    } catch {
+      // A browser that cannot match :popover-open has no popover open but this one's.
+      return false;
+    }
   }
 
   /** A closed popover is always `popover="auto"` again, so the next one opens light-dismissable, as before. */
@@ -2929,10 +2972,7 @@ class Notes {
     this.popEditing = false;
     this.popRange = undefined;
     this.popBlock = undefined;
-    this.popFree = false;
-    this.move = undefined;
-    this.pop.removeAttribute("data-free");
-    this.pop.removeAttribute("data-dragging");
+    this.clearFree();
     // The sheet attributes are cleared as the popover closes, so a closed popover keeps no sheet or compact layout
     // and nothing of it can cover the page; opening it sets them again.
     this.pop.removeAttribute("data-sheet");
@@ -3061,7 +3101,9 @@ class Notes {
 
   open(opener) {
     this.opener = opener && opener !== this.doc.body ? opener : this.openButton;
-    this.closePop();
+    // A box the reader moved aside is a manual popover, so it can stay open under the panel with its draft; any other
+    // popover closes, as the panel covers its passage.
+    if (!this.popFree) this.closePop();
     this.hideToolbar();
     this.status.textContent = "";
     this.shareField.hidden = true;

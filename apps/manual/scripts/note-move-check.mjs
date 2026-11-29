@@ -7,6 +7,9 @@
 //  - with the grip focused, the arrow keys move the box 16px at a time; Home, or a double-click on the grip, puts it
 //    back under its passage, where a click outside closes it again;
 //  - Escape and Save note close a free box as they close any other, and the draft survives every move until then;
+//  - the Notes button opens the panel over a free box without closing it; an Escape meant for the notes panel or the
+//    reading panel closes only that panel; and Home with the reading panel open puts the box back without closing the
+//    panel, the box staying a manual popover until it closes;
 //  - a free box stays inside the window when the window shrinks, and turns into the bottom sheet when it narrows to a
 //    phone's width;
 //  - on an iPhone 14 (a coarse pointer) and in a narrow window the popover is the bottom sheet it was, with no grip;
@@ -219,6 +222,51 @@ async function run(name, context) {
   s = await read(page);
   check(!s.open && s.display === "none", `${name}: once put back, a click outside closes it`);
   check(storedNotes(s).length === 0, `${name}: the click outside stored nothing`);
+
+  // 8b. The Notes button opens the panel over a free box without closing it; Escape then closes only the panel.
+  await addNote(page);
+  await page.fill(".notes-pop__field", DRAFT);
+  await drag(page, -200, 150);
+  await page.click(".notes-open");
+  await page.waitForSelector(".notes-dialog[open]");
+  s = await read(page);
+  check(s.open && s.free && s.field === DRAFT, `${name}: the Notes button leaves a free box open with its draft`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  s = await read(page);
+  const panelOpen = await page.evaluate(() => document.querySelector(".notes-dialog").open);
+  check(!panelOpen, `${name}: Escape closes the notes panel`);
+  check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
+
+  // 8c. Escape meant for the reading panel closes only the reading panel.
+  await page.click("[data-reading-button]");
+  await page.waitForSelector("#reading-panel:popover-open");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  s = await read(page);
+  const readingOpen = await page.evaluate(() => document.querySelector("#reading-panel").matches(":popover-open"));
+  check(!readingOpen, `${name}: Escape closes the reading panel`);
+  check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
+
+  // 8d. Home with the reading panel open puts the box back without closing the panel; the box stays manual until it
+  // closes, so nothing else closes, and it is auto again for the next note.
+  await page.click("[data-reading-button]");
+  await page.waitForSelector("#reading-panel:popover-open");
+  await page.focus(".notes-pop__grip");
+  await page.keyboard.press("Home");
+  await page.waitForTimeout(150);
+  s = await read(page);
+  const stillReading = await page.evaluate(() => document.querySelector("#reading-panel").matches(":popover-open"));
+  check(stillReading, `${name}: Home on the grip leaves the reading panel open`);
+  check(s.open && !s.free && s.mode === "manual", `${name}: the box is back and stays manual meanwhile (${s.mode})`);
+  check(s.field === DRAFT, `${name}: the draft survives going back with the panel open`);
+  // The reading panel lies over the box, so Cancel is pressed from the keyboard.
+  await page.focus('.notes-pop__act[data-action="cancel"]');
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(100);
+  s = await read(page);
+  check(!s.open && s.mode === "auto", `${name}: Cancel closes it and it is auto again (${s.mode})`);
+  await page.evaluate(() => document.querySelector("#reading-panel").hidePopover());
 
   // 9. Escape closes a free box, stores nothing, and leaves no focus inside it.
   await addNote(page);

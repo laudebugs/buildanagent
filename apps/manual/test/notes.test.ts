@@ -1651,12 +1651,20 @@ function movable(win: Window) {
   return pop;
 }
 
-function pointer(win: Window, type: string, x: number, y: number, options: { pointerType?: string } = {}) {
+function pointer(
+  win: Window,
+  type: string,
+  x: number,
+  y: number,
+  options: { pointerType?: string; buttons?: number } = {},
+) {
   const grip = q(win, ".notes-pop__grip") as Element;
   const event = new win.PointerEvent(type, {
     clientX: x,
     clientY: y,
     button: 0,
+    // The primary button is held from the press until it is let go.
+    buttons: options.buttons ?? (type === "pointerup" ? 0 : 1),
     pointerId: 1,
     pointerType: options.pointerType ?? "mouse",
     bubbles: true,
@@ -1843,6 +1851,65 @@ test("Escape, Cancel and Save note close a free box as before, and the next box 
       `${how}: only Save note stores the draft`,
     );
   }
+});
+
+test("a drag ends when the grip loses its pointer capture or the button is found let go", () => {
+  const { win } = stage([CONTRACT]);
+  addNote(win);
+  const pop = movable(win);
+  pop.style.left = "100px";
+  pop.style.top = "400px";
+  pointer(win, "pointerdown", 110, 404);
+  pointer(win, "pointermove", 310, 254);
+  assert.equal(pop.hasAttribute("data-dragging"), true);
+  // The browser takes the capture away, as when the grip is hidden, and then says so.
+  const grip = q(win, ".notes-pop__grip") as Element & { releasePointerCapture?: (id: number) => void };
+  grip.releasePointerCapture?.(1);
+  pointer(win, "lostpointercapture", 310, 254);
+  assert.equal(pop.hasAttribute("data-dragging"), false, "a lost capture ends the drag");
+  pointer(win, "pointermove", 400, 300);
+  assert.deepEqual([pop.style.left, pop.style.top], ["300px", "250px"], "and the box no longer follows the pointer");
+  pointer(win, "pointerdown", 310, 254);
+  pointer(win, "pointermove", 360, 300);
+  assert.equal(pop.hasAttribute("data-dragging"), true);
+  pointer(win, "pointermove", 420, 320, { buttons: 0 });
+  assert.equal(pop.hasAttribute("data-dragging"), false, "a move with no button held ends the drag");
+  pointer(win, "pointermove", 500, 400);
+  assert.deepEqual([pop.style.left, pop.style.top], ["350px", "296px"], "where the last held move left it");
+});
+
+test("the Notes button opens the panel over a free box without closing it, and Escape in the panel leaves the box", () => {
+  const { win, calls } = stage([CONTRACT]);
+  const { pop, field } = freeNote(win, 200, -150);
+  (q<HTMLButtonElement>(win, ".notes-open") as HTMLButtonElement).click();
+  assert.equal(q<HTMLDialogElement>(win, ".notes-dialog")?.open, true, "the panel opens");
+  assert.equal(calls.includes("hide"), false, "the free box stays open");
+  assert.equal(pop.hasAttribute("data-free"), true);
+  assert.equal(field.value, "A draft that must survive every move.");
+  assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", SELECTED].sort(), "with its draft drawn");
+  // An Escape from inside the panel is the panel's; the box stays.
+  (q(win, ".notes-dialog") as Element).dispatchEvent(
+    new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }) as unknown as Event,
+  );
+  assert.equal(calls.includes("hide"), false, "Escape meant for the panel leaves the box open");
+  assert.equal(field.value, "A draft that must survive every move.");
+  // Home with the panel open puts the box back, but keeps it manual, so showing it as auto closes nothing else.
+  gripKey(win, "Home");
+  assert.equal(pop.hasAttribute("data-free"), false);
+  assert.equal(pop.getAttribute("popover"), "manual", "it stays manual while the panel is open");
+  (q<HTMLDialogElement>(win, ".notes-dialog") as HTMLDialogElement).close();
+  // With nothing else open, an Escape anywhere closes the box, and it is auto again for the next one.
+  win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  assert.equal(calls.at(-1), "hide", "Escape closes it once the panel is gone");
+  assert.equal(pop.getAttribute("popover"), "auto");
+});
+
+test("Escape from inside a free box closes it even while the notes panel is open", () => {
+  const { win, calls } = stage([CONTRACT]);
+  const { field } = freeNote(win, 200, -150);
+  (q<HTMLButtonElement>(win, ".notes-open") as HTMLButtonElement).click();
+  field.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }) as never);
+  assert.equal(calls.at(-1), "hide");
 });
 
 test("a free box that crosses into the sheet's width stops being free and keeps its draft", () => {
