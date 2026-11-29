@@ -116,9 +116,24 @@ interface XGrammar {
 
 const xgrammar = () => loadUmd<XGrammar>("@mlc-ai/web-xgrammar", "xgrammar");
 
-async function accepts(family: NativeFamily, text: string): Promise<boolean> {
+/** A tool whose parameters are an untyped enum of strings, a const and an enum of numbers. */
+const PICK: readonly ChatTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "pick",
+      description: "Pick.",
+      parameters: {
+        type: "object",
+        properties: { word: { enum: ["1", "null"] }, mode: { const: "fast" }, count: { enum: [1, 2] } },
+      },
+    },
+  },
+];
+
+async function accepts(family: NativeFamily, text: string, tools: readonly ChatTool[] = TOOLS): Promise<boolean> {
   const { Grammar, Testings } = await xgrammar();
-  const grammar = await Grammar.fromStructuralTag(nativeStructuralTag(TOOLS, family));
+  const grammar = await Grammar.fromStructuralTag(nativeStructuralTag(tools, family));
   try {
     return await Testings.isGrammarAcceptString(grammar, text);
   } finally {
@@ -151,6 +166,16 @@ describe("the structural_tag constraint", () => {
     },
     30_000,
   );
+
+  it("holds a value of an untyped enum or const of strings to its choices, written as raw text", async () => {
+    const qwen = (word: string) =>
+      `<tool_call>\n<function=pick>\n<parameter=word>\n${word}\n</parameter>\n</function>\n</tool_call>`;
+    expect(await accepts("qwen3.5", qwen("null"), PICK)).toBe(true);
+    expect(await accepts("qwen3.5", qwen("maybe"), PICK)).toBe(false);
+    const miniCpm = (mode: string) => `<function name="pick"><param name="mode">${mode}</param></function>`;
+    expect(await accepts("minicpm5", miniCpm("fast"), PICK)).toBe(true);
+    expect(await accepts("minicpm5", miniCpm("slow"), PICK)).toBe(false);
+  });
 
   it("holds an opened Qwen3.5 call to a known tool and its parameters' types", async () => {
     const call = (name: string, body: string) => `<tool_call>\n<function=${name}>\n${body}</function>\n</tool_call>`;
@@ -246,19 +271,7 @@ describe("parseNativeReply", () => {
   });
 
   it("reads an untyped enum or const of strings as text, and one of numbers as a number", () => {
-    const tools: readonly ChatTool[] = [
-      {
-        type: "function",
-        function: {
-          name: "pick",
-          description: "Pick.",
-          parameters: {
-            type: "object",
-            properties: { word: { enum: ["1", "null"] }, mode: { const: "fast" }, count: { enum: [1, 2] } },
-          },
-        },
-      },
-    ];
+    const tools = PICK;
     const reply =
       '<function name="pick"><param name="word">1</param><param name="mode">fast</param>' +
       '<param name="count">2</param></function>';
@@ -289,7 +302,8 @@ describe("parseNativeReply", () => {
 
   it("keeps the text before, between and after the calls", () => {
     const call = (orderId: string) =>
-      `<tool_call>\n<function=get_order_status>\n<parameter=orderId>\n${orderId}\n</parameter>\n</function>\n</tool_call>`;
+      `<tool_call>\n<function=get_order_status>\n<parameter=orderId>\n${orderId}\n</parameter>\n` +
+      "</function>\n</tool_call>";
     const reply = `First A-1.\n\n${call("A-1")}\nThen B-2.\n${call("B-2")}\nDone.`;
     expect(parseNativeReply(reply, TOOLS, "qwen3.5")).toEqual({
       kind: "tool_calls",
@@ -399,7 +413,8 @@ describe("nativeBridge", () => {
       "minicpm5",
       "two calls",
       '<function name="get_order_status"><param name="orderId">A-1</param></function>\n<function name="flag_order">' +
-        '<param name="orderId">A-1</param><param name="urgent">True</param><param name="tags">["late"]</param></function>',
+        '<param name="orderId">A-1</param><param name="urgent">True</param>' +
+        '<param name="tags">["late"]</param></function>',
       [status("A-1"), flag],
       null,
     ],

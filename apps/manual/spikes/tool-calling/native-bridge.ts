@@ -300,7 +300,26 @@ function propertiesOf(tool: ChatTool): [string, JsonObject][] {
 // string (its `xml_string` rule, printed by Grammar.toString()) refuses a raw newline, `<`, `>` and `&`, which
 // Qwen3.5's template writes inside a value as they are, and it fixes the parameters to the schema's order.
 const qwenValue = (schema: JsonObject): StructuralTagFormat =>
-  isTextSchema(schema) ? { type: "any_text" } : jsonValue(schema);
+  isTextSchema(schema) ? textValue(schema, { type: "any_text" }) : jsonValue(schema);
+
+/** An untyped enum's or const's strings, which the template writes as raw text; undefined for any other schema. */
+function textChoicesOf(schema: JsonObject): string[] | undefined {
+  if (schema.type !== undefined) return undefined;
+  const choices = Array.isArray(schema.enum) ? schema.enum : "const" in schema ? [schema.const] : undefined;
+  return choices?.every((choice) => typeof choice === "string") ? (choices as string[]) : undefined;
+}
+
+/**
+ * A text value's grammar: one of its choices, written as raw text, when the schema is an untyped enum or const of
+ * strings, so the grammar still holds the call to them; `free` otherwise, or when a choice cannot be written as it
+ * is (xgrammar refuses an empty const_string, and `plain` says which characters the family can write unwrapped).
+ */
+function textValue(schema: JsonObject, free: StructuralTagFormat, plain = (_: string) => true): StructuralTagFormat {
+  const choices = textChoicesOf(schema);
+  if (choices === undefined || choices.length === 0 || !choices.every((c) => c !== "" && plain(c))) return free;
+  const elements = choices.map((value): StructuralTagFormat => ({ type: "const_string", value }));
+  return elements.length === 1 ? (elements[0] as StructuralTagFormat) : { type: "or", elements };
+}
 
 /** The Python spellings of the booleans and the null a schema allows, as both templates print them in past calls. */
 function pythonLiteralsOf(schema: JsonObject): string[] {
@@ -394,7 +413,7 @@ function miniCpmTag(tool: ChatTool): TagFormat {
       tags: properties.map(([parameter, schema]) => ({
         type: "tag",
         begin: `<param name="${parameter}">`,
-        content: isTextSchema(schema) ? MINICPM_TEXT : jsonValue(schema),
+        content: isTextSchema(schema) ? textValue(schema, MINICPM_TEXT, (c) => !/[<&\n]/.test(c)) : jsonValue(schema),
         end: "</param",
       })),
     },
