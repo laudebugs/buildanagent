@@ -502,19 +502,20 @@ test("the theme picker opens a mode switch and every palette, each named and sho
   const modes = [...panel.matchAll(/name="light-theme-mode" value="([a-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual(modes, ["light", "dark", "device"]);
   const options = [...panel.matchAll(/name="light-theme-palette" value="([a-z]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(options, ["clay", "paper", "slate", "forest", "contrast"]);
+  assert.deepEqual(options, ["clay", "plum", "amethyst", "ocean", "forest", "contrast"]);
   const names = [...panel.matchAll(/<span data-theme-name>([^<]+)<\/span>/g)].map((match) => match[1]?.trim());
   assert.deepEqual(names, [
     "Light",
     "Dark",
     "Match this device",
     "Clay and Cream",
-    "Paper",
-    "Slate",
+    "Plum",
+    "Amethyst",
+    "Ocean",
     "Forest",
     "High contrast",
   ]);
-  for (const palette of ["paper", "slate", "forest", "contrast"]) {
+  for (const palette of ["plum", "amethyst", "ocean", "forest", "contrast"]) {
     for (const scheme of ["light", "dark"]) {
       assert.match(
         panel,
