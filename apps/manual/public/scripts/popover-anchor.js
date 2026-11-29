@@ -18,7 +18,12 @@ export function anchorPopovers(win) {
   const root = doc.documentElement;
   const panels = [...doc.querySelectorAll("[data-popover-anchor]")];
   if (panels.length === 0) return null;
-  const buttonOf = (panel) => doc.querySelector(`[popovertarget="${panel.id}"]`);
+  // The header's button and the phone toolbar's open the same panel, and only one of them shows at a time.
+  const buttonsOf = (panel) => [...doc.querySelectorAll(`[popovertarget="${panel.id}"]`)];
+  const buttonOf = (panel) => {
+    const buttons = buttonsOf(panel);
+    return buttons.find((button) => button.getClientRects().length > 0) ?? buttons[0];
+  };
 
   // Only a visible button gives a box, so a hidden one leaves the stylesheet's own place, the window's right edge.
   const place = (panel) => {
@@ -40,7 +45,7 @@ export function anchorPopovers(win) {
   // The docked playground narrows the header without resizing the window, which moves the buttons' parent.
   if (typeof win.ResizeObserver === "function") {
     const observer = new win.ResizeObserver(placeOpen);
-    const parents = new Set(panels.map((panel) => buttonOf(panel)?.parentElement));
+    const parents = new Set(panels.flatMap((panel) => buttonsOf(panel).map((button) => button.parentElement)));
     for (const parent of parents) if (parent) observer.observe(parent);
   }
   return { place };

@@ -57,3 +57,11 @@ The manual's header is now sticky, with a phone menu and a reading progress line
 - A note popover opens above a passage only when there is no room below, so it can reach the header only in a window under about 400 px tall (a phone in landscape). The popover is a top-layer element, so no z-index stops it. Keeping it clear needs a clamp in `notes.js`, left to that file's owner.
 - The saved-highlight name of the Notes button ("Notes, 1 saved") makes axe-core's `label-content-name-mismatch` rule fire. It comes from `notes.js` and predates the header, so the check runs axe before it creates a highlight.
 - The offline-save control sits in the footer, in the page's flow, so the header cannot cover it. That control stays hidden on a loopback host without the offline test host, so the check does not measure it.
+
+## Update, 2026-11-29: the phone's tools move to a toolbar at the window's foot
+
+The phone row now holds only the wordmark, Search and Menu, and the reading tools sit in a toolbar at the window's foot (todo [T89](../../todos/done/T89-phone-bottom-toolbar.md), the owner's option B of 2026-11-29). The old row gave the wordmark whatever width five 44 px buttons left. At 360 px the name showed 60 px wide and was cut off, and the "manual" label was hidden. The new row shows the whole wordmark, 161 px with its label, at 360, 390 and 430 px.
+
+The toolbar holds Contents, Text, Theme, Try it and Notes, each a cell at least 44 px square with a one-word label. It slides away with the header, and the corner Notes button is gone on a phone. `scripts/toolbar-check.mjs` (`check:toolbar`) measures it in Chromium, and `apps/manual/README.md` describes it. Screenshots, before and after, are in [toolbar-screenshots/](toolbar-screenshots/).
+
+`check:header` passes at 761, 800 and 1024 px in Chromium: every one-row check holds (fact-check row T89-6). No real iPhone was run, so Safari's own bottom toolbar, its on-screen keyboard and the home indicator's safe area remain untested.

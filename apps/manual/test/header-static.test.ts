@@ -24,7 +24,9 @@ test("the script and the stylesheet name the same phone query, and every width m
   assert.ok(
     media.every(
       (text) =>
-        widthBased.includes(text) || /^(print|\(prefers-reduced-motion: reduce\)|\(scripting: none\))$/.test(text),
+        widthBased.includes(text) ||
+        // The pointer query alone holds the toolbar's rule for a focused field on a touch screen.
+        /^(print|\(prefers-reduced-motion: reduce\)|\(scripting: none\)|\(pointer: coarse\))$/.test(text),
     ),
     `an unexpected media query: ${media}`,
   );
@@ -40,13 +42,68 @@ test("the reduced-motion rule comes after the rules that set the transitions, so
 });
 
 test("a header without JavaScript is static, because its wrapped height is not the one the page's scroll padding clears", () => {
-  const block = /@media \(scripting: none\)\s*\{\s*\.site-header\s*\{([^}]*)\}/.exec(headerCss)?.[1] ?? "";
+  const block = /@media \(scripting: none\)\s*\{[^@]*?\.site-header\s*\{([^}]*)\}/.exec(headerCss)?.[1] ?? "";
   assert.match(block, /position: static;/);
   assert.match(block, /height: auto;/);
 });
 
-test("choosing Notes from the phone menu moves focus to the menu button before the menu hides", () => {
-  assert.match(script, /setMenu\(false, target === notesEntry\);\s*if \(target === notesEntry\)/);
+test("the phone menu holds links only: Notes moved to the toolbar", () => {
+  assert.doesNotMatch(component, /data-menu-notes/);
+  assert.doesNotMatch(script, /notesEntry/);
+});
+
+test("the phone toolbar is a labelled toolbar of five tools, each named by its visible word", () => {
+  const bar = /<nav class="tool-bar" aria-label="Reading tools" data-tool-bar>([\s\S]*?)<\/nav>/.exec(component);
+  assert.ok(bar, "SiteHeader.astro renders the toolbar in a navigation landmark");
+  // A nav element cannot take the toolbar role, so the row inside it does.
+  assert.match(bar[0], /<div class="tool-bar__tools" role="toolbar" aria-orientation="horizontal">/);
+  const body = bar[1] ?? "";
+  const labels = [...body.matchAll(/<span class="tool-bar__label">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Contents", "Text", "Theme", "Try it", "Notes"]);
+  // Contents is a link that works without a script; every other tool renders hidden until its script shows it, and
+  // only the first tool is in the tab order, as a toolbar's roving focus starts.
+  assert.match(body, /<a class="tool-bar__tool" href="\/" data-tool-contents>/);
+  const buttons = [...body.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
+  assert.equal(buttons.length, 4);
+  for (const button of buttons) {
+    assert.match(button, /\bhidden\b/, button);
+    assert.match(button, /tabindex="-1"/, button);
+  }
+  // A tool whose visible word is not its whole name keeps that word first in its name (WCAG 2.5.3).
+  const names = [...body.matchAll(/<(?:a|button)[^>]*\baria-label="([^"]+)"/g)].map((m) => m[1] ?? "");
+  assert.ok(names.length >= 2);
+  for (const name of names)
+    assert.ok(
+      labels.some((label) => name.startsWith(label ?? "?")),
+      name,
+    );
+  // The toolbar sits after the header, not inside it: the header's transform would carry a fixed child with it.
+  assert.ok(component.indexOf("</header>") < component.indexOf('<nav class="tool-bar"'));
+});
+
+test("the toolbar slides with the header, steps aside for a field or the note sheet, and is not drawn without a script or in print", () => {
+  assert.match(headerCss, /:root\[data-header-hidden\] \.tool-bar\s*\{\s*transform: translateY\(100%\);/);
+  assert.match(headerCss, /\.notes-pop\[data-sheet\]:popover-open/);
+  // The compact row keeps its buttons, so it keeps the kind label for screen readers only.
+  assert.match(headerCss, /:root\[data-header-compact\] \.site-header__kind\s*\{\s*position: absolute;/);
+  // The touch screen's two field rules, the offset and the toolbar's, name the same fields.
+  const coarse = headerCss.slice(headerCss.indexOf("@media (pointer: coarse) {"));
+  const fields = [...coarse.matchAll(/:root:has\(([\s\S]*?)\)\s*(?:\{|\.tool-bar)/g)].map((m) =>
+    m[1]?.replace(/\s+/g, ""),
+  );
+  assert.equal(fields.length, 2);
+  assert.equal(fields[0], fields[1]);
+  // A focused field hides the toolbar only on a touch screen, where it likely raised the on-screen keyboard.
+  assert.match(headerCss, /@media \(pointer: coarse\) \{\s*:root:has\(\s*:is\(/);
+  assert.match(
+    headerCss,
+    /\(scripting: none\)\s*\{\s*:root\s*\{\s*--toolbar-height: 0px;\s*--toolbar-space: 0px;\s*\}\s*\.tool-bar\s*\{\s*display: none;/,
+  );
+  assert.match(headerCss, /@media print\s*\{[^@]*\.tool-bar\s*\{\s*display: none;/);
+  assert.match(headerCss, /\(prefers-reduced-motion: reduce\)\s*\{[^}]*\.tool-bar\s*\{\s*transition: none;/);
+  assert.match(headerCss, /html\s*\{[^}]*scroll-padding-bottom: var\(--toolbar-space\);/);
+  assert.match(headerCss, /body\s*\{\s*padding-block-end: var\(--toolbar-space\);/);
+  assert.match(read("src/layouts/BaseLayout.astro"), /viewport-fit=cover/);
 });
 
 test("the progress measurements follow the page's layout: the body and a details toggle trigger a remeasure", () => {
@@ -57,9 +114,12 @@ test("the progress measurements follow the page's layout: the body and a details
   );
 });
 
-test("the header is 56px on a desktop and 52px on a phone, and the page clears it", () => {
-  assert.match(headerCss, /:root\s*\{\s*--header-height: 56px;/);
-  assert.match(headerCss, /\(pointer: coarse\)\s*\{\s*:root\s*\{\s*--header-height: 52px;/);
+test("the header is 56px on a desktop and 52px on a phone, the phone toolbar 56px, and the page clears both", () => {
+  assert.match(headerCss, /:root\s*\{\s*--header-height: 56px;\s*--toolbar-height: 0px;\s*--toolbar-space: 0px;/);
+  assert.match(
+    headerCss,
+    /\(pointer: coarse\)\s*\{\s*:root\s*\{\s*--header-height: 52px;\s*--toolbar-height: 56px;\s*--toolbar-space: calc\(var\(--toolbar-height\) \+ env\(safe-area-inset-bottom, 0px\)\);/,
+  );
   assert.match(headerCss, /html\s*\{\s*scroll-padding-top: calc\(var\(--header-height\) \+ 12px\);/);
   assert.match(headerCss, /\.site-header\s*\{[^}]*position: sticky;[^}]*top: 0;[^}]*height: var\(--header-height\);/);
 });
@@ -101,7 +161,7 @@ test("the progress line is decoration: a transform on the accent colour, hidden 
     headerCss,
     /\.reading-progress__bar\s*\{[^}]*background-color: var\(--color-accent\);[^}]*transform: scaleX\(0\);[^}]*transform-origin: left;/,
   );
-  assert.match(headerCss, /@media print\s*\{\s*\.reading-progress\s*\{\s*display: none;/);
+  assert.match(headerCss, /@media print\s*\{[^@]*\.reading-progress,\s*\.tool-bar\s*\{\s*display: none;/);
   assert.doesNotMatch(headerCss, /\bwidth: \d+%/);
 });
 
@@ -135,12 +195,18 @@ function blocksAfter(css: string, opener: string): string[] {
   return bodies;
 }
 
-test("a header too narrow for its desktop row gets the phone rules the window query gives", () => {
-  const media = blocksAfter(headerCss, "@media (max-width: 760px), (pointer: coarse) {").filter(
-    (body) => !body.startsWith(":root"),
-  );
-  const compact = blocksAfter(headerCss, ":root[data-header-compact] {");
-  assert.ok(media.length > 0);
-  assert.deepEqual(compact, media, "each compact block repeats its media block exactly");
+test("a header too narrow for its desktop row gets the phone row's rules, but keeps its tools and gets no toolbar", () => {
+  const PHONE_BLOCK = "@media (max-width: 760px), (pointer: coarse) {";
+  const COMPACT_BLOCK = ":root[data-header-compact] {";
+  const compact = blocksAfter(headerCss, COMPACT_BLOCK);
+  assert.equal(compact.length, 2);
+  // Each compact block repeats, exactly, the phone block right before it.
+  for (let at = headerCss.indexOf(COMPACT_BLOCK), index = 0; at >= 0; at = headerCss.indexOf(COMPACT_BLOCK, at + 1)) {
+    const before = headerCss.lastIndexOf(PHONE_BLOCK, at);
+    assert.equal(blocksAfter(headerCss.slice(before), PHONE_BLOCK)[0], compact[index], `compact block ${index}`);
+    index += 1;
+  }
+  // The toolbar and the hiding of the header's own tools are phone-only.
+  for (const body of compact) assert.doesNotMatch(body, /tool-bar|\.theme-picker|\.reading-button|\.notes-open/);
   assert.match(script, /setAttribute\("data-header-compact", ""\)/);
 });

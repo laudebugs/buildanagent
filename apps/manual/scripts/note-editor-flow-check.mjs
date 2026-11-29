@@ -39,7 +39,7 @@ async function fresh(page) {
   await page.goto(`${origin}/tools/`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
 }
 
 /** Highlights 70 characters of a paragraph in blue and returns nothing; the popover's chip and Save do the work. */
@@ -233,7 +233,7 @@ async function run(label, context, mobile) {
   check(Math.abs(s.scrollY - before) <= 4, `${label} Save: the page did not jump (${before} to ${s.scrollY})`);
   check(storedNotes(s)[0]?.note === NOTE, `${label} Save: the note is stored`);
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   s = await state(page);
   check(
     storedNotes(s)[0]?.note === NOTE && s.controls === 1,
@@ -331,7 +331,7 @@ async function run(label, context, mobile) {
     `${label} Remove: the page did not jump (${beforeRemove} to ${s.scrollY})`,
   );
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   s = await state(page);
   check(storedNotes(s).length === 0 && s.highlights === 0, `${label} Remove: the removal survives a reload`);
 

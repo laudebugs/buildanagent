@@ -49,7 +49,7 @@ async function fresh(page) {
   await page.goto(`${origin}/tools/`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
 }
 
 /** Brings the n-th long paragraph to `at` of the window's height, then selects `length` characters in it. */
@@ -569,7 +569,7 @@ async function run(name, context) {
   await addNote(page);
   const other = await page.context().newPage();
   await other.goto(`${origin}/tools/`);
-  await other.waitForSelector(".notes-open");
+  await other.waitForSelector(".notes-open", { state: "attached" });
   await selectAt(other, 3, 0.3);
   await markSelection(other, "pink");
   await addNoteOn(other);

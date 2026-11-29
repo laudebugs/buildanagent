@@ -5,14 +5,24 @@ import SearchBox from "./SearchBox.astro";
 import ThemePicker from "./ThemePicker.astro";
 
 // The site header, sticky on every page: 56 px on a desktop, one 52 px row on a phone (styles/header.css). On a phone
-// the book links and the shared cross-site links move into a menu, with Notes on a chapter, and the search box moves
-// into a panel under the row that a search button opens. src/scripts/header.ts hides the phone header while a reader
-// scrolls down and runs the menu and the panel; without it the buttons stay hidden and the links and the search box
-// show in a wrapped, shown header.
+// the row holds only the wordmark, Search and Menu: the book links and the shared cross-site links move into the menu,
+// and the search box moves into a panel under the row that the search button opens. The reading tools move to the
+// toolbar at the foot of the window below: Contents, Text (the reading settings), Theme, Try it (the playground, on a
+// chapter with a runnable listing) and Notes (on a chapter). src/scripts/header.ts hides both bars while a reader
+// scrolls down and runs the menu, the panel and the toolbar's keys; without JavaScript the buttons stay hidden, the
+// toolbar is not drawn, and the links and the search box show in a wrapped, shown header.
 //
 // The "settings" slot holds the reading settings: BaseLayout renders ReadingSettings.astro (the "Aa" button of design
-// S1 and its panel) into it, so the button sits between the search and the theme picker on a desktop and a phone alike.
-// The wrapper is laid out as its contents, so the button is one of the tools' flex items; an empty slot is not drawn.
+// S1 and its panel) into it, so on a desktop the button sits between the search and the theme picker. The wrapper is
+// laid out as its contents, so the button is one of the tools' flex items; an empty slot is not drawn.
+//
+// Each toolbar button but Contents renders hidden, and the script that runs its panel shows it, as it shows the
+// header's own button: public/scripts/reading-panel.js shows Text, public/scripts/theme.js shows Theme,
+// src/scripts/playground.ts shows Try it and public/scripts/notes.js shows Notes. A tool whose script does
+// not run is therefore missing, never disabled. The toolbar sits outside the header, because a fixed element inside the
+// header would move with the header's own transform. A navigation landmark holds it, so no part of the page sits
+// outside a landmark; the toolbar role goes on the row inside, as a nav element cannot take it. The landmark's name,
+// "Reading tools", is the one a screen reader announces, so the row carries no second copy of it.
 const bookLinks = [
   { label: "Contents", href: "/" },
   { label: "Glossary", href: "/glossary/" },
@@ -98,10 +108,53 @@ const wordmark = SITE_CHROME.sites.manual;
           ))
         }
       </div>
-      <button type="button" data-menu-notes hidden>Notes</button>
     </div>
   </nav>
 </header>
+<nav class="tool-bar" aria-label="Reading tools" data-tool-bar>
+  <div class="tool-bar__tools" role="toolbar" aria-orientation="horizontal">
+    <a class="tool-bar__tool" href="/" data-tool-contents>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>
+      <span class="tool-bar__label">Contents</span>
+    </a>
+    <button
+      type="button"
+      class="tool-bar__tool"
+      data-reading-button
+      aria-label="Text: reading settings"
+      aria-expanded="false"
+      aria-controls="reading-panel"
+      popovertarget="reading-panel"
+      tabindex="-1"
+      hidden
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1.5 19.5L7.5 4.5l6 15M3.9 13.5h7.2"></path><circle cx="18.75" cy="16.5" r="3"></circle><path d="M21.75 13.5v6"></path></svg>
+      <span class="tool-bar__label">Text</span>
+    </button>
+    <button
+      type="button"
+      class="tool-bar__tool"
+      data-theme-picker
+      aria-expanded="false"
+      aria-controls="theme-panel"
+      popovertarget="theme-panel"
+      tabindex="-1"
+      hidden
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"></circle><path class="tool-bar__fill" d="M12 3.5a8.5 8.5 0 0 1 0 17z"></path></svg>
+      <span class="tool-bar__label">Theme</span>
+    </button>
+    <button type="button" class="tool-bar__tool" data-playground-button aria-label="Try it in the playground" aria-controls="playground" aria-expanded="false" tabindex="-1" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="tool-bar__fill" d={ICON_PATHS.play}></path></svg>
+      <span class="tool-bar__label">Try it</span>
+    </button>
+    <button type="button" class="tool-bar__tool" data-tool-notes aria-haspopup="dialog" aria-expanded="false" tabindex="-1" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5h14v10H10l-4 4v-4H5z"></path></svg>
+      <span class="tool-bar__label">Notes</span>
+      <span class="tool-bar__count" data-tool-notes-count></span>
+    </button>
+  </div>
+</nav>
 
 <script>
   import "../scripts/header.ts";

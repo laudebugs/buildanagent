@@ -42,7 +42,7 @@ async function open(context, { notes, theme } = {}) {
     [notes ? JSON.stringify({ v: 2, chapters: { tools: notes } }) : null, theme ?? null],
   );
   await page.goto(`${origin}/tools/`);
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   return page;
 }
 
