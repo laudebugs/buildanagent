@@ -1,8 +1,8 @@
 // The playground's model picker and the local model on the page (book plan BK25). Each tab of our own SDK's listings
-// (packages/sdk) shows a picker with the scripted model and Qwen's two models, Qwen3 1.7B (recommended, and the
-// default) and 4B, each with its download size and whether it is downloaded. The other harnesses' tabs say that their
-// examples run on the scripted model, because their SDKs reach the local model only in later work; a line costs the
-// reader less than a picker they cannot use.
+// (packages/sdk) shows a picker with the scripted model, which a page starts on by the owner's decision of 2026-11-29,
+// and Qwen's two models, Qwen3 1.7B (recommended) and 4B, each with its download size and whether it is downloaded.
+// The other harnesses' tabs say that their examples run on the scripted model, because their SDKs reach the local
+// model only in later work; a line costs the reader less than a picker they cannot use.
 //
 // A Run on a local model asks before anything downloads: the setup dialog names the host, the size, what stays in the
 // browser and the licence, and the reader confirms. Then the page checks for WebGPU, starts the engine worker and
@@ -11,7 +11,12 @@
 // have deleted them. The dialog also removes a downloaded model. Nothing of WebLLM and none of the weights load before
 // the reader confirms.
 //
-// The choice is kept in localStorage (model-choice.ts). `?local-model=1.7b`, `?local-model=4b` or a bare
+// Choosing a model only stores the choice; the next Run, or the picker's "About the … download", opens the dialog,
+// and the picker says "Download needed" meanwhile. Moving through the models with the arrow keys never ends a
+// download in progress: a session that is loading keeps its worker until a Run starts on another model.
+//
+// The choice is kept in localStorage (model-choice.ts), and another tab's change to it, or to what is downloaded,
+// shows here at once through the `storage` event. `?local-model=1.7b`, `?local-model=4b` or a bare
 // `?local-model` overrides it for one page, for testing and debugging, and is never stored; it still asks first.
 
 import {
@@ -34,13 +39,16 @@ import {
 import { downloadSize, type ModelDownload } from "../playground/local-model/model-sizes.js";
 import type { Failure } from "../playground/local-model/protocol.js";
 import {
+  CHOICE_KEY,
   initialChoice,
   type ModelKey,
   PICKER_GROUPS,
+  READY_KEY,
   rememberedReady,
   rememberReady,
   SCRIPTED,
   storeChoice,
+  storedChoice,
 } from "../playground/model-choice.js";
 import type { KeyValueStore, PanelManifest } from "../playground/panel-state.js";
 import { element } from "./playground-dom.js";
@@ -81,6 +89,11 @@ class LocalModelSession {
 
   get state(): State {
     return this.#state;
+  }
+
+  /** Whether the session is in the middle of something its worker must finish: a check, a load or a removal. */
+  get busy(): boolean {
+    return ["checking", "loading", "removing"].includes(this.#state.kind);
   }
 
   set(state: State): void {
@@ -189,6 +202,8 @@ export class ModelController {
     readonly search: string;
     /** Where the setup dialog goes: inside the panel, which stays out of the inert part of the page. */
     readonly host: HTMLElement;
+    /** Where another tab's `storage` events arrive: the page's window. */
+    readonly events?: EventTarget | undefined;
   }) {
     this.#storage = options.storage;
     this.#host = options.host;
@@ -201,6 +216,15 @@ export class ModelController {
     }
     const wanted = initialChoice({ search: options.search, storage: options.storage });
     this.#choice = this.#sessions.has(wanted) ? wanted : SCRIPTED;
+    // Another tab of the book may choose a model or download or remove one; this page follows it.
+    options.events?.addEventListener("storage", (event) => {
+      const { key } = event as StorageEvent;
+      if (key === CHOICE_KEY || key === null) {
+        const stored = storedChoice(this.#storage);
+        if (stored !== undefined && (stored === SCRIPTED || this.#sessions.has(stored))) this.#select(stored);
+      }
+      if (key === CHOICE_KEY || key === READY_KEY || key === null) this.#render();
+    });
   }
 
   /** Whether the build ships the local models, so the picker has anything to offer beyond the scripted model. */
@@ -235,11 +259,29 @@ export class ModelController {
     render();
   }
 
-  /** Makes `key` the reader's choice, stores it, and frees the other local model's worker. */
+  /** Makes `key` the reader's choice and stores it. */
   choose(key: ModelKey): void {
     if (key === this.#choice) return;
-    this.#choice = key;
     storeChoice(this.#storage, key);
+    this.#select(key);
+  }
+
+  /**
+   * Makes `key` the choice on this page. It frees only the workers of other models that are idle: an arrow key passes
+   * through the models, so a load, a check or a removal goes on, and so does a loaded model, until a Run starts on
+   * another one (#freeOthers).
+   */
+  #select(key: ModelKey): void {
+    if (key === this.#choice) return;
+    this.#choice = key;
+    for (const [other, session] of this.#sessions) {
+      if (other !== key && !session.busy && !session.loaded) session.dispose();
+    }
+    this.#render();
+  }
+
+  /** Ends every other model's worker, whatever it is doing, so the model a Run starts on has the GPU. */
+  #freeOthers(key: ModelKey): void {
     for (const [other, session] of this.#sessions) if (other !== key) session.dispose();
     this.#render();
   }
@@ -399,9 +441,10 @@ export class ModelController {
       void this.#checkGpu();
       setOpen(toggle.getAttribute("aria-expanded") !== "true", true);
     });
-    list.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      // The list closes first; the panel's own Escape closes the panel only when the list is closed.
+    // On the root, so Escape closes the list wherever focus is in the picker, the button included; the panel's own
+    // Escape closes the panel only when the list is closed.
+    root.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || list.hidden) return;
       event.stopPropagation();
       setOpen(false, true);
     });
@@ -416,12 +459,26 @@ export class ModelController {
     return this.#dialog;
   }
 
-  /** The dialog opened from the picker: details and Download for a model not downloaded, Remove for one that is. */
+  /**
+   * The dialog opened from the picker: details and Download for a model not downloaded, Remove for one that is. The
+   * browser's mark can be gone while the files stay, as when the reader clears the site's storage but not its cache,
+   * so when the mark is missing the worker's cache check, which fetches nothing, decides.
+   */
   async #manage(spec: LocalModelSpec, opener: HTMLElement): Promise<void> {
     const session = this.#sessions.get(spec.key);
     const download = this.#downloads[spec.key];
     if (session === undefined || download === undefined) return;
-    if (this.#ready(spec)) {
+    let present = this.#ready(spec);
+    if (!present && !session.busy) {
+      present = await session.cached().catch(() => false);
+      // The reader chose another model meanwhile; the dialog would be about a model no longer chosen.
+      if (this.#choice !== spec.key) return;
+      if (present) {
+        rememberReady(this.#storage, spec, true);
+        this.#render();
+      }
+    }
+    if (present) {
       await this.#dialogFor().manage(spec, download, opener, async () => {
         await session.remove();
         session.dispose();
@@ -435,6 +492,7 @@ export class ModelController {
     if (decision !== "download") return;
     this.#confirmed.add(spec.key);
     if ((await this.#checkGpu()) !== undefined) return;
+    this.#freeOthers(spec.key);
     try {
       await session.load();
       rememberReady(this.#storage, spec, true);
@@ -453,7 +511,10 @@ export class ModelController {
     const session = this.#sessions.get(this.#choice);
     if (session === undefined) return { kind: "scripted" };
     const { spec } = session;
-    if (session.loaded) return { kind: "local", model: await session.load() };
+    if (session.loaded) {
+      this.#freeOthers(spec.key);
+      return { kind: "local", model: await session.load() };
+    }
     session.set({ kind: "checking" });
     const problem = await this.#checkGpu();
     if (problem !== undefined) {
@@ -463,8 +524,15 @@ export class ModelController {
     let asked = this.#confirmed.has(spec.key);
     if (!asked && rememberedReady(this.#storage, spec)) {
       // The browser may have deleted the files since; the worker's cache check reads no weight.
-      asked = await session.cached().catch(() => false);
-      if (!asked) rememberReady(this.#storage, spec, false);
+      const cached = await session.cached().catch(() => undefined);
+      // The reader chose another model meanwhile, which may have ended this worker: the answer means nothing.
+      if (this.#choice !== spec.key) {
+        session.set({ kind: "idle" });
+        return { kind: "cancelled" };
+      }
+      // Only a real "not there" clears the mark; a check that failed leaves it, and the dialog asks this time.
+      if (cached === false) rememberReady(this.#storage, spec, false);
+      asked = cached === true;
     }
     session.set({ kind: "idle" });
     if (!asked) {
@@ -478,6 +546,7 @@ export class ModelController {
       }
       this.#confirmed.add(spec.key);
     }
+    this.#freeOthers(spec.key);
     const model = await session.load();
     rememberReady(this.#storage, spec, true);
     this.#render();
@@ -630,7 +699,12 @@ class SetupDialog {
 /** The page's model choice, when the build ships a manifest; one per page, shared by every tab. */
 export function controllerFor(
   manifest: PanelManifest,
-  options: { readonly storage: KeyValueStore | undefined; readonly search: string; readonly host: HTMLElement },
+  options: {
+    readonly storage: KeyValueStore | undefined;
+    readonly search: string;
+    readonly host: HTMLElement;
+    readonly events?: EventTarget | undefined;
+  },
 ): ModelController {
   return new ModelController({ manifest, ...options });
 }

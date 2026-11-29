@@ -4,8 +4,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript-api";
 import { describe, expect, it } from "vitest";
-import { belongsTo, type CacheStorageLike, removeCachedModel } from "../src/playground/local-model/cache.js";
+import {
+  belongsTo,
+  type CacheStorageLike,
+  hasCachedModel,
+  removeCachedModel,
+} from "../src/playground/local-model/cache.js";
 import {
   LIBRARY_COMMIT,
   LOCAL_MODELS,
@@ -169,8 +175,9 @@ describe("the size reader", () => {
   });
 
   // The panel shows only the sizes the build put in the manifest. A size typed into the panel's code would go stale
-  // when a revision changes, so this fails on any measured size, in bytes or in words, and on any literal of ten
-  // million or more that is not a power of ten (a unit), in the page scripts and the playground's own modules.
+  // when a revision changes, so this fails on any measured size, in bytes or in words; on any string or template text
+  // that reads as a size in MB or GB; and on any number literal of ten million or more, exponents included, that is
+  // not a power of ten (a unit). It reads every file of the playground's own modules, its page scripts and its frame.
   it("finds no size typed into the panel's code", () => {
     const downloads = Object.values(modelDownloads(measured, LOCAL_MODELS));
     const numbers = new Set<string>();
@@ -185,26 +192,76 @@ describe("the size reader", () => {
       `${Math.round(download.bytes / 1_000_000)} MB`,
       `${(download.bytes / 1_000_000).toFixed(1)} MB`,
     ]);
-    const dirs = ["src/scripts", "src/playground", "src/playground/local-model", "src/components"];
-    const files = dirs.flatMap((dir) =>
-      readdirSync(join(APP, dir))
-        .filter((name) => /\.(ts|astro)$/.test(name))
-        .map((name) => join(dir, name)),
+    const code = /\.(ts|mjs|js)$/;
+    const walk = (dir: string): string[] =>
+      readdirSync(join(APP, dir), { withFileTypes: true }).flatMap((entry) => {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) return walk(path);
+        return /\.(ts|mjs|js|astro|html)$/.test(entry.name) ? [path] : [];
+      });
+    const files = [
+      ...walk("src/playground"),
+      ...walk("public/playground"),
+      ...walk("src/components"),
+      ...readdirSync(join(APP, "src/scripts"))
+        .filter((name) => name.startsWith("playground") && code.test(name))
+        .map((name) => `src/scripts/${name}`),
+    ];
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "src/scripts/playground-model.ts",
+        "src/playground/local-model/engine-worker.ts",
+        "public/playground/frame.js",
+      ]),
     );
-    expect(files).toContain("src/scripts/playground-model.ts");
+    // The size pattern's legitimate matches, by file: the help text's size of esbuild, which no model pin changes.
+    const allowed: Readonly<Record<string, readonly string[]>> = { "src/scripts/playground.ts": ["3 MB"] };
+    const sizeWords = /\b\d+(\.\d+)?\s?[MG]B\b/g;
     for (const file of files) {
       const text = readFileSync(join(APP, file), "utf8");
       const digits = text.replace(/(\d)_(?=\d)/g, "$1");
       for (const number of numbers) expect(digits.includes(number), `${file} holds ${number}`).toBe(false);
       for (const word of words) expect(text.includes(word), `${file} holds "${word}"`).toBe(false);
+      const { strings, literals } = code.test(file) ? tokensOf(file, text) : { strings: [text], literals: [] };
+      for (const value of literals) {
+        expect(value < 10_000_000 || /^10*$/.test(String(value)), `${file} holds the number ${value}`).toBe(true);
+      }
       for (const literal of digits.match(/\b\d{8,}\b/g) ?? []) {
         expect(/^10*$/.test(literal), `${file} holds the number ${literal}`).toBe(true);
       }
+      for (const string of strings) {
+        for (const match of string.match(sizeWords) ?? []) {
+          expect(allowed[file] ?? [], `${file} holds the size "${match}"`).toContain(match);
+        }
+      }
     }
+  });
+
+  it("catches a size hidden in an exponent or a template", () => {
+    const { strings, literals } = tokensOf(
+      "x.ts",
+      ["const a = 9.86e8;", "const b = `about $", "{n} or 986 MB`;"].join(""),
+    );
+    expect(literals).toContain(986_000_000);
+    expect(strings.some((text) => /986 MB/.test(text))).toBe(true);
   });
 });
 
-describe("removing a model from the cache", () => {
+/** The text of every string literal and template part in a script, and the value of every number literal. */
+function tokensOf(file: string, text: string): { strings: string[]; literals: number[] } {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const strings: string[] = [];
+  const literals: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) strings.push(node.text);
+    if (ts.isNumericLiteral(node)) literals.push(Number(node.getText(source).replace(/_/g, "")));
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { strings, literals };
+}
+
+describe("the model's files in the cache", () => {
   const record = pinnedRecord(
     {
       model: `${WEBLLM_HOSTING.weights}${spec17.id}`,
@@ -217,6 +274,8 @@ describe("removing a model from the cache", () => {
   const base = record.model;
   const other = `${WEBLLM_HOSTING.weights}${spec4.id}/resolve/${spec4.revision}/params_shard_0.bin`;
 
+  const shardList = { records: [{ dataPath: "params_shard_0.bin" }, { dataPath: "params_shard_1.bin" }] };
+
   function fakeCaches(entries: Record<string, string[]>) {
     const stores = new Map(Object.entries(entries).map(([name, keys]) => [name, new Set(keys)]));
     const storage: CacheStorageLike = {
@@ -225,7 +284,8 @@ describe("removing a model from the cache", () => {
         stores.set(name, keys);
         return {
           async match(request) {
-            return keys.has(request) ? {} : undefined;
+            if (!keys.has(request)) return undefined;
+            return { json: async () => (request.endsWith("/tensor-cache.json") ? shardList : {}) };
           },
           async keys() {
             return [...keys].map((url) => ({ url }));
@@ -262,5 +322,47 @@ describe("removing a model from the cache", () => {
     });
     expect(stores.get("webllm/wasm")?.size).toBe(0);
     expect(belongsTo(other, record)).toBe(false);
+  });
+
+  it("sweeps the model at any revision and its library at any commit, and nothing of another model or the book", async () => {
+    const oldWeights = `${WEBLLM_HOSTING.weights}${spec17.id}/resolve/0123456789abcdef/params_shard_0.bin`;
+    const mainWeights = `${WEBLLM_HOSTING.weights}${spec17.id}/resolve/main/tokenizer.json`;
+    const oldLibrary = `${WEBLLM_HOSTING.libraries}${spec17.library}`;
+    const otherCommit = record.model_lib.replace(LIBRARY_COMMIT, "5b7251f3");
+    const otherLibrary = `${MODEL_HOSTING.libraries}${spec4.library}`;
+    const lookalike = `${WEBLLM_HOSTING.weights}${spec17.id}-extra/resolve/main/tokenizer.json`;
+    const book = "https://manual.buildanagent.fyi/playground/manifest.json";
+    const { storage, stores } = fakeCaches({
+      "webllm/model": [oldWeights, mainWeights, other, lookalike],
+      "webllm/wasm": [oldLibrary, otherCommit, otherLibrary],
+      "webllm/config": [],
+      "manual-offline": [book, oldWeights],
+    });
+    await removeCachedModel(record, storage, async () => {
+      throw new Error("must not be called");
+    });
+    expect([...(stores.get("webllm/model") ?? [])]).toEqual([other, lookalike]);
+    expect([...(stores.get("webllm/wasm") ?? [])]).toEqual([otherLibrary]);
+    expect([...(stores.get("manual-offline") ?? [])]).toEqual([book, oldWeights]);
+  });
+
+  it("reads as cached only when the shards, the tokenizer, the chat config and the library are all there", async () => {
+    const complete = {
+      "webllm/model": [
+        `${base}tensor-cache.json`,
+        `${base}params_shard_0.bin`,
+        `${base}params_shard_1.bin`,
+        `${base}tokenizer.json`,
+      ],
+      "webllm/config": [`${base}mlc-chat-config.json`],
+      "webllm/wasm": [record.model_lib],
+    };
+    expect(await hasCachedModel(record, fakeCaches(complete).storage)).toBe(true);
+    for (const [scope, keys] of Object.entries(complete)) {
+      for (const key of keys) {
+        const partial = { ...complete, [scope]: keys.filter((each) => each !== key) };
+        expect(await hasCachedModel(record, fakeCaches(partial).storage), `without ${key}`).toBe(false);
+      }
+    }
   });
 });

@@ -13,6 +13,11 @@
 //   requested before the reader confirms, Escape cancels and returns focus to Run, and confirming downloads and runs;
 // - the browser remembers the download, and Remove deletes the model's cache entries and returns the picker to
 //   "Download needed", after which Run asks again;
+// - Escape on the picker's button closes an open list and leaves the panel open;
+// - arrowing through Qwen3 4B while 1.7B downloads leaves the download going, and the Run finishes;
+// - cached files without the browser's mark show the manage dialog, a cache without the library reads as not
+//   downloaded, and neither check fetches anything;
+// - another tab's choice and download mark show in the picker at once;
 // - a remembered download the browser has deleted asks again, a page without localStorage still works, the scripted
 //   choice runs with no dialog, and the other harnesses' tabs show the scripted model without a picker;
 // - every text of the picker and the dialog reaches 4.5:1 on its background, and axe-core finds no violation.
@@ -45,7 +50,7 @@ const downloadSize = (bytes) =>
 const isModelHost = (url) => MODEL_HOSTS.some((host) => new URL(url).hostname.endsWith(host));
 
 /** A fresh context on the chapter that records every request, answers the model's hosts and blocks the rest. */
-async function openPage(browser, origin, worker, { colorScheme, init = [], search = "" }) {
+async function openPage(browser, origin, worker, { colorScheme, init = [], search = "", hold }) {
   const context = await browser.newContext({ colorScheme, viewport: { width: 1280, height: 900 } });
   for (const script of [WITH_WEBGPU, ...init]) await context.addInitScript(script);
   const requests = [];
@@ -54,7 +59,12 @@ async function openPage(browser, origin, worker, { colorScheme, init = [], searc
     const url = route.request().url();
     requests.push(url);
     if (url.startsWith(origin)) return route.continue();
-    if (isModelHost(url)) return route.fulfill({ status: 200, contentType: "application/octet-stream", body: "{}" });
+    if (isModelHost(url)) {
+      // `hold`, a promise, keeps the weight request open until it settles, so a check can act mid-download.
+      return Promise.resolve(hold).then(() =>
+        route.fulfill({ status: 200, contentType: "application/octet-stream", body: "{}" }),
+      );
+    }
     outside.push(url);
     return route.abort();
   });
@@ -75,6 +85,14 @@ async function openPage(browser, origin, worker, { colorScheme, init = [], searc
     weights: requests.filter((url) => isModelHost(url)).length,
   });
   return { context, page, requests, outside, counts };
+}
+
+/** Sets a localStorage item from another tab of the same book, so the page under test gets a `storage` event. */
+async function fromAnotherTab(context, origin, key, value) {
+  const other = await context.newPage();
+  await other.goto(`${origin}/`);
+  await other.evaluate(([name, text]) => localStorage.setItem(name, text), [key, value]);
+  await other.close();
 }
 
 /** Opens the panel on our SDK's tool loop and returns its open tab. */
@@ -228,6 +246,12 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
       "Escape returns to the button",
     );
     assert.equal(await page.locator("#playground").isHidden(), false, "Escape in the picker leaves the panel open");
+    // With the list open and focus back on its button, Escape closes the list, not the panel.
+    await toggle.click();
+    await toggle.focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "Escape on the button closes the list");
+    assert.equal(await page.locator("#playground").isHidden(), false, "Escape on the button leaves the panel open");
     results.push(`${colorScheme}: Enter opens on the chosen model, arrows choose and store, Escape returns`);
 
     // The dialog comes before any download, and nothing of the engine or the weights loads until the reader confirms.
@@ -326,6 +350,77 @@ async function checkEdges(browser, origin, worker) {
     assert.equal(session.counts().weights, 0, "an evicted model's weights loaded before the dialog");
     assert.equal(await session.page.evaluate(() => localStorage.getItem("manual-playground-model-ready")), "{}");
     results.push("evicted: a remembered download the browser deleted asks again, with no weight requested");
+    await session.context.close();
+  }
+  // An arrow key that passes through another model while a download runs leaves the download going.
+  {
+    let release;
+    const hold = new Promise((done) => {
+      release = done;
+    });
+    const choice = `localStorage.setItem("manual-playground-model", "1.7b");`;
+    const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [choice], hold });
+    const tab = await openPanel(session.page);
+    const toggle = tab.locator(".playground-models__toggle");
+    await tab.locator(".playground__run").first().click();
+    const dialog = session.page.locator("dialog.playground-setup[open]");
+    await dialog.waitFor();
+    await dialog.locator(".playground-setup__download").click();
+    await tab.locator(".playground-models__toggle", { hasText: /Downloading/ }).waitFor();
+    await toggle.click();
+    await session.page.keyboard.press("ArrowDown");
+    assert.equal(await tab.locator('.playground-models__radio[value="4b"]').isChecked(), true);
+    await session.page.keyboard.press("ArrowUp");
+    assert.equal(await tab.locator('.playground-models__radio[value="1.7b"]').isChecked(), true);
+    assert.match((await toggle.textContent()) ?? "", /Qwen3 1\.7B.*Downloading/, "the arrows ended the download");
+    release();
+    assert.match(await result(tab), /^Finished against Qwen3 1\.7B on this device/);
+    assert.equal(session.counts().worker, 1, "the arrows started a second engine worker");
+    results.push("arrows: passing through Qwen3 4B mid-download leaves the 1.7B download going, and the Run finishes");
+
+    // The files stay but the browser's mark is gone: the picker's cache check, which fetches nothing, offers Remove.
+    const page = session.page;
+    const forget = () => page.evaluate(() => localStorage.removeItem("manual-playground-model-ready"));
+    const about = async () => {
+      await page.reload();
+      await page.waitForSelector(".playground-try");
+      const again = await openPanel(page);
+      await again.locator(".playground-models__toggle").click();
+      await again.locator(".playground-models__about").click();
+      await page.locator("dialog.playground-setup[open]").waitFor();
+      return (await page.locator("dialog.playground-setup").textContent()) ?? "";
+    };
+    await forget();
+    const weights = session.counts().weights;
+    assert.match(await about(), /Qwen3 1\.7B is downloaded to this browser/, "cached files without the mark");
+    assert.equal(session.counts().weights, weights, "the cache check fetched a weight");
+    assert.match((await page.evaluate(() => localStorage.getItem("manual-playground-model-ready"))) ?? "", /1\.7b/);
+    await page.keyboard.press("Escape");
+    results.push("unmarked: cached files without the browser's mark show the manage dialog, and nothing is fetched");
+
+    // A partial cache, here without the compiled library, reads as not downloaded, so the dialog asks first.
+    await page.evaluate(async () => {
+      const cache = await caches.open("webllm/wasm");
+      for (const request of await cache.keys()) if (request.url.includes("Qwen3-1.7B")) await cache.delete(request);
+    });
+    await forget();
+    assert.match(await about(), /Download Qwen3 1\.7B to this browser\?/, "a partial cache read as downloaded");
+    assert.equal(session.counts().weights, weights, "a partial cache fetched a weight before the dialog");
+    await page.keyboard.press("Escape");
+    results.push("partial: a cache without the library reads as not downloaded, and the dialog asks first");
+    await session.context.close();
+  }
+  // Another tab's choice and download show in this page's picker at once.
+  {
+    const session = await openPage(browser, origin, worker, { colorScheme: "light" });
+    const tab = await openPanel(session.page);
+    await fromAnotherTab(session.context, origin, "manual-playground-model", "4b");
+    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Download needed/ }).waitFor();
+    assert.equal(await tab.locator('.playground-models__radio[value="4b"]').isChecked(), true);
+    const ready = JSON.stringify({ "4b": "a5c9fab855e3ccbdfed2e7e69683d75f30332161" });
+    await fromAnotherTab(session.context, origin, "manual-playground-model-ready", ready);
+    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Ready/ }).waitFor();
+    results.push("another tab: its choice and its download mark show in this page's picker at once");
     await session.context.close();
   }
   // No localStorage: the picker still chooses and Run still asks.

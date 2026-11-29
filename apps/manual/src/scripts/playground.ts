@@ -169,17 +169,20 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
     run.addEventListener("click", async () => {
       if (run.getAttribute("aria-disabled") === "true") return;
       run.setAttribute("aria-disabled", "true");
-      results.replaceChildren(element("p", "playground__status", "Running…"));
-      const outcome = await runListing(entry.bundle, {
-        frameUrl: manifest.frame,
-        container: content,
-        harness: listing.harness,
-        models,
-        opener: run,
-      });
-      if (outcome === undefined) results.replaceChildren(element("p", "playground__status", CANCELLED));
-      else renderRun(results, outcome);
-      run.removeAttribute("aria-disabled");
+      try {
+        results.replaceChildren(element("p", "playground__status", "Running…"));
+        const outcome = await runListing(entry.bundle, {
+          frameUrl: manifest.frame,
+          container: content,
+          harness: listing.harness,
+          models,
+          opener: run,
+        });
+        if (outcome === undefined) results.replaceChildren(element("p", "playground__status", CANCELLED));
+        else renderRun(results, outcome);
+      } finally {
+        run.removeAttribute("aria-disabled");
+      }
     });
     content.append(note, run, results);
     return content;
@@ -238,7 +241,12 @@ class Panel {
 
   constructor(manifest: PanelManifest) {
     this.manifest = manifest;
-    this.models = controllerFor(manifest, { storage: storage(), search: location.search, host: this.root });
+    this.models = controllerFor(manifest, {
+      storage: storage(),
+      search: location.search,
+      host: this.root,
+      events: window,
+    });
     this.root.id = "playground";
     this.root.setAttribute("aria-labelledby", "playground-title");
     this.root.hidden = true;

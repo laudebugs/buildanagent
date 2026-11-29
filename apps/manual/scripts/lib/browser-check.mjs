@@ -222,18 +222,19 @@ export async function markSelection(page, color, { kind, style, note } = {}) {
 }
 
 /**
- * axe-core's WCAG 2.1 A and AA and best-practice violations inside `selector`, as "rule: target" lines. The script is
- * evaluated through the debugging protocol, so a page's content security policy does not block it.
+ * axe-core's WCAG 2.1 A and AA and best-practice violations, as "rule: target" lines: across the whole document when no
+ * `selector` is given, else inside it. axe runs its page-level rules (`bypass`) and the rules on `html` and `head`
+ * (`html-has-lang`, `document-title`, `meta-viewport`) only on the whole document, so a check of a page passes none.
+ * The script is evaluated through the debugging protocol, so a page's content security policy does not block it.
  */
-export async function axeViolations(page, selector = "body") {
+export async function axeViolations(page, selector) {
   await page.evaluate(`${readFileSync(require.resolve("axe-core/axe.min.js"), "utf8")};0`);
   const violations = await page.evaluate(
     (include) =>
-      window.axe.run(
-        { include: [include] },
-        { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] },
-      ),
-    selector,
+      window.axe.run(include === null ? document : { include: [include] }, {
+        runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+      }),
+    selector ?? null,
   );
   return violations.violations.flatMap((rule) => rule.nodes.map((node) => `${rule.id}: ${node.target.join(" ")}`));
 }

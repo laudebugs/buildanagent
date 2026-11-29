@@ -4,8 +4,8 @@
 //
 // A dedicated worker receives messages only from the page that started it, so the service needs no origin check; it
 // still ignores any message that is not a command of the protocol (protocol.ts).
-import { CreateMLCEngine, deleteModelAllInfoInCache, hasModelInCache, prebuiltAppConfig } from "@mlc-ai/web-llm";
-import { removeCachedModel } from "./cache.js";
+import { CreateMLCEngine, deleteModelAllInfoInCache, prebuiltAppConfig } from "@mlc-ai/web-llm";
+import { hasCachedModel, removeCachedModel } from "./cache.js";
 import { createEngineService, type Engine } from "./engine-service.js";
 import type { PrebuiltRecord } from "./hosting.js";
 import type { WorkerEvent } from "./protocol.js";
@@ -27,8 +27,9 @@ const service = createEngineService(
       // WebLLM's request and response types are wider than ours; the bridge sends only fields it reads.
       return engine as unknown as Engine;
     },
-    // WebLLM's cache helpers find the model by id in the app config they get, so each gets the one pinned record.
-    has: (record) => hasModelInCache(record.model_id, { model_list: [record] } as never),
+    // The check reads the Cache API only; WebLLM's own hasModelInCache() misses the library, config and tokenizer.
+    has: (record) => hasCachedModel(record, caches),
+    // WebLLM's cache helpers find the model by id in the app config they get, so it gets the one pinned record.
     remove: (record) =>
       removeCachedModel(record, caches, () =>
         deleteModelAllInfoInCache(record.model_id, { model_list: [record] } as never),

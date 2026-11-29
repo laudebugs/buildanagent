@@ -28,6 +28,9 @@ export const prebuiltAppConfig = {
   })),
 };
 
+/** The shard list a load caches, naming the one shard it writes, as WebLLM's `tensor-cache.json` does. */
+const SHARD_LIST = JSON.stringify({ records: [{ dataPath: "params_shard_0.bin" }] });
+
 let attempts = 0;
 
 const named = (name, message) => Object.assign(new Error(message), { name });
@@ -54,12 +57,6 @@ const keysOf = (record) => ({
   "webllm/wasm": [record.model_lib],
 });
 
-export async function hasModelInCache(modelId, appConfig) {
-  const record = recordOf(modelId, appConfig);
-  const cache = await caches.open("webllm/model");
-  return (await cache.match(new URL("tensor-cache.json", record.model).href)) !== undefined;
-}
-
 export async function deleteModelAllInfoInCache(modelId, appConfig) {
   const record = recordOf(modelId, appConfig);
   for (const [scope, keys] of Object.entries(keysOf(record))) {
@@ -79,7 +76,7 @@ export async function CreateMLCEngine(modelId, { appConfig, initProgressCallback
   if (step.error) throw step.error();
   for (const [scope, keys] of Object.entries(keysOf(record))) {
     const cache = await caches.open(scope);
-    for (const key of keys) await cache.put(key, new Response("{}"));
+    for (const key of keys) await cache.put(key, new Response(key.endsWith("/tensor-cache.json") ? SHARD_LIST : "{}"));
   }
   return {
     async resetChat() {},
