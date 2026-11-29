@@ -1,5 +1,5 @@
-// Tests for the T81a runner's timeout and resume logic, and for T81f's model entries. No browser runs: a promise that never settles stands in for a
-// stalled page.
+// Tests for the runner's timeout and resume logic, and for its extra models' entries. No browser runs: a promise
+// that never settles stands in for a stalled page.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,7 +54,7 @@ test("finishedKeys leaves out runs recorded as unmeasured and keeps the rest", (
   }
 });
 
-test("T81f's models match WebLLM 0.2.89's prebuilt entries and run smallest first", async () => {
+test("the extra models match WebLLM 0.2.89's prebuilt entries and run smallest first", async () => {
   const { prebuiltAppConfig } = await import("@mlc-ai/web-llm");
   const keys = Object.keys(MORE_MODELS);
   assert.equal(keys.length, 6);
@@ -80,7 +80,14 @@ test("T81f's models match WebLLM 0.2.89's prebuilt entries and run smallest firs
   assert.deepEqual(smallestFirst(["ministral3-3b", "4b", "lfm2.5-1.2b"]), ["4b", "lfm2.5-1.2b", "ministral3-3b"]);
 });
 
-test("resolveModelSet keeps T81a's defaults, sends T81f's models to the manual bridge and their own file", () => {
+test("WebLLM's tools parameter refuses every extra model, which is why they run on the manual bridge", async () => {
+  const { functionCallingModelIds } = await import("@mlc-ai/web-llm");
+  for (const { webllm } of Object.values(MORE_MODELS)) {
+    assert.ok(!functionCallingModelIds.includes(webllm.id), `${webllm.id} is not in functionCallingModelIds`);
+  }
+});
+
+test("resolveModelSet keeps the Qwen3 defaults, sends the extra models to the manual bridge and their own file", () => {
   assert.deepEqual(resolveModelSet(["0.6b", "1.7b", "4b"], undefined, undefined), {
     bridges: "tools,manual,transformers",
     out: RESULTS,

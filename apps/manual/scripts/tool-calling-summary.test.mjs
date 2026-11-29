@@ -66,7 +66,7 @@ test("serveDir serves inside its root, and refuses a path outside it or a malfor
   }
 });
 
-test("otherVerdicts judges T81f's models one by one at 80% and leaves the Qwen3 sizes to verdict()", () => {
+test("otherVerdicts judges each extra model at 80% and leaves the Qwen3 sizes to verdict()", () => {
   const rows = summarise([
     ...Array.from({ length: 5 }, (_, i) => ({
       key: `l${i}`,
@@ -82,4 +82,18 @@ test("otherVerdicts judges T81f's models one by one at 80% and leaves the Qwen3 
     },
   ]);
   assert.deepEqual(otherVerdicts(rows), [{ model: "lfm", bridge: "webllm-manual", passes: true, complete: true }]);
+});
+
+test("summarise lists the Qwen3 sizes first, then the other models in the file's order", () => {
+  const row = (key, size) => ({
+    key,
+    cell: { runtime: "webllm", bridge: "manual", model: key, size },
+    listing: "a",
+    outcome: "finished",
+  });
+  const rows = summarise([row("m", "ministral3-3b"), row("q", "1.7b"), row("l", "lfm2.5-1.2b")]);
+  assert.deepEqual(
+    rows.map((r) => r.model),
+    ["q", "m", "l"],
+  );
 });

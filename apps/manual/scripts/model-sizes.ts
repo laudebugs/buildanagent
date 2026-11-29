@@ -7,9 +7,10 @@
 //
 //   pnpm --filter @buildanagent/manual model-sizes            measure and write the JSON
 //   pnpm --filter @buildanagent/manual model-sizes -- --check measure and fail if the committed JSON differs
-//   pnpm --filter @buildanagent/manual model-sizes -- --more  measure the tool-calling spike's T81f models instead
+//   pnpm --filter @buildanagent/manual model-sizes -- --more  measure the tool-calling spike's extra models instead
 //                                                            (MORE_MODELS, at MORE_LIBRARY_COMMIT), into
-//                                                            docs/research/book/tool-calling-spike-run/more-models-sizes.json
+//                                                            more-models-sizes.json in
+//                                                            docs/research/book/tool-calling-spike-run/
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";

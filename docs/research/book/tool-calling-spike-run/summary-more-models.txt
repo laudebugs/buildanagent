@@ -12,9 +12,9 @@ SmolLM2-1.7B-Instruct-q4f16_1-MLC webllm-manual: strictly 1/95 (1%), counting as
 Qwen3.5-2B-q4f16_1-MLC webllm-manual: strictly 43/95 (45%), counting as failures the 5 finished runs with a call the gate denied.
 Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC webllm-manual: strictly 51/95 (54%), counting as failures the 3 finished runs with a call the gate denied.
 
-LFM2.5-1.2B-Instruct-q4f16_1-MLC: fails with webllm-manual (at least 80% of runs finished)
-MiniCPM5-2B-q4f16_1-MLC: fails with webllm-manual (at least 80% of runs finished)
-Qwen3.5-0.8B-q4f16_1-MLC: fails with webllm-manual (at least 80% of runs finished)
-SmolLM2-1.7B-Instruct-q4f16_1-MLC: fails with webllm-manual (at least 80% of runs finished)
-Qwen3.5-2B-q4f16_1-MLC: fails with webllm-manual (at least 80% of runs finished)
-Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC: fails with webllm-manual (at least 80% of runs finished)
+LFM2.5-1.2B-Instruct-q4f16_1-MLC: fails with webllm-manual (the rule: at least 80% of runs finish)
+MiniCPM5-2B-q4f16_1-MLC: fails with webllm-manual (the rule: at least 80% of runs finish)
+Qwen3.5-0.8B-q4f16_1-MLC: fails with webllm-manual (the rule: at least 80% of runs finish)
+SmolLM2-1.7B-Instruct-q4f16_1-MLC: fails with webllm-manual (the rule: at least 80% of runs finish)
+Qwen3.5-2B-q4f16_1-MLC: fails with webllm-manual (the rule: at least 80% of runs finish)
+Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC: fails with webllm-manual (the rule: at least 80% of runs finish)
