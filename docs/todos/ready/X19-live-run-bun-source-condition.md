@@ -11,13 +11,13 @@
 
 ## Goal
 
-[X15](../done/X15-live-run-bun-failures.md) found that six tests in `scripts/ci/live-run.test.mjs` fail under Bun because the child processes they spawn preload `scripts/transcripts/source-condition.mjs`, which calls `module.registerHooks`. Bun has no such function. [X8](../done/X8-bun-module-registerhooks.md) fixed the same failure for the book-example tests, but changed only `scripts/transcripts/book-examples.ts`. This todo applies X8's approach to the two places that still preload the hook: the test's own spawns and `packages/sdk/scripts/run-examples.mjs`. Afterwards the five tests that fail on `registerHooks` alone pass under Bun, and Node behaves as it does today.
+[X15](../done/X15-live-run-bun-failures.md) found that six tests in `scripts/ci/live-run.test.mjs` fail under Bun because the child processes they spawn preload `scripts/transcripts/source-condition.mjs`, which calls `module.registerHooks`. Bun has no such function. [X8](../done/X8-bun-module-registerhooks.md) fixed the same failure for the book-example tests, but changed only `scripts/transcripts/book-examples.ts`. This todo applies X8's approach to the two places that still preload the hook: the test's own spawns and `packages/sdk/scripts/run-examples.mjs`. Afterwards the four tests that fail only on `registerHooks` pass under Bun, and Node behaves as it does today.
 
 ## Context
 
 - [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26), gap 9: the six failures and why X15 left them. The owner assigned this fix to X19 on 2026-11-29.
 - [X8](../done/X8-bun-module-registerhooks.md) and `scripts/transcripts/book-examples.ts`: `sourcePathsTsconfig()` writes a tsconfig whose `paths` map each `@buildanagent/*` export to the file its `source` condition names, and `sourceConditionArgs()` passes it with `--tsconfig-override` under Bun and `--import source-condition.mjs` under Node.
-- `scripts/ci/live-run.test.mjs` (the spawn near line 852) and `packages/sdk/scripts/run-examples.mjs` (line 46): the two preloads to change.
+- `scripts/ci/live-run.test.mjs` (the spawn at line 858) and `packages/sdk/scripts/run-examples.mjs` (line 46): the two preloads to change.
 - [X15](../done/X15-live-run-bun-failures.md): its outcome lists the failing tests by name.
 
 ## Scope
@@ -44,7 +44,7 @@
 
 ## Acceptance criteria
 
-- [ ] Under Bun, the four tests that failed on `registerHooks` alone pass, and each of the two multi-cause tests either passes or has each remaining cause recorded in §3h.
+- [ ] Under Bun, the four tests that failed only on `registerHooks` pass, and each of the two multi-cause tests either passes or has each remaining cause recorded in §3h.
 - [ ] Under Node, `node --test scripts/ci/live-run.test.mjs` gives the same results as before (52 passing, the 2 `unshare -rn` tests failing).
 - [ ] No test sets a provider key or reaches a real provider.
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm check:links` pass.
