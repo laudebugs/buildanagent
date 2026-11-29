@@ -67,7 +67,7 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 
 ## Outcome
 
-Under Bun 1.4.4, `packages/harness` went from 27 failures and 161 skips to 2 failures and 105 skips, against 5 failures and 105 skips under Node (2,031 tests). Both remaining Bun failures, `sandbox/none` and `extensions/skills`, also fail under Node. Every earlier difference has a cause in [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26):
+Under Bun 1.4.4, `packages/harness` went from 27 failures and 161 skips to 2 failures and 105 skips, against 5 failures and 105 skips under Node (2,031 tests). Both remaining Bun failures, `sandbox/none` and `extensions/skills`, also fail under Node. One flaky test, H3 below, fails only under Bun, in 2 of 3 full-suite runs. Every earlier difference has a cause in [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26):
 
 - **Skip-count jump (finding H1, fixed).** The 56 extra skips are `test/cloudflare/cloudflare.test.ts`, whose `beforeAll` threw. Vite's optimizer appends `?v=<hash>` to every dependency path, Bun keeps that query in a CommonJS module's `__filename`, and esbuild refuses to run from it. A plugin in `vitest.config.ts` now serves `esbuild` by its plain path, and `test/cloudflare` runs 71 of 71 under both runtimes.
 - **23 failures (finding H2, fixed).** Child processes the tests spawn couldn't load pi-schema, which is gap 3 again. `test/permissions/source-condition.mjs` now loads a Bun plugin, a copy of `cli`'s, under Bun.
@@ -87,5 +87,5 @@ Proposed splits, for the owner to number: root-cause H3 (a Bun socket or the pro
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
