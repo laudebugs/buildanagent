@@ -46,6 +46,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:marks` | Build | Each underline style draws its line, Firefox 145 gets the fallback shade, the selection's popover makes an underline and a mark's popover changes it, each theme paints the first frame, and the theme list works from the keyboard | 10 s |
 | `check:playground` | Build | Every bundle of the playground runs in the sandboxed frame on a real book page, under the book's own headers, and its checks match the example's transcript | 4 s |
 | `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin and runs the open tab. It resizes, folds and restores, makes the page `inert` under a covering panel, and survives storage that throws and a failing manifest, in both themes | 12 s |
+| `check:playground-editor` | Build | The playground editor edits only the listing's lines, colours the eight kinds in both themes, shows a type error as a squiggle and a strip row, completes and hints, runs an edit through esbuild after the 7A notice, and loads none of it until the playground opens | 24 s |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
 | `check:save-offline` | Own book | The footer's save control saves the book and reads it offline | 14 s |
@@ -351,7 +352,7 @@ Three skip patterns leave a span alone, and `test/checked-code.test.ts` tests ea
 
 The test fixes each list in full, so any addition shows up in review; add a command when a chapter first needs it. Keep the lists short, or the rule loses its force. Two kinds of span are not code and go unchecked: a reserved word alone, such as `const` or `await`, and arithmetic notation, which joins plain names and numbers only with `^`, `+`, `-`, `*`, `/` or `**`, such as `pass^k` or `n - 1`. Assignments, updates, unary, logical and nullish operators, `typeof` and `as` are code, so `maxTurns = 10`, `a ?? b` and `foo as Bar` are checked. A span the compiler cannot parse is not checked either, and fenced code in a `:::listing` comes from no file, so its names do not count.
 
-The workspace's typescript 7.0.2 exports no stable compiler API, only `./unstable/*` clients that run the native compiler in a child process. The check therefore reads code with typescript 6.0.3, installed as `typescript-api`, which is our choice. The compiler loads on first use: a process that renders no chapter, such as `book:switch-report`, never loads it, but a build loads it once the book has a file listing, because the render dependencies read each listed file's imports. A standard library loads only when a name resolves nowhere else. One book load parses each listed file once and lists each package's exports once, however many spans need them. `astro.config.mjs` hashes each written chapter's fact-check log, each listed example's transcript and each listed file's nearest `tsconfig.json` with its other render inputs. The render dependencies name each package a listing imports at the version its harness resolves. An edit to any of these inputs renders every chapter again.
+The workspace's typescript 7.0.2 exports no stable compiler API, only `./unstable/*` clients that run the native compiler in a child process. The check therefore reads code with typescript 6.0.3, installed as `typescript-api`. The compiler loads on first use: a process that renders no chapter, such as `book:switch-report`, never loads it, but a build loads it once the book has a file listing, because the render dependencies read each listed file's imports. A standard library loads only when a name resolves nowhere else. One book load parses each listed file once and lists each package's exports once, however many spans need them. `astro.config.mjs` hashes each written chapter's fact-check log, each listed example's transcript and each listed file's nearest `tsconfig.json` with its other render inputs. The render dependencies name each package a listing imports at the version its harness resolves. An edit to any of these inputs renders every chapter again.
 
 ## A figure is a script that draws an SVG, and the build inlines it
 
@@ -830,7 +831,7 @@ A reader opens a listing's example in a panel fixed to the right of the chapter,
 
 `src/scripts/playground.ts` holds it, `src/playground/panel-state.ts` holds the parts that need no page (the width rules, the stored values and which tabs can run), and `src/styles/playground.css` styles it.
 
-The tabs' keys live in `src/scripts/tab-keys.ts`, which the chapter's own tabs share, and the icons' paths live once in `src/components/icons.ts`, for the replay, the header and the panel. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The code in the panel is read-only; the editor comes in T80b.
+The tabs' keys live in `src/scripts/tab-keys.ts`, which the chapter's own tabs share, and the icons' paths live once in `src/components/icons.ts`, for the replay, the header and the panel. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The panel's code is read-only until the editor loads; the editor comes from T80b (see below).
 
 #### A listing becomes runnable in two steps
 
@@ -913,6 +914,89 @@ The check drags the divider with the mouse and with touch-type pointer events, a
 #### The panel's page must not live under `/playground/`
 
 The chapters carry the panel and fetch the manifest from `/playground/`, but no page of the book may be served from that folder. The service worker passes `/playground/` through to the network and the offline step leaves it out, so a panel page placed there would never be saved or served offline.
+
+### The playground edits the listing's lines and checks them with TypeScript
+
+T80b put an editor in the panel, so a reader can change an example, see TypeScript's errors as they type and run what they wrote. A tab that can run shows the book's code until the editor loads, and then the editor takes its place. The editor's code lives in `src/playground/editor/`, the tab that hosts it in `src/scripts/playground-editor-tab.ts`, and the build's packs in `src/playground/source-pack.ts`, `pack-types.ts`, `pack-plugin.ts` and `sizes.ts`. The scripted model still answers, so editing needs no key and no network beyond the files below.
+
+#### Only the listing's lines can be edited
+
+The editor opens on the listing's own lines, numbered as the book numbers them. The rest of the file sits above and below as folded, read-only context that a click opens for reading, and `changeAllowed()` in `region.ts` refuses any change that reaches outside the listing. Run runs the whole file with the reader's edit in place, so the edit still runs inside the program that the book's own check proved. The results mark a check outside the listing "outside this listing", as the recorded run does. Reset puts the listing's original lines back, and the Edited chip shows while they differ.
+
+#### CodeMirror 6 draws the editor inside a shadow root
+
+CodeMirror 6 injects its styles at run time as a `<style>` element. The book's policy allows styles from `'self'` only, so the editor mounts in a shadow root and adopts its styles there, and the page's own CSS never meets them. `theme.ts` builds the theme from the panel's `--panel-*` variables, which cross the shadow boundary, so the editor follows the light and dark themes and the reader's text size with no second set of colours. Tab is not bound, so it leaves the editor and the editor never traps focus.
+
+#### A TypeScript 6.0.3 worker checks the code
+
+The repository checks its own code with TypeScript 7.0.2, which is the native compiler: its npm package starts a platform binary and has no JavaScript language service, so a browser cannot run it. The editor therefore runs 6.0.3, the last release with a JavaScript API and the bridge to 7's type rules. The app installs it under the alias `typescript-api`, and `astro.config.mjs` points the page's bundles at it, because the libraries the editor uses import plain `typescript`:
+
+```js
+vite: {
+  resolve: {
+    alias: [{ find: /^typescript$/, replacement: createRequire(import.meta.url).resolve("typescript-api") }],
+  },
+},
+```
+
+The worker (`ts-worker.ts`) uses `@typescript/vfs` to build an in-memory file system, `@valtown/codemirror-ts` to feed CodeMirror, and Comlink to talk to the page. The book's own scripts and checks never import TypeScript into a page.
+
+#### Two packs hold the files an edit needs
+
+The build writes two packs beside each harness's bundles, each hashed into its file name and listed in the manifest.
+
+- **The types pack** holds every file TypeScript 6 reads to check the harness's examples: the examples, the sources and declarations they import, the `package.json` files that resolve them, the lib files, how each link resolved and the harness's compiler options. The build checks the examples with TypeScript 6 and fails on an error, so the editor never shows a squiggle that the repository's check does not. The TypeScript worker builds its file system from this pack when the reader opens the playground.
+- **The runtime pack** holds every file esbuild reads to bundle those examples, and how each import resolved, taken from esbuild's metafile. The compiler rebuilds an edited example from these files with the options and stand-ins of `bundle.ts`, so an unedited example compiles to the program its prebuilt bundle runs. It loads at the first run of an edit, with the compiler. An import the pack lacks shows as a compile error in the strip.
+
+Paths inside a pack are virtual: the repository root becomes `/repo`, and no path of the machine that built the book ships. `test/playground-editor.test.ts` compiles every example from its pack alone and compares the result with the prebuilt bundle.
+
+#### The problems strip lists what the squiggles mark
+
+Each diagnostic draws a squiggle and adds a row to the strip below the editor, with its line, and a row focuses its line from the keyboard. The strip also holds compile errors, such as an import the playground does not have, and keeps them until the next edit, so a failed run never writes to the console alone.
+
+#### Completion and hints come from the pinned types
+
+Typing a known name opens a completion list from the harness's pinned types. The arrow keys move through it, and Enter inserts the choice. Hovering a symbol shows its type. When the cursor sits on an error, the same hint shows the error's message (`cursorHint` in `editor.ts`), so a keyboard reader gets what a pointer gets on hover.
+
+#### Wrap lines and Format reshape the code for reading
+
+Lines start unwrapped, and Wrap lines toggles `lineWrapping`. Format uses Prettier 3.10.1, which loads on the first press and never before, with the settings of the repository's Biome: two spaces, 120 columns, double quotes, semicolons and trailing commas. It formats the whole file, so the listing's code is formatted in its real context, and keeps the result only if the lines outside the listing come back unchanged. Otherwise the listing stays as it was and the status line says why.
+
+#### Run your edit downloads esbuild at the first press
+
+The owner chose design 7A on 2026-11-29. A listing as printed runs from its prebuilt bundle and downloads nothing. Once the reader edits, Run reads "Run your edit", and a line beside it says "Downloads esbuild first · 3.0 MB, once". Pressing Run is the consent: the line becomes a progress bar with Cancel, and the run starts when the files arrive. Afterwards the line reads "esbuild ready". Offline, the edit is kept, and the panel offers Try again or Run the original.
+
+The compiler is `esbuild-wasm` 0.28.2, which runs in a worker (`compile-worker.ts`) and is served from the book's own site at `/playground/compiler/esbuild-0.28.2.wasm`. The binary is 2.7 MB with Brotli and 3.7 MB with gzip, and the runtime pack adds 0.31 MB with Brotli, which makes the 3.0 MB the notice names. The frame runs the compiled code as a `blob:` module, so the frame's policy adds `blob:` to `script-src` (`script-src 'self' blob:` in `public/_headers`) in place of `'unsafe-eval'`.
+
+#### What the editor costs, in time and in bytes
+
+Chrome on a local server measured these times, which therefore exclude network time. The first run of an edit also downloads 3.0 MB, which takes about 2.5 s at 10 Mbit/s.
+
+| | 1× CPU | 4× CPU |
+|---|---|---|
+| Editor ready | 0.5 s | 0.8 s |
+| First TypeScript diagnostic | 1.1 s | 1.7 s |
+| First run of an edit, compiler start included | 2.0 s | 1.7 s |
+| Later runs | 1.0 s | 1.7 s |
+
+The first runnable tab the reader opens loads the editor chunk (about 465 KB raw) and the TypeScript worker with the types pack (0.62 MB with Brotli). A page that never opens the playground downloads none of it, and `check:playground-editor` proves that from the network log.
+
+#### Eight kinds colour the code, in the listings and the editor alike
+
+The owner approved eight syntax kinds on 2026-11-29, after Lamina PDF's editor. Keyword, string and comment keep their colours. Function, type, number, constant and property are new, and punctuation uses the comment colour. A constant is `true`, `null`, `undefined` or a name in capitals, such as `STEP_CAP`. A name that is none of the eight keeps the panel's text colour.
+
+Two modules sort tokens into the same kinds. The listings classify each token by its TextMate scopes (`src/markdown/code-kinds.ts`, called from `highlight.ts`). The editor maps CodeMirror's highlight tags onto the kinds (`kinds.ts`), and `capitals.ts` marks the capitalised names that a tag cannot tell apart. `test/code-kinds.test.ts` tokenizes every example of our SDK both ways and fails where a character's kind differs, so Try it never changes a colour. It records one CodeMirror quirk: the grammar leaves the name in `function messagesOf` in `lib/transcript.ts` untagged, because the parser's reading of the code after it changes that line. The file is a helper that no listing shows.
+
+#### How to run `check:playground-editor`
+
+Build the book first, then run the check. It needs Playwright's Chromium.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-editor
+```
+
+In the light theme and in the dark, the check first proves the download rules: a page that never opens the playground downloads none of the editor, TypeScript or esbuild, and opening it loads the first two but not esbuild. Next it types. Only the listing's lines accept keystrokes, keywords, strings, comments and names show four different colours, and a type error draws a squiggle and a strip row that a fix clears. Completion works with the arrow keys and Enter, and both the hover hint and the cursor hint on an error appear. The check then reads the 7A notice and the progress bar, holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. It runs an edit whose result changes, with each check labelled by its line and "outside this listing" for the checks after it. Last, a missing import must appear in the strip, Reset must restore the book's text and Tab must leave the editor.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

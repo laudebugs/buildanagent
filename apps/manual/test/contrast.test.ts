@@ -94,8 +94,8 @@ test("every text pair on every page and panel meets WCAG AA and matches its reco
       pairs += 1;
     }
   }
-  // 27 on each of the twelve pages and 5 on each of the twelve panels.
-  assert.equal(pairs, 384);
+  // 27 on each of the twelve pages and 10 on each of the twelve panels (five syntax kinds joined on 2026-11-29).
+  assert.equal(pairs, 444);
 });
 
 // The keys the decorative list names (rule, grid, border) and the backgrounds are the only colours that carry no text.

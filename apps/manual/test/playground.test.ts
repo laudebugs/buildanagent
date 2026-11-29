@@ -45,7 +45,8 @@ test("the runner frame gets one policy of its own: sandboxed, no network, framed
   const policy = policyAt(FRAME_URL);
   assert.deepEqual(policy.get("sandbox"), ["allow-scripts"]);
   assert.deepEqual(policy.get("connect-src"), ["'none'"]);
-  assert.deepEqual(policy.get("script-src"), ["'self'"]);
+  // blob: lets the frame import the reader's compiled edit, which it builds as a blob: URL of its own (T80b).
+  assert.deepEqual(policy.get("script-src"), ["'self'", "blob:"]);
   assert.deepEqual(policy.get("frame-ancestors"), ["'self'"]);
   assert.deepEqual(policy.get("default-src"), ["'none'"]);
 });

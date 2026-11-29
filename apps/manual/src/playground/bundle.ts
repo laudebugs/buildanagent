@@ -117,7 +117,7 @@ function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): 
 }
 
 /** The esbuild options every playground build shares. */
-function buildOptions(repoRoot: string, harnessDir: string, harness: PlaygroundHarness) {
+export function buildOptions(repoRoot: string, harnessDir: string, harness: PlaygroundHarness) {
   return {
     absWorkingDir: repoRoot,
     bundle: true,

@@ -7,6 +7,12 @@ const KIND_CLASS = {
   keyword: "tok-keyword",
   string: "tok-string",
   comment: "tok-comment",
+  function: "tok-function",
+  type: "tok-type",
+  number: "tok-number",
+  constant: "tok-constant",
+  property: "tok-property",
+  punctuation: "tok-punctuation",
   highlight: "tok-highlight",
 } as const;
 

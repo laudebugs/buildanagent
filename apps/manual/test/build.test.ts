@@ -228,7 +228,7 @@ test("a chapter page shows a listing cut from a verify/ example, with the pin it
   assert.doesNotMatch(html, /compared with live APIs/);
   assert.match(
     html,
-    /<span class="line__number" aria-hidden="true">9<\/span><span class="tok-keyword">const<\/span> \{ model, requests \}/,
+    /<span class="line__number" aria-hidden="true">9<\/span><span class="tok-keyword">const<\/span> <span class="tok-punctuation">\{<\/span> model<span class="tok-punctuation">,<\/span> requests <span class="tok-punctuation">\}<\/span>/,
   );
 });
 

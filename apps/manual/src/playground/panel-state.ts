@@ -1,5 +1,5 @@
-// The playground panel's state that needs no page (book plan BK25): its width, what the reader stored, and which listings
-// can run. src/scripts/playground.ts uses it, and test/playground-panel.test.ts tests it.
+// The playground panel's state that needs no page (book plan BK25): its width, what the reader stored, and which
+// listings can run. src/scripts/playground.ts uses it, and test/playground-panel.test.ts tests it.
 
 /** Where the reader's panel width is kept, in pixels. */
 export const WIDTH_KEY = "manual-playground-width";
@@ -73,10 +73,44 @@ export function storedWidth(storage: KeyValueStore | undefined): number | undefi
   return Number.isFinite(value) ? value : undefined;
 }
 
+/** A file the editor downloads, with its URL and its sizes in bytes (playground/sizes.ts). */
+export interface PanelDownload {
+  readonly url: string;
+  readonly bytes: number;
+  readonly brotli: number;
+}
+
 /** The parts of dist/playground/manifest.json the panel reads. */
 export interface PanelManifest {
   readonly frame: string;
-  readonly examples: Readonly<Record<string, { readonly bundle: string; readonly pin: string }>>;
+  readonly examples: Readonly<
+    Record<string, { readonly bundle: string; readonly pin: string; readonly source?: string }>
+  >;
+  /** Each harness's source packs, which the editor needs; without them a runnable tab shows its code read-only. */
+  readonly harnesses?: Readonly<Record<string, { readonly types: PanelDownload; readonly runtime: PanelDownload }>>;
+  /** esbuild's binary, which compiles an edit. */
+  readonly compiler?: PanelDownload;
+}
+
+/** The files a listing's editor needs, or undefined when the manifest cannot give it an editor. */
+/** The four files a listing's editor needs: its example's text, its harness's two packs and the compiler. */
+export interface EditorFiles {
+  readonly source: string;
+  readonly types: PanelDownload;
+  readonly runtime: PanelDownload;
+  readonly compiler: PanelDownload;
+}
+
+export function editorFiles(manifest: PanelManifest, file: string, harness: string): EditorFiles | undefined {
+  const source = manifest.examples[file]?.source;
+  const packs = manifest.harnesses?.[harness];
+  if (source === undefined || packs === undefined || manifest.compiler === undefined) return undefined;
+  return { source, types: packs.types, runtime: packs.runtime, compiler: manifest.compiler };
+}
+
+/** A download's size for the notice beside Run, such as "2.7 MB", from the bytes a browser receives. */
+export function megabytes(bytes: number): string {
+  return bytes >= 100_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
 /** Whether a fetched value is a playground manifest the panel can use; anything else turns the playground off. */

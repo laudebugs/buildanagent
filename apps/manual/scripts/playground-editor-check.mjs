@@ -1,0 +1,285 @@
+// Drives the playground's editor on a built chapter in Chromium (book plan BK25, T80b). It serves the built book with
+// public/_headers' rules, opens Chapter 3's tool listing in the playground and checks, in the light theme and the dark:
+// - a page that never opens the playground downloads none of the editor, TypeScript or esbuild (the network log);
+// - opening it loads the editor and TypeScript, and still not esbuild, which waits for the first run of an edit;
+// - the listing's lines are editable with the book's line numbers, the rest of the file is folded and read-only, and a
+//   keystroke there changes nothing;
+// - keywords, strings, comments and identifiers have four distinct colours, the book's own token colours;
+// - a type error shows a squiggle and a row in the problems strip, and fixing it clears both;
+// - a known name opens a completion list that the arrow keys move through and Enter inserts from;
+// - hovering a symbol shows its type, and the cursor on an error shows its message;
+// - an edit relabels Run, and the line beside it names esbuild and its size; Run downloads it, with progress, compiles
+//   the edit and runs it, and an edit to the tool's name changes the result;
+// - an import the playground does not have shows as a compile error in the strip, not the console;
+// - Reset brings back the book's text, and Tab leaves the editor.
+//
+// Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
+// check:playground-editor`. It needs Chromium through Playwright, as the other check:* scripts do.
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
+import { serveBook } from "./lib/offline-site.mjs";
+
+const CHAPTER = "/tools/";
+const EDITOR_FILES =
+  /\/_astro\/(editor|ts-worker|compile-worker)[.-]|\/playground\/.*\/(types|runtime)\.[A-Z0-9]+\.json$|\.wasm$/;
+
+/** The editor's document text, read through CodeMirror's own view, which lives in a shadow root. */
+const docText = (page) =>
+  page.evaluate(() => {
+    const host = document.querySelector("#playground [role=tabpanel]:not([hidden]) .playground__editor");
+    return [...host.shadowRoot.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n");
+  });
+
+async function checkTheme(browser, origin, colorScheme) {
+  const context = await browser.newContext({ colorScheme, viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const requested = [];
+  page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+  const consoleErrors = [];
+  page.on("console", (message) => message.type() === "error" && consoleErrors.push(message.text()));
+
+  await page.goto(`${origin}${CHAPTER}`);
+  await page.waitForSelector(".playground-try");
+  await page.waitForLoadState("networkidle");
+  assert.deepEqual(
+    requested.filter((path) => EDITOR_FILES.test(path)),
+    [],
+    "a page that never opens the playground downloads none of the editor",
+  );
+
+  await page.locator(".playground-try").first().click();
+  const panel = page.locator("#playground [role=tabpanel]:not([hidden])");
+  const content = panel.locator(".cm-content");
+  await content.waitFor();
+  const opened = requested.filter((path) => EDITOR_FILES.test(path));
+  assert.ok(
+    opened.some((path) => path.includes("/editor.")),
+    "opening loads the editor",
+  );
+  assert.ok(
+    opened.some((path) => /ts-worker/.test(path)),
+    "and the TypeScript worker",
+  );
+  assert.ok(!opened.some((path) => /compile-worker|\.wasm$|runtime\./.test(path)), "but not esbuild");
+
+  // The listing's lines carry the book's numbers, and the context is folded on both sides.
+  const [first, last] = (
+    await page
+      .locator(".playground-try")
+      .first()
+      .evaluate((b) => b.closest("figure").dataset.playgroundLines)
+  )
+    .split("-")
+    .map(Number);
+  const gutter = await panel.locator(".cm-lineNumbers .cm-gutterElement").allTextContents();
+  assert.ok(
+    gutter.includes(String(first)) && gutter.includes(String(last)),
+    `lines ${first}–${last} are numbered as in the book`,
+  );
+  const folds = await panel.locator(".cm-playground-fold").allTextContents();
+  assert.equal(folds.length, 2, "the context is folded above and below");
+  assert.match(folds[0], /^Lines 1–\d+, read-only/);
+  const original = await docText(page);
+
+  // A keystroke in the read-only context changes nothing.
+  await content.click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type("x");
+  assert.equal(await docText(page), original, "the read-only context refuses a keystroke");
+
+  // Four kinds of token, four colours: the book's own.
+  const colours = await page.evaluate(() => {
+    const root = document.querySelector("#playground [role=tabpanel]:not([hidden]) .playground__editor").shadowRoot;
+    const colourOf = (selector) => {
+      const node = root.querySelector(selector);
+      return node ? getComputedStyle(node).color : undefined;
+    };
+    const line = [...root.querySelectorAll(".cm-line")].find((l) => !l.closest(".cm-playground-readonly"));
+    return {
+      keyword: colourOf(".tok-keyword"),
+      string: colourOf(".tok-string"),
+      comment: colourOf(".tok-comment"),
+      text: line ? getComputedStyle(line).color : undefined,
+      bookKeyword: getComputedStyle(document.querySelector("figure .tok-keyword")).color,
+    };
+  });
+  assert.equal(
+    new Set([colours.keyword, colours.string, colours.comment, colours.text]).size,
+    4,
+    JSON.stringify(colours),
+  );
+  assert.equal(colours.keyword, colours.bookKeyword, "the editor's keywords are the listing's colour");
+
+  // A type error: a squiggle and a strip row, both cleared when the line is fixed.
+  // The listing's first line, Chapter 3's `const executed`, ends a statement, so a new line after it is top level.
+  await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type('\nconst broken: number = "not a number";');
+  const problem = panel.locator(".playground__problem").first();
+  await problem.waitFor({ timeout: 30_000 });
+  assert.match(await problem.textContent(), /^Line \d+ Type 'string' is not assignable to type 'number'/);
+  assert.ok((await panel.locator(".cm-lintRange-error").count()) > 0, "the error is squiggled");
+
+  // The cursor on the error, which TypeScript marks on the name `broken`, shows its message.
+  await page.keyboard.press("Home");
+  for (let i = 0; i < "const br".length; i += 1) await page.keyboard.press("ArrowRight");
+  await panel.locator(".cm-playground-hint").waitFor({ timeout: 5000 });
+  assert.match(await panel.locator(".cm-playground-hint").textContent(), /not assignable/);
+
+  // Fix it: its row goes. The repository's own check also reports an unused name, as the strip still does, until the
+  // next step uses it.
+  await page.keyboard.press("End");
+  for (let i = 0; i < '"not a number";'.length; i += 1) await page.keyboard.press("Backspace");
+  await page.keyboard.type("42;");
+  await panel
+    .locator(".playground__problem", { hasText: "not assignable" })
+    .waitFor({ state: "detached", timeout: 30_000 });
+
+  // Completion: the arrow keys move through the list and Enter inserts the choice.
+  await page.keyboard.type("\nbroken.toFi");
+  const list = panel.locator(".cm-tooltip-autocomplete");
+  // The list opens as the reader types; Ctrl+Space, CodeMirror's shortcut, asks for it outright, which keeps the check
+  // from racing the worker's answers.
+  await page.keyboard.press("Control+Space");
+  await list.waitFor({ timeout: 10_000 });
+  const options = await list.locator("li").allTextContents();
+  assert.ok(
+    options.some((option) => option.startsWith("toFixed")),
+    `the list offers toFixed: ${options}`,
+  );
+  // The worker's answers can replace the list as they arrive, so the check waits for a selected item each time.
+  const chosen = list.locator("li[aria-selected]");
+  await chosen.waitFor({ timeout: 10_000 });
+  // CodeMirror ignores the list's keys for a moment after the list opens or changes, so a key pressed at once would
+  // move the cursor and close the list; a reader never presses that fast, and the check waits as long.
+  await page.waitForTimeout(500);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await chosen.waitFor({ timeout: 10_000 });
+  assert.match(await chosen.textContent(), /^toFixed/, "the arrow keys keep a choice selected");
+  // CodeMirror ignores Enter for a moment after the list changes, so a fast typist's Enter is a new line; the worker's
+  // answers arrive after each keystroke, so the check lets the list settle first.
+  await page.waitForTimeout(1000);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("(1);");
+  assert.match(await docText(page), /broken\.toFixed\(1\);/, "Enter inserts the chosen name");
+  await panel.locator(".playground__strip").waitFor({ state: "hidden", timeout: 30_000 });
+  assert.equal(await panel.locator(".cm-lintRange-error").count(), 0, "with every problem fixed, no squiggle is left");
+
+  // Hovering a symbol shows its type.
+  const symbol = panel.locator(".cm-line").filter({ hasText: "defineTool(" }).first();
+  const box = await symbol.boundingBox();
+  await page.mouse.move(box.x + 140, box.y + box.height / 2);
+  await panel.locator(".cm-tooltip-hover").waitFor({ timeout: 10_000 });
+  assert.ok((await panel.locator(".cm-tooltip-hover").textContent()).length > 0, "a hover hint shows a type");
+
+  // An edit relabels Run and names the download beside it.
+  const run = panel.locator(".playground__run");
+  assert.equal((await run.textContent()).trim(), "Run your edit");
+  assert.match(
+    await panel.locator(".playground__run-notice").textContent(),
+    /^Downloads esbuild first · \d+\.\d MB, once$/,
+  );
+
+  // Reset brings the book's text back, and Run its plain label.
+  await panel.locator(".playground__reset").click();
+  assert.equal(await docText(page), original, "Reset restores the listing");
+  assert.equal((await run.textContent()).trim(), "Run");
+
+  // Rename the tool: the scripted model then asks for a tool the run no longer offers, so a check fails.
+  await content.click();
+  // The tool's name is two lines below the listing's first line, `const executed`.
+  const toName = async () => {
+    await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+  };
+  await toName();
+  await page.keyboard.press("End");
+  for (let i = 0; i < 'get_order_status",'.length; i += 1) await page.keyboard.press("Backspace");
+  await page.keyboard.type('get_status",');
+
+  // Cancel stops the download and settles the run: the binary is held back two seconds so Cancel acts mid-download.
+  const hold = async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    // Cancel ends the worker, which may abort the request before it is let through.
+    await route.continue().catch(() => {});
+  };
+  await page.route("**/*.wasm", hold);
+  await run.click();
+  await panel.locator(".playground__progress-text").waitFor({ timeout: 5000 });
+  assert.match(await panel.locator(".playground__progress-text").textContent(), /^Downloading esbuild · /);
+  await panel.locator(".playground__progress button", { hasText: "Cancel" }).click();
+  await panel.locator(".playground__status", { hasText: "Download cancelled" }).waitFor({ timeout: 5000 });
+  assert.equal(await run.isDisabled(), false, "after Cancel, Run is ready again");
+  await page.unroute("**/*.wasm", hold);
+
+  await run.click();
+  await panel.locator(".playground__status:not(:empty)").first().waitFor();
+  await panel.locator(".playground__checks, .playground__status--error").first().waitFor({ timeout: 60_000 });
+  const statusText = await panel.locator(".playground__results").innerText();
+  assert.ok(
+    /Failed/.test(statusText) || /Stopped/.test(statusText),
+    `the renamed tool changes the result: ${statusText}`,
+  );
+  // Each check is labelled with its line; the tool listing's checks all sit after its lines.
+  assert.match(statusText, /line \d+, outside this listing/, "checks after the listing say so");
+  assert.ok(
+    requested.some((path) => /\.wasm$/.test(path)),
+    "the first run of an edit downloads esbuild",
+  );
+  assert.equal(await panel.locator(".playground__run-notice").textContent(), "esbuild ready");
+
+  // An import the playground lacks is a compile error in the strip.
+  // At the top level, after the listing's first line, so the line itself parses.
+  await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type('\nawait import("left-pad");');
+  await run.click();
+  await panel.locator(".playground__status--error").waitFor({ timeout: 30_000 });
+  await panel
+    .locator(".playground__problem", { hasText: "Compile error" })
+    .filter({ hasText: "left-pad" })
+    .waitFor({ timeout: 10_000 });
+
+  // Tab leaves the editor, which never traps focus: it binds no Tab key, so focus moves through the fold buttons in
+  // the editor and then on to the controls after it.
+  await content.click();
+  const inEditor = () => page.evaluate(() => document.activeElement?.classList.contains("playground__editor") ?? false);
+  const stops = [];
+  for (let presses = 0; presses < 4 && (await inEditor()); presses += 1) {
+    await page.keyboard.press("Tab");
+    stops.push(
+      await page.evaluate(() => {
+        const host = document.activeElement;
+        const inner = host?.shadowRoot?.activeElement;
+        return inner ? `editor: ${inner.className}` : `${host?.tagName} ${host?.className ?? ""}`;
+      }),
+    );
+  }
+  assert.ok(!(await inEditor()), `Tab moves focus out of the editor: ${stops.join(" → ")}`);
+  assert.deepEqual(
+    consoleErrors.filter((text) => /Content Security Policy|Refused/.test(text)),
+    [],
+    "the book's policy refuses nothing the editor does",
+  );
+  await context.close();
+}
+
+/** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
+export async function checkPlaygroundEditor(playwright) {
+  const { origin, close } = await serveBook(() => dist);
+  const browser = await playwright.chromium.launch({ env: browserEnv });
+  try {
+    for (const scheme of ["light", "dark"]) await checkTheme(browser, origin, scheme);
+  } finally {
+    await browser.close();
+    close();
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await checkPlaygroundEditor(loadPlaywright());
+  console.log("check:playground-editor: the editor edits, checks, completes, hints, compiles and runs, in both themes");
+}

@@ -1,0 +1,98 @@
+/* The playground editor's styles (editor.ts). The editor lives in a shadow root, where CodeMirror can add its own
+   styles as constructed sheets: the book's style-src 'self' refuses the <style> element it would add to the page. So
+   these rules are adopted into the same shadow root and reach nothing else. The book's custom properties inherit into
+   it, so the colours are the listings' tested pairs in both themes. */
+
+:host {
+  display: block;
+}
+
+/* The book's token classes, as components.css draws them in a listing. */
+.tok-keyword {
+  color: var(--panel-amber);
+}
+
+.tok-string {
+  color: var(--panel-olive);
+}
+
+.tok-comment {
+  color: var(--panel-comment);
+  font-style: italic;
+}
+
+.tok-function {
+  color: var(--panel-function);
+}
+
+.tok-type {
+  color: var(--panel-type);
+}
+
+.tok-number {
+  color: var(--panel-number);
+}
+
+.tok-constant {
+  color: var(--panel-constant);
+}
+
+.tok-property {
+  color: var(--panel-property);
+}
+
+.tok-punctuation {
+  color: var(--panel-comment);
+}
+
+.cm-playground-readonly {
+  color: var(--panel-comment);
+}
+
+.cm-playground-fold {
+  margin: 0.1rem 0;
+  padding: 0.1rem 0.5rem;
+  border: 1px dashed var(--panel-border);
+  background: var(--panel-grid);
+  color: var(--panel-text);
+  font: inherit;
+  font-size: var(--size-label);
+  cursor: pointer;
+}
+
+.cm-playground-fold:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+
+/* A squiggle is drawn in the terracotta the panels use for errors, under text that keeps its own colour. */
+.cm-lintRange-error {
+  background-image: none;
+  text-decoration: underline wavy var(--panel-terracotta);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.cm-lintRange-warning {
+  background-image: none;
+  text-decoration: underline wavy var(--panel-amber);
+  text-underline-offset: 3px;
+}
+
+.cm-playground-hint {
+  max-width: 32rem;
+  border: 1px solid var(--panel-border);
+  background-color: var(--panel-background);
+  color: var(--panel-text);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+}
+
+.cm-playground-hint {
+  padding: 0.3rem 0.5rem;
+}
+
+/* A name in capitals is a constant (capitals.ts): its mark wins over a property's colour, whichever span is inside. */
+.tok-constant .tok-property,
+.tok-property .tok-constant {
+  color: var(--panel-constant);
+}

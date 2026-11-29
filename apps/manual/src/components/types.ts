@@ -1,3 +1,4 @@
+import type { CodeKind } from "../markdown/code-kinds.js";
 // The data the book's components render. Later todos fill these from the outline, the listing regions and the
 // recorded transcripts; the gallery fills them by hand.
 
@@ -22,7 +23,7 @@ export interface PageHeading {
 /** A run of code with one syntax kind; `plain` text takes the panel's text colour. */
 export interface CodeToken {
   readonly text: string;
-  readonly kind?: "keyword" | "string" | "comment" | "highlight";
+  readonly kind?: CodeKind | "highlight";
 }
 
 /** One line of a listing, with its number in the source file and an optional annotation marker. */

@@ -1,7 +1,8 @@
-// The page's side of the playground runner (book plan BK25). runInFrame() frames a fresh, sandboxed copy of
-// the runner frame (FRAME_URL), sends it one bundle to run, and collects what the frame reports until it finishes, fails or
-// runs out of time. The frame gets `sandbox="allow-scripts"` and never `allow-same-origin`, so the code it runs has an
-// opaque origin and cannot reach the book's storage. Messages count only when they come from that frame's window.
+// The page's side of the playground runner (book plan BK25). runInFrame() frames a fresh, sandboxed copy of the runner
+// frame (FRAME_URL), sends it one program to run (a prebuilt bundle or the reader's compiled edit), and collects what
+// the frame reports until it finishes, fails or runs out of time. The frame gets `sandbox="allow-scripts"` and never
+// `allow-same-origin`, so the code it runs has an opaque origin and cannot reach the book's storage. Messages count
+// only when they come from that frame's window.
 import { FRAME_URL } from "./paths.js";
 
 /** One check the example made: whether it held, and what it claimed. */
@@ -38,8 +39,17 @@ export interface RunOptions {
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 
-/** Runs one bundle, a URL the playground manifest lists, in a fresh sandboxed frame. */
-export function runInFrame(bundle: string, options: RunOptions = {}): Promise<PlaygroundRun> {
+/** What a frame runs: a prebuilt bundle the playground manifest lists, or a module compiled from the reader's edit. */
+export type PlaygroundProgram = { readonly bundle: string } | { readonly code: string };
+
+/** Runs one program in a fresh sandboxed frame; a string is a prebuilt bundle's URL. */
+export function runInFrame(program: string | PlaygroundProgram, options: RunOptions = {}): Promise<PlaygroundRun> {
+  const message =
+    typeof program === "string"
+      ? { type: "run", bundle: program }
+      : "bundle" in program
+        ? { type: "run", bundle: program.bundle }
+        : { type: "run-code", code: program.code };
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "Playground runner";
@@ -65,7 +75,7 @@ export function runInFrame(bundle: string, options: RunOptions = {}): Promise<Pl
         if (sent) finish("error", "the frame reloaded during the run");
         else {
           sent = true;
-          frame.contentWindow?.postMessage({ type: "run", bundle }, "*");
+          frame.contentWindow?.postMessage(message, "*");
         }
       } else if (data.type === "check") {
         const check = { ok: data.ok === true, message: String(data.message) };
