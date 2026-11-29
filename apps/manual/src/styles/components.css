@@ -1750,17 +1750,19 @@
   outline-offset: 2px;
 }
 
-/* The popover opens under the passage a reader clicks or is writing a new note on, or as a bottom sheet on a narrow
-   window. It is a native popover, so it closes on a click outside and on Escape, and the script places it through the
-   style object, which the content security policy allows. A box the reader has moved aside is a manual popover, which
-   closes only on Escape and its own buttons. */
+/* The popover opens under the passage a reader selects or clicks, or as a bottom sheet on a narrow window. It is a
+   native popover, so it closes on a click outside and on Escape, and the script places it through the style object,
+   which the content security policy allows. It is wide enough for four colour chips in a row. A box the reader has
+   moved aside is a manual popover, which closes only on Escape and its own buttons. */
 .notes-pop {
   position: fixed;
   inset: auto;
   box-sizing: border-box;
   display: grid;
+  /* Packed at the top: WebKit otherwise sizes the popover to the window and stretches its rows to fill it. */
+  align-content: start;
   gap: 10px;
-  width: 372px;
+  width: 432px;
   max-width: calc(100vw - 1rem);
   margin: 0;
   padding: 12px 14px;
@@ -1841,23 +1843,45 @@
   display: none;
 }
 
-/* The colours on the left and, while a note is being written, the Esc hint on the right. */
+/* The kind and the mark in words on one row, then the colour chips, then the styles for an underline (BK24). */
 .notes-pop__head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  gap: 8px;
 }
 
-.notes-pop__hint {
-  margin: 0;
+.notes-pop__kindrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+/* The mark in words, such as "Wavy coral underline", at the row's end, so colour is never the only cue. */
+.notes-pop__mark {
+  margin: 0 0 0 auto;
+  color: var(--color-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+/* Under the field: the keys that save and cancel, and the count of characters at the line's end. */
+.notes-pop__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: -4px 0 0;
   color: var(--color-text-muted);
   font-family: var(--font-code);
   font-size: 12px;
   line-height: 1.3;
 }
 
-/* A sheet has no keyboard to press Esc on, and its Close button says how to close it. */
+.notes-pop__meta[hidden] {
+  display: none;
+}
+
+/* A sheet has no keyboard to press the keys on, and its Close button says how to close it. */
 .notes-pop[data-sheet] .notes-pop__hint {
   display: none;
 }
@@ -1912,80 +1936,71 @@
   text-underline-offset: 0.2em;
 }
 
-.notes-style--wavy,
 .notes-style[data-style="wavy"] {
   text-decoration-style: wavy;
 }
 
-.notes-style--dotted,
 .notes-style[data-style="dotted"] {
   text-decoration-style: dotted;
 }
 
-.notes-style--double,
 .notes-style[data-style="double"] {
   text-decoration-style: double;
 }
 
-.notes-kind[aria-pressed="true"],
-.notes-style[aria-pressed="true"] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.notes-swatch[aria-pressed="true"] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-/* In the popover a colour is an 18px circle in a 24px target, its name kept for assistive technology, and the checked
-   colour (the colours are a radio group) is ringed. */
+/* In the popover every colour is a chip with its dot and its name, in a grid that wraps, so a reader never has to hover
+   to learn a colour. The checked chip (the colours are a radio group) takes a solid ring in the text colour. */
 .notes-pop .notes-colors {
-  flex-wrap: nowrap;
-  gap: 2px;
-  align-items: center;
-  align-content: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 6px;
 }
 
 .notes-pop .notes-swatch {
-  gap: 0;
-  justify-content: center;
-  inline-size: 24px;
-  block-size: 24px;
-  min-block-size: 0;
-  flex: none;
-  align-self: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
+  gap: 8px;
+  justify-content: flex-start;
+  min-block-size: 32px;
+  padding: 4px 9px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
   background: none;
-  font-size: 0;
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  line-height: 1.2;
 }
 
 .notes-pop .notes-swatch::before {
-  inline-size: 18px;
-  block-size: 18px;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.notes-pop .notes-swatch[data-kind="underline"]::before {
+  block-size: 12px;
 }
 
 .notes-pop .notes-swatch[aria-checked="true"] {
-  outline: 0;
-}
-
-.notes-pop .notes-swatch[aria-checked="true"]::before {
+  border-color: var(--color-text);
   outline: 2px solid var(--color-text);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .notes-pop .notes-swatch:focus-visible {
-  outline: 2px solid var(--color-text);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-/* A pointer's hover rings the dot in the muted colour; the checked colour keeps its solid ring. */
+.notes-pop .notes-swatch:disabled,
+.notes-pop__choice:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* A pointer's hover gives the chip the muted border; the checked chip keeps its ring. */
 @media (hover: hover) {
-  .notes-pop .notes-swatch:not([aria-checked="true"]):hover::before {
-    outline: 2px solid var(--color-text-muted);
-    outline-offset: 2px;
+  .notes-pop .notes-swatch:not([aria-checked="true"]):not(:disabled):hover {
+    border-color: var(--color-text-muted);
   }
 }
 
@@ -1997,11 +2012,11 @@
     forced-color-adjust: none;
   }
 
-  .notes-pop .notes-swatch:not([aria-checked="true"]):hover::before {
-    outline-color: CanvasText;
+  .notes-pop .notes-swatch {
+    border-color: CanvasText;
   }
 
-  .notes-pop .notes-swatch[aria-checked="true"]::before {
+  .notes-pop .notes-swatch[aria-checked="true"] {
     outline-color: Highlight;
   }
 }
@@ -2025,22 +2040,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The kind, the colours and the styles stack in the head's first column; the kinds and styles are small worded radios,
-   and the checked one is ringed, as the checked colour is. */
-.notes-pop__marks {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-}
-
+/* The kinds and styles are small worded radios, and the checked one is ringed, as the checked colour is. */
 .notes-pop .notes-kinds,
 .notes-pop .notes-styles {
   gap: 4px;
 }
 
 .notes-pop__choice {
-  min-block-size: 24px;
-  padding: 0 8px;
+  min-block-size: 28px;
+  padding: 0 10px;
   border: 1px solid var(--color-rule);
   border-radius: 4px;
   background: none;
@@ -2141,17 +2149,10 @@
   color: var(--color-background);
 }
 
-/* The count of characters, such as "45 / 500", at the row's end. */
+/* The count of characters, such as "45 / 500", at the line's end. */
 .notes-pop__count {
   margin-inline-start: auto;
-  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.notes-pop__act--remove:not([hidden]) ~ .notes-pop__count {
-  margin-inline-start: 0;
 }
 
 .notes-pop__message {
@@ -2168,23 +2169,21 @@
 /* On a touch screen the colours and actions are 44px targets. */
 @media (pointer: coarse) {
   .notes-pop .notes-swatch {
-    inline-size: 44px;
-    block-size: 44px;
     min-block-size: 44px;
   }
 
   .notes-pop .notes-swatch::before {
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .notes-pop .notes-swatch[data-kind="underline"]::before {
+    block-size: 14px;
   }
 
   .notes-pop__act {
     min-block-size: 44px;
     min-inline-size: 44px;
-  }
-
-  .notes-toolbar .control {
-    min-block-size: 44px;
   }
 }
 
@@ -2291,29 +2290,19 @@
   background-color: var(--color-background);
 }
 
-/* The toolbar sits beside the selection and the Notes button in the window's corner, both fixed, so neither moves the
-   chapter's text when it appears. */
-.notes-toolbar {
-  position: fixed;
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  max-width: min(22rem, calc(100vw - 1rem));
-  padding: 0.4rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 6px;
-  background-color: var(--color-background);
-  color: var(--color-text);
+/* The sheet: the field first and a large Save, which fills the row beside Cancel. The colour chips fit three or
+   four to a row on a phone, and the sheet scrolls past them when the keyboard leaves it little room. */
+.notes-pop[data-sheet] .notes-pop__act--primary {
+  flex: 1;
+  min-block-size: 44px;
+  font-size: 0.875rem;
 }
 
-.notes-toolbar__message {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: var(--size-note);
-  line-height: 1.45;
+.notes-pop[data-sheet] .notes-colors {
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
 }
 
+/* The Notes button sits in the window's corner, fixed, so it never moves the chapter's text. */
 .notes-open {
   position: fixed;
   right: max(0.5rem, env(safe-area-inset-right));
@@ -2819,7 +2808,7 @@ button.notes-card__go:hover .notes-card__quote {
   text-decoration: none;
 }
 
-/* Printed, the chapter carries no notes: no highlight, marker, popover, toolbar, button or panel. */
+/* Printed, the chapter carries no notes: no highlight, marker, popover, button or panel. */
 @media print {
   .notes-ui,
   .notes-dot,

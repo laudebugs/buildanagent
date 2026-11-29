@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
 const shots = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : undefined;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -84,17 +84,21 @@ function readPopover(page) {
 async function checkPopoverLayout(page, name, mobile, plain, label) {
   const p = await readPopover(page);
   check(p.colors && p.quote && p.actions, `${name}: ${label} shows the colours, the quotation and the actions`);
-  check(p.colors.top < p.quote.top, `${name}: ${label} puts the colours above the quotation`);
+  // Under the passage the colours come first; in the sheet the passage and the note or its field come first, right
+  // under the handle and above the on-screen keyboard, and the colours follow.
+  const text = p.field ?? p.note;
+  if (mobile) check(text && text.bottom <= p.colors.top, `${name}: ${label} puts the colours below the note`);
+  else check(p.colors.top < p.quote.top, `${name}: ${label} puts the colours above the quotation`);
   if (plain) {
     check(p.field && p.save && !p.note, `${name}: ${label} shows an Add-a-note field with Save and no note`);
     check(
-      p.quote.bottom <= p.field.top && p.field.bottom <= p.actions.top,
+      p.quote.bottom <= p.field.top && p.field.bottom <= p.actions.top && p.colors.bottom <= p.actions.top,
       `${name}: ${label} is quotation, field, actions`,
     );
   } else {
     check(p.note && !p.field, `${name}: ${label} shows the note as text`);
     check(
-      p.quote.bottom <= p.note.top && p.note.bottom <= p.actions.top,
+      p.quote.bottom <= p.note.top && p.note.bottom <= p.actions.top && p.colors.bottom <= p.actions.top,
       `${name}: ${label} is quotation, note, actions`,
     );
     check(p.note.fontSize === "15.5px", `${name}: the note is at the body size (${p.note.fontSize})`);
@@ -125,7 +129,7 @@ async function checkPopoverLayout(page, name, mobile, plain, label) {
       `${name}: every action and colour is a 44px target on touch (${touch.join(",")})`,
     );
   } else {
-    check(!p.sheet && p.rect.width <= 373, `${name}: a wide window gets a popover up to 372px (${p.rect.width})`);
+    check(!p.sheet && p.rect.width <= 433, `${name}: a wide window gets a popover up to 432px (${p.rect.width})`);
   }
   return p;
 }
@@ -133,8 +137,7 @@ async function checkPopoverLayout(page, name, mobile, plain, label) {
 /** A long passage is cut to two lines with its full text as the tooltip. */
 async function checkClamp(page, name, mobile) {
   const long = await selectIn(page, 0, 0, 250);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar .notes-swatch--blue");
+  await markSelection(page, "blue");
   await page.evaluate(() => {
     const [range] = CSS.highlights.get("manual-hl-blue");
     range.startContainer.parentElement.scrollIntoView({ block: "center", behavior: "instant" });
@@ -335,12 +338,11 @@ async function runAt(name, viewport, mobile) {
     `${name}: the 47 highlight and underline names are registered`,
   );
 
-  // 1. Pick a colour on the toolbar.
+  // 1. A selection opens the popover; a colour chip and Save mark it in green.
   const quote = await selectIn(page, 1, 20, 60);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar .notes-swatch--green");
+  await markSelection(page, "green");
   const greens = await page.evaluate(() => CSS.highlights.get("manual-hl-green").size);
-  check(greens === 1, `${name}: a toolbar swatch highlights the selection in green`);
+  check(greens === 1, `${name}: a colour chip and Save highlight the selection in green`);
 
   // 2. Click the highlight: the popover opens with its colours.
   const point = await page.evaluate(() => {
@@ -357,14 +359,14 @@ async function runAt(name, viewport, mobile) {
     `${name}: a click opens the popover on its passage`,
   );
   check(
-    (await page.getAttribute(".notes-pop [data-color='green']", "aria-checked")) === "true",
+    (await page.getAttribute(".notes-pop [data-pick='color:green']", "aria-checked")) === "true",
     `${name}: the highlight's colour is checked`,
   );
   await checkPopoverLayout(page, name, mobile, true, "a plain highlight's popover");
   if (shots) await page.screenshot({ path: join(shots, `${name}-popover.png`) });
 
   // 3. Change the colour.
-  await page.click(".notes-pop [data-color='pink']");
+  await page.click(".notes-pop [data-pick='color:pink']");
   check(
     await page.evaluate(
       () => CSS.highlights.get("manual-hl-pink").size === 1 && CSS.highlights.get("manual-hl-green").size === 0,
@@ -400,9 +402,7 @@ async function runAt(name, viewport, mobile) {
   // 6. A note gets a marker: a speech bubble in the margin where the article leaves room beside it, a numbered dot after
   // the passage where it does not. A click or Enter on it opens the popover.
   await selectIn(page, 2, 10, 70);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar >> text=Add note");
-  await page.waitForSelector(".notes-pop:popover-open");
+  await waitForOffer(page);
   await page.fill(".notes-pop__field", "A private note that Share must not copy.");
   await page.click(".notes-pop__act[data-action='save']");
   await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });

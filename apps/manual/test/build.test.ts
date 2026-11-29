@@ -340,11 +340,7 @@ test("only a chapter page loads the notes script, as a same-origin module, and n
   assert.match(chapter(), tag);
   for (const { path, html } of pages()) {
     if (!html.includes("data-reading-chapter=")) assert.doesNotMatch(html, tag, path);
-    assert.doesNotMatch(
-      html,
-      /notes-(toolbar|open|dialog)|data-notes-ui/,
-      `${path}: only the script adds the notes UI`,
-    );
+    assert.doesNotMatch(html, /notes-(pop|open|dialog)|data-notes-ui/, `${path}: only the script adds the notes UI`);
   }
   assert.ok(existsSync(join(out, "scripts", "notes.js")));
 });

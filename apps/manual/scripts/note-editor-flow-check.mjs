@@ -1,8 +1,8 @@
 // Checks the note editor's flow, in desktop and iPhone 14 touch Chromium and, when a WebKit build is installed, in
 // iPhone 14 WebKit (the engine Safari uses):
-//  - Add note on a selection opens the note editor, not the notes panel, with the seven colours and focus in the field,
-//    and Escape then drops the new highlight;
-//  - the note field has focus as soon as the add-note sheet opens, and on Edit with the caret at the end of the note;
+//  - a selection opens the note editor, not the notes panel, with the seven colours; a tap on its field puts focus there
+//    inside the tap, the new highlight then shows in the text, and Escape drops it;
+//  - the note field has focus as soon as a plain highlight's sheet opens, and on Edit with the caret at the end;
 //  - Save, Remove, the Close button, Escape and a swipe down all close the editor, leave it display:none and out of
 //    the way, move focus out of it, never jump the page, and can be followed by opening it again without a reload;
 //  - Save and Remove say "Note saved." and "Note removed." in the page's live region and persist across a reload;
@@ -19,7 +19,7 @@
 //
 //   node scripts/note-editor-flow-check.mjs
 import assert from "node:assert/strict";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
 const playwright = loadPlaywright();
 const { server, origin } = await serveDist();
@@ -42,11 +42,10 @@ async function fresh(page) {
   await page.waitForSelector(".notes-open");
 }
 
-/** Highlights 70 characters of a paragraph in blue and returns nothing; the toolbar's swatch does the work. */
+/** Highlights 70 characters of a paragraph in blue and returns nothing; the popover's chip and Save do the work. */
 async function highlight(page) {
   await selectIn(page, 2, 10, 70);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar .notes-swatch--blue");
+  await markSelection(page, "blue");
 }
 
 /** Scrolls the highlight to the middle and gives the point to tap on it. */
@@ -119,25 +118,26 @@ async function run(label, context, mobile) {
   await fresh(page);
   let s;
 
-  // 1. Add note from the toolbar opens the note editor itself (a popover, or a sheet on a phone), never the notes
-  //    panel, with focus in the note field, inside the tap; Escape drops the new note and leaves no highlight.
+  // 1. A selection opens the note editor itself (a popover, or a sheet on a phone), never the notes panel. A tap on
+  //    its field puts focus there inside the tap; Escape drops the new note and leaves no highlight.
   await selectIn(page, 2, 10, 70);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  const addNote = page.locator(".notes-toolbar >> text=Add note");
-  if (mobile) await addNote.tap();
-  else await addNote.click();
-  await page.waitForSelector(".notes-pop:popover-open");
+  await waitForOffer(page);
   s = await state(page);
-  check(s.sheet === mobile, `${label}: Add note opens the ${mobile ? "sheet" : "popover"}`);
+  check(s.sheet === mobile, `${label}: a selection opens the ${mobile ? "sheet" : "popover"}`);
   check(!(await page.evaluate(() => document.querySelector(".notes-dialog").open)), `${label}: the panel stays closed`);
-  check(s.activeTag === "textarea.notes-pop__field", `${label}: Add note opens with focus in the note field`);
+  check(s.highlights === 0, `${label}: until the reader uses it, the browser's selection shows the passage`);
+  const field = page.locator(".notes-pop__field");
+  if (mobile) await field.tap();
+  else await field.click();
+  s = await state(page);
+  check(s.activeTag === "textarea.notes-pop__field", `${label}: a tap on the field puts focus in it`);
   check(
     (await atClick()).startsWith("textarea#notes-pop-field"),
-    `${label}: Add note focuses it inside the click (${await atClick()})`,
+    `${label}: the field has focus inside the tap (${await atClick()})`,
   );
   check(
     (await page.locator(".notes-pop .notes-colors [role='radio']").count()) === 7,
-    `${label}: the new note has the seven colour dots`,
+    `${label}: the new note has the seven colour chips`,
   );
   check(s.highlights === 1 && s.stored === null, `${label}: the new highlight is drawn and nothing is stored yet`);
   await page.keyboard.press("Escape");

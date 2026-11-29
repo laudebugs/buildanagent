@@ -77,3 +77,29 @@ export async function selectIn(page, paragraphIndex, from, length) {
     [paragraphIndex, from, length],
   );
 }
+
+/** Waits for the popover that a selection in the article offers. */
+export async function waitForOffer(page) {
+  // A reader selects what they can see, so a selection made off screen by a script is scrolled into view first: the
+  // popover hides while its passage is out of the window.
+  await page.evaluate(() => {
+    const range = getSelection().rangeCount > 0 ? getSelection().getRangeAt(0) : undefined;
+    const rect = range?.getBoundingClientRect();
+    if (rect && (rect.top < 80 || rect.bottom > innerHeight - 80)) scrollBy(0, rect.top - innerHeight / 3);
+  });
+  return page.waitForSelector(".notes-pop:popover-open");
+}
+
+/**
+ * Marks the selected text in one press, as a reader does: waits for the popover, picks the colour (and an underline's
+ * kind and style when given), types a note when given, then presses Save and waits for the popover to close.
+ */
+export async function markSelection(page, color, { kind, style, note } = {}) {
+  await waitForOffer(page);
+  if (kind) await page.click(`.notes-pop [data-pick='kind:${kind}']`);
+  if (style) await page.click(`.notes-pop [data-pick='style:${style}']`);
+  if (color) await page.click(`.notes-pop [data-pick='color:${color}']`);
+  if (note) await page.fill(".notes-pop__field", note);
+  await page.click(".notes-pop__act[data-action='save']");
+  await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
+}
