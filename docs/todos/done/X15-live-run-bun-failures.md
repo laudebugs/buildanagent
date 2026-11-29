@@ -50,7 +50,7 @@
 
 ## Outcome
 
-Run on 2026-11-29, X15 found 6 Bun-only failures, not 5, because X16 added tests to the file. None is a new Bun gap. Each fails on `module.registerHooks` (gap 2), because its child process preloads `scripts/transcripts/source-condition.mjs`. Four tests fail on that alone. Two loop over every listed example, so they have more causes: the `registerHooks` failure, the 5-second limit below and, before X7, Miniflare's `ECONNREFUSED` on the Cloudflare example (gap 1, which X7 has since fixed in that run path, though nobody has measured it past the `registerHooks` failure).
+On 2026-11-29, X15 found 6 Bun-only failures, not 5, because X16 added tests to the file. None is a new Bun gap. Each fails on `module.registerHooks` (gap 2), because its child process preloads `scripts/transcripts/source-condition.mjs`. Four tests fail on that alone. Two loop over every listed example, so they have more causes: the `registerHooks` failure, the 5-second limit below and, before X7, Miniflare's `ECONNREFUSED` on the Cloudflare example (gap 1). X7 has since fixed that run path, though nobody has measured it past the `registerHooks` failure.
 
 X8 changed only `scripts/transcripts/book-examples.ts`, so with X8 and X9 merged these tests still fail on `registerHooks`. The `Cannot find package '@earendil-works/pi-schema'` error X15 saw came from its own experiment, an extra global `--conditions source`, so X9 isn't involved. The tests need X8's tsconfig-paths approach applied to their own spawns. [X19](../ready/X19-live-run-bun-source-condition.md) owns that; the owner decided so on 2026-11-29.
 
@@ -75,5 +75,5 @@ One cause was new and cheap: Bun's runner stops a test after 5 seconds, and thre
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

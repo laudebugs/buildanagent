@@ -316,7 +316,7 @@ const SECRETS = [
 ];
 
 // Bun's test runner stops a test after 5 s unless told otherwise; node:test sets no limit. These three run every listed
-// example or wait out a real back-off (about 5 to 12 s under Node), so they name a limit in ms that fits.
+// example or wait out a real back-off (about 5 to 12 s under Node), so each sets a timeout well above that, in ms.
 const SLOW_TEST_TIMEOUT_MS = 120_000;
 
 function writeConfig(dir, examples, extra = {}) {
