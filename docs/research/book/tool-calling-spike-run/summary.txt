@@ -1,0 +1,14 @@
+model                           bridge               listings runs  finished share  median s failures
+onnx-community/Qwen3-0.6B-ONNX  transformers-tools * 19       95    12       13%    0.8      no-tool-call 54, runtime-error 25, unparseable-call 4
+Qwen3-0.6B-q4f16_1-MLC          webllm-manual        19       95    2        2%     0.8      no-tool-call 93
+Qwen3-0.6B-q4f16_1-MLC          webllm-tools         19       95    0        0%     0.0      runtime-error 95
+Qwen3-1.7B-q4f16_1-MLC          webllm-manual        19       95    94       99%    2.4      tool-error 1
+Qwen3-1.7B-q4f16_1-MLC          webllm-tools         19       95    0        0%     0.0      runtime-error 95
+Qwen3-4B-q4f16_1-MLC            webllm-manual        19       95    81       85%    5.3      no-tool-call 9, tool-error 5
+Qwen3-4B-q4f16_1-MLC            webllm-tools         19       95    0        0%     0.0      runtime-error 95
+* Transformers.js, the second runtime: reported, but outside the rule's verdict.
+
+Qwen3 0.6B: fails (at least 80% of runs finished with a WebLLM bridge)
+Qwen3 1.7B: passes (at least 80% of runs finished with a WebLLM bridge)
+Qwen3 4B: passes (at least 80% of runs finished with a WebLLM bridge)
+Outcome for the picker: the larger ones only: Qwen3 1.7B and 4B.
