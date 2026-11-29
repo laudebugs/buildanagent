@@ -620,10 +620,12 @@ async function run(name, context) {
     `${name} keyboard: focus goes to the new note's marker (${s.activeTag})`,
   );
 
-  // 13. The quick case is one press: a selection puts focus in the field, and Ctrl+Enter saves a plain highlight. A
-  //     popover step 12 left open is closed first, so its failure is not counted twice.
+  // 13. The quick case is one press: Alt+Shift+N on a selection Escape gave back, then Ctrl+Enter, saves a plain
+  //     highlight. A popover step 12 left open is closed first, so the one failure is not reported again here.
   if ((await read(page)).open) await page.keyboard.press("Escape");
   await selectAt(page, 3, 0.3);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Alt+Shift+N");
   await page.keyboard.press("Control+Enter");
   await page.waitForTimeout(150);
   s = await read(page);
@@ -747,6 +749,8 @@ async function runPhone(name, context) {
   // Two paragraphs, far more than fits above the sheet, so the reveal's limit on the first line is what binds. An
   // upward scroll after the selection brings the header back before the sheet opens.
   await selectAcross(page, 2, 0.4);
+  // The sheet reveals its passage a frame after it opens, so that scroll ends before the upward one.
+  await page.waitForTimeout(300);
   await page.evaluate(() => scrollBy({ top: -40, behavior: "instant" }));
   await page.waitForTimeout(300);
   const header = await headerBottom(page);

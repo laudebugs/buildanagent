@@ -38,6 +38,7 @@ import {
   start,
   storedKind,
   supportsHighlights,
+  TOUCH_SETTLE_MS,
   textDirective,
   textOffset,
   toMarkdown,
@@ -1481,7 +1482,10 @@ async function offerSelection(win: Window, from = 2, to = 13, pointerType = "mou
   win.document.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true, isPrimary: true, pointerType }));
   win.dispatchEvent(new win.PointerEvent("pointerup", { bubbles: true, pointerType }));
   await selectOnly(win, from, to);
+  // A finger's selection opens the sheet once it has stayed the same for a pause.
+  if (pointerType === "touch") await settle(win);
 }
+const settle = (win: Window) => new Promise((resolve) => win.setTimeout(resolve, TOUCH_SETTLE_MS + 20));
 /** Selects "failed call" with no press or release around it, as a drag still in progress leaves it. */
 async function selectOnly(win: Window, from = 2, to = 13) {
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
@@ -1583,6 +1587,49 @@ test("a finger's selection opens the sheet with focus on the sheet, not the fiel
   popAction(win, "cancel").click();
   assert.equal(pop.hasAttribute("tabindex"), false, "the sheet gives up its tabindex as it closes");
   assert.equal(selectedText(win), SELECTED, "Cancel gives the selection and its handles back, for the system's Copy");
+});
+
+test("a finger's selection opens the sheet only after a pause, so the handles can still extend it", async () => {
+  const { win, calls } = stage([CONTRACT], { narrow: true });
+  win.document.dispatchEvent(
+    new win.PointerEvent("pointerdown", { bubbles: true, isPrimary: true, pointerType: "touch" }),
+  );
+  win.dispatchEvent(new win.PointerEvent("pointercancel", { bubbles: true, pointerType: "touch" }));
+  await selectOnly(win, 2, 8);
+  assert.deepEqual(calls, [], "nothing opens while the handles may still move");
+  // A handle drag sends no pointer events, only selection changes, and each one starts the wait again.
+  await new Promise((resolve) => win.setTimeout(resolve, TOUCH_SETTLE_MS / 2));
+  await selectOnly(win, 2, 13);
+  await new Promise((resolve) => win.setTimeout(resolve, TOUCH_SETTLE_MS / 2 + 20));
+  assert.deepEqual(calls, [], "the drag restarted the wait");
+  await settle(win);
+  assert.deepEqual(calls, ["show"], "the pause opens the sheet");
+  assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", SELECTED].sort(), "on the extended passage");
+  // After Cancel the handles extend the selection given back, and the sheet opens again on the new passage.
+  popAction(win, "cancel").click();
+  await selectOnly(win, 2, 19);
+  await settle(win);
+  assert.deepEqual(calls, ["show", "hide", "show"]);
+  assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", "failed call comes"].sort());
+});
+
+test("a press without Shift ends a wait for a Shift release the page never heard", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Shift", shiftKey: true, bubbles: true }));
+  await offerSelection(win);
+  assert.deepEqual(calls, ["show"]);
+});
+
+test("a new selection never replaces a draft whose note was typed, even once focus has left the popover", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  await offerSelection(win);
+  const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
+  field.value = "Keep me.";
+  field.blur();
+  await offerSelection(win, 2, 9);
+  assert.deepEqual(calls, ["show"], "the popover stays as it was");
+  assert.equal(field.value, "Keep me.");
+  assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", SELECTED].sort(), "on its own passage");
 });
 
 test("a selection extended with Shift opens the popover once Shift is let go", async () => {

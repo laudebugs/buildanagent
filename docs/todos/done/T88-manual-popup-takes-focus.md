@@ -44,7 +44,7 @@ A selection in a chapter opens the popover with focus already in it, so a reader
 
 - [x] After a mouse selection focus is in the field and the draft marks the passage; after a finger's, focus is on the sheet.
 - [x] Escape gives the selection back, and copying it copies the passage.
-- [x] `pnpm check`, `pnpm typecheck` and the manual's tests pass, and the note browser checks pass in Chromium.
+- [x] `pnpm check`, `pnpm typecheck` and the manual's tests pass, and the note browser checks pass in Chromium, except the `check:note-move` failure that another pull request fixes.
 
 ## Tests
 
@@ -56,7 +56,7 @@ A selection in a chapter opens the popover with focus already in it, so a reader
 
 ## Risks and open questions
 
-- On a touch screen the reader loses the selection's handles and the system's Copy while the sheet is open; Cancel gives them back.
+- On a touch screen the reader loses the selection's handles and the system's Copy while the sheet is open; Cancel gives them back. No real phone was run.
 
 ## Definition of done
 
@@ -72,7 +72,7 @@ A selection in a chapter opens the popover with focus already in it, so a reader
 A selection now opens the popover with focus in it, and the draft marks the passage in place of the browser's selection. Nothing is stored before Save, and Escape or Cancel gives the selection back.
 
 - **Mouse, pen and keyboard.** Focus goes to the note field, so typing starts the note at once; to Cancel when the passage cannot be marked; and to the checked colour on a passage whose mark already has a note. A drag opens the popover once the pointer is up, as before. A selection extended with Shift and an arrow key opens it once Shift is let go, because focus in the popover would end the extending. Alt+Shift+N does what a released drag does, and it also reopens the popover on a selection Escape gave back.
-- **Touch.** Focus goes to the sheet itself, a `div` given `tabindex="-1"` for this, and not to the field. Focus in the field could raise the on-screen keyboard over half the screen for a reader who may want only a highlight; a tap in the field raises it when they want to write, and the sheet stays above it through `visualViewport` as before. Keeping the selection on a touch screen was tried first and dropped: WebKit clears the selection when the sheet takes focus (row T88-2), so the selection's handles and the system's Copy go while the sheet is open, and Cancel gives them back.
+- **Touch.** Focus goes to the popover itself, the sheet on a phone, a `div` given `tabindex="-1"` for this, and not to the field. The sheet opens once a finger's selection has stayed the same for 600 milliseconds, because a finger drags the selection's handles without any pointer events the page could wait for. Focus in the field could raise the on-screen keyboard over half the screen for a reader who may want only a highlight; a tap in the field raises it when they want to write, and the sheet stays above it through `visualViewport` as before. Keeping the selection on a touch screen was tried first and dropped: WebKit clears the selection when the sheet takes focus (row T88-2), so the selection's handles and the system's Copy go while the sheet is open, and Cancel gives them back.
 - **Extending and copying.** Escape and Cancel close the popover, put focus back on the page (on the passage's block after a keyboard close) and select the passage again from its positions in the chapter's text, which survive the redraw that splits text nodes around a note's dot. That selection opens nothing until it changes, so the reader can copy it or extend it; a press clears that hold.
 - **Kept.** A moved box still ignores new selections and keeps its draft, a click on a mark opens its own popover as before, and the dialog's name and live region are unchanged. The state for a popover that a selection only offered is gone, with the press handling that kept the selection while it was offered.
 - **Checks.** The browser helper `selectIn` now collapses the selection before making a new one, as a reader's press does, and remembers the passage for `waitForOffer`, since the selection is cleared once the popover opens. `check:note-move` still fails "Home on the grip leaves the reading panel open", which another pull request fixes, and the WebKit keyboard Tab checks still fail as row T87-5 records.
