@@ -1,9 +1,10 @@
 // The T81a tool-calling spike's runner: it measures whether Qwen3 0.6B, 1.7B and 4B finish the book's tool loops in a
-// browser. It builds the harness (spikes/tool-calling/build.ts) into the scratch directory, serves it on a loopback
-// port, and drives a headed Chrome with WebGPU through Playwright. For each cell, a runtime, a bridge and a model, it
-// loads the model once and runs every listing the given number of times, appending one JSON line per run to the
-// results file as soon as the run ends. A run already in the file is skipped, so an interrupted measurement resumes
-// where it stopped. scripts/tool-calling-summary.mjs reads the file and applies the go/no-go rule.
+// browser, and T81f's six other WebLLM models (MORE_MODELS) through the manual bridge. It builds the harness
+// (spikes/tool-calling/build.ts) into the scratch directory, serves it on a loopback port, and drives a headed Chrome
+// with WebGPU through Playwright. For each cell, a runtime, a bridge and a model, it loads the model once and runs
+// every listing the given number of times, appending one JSON line per run to the results file as soon as the run ends.
+// A run already in the file is skipped, so an interrupted measurement resumes where it stopped.
+// scripts/tool-calling-summary.mjs reads the file and applies the go/no-go rule.
 //
 // The models download from Hugging Face into the browser's cache. The Chrome profile is persistent and the port is
 // fixed, because the Cache API keeps its entries per origin: a later run on the same port reuses the download. No key
@@ -12,13 +13,16 @@
 // The measurement needs a GPU, so it is run by hand and stays out of CI by design.
 //
 // Usage: node apps/manual/scripts/tool-calling-spike.mjs [options]
-//   --models 0.6b,1.7b,4b         the Qwen3 sizes to run (default: all three)
+//   --models 0.6b,1.7b,4b         the models to run: T81a's Qwen3 sizes (the default), or T81f's by key
+//                                 (lfm2.5-1.2b, minicpm5-2b, ... in MORE_MODELS), or `more` for all of T81f's,
+//                                 smallest first
 //   --bridges tools,manual,transformers
 //                                 WebLLM's tools parameter, the manual JSON-mode bridge, and Transformers.js's tools
-//                                 (default: all three)
+//                                 (default: all three for the Qwen3 sizes, manual for T81f's models)
 //   --runs 5                      runs per listing in each cell
 //   --listings all                listing names or name prefixes, comma-separated, such as 03,05-order (default: all)
-//   --out <file>                  the results file (default: docs/research/book/tool-calling-spike-run/results.jsonl)
+//   --out <file>                  the results file (default: docs/research/book/tool-calling-spike-run/results.jsonl
+//                                 for the Qwen3 sizes, results-more-models.jsonl beside it for T81f's models)
 //   --timeout 300                 seconds a run may take before it counts as a timeout
 //   --playwright <path>           a playwright-core folder, when the workspace has no Playwright (or PLAYWRIGHT_CORE)
 //   --max-tokens 1024             the most output tokens one model answer may use
@@ -26,6 +30,8 @@
 //   --profile <dir>               the persistent Chrome profile (default: ~/Library/Caches/buildanagent-tool-calling/chrome-profile)
 //   --port 47181                  the loopback port the harness is served on
 //   --headless                    run Chrome headless; WebGPU may then have no adapter
+//   --dry-run                     build the harness and print each cell's pinned model and pending runs, then stop:
+//                                 no Chrome starts and no model downloads
 //   --min-free-gb 3               stop before a run when macOS has less memory than this free to give
 //   --max-swap-gb 1               stop before a run when swap has grown by more than this since the start
 //
@@ -86,11 +92,105 @@ export const MODELS = {
 };
 
 /**
+ * The commit of mlc-ai/binary-mlc-llm-libs that T81f's models load their compiled libraries from: "[WASM] Add
+ * MiniCPM5, SmolLM3 and LFM2.5 variants for WebLLM (#167)", main as of 2026-11-29. The playground's LIBRARY_COMMIT,
+ * 146ed9cd, predates the MiniCPM5 and LFM2.5 libraries, so it cannot serve every model here.
+ */
+export const MORE_LIBRARY_COMMIT = "5b7251f3bdce957be2a7bf73a6f6c560d9874df4";
+
+/**
+ * T81f's models, in the order they run: by `vram_required_MB` in WebLLM 0.2.89's prebuilt entry, smallest first. Each
+ * pins its mlc-ai repository's commit, read from the Hugging Face API on 2026-11-29, and its library's path under
+ * MORE_LIBRARY_COMMIT. `thinkingSwitch` says whether the model's chat template has Qwen3's `enable_thinking` switch,
+ * read from its tokenizer_config.json or chat_template.jinja. The manual bridge turns thinking off only for those, as
+ * it does for Qwen3 (manual-bridge.ts). None has a Transformers.js entry, and none is in web-llm 0.2.89's
+ * `functionCallingModelIds`, so WebLLM's `tools` parameter refuses them all. They run only through the manual bridge.
+ */
+export const MORE_MODELS = {
+  "lfm2.5-1.2b": {
+    vramMB: 1001.09,
+    webllm: {
+      id: "LFM2.5-1.2B-Instruct-q4f16_1-MLC",
+      revision: "5ee9872852480fda71940dbc384ef11bd48347d1",
+      library: "v0_2_87/base/LFM2.5-1.2B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: false,
+    },
+  },
+  "minicpm5-2b": {
+    vramMB: 1586.33,
+    webllm: {
+      id: "MiniCPM5-2B-q4f16_1-MLC",
+      revision: "dde85332796a9d8c050290f0b3aae524159a3bb4",
+      library: "v0_2_87/base/MiniCPM5-2B-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: true,
+    },
+  },
+  "qwen3.5-0.8b": {
+    vramMB: 1629.49,
+    webllm: {
+      id: "Qwen3.5-0.8B-q4f16_1-MLC",
+      revision: "0ec138972555613c1d7812a821778ad0398c8790",
+      library: "v0_2_87/base/Qwen3.5-0.8B-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: true,
+    },
+  },
+  "smollm2-1.7b": {
+    vramMB: 1774.19,
+    webllm: {
+      id: "SmolLM2-1.7B-Instruct-q4f16_1-MLC",
+      revision: "84f57f8580a9d8d623266b600ad4273bb9fd84c1",
+      library: "v0_2_87/base/SmolLM2-1.7B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: false,
+    },
+  },
+  "qwen3.5-2b": {
+    vramMB: 2245.44,
+    webllm: {
+      id: "Qwen3.5-2B-q4f16_1-MLC",
+      revision: "dd74e9c8a20c4546df85c844103bff87b6dcacad",
+      library: "v0_2_87/base/Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: true,
+    },
+  },
+  "ministral3-3b": {
+    vramMB: 2863.69,
+    webllm: {
+      id: "Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC",
+      revision: "eebad8da4ac64947d8dc9507007fc0279bf52454",
+      library: "v0_2_87/base/Ministral-3-3B-Instruct-2512-BF16-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: false,
+    },
+  },
+};
+
+/** Every model the runner knows: T81a's Qwen3 sizes, then T81f's. */
+const ALL_MODELS = {
+  ...MODELS,
+  ...Object.fromEntries(
+    Object.entries(MORE_MODELS).map(([key, model]) => [
+      key,
+      { webllm: { ...model.webllm, libraryCommit: MORE_LIBRARY_COMMIT } },
+    ]),
+  ),
+};
+
+/** T81f's results file, kept apart from T81a's, which stays as that measurement left it. */
+export const RESULTS_MORE = fileURLToPath(
+  new URL("../../../docs/research/book/tool-calling-spike-run/results-more-models.jsonl", import.meta.url),
+);
+
+/**
  * Roughly what each size takes in memory once loaded at q4f16, weights and a 4,096-token cache together, from the
  * builds' own sizes. Before loading a model the runner wants this much free plus --min-free-gb, so that loading the
  * model cannot itself push the machine into swap.
  */
-const LOADED_GB = { "0.6b": 1, "1.7b": 2, "4b": 4 };
+const LOADED_GB = {
+  "0.6b": 1,
+  "1.7b": 2,
+  "4b": 4,
+  // T81f's models: WebLLM's own vram_required_MB, which counts the weights and the 4,096-token cache, rounded up.
+  ...Object.fromEntries(Object.entries(MORE_MODELS).map(([key, model]) => [key, Math.ceil(model.vramMB / 1024)])),
+};
 
 /** Each bridge name the runner takes, as the runtime and bridge the harness loads. */
 const BRIDGES = {
@@ -112,14 +212,45 @@ const childEnv = () => {
   return { ...browserEnv, HOME: childHome, TMPDIR: tmpdir() };
 };
 
+/** The models in run order: T81a's in the order given, then T81f's by their WebLLM VRAM, smallest first. */
+export function smallestFirst(models) {
+  const more = models.filter((key) => key in MORE_MODELS);
+  more.sort((a, b) => MORE_MODELS[a].vramMB - MORE_MODELS[b].vramMB);
+  return [...models.filter((key) => !(key in MORE_MODELS)), ...more];
+}
+
+/**
+ * The default bridges and results file for a set of models. T81a's Qwen3 sizes default to every bridge and to T81a's
+ * file; T81f's models default to the manual bridge, the only one they can run, and to T81f's file. A set that mixes
+ * the two needs --out, so neither measurement's file takes the other's runs by accident, and a bridge a model has no
+ * runtime for is refused.
+ */
+export function resolveModelSet(models, bridges, out) {
+  const more = models.filter((key) => key in MORE_MODELS);
+  if (more.length > 0 && more.length < models.length && out === undefined) {
+    throw new Error("--models mixes T81a's Qwen3 sizes with T81f's models: pass --out to name the results file");
+  }
+  const onlyMore = more.length === models.length;
+  const chosen = bridges ?? (onlyMore ? "manual" : "tools,manual,transformers");
+  for (const name of chosen.split(",").map((item) => item.trim().toLowerCase())) {
+    const runtime = BRIDGES[name]?.runtime;
+    const missing = models.filter((key) => runtime !== undefined && ALL_MODELS[key][runtime] === undefined);
+    if (missing.length > 0) throw new Error(`--bridges ${name} has no ${runtime} build for ${missing.join(", ")}`);
+    if (name === "tools" && more.length > 0) {
+      throw new Error(`--bridges tools: web-llm 0.2.89 refuses ${more.join(", ")}, which are not Hermes 2 Pro or 3 8B`);
+    }
+  }
+  return { bridges: chosen, out: out ?? (onlyMore ? RESULTS_MORE : RESULTS) };
+}
+
 function options() {
   const { values } = parseArgs({
     options: {
       models: { type: "string", default: "0.6b,1.7b,4b" },
-      bridges: { type: "string", default: "tools,manual,transformers" },
+      bridges: { type: "string" },
       runs: { type: "string", default: "5" },
       listings: { type: "string", default: "all" },
-      out: { type: "string", default: RESULTS },
+      out: { type: "string" },
       timeout: { type: "string", default: "300" },
       "max-tokens": { type: "string", default: "1024" },
       thinking: { type: "string", default: "off" },
@@ -129,6 +260,7 @@ function options() {
       port: { type: "string", default: "47181" },
       playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE },
       headless: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
     },
   });
   const list = (text, known) =>
@@ -138,18 +270,24 @@ function options() {
       return name;
     });
   if (!["on", "off"].includes(values.thinking)) throw new Error("--thinking takes on or off");
+  // T81f's models always run smallest first, whatever order --models names them in.
+  const models = smallestFirst(
+    values.models.trim().toLowerCase() === "more" ? Object.keys(MORE_MODELS) : list(values.models, ALL_MODELS),
+  );
+  const { bridges, out } = resolveModelSet(models, values.bridges, values.out);
   return {
-    models: list(values.models, MODELS),
-    bridges: list(values.bridges, BRIDGES),
+    models,
+    bridges: list(bridges, BRIDGES),
     runs: Number(values.runs),
     listings: values.listings,
-    out: resolve(values.out),
+    out: resolve(out),
     timeoutMs: Number(values.timeout) * 1000,
     maxTokens: Number(values["max-tokens"]),
     thinking: values.thinking === "on",
     profile: resolve(values.profile),
     port: Number(values.port),
     headless: values.headless,
+    dryRun: values["dry-run"],
     playwright: values.playwright === undefined ? undefined : resolve(values.playwright),
     minFreeBytes: Number(values["min-free-gb"]) * 2 ** 30,
     maxSwapGrowth: Number(values["max-swap-gb"]) * 2 ** 30,
@@ -231,7 +369,7 @@ function cellsOf(opts) {
   const all = opts.models.flatMap((size) =>
     opts.bridges.map((name) => {
       const { runtime, bridge } = BRIDGES[name];
-      const model = MODELS[size][runtime];
+      const model = ALL_MODELS[size][runtime];
       return {
         name: `${runtime}-${bridge}/${model.id}`,
         size,
@@ -242,6 +380,8 @@ function cellsOf(opts) {
           revision: model.revision,
           maxTokens: opts.maxTokens,
           thinking: opts.thinking,
+          ...(model.thinkingSwitch === undefined ? {} : { thinkingSwitch: model.thinkingSwitch }),
+          ...(model.libraryCommit === undefined ? {} : { libraryCommit: model.libraryCommit }),
         },
       };
     }),
@@ -354,6 +494,18 @@ async function main() {
     const shown = relative(REPO, opts.out);
     mkdirSync(dirname(opts.out), { recursive: true });
     const done = finishedKeys(opts.out);
+    if (opts.dryRun) {
+      for (const cell of cells) {
+        const keys = listings.flatMap((l) =>
+          Array.from({ length: opts.runs }, (_, run) => `${cell.name}|${l.name}|${run}`),
+        );
+        const left = keys.filter((key) => !done.has(key)).length;
+        const load = `${LOADED_GB[cell.size]} GB to load`;
+        console.log(`${cell.name}: ${left} of ${keys.length} runs pending, ${load}, ${JSON.stringify(cell.spec)}`);
+      }
+      console.log(`dry run: ${cells.length} cells, ${listings.length} listings, results in ${shown}; nothing launched`);
+      return;
+    }
     const served = await serveDir(outdir, { port: opts.port, noStore: true });
     server = served.server;
     const { origin } = served;

@@ -1512,4 +1512,13 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T90a-1 | Qwen3 1.7B finishes 94 of T81a's 95 loops | BK25 | ✅ | `docs/research/book/tool-calling-spike-run/results.jsonl`, rows with `cell.model` `Qwen3-1.7B-q4f16_1-MLC` and `cell.bridge` `manual`: 95 measured rows, 94 with outcome `finished`, 1 `tool-error`; T81a's `summary.txt` prints the same 94 |
 | T90a-2 | In only 30 of those 94 finished runs does every check of the listing hold | BK25 | ✅ | The same rows: 30 of the 94 `finished` rows have `checks.failed` 0; every finished row carries a checks count. Recounted 2026-11-29 |
 
-**Totals:** 921 claims: 794 ✅, 107 ✏️, 20 ⚠️.
+## T81f: six more WebLLM models on the book's tool loops
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T81f-1 | None of the six passes T81a's rule on the manual bridge: Ministral 3 3B 54 of 95, MiniCPM5 2B 49, Qwen3.5 2B 48, Qwen3.5 0.8B 7, SmolLM2 1.7B 2, LFM2.5 1.2B 0 | BK25 | ✅ | `tool-calling-spike-run/summary-more-models.txt`, the output of `tool-calling-summary.mjs` over `results-more-models.jsonl`; recomputed in the report's log |
+| T81f-2 | Five failed mostly by answering where a tool call belonged, and Ministral 3 by stopping at an approval pause | BK25 | ✅ | `summary-more-models.txt` failure columns: `no-tool-call` is the largest mode for the five; Ministral 3's largest is `no-final-answer` 25, 19 of them `awaiting_approval` in the jsonl's `detail` |
+| T81f-3 | Of the four models WebLLM marks `low_resource_required`, the three that ask for under 2 GB of VRAM finished 0, 7 and 2, and Ministral 3 asks for 2,864 MB | BK25 | ✏️ | web-llm 0.2.89's `prebuiltAppConfig`: `low_resource_required` true for LFM2.5 (1,001 MB), Qwen3.5 0.8B (1,629), SmolLM2 (1,774) and Ministral 3 (2,864); false for MiniCPM5 (1,586) and Qwen3.5 2B. Corrected while checking: the first draft said "the three models under 2 GB", but MiniCPM5 is under 2 GB too, with 49 finished. The phone-sheet conclusion holds either way |
+| T81f-4 | The report reads the failures as a format mismatch with each model's own chat template | BK25 | ⚠️ | The report's own reading, marked ⚠️ in its log; not a measured finding |
+
+**Totals:** 925 claims: 796 ✅, 108 ✏️, 21 ⚠️.

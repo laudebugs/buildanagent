@@ -12,3 +12,10 @@ stopped by the memory guard: swap grew by 4.6 GB, over the 3.0 GB limit. Every r
 --- stopped by hand: the run stalled for 8 minutes on a Transformers.js run while swap reached 6 GB (Sun Nov 29 07:56:20 EST 2026)
 --- resuming with --max-swap-gb 8 (the owner's choice), the in-run watchdog and WebLLM cells first: Sun Nov 29 07:58:50 EST 2026, total = 3072.00M  used = 1666.31M  free = 1405.69M  (encrypted)
 --- stopped by hand at Sun Nov 29 08:41:26 EST 2026: the first Transformers.js run of the resumed 0.6B cell made no progress for 20 minutes after the model loaded, while swap grew from 1.3 GB to 6.8 GB
+--- T81f resuming the remaining models: Sun Nov 29 14:39:59 EST 2026, total = 9216.00M  used = 7730.75M  free = 1485.25M  (encrypted)
+--- T81f stopped by the sampler at Sun Nov 29 15:16:54 EST 2026: free 24%, swap grew 1726.9400000000005 MB
+--- the runner and its Chrome ignored the sampler's SIGTERM and were killed by hand at 15:17; from then on the sampler (a script outside the repository) sent SIGKILL
+--- T81f resuming the remaining models: Sun Nov 29 15:17:31 EST 2026, total = 10240.00M  used = 9361.69M  free = 878.31M  (encrypted)
+--- T81f stopped by the sampler at Sun Nov 29 15:33:21 EST 2026: free 24%, swap grew 541.05999999999949 MB
+--- the owner closed other apps; resuming Ministral 3 3B: Sun Nov 29 15:36:48 EST 2026, total = 3072.00M  used = 1671.69M  free = 1400.31M  (encrypted)
+--- T81f resuming the remaining models: Sun Nov 29 15:36:53 EST 2026, total = 3072.00M  used = 1671.69M  free = 1400.31M  (encrypted)

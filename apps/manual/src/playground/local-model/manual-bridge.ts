@@ -14,7 +14,9 @@
 // Earlier turns are rewritten into the same protocol, so the model sees its own past calls as the envelopes it wrote:
 // an assistant's tool calls become envelopes, and each tool result becomes a user message in `<tool_response>` tags,
 // the wrapping Qwen3's own chat template gives tool results. JSON mode leaves no room for a `<think>` block, so the
-// bridge turns thinking off.
+// bridge turns thinking off for a model whose template has a thinking switch (`thinkingSwitch`, the default). For a
+// model without one it sends no switch, because WebLLM 0.2.89 answers `enable_thinking: false` by writing an empty
+// `<think>` block into the reply's prefix whatever the model's template.
 //
 // A request may ask for structured output with `response_format`, as `@ai-sdk/openai` does for the AI SDK's `output`
 // setting; our gateway never does. With `json_schema` the answer must match that schema, and with `json_object` it must
@@ -54,6 +56,11 @@ import type {
 export interface ManualBridgeOptions {
   /** The most output tokens one answer may use. */
   readonly maxTokens: number;
+  /**
+   * Whether the model's chat template has a thinking switch, as Qwen3's does; the bridge then sends
+   * `enable_thinking: false`. False sends no switch. Defaults to true.
+   */
+  readonly thinkingSwitch?: boolean;
 }
 
 /** What the model's reply reads as. */
@@ -245,7 +252,7 @@ export function manualBridge(call: EngineCall, options: ManualBridgeOptions): Ch
           messages: manualMessages(request),
           ...engineFormatOf(tools, answer, request.response_format),
           max_tokens: maxTokensOf(request, options.maxTokens),
-          extra_body: { enable_thinking: false },
+          ...(options.thinkingSwitch === false ? {} : { extra_body: { enable_thinking: false } }),
           stream: false,
         },
         signal,

@@ -408,6 +408,13 @@ describe("the manual bridge", () => {
     expect(result.diagnostics.parseError).toBeUndefined();
   });
 
+  it("sends no thinking switch for a model whose template has none", async () => {
+    const engine = fakeEngine('{"type":"answer","text":"It is 21C in Lisbon."}');
+    await manualBridge(engine.call, { maxTokens: 256, thinkingSwitch: false }).complete(request);
+    expect(engine.requests[0]?.extra_body).toBeUndefined();
+    expect(engine.requests[0]?.response_format?.type).toBe("json_object");
+  });
+
   it("maps an answer to text", async () => {
     const engine = fakeEngine('{"type":"answer","text":"It is 21C in Lisbon."}');
     const result = await manualBridge(engine.call, { maxTokens: 256 }).complete(request);
