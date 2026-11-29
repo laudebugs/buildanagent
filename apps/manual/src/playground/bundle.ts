@@ -130,9 +130,9 @@ export class MixedPackageError extends Error {
 
 /**
  * The version of `name` that the bundle's inputs came from: a workspace package's own, or the installed one's. Throws
- * when the inputs hold `name` from more than one folder, such as the harness's copy for an example and another for a
- * stand-in, which resolves its bare imports from its own folder upward before the harness's: the bundle would then
- * run two versions, and the check of one against the caption would say nothing of the other.
+ * when the inputs hold `name` from more than one folder. A stand-in resolves its bare imports from its own folder
+ * upward before the harness's, so an example and a stand-in can pull in two copies. The bundle would then run two
+ * versions, and checking one against the caption would say nothing of the other.
  */
 export function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): string | undefined {
   const inputs = Object.keys(metafile.inputs).map((input) => resolve(repoRoot, input));

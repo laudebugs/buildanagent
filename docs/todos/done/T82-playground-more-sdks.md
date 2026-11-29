@@ -11,7 +11,7 @@
 
 ## Goal
 
-Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four harnesses then cover the chapters on the loop, tools, stopping, approvals, events, memory and testing. The report's evidence for these three rests on declared export conditions, and no one has bundled and run them yet.
+Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four harnesses then cover the chapters on the loop, tools, stopping, approvals, events, memory and testing. The report's evidence for these three rested on declared export conditions alone, because no one had bundled and run them.
 
 ## Context
 
@@ -27,7 +27,7 @@ Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four h
 - A `check.ts` stand-in and a resolve step for each of the three harnesses, in the T79 bundler, with the `browser` export condition and the same `node:` check.
 - Bundling and running every example of the three harnesses that has a replay, against the scripted model first. The scripted model enters through each harness's own seam (a scripted `fetch` over the chat-completions wire format, or a `Model` object).
 - With [T81b](../ready/T81b-playground-local-model-engine.md) done, the same `fetch` shim serves the local model. T82 does not wait for T81b: the three harnesses run against the scripted model first, and the local model joins whenever T81b lands.
-- A list of the examples that stay replay-only in these harnesses and why (child processes, a filesystem or an MCP transport).
+- A list of the examples that stay replay-only in these harnesses and why (for example a child process, a filesystem or Node's `Buffer`).
 
 **Out of scope**
 
@@ -67,7 +67,7 @@ The T79 bundler's tests extended per harness; the Playwright check extended with
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step. The change touches only `apps/manual` and docs, so `pnpm test` ran as the manual's Vitest suite (1,005 tests) and `node --test scripts/*.test.mjs` (165)
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step. The change touches only `apps/manual` and docs, so `pnpm test` ran as the manual's Vitest suite (1,016 tests) and `node --test scripts/*.test.mjs` (165)
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

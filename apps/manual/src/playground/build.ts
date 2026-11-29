@@ -92,8 +92,8 @@ const LANGGRAPH_INTERRUPT =
 /**
  * Examples that bundle for the browser but cannot run there, for a reason no bundle shows, each with that reason.
  * They stay replay-only. check:playground runs every other bundle, so a new example that fails in the browser fails
- * that check until it is added here. No CI workflow runs the check, because CI has no Playwright, so it catches the
- * failure only when someone runs it against a build, as a change to the playground should before it merges.
+ * that check until it is added here. CI has no Playwright and does not run the check, so run it against a build
+ * before merging a change to the playground.
  */
 export const REPLAY_ONLY: ReadonlyMap<string, string> = new Map([
   ["verify/langchain/examples/03-human-in-the-loop.ts", LANGGRAPH_INTERRUPT],
