@@ -31,7 +31,7 @@ The two models are Qwen3.5 2B, which finished 48 of 95 runs on the manual bridge
 
 **In scope**
 
-- A native-format bridge for the two families, beside the manual bridge, behind a bridge option the spike's runner can choose. The playground keeps the manual bridge.
+- A native-format bridge for the two families, beside the manual bridge. The runner's `--bridges` option gains a value for it, `native`, and its existing `--out` option names the results file. The playground keeps the manual bridge.
 - Each family's tools block and tool results as its template writes them, a `structural_tag` constraint, and a parser for each call format, CDATA included.
 - An offline Vitest test that renders each official template with `@huggingface/jinja` and compares the result with what the bridge plus WebLLM's conversation template build. It compares them as text, and as token ids tokenized the way WebLLM tokenizes the prompt. The fixtures cover a system prompt, tools, one call, one result and two results in a row, and fix the template variables that change the render: `add_generation_prompt` and, for Qwen3.5, `enable_thinking`.
 
