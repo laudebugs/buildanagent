@@ -481,7 +481,6 @@ class Panel {
       if (availability === "runnable") sawRunnable = true;
       else if (sawRunnable) tab.classList.add("playground__tab--apart");
       tab.append(icon(mark.path), element("span", "playground__tab-name", mark.short));
-      tab.classList.add("playground__tab--mark");
       tab.querySelector("svg")?.classList.add("playground__mark");
       // The tab's name is the SDK's full name; its version, or why it does not run, is in a tip that shows on hover and
       // on keyboard focus and that Escape dismisses until the pointer or focus leaves.
