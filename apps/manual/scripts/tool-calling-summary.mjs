@@ -2,6 +2,8 @@
 // owner confirmed on 2026-11-29; for T81f's results file it applies the same rule to each model on its own. It prints
 // one table row per model and bridge: the runs measured, the runs that finished and their share, the failure modes, the
 // median time per run and the runs not measured. A run that answers without calling a tool fails, as "no-tool-call".
+// Under the table it lists each model that did not load, and it prints the Qwen3 verdicts and the picker's outcome
+// only for a file that holds a Qwen3 size.
 //
 // A run not measured is one recorded as a runtime error because the page, its context or the browser had already
 // closed: the model never got to answer it. The runner marks such a row `unmeasured: true`; rows written before that
@@ -154,7 +156,7 @@ export function otherVerdicts(rows) {
       model: row.model,
       bridge: row.bridge,
       passes: row.share >= THRESHOLD,
-      complete: hasAllRuns(row),
+      allRuns: hasAllRuns(row),
     }));
 }
 
@@ -203,7 +205,7 @@ export function verdictLines(records, rows) {
   const lines = [];
   for (const other of otherVerdicts(rows)) {
     const state = other.passes ? "passes" : "fails";
-    const note = other.complete ? "" : " (incomplete, so provisional)";
+    const note = other.allRuns ? "" : " (incomplete, so provisional)";
     lines.push(
       `${other.model}: ${state} with ${other.bridge}${note} (the rule: at least ${THRESHOLD * 100}% of runs finish)`,
     );

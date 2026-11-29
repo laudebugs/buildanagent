@@ -81,7 +81,7 @@ test("otherVerdicts judges each extra model at 80% and leaves the Qwen3 sizes to
       outcome: "finished",
     },
   ]);
-  assert.deepEqual(otherVerdicts(rows), [{ model: "lfm", bridge: "webllm-manual", passes: true, complete: true }]);
+  assert.deepEqual(otherVerdicts(rows), [{ model: "lfm", bridge: "webllm-manual", passes: true, allRuns: true }]);
 });
 
 test("summarise lists the Qwen3 sizes first, then the other models in the file's order", () => {
