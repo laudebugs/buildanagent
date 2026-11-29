@@ -150,12 +150,13 @@ export function freeOfSideEffects(file: string, packageDir: string, value: unkno
   if (!Array.isArray(value)) return false;
   const path = relative(packageDir, file).split(sep).join("/");
   return !value.some((pattern) => {
-    const glob = String(pattern).replace(/^\.\//, "");
-    const source = glob
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replace(/\*\*/g, "\u0000")
-      .replace(/\*/g, "[^/]*");
-    return new RegExp(`^(.*/)?${source.replace(/\u0000/g, ".*")}$`).test(path);
+    // `**` matches across folders and `*` within one; everything else matches itself.
+    const source = String(pattern)
+      .replace(/^\.\//, "")
+      .split("**")
+      .map((part) => part.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*"))
+      .join(".*");
+    return new RegExp(`^(.*/)?${source}$`).test(path);
   });
 }
 
