@@ -89,8 +89,8 @@ A handoff to a person is a designed outcome and not a failure. The agent flags t
 - In our agent guide, an unparsable verdict becomes unscored and never a fail, and a judge's scores gate no release until they agree with human-labelled answers.
 - A run's spans form a tree that records what the run did, with its tokens and cost, so a bad run can be read and a regression can be seen.
 - As of November 2026, our harness projects its spans from the session log, so the log stays the only record and a span is a view of it.
-- Our agent guide carries a support triage agent to real users in four stages: the offline gate, two weeks of shadow, a canary on one low-risk queue, and general release. The durations are our proposals, and the evidence for the sequence is thin.
-- In our design, the kill switch can stop one tool, one tier, one tenant or everything. The pipeline reads it on every call, so it acts in the middle of a run without a deploy, and the agent falls back to human-only triage.
+- Our agent guide sizes four stages for a support triage agent: the offline gate, two weeks of shadow, a canary on one low-risk queue, and general release. The durations are our proposals, and the evidence for the sequence is thin.
+- In our agent guide, the kill switch can stop one tool, one tier, one tenant or everything. The pipeline reads it on every call, so it acts in the middle of a run without a deploy, and the agent falls back to human-only triage.
 - Each incident returns to the suite as a new task, so the next release has to pass it on every attempt.
 
 ## Exercises
