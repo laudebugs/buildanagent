@@ -344,22 +344,25 @@ function recordLoadError(opts, cell, detail) {
 
 async function main() {
   const opts = options();
-  const outdir = join(SCRATCH, "build");
-  const built = buildHarness(outdir);
-  const listings = selectListings(built.listings, opts.listings);
-  const cells = cellsOf(opts);
-  const shown = relative(REPO, opts.out);
-  mkdirSync(dirname(opts.out), { recursive: true });
-  const done = finishedKeys(opts.out);
-  const { server, origin } = await serveDir(outdir, { port: opts.port, noStore: true });
-  const playwright = loadPlaywright(opts.playwright);
-  const { swapUsed: swapAtStart } = memoryState();
-  const stop = (why) => {
-    console.log(`stopped by the memory guard: ${why}. Every run so far is in ${shown}; rerun to resume.`);
-    process.exitCode = 3;
-  };
-
+  // The try opens before anything is made, so a throw in the build, the server or Playwright still cleans up.
+  let server;
   try {
+    const outdir = join(SCRATCH, "build");
+    const built = buildHarness(outdir);
+    const listings = selectListings(built.listings, opts.listings);
+    const cells = cellsOf(opts);
+    const shown = relative(REPO, opts.out);
+    mkdirSync(dirname(opts.out), { recursive: true });
+    const done = finishedKeys(opts.out);
+    const served = await serveDir(outdir, { port: opts.port, noStore: true });
+    server = served.server;
+    const { origin } = served;
+    const playwright = loadPlaywright(opts.playwright);
+    const { swapUsed: swapAtStart } = memoryState();
+    const stop = (why) => {
+      console.log(`stopped by the memory guard: ${why}. Every run so far is in ${shown}; rerun to resume.`);
+      process.exitCode = 3;
+    };
     for (const cell of cells) {
       const keyOf = (listing, run) => `${cell.name}|${listing.name}|${run}`;
       const pending = listings.flatMap((listing) =>
@@ -413,6 +416,7 @@ async function main() {
           const { context, page, modelInfo, browserVersion, gpu } = session;
           const startedAt = new Date().toISOString();
           let result;
+          session.crashed = false;
           // The watchdog: a stuck run pushed swap from 0.9 GB to 6 GB in eight minutes on 2026-11-29, with no check
           // between runs to stop it. While a run is in progress, memory is read every 5 seconds, and a breach closes
           // this Chrome at once, which ends the run and frees its memory.
@@ -500,11 +504,11 @@ async function main() {
         await session?.context.close().catch(() => {});
       }
     }
+    console.log(`results: ${shown}`);
   } finally {
-    server.close();
+    server?.close();
     if (childHome !== undefined) rmSync(childHome, { recursive: true, force: true });
   }
-  console.log(`results: ${shown}`);
 }
 
 // Run only when started as a script, so a test or a check can import memoryState() without starting a run.
