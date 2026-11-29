@@ -736,7 +736,7 @@ Nine test files cover the offline work:
 
 ## The playground runs our SDK's examples in a sandboxed frame
 
-A reader's browser can run the examples of `packages/sdk` that a listing shows, against the scripted model, with no key and no network ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). T79 built the runner: the build step, a frame that holds the example, the page's side of the protocol, and the headers that keep the frame isolated. The panel and buttons a reader will see come later (T80a), so `src/playground/host.ts` has no caller yet outside the tests and the check.
+A reader's browser can run the examples of `packages/sdk` that a listing shows, against the scripted model, with no key and no network ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). T79 built the runner: the build step, a frame that holds the example, the page's side of the protocol, and the headers that keep the frame isolated. T80a added the panel and buttons a reader sees ([the panel section](#the-panel-docks-beside-the-chapter)); its script is the one page-side caller of `src/playground/host.ts`.
 
 ### The build bundles each runnable example once
 
@@ -810,6 +810,73 @@ The check fails unless:
 - no request leaves the local server, which blocks any that tries and records it.
 
 As of 2026-11-28, all 26 examples pass, and 25 have a transcript to match. `test/playground.test.ts` covers the rest without a browser: the header rules over the real `_headers` and `previewHeaders` from `stage-dist.mjs`, the stand-in's exports against the real module's, the Node-import and pin checks, the shared chunks and the offline exclusion. `typecheck` also runs `src/playground/shims/tsconfig.json`, because the stand-in imports packages whose gateway code needs Node's types, not the manual's DOM library.
+
+### The panel docks beside the chapter
+
+A reader opens a listing's example in a panel fixed to the right of the chapter, runs it there, and keeps the chapter in view. T80a built the panel (book plan BK25, layout A, which the owner chose on 2026-11-28). `src/scripts/playground.ts` holds it, `src/playground/panel-state.ts` holds the parts that need no page (the width rules, the stored values and which tabs can run), and `src/styles/playground.css` styles it. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The code in the panel is read-only; the editor comes in T80b.
+
+#### A listing becomes runnable in two steps
+
+The build marks every file listing, and the browser decides which of them can run. `playgroundData()` in `src/markdown/remark-book-directives.ts` puts two attributes on the figure of each file listing: `data-playground-file`, the file's path from the repository root, and `data-playground-harness`, the harness that file belongs to. A listing the build marked is not yet a runnable one. When the page loads, the script fetches `/playground/manifest.json` and keeps the listings whose path is a key of the manifest's `examples`. The manifest is therefore the one list of what runs, and the page never needs rebuilding when a bundle is added.
+
+The panel stays out of the way when anything on that path fails. A page with no marked listing fetches nothing. A failed fetch, a response that is not a manifest (`isManifest()` checks the shape) and a manifest that lists none of the page's listings all leave the page as it was, with no button, no note and no panel. The same holds without JavaScript.
+
+#### Two buttons and a note open it
+
+Each runnable listing gets a Try it button at the end of its caption, and the header gets a Playground button, hidden until the script shows it on a page with a runnable listing. Try it opens the panel on its own listing. Playground opens it on the page's first runnable listing. Before that listing, a dismissable note says what Try it does and that each recorded run stays beside its listing. Dismissing the note stores `manual-playground-note-dismissed` in `localStorage`. If the browser refuses storage, the note still shows on each visit, and the panel works.
+
+#### The panel docks on a wide window and covers the page on a narrow one
+
+On a window at least 680 pixels wide, the page gives up the panel's width: the `body` takes padding equal to `--playground-width`, so the header and the chapter narrow beside the panel and nothing slides under it. Below 680 pixels, the panel covers the page and the divider disappears. The same covering layout applies when the reader presses Hide the chapter in the panel's head, which becomes Show the chapter and docks the panel again. Close, or Escape inside the panel, hides it and returns focus to the button that opened it. When the panel opens, focus goes to its title.
+
+#### The divider moves by pointer and by keyboard
+
+The divider is a focusable `role="separator"` on the panel's left edge. A pointer drag (Pointer Events, so a mouse, a pen or a finger) sets the width to the window's width minus the pointer's position. With the divider focused, Left widens the panel by 32 pixels, Right narrows it by 32, Home widens it as far as it goes and End narrows it as far as it goes. The limits come from `clampWidth()`: the panel is never narrower than 320 pixels, and never wide enough to leave the chapter under 360. The default is 560. `aria-valuenow` reports the width as a percentage of the window, and `aria-valuetext` says the width in pixels. After every move, the width goes into `localStorage` under `manual-playground-width`, and the next page the reader opens starts at that width, clamped to its own window. A browser that refuses storage keeps the width for the current page.
+
+#### A tab is runnable, not here yet or Node only
+
+A listing shown in tabs opens as the same tabs in the panel, with the reader's own tab selected. The tabs follow the tabs pattern of the chapter's own: Left and Right move between them, and Home and End jump to the first and last. Each tab names its state under its title, and the state decides what the tab offers.
+
+- **Runnable.** The tab shows the pin from the listing's caption, the code, a Run button and an empty results area. Run starts the whole example file against the scripted model, in a fresh sandboxed frame.
+- **Not here yet.** The SDK has no bundle in the manifest, but could run in a browser. The tab shows its code and a note that the example is not in the playground yet, then the recorded run and the command that runs the harness on the reader's machine. It has no Run button.
+- **Node only.** The harness is in `NODE_ONLY` in `panel-state.ts`: `verify/claude-agent-sdk`, `verify/copilot-sdk`, `verify/cloudflare-agents` and `verify/pi`. The first two start a command-line process, Cloudflare Agents need the Workers runtime, and Pi's coding agent reads files and starts processes. The tab shows the same as a not-here-yet tab, with a note that the SDK runs only in Node.
+
+The command for both is `pnpm --filter ./<harness> test`, beside a Copy command button. If the browser refuses clipboard access, the button asks the reader to select the command instead.
+
+#### Results are written in words
+
+A finished run reports "Finished: N checks held", and adds ", M failed and caught" when a check failed. A run that outlasts its time says "Stopped: the example did not finish in time", and one that throws says "Stopped with an error:" and the message. Under the summary, an ordered list gives every check as "Held" or "Failed" followed by its message, so the colour (olive for held, terracotta for failed) is never the only sign. Anything the example wrote to the console sits in a collapsed "Console" section. The results area is an `aria-live="polite"` region, so a screen reader hears the summary when the run ends.
+
+#### The replay's buttons carry icons
+
+`src/components/replay-html.ts` puts an icon before the label of Restart, Back, Play and Next, in the text colour and hidden from screen readers, which read the label. Play holds two icons, and `components.css` shows the pause icon while the button is pressed. The panel's recorded run is a static copy of the replay's events with every step shown. With the panel closed, a listing and its replay keep their side-by-side layout.
+
+#### How to run `check:playground-panel`
+
+Build the book first, since the check serves `dist/` with the book's own headers and the Worker's `html_handling`, as `check:playground` does. It needs Playwright's Chromium and loads Playwright through `scripts/lib/browser-check.mjs`.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-panel
+```
+
+The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, and asserts these points:
+
+- each runnable listing gains Try it, the header shows Playground, and the note sits before the first listing;
+- Try it opens the panel on the listing's own tab, with the caption's pin, and moves focus into it;
+- a not-here-yet tab and a Node-only tab show their code and their command, and no Run;
+- Run ends in "Finished" and every check reads Held or Failed;
+- the keyboard resizes the divider, and Hide the chapter covers the page;
+- Close returns focus to Try it;
+- the note stays dismissed after a reload, and still shows when `localStorage` throws;
+- a listing and its replay sit side by side at 1280 pixels and stack at 600;
+- no sideways scroll at 360 pixels, with the panel open or closed, and no request leaves the local server.
+
+The check exercises the keyboard only. Nothing tests dragging the divider with a pointer.
+
+#### The panel's page must not live under `/playground/`
+
+The chapters carry the panel and fetch the manifest from `/playground/`, but no page of the book may be served from that folder. The service worker passes `/playground/` through to the network and the offline step leaves it out, so a panel page placed there would never be saved or served offline.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

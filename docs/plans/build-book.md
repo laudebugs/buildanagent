@@ -666,7 +666,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T77](../todos/done/T77-manual-marks-and-themes.md) | Underlines in four styles and eight colours, coral, violet and teal highlights, and a theme picker with a mode switch and five palettes, Clay and Cream, Paper, Slate, Forest and High contrast, each in light and dark (owner's picks, 2026-11-28) | T70 | L |
 | [T78](../todos/done/T78-browser-playground-research.md) | Research a browser playground that runs the book's listings against a model on the reader's device | T5 | M |
 | [T79](../todos/done/T79-playground-runner.md) | Playground runner: a sandboxed iframe, browser bundles of our SDK's examples, the scripted model and the header policy | T5, T78 | M |
-| [T80a](../todos/ongoing/T80a-playground-panel.md) | Playground panel: the docked panel, the header and caption buttons and Node-only tabs, with the scripted model | T79 | M |
+| [T80a](../todos/done/T80a-playground-panel.md) | Playground panel: the docked panel, the header and caption buttons and Node-only tabs, with the scripted model | T79 | M |
 | [T80b](../todos/ready/T80b-playground-editor.md) | Playground editor: CodeMirror with TypeScript diagnostics in both themes | T80a | M |
 | [T81a](../todos/ready/T81a-playground-tool-calling-spike.md) | Playground tool-calling spike: Qwen3 0.6B, 1.7B and 4B through every runnable listing, with a go or no-go rule | T79 | M |
 | [T81b](../todos/ready/T81b-playground-local-model-engine.md) | Playground local model: the WebLLM worker, the tool-call bridge, the header rules and a service-worker test | T81a, T80a | M |
