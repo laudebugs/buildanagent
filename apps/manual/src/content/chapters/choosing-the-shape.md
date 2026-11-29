@@ -146,15 +146,15 @@ Subagents pay when the work is wide, and they lose when it is narrow. Anthropic 
 
 ## Key points
 
-- An agent's shape is set by choices made before any prompt is written: who owns the loop, how the work is planned and how many agents share it. Each choice has a price.
+- An agent's shape is set by choices made before any prompt is written: who owns the loop, how the work is planned and how many agents share it, and each choice has a price.
 - Who owns the loop decides between buying, adopting and building, and moving later costs a rewrite of what you built on top.
-- As of November 2026, the Claude Agent SDK and the Copilot SDK are the ones you buy, and our SDK is the one you build. The OpenAI Agents SDK, the Vercel AI SDK, LangChain.js, Google ADK, Pi and Cloudflare Agents are the ones you adopt.
+- In one study, swapping the harness changed about as many tasks as rerunning the same harness did, so a better score is no reason to buy a loop.
+- Whatever the tier, keep your evaluations and your telemetry in your own hands, because they are what let you leave a tier when the numbers turn.
 - The reason-act loop is the default plan, and an upfront plan or a reflection pass has to earn its extra model calls.
 - We recommend starting with a reason-act loop and adding a plan or a reflection only for a failure you can name. No controlled benchmark that we found compares these patterns under identical models, as of November 2026, so the rule is ours.
 - Code, a classifier or the model can pick the next specialist. In a workflow your code fixes the order, in a router your code or a classifier picks the branch, and in a handoff the model chooses the transfer.
-- Each pick costs a different number of model calls: none when your code picks, one when a classifier or the model does.
-- A subagent keeps its reading out of its parent's context, and the tokens of every room still land on the bill, so the saving is in context, not in cost.
-- We recommend adding a subagent when a single context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat.
+- A subagent keeps its reading out of its parent's context, but every subagent's tokens still land on the bill, so the saving is in context, not in cost.
+- We recommend adding a subagent when one context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat.
 
 ## Exercises
 
