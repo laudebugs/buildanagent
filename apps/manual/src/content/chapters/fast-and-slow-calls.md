@@ -156,6 +156,19 @@ The example's arithmetic is exact and its assumption is ours. It follows the rep
 
 Pick a fixed tier first, then measure what a router adds, because we found no paper that tests Anthropic's write premiums against live traffic, and none compares routing with simply lowering effort, which is Anthropic's first recommendation. Fix a model and an effort for each role, add a cascade with a code check where tests or rules exist, and run any router against that baseline on your own traffic, with the cache priced and cost per solved task as the measure. Anthropic's own page says to "Recheck at every model release, because releases move both the capability gap and the price ratio" [@anthropic-cost-and-intelligence]. This chapter's figures are as of November 2026, so recheck them at the next release.
 
+## Key points
+
+- A call is fast or slow by what it emits, and the choice costs money, time and cache.
+- A decision model is a fast call whose answer is a typed value with a probability for each allowed option.
+- Lower the effort before you change the model: Anthropic's guide to choosing a model says tuning effort is often a better lever than switching models.
+- Change effort without losing the cache. As of November 2026, Anthropic's per-message effort, in beta, keeps the cached prefix, while changing the top-level effort between requests can invalidate it.
+- Ask a decision model questions whose answers form a fixed set.
+- Measure a decision model's calibration on your own data.
+- Keep arithmetic and consent in code. TypeSafe's page on its model's weak spots says arithmetic is not a judgment; a probability states intent, not consent.
+- A cascade escalates on a check that code can run, not on the cheap model's own confidence.
+- A verifier has to cost far less than the slow call, or the cascade saves nothing.
+- In our view, a model router needs a baseline it can beat, a priced cache and a result on your own traffic.
+
 ## Exercises
 
 1. **Take the rule out of the check, and predict who escalates.** In `packages/sdk/examples/14-cascade-with-check.ts`, delete `&& !task.busy.includes(slot.start)`{checked=row-96} from `withRule`{checked=row-96}, and change the second `ask`{checked=row-96} call's list to `["invalid"]`{checked=row-96}, because the slow model now has only two answers to give. Before you run it, predict how many tasks escalate, how many answers are right and what the run costs. Run `tsx examples/14-cascade-with-check.ts` in `packages/sdk`, and name the first check that fails. Then name one kind of wrong answer that the hours test in the edited check of [[lst:cascade-checks]] still catches and the schema check misses. Restore the file with `git checkout -- examples` when you are done.
