@@ -163,7 +163,7 @@ Five of the eight other capstones set no step cap in the file, so those runs end
 - A check proves only the rule you wrote, so write rules an empty answer cannot pass.
 - Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, it needs a condition on the answer's content, on a side effect, or on a count of calls.
 - A complete agent is a lookup tool, a risky tool behind a gate, a typed result and a cap, and its checks say which of them holds.
-- The seven further capstones agree on the shape and differ in the gate: most stop the run and wait for an answer, as ours does, and the Claude Agent SDK and Pi capstones deny or block the escalation.
+- The other capstones share that shape and differ in the gate. The OpenAI Agents SDK, LangChain, Google ADK, Cloudflare Agents and Copilot SDK capstones stop the run and wait for an answer, as ours does; the Claude Agent SDK and Pi capstones deny or block the escalation.
 - The cap is the part of a first agent that is easiest to forget, because a scripted model never loops and a real one can.
 
 ## Exercises
