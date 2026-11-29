@@ -64,8 +64,8 @@ const done = await continueRun(paused.context, { ...options, resolutions }).resu
 check([...escalations].length === 1 && escalations[0] !== "", "after approval the escalation runs exactly once");
 check(done.stopReason === "done" && done.output?.category === "bug", "the run returns a typed triage record");
 check(adapter.calls[0]?.context.system === SYSTEM, "the instructions arrive as the system prompt");
-// A live model may ask for the lookup and the escalation in one answer. The count that holds on any model is a call or
-// more on each side of the pause, and no more than the script's three turns. On the mock, assertComplete() confirms
+// A live model may ask for the lookup and the escalation in one answer. The count that holds on any model is at least
+// one call on each side of the pause, and no more than the script's three turns. On the mock, assertComplete() confirms
 // that all three played.
 const calls = adapter.calls.length;
 check(
