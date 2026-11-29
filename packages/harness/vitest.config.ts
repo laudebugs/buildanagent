@@ -11,8 +11,8 @@ import { defineConfig } from "vitest/config";
 //
 // Bun can't run esbuild when the optimizer is on. With `deps.optimizer.ssr` enabled, Vite appends `?v=<hash>` to the
 // path of every dependency it resolves, Bun keeps that query in a CommonJS module's `__filename`, and esbuild's check
-// that its file is named `main.js` in a `lib` folder fails ("The esbuild JavaScript API cannot be
-// bundled"), because `main.js?v=<hash>` fails its basename test. That stops test/cloudflare from loading. Node drops the query, so the plugin is Bun-only: it is not registered under Node, and
+// that its file is named `main.js` in a `lib` folder fails on `main.js?v=<hash>` ("The esbuild JavaScript API cannot
+// be bundled"), so test/cloudflare doesn't load. Node drops the query, so the plugin is registered only under Bun, and
 // Node never requires esbuild when it loads this config. The plugin serves `esbuild` as a module that requires the
 // package by its plain path. `deps.optimizer.ssr.exclude`, `noDiscovery` and `server.deps.external` don't help, and
 // returning an external id from `resolveId` works on a cold cache only.
