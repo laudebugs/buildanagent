@@ -194,11 +194,25 @@ The claims log for [`the-model-gateway.md`](../src/content/chapters/the-model-ga
 | 146 | The stub refuses a request that carries tools, and its header says the examples send no tools and only the system mark is modelled | § wire format | ✅ | `examples/lib/stub.ts`: `onlySystemMark()` throws when `body.tools` is non-empty; the adapter's other marks, on the last tool and the last user block (`request.ts` lines 186 and 263), are not modelled, and no example sends a tool. The header of `04-retries-caching.ts` now names the Messages API and the model-gateway chapter, with region lines unchanged |
 | 147 | Re-check of the writing review's fixes: the opening says the first tab of each tabbed listing runs on our gateway or our SDK, and the budget paragraph says the loop itself makes the projection and refusal through `run()`'s `budgetUsd` | Opening, § Cost | ✅ | Replaces the opening's "most listings": the nine tabs blocks (`ask-helper-ours`, `scripted-two-methods-ours`, `wire-listing-ours`, `retry-once-ours`, `retry-limits-ours`, `cache-hit-ours`, `prepare-step-ours`, `budget-wrapper-ours`, `budget-refused-ours`) each put our tab first, and `#sonnet-rates` has no tabs block; six come from `packages/gateway/examples` and three from `packages/sdk/examples`, as the todo's table says. The budget wording restates row 133 (`loop.ts` `budgetBlock`) |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 148 | A model gateway sits between your agent loop and the providers' APIs. Retries, caching, reasoning replay and cost accounting live there because only the gateway sees each call both in the loop's terms and in the provider's. | Opening (thesis) | ⚠️ | Opening; rows 5, 9 and 100. Rows 5 and 100 are ⚠️ (our argument, marked as such in the chapter); row 9 backs that the design puts the jobs in the gateway. The bullet restates that argument, which the chapter marks as ours, so the row is ⚠️ like rows 5 and 100 |
+| 149 | Every provider adapter in our gateway implements one streaming method and hides one wire protocol, so the loop can call any provider. | § One streaming method | ✅ | § One streaming method; rows 6, 9, 12 and 119. Rows 6 and 119 for the one streaming method per adapter, row 12 for the two adapters sending different wire protocols (the table's two request paths), row 9 for the adapter leaving retries, usage, cost and caching to the gateway, which is what lets the loop call any provider through one method |
+| 150 | A retry is safe only before the first output, and only for a failure that waiting can fix. | § A retry is safe only before the first output | ✅ | § Retries; rows 28, 30, 31 and 35. Row 28 for "only before any content", rows 30, 31 and 35 for the kinds of failure that waiting can fix |
+| 151 | Prompt caching pays only while the front of the request stays byte for byte the same. | § Prompt caching | ✅ | § Prompt caching; row 49, for the exact-match rule and the identical prefix. The bullet claims only the rule, so the ⚠️ inference of row 59 is not restated |
+| 152 | Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature. | § Reasoning replays only on the model that wrote it | ✅ | § Reasoning; rows 68 and 70, for the judgment against the target model and the dropped foreign blocks |
+| 153 | Every message carries its cost, and the total is unknown, never zero, when the price is unknown. | § Every message carries its cost | ✅ | § Cost; rows 84 and 85, for the cost on each message and the total that is `null`, never zero |
+| 154 | In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap. | § Every message carries its cost | ✅ | § Cost; rows 89, 90 and 133. Rows 89 and 90 for the pre-call projection and the stop, row 133 for `run()` making the check. The chapter says "our loop"; the bullet keeps that scope |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 124 |
+| ✅ confirmed | 130 |
 | ✏️ corrected | 13 |
-| ⚠️ unverified, our argument or an inference marked as such | 10 |
-| Total | 147 |
+| ⚠️ unverified, our argument or an inference marked as such | 11 |
+| Total | 154 |

@@ -155,6 +155,17 @@ Two of the other seven do not pause. The Claude and Pi capstones deny or block t
 
 Five of the eight other capstones set no step cap in the file, so those runs end when the model answers or when something else stops them. OpenAI, ADK and Cloudflare have defaults that apply, and Pi and Copilot have no cap you can set, so your code must end a runaway run there, as [[ch:stopping-and-structured-output]] explains. Ours sets a cap of eight model calls for each run, so a run resumed after a pause gets a fresh eight. The cap is the part of a first agent that is easiest to forget, because a scripted model never loops and a real one can.
 
+## Key points
+
+- A mock model removes the model from a test, so the same code gives the same answer on every run, with no key and no bill, but a passing test proves less than it seems.
+- A mock replaces the provider at one of three seams: an object in your process, a shim inside workerd, or an HTTP API behind a real CLI, and the seam decides what a passing test covers.
+- A test at a seam still proves only that your code handles the answers you scripted.
+- A check proves only the rule you wrote, so write rules an empty answer cannot pass.
+- Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, it needs a condition on the answer's content, on a side effect, or on a count of calls.
+- A complete agent is a lookup tool, a risky tool behind a gate, a typed result and a cap, and its checks say which of them holds.
+- The other capstones share that shape and differ in the gate. The OpenAI Agents SDK, LangChain, Google ADK, Cloudflare Agents and Copilot SDK capstones stop the run and wait for an answer, as ours does; the Claude Agent SDK and Pi capstones deny or block the escalation.
+- The cap is the part of a first agent that is easiest to forget, because a scripted model never loops and a real one can.
+
 ## Exercises
 
 1. **Add one assertion to the capstone, make it fail, then make it pass.** In `verify/vercel-ai-sdk/examples/09-triage-agent.ts`, add `check(JSON.stringify(asks[0].toolCall.input).includes("A-1"), "the approval request names the order the customer mentioned");` after the check that no refund ran before approval. Run `pnpm test` in `verify/vercel-ai-sdk` and confirm that it passes. Then change the scripted refund call to `orderId: "A-2"` and run the tests again. Before you run them, predict which check fails first, and whether the check on the refund list would have caught the wrong order before the approval. Read the failure, restore the file, and run the tests a last time. Which of the file's existing checks would still have passed with the wrong order? Restore the folder with `git checkout -- examples results` when you are done.
