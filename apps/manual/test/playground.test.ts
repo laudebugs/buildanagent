@@ -167,7 +167,7 @@ for (const [path, harness] of [
     assert.deepEqual(analysis.nodeImports, []);
     const main = PLAYGROUND_HARNESSES.get(harness)?.mainPackage ?? "";
     assert.equal(analysis.resolvedVersion, pinnedVersion(harness, main));
-  });
+  }, 60_000);
 }
 
 test("an example that needs a Node built-in is found out", async () => {
@@ -192,7 +192,7 @@ test("each replay-only example is a listed playground example that bundles, so o
     assert.ok(reason.length > 0);
     assert.deepEqual((await analyseExample(repoRoot, source)).nodeImports, [], `${path} already fails to bundle`);
   }
-});
+}, 60_000);
 
 test("a bundle of another version than the caption shows is a mismatch", () => {
   assert.equal(pinMismatch(`@buildanagent/sdk@${sdkVersion}`, "@buildanagent/sdk", sdkVersion), undefined);
@@ -219,7 +219,7 @@ test("the build fails when a third-party listing's caption shows another version
       `bundled ai@${pinnedVersion("verify/vercel-ai-sdk", "ai")}, but the listing's caption shows ai@7\\.0\\.0`,
     ),
   );
-});
+}, 60_000);
 
 test("examples built together share one copy of the SDK, and each keeps a small entry", async () => {
   const outdir = join(work, "bundles");

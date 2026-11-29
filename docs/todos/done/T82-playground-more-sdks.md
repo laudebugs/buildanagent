@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T82` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T79](../done/T79-playground-runner.md) |
@@ -35,19 +35,19 @@ Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four h
 
 ## Tasks
 
-- [ ] Bundle one example per harness in a spike, record any `node:` import or missing shim, and fix the report's claims in its fact-check log if a declared export fails.
-- [ ] Add each harness's stand-in and resolve step, with tests that its exports match the real `check.ts`.
-- [ ] Bundle every example with a replay, and list the replay-only ones.
-- [ ] Extend the Playwright check to run one example per harness in the frame.
-- [ ] Mark the runnable tabs in the book at build time.
+- [x] Bundle one example per harness in a spike, record any `node:` import or missing shim, and fix the report's claims in its fact-check log if a declared export fails. Every example of the three bundled with no `node:` import except the AI SDK's 15 and 17, and the bundles took `shims-browser`, `dist/browser.js` and `dist/web.js`. No shim was missing, but three examples failed at run time; rows T82-1 to T82-5 of the fact-check log record it.
+- [x] Add each harness's stand-in and resolve step, with tests that its exports match the real `check.ts`. `ai-sdk-check.ts`, `openai-agents-check.ts` and `langchain-check.ts` in `src/playground/shims/`, entries in `PLAYGROUND_HARNESSES`, and one export test per stand-in in `test/playground.test.ts`.
+- [x] Bundle every example with a replay, and list the replay-only ones. The build bundles 32 listed examples of the three: 15 AI SDK, 10 OpenAI Agents and 7 LangChain. It prints the 5 replay-only ones with their reasons, and the README's table lists them.
+- [x] Extend the Playwright check to run one example per harness in the frame. `check:playground` runs every bundle and fails unless each bundled harness runs one. With `--channel chrome`, all 58 pass in headless Chrome.
+- [x] Mark the runnable tabs in the book at build time. The build marks each listing and lists its bundle in the manifest, so the three harnesses' listings get Try it as our SDK's do (checked in Chrome on six chapters). `check:playground-panel` and `check:playground-editor` still pass.
 
 ## Acceptance criteria
 
-- [ ] One example per harness passes its checks in Chromium against the scripted model, and the table in the report's "Four harnesses run in a browser" section is updated with what the bundling showed.
-- [ ] No bundle holds a `node:` import.
-- [ ] Every example that stays replay-only has a recorded reason.
-- [ ] Each bundle runs the SDK version its listing's caption shows: the build resolves the AI SDK, OpenAI Agents and LangChain from their own harnesses' `node_modules` (the exact pins), records each main package's resolved version in the manifest, and fails when it differs from the pin the caption shows, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
-- [ ] If any of the three needs a Node shim that changes a package, a changeset exists; otherwise none is added.
+- [x] One example per harness passes its checks in Chromium against the scripted model, and the table in the report's "Four harnesses run in a browser" section is updated with what the bundling showed. Every bundle passes in headless Chrome with the checks its Node transcript recorded. The table's three rows give the counts, and LangChain reads "Yes, except interrupts".
+- [x] No bundle holds a `node:` import. `bundleHarness()` refuses to write one, and the tests check one example per harness.
+- [x] Every example that stays replay-only has a recorded reason: in `manifest.skipped`, the build's output, `REPLAY_ONLY` in `src/playground/build.ts` and the README.
+- [x] Each bundle runs the SDK version its listing's caption shows (`ai` 7.0.173, `@openai/agents` 0.22.0 and `langchain` 1.6.6, each in the manifest's `version`; a test proves the build fails on a mismatched AI SDK pin): the build resolves the AI SDK, OpenAI Agents and LangChain from their own harnesses' `node_modules` (the exact pins), records each main package's resolved version in the manifest, and fails when it differs from the pin the caption shows, which comes from `apps/manual/src/data/harnesses.json` and the harness's `package.json`.
+- [x] If any of the three needs a Node shim that changes a package, a changeset exists; otherwise none is added. Nothing under `packages/` changed, so none is added.
 
 ## Tests
 
@@ -66,8 +66,8 @@ The T79 bundler's tests extended per harness; the Playwright check extended with
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step. The change touches only `apps/manual` and docs, so `pnpm test` ran as the manual's Vitest suite (1,005 tests) and `node --test scripts/*.test.mjs` (165)
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
