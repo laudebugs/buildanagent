@@ -81,9 +81,9 @@ test("the engine worker gets a policy of its own, which alone reaches the local 
   assert.deepEqual(policy.get("connect-src"), ["'self'", ...connectSources(MODEL_HOSTING)]);
   assert.deepEqual(policy.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
   assert.deepEqual(policy.get("default-src"), ["'none'"]);
-  // WebLLM starts no worker of its own, so default-src 'none' blocks every worker; a worker's policy ignores
-  // frame-ancestors, so it is left out.
-  assert.equal(policy.has("worker-src"), false);
+  // WebLLM starts no worker of its own. A worker is checked against worker-src, then child-src, then script-src, never
+  // default-src, so worker-src 'none' blocks a nested one; a worker's policy ignores frame-ancestors, so it is left out.
+  assert.deepEqual(policy.get("worker-src"), ["'none'"]);
   assert.equal(policy.has("frame-ancestors"), false);
   // Exactly one /* rule, which stage-dist.mjs needs to add a preview's noindex header.
   assert.equal(rules.filter((rule) => rule.pattern === "/*").length, 1);

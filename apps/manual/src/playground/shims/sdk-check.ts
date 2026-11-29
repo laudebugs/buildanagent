@@ -82,8 +82,8 @@ export function scripted(steps: ScriptStep[]): { adapter: ScriptedRun; model: Mo
   return { adapter, model: createModel({ adapter, id: SCRIPTED_MODEL_ID }) };
 }
 
-// Whether this run has said that a local run's costs are illustrative: an example that prices several models says it
-// once.
+// Whether this frame has said that a local run's costs are illustrative: an example that prices several models says it
+// once. Each run gets a fresh frame, so the flag starts false again for the next run.
 let priceNoteShown = false;
 
 /** Like `scripted()`, but the model reports itself as a catalog model, so createModel() prices every answer. */

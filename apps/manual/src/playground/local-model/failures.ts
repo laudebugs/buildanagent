@@ -20,8 +20,10 @@ const nameOf = (error: unknown): string =>
 const NO_WEBGPU = new Set(["WebGPUNotAvailableError", "WebGPUNotFoundError", "ShaderF16SupportError"]);
 const OUT_OF_MEMORY = /out of memory|\bOOM\b|allocation failed|Array buffer allocation|device (was )?lost/i;
 const NETWORK = /failed to fetch|networkerror|network error|load failed|cannot fetch|status:? ?(4|5)\d\d/i;
-// Chrome's net error codes, such as ERR_CONNECTION_RESET, in capitals only, so a word like "buffer_err_x" is no match.
-const NET_ERROR = /\bERR_[A-Z_]+/;
+// Chrome's connection error codes, such as ERR_CONNECTION_RESET, in capitals only. Other ERR_ codes, such as
+// ERR_BLOCKED_BY_CSP, are no download failure, and a word like "buffer_err_x" is no match.
+const NET_ERROR =
+  /\bERR_(CONNECTION_|INTERNET_DISCONNECTED|NETWORK_|TIMED_OUT|NAME_NOT_RESOLVED|EMPTY_RESPONSE|ADDRESS_UNREACHABLE)/;
 // WebLLM's IntegrityError, by its class or its message (web-llm 0.2.89, lib/index.js), for a file whose sha384 differs
 // from the hash its record pins.
 const INTEGRITY = /Integrity verification failed for /;

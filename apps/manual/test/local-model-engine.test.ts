@@ -280,8 +280,10 @@ describe("the failure states in words", () => {
     });
     expect(classifyFailure(new Error("Cannot fetch https://huggingface.co/x")).kind).toBe("download");
     expect(classifyFailure(new Error("something else")).kind).toBe("engine");
-    // Chrome's net error codes count as a download failure, but only in capitals and as a word of their own.
+    // Chrome's connection error codes count as a download failure, but only in capitals and as a word of their own.
     expect(classifyFailure(new TypeError("net::ERR_CONNECTION_RESET")).kind).toBe("download");
+    expect(classifyFailure(new TypeError("net::ERR_INTERNET_DISCONNECTED")).kind).toBe("download");
+    expect(classifyFailure(new TypeError("net::ERR_BLOCKED_BY_CSP")).kind).toBe("engine");
     expect(classifyFailure(new Error("buffer_err_x")).kind).toBe("engine");
     expect(classifyFailure(new Error("err_connection_reset")).kind).toBe("engine");
     // A TypeError is a download failure only when its message says so; otherwise it is a bug in the engine.
@@ -661,9 +663,8 @@ describe("the client and the engine worker's service", () => {
     const controller = new AbortController();
     const answer = client.complete(weatherRequest, controller.signal).catch((error: unknown) => error);
     controller.abort();
-    const failed = (await answer) as LocalModelError;
-    expect(failed).toBeInstanceOf(LocalModelError);
-    expect(failed.failure.detail).toMatch(/aborted while the model was loading/);
+    // It rejects as an aborted fetch does, not as a failure of the engine.
+    expect(await answer).toMatchObject({ name: "AbortError" });
     expect(posted.map((command) => command.type)).toEqual(["load"]);
     emit({ type: "ready", model: "1.7b" });
     await loading;
@@ -690,3 +691,29 @@ function handWorker() {
   };
   return { worker, posted, emit };
 }
+
+describe("the stand-in's pricedScripted", () => {
+  it("says once per frame that a local run's costs are illustrative", async () => {
+    // Imported by a path held in a variable, so the type check does not follow it into the SDK's testing entry, whose
+    // gateway mock server does not type-check under this app's compiler options.
+    const shim = "../src/playground/shims/sdk-check.js";
+    const { pricedScripted } = (await import(/* @vite-ignore */ shim)) as {
+      pricedScripted(steps: unknown[], id?: string): unknown;
+    };
+    const frame = globalThis as { __manualPlayground?: unknown };
+    frame.__manualPlayground = { model: { id: "qwen3-1.7b", complete: async () => ({}) } };
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      pricedScripted([]);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0]?.[0])).toMatch(
+        /^note - the costs below use the catalog prices of claude-sonnet-5-5/,
+      );
+      pricedScripted([], "claude-haiku-4-5");
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+      delete frame.__manualPlayground;
+    }
+  });
+});

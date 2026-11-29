@@ -140,8 +140,7 @@ export class LocalModelClient {
     const loading = this.#loading ?? this.load();
     if (signal === undefined) return loading;
     return new Promise((resolve, reject) => {
-      const onAbort = () =>
-        reject(new LocalModelError({ kind: "engine", detail: "the request was aborted while the model was loading" }));
+      const onAbort = () => reject(abortError());
       signal.addEventListener("abort", onAbort, { once: true });
       loading.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
     });

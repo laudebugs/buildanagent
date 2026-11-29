@@ -67,9 +67,10 @@
 # their bytes (us.aws.cdn.hf.co, cdn-lfs*.hf.co or cas-bridge.xethub.hf.co, by where the reader is), and GitHub for
 # WebLLM's compiled model library. src/playground/local-model/hosting.ts holds them as one setting, MODEL_HOSTING, and
 # test/playground.test.ts fails when this list and that setting differ. 'wasm-unsafe-eval' lets WebLLM compile the
-# library. WebLLM starts no worker of its own (a real Qwen3 1.7B run on 2026-11-29 started none), so default-src 'none'
-# blocks any worker, and frame-ancestors is left out because a worker's policy ignores it. The rule follows
+# library. WebLLM starts no worker of its own (a real Qwen3 1.7B run on 2026-11-29 started none). A browser looks up a
+# worker's policy in worker-src, then child-src, then script-src, and default-src is never reached, so worker-src 'none'
+# is what blocks a nested worker. frame-ancestors is left out because a worker's policy ignores it. The rule follows
 # /playground/*, so the worker keeps its CORS header.
 /playground/local-model/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com; base-uri 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'none'; base-uri 'none'
