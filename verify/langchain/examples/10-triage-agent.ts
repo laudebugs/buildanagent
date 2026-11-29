@@ -68,14 +68,18 @@ const first: any = await agent.invoke(
   config,
 );
 check(first.__interrupt__?.[0]?.value?.actionRequests?.[0]?.name === "escalate", "the run pauses at escalate");
-check(JSON.stringify(executed) === '["lookup_customer"]', "the lookup ran; escalate has not");
+// A model may ask for the lookup and the escalation in one answer, and then the middleware holds both until the
+// person decides, so the checks ask only that escalate has not run, not that the lookup already has.
+const ran = (name: string) => executed.includes(name);
+check(!ran("escalate"), "escalate has not run while the run waits");
+const callsBefore = model.callCount;
 
 const done = await agent.invoke(new Command({ resume: { decisions: [{ type: "reject" }] } }), config);
-check(JSON.stringify(executed) === '["lookup_customer"]', "the rejected escalation never runs");
+check(ran("lookup_customer") && !ran("escalate"), "the lookup ran and the rejected escalation never did");
 check(
   done.structuredResponse?.category === "bug" && done.structuredResponse?.priority === "high",
   "the agent returns a typed triage record",
 );
 check(audit.includes("lookup_customer"), "the audit middleware saw the lookup");
-check(model.callCount === 3, "three model calls: lookup, escalate request, triage");
+check(callsBefore >= 1 && model.callCount > callsBefore, "the model was called before the pause and again after it");
 console.log("triage:", JSON.stringify(done.structuredResponse));

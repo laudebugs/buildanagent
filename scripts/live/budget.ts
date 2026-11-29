@@ -59,8 +59,11 @@ export interface LedgerCall {
   model: string;
   projected: number;
   cost: number;
-  /** Whether `cost` comes from the provider's reported usage, or is the projection because none was reported. */
-  basis: "usage" | "projection";
+  /**
+   * Whether `cost` comes from the provider's reported usage, is the projection because none was reported, or is zero
+   * because the provider refused the key (`refuseKey`).
+   */
+  basis: "usage" | "projection" | "refused";
 }
 
 /** The call the guard refused, and the figures that made it refuse. */
@@ -71,6 +74,8 @@ export interface LedgerAbort {
   projected: number | null;
   spent: number;
   reason: string;
+  /** The HTTP status with which the provider refused the run's key, when that is why the run stopped. */
+  status?: number;
 }
 
 export interface Ledger {
@@ -230,4 +235,44 @@ export function settleCall(
   });
   writeLedger(file, ledger);
   return cost;
+}
+
+/**
+ * The HTTP statuses with which a provider refuses the key itself, or its access to the model: 401 for a key that is
+ * missing, wrong, revoked or expired, and 403 for one without permission. No later call with that key can succeed.
+ */
+export const KEY_REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403]);
+
+/**
+ * Records a call the provider refused with one of `KEY_REFUSED_STATUSES`, and stops the run. The provider authenticates
+ * a request before it reads the prompt or writes a token, so the call is recorded at no cost, not at its projection,
+ * and the ledger's refusal names the status, so the report tells the owner to replace the key rather than showing a
+ * flow that changed. Returns the cost recorded, zero.
+ */
+export function refuseKey(file: string, call: PlannedCall, projected: number, status: number): number {
+  const ledger = readLedger(file);
+  const inflight = (ledger.inflight ?? 0) - projected;
+  if (inflight > 0) ledger.inflight = inflight;
+  else delete ledger.inflight;
+  ledger.calls.push({
+    example: call.example,
+    provider: call.provider,
+    model: call.model,
+    projected,
+    cost: 0,
+    basis: "refused",
+  });
+  ledger.aborted ??= {
+    example: call.example,
+    provider: call.provider,
+    model: call.model,
+    projected,
+    spent: ledger.spent,
+    status,
+    reason:
+      `${call.provider} refused the run's key with HTTP ${status}, so no later call could succeed; replace the ` +
+      "key in the live-run environment and start the run again",
+  };
+  writeLedger(file, ledger);
+  return 0;
 }

@@ -125,13 +125,13 @@
     },
     {
       "kind": "check",
-      "line": 71,
-      "message": "the lookup ran; escalate has not",
+      "line": 74,
+      "message": "escalate has not run while the run waits",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 73,
+      "line": 77,
       "model": "model-1",
       "repeated": 5,
       "messages": [
@@ -156,7 +156,7 @@
     },
     {
       "kind": "response",
-      "line": 73,
+      "line": 77,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -184,26 +184,26 @@
     },
     {
       "kind": "check",
-      "line": 74,
-      "message": "the rejected escalation never runs",
-      "pass": true
-    },
-    {
-      "kind": "check",
-      "line": 75,
-      "message": "the agent returns a typed triage record",
+      "line": 78,
+      "message": "the lookup ran and the rejected escalation never did",
       "pass": true
     },
     {
       "kind": "check",
       "line": 79,
+      "message": "the agent returns a typed triage record",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 83,
       "message": "the audit middleware saw the lookup",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 80,
-      "message": "three model calls: lookup, escalate request, triage",
+      "line": 84,
+      "message": "the model was called before the pause and again after it",
       "pass": true
     }
   ]

@@ -222,24 +222,34 @@ async function main() {
       ...(outDir === undefined ? {} : { LIVE_OUT_DIR: outDir }),
       ...(baseURLs[example.provider] === undefined ? {} : { LIVE_BASE_URL: baseURLs[example.provider] }),
     };
+    // The transcript as it was before the example ran, which a refused key puts back (below).
+    const before = existsSync(transcript) ? readFileSync(transcript) : null;
     const result = await runExample({ example, harnessDir: join(REPO_ROOT, harness), env, secrets });
     rmSync(keyFile, { force: true });
     const child = childSpend(ledgerFile);
     spent += child.cost;
     if (child.aborted) aborted = { example: example.file, ...child.aborted };
-    const checks = checksOf(transcript);
-    if (existsSync(transcript)) written.push(transcript);
+    // A call the provider refused for its key says nothing about the example's flow, so the transcript an earlier run
+    // left stays as it was, rather than one that records only the failure or none at all, and the report records none.
+    const refused = child.aborted?.status !== undefined && child.aborted.example === example.file;
+    if (refused) {
+      if (before === null) rmSync(transcript, { force: true });
+      else writeFileSync(transcript, before);
+    }
+    const checks = refused ? [] : checksOf(transcript);
+    if (!refused && existsSync(transcript)) written.push(transcript);
     examples.push({
       ...base,
       outcome: result.outcome,
       calls: child.calls.length,
       spent: child.cost,
       checks: { passed: checks.filter((check) => check.pass).length, total: checks.length },
-      transcript: existsSync(transcript)
-        ? relative(values.out ?? REPO_ROOT, transcript)
-            .split("\\")
-            .join("/")
-        : null,
+      transcript:
+        !refused && existsSync(transcript)
+          ? relative(values.out ?? REPO_ROOT, transcript)
+              .split("\\")
+              .join("/")
+          : null,
       log: result.outcome === "ran" ? "" : result.log,
     });
     console.log(`${result.outcome.padEnd(8)} ${example.file}`);

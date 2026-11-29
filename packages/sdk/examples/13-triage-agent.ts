@@ -57,11 +57,17 @@ const options = {
 const paused = await run({ ...options, system: SYSTEM, input: TICKET }).result;
 check(paused.stopReason === "awaiting_approval", "the run waits for a person before it escalates");
 check(escalations.length === 0, "no escalation before approval"); // book:note side-effect
+const callsBeforeApproval = adapter.calls.length;
 const [request] = paused.stopReason === "awaiting_approval" ? paused.pending : [];
 const resolutions = [{ requestId: request?.id ?? "", decision: "allow" as const }];
 const done = await continueRun(paused.context, { ...options, resolutions }).result;
 check([...escalations].length === 1 && escalations[0] !== "", "after approval the escalation runs exactly once");
 check(done.stopReason === "done" && done.output?.category === "bug", "the run returns a typed triage record");
 check(adapter.calls[0]?.context.system === SYSTEM, "the instructions arrive as the system prompt");
-check(adapter.calls.length === 3, "the run made exactly the three model calls the script holds"); // book:note count
+// A live model may ask for the lookup and the escalation in one answer, so the count that holds on any model is a call
+// on each side of the pause; against the script, assertComplete() then confirms that all three of its turns played.
+check(
+  callsBeforeApproval >= 1 && adapter.calls.length > callsBeforeApproval, // book:note count
+  "the model was called before the pause and again after the approval",
+);
 adapter.assertComplete();
