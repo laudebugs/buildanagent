@@ -73,6 +73,8 @@ export function addEditorTab(tab: EditorTab): void {
   // The download the first run of an edit costs: the compiler and the files it compiles with.
   const download = tab.files.compiler.brotli + tab.files.runtime.brotli;
   let editor: import("../playground/editor/editor.js").PlaygroundEditor | undefined;
+  // Whether focus was on Cancel when the download ended, so it returns to Run, not to the page.
+  let focusRun = false;
   // The example as the book ships it, which the prebuilt bundle runs.
   let bookText: string | undefined;
   let compiler: typeof import("../playground/editor/compiler.js") | undefined;
@@ -90,11 +92,12 @@ export function addEditorTab(tab: EditorTab): void {
     const list = element("ul", "playground__problems");
     for (const row of rows) {
       const item = element("li");
-      const button = element("button", `playground__problem playground__problem--${row.severity}`);
-      button.type = "button";
+      // A problem in another file has no place in the editor to move to, so it is text, not a button.
+      const className = `playground__problem playground__problem--${row.severity}`;
+      const button = row.go ? element("button", className) : element("p", className);
+      if (button instanceof HTMLButtonElement) button.type = "button";
       button.append(element("span", "playground__problem-line", row.place), ` ${row.message}`);
       if (row.go) button.addEventListener("click", row.go);
-      else button.disabled = true;
       item.append(button);
       list.append(item);
     }
@@ -156,12 +159,11 @@ export function addEditorTab(tab: EditorTab): void {
       return false;
     } finally {
       cancel.removeEventListener("click", stop);
-      // Cancel is about to hide, so focus goes back to Run rather than falling to the page.
-      const hadFocus = progress.contains(document.activeElement);
+      // Cancel is about to hide, so focus goes back to Run once Run is enabled again (the click handler does that).
+      focusRun = progress.contains(document.activeElement);
       progress.hidden = true;
       notice.hidden = false;
       showNotice();
-      if (hadFocus) run.focus();
     }
   };
 
@@ -209,6 +211,8 @@ export function addEditorTab(tab: EditorTab): void {
       else await runPrebuilt();
     } finally {
       run.disabled = false;
+      if (focusRun) run.focus();
+      focusRun = false;
     }
   });
   wrap.addEventListener("click", () => {

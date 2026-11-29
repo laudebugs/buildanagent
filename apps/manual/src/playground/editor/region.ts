@@ -56,14 +56,21 @@ export function changeAllowed(editable: Span, from: number, to: number): boolean
  */
 export function checkLine(text: string, message: string, lines: LineRange): string | undefined {
   const lineAt = (offset: number) => text.slice(0, offset).split("\n").length;
-  // Every place the message is written as a literal, in either quote style, in the order they appear.
+  // Every place the message is written as a literal, in any of the three quote styles, in the order they appear.
   const found: number[] = [];
-  for (const quoted of [JSON.stringify(message), `'${message.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`]) {
+  const escaped = message.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+  const forms = [
+    JSON.stringify(message),
+    `'${escaped.replaceAll("'", "\\'")}'`,
+    `\`${escaped.replaceAll("`", "\\`").replaceAll("${", "\\${")}\``,
+  ];
+  for (const quoted of forms) {
     for (let at = text.indexOf(quoted); at >= 0; at = text.indexOf(quoted, at + 1)) found.push(at);
   }
   if (found.length === 0) return undefined;
   const sorted = found.map(lineAt).sort((a, b) => a - b);
   // A message written twice is most likely the listing's own check, so a line inside the listing wins.
-  const line = sorted.find((at) => at >= lines.first && at <= lines.last) ?? sorted[0] ?? 0;
+  const [first = 0] = sorted;
+  const line = sorted.find((at) => at >= lines.first && at <= lines.last) ?? first;
   return line >= lines.first && line <= lines.last ? `line ${line}` : `line ${line}, outside this listing`;
 }

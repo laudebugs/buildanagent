@@ -103,6 +103,13 @@ test("a check is labelled with its line, and as outside the listing when it sits
   assert.equal(checkLine(code, "built at run time", lines), undefined);
 });
 
+test("a message in a template literal, or one holding a line break, is found too", () => {
+  const code = "check(a, `ticked`);\ncheck(b, 'two\\nlines');\n";
+  const lines = { first: 1, last: 2 };
+  assert.equal(checkLine(code, "ticked", lines), "line 1");
+  assert.equal(checkLine(code, "two\nlines", lines), "line 2");
+});
+
 test("a message written twice is placed on the listing's line, whichever quotes come first", () => {
   const code = "check(x, 'twice');\nrun();\ncheck(y, \"twice\");\n";
   assert.equal(checkLine(code, "twice", { first: 3, last: 3 }), "line 3");

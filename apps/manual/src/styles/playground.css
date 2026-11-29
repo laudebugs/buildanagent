@@ -411,6 +411,12 @@ html[data-playground-folded] .playground__divider {
   cursor: pointer;
 }
 
+/* A problem in another file is a line of text: the editor has no place to move to for it. */
+p.playground__problem {
+  margin: 0;
+  cursor: default;
+}
+
 .playground__problem:focus-visible {
   outline: 2px solid var(--color-accent);
 }

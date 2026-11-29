@@ -45,15 +45,19 @@ const workers = new Map<string, Promise<WorkerShape>>();
 export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
   const known = workers.get(typesUrl);
   if (known !== undefined) return known;
-  const remote = Comlink.wrap<WorkerShape & { load(url: string): Promise<void> }>(
-    new Worker(new URL("./ts-worker.ts", import.meta.url), { type: "module", name: "playground-typescript" }),
-  );
+  const thread = new Worker(new URL("./ts-worker.ts", import.meta.url), {
+    type: "module",
+    name: "playground-typescript",
+  });
+  const remote = Comlink.wrap<WorkerShape & { load(url: string): Promise<void> }>(thread);
   const worker = remote.load(typesUrl).then(() => remote as WorkerShape);
   workers.set(typesUrl, worker);
   // A pack that failed to load leaves no worker behind, and the next editor tries again.
   worker.catch(() => {
     workers.delete(typesUrl);
     remote[Comlink.releaseProxy]();
+    // Releasing the proxy does not end a Worker; this does, so a failed load leaves no TypeScript behind.
+    thread.terminate();
   });
   return worker;
 }
@@ -299,9 +303,9 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     const text = view.state.doc.toString();
     const { formatListing } = await import("./format.js");
     const result = await formatListing(text.slice(0, span.from), text.slice(span.from, span.to), text.slice(span.to));
+    if ("error" in result) return `Not formatted: ${result.error}.`;
     // The reader may have typed, or pressed Reset, while Prettier loaded; the result would then overwrite that.
     if (view.state.doc.toString() !== text) return "Not formatted: the code changed while formatting; try again.";
-    if ("error" in result) return `Not formatted: ${result.error}.`;
     if (!result.changed) return "Already formatted.";
     view.dispatch({ changes: { from: span.from, to: span.to, insert: result.listing }, userEvent: "input.format" });
     return "Formatted.";
