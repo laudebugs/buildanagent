@@ -234,11 +234,12 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 ## Key points
 
 - A model gateway sits between your agent loop and the providers' APIs. Retries, caching, reasoning replay and cost accounting live there because only the gateway sees each call both in the loop's terms and in the provider's.
-- Every provider adapter in our gateway implements one streaming method, and a non-streaming call folds that stream into its final message, so each adapter hides one wire protocol and the loop never sees a provider's format.
-- A retry is safe only before the first output, and only for a failure that waiting can fix. By default, as of November 2026, our gateway retries a failed call twice, waiting 2 seconds before the first retry and 4 before the second.
-- Prompt caching pays only while the front of the request stays byte for byte the same, so a changed tool list or tool order resets the cache.
-- Reasoning replays only on the model that wrote it, so our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature, without changing the transcript.
-- Every message carries its cost, and the total is unknown, never zero, when the price is unknown. Before each call, the loop adds that call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap.
+- Every provider adapter in our gateway implements one streaming method and hides one wire protocol.
+- A retry is safe only before the first output, and only for a failure that waiting can fix.
+- Prompt caching pays only while the front of the request stays byte for byte the same.
+- Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature, without changing the transcript.
+- Every message carries its cost, and the total is unknown, never zero, when the price is unknown.
+- In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap.
 
 ## Exercises
 
