@@ -253,12 +253,13 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | 152 | The budget test reads: one scripted 30-step run, not live traffic; across 29 cap settings our check never passed the cap; the after-response check passed it by $0.0105 on average; $0.054 of the cap left unused on average. | § A budget cap stops a run on cost | ✅ | Row 101 and the SDK README's budget figures; "never passed the cap" is the same fact as "overshot by $0 on every one of 29 caps" |
 | 153 | Three headings were added inside the old schema section: "Structured output needs a step in the AI SDK and a tool call in ours", "Constrained decoding still lets a refusal, a cut-off answer and a wrong-case value through" and "Three habits make a validated object safe to use". The Anthropic "limits" are now called "constraints". | Section headings | ✅ | Structure and wording only; rows 56 to 63 still cover the paragraphs |
 | 154 | Low-review edits: the read-the-stop-reason paragraph moved to the end of the two-stop-reasons section; Pi's `"length"` aside was removed (a cut claim, not a changed one); Cloudflare Think "adds a done tool" (was "a final-answer tool"); the opening says the Copilot SDK has no cap you can set, so your code must end its runs with `session.abort()`. | Opening; § Every run has two stop reasons; § Structured output needs a step | ✅ | Rows 76 and 49 for the Copilot and Pi/Think claims; the Think done tool is the same tool the chapter's source row already names; no claim added |
+| 155 | A heading, "Every SDK reaches structured output, and they differ in what happens on failure", now opens the routes paragraph and the schema-failures table; the opening sentence on who decides each ending is one sentence again. | Section headings; opening | ✅ | Structure and wording only; rows 48, 49, 50 to 52 and 148 carry the claims |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 135 |
+| ✅ confirmed | 136 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 154 |
+| Total | 155 |

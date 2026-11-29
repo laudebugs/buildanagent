@@ -10,7 +10,7 @@ switchTo: [B11, B14]
 
 How many times may an agent call its model before something stops it? The eight SDKs this book verifies answer from one to five hundred, as of November 2026. The Vercel AI SDK's `generateText` makes one model call unless you ask for more, and Google's ADK allows five hundred. Pi and the Claude Agent SDK set no cap, so a model that keeps asking for tools keeps getting them. [[tbl:default-caps]] lists all eight. The GitHub Copilot SDK has no cap you can set, so your code must end its runs with `session.abort()`{checked=row-76}.
 
-A cap may be what ended your run, and the SDK may not say so. An agent loop ends in one of three ways. The model answers without asking for a tool. A stop condition you wrote holds. Or a cap runs out. The model decides the first end. You decide the second. The SDK's authors decide the third, and you can override them. A run that ends well still returns prose. Your program usually needs an object with known fields. Set the cap in your SDK's unit, read why a run ended before you trust its answer, and check the answer against a schema.
+A cap may be what ended your run, and the SDK may not say so. An agent loop ends in one of three ways. The model answers without asking for a tool. A stop condition you wrote holds. Or a cap runs out. The model decides the first end, you decide the second, and the SDK's authors decide the third, which you can override. A run that ends well still returns prose. Your program usually needs an object with known fields. Set the cap in your SDK's unit, read why a run ended before you trust its answer, and check the answer against a schema.
 
 ## A cap stops a run after a set count, and each SDK counts in its own unit
 
@@ -160,7 +160,9 @@ In the AI SDK, a structured answer needs a step of its own. The SDK counts "stru
 
 Our SDK needs no step for the answer itself, because the answer is the model's call to the output tool. A failed answer still costs a model call, so give `maxSteps` room for a retry. With `maxSteps: 1`, a failed answer ends the run `max_steps`, as [[tbl:schema-failures]] shows. A model may ignore the output tool and answer in text. The run then ends `done` with `result.output` undefined. Check that `result.output` is present, even on a `done` result.
 
-As of November 2026, every SDK in this book has a route to structured output, and several build it on the done tool from the previous section. The Claude Agent SDK adds a tool called `StructuredOutput`{checked=row-48} that the agent calls with its answer [@claude-agent-sdk-structured-outputs]. Cloudflare Think adds a done tool and stops on it with `hasToolCall`. Our `outputTool()` builds a done tool too. Pi ends a run after a batch of tool calls whose results all set `terminate: true`{checked=row-49}. The Copilot SDK takes a schema as `responseSchema`{checked=row-148}, but its route is still a preview feature. The SDKs differ more in what they do when an answer breaks the schema, as [[tbl:schema-failures]] shows.
+## Every SDK reaches structured output, and they differ in what happens on failure
+
+As of November 2026, every SDK in this book has a route to structured output, and several build it on the done tool from the done-tool section. The Claude Agent SDK adds a tool called `StructuredOutput`{checked=row-48} that the agent calls with its answer [@claude-agent-sdk-structured-outputs]. Cloudflare Think adds a done tool and stops on it with `hasToolCall`. Our `outputTool()` builds a done tool too. Pi ends a run after a batch of tool calls whose results all set `terminate: true`{checked=row-49}. The Copilot SDK takes a schema as `responseSchema`{checked=row-148}, but its route is still a preview feature. The SDKs differ more in what they do when an answer breaks the schema, as [[tbl:schema-failures]] shows.
 
 :::table[What each SDK does when the answer breaks the schema, as of November 2026]{#schema-failures}
 | SDK and option | When the answer does not fit |
