@@ -30,7 +30,7 @@
 //   --max-swap-gb 1               stop before a run when swap has grown by more than this since the start
 //
 // The memory guard. The first full run, on 2026-11-29, ran a 16 GB M1 Pro out of memory: the kernel's watchdog
-// restarted the machine, with swap and the memory compressor full and Chrome among the busiest tasks. So each cell
+// restarted the machine, with swap and the memory compressor full and Chrome among the busiest tasks. Each cell
 // now gets a fresh Chrome, closed when the cell ends so its GPU and WebAssembly memory goes back to macOS, and
 // before every model load and every run the runner reads macOS's free memory (memory_pressure) and the swap in use.
 // When free memory falls below --min-free-gb, or swap grows past --max-swap-gb, it stops cleanly; the results file

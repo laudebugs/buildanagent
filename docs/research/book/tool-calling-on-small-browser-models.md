@@ -1,6 +1,6 @@
 # Qwen3 1.7B and 4B finish the book's tool loops in a browser; Qwen3 0.6B does not, and WebLLM's `tools` parameter fails for all three
 
-**Status:** the measurement finished on 2026-11-29 and the report applies the owner's rule as written before it. The facts below are as of that date. The fact-check log is [fact-check-tool-calling-on-small-browser-models.md](fact-check-tool-calling-on-small-browser-models.md), and every run is in [`tool-calling-spike-run/results.jsonl`](tool-calling-spike-run/results.jsonl).
+**Status:** the measurement finished on 2026-11-29 under the owner's rule, which was written before the first run. Every fact below is dated to that day. The fact-check log is [fact-check-tool-calling-on-small-browser-models.md](fact-check-tool-calling-on-small-browser-models.md), and every run is in [`tool-calling-spike-run/results.jsonl`](tool-calling-spike-run/results.jsonl).
 
 [The browser-playground report](browser-playground.md) named one risk for a local model: no source says how reliably a small model calls tools. We therefore ran the 19 runnable tool-using listings of our SDK against Qwen3 0.6B, 1.7B and 4B, five times each, through two WebLLM bridges and Transformers.js in desktop Chrome with WebGPU. Qwen3 1.7B finished 94 of 95 runs and Qwen3 4B finished 81, so both pass the owner's threshold of 80%, and Qwen3 0.6B finished 2 and fails. Both larger models still pass when a call that an example's own gate denied counts against the run. The playground's picker therefore offers only the larger models, Qwen3 1.7B and 4B, and T81b will build the engine on a manual JSON bridge, because WebLLM's own `tools` parameter refused every run.
 
@@ -12,7 +12,7 @@ The first point is the tool-call requirement. After the smoke run showed Qwen3 0
 
 The second point is a call that the example's own gate denies, which the owner ruled on 2026-11-29 is not a failure. The denied call did what the example's policy said, so the run is judged on what the model did next. The results below follow that ruling, and the verdict gives the strict count beside it, in which a finished run with a denied call fails.
 
-Three outcomes were fixed for the picker. If Qwen3 0.6B passes, it offers all three models. If 0.6B fails and 1.7B or 4B passes, it offers the larger models that pass. If none passes, the playground keeps the scripted model and treats a local model as an experiment. The summary script applies the threshold in code ([`tool-calling-summary.mjs`](../../../apps/manual/scripts/tool-calling-summary.mjs)), so the verdict below is the script's output, not a reading of the table.
+The rule also fixed three outcomes for the picker. If Qwen3 0.6B passes, the picker offers all three models. If 0.6B fails and 1.7B or 4B passes, it offers the larger models that pass. If none passes, the playground keeps the scripted model and treats a local model as an experiment. The summary script applies the threshold in code ([`tool-calling-summary.mjs`](../../../apps/manual/scripts/tool-calling-summary.mjs)), so the verdict below is the script's output, not a reading of the table.
 
 ## The harness runs the real SDK examples against a real model through our own fetch seam
 
@@ -25,7 +25,7 @@ The two WebLLM bridges differ in who writes the tool-call format:
 
 A third bridge, `transformers-tools`, passes the tools to Transformers.js's text-generation pipeline, which applies Qwen3's chat template with them and which gained `tools` in 4.2.0.
 
-A classifier decides each run. It reads the example's first loop, its `continueRun()` resumptions and the loops they start, and names every failure mode it sees. It reports the first in a fixed order as the run's outcome, so that a timeout or runtime error outranks a bad call, and a bad call outranks a loop that merely stopped. The modes are `timeout`, `runtime-error`, `unparseable-call`, `unknown-tool`, `schema-mismatch`, `tool-error`, `step-cap`, `no-tool-call` and `no-final-answer`. Following the owner's ruling, a call that an example's own gate denied is not a failure.
+A classifier decides each run. It reads the example's first loop, its `continueRun()` resumptions and the loops they start, and names every failure mode it sees. It reports the first in a fixed order as the run's outcome, so that a timeout or runtime error outranks a bad call, and a bad call outranks a loop that merely stopped. The modes are `timeout`, `runtime-error`, `unparseable-call`, `unknown-tool`, `schema-mismatch`, `tool-error`, `step-cap`, `no-tool-call` and `no-final-answer`.
 
 The examples' own `check()` assertions do not count toward a run. They assert the scripted model's exact exchange, such as the mock's exact text, and a real model is not meant to reproduce that. A run can therefore finish while those checks fail, and the results file records the checks beside the outcome without using them.
 
@@ -80,7 +80,7 @@ All 285 runs through `tools` failed in under 150 milliseconds, with the same `ru
 
 ## The verdict: Qwen3 1.7B and 4B pass, 0.6B fails, and the picker offers the larger two
 
-Applying the threshold of 80% to the WebLLM rows gives the summary script's output:
+The summary script applies the 80% threshold to the WebLLM rows and prints:
 
 - **Qwen3 0.6B fails:** 2 of 95 runs finished with the best bridge.
 - **Qwen3 1.7B passes:** 94 of 95 runs finished, 99%.
@@ -88,19 +88,22 @@ Applying the threshold of 80% to the WebLLM rows gives the summary script's outp
 
 Counted strictly, with a finished run that included a denied call counted as a failure, the verdict stands. Qwen3 1.7B finishes 89 of 95, 94%, and Qwen3 4B finishes 76 of 95, 80%: exactly 19 failures, the most the threshold allows, and still a pass. Qwen3 0.6B's two finished runs had no denied call, so it stays at 2 of 95.
 
-The picker's outcome is the second of the three fixed ones: it offers only the larger models that pass, Qwen3 1.7B and 4B. Qwen3 0.6B stays out of the picker, which also removes it from the phone sheet, and the owner's rule leaves that change to the owner. The scripted model remains the only choice on a phone, which T84 builds.
+The picker's outcome is the second of the three fixed ones: it offers only the larger models that pass, Qwen3 1.7B and 4B. Qwen3 0.6B stays out of the picker. That also removes it from the phone sheet, a change the owner's rule leaves to the owner, so the scripted model is the only choice on a phone, which T84 builds.
 
 ## T81b, T81c and T84 follow from the result
 
-The result settles four choices for the todos that wait on it.
+The result settles four choices for the todos that wait on it:
 
-First, Qwen3 1.7B is the desktop default, because it is both the most reliable of the passing models (99% against 85%) and the fastest (a median of 2.4 s against 5.3 s). The owner proposed it before the measurement, and the measurement supports it. Second, T81b builds its engine on the manual JSON bridge, whose parser and envelope schema already exist in [`apps/manual/src/playground/local-model/`](../../../apps/manual/src/playground/local-model/) and are unit-tested, and it does not build on WebLLM's `tools` parameter. T81b should re-run the `tools` cells if a later WebLLM release adds Qwen3 to `functionCallingModelIds`. Third, T81c's picker lists Qwen3 1.7B (recommended) and 4B beside the scripted model, with no 0.6B entry. Fourth, T84's phone sheet keeps the scripted model alone, because the one phone-sized candidate, Qwen3 0.6B, fails.
+- **Desktop default (T81c):** Qwen3 1.7B, because it is both the most reliable of the passing models (99% against 85%) and the fastest (a median of 2.4 s against 5.3 s). The owner proposed it before the measurement, and the measurement supports it.
+- **Engine (T81b):** the manual JSON bridge, whose parser and envelope schema already exist in [`apps/manual/src/playground/local-model/`](../../../apps/manual/src/playground/local-model/) and are unit-tested. It does not build on WebLLM's `tools` parameter, and it should re-run the `tools` cells if a later WebLLM release adds Qwen3 to `functionCallingModelIds`.
+- **Picker (T81c):** Qwen3 1.7B (recommended) and 4B beside the scripted model, with no 0.6B entry.
+- **Phone sheet (T84):** the scripted model alone, because the one phone-sized candidate, Qwen3 0.6B, fails.
 
 ## Transformers.js finished 12 of 70 measured runs for Qwen3 0.6B, then stalled twice
 
 The Transformers.js cell is reported beside the verdict and counts toward nothing in it. Of the cell's 95 recorded runs, 70 were measured: 12 finished, 54 failed as `no-tool-call` and 4 as `unparseable-call` (each of those 4 also had no final answer). That gives a share of 17%, and 11 of 70 strictly, because one finished run of `09-gate-and-redact` included a denied call. The finished runs came from four listings: `09-gate-and-redact`, `11-approval-resume`, `12-approval-gate` and `12-approval-tamper`. The median time per measured run was 0.8 s. The other 25 rows were not measured. They are `runtime-error` rows that say the browser had closed, two from runs of `12-budget` that stalled and 23 from later runs that never started. The summary script leaves such rows out of the share and reports them on their own, as "70 runs measured, 25 not measured".
 
-Each stall followed the same pattern. One run made no progress after the model loaded, and swap grew by 5 GB or more while the run sat. The first, on `12-budget` run 0, was stopped by hand after 8 minutes with swap at 6 GB. The second, on the resumed `12-budget` run 1, was stopped by hand after 20 minutes, while swap had grown from 1.3 GB to 6.8 GB. The runner recorded the 23 remaining runs of the cell as `runtime-error` when that second stop closed the browser. Qwen3 1.7B and 4B were therefore never measured on Transformers.js. The result for 0.6B alone shows the same weakness as the WebLLM manual bridge, which is no tool call, so the run does not change the verdict. We cannot say whether the stalls come from Transformers.js, ONNX Runtime Web or this machine's memory.
+Each stall followed the same pattern. One run made no progress after the model loaded, and swap grew by 5 GB or more while the run sat. The first, on `12-budget` run 0, was stopped by hand after 8 minutes with swap at 6 GB. The second, on the resumed `12-budget` run 1, was stopped by hand after 20 minutes, while swap had grown from 1.3 GB to 6.8 GB. The runner recorded the 23 remaining runs of the cell as `runtime-error` when that second stop closed the browser. Qwen3 1.7B and 4B were therefore never measured on Transformers.js. The 0.6B result shows the same weakness as the WebLLM manual bridge, no tool call, so it does not change the verdict. We cannot say whether the stalls come from Transformers.js, ONNX Runtime Web or this machine's memory.
 
 ## An out-of-memory crash led to a memory guard
 
@@ -111,7 +114,7 @@ The first full attempt, on 2026-11-29, ran the machine out of memory. A kernel w
 - **An in-run watchdog** that reads memory every 5 seconds during a run and closes Chrome at once on a breach.
 - **WebLLM cells first**, so the verdict's cells run before the Transformers.js cell.
 
-The two stalls led to two more changes after the measurement. First, the runner now has its own timeout. The page's timer cannot fire while the page or its GPU is stuck, so the runner waits the run's 300 seconds plus 60 more for a result. When none comes, it closes Chrome, records a `timeout` that says the page stopped responding, and opens a fresh Chrome with the model for the next run. Second, a run whose page or browser closed under it is no longer recorded: the runner reopens Chrome and goes on, and a later resume runs the skipped run again. A resume also reruns the 25 page-closed rows already in the results file, which stays as recorded.
+The two stalls led to two more changes after the measurement. First, the runner now has its own timeout. The page's timer cannot fire while the page or its GPU is stuck, so the runner waits the run's 300 seconds plus 60 more for a result. When none comes, it closes Chrome, records a `timeout` that says the page stopped responding, and opens a fresh Chrome with the model for the next run. Second, a run whose page or browser closed under it is no longer recorded: the runner reopens Chrome and goes on, and a later resume runs the skipped run again. A resume also reruns the 25 page-closed rows already in the results file, and the file keeps those rows as recorded.
 
 The guard stopped the run four times on swap growth (1.7 GB and 1.2 GB over a 1.0 GB limit, then 3.1 GB and 4.6 GB over 3.0 GB), and the owner raised the swap limit to 3 GB and then to 8 GB. The run notes record each stop and resume. A guard stop leaves the results file as it was, because the file keeps every finished run and a rerun skips them.
 
