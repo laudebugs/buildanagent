@@ -39,7 +39,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:header` | Build | The sticky header stays fixed, 56px and never hidden on a desktop, 52px on a phone, where it hides on a scroll down and returns on a scroll up | 34 s |
 | `check:reading` | Build | Each typeface pairing and text size, stored before load, reaches `<html>` in the first frame and requests only its own fonts | 26 s |
 | `check:settings` | Build, plus its own book for the offline part | The reading panel opens, applies and stores a choice, survives a reload, says so when storage refuses writes (on the panel's first opening, so a page view that never opens it writes nothing) and works offline | 53 s |
-| `check:note-popover` | Build | A new note opens only its popover at the passage, which follows scrolling and resizing | 13 s |
+| `check:note-popover` | Build | A selection opens only its popover at the passage, which marks it and takes its note, and follows scrolling and resizing | 13 s |
 | `check:notes-panel` | Build | The notes panel sits below the header, each card shows two buttons, and its menus, Delete, Share and Export work | 11 s |
 | `check:note-editor` | Build | The note editor takes focus, and each way of closing it leaves no stray state | 7 s |
 | `check:marks` | Build | Each underline style draws its line, Firefox 145 gets the fallback shade, the selection's popover makes an underline and a mark's popover changes it, each theme paints the first frame, and the theme list works from the keyboard | 10 s |

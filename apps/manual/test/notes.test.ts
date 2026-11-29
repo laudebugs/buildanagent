@@ -1487,9 +1487,6 @@ test("a selection offers the popover without moving focus or clearing the select
   assert.ok(!win.document.activeElement?.closest(".notes-pop"), "focus stays on the page");
   assert.equal(selectedText(win), SELECTED, "the selection stays, to extend or copy");
   assert.deepEqual(painted(win, PLAIN), ["a contract with a model"], "and the browser's selection shows the passage");
-  const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
-  popButton(win, "Green").dispatchEvent(press as unknown as Event);
-  assert.equal(press.defaultPrevented, true, "a press on a control keeps the selection");
   popAction(win, "save").click();
   assert.deepEqual(
     storedItems(win).map((found) => [found.quote, found.color, found.note]),
@@ -1507,6 +1504,17 @@ test("a selection offers the popover without moving focus or clearing the select
     true,
     "the panel offers no marked passage again",
   );
+});
+
+test("a press on a control of an offered popover keeps the selection, and a press in its field does not", async () => {
+  const { win } = stage([CONTRACT]);
+  await offerSelection(win);
+  const onChip = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  popButton(win, "Green").dispatchEvent(onChip as unknown as Event);
+  assert.equal(onChip.defaultPrevented, true);
+  const inField = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  (q(win, ".notes-pop__field") as Element).dispatchEvent(inField as unknown as Event);
+  assert.equal(inField.defaultPrevented, false, "the field still takes focus and its caret");
 });
 
 test("a choice takes up the offered popover: the selection goes, the mark previews, and the popover stays", async () => {
@@ -1546,18 +1554,19 @@ test("a selection made while a pointer is down opens the popover once the pointe
   assert.deepEqual(calls, ["show"], "the release opens it");
 });
 
-test("a right-button press or a window that loses focus mid-press never leaves the popover waiting for a release", async () => {
+test("a right-button press never leaves the popover waiting for a release", async () => {
   const { win, calls } = stage([CONTRACT]);
   win.document.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true, isPrimary: true, button: 2 }));
   await offerSelection(win);
-  assert.deepEqual(calls, ["show"], "a right-click's press does not hold the popover back");
-  (win as unknown as globalThis.Window).getSelection()?.removeAllRanges();
-  win.document.dispatchEvent(new win.Event("selectionchange"));
-  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+  assert.deepEqual(calls, ["show"], "a right-click's menu can swallow its release");
+});
+
+test("a window that loses focus mid-press stops waiting for the release", async () => {
+  const { win, calls } = stage([CONTRACT]);
   win.document.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
   win.dispatchEvent(new win.Event("blur"));
   await offerSelection(win);
-  assert.deepEqual(calls, ["show", "hide", "show"], "a blur ends the wait for a release");
+  assert.deepEqual(calls, ["show"]);
 });
 
 test("Ctrl+Enter or Cmd+Enter in the field saves the mark with its note, and Enter alone writes a new line", () => {

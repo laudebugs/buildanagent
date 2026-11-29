@@ -915,6 +915,13 @@ class Notes {
     /** The highlights as drawn, each with its range and its paint order, for the click test and the note dots. */
     this.drawn = [];
     this.canPop = typeof win.HTMLElement?.prototype?.showPopover === "function";
+    /**
+     * The popover's phase on a selection: offered (opened by the selection, focus and selection untouched) and held
+     * (taken up by a choice, the field or the shortcut). A press waits for its release before a selection is offered.
+     */
+    this.popOffered = false;
+    this.popHeld = false;
+    this.pointerDown = false;
     this.reload();
     // The chapter's text model is built once and rebuilt only after the article's text or the attributes that decide
     // which text counts have changed.
@@ -1127,8 +1134,8 @@ class Notes {
 
   /**
    * Puts the popover's parts in their order, which is also their reading and tab order. Under the passage the mark comes
-   * first and the note after it. As a bottom sheet the field comes first, right under the handle
-   * and above the on-screen keyboard, then the colours, which scroll with the sheet, and the actions at its foot.
+   * first and the note after it. As a bottom sheet the field comes first, right under the handle and above the
+   * on-screen keyboard, then the colours, which scroll with the sheet, and the actions at its foot.
    */
   arrangePop(sheet) {
     const text = [this.popQuote, this.popNote, this.popField, this.popMeta];

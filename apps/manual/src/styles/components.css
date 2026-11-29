@@ -2216,7 +2216,6 @@
 }
 
 /* The Notes button sits in the window's corner, fixed, so it never moves the chapter's text. */
-
 .notes-open {
   position: fixed;
   right: max(0.5rem, env(safe-area-inset-right));
