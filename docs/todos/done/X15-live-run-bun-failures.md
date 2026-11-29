@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X15` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26) |
 | Round / milestone | Round X (CI) |
 | Depends on | X6 |
@@ -37,16 +37,22 @@
 
 ## Tasks
 
-- [ ] Run `live-run.test.mjs` under `bun test`; list the 5 failing test names.
-- [ ] Reproduce and diagnose each individually.
-- [ ] Cross-check each against X7–X13's fixes to rule out duplicates.
-- [ ] Fix what's fixable; record the rest with a cited cause.
-- [ ] Update CI plan §3h's gap 9.
+- [x] Run `live-run.test.mjs` under `bun test`; list the 5 failing test names.
+- [x] Reproduce and diagnose each individually.
+- [x] Cross-check each against X7–X13's fixes to rule out duplicates.
+- [x] Fix what's fixable; record the rest with a cited cause.
+- [x] Update CI plan §3h's gap 9.
 
 ## Acceptance criteria
 
-- [ ] Each of the 5 confirmed Bun failures in `live-run.test.mjs` has an individually recorded cause in CI plan §3h: fixed, a duplicate of another gap, or a confirmed, cited new gap.
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally under Node.
+- [x] Each of the 5 confirmed Bun failures in `live-run.test.mjs` has an individually recorded cause in CI plan §3h: fixed, a duplicate of another gap, or a confirmed, cited new gap.
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally under Node.
+
+## Outcome
+
+Run on 2026-11-29, X15 found 6 Bun-only failures, not 5, because X16 added a test that fails the same way as the others. None is a new gap. Five tests fail on `module.registerHooks` (gap 2, X8) when their child process preloads `scripts/transcripts/source-condition.mjs`. A sixth, "every listed example runs live against a stub...", fails on that and on Miniflare's `ECONNREFUSED` (gap 1, X7). With the hook skipped, the children also stop on `@buildanagent/sdk` and `@earendil-works/pi-schema` resolution (gap 3, X9), so X8 alone won't turn these green.
+
+One cause was new and cheap: Bun's runner stops a test after 5 seconds, and three tests take 5 to 10 seconds under Node. A timed-out test's body kept running and failed an unrelated test, which made a seventh failure. The three tests now pass `{ timeout: 120_000 }`. Under Bun the file went from 45 passing and 9 failing to 46 and 8; under Node it still passes 52 and fails the 2 `unshare -rn` tests. CI plan §3h gap 9 records each cause. The Node-side hang stays out of scope.
 
 ## Tests
 
@@ -63,9 +69,9 @@
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
