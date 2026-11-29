@@ -1505,4 +1505,11 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | docs/restore-openai-live-transcripts-5 | The Anthropic job of 2026-11-29 ran every example, so its four transcripts stay | BK18 | ✅ | #512's report: the four Anthropic examples ran, with 9 of 9, 6 of 6, 5 of 5 and 6 of 6 checks passed and three model calls each |
 | docs/restore-openai-live-transcripts-6 | Rows X16-4 and X16-5 still hold, and the transcript of our SDK's OpenAI run that they cite, from #359, is on `main` again | This log | ✅ | Both rows describe the run of 2026-11-29 and #359's committed file, not main's state; #520 restores `packages/sdk/results/live/openai/13-triage-agent.json` byte for byte from c830551d, whose copy is #359's (`git log c830551d -- <path>` ends at 7cdbe44a, #359) |
 
-**Totals:** 919 claims: 792 ✅, 107 ✏️, 20 ⚠️.
+## T90: the checks that only the script can pass
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T90a-1 | Qwen3 1.7B finishes 94 of T81a's 95 loops | BK25 | ✅ | `docs/research/book/tool-calling-spike-run/results.jsonl`, rows with `cell.model` `Qwen3-1.7B-q4f16_1-MLC` and `cell.bridge` `manual`: 95 measured rows, 94 with outcome `finished`, 1 `tool-error`; T81a's `summary.txt` prints the same 94 |
+| T90a-2 | In only 30 of those 94 finished runs does every check of the listing hold | BK25 | ✅ | The same rows: 30 of the 94 `finished` rows have `checks.failed` 0; every finished row carries a checks count. Recounted 2026-11-29 |
+
+**Totals:** 921 claims: 794 ✅, 107 ✏️, 20 ⚠️.
