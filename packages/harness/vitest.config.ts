@@ -11,33 +11,34 @@ import { defineConfig } from "vitest/config";
 //
 // Bun can't run esbuild when the optimizer is on. With `deps.optimizer.ssr` enabled, Vite appends `?v=<hash>` to the
 // path of every dependency it resolves, Bun keeps that query in a CommonJS module's `__filename`, and esbuild's check
-// that it sits inside its own package fails ("The esbuild JavaScript API cannot be bundled"). That stops
-// test/cloudflare from loading. Node drops the query. The plugin below serves `esbuild` as a module that requires the
+// that its file is named `main.js` in a `lib` folder fails ("The esbuild JavaScript API cannot be
+// bundled"), because `main.js?v=<hash>` fails its basename test. That stops test/cloudflare from loading. Node drops the query, so the plugin is Bun-only: it is not registered under Node, and
+// Node never requires esbuild when it loads this config. The plugin serves `esbuild` as a module that requires the
 // package by its plain path. `deps.optimizer.ssr.exclude`, `noDiscovery` and `server.deps.external` don't help, and
 // returning an external id from `resolveId` works on a cold cache only.
 const ESBUILD = "\0esbuild-unversioned";
 
-export default defineConfig({
-  plugins: [
-    {
-      name: "esbuild-unversioned",
-      enforce: "pre",
-      resolveId: { filter: { id: /^esbuild$/ }, handler: () => ESBUILD },
-      load: {
-        filter: { id: new RegExp(`^${ESBUILD}$`) },
-        handler() {
-          const require = createRequire(import.meta.url);
-          const names = Object.keys(require("esbuild")).filter((name) => name !== "default");
-          return [
-            `import { createRequire } from "node:module";`,
-            `const esbuild = createRequire(${JSON.stringify(require.resolve("esbuild"))})("esbuild");`,
-            `export default esbuild;`,
-            ...names.map((name) => `export const ${name} = esbuild.${name};`),
-          ].join("\n");
-        },
-      },
+const esbuildUnversioned = {
+  name: "esbuild-unversioned",
+  enforce: "pre" as const,
+  resolveId: { filter: { id: /^esbuild$/ }, handler: () => ESBUILD },
+  load: {
+    filter: { id: new RegExp(`^${ESBUILD}$`) },
+    handler() {
+      const require = createRequire(import.meta.url);
+      const names = Object.keys(require("esbuild")).filter((name) => name !== "default");
+      return [
+        `import { createRequire } from "node:module";`,
+        `const esbuild = createRequire(${JSON.stringify(require.resolve("esbuild"))})("esbuild");`,
+        `export default esbuild;`,
+        ...names.map((name) => `export const ${name} = esbuild.${name};`),
+      ].join("\n");
     },
-  ],
+  },
+};
+
+export default defineConfig({
+  plugins: process.versions.bun ? [esbuildUnversioned] : [],
   ssr: {
     resolve: {
       conditions: ["source", "module", "node", "development|production"],

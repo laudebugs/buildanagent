@@ -48,12 +48,12 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 - [x] For each remaining failing file, reproduce one failing test with verbose output and trace its actual error.
 - [x] Find the cause of the skip-count jump (104 → 160): which file's setup throws under Bun before registering its cases.
 - [x] Classify every remaining failure: instance of an existing gap, or new.
-- [x] Fix what's cheap; split anything larger into a new todo.
+- [ ] Fix what's cheap; split anything larger into a new todo. (H3 is not fixed and has no todo yet; the owner numbers the proposed splits: H3's root cause, and a Bun report about `?v=` in `__filename`.)
 - [x] Update CI plan §3h's `harness` row and its "not individually root-caused" note with the final count and causes.
 
 ## Acceptance criteria
 
-- [x] Every one of `harness`'s Bun failures (after X7 and X8 land) has a recorded cause in CI plan §3h: fixed, a known gap, or a new todo.
+- [ ] Every one of `harness`'s Bun failures (after X7 and X8 land) has a recorded cause in CI plan §3h: fixed, a known gap, or a new todo. (H3 has only a guessed cause and no todo; the owner numbers the proposed splits.)
 - [x] The skip-count jump from 104 to 160 is explained.
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally under Node.
 
