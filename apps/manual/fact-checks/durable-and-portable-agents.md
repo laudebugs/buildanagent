@@ -69,11 +69,24 @@ The claims log for [`durable-and-portable-agents.md`](../src/content/chapters/du
 | 43 | After the rewording: the 12-factor report found no "webhook", "cron" or "idempot" in the agent plan on 2026-11-18, and a receiver that reads the sender's id sees a repeat | § Every trigger | ✅ | Re-check of rows 32 and 29: same sources; the sentence dropped its todos clause and the search terms stay |
 | 44 | The figure caption now says the effect store row is built and the sandbox row is decided and not built | Figure `seams` | ✅ | Re-check of rows 15, 17 and 18 |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 45 | An agent that runs for minutes, waits for a person for hours and wakes on a timer cannot live in one process. Three rules follow: keep state and schedule in storage, put every host-specific part behind a seam, and drop a repeated trigger by the id its sender gave it. | Opening (thesis) | ✅ | Opening and rows 2, 13, 29 and 35. The chapter's own opening, restated; the three rules are the three sections' claims. The ✅ covers a faithful restatement, not proof of the rules |
+| 46 | An agent's state and schedule survive an eviction because they live in storage, and a field in memory does not. The alarm then wakes a new instance, which reads the state. | § State and a schedule | ✅ | § State and a schedule survive an eviction; rows 2, 3, 5 and 6 |
+| 47 | Our harness aims to run the same loop, tools and permission pipeline on Cloudflare, AWS and Vercel, by putting each host-specific part behind a seam. The seams are a session store, a session lock, a scheduler, a key store, a sandbox client, an egress policy, a transport and an effect store. | § Seven seams | ✅ | § Seven seams plus one; rows 13, 14 and 27. Row 13 for the seven seams and the targets, row 14 for the effect store as the eighth, row 27 (⚠️) for the shared-cargo split the chapter calls our aim. The ✅ covers a faithful restatement, including "aims", not proof that the harness runs unchanged on each target |
+| 48 | As of November 2026, only the effect store is built on all three targets, and Cloudflare is the only target our harnesses run. The other cells in our table of seams are our inference from the platforms' documentation, and none has been run. | § Seven seams | ✅ | § Seven seams plus one; rows 17, 18, 22, 23, 42 and 44. Row 17 (⚠️) for the cells being our inference and untested, row 18 for the three effect stores, row 23 for Cloudflare as the only target run, rows 22 and 42 for "as of November 2026". The ✅ covers a faithful restatement, including the inference marking, not proof of the cells |
+| 49 | Every trigger carries an id from its sender, and the agent writes that id before it starts work, so a repeated delivery starts nothing. An id the agent invented would differ on each arrival. | § Every trigger | ✅ | § Every trigger carries an id; rows 29, 30, 35 and 36. Row 29 for the sender's id, row 35 for writing the id before starting a task, row 36 for a repeat starting nothing, row 30 (⚠️) for the invented id differing on each arrival. The ✅ covers a faithful restatement, not proof of row 30's reasoning |
+| 50 | The stamp and the task must be written in one atomic step. Without that, a crash between them leaves a stamped id whose task never began, and a redelivery of that id is dropped for good. | § Every trigger | ✅ | § Every trigger, the closing paragraph; rows 40 and 41. Row 40 for the atomic step in the Durable Object, row 41 (⚠️) for the crash between stamp and task. The ✅ covers a faithful restatement, not proof: row 41 is our reasoning, untested on DynamoDB or Postgres |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 37 |
+| ✅ confirmed | 43 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our inference or an absence, marked as ours in the text | 7 |
-| Total | 44 |
+| Total | 50 |
