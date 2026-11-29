@@ -634,21 +634,27 @@
   outline-offset: -2px;
 }
 
-/* The table's own lines: a heavy rule under the header row in the muted text colour, which reaches 3:1 on the page in
-   both themes where a divider colour does not, and a light rule under each body row in the divider colour, which is
-   decorative only: the cell padding and the lines together separate rows, as dividers may. A header cell takes the
-   left edge only when its column has no alignment of its own, because a column written `---:` or `:---:` reaches the
-   page as an align attribute, which any rule here would override. */
+/* The table's lines, open and banded (the owner's pick B4, 2026-11-28): a 2px rule above and below the table and a
+   1px rule under the header row, all in the muted text colour, which reaches 3:1 on the page in every theme. The table
+   has no side edges, so it stays part of the page. Between columns runs a light line in the divider colour, and every other body row takes the band shade; both are
+   decorative only, and body text and links keep 4.5:1 on the band. The band, not a rule under each row, separates the
+   rows, so a row of several lines still reads as one. A printer drops backgrounds, so on paper each body row gets the
+   divider rule under it instead. A header cell aligns left only when its column has no alignment of its own, because
+   a column written `---:` or `:---:` reaches the page as an align attribute, which any rule here would override. */
 .table__scroll table {
   width: 100%;
   border-collapse: collapse;
+  border-block: 2px solid var(--color-text-muted);
 }
 
 .table__scroll th,
 .table__scroll td {
   padding: 0.5rem 0.75rem;
   vertical-align: top;
-  border-bottom: 1px solid var(--color-rule);
+}
+
+.table__scroll :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--color-rule);
 }
 
 .table__scroll th:not([align]) {
@@ -657,7 +663,17 @@
 
 .table__scroll thead th {
   font-weight: 600;
-  border-bottom: 2px solid var(--color-text-muted);
+  border-bottom: 1px solid var(--color-text-muted);
+}
+
+.table__scroll tbody tr:nth-child(even) {
+  background-color: var(--color-table-band);
+}
+
+@media print {
+  .table__scroll tbody tr + tr :is(th, td) {
+    border-top: 1px solid var(--color-rule);
+  }
 }
 
 .figure__stage {
@@ -1722,7 +1738,8 @@
 
 /* The popover opens under the passage a reader selects or clicks, or as a bottom sheet on a narrow window. It is a
    native popover, so it closes on a click outside and on Escape, and the script places it through the style object,
-   which the content security policy allows. It is wide enough for four colour chips in a row. */
+   which the content security policy allows. It is wide enough for four colour chips in a row. A box the reader has
+   moved aside is a manual popover, which closes only on Escape and its own buttons. */
 .notes-pop {
   position: fixed;
   inset: auto;
@@ -1750,6 +1767,62 @@
 /* While its passage is scrolled out of the window, an open popover is hidden rather than left over other text. */
 .notes-pop[data-offscreen] {
   visibility: hidden;
+}
+
+/* On a desktop the box can be moved aside (the owner's pick C1, 2026-11-28): a grip bar across its top, a button the
+   pointer drags and the arrow keys move, shown only to a fine pointer outside the sheet, so a touch screen and a phone
+   keep the sheet as it was. A moved box is free, `data-free`, and lifts off the page with a deeper shadow; with reduced
+   motion the shadow comes without a transition. */
+.notes-pop__grip {
+  display: none;
+}
+
+@media (pointer: fine) {
+  .notes-pop:not([data-sheet]) .notes-pop__grip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    block-size: 16px;
+    margin: -12px -14px -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px 5px 0 0;
+    background: none;
+    color: var(--color-text-muted);
+    cursor: grab;
+    touch-action: none;
+  }
+}
+
+.notes-pop__grip:hover {
+  color: var(--color-text);
+}
+
+.notes-pop__grip:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.notes-pop__grip svg {
+  inline-size: 22px;
+  block-size: 6px;
+  fill: currentcolor;
+}
+
+.notes-pop[data-dragging],
+.notes-pop[data-dragging] .notes-pop__grip {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.notes-pop[data-free] {
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notes-pop {
+    transition: box-shadow 0.15s ease;
+  }
 }
 
 .notes-pop__grab {
