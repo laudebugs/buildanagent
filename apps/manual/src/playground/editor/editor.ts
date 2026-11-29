@@ -186,6 +186,8 @@ export interface EditorOptions {
   readonly onEdit: (edited: boolean) => void;
   /** The listing's label, which names the editor for assistive technology. */
   readonly label: string;
+  /** The id of the text that says which lines the reader may edit, which the editor's content points at. */
+  readonly describedBy?: string;
 }
 
 /** Builds the editor in `parent`. The TypeScript features arrive when the worker has loaded the types pack. */
@@ -274,7 +276,10 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       ...historyKeymap,
       ...defaultKeymap,
     ]),
-    EditorView.contentAttributes.of({ "aria-label": `Editor for ${options.label}` }),
+    EditorView.contentAttributes.of({
+      "aria-label": `Editor for ${options.label}`,
+      ...(options.describedBy === undefined ? {} : { "aria-describedby": options.describedBy }),
+    }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         // A compile error belongs to the code that was compiled; the next edit clears it.

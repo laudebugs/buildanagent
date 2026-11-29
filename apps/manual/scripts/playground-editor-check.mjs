@@ -82,6 +82,29 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.match(folds[0], /^Lines 1–\d+, read-only/);
   const original = await docText(page);
 
+  // The toolbar: Run and Reset at the start, Format and Wrap lines at the end, all below the editor.
+  const order = await panel
+    .locator(".playground__toolbar button")
+    .evaluateAll((buttons) => buttons.map((button) => button.textContent.trim()));
+  assert.deepEqual(order, ["Run", "Reset", "Format", "Wrap lines"], "the toolbar's buttons, in order");
+  const below = await panel.evaluate((tab) => {
+    const editor = tab.querySelector(".playground__editor").getBoundingClientRect();
+    return tab.querySelector(".playground__toolbar").getBoundingClientRect().top >= editor.bottom;
+  });
+  assert.ok(below, "the toolbar sits below the editor");
+
+  // The bar in the gutter marks exactly the listing's lines, and the caption explains it to every reader.
+  const marked = () =>
+    panel
+      .locator(".cm-lineNumbers .cm-playground-editable-gutter")
+      .evaluateAll((cells) => cells.map((cell) => Number(cell.textContent)));
+  const span = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  assert.deepEqual(await marked(), span, "the gutter bar marks the listing's lines");
+  const caption = panel.locator(".playground__locked-note");
+  assert.match(await caption.innerText(), /^Edit the marked lines/);
+  const describedBy = await panel.locator(".cm-content").getAttribute("aria-describedby");
+  assert.equal(describedBy, await caption.getAttribute("id"), "the editor points screen readers at the caption");
+
   // A keystroke in the read-only context changes nothing.
   await content.click();
   await page.keyboard.press("ControlOrMeta+Home");
@@ -116,6 +139,7 @@ async function checkTheme(browser, origin, colorScheme) {
   await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
   await page.keyboard.press("End");
   await page.keyboard.type('\nconst broken: number = "not a number";');
+  assert.deepEqual(await marked(), [...span, last + 1], "an added line joins the marked lines");
   const problem = panel.locator(".playground__problem").first();
   await problem.waitFor({ timeout: 30_000 });
   assert.match(await problem.textContent(), /^Line \d+ Type 'string' is not assignable to type 'number'/);

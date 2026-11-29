@@ -9,10 +9,12 @@ export function editableSpan(initial: Span): { field: StateField<Span>; extensio
   const field = StateField.define<Span>({
     create: () => initial,
     // An edge moves outward when the reader types at it, so text typed at the last character stays editable.
-    update: (span, transaction) => ({
-      from: transaction.changes.mapPos(span.from, -1),
-      to: transaction.changes.mapPos(span.to, 1),
-    }),
+    // The same span when the document did not change, so what is computed from it (the gutter marks) is not redrawn
+    // on every cursor move.
+    update: (span, transaction) =>
+      transaction.docChanged
+        ? { from: transaction.changes.mapPos(span.from, -1), to: transaction.changes.mapPos(span.to, 1) }
+        : span,
   });
   const filter = EditorState.changeFilter.of((transaction) => {
     if (!transaction.docChanged) return true;

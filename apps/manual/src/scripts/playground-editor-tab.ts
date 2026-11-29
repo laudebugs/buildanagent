@@ -1,9 +1,11 @@
 // A runnable tab with the editor (book plan BK25). The tab shows the listing's code until the editor has
-// loaded, then the editor: the listing's lines are editable, the rest of the file folded and read-only. Under it sit
-// the problems strip, Run and the results.
+// loaded, then the editor: the listing's lines are editable and marked by a bar in the gutter, the rest of the file
+// folded and read-only. Under it, in order: the caption that explains the bar, the problems strip, the toolbar (Run
+// and Reset at the start, Format and Wrap lines at the end), a line of states (Run's notice or progress, the Edited
+// marker and the last format's result), and the results.
 //
-// The notice beside Run follows design 7A, which the owner chose on 2026-11-29. A listing as printed runs from its
-// prebuilt bundle and downloads nothing. Once the reader edits, Run reads "Run your edit", and a line beside it says
+// The notice under Run follows design 7A, which the owner chose on 2026-11-29. A listing as printed runs from its
+// prebuilt bundle and downloads nothing. Once the reader edits, Run reads "Run your edit", and the line under it says
 // that the first run downloads esbuild and how much. Pressing Run starts the download, with progress and Cancel, and
 // then the run. Offline, the edit is kept, and the reader may try again or run the listing as printed.
 
@@ -33,7 +35,7 @@ export function addEditorTab(tab: EditorTab): void {
   const box = element("div", "playground__editor");
   // One toolbar under the editor: Run and Reset on the left with the download notice, Wrap lines and Format on the
   // right with what the last format did, the owner's layout of 2026-11-29.
-  const labelled = (className: string, text: string, path: string) => {
+  const iconButton = (className: string, text: string, path: string) => {
     const button = element("button", `control ${className}`);
     button.type = "button";
     button.append(icon(path), element("span", undefined, text));
@@ -41,11 +43,11 @@ export function addEditorTab(tab: EditorTab): void {
   };
   const editedChip = element("span", "playground__edited", "Edited");
   editedChip.hidden = true;
-  const reset = labelled("playground__reset", "Reset", ICON_PATHS.restart);
+  const reset = iconButton("playground__reset", "Reset", ICON_PATHS.restart);
   reset.disabled = true;
-  const wrap = labelled("playground__wrap", "Wrap lines", ICON_PATHS.wrap);
+  const wrap = iconButton("playground__wrap", "Wrap lines", ICON_PATHS.wrap);
   wrap.setAttribute("aria-pressed", "false");
-  const format = labelled("playground__format", "Format", ICON_PATHS.format);
+  const format = iconButton("playground__format", "Format", ICON_PATHS.format);
   format.title = "Format the listing (Shift+Alt+F)";
   const toolStatus = element("span", "playground__tool-status");
   toolStatus.setAttribute("role", "status");
@@ -64,13 +66,12 @@ export function addEditorTab(tab: EditorTab): void {
   const bar = element("progress", "playground__bar");
   bar.max = 1;
   bar.value = 0;
-  const cancel = element("button", "control", "Cancel");
-  cancel.type = "button";
+  const cancel = iconButton("playground__cancel", "Cancel", ICON_PATHS.close);
   progress.append(progressText, bar, cancel);
   const runRow = element("div", "playground__run-row");
   runRow.append(run, reset);
   const tools = element("div", "playground__editor-tools");
-  tools.append(wrap, format);
+  tools.append(format, wrap);
   const toolbar = element("div", "playground__toolbar");
   toolbar.append(runRow, tools);
   // Under the buttons: what Run will download, or its progress, and what the last format did.
@@ -83,12 +84,19 @@ export function addEditorTab(tab: EditorTab): void {
   // The bar beside the editable lines, explained in one line (design D, the owner's choice of 2026-11-29). It names no
   // line numbers, so it stays true when the reader adds or removes lines.
   const lockedNote = element("p", "playground__locked-note");
+  lockedNote.id = `playground-locked-${tab.content.id || Math.random().toString(36).slice(2)}`;
+  const mark = element("span", "playground__locked-mark");
+  mark.setAttribute("aria-hidden", "true");
+  // A screen reader cannot see the bar, so it hears which lines those are.
   lockedNote.append(
-    element("span", "playground__locked-mark"),
-    "Edit the marked lines. The rest is the book's example, locked so its checks still hold.",
+    mark,
+    "Edit the marked lines",
+    element("span", "visually-hidden", ", the listing's own; the lines folded above and below it are locked"),
+    ". The rest is the book's example, locked so its checks still hold.",
   );
-  // It shows once the editor has loaded; until then the tab shows the book's code, which nobody can edit.
-  lockedNote.hidden = true;
+  // These show once the editor has loaded; until then the tab shows the book's code, which nobody can edit, and Run
+  // runs it as printed.
+  for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = true;
   const results = element("div", "playground__results");
   results.setAttribute("aria-live", "polite");
   tab.code.after(box, lockedNote, strip, toolbar, states, results);
@@ -146,11 +154,9 @@ export function addEditorTab(tab: EditorTab): void {
   const failed = (message: string) => {
     const box = element("div", "playground__offline");
     box.append(element("p", undefined, `${message} Your edit is kept.`));
-    const again = element("button", "control", "Try again");
-    again.type = "button";
+    const again = iconButton("playground__again", "Try again", ICON_PATHS.restart);
     again.addEventListener("click", () => void runEdit());
-    const original = element("button", "control", "Run the original");
-    original.type = "button";
+    const original = iconButton("playground__original", "Run the original", ICON_PATHS.play);
     original.addEventListener("click", () => void runPrebuilt());
     box.append(again, original);
     results.replaceChildren(box);
@@ -274,6 +280,7 @@ export function addEditorTab(tab: EditorTab): void {
         lines: tab.lines,
         typesUrl: tab.files.types.url,
         label: tab.label,
+        describedBy: lockedNote.id,
         onDiagnostics: renderStrip,
         onEdit: (now) => {
           edited = now;
@@ -283,11 +290,9 @@ export function addEditorTab(tab: EditorTab): void {
         },
       });
       tab.code.hidden = true;
-      lockedNote.hidden = false;
+      for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = false;
     } catch {
       // Without the editor the tab keeps the listing's code and runs it as printed.
-      tools.hidden = true;
-      reset.hidden = true;
       box.hidden = true;
     }
   };
