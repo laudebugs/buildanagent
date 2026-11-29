@@ -11,7 +11,7 @@
 
 ## Goal
 
-A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees a column of "Not held" checks even when the model did the job. T81a measured the gap: Qwen3 1.7B finished the agent loop in 94 of 95 runs, but only 30 of those 94 held every check the listing makes ([`results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl), manual bridge). The checks mix two kinds of claim. Some hold on any model, such as "the model is offered the tool by name" in `05-order-status-tool.ts`. Others hold only because the script forces them, such as "the failed call comes back to the model as an error result" in the same file, whose script sends a bad argument on purpose. This todo adds a mark for the second kind and shows a marked check as "Script only" in a local run, proved on `05-order-status-tool.ts`. [T90b](T90b-playground-loop-line.md) adds the line on the loop that the owner asked for above the checks, and [T90c](T90c-playground-script-only-checks-in-our-sdk.md), [T90d](T90d-playground-script-only-checks-in-the-ai-sdk.md) and [T90e](T90e-playground-script-only-checks-in-agents-and-langchain.md) mark the other examples. The owner chose this approach on 2026-11-29 from three a review proposed.
+A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees a column of "Not held" checks even when the model did the job. T81a measured the gap. Qwen3 1.7B finished the agent loop in 94 of 95 runs, but only 30 of those 94 held every check the listing makes (manual bridge, in [`results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl)). The checks mix two kinds of claim. Some hold on any model, such as "the model is offered the tool by name" in `05-order-status-tool.ts`. Others hold only because the script forces them, such as "the failed call comes back to the model as an error result" in the same file, whose script sends a bad argument on purpose. This todo adds a mark for the second kind and shows a marked check as "Script only" in a local run, proved on `05-order-status-tool.ts`. The owner also asked for one line about the loop, above the checks, and [T90b](T90b-playground-loop-line.md) adds it. [T90c](T90c-playground-script-only-checks-in-our-sdk.md), [T90d](T90d-playground-script-only-checks-in-the-ai-sdk.md) and [T90e](T90e-playground-script-only-checks-in-agents-and-langchain.md) mark the other examples. The owner chose this approach on 2026-11-29 from three options that a review proposed.
 
 ## Context
 
@@ -75,7 +75,7 @@ A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees 
 ## Risks and open questions
 
 - The mark changes a listing the book shows, so the testing chapter must explain it where `check()` first appears.
-- A check left unmarked may still fail on a weak model now and then. The label then reads "Not held", which is correct.
+- A check left unmarked can still fail on a weak model, sometimes. The label then reads "Not held", which is correct.
 
 ## Definition of done
 

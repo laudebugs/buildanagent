@@ -11,7 +11,7 @@
 
 ## Goal
 
-After a local run, the playground's summary reads "Finished against Qwen3 1.7B on this device, in 3 model calls", then counts the checks. It says nothing about whether the model used its tools, which is what T81a's rule judges and what a reader most wants to know. The owner asked on 2026-11-29 for one line on the loop above the checks, such as "2 tool calls, all valid, answer in 3 steps". This todo extends the summary sentence with the tool calls and whether a final answer came, and with whether every call was valid wherever a harness gives a signal for it. It comes after [T90a](T90a-playground-script-only-check-mark.md), because both edit that sentence and `host.ts`: T90a adds the separate count of skipped checks, and this todo owns the sentence's final wording.
+After a local run, the playground's summary reads "Finished against Qwen3 1.7B on this device, in 3 model calls", then counts the checks. It says nothing about whether the model used its tools, which is what T81a's rule judges and what a reader most wants to know. The owner asked on 2026-11-29 for one line on the loop above the checks, such as "2 tool calls, all valid, answer in 3 steps". This todo extends the summary sentence with the number of tool calls and whether a final answer came. Where a harness gives a signal for it, the sentence also says whether every call was valid. It comes after [T90a](T90a-playground-script-only-check-mark.md), because both edit that sentence and `host.ts`: T90a adds the separate count of skipped checks, and this todo owns the sentence's final wording.
 
 ## Context
 

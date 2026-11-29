@@ -11,7 +11,7 @@
 
 ## Goal
 
-T81e gives the OpenAI Agents and LangChain listings a local model, and their checks then mix the same two kinds of claim as our SDK's. This todo switches both harnesses' stand-ins to the `check()` that skips marked checks in a local run, then judges every check in `verify/openai-agents-sdk/examples/` (76 check calls in 14 example files) and `verify/langchain/examples/` (62 in 12), not counting `lib/` and marks or rewrites the ones that depend on the script, with [T90a](T90a-playground-script-only-check-mark.md)'s mark unchanged.
+T81e gives the OpenAI Agents and LangChain listings a local model, and their checks then mix the same two kinds of claim as our SDK's. This todo switches both harnesses' stand-ins to the `check()` that skips marked checks in a local run, then judges every check in `verify/openai-agents-sdk/examples/` (76 check calls in 14 example files) and `verify/langchain/examples/` (62 in 12), not counting `lib/`. It marks or rewrites the checks that depend on the script, using [T90a](T90a-playground-script-only-check-mark.md)'s mark as it stands.
 
 ## Context
 
