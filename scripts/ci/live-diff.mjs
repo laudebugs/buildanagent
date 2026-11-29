@@ -75,9 +75,8 @@ export function compareFlows(mock, live) {
  * Compares every listed example; an example without a live transcript counts as one difference. When the run's
  * `report` gives the example an outcome, the difference says the run reached it but its transcript is not here, as
  * when the workflow's commit stages none of its harness's live transcripts, rather than that it never ran. When the
- * report records null as the example's transcript, because the run kept none or never reached it after a stop, a file at its
- * path is an earlier run's, which the workflow leaves in the working tree when this run deletes it, so it is not
- * compared.
+ * report records a null transcript, the run kept none or never reached the example. Any file at its path is then an
+ * earlier run's, left in the working tree, so it is not compared.
  */
 export function compareAll(config, { root = REPO_ROOT, liveDir, report } = {}) {
   const entries = new Map((report?.examples ?? []).map((e) => [entryName(e), e]));

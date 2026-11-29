@@ -255,10 +255,10 @@ export function settleCall(
 export const KEY_REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403]);
 
 /**
- * Records a call the provider refused with one of `KEY_REFUSED_STATUSES`, and stops the run. The provider authenticates
- * a request before it reads the prompt or writes a token, so the call is recorded at no cost, not at its projection,
- * and the ledger's refusal names the status, so the report tells the owner to replace the key rather than showing a
- * flow that changed. Returns the cost recorded, zero.
+ * Records a call the provider refused with one of `KEY_REFUSED_STATUSES`, and stops the run. We expect a provider to
+ * authenticate a request before it reads the prompt or writes a token, so the call is recorded at no cost, not at its
+ * projection; the provider's spend limit stays the hard ceiling. The ledger's refusal names the status, so the report
+ * tells the owner to replace the key rather than showing a flow that changed. Returns the cost recorded, zero.
  */
 export function refuseKey(file: string, call: PlannedCall, projected: number, status: number): number {
   const ledger = readLedger(file);

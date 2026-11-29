@@ -160,7 +160,7 @@ export function mergeAnthropicUsage(earlier: UsageFields, later: unknown): Usage
 
 /**
  * A live call the cost guard let through; `settle` records its cost once it has answered. `status` is the HTTP status
- * of a failed answer, when the caller knows it: a status that refuses the key records the call at no cost and stops
+ * of a failed answer: a status that refuses the key records the call at no cost and stops
  * the run (budget.ts, `refuseKey`).
  */
 export interface LiveCall {

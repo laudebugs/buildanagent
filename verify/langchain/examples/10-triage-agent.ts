@@ -68,8 +68,8 @@ const first: any = await agent.invoke(
   config,
 );
 check(first.__interrupt__?.[0]?.value?.actionRequests?.[0]?.name === "escalate", "the run pauses at escalate");
-// A model may ask for the lookup and the escalation in one answer, and then the middleware holds both until the
-// person decides, so the checks ask only that escalate has not run, not that the lookup already has.
+// A model may ask for the lookup and the escalation in one answer, and the middleware then holds both until the
+// person decides. So the checks ask only that escalate has not run, not that the lookup already has.
 const ran = (name: string) => executed.includes(name);
 check(!ran("escalate"), "escalate has not run while the run waits");
 const callsBefore = model.callCount;

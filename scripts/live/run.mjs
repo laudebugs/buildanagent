@@ -232,7 +232,8 @@ async function main() {
     if (child.aborted) aborted = { example: example.file, ...child.aborted };
     // A call the provider refused for its key says nothing about the example's flow, so the transcript an earlier run
     // left stays as it was, rather than one that records only the failure or none at all, and the report records none.
-    // The example wrote the ledger, so only a status that refuses a key, at this example, discards its transcript.
+    // The ledger's stop comes from the example's own process, so the run puts the earlier transcript back only for a
+    // status that refuses a key and only when the stop names this example.
     const refused = KEY_REFUSED_STATUSES.has(child.aborted?.status) && child.aborted.example === example.file;
     if (refused) {
       if (before === null) rmSync(transcript, { force: true });

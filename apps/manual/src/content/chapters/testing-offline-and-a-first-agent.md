@@ -94,7 +94,7 @@ The book's capstone is a support-triage agent, small enough to read in one sitti
 ::note[The typed result. The final answer is a call to `submit_triage`, checked against the `Triage` schema.]{#typed}
 ::note[The cap. Each run stops after eight model calls, whatever the model asks for, and the resumed run gets a fresh eight.]{#cap}
 ::note[A check on a side effect. The escalation list is still empty while the run waits.]{#side-effect}
-::note[A check on a count. The model is called before the pause and after it, and no more often than the script's three turns. That count holds on a live model too, which may ask for the lookup and the escalation in one answer. Against the script, `assertComplete()` on the next line then confirms that all three turns played.]{#count}
+::note[A check on a count. The model is called before the pause and after it, and no more often than the script's three turns. A live model may ask for the lookup and the escalation in one answer, and the count still holds. On the mock, `assertComplete()` on the next line confirms that all three scripted turns played.]{#count}
 :::
 :::listing[AI SDK]{#capstone-ai file="verify/vercel-ai-sdk/examples/09-triage-agent.ts" replay}
 ::note[The script: three turns, in order. The model looks up the order, asks for a refund, and answers with the triage record as JSON.]{#script}

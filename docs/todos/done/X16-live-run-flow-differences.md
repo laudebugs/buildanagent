@@ -11,7 +11,11 @@
 
 ## Goal
 
-Four of the owner's live runs opened issues for flow differences that have three causes, and none of them is a wrong mock. First, the comparison read the order of tool calls, so a model that made two independent calls in another order, or both in one answer, showed as a changed flow (#299, #313, #358, #512). Second, two capstones asserted an order or a count that only the script fixes: our SDK's capstone counted exactly three model calls, and LangChain's asserted that the lookup had run before the pause (#358, #512). Third, the run of 2026-11-29 (#512) failed on its first OpenAI call because OpenAI refused the key as expired (HTTP 401, `expired_secret_key`). The guard charged each refused call its worst-case projection, about $0.0095, and the comparison then read an earlier run's transcript as this run's. This todo fixes all three in the repository, so the next run reports only what changed in a flow.
+Four of the owner's live runs opened issues for flow differences that have three causes, and none of them is a wrong mock. This todo fixes all three in the repository, so the next run reports only what changed in a flow.
+
+- **The comparison read the order of tool calls.** A model that made two independent calls in another order, or both in one answer, showed as a changed flow (#299, #313, #358, #512).
+- **Two capstones asserted an order or a count that only the script fixes.** Our SDK's capstone counted exactly three model calls, and LangChain's asserted that the lookup had run before the pause (#358, #512).
+- **The run of 2026-11-29 (#512) failed on its first OpenAI call because OpenAI refused the key as expired** (`expired_secret_key`; the status is probably 401, fact-check row X16-2). The guard charged each refused call its worst-case projection, about $0.0095, and the comparison then read an earlier run's transcript as this run's.
 
 ## Context
 
@@ -53,7 +57,7 @@ Four of the owner's live runs opened issues for flow differences that have three
 
 ## Tests
 
-`scripts/ci/live-run.test.mjs` adds three tests: the counted-set comparison, the stale transcript with a stopped run, and a 401 stub that every listed example runs against. The capstones' own checks run offline in `pnpm test`.
+`scripts/ci/live-run.test.mjs` adds four tests: the counted-set comparison, the stale transcript with a stopped run, the guard's handling of 401, 403 and other statuses, and a 401 stub that every listed example runs against. The capstones' own checks run offline in `pnpm test`.
 
 ## Docs to update
 
@@ -69,5 +73,5 @@ Only the owner's next live run can confirm the changes against real models. The 
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
