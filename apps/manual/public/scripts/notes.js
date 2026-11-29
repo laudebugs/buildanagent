@@ -1548,9 +1548,13 @@ class Notes {
     // Escape on an open popover, wherever focus is, closes it through closeEditor before the browser's own light
     // dismiss can, so a new highlight that was never saved is dropped and focus goes back to the passage.
     // An Escape that ends an input method's composition belongs to the field, not to the popover.
-    // A moved box stays open while the reader uses the page, so an Escape meant for the notes panel, the reading panel
-    // or the theme list closes only that; it closes the box when it comes from inside the box or nothing else is open.
-    const forOther = this.popFree && !this.pop.contains(event.target) && this.otherLayerOpen();
+    // A moved box stays open while the reader uses the page, so an Escape meant for something else closes only that:
+    // the notes panel, the reading panel, the theme list, the header's menu or search panel, or the header's search box,
+    // which the header's own script answers. It closes the box when it comes from inside the box or nothing else is open.
+    const forOther =
+      this.popFree &&
+      !this.pop.contains(event.target) &&
+      (this.otherLayerOpen() || this.headerOverlayOpen() || Boolean(event.target?.closest?.(HEADER)));
     if (event.key === "Escape" && this.popOpen && !forOther && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       this.closeEditor("escape");
@@ -2417,6 +2421,15 @@ class Notes {
       // A browser that cannot match :popover-open has no popover open but this one's.
       return false;
     }
+  }
+
+  /**
+   * Whether the sticky header's menu or search panel is open. Neither is a popover: src/scripts/header.ts opens each
+   * from its button and marks it open with the button's aria-expanded, which it also reads to answer Escape, so this
+   * reads the same state.
+   */
+  headerOverlayOpen() {
+    return this.doc.querySelector(HEADER_OVERLAY_OPEN) !== null;
   }
 
   /** A closed popover is always `popover="auto"` again, so the next one opens light-dismissable, as before. */
@@ -3752,6 +3765,9 @@ const COMPACT_HEIGHT = 520;
 const SWIPE_CLOSE = 80;
 // A drag on the note's grip starts once the pointer has moved this many pixels, and an arrow key moves the box this far.
 const DRAG_START = 4;
+// The sticky header, and its menu or search panel while open: the selectors and the state src/scripts/header.ts uses.
+const HEADER = "[data-site-header]";
+const HEADER_OVERLAY_OPEN = `${HEADER} :is([data-menu-button], [data-search-toggle])[aria-expanded="true"]`;
 const GRIP_STEP = 16;
 
 // A margin marker is 28 pixels across and sits 8 pixels from the text column, so it needs this much free room beside the

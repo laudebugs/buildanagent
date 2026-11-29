@@ -10,6 +10,8 @@
 //  - the Notes button opens the panel over a free box without closing it; an Escape meant for the notes panel or the
 //    reading panel closes only that panel; and Home with the reading panel open puts the box back without closing the
 //    panel, the box staying a manual popover until it closes;
+//  - an Escape from the header's search box, or one for the header's search panel or menu in a 700px window, where
+//    those are panels and the box can still be free, closes only that and leaves the box with its draft;
 //  - a free box stays inside the window when the window shrinks, and turns into the bottom sheet when it narrows to a
 //    phone's width;
 //  - on an iPhone 14 (a coarse pointer) and in a narrow window the popover is the bottom sheet it was, with no grip;
@@ -268,6 +270,19 @@ async function run(name, context) {
   check(!s.open && s.mode === "auto", `${name}: Cancel closes it and it is auto again (${s.mode})`);
   await page.evaluate(() => document.querySelector("#reading-panel").hidePopover());
 
+  // 8e. An Escape from the header's search box, which sits in the header at this width, leaves the box open.
+  await addNote(page);
+  await page.fill(".notes-pop__field", DRAFT);
+  await drag(page, -200, 150);
+  await page.focus("[data-site-header] input");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  check((await read(page)).open, `${name}: an Escape in the header's search box leaves a free box open`);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  check(!(await read(page)).open, `${name}: a second Escape, from the page, closes it`);
+
   // 9. Escape closes a free box, stores nothing, and leaves no focus inside it.
   await addNote(page);
   await page.fill(".notes-pop__field", DRAFT);
@@ -309,6 +324,39 @@ async function run(name, context) {
   await page.close();
 }
 
+/**
+ * Between the sheet's 40rem and the header's 760px a window shows a free box beside the header's search and menu
+ * buttons, whose panels are not popovers: an Escape for either closes only that panel.
+ */
+async function runHeader(name, context) {
+  const page = await context.newPage();
+  await fresh(page);
+  for (const [label, button] of [
+    ["search panel", "[data-search-toggle]"],
+    ["menu", "[data-menu-button]"],
+  ]) {
+    await addNote(page);
+    await page.fill(".notes-pop__field", DRAFT);
+    await drag(page, 40, 200);
+    let s = await read(page);
+    check(s.free && !s.sheet, `${name}: the box is free at this width`);
+    await page.click(button);
+    const opened = await page.$eval(button, (el) => el.getAttribute("aria-expanded"));
+    check(opened === "true", `${name}: the ${label} opens`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const closed = await page.$eval(button, (el) => el.getAttribute("aria-expanded"));
+    s = await read(page);
+    check(closed === "false", `${name}: Escape closes the ${label}`);
+    check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
+    await page.focus(".notes-pop__field");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(100);
+    check(!(await read(page)).open, `${name}: Escape from the box then closes it`);
+  }
+  await page.close();
+}
+
 /** On a phone, and on a narrow window with a mouse, the popover is the bottom sheet, with no grip. */
 async function runSheet(name, context) {
   const page = await context.newPage();
@@ -343,6 +391,7 @@ async function launch(type, name) {
   const browser = await type.launch({ env: browserEnv });
   try {
     await run(name, await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light" }));
+    await runHeader(`${name} 700px`, await browser.newContext({ viewport: { width: 700, height: 900 } }));
     await runSheet(`${name} 500px`, await browser.newContext({ viewport: { width: 500, height: 800 } }));
     const { defaultBrowserType: _ignored, ...phone } = playwright.devices["iPhone 14"];
     await runSheet(`${name.split(" ")[0]} iPhone 14`, await browser.newContext(phone));

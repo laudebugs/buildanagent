@@ -1904,6 +1904,38 @@ test("the Notes button opens the panel over a free box without closing it, and E
   assert.equal(pop.getAttribute("popover"), "auto");
 });
 
+test("an Escape for the header's search or menu, or from the header's search box, leaves a free box open", () => {
+  const { win, calls } = stage([CONTRACT]);
+  const { field } = freeNote(win, 200, -150);
+  // The sticky header as SiteHeader.astro draws it, reduced to what src/scripts/header.ts reads.
+  const doc = win.document as unknown as Document;
+  const header = doc.createElement("header");
+  header.setAttribute("data-site-header", "");
+  const input = doc.createElement("input");
+  const search = doc.createElement("button");
+  search.setAttribute("data-search-toggle", "");
+  search.setAttribute("aria-expanded", "true");
+  const menu = doc.createElement("button");
+  menu.setAttribute("data-menu-button", "");
+  menu.setAttribute("aria-expanded", "false");
+  header.append(input, search, menu);
+  doc.body.prepend(header);
+  const pressEscape = (target: EventTarget) =>
+    target.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }) as never);
+  pressEscape(doc.body);
+  assert.equal(calls.includes("hide"), false, "an Escape while the search panel is open is the header's");
+  search.setAttribute("aria-expanded", "false");
+  menu.setAttribute("aria-expanded", "true");
+  pressEscape(doc.body);
+  assert.equal(calls.includes("hide"), false, "and so is one while the menu is open");
+  menu.setAttribute("aria-expanded", "false");
+  pressEscape(input);
+  assert.equal(calls.includes("hide"), false, "and one from the header's search box");
+  assert.equal(field.value, "A draft that must survive every move.");
+  pressEscape(doc.body);
+  assert.equal(calls.at(-1), "hide", "with nothing else open, Escape closes the box");
+});
+
 test("Escape from inside a free box closes it even while the notes panel is open", () => {
   const { win, calls } = stage([CONTRACT]);
   const { field } = freeNote(win, 200, -150);
