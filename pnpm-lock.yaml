@@ -649,32 +649,32 @@ importers:
   verify/vercel-ai-sdk:
     dependencies:
       '@ai-sdk/anthropic':
-        specifier: 4.0.105
-        version: 4.0.105(zod@4.6.7)
+        specifier: 4.0.107
+        version: 4.0.107(zod@4.6.7)
       '@ai-sdk/harness':
-        specifier: 1.0.184
-        version: 1.0.184(ws@8.23.0)(zod@4.6.7)
+        specifier: 1.0.190
+        version: 1.0.190(ws@8.23.0)(zod@4.6.7)
       '@ai-sdk/mcp':
-        specifier: 2.0.99
-        version: 2.0.99(zod@4.6.7)
+        specifier: 2.0.102
+        version: 2.0.102(zod@4.6.7)
       '@ai-sdk/openai':
-        specifier: 4.0.118
-        version: 4.0.118(zod@4.6.7)
+        specifier: 4.0.122
+        version: 4.0.122(zod@4.6.7)
       '@ai-sdk/otel':
-        specifier: 1.0.173
-        version: 1.0.173(zod@4.6.7)
+        specifier: 1.0.179
+        version: 1.0.179(zod@4.6.7)
       '@ai-sdk/provider':
-        specifier: 4.0.38
-        version: 4.0.38
+        specifier: 4.0.39
+        version: 4.0.39
       '@ai-sdk/provider-utils':
-        specifier: 5.0.81
-        version: 5.0.81(zod@4.6.7)
+        specifier: 5.0.83
+        version: 5.0.83(zod@4.6.7)
       '@opentelemetry/sdk-trace':
         specifier: 3.1.1
         version: 3.1.1(@opentelemetry/api@1.9.1)
       ai:
-        specifier: 7.0.173
-        version: 7.0.173(zod@4.6.7)
+        specifier: 7.0.179
+        version: 7.0.179(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -720,8 +720,8 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/harness@1.0.184':
-    resolution: {integrity: sha512-WCP0FU64n54TnCSa6fwp1zR7Pkx8RxQ7LC9F01Bc6lN6FYe9Ug6HqLCvxyhQ3XO+glgDtBs5VXPLgqjCXUeb/w==}
+  '@ai-sdk/harness@1.0.190':
+    resolution: {integrity: sha512-ivVsm3rrneyMyoajXp/M9oBCgVZK9r1LhrO+VfPmswkvoxTZBz4yi/QSvC8YFmS9RCiuW+APaIAWdvZmzeim9A==}
     engines: {node: '>=22'}
     peerDependencies:
       ws: ^8.21.0
@@ -730,8 +730,8 @@ packages:
       ws:
         optional: true
 
-  '@ai-sdk/mcp@2.0.99':
-    resolution: {integrity: sha512-9yDWp5WABLMRNKYuLrLIXGtJpIkjwXAdJyYUSu5XpD0cqtuM11LGqk3gb5XGiShco3RT/79W8CkqXskegTtWKw==}
+  '@ai-sdk/mcp@2.0.102':
+    resolution: {integrity: sha512-H26SyvXhU/E/F/zmq5DK9OKhe4KxN1ZVpr2QFb5ULCzFJ1KXkXaNJJ7rj5vDW5u7T/W5qeJx680qpqmbzP2Z/A==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -748,8 +748,8 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/otel@1.0.173':
-    resolution: {integrity: sha512-+qF9yllCC3FpjYIDwfTywhimh9EG76Ly+Zl5gMEFNezfzo0FTonhS3dp3wEjIi04iXsgoPKjSz1B3hhCJxkghw==}
+  '@ai-sdk/otel@1.0.179':
+    resolution: {integrity: sha512-PAh1lkV0lJlVqiYGglb6Aw3LwNaFbcn2Z2BFQPXzKtn2PF+71bJEOuKZm9ToMn1oJjS6PRMriMvGi128gUiF6A==}
     engines: {node: '>=22'}
 
   '@ai-sdk/provider-utils@5.0.81':
@@ -7894,19 +7894,19 @@ snapshots:
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
 
-  '@ai-sdk/harness@1.0.184(ws@8.23.0)(zod@4.6.7)':
+  '@ai-sdk/harness@1.0.190(ws@8.23.0)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.38
-      '@ai-sdk/provider-utils': 5.0.81(zod@4.6.7)
-      ai: 7.0.173(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.39
+      '@ai-sdk/provider-utils': 5.0.83(zod@4.6.7)
+      ai: 7.0.179(zod@4.6.7)
       zod: 4.6.7
     optionalDependencies:
       ws: 8.23.0
 
-  '@ai-sdk/mcp@2.0.99(zod@4.6.7)':
+  '@ai-sdk/mcp@2.0.102(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.38
-      '@ai-sdk/provider-utils': 5.0.81(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.39
+      '@ai-sdk/provider-utils': 5.0.83(zod@4.6.7)
       cross-spawn: 7.0.6
       pkce-challenge: 5.0.1
       zod: 4.6.7
@@ -7923,11 +7923,11 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.83(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/otel@1.0.173(zod@4.6.7)':
+  '@ai-sdk/otel@1.0.179(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.38
+      '@ai-sdk/provider': 4.0.39
       '@opentelemetry/api': 1.9.1
-      ai: 7.0.173(zod@4.6.7)
+      ai: 7.0.179(zod@4.6.7)
     transitivePeerDependencies:
       - zod
 
