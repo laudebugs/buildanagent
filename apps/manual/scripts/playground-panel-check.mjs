@@ -1,0 +1,297 @@
+// Drives the playground panel on a built chapter in Chromium (book plan BK25, src/scripts/playground.ts). It serves
+// the built book with public/_headers' rules and the Worker's html_handling, opens Chapter 3, which shows our SDK's
+// tool listing in tabs beside SDKs that have no bundle and SDKs that run only in Node, and checks, in the light theme
+// and the dark:
+// - each runnable listing gains "Try it", the header shows Playground, and the note sits before the first listing;
+// - "Try it" opens the panel on the listing's own tab, which shows the caption's pin, and moves focus into the panel;
+// - a tab with no bundle and a Node-only tab show their code, their recorded run and a local command, and no Run;
+// - Run reports every check as "Held" or "Failed" in words, and the run finishes;
+// - the arrow keys and Home and End move the divider, which reports its value; "Hide the chapter" covers the page;
+// - Close hides the panel and returns focus to the button that opened it;
+// - the note's dismissal survives a reload, and the note still renders when localStorage throws;
+// - with the panel closed, a listing with a replay keeps the pair side by side at 1280 pixels and stacked at 600;
+// - at 360 pixels the page has no horizontal scroll, with the panel open or closed.
+//
+// Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
+// check:playground-panel`. It needs Chromium through Playwright, as the other check:* scripts do.
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
+import { serveBook } from "./lib/offline-site.mjs";
+
+const CHAPTER = "/tools/";
+
+async function openChapter(page, origin) {
+  await page.goto(`${origin}${CHAPTER}`);
+  await page.waitForSelector(".playground-try");
+}
+
+async function checkTheme(browser, origin, colorScheme) {
+  const context = await browser.newContext({ colorScheme, viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const outside = [];
+  await page.route("**/*", (route) => {
+    if (route.request().url().startsWith(origin)) return route.continue();
+    outside.push(route.request().url());
+    return route.abort();
+  });
+  await openChapter(page, origin);
+  assert.ok(await page.isVisible("[data-playground-button]"), "the header shows Playground");
+  assert.ok(await page.isVisible(".playground-note"), "the note shows before the first runnable listing");
+
+  // The first runnable listing is our SDK's tab of the tool listing; open it from its own caption.
+  const tryIt = page.locator(".playground-try").first();
+  const [caption, file] = await tryIt.evaluate((button) => {
+    const figure = button.closest("figure");
+    return [figure.querySelector(".listing__pin").textContent.trim(), figure.dataset.playgroundFile];
+  });
+  // The pin the bundle was built from, from the manifest, must be the caption's.
+  const manifestPin = await page.evaluate(
+    async (path) => (await (await fetch("/playground/manifest.json")).json()).examples[path]?.pin,
+    file,
+  );
+  assert.equal(manifestPin, caption, "the bundle's pin is the caption's");
+  assert.equal(await tryIt.getAttribute("aria-expanded"), "false");
+  await tryIt.click();
+  assert.equal(await tryIt.getAttribute("aria-expanded"), "true", "Try it says its panel is open");
+  await page.waitForSelector("#playground:not([hidden])");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "playground-title", "focus moves to the panel");
+  const tabs = await page.$$eval("#playground [role=tab]", (all) =>
+    all.map((tab) => ({ selected: tab.getAttribute("aria-selected"), text: tab.textContent })),
+  );
+  assert.ok(tabs.length > 1, "the tool listing's tabs show in the panel");
+  const selected = tabs.find((tab) => tab.selected === "true");
+  assert.ok(selected?.text?.includes(caption), `the open tab shows the caption's pin, ${caption}`);
+  assert.ok(
+    tabs.some((tab) => tab.text.includes("Node only")),
+    "a Node-only SDK's tab says so",
+  );
+
+  // A runnable tab has Run and no command; every other tab shows its code, its recorded run where its listing has
+  // one, and its command, and has no Run.
+  const panels = await page.$$eval("#playground [role=tabpanel]", (all) =>
+    all.map((panel) => ({
+      availability: panel.dataset.availability,
+      run: panel.querySelector(".playground__run") !== null,
+      code: panel.querySelector(".listing__code") !== null,
+      replay: panel.querySelector(".playground__replay") !== null,
+      command: panel.querySelector(".playground__command code")?.textContent ?? "",
+    })),
+  );
+  const replays = await page.$$eval(".tabs figure[data-playground-file]", (all) =>
+    all.map((figure) => figure.closest(".listing-replay") !== null),
+  );
+  assert.ok(
+    panels.some((panel) => panel.availability === "node-only"),
+    "the tool listing has a Node-only tab",
+  );
+  for (const [i, panel] of panels.entries()) {
+    assert.ok(panel.code, `tab ${i} shows its code`);
+    assert.equal(panel.run, panel.availability === "runnable", `tab ${i} has Run only if it can run`);
+    if (panel.availability === "runnable") continue;
+    assert.match(panel.command, /^pnpm --filter \.\/verify\/[a-z-]+ test$/, `tab ${i}'s command`);
+    assert.equal(panel.replay, replays[i] ?? false, `tab ${i} shows its recorded run when its listing has one`);
+  }
+
+  // Docked at the default width, the header lays itself out for the width beside the panel: at 1280 pixels less the
+  // panel it is a phone's header, and nothing in it runs under the panel.
+  const header = () =>
+    page.$eval(".site-header", (element) => ({
+      right: element.getBoundingClientRect().right,
+      overflow: element.scrollWidth - element.clientWidth,
+      nav: getComputedStyle(element.querySelector(".site-header__nav")).display,
+      panel: document.getElementById("playground").getBoundingClientRect().left,
+    }));
+  const docked = await header();
+  assert.ok(docked.right <= docked.panel + 1, "the header ends where the panel begins");
+  assert.ok(docked.overflow <= 0, "nothing in the header overflows it");
+  assert.equal(docked.nav, "none", "a header too narrow for its desktop row shows the phone row");
+
+  // The divider's grab area reaches over the chapter's edge, and a pointer over it tints it.
+  const grab = await page.locator(".playground__divider").boundingBox();
+  await page.mouse.move(grab.x - 4, grab.y + grab.height / 2);
+  assert.ok(
+    await page.$eval(".playground__divider", (element) => element.matches(":hover")),
+    "the pointer just left of the divider takes hold of it",
+  );
+  assert.notEqual(
+    await page.$eval(".playground__divider", (element) => getComputedStyle(element).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+    "a pointer over the divider tints it",
+  );
+
+  // Run the open tab's example and read the results.
+  await page.click("#playground [role=tabpanel]:not([hidden]) .playground__run");
+  await page.waitForSelector("#playground .playground__checks", { timeout: 30_000 });
+  const results = await page.$$eval("#playground [role=tabpanel]:not([hidden]) .playground__check", (all) =>
+    all.map((item) => item.querySelector(".playground__verdict")?.textContent),
+  );
+  assert.ok(results.length > 0 && results.every((verdict) => verdict === "Held" || verdict === "Failed"));
+  assert.match(await page.textContent("#playground .playground__status"), /^Finished:/);
+
+  // The divider moves by keyboard and reports where it is.
+  const width = () =>
+    page.evaluate(() => Math.round(document.getElementById("playground").getBoundingClientRect().width));
+  await page.focus(".playground__divider");
+  const before = await width();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await width(), before + 32, "the left arrow widens the playground");
+  await page.keyboard.press("End");
+  assert.equal(await width(), 320, "End narrows it to its minimum");
+  await page.keyboard.press("Home");
+  assert.equal(await width(), 1280 - 360, "Home widens it until the chapter keeps its minimum");
+  const range = await page.$eval(".playground__divider", (divider) =>
+    ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => Number(divider.getAttribute(name))),
+  );
+  assert.equal(range[1], range[2], "at its widest the divider reports its maximum");
+  await page.keyboard.press("End");
+  const narrow = await page.getAttribute(".playground__divider", "aria-valuenow");
+  assert.equal(Number(narrow), range[0], "at its narrowest it reports its minimum");
+  await page.keyboard.press("Home");
+
+  // A mouse drags the divider: the panel's width follows the pointer's distance from the window's right edge.
+  const divider = await page.locator(".playground__divider").boundingBox();
+  const y = divider.y + divider.height / 2;
+  await page.mouse.move(divider.x + divider.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(1280 - 700, y, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await width(), 700, "a mouse drag sets the width");
+  // A drag with pointerType "touch" takes the same path. These are synthetic pointer events, so real touch input
+  // and touch-action stay untested here.
+  await page.evaluate(() => {
+    const target = document.querySelector(".playground__divider");
+    const at = (type, x) =>
+      target.dispatchEvent(
+        new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: x, clientY: 400, bubbles: true }),
+      );
+    target.setPointerCapture = () => {};
+    at("pointerdown", 1280 - 700);
+    at("pointermove", 1280 - 600);
+    at("pointerup", 1280 - 600);
+  });
+  assert.equal(await width(), 600, "a touch drag sets the width");
+  await page.keyboard.press("End");
+
+  // Hiding the chapter gives the panel the window and makes the page behind it inert; showing it again docks it.
+  const inert = () => page.evaluate(() => document.querySelector("main").inert);
+  await page.click(".playground__widen");
+  assert.equal(await width(), 1280);
+  assert.equal(await inert(), true, "the page under a covering panel is inert");
+  await page.click(".playground__widen");
+  assert.equal(await width(), 320);
+  assert.equal(await inert(), false);
+
+  // Closing while the chapter is hidden resets the button, so the panel reopens docked and saying so.
+  await page.click(".playground__widen");
+  await page.click(".playground__close");
+  await tryIt.click();
+  assert.equal(await page.textContent(".playground__widen span"), "Hide the chapter");
+  assert.equal(await page.getAttribute(".playground__widen", "aria-pressed"), "false");
+
+  // Folding leaves a rail that brings the panel back; the chapter gets the width.
+  await page.click(".playground__fold");
+  assert.equal(await width(), 48, "the folded panel is a rail");
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains("playground__unfold")));
+  await page.click(".playground__unfold");
+  assert.equal(await width(), 320, "the rail restores the panel");
+
+  await page.click(".playground__close");
+  assert.ok(await page.isHidden("#playground"));
+  // The header is fitted again by a ResizeObserver, which runs before the next frame is painted.
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector(".site-header__nav")).display === "flex",
+    undefined,
+    { timeout: 2000 },
+  );
+  assert.ok(await tryIt.evaluate((button) => button === document.activeElement), "focus returns to Try it");
+  assert.equal(await tryIt.getAttribute("aria-expanded"), "false");
+
+  // The header's button opens it too, and Escape closes it and returns focus there.
+  await page.click("[data-playground-button]");
+  await page.waitForSelector("#playground:not([hidden])");
+  assert.equal(await page.getAttribute("[data-playground-button]", "aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isHidden("#playground"), "Escape closes the panel");
+  assert.ok(
+    await page.evaluate(() => document.activeElement?.hasAttribute("data-playground-button")),
+    "focus returns to the header's button",
+  );
+
+  // With the panel closed, a listing and its replay sit side by side, and stack on a narrow window.
+  const pair = () =>
+    page.$eval(".listing-replay", (element) => {
+      const [code, run] = [...element.children].map((child) => child.getBoundingClientRect());
+      return { sideBySide: Math.abs(code.top - run.top) < 2 && run.left > code.left, stacked: run.top >= code.bottom };
+    });
+  assert.equal((await pair()).sideBySide, true, "the replay sits beside its listing at 1280 pixels");
+  await page.setViewportSize({ width: 600, height: 900 });
+  assert.equal((await pair()).stacked, true, "the replay stacks under its listing at 600 pixels");
+
+  // The note's dismissal survives a reload.
+  await page.click(".playground-note__dismiss");
+  await openChapter(page, origin);
+  assert.equal(await page.$(".playground-note"), null, "the dismissed note stays dismissed");
+
+  // At 360 pixels nothing scrolls sideways, with the panel closed or open.
+  await page.setViewportSize({ width: 360, height: 800 });
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok((await sideways()) <= 0, "no sideways scroll with the panel closed");
+  await page.locator(".playground-try").first().click();
+  assert.ok((await sideways()) <= 0, "no sideways scroll with the panel open");
+  assert.equal(await inert(), true, "on a phone the panel covers the page, which is inert");
+  assert.deepEqual(outside, [], "no request left the local server");
+  await context.close();
+
+  // A browser that refuses storage still shows the note, and the panel still opens.
+  const strict = await browser.newContext({ colorScheme });
+  await strict.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("refused", "SecurityError");
+      },
+    });
+  });
+  const blocked = await strict.newPage();
+  await openChapter(blocked, origin);
+  assert.ok(await blocked.isVisible(".playground-note"), "the note renders when localStorage throws");
+  await blocked.locator(".playground-try").first().click();
+  await blocked.waitForSelector("#playground:not([hidden])");
+  await blocked.focus(".playground__divider");
+  await blocked.keyboard.press("End");
+  assert.equal(
+    await blocked.evaluate(() => Math.round(document.getElementById("playground").getBoundingClientRect().width)),
+    320,
+    "the panel opens and resizes when localStorage throws",
+  );
+  await strict.close();
+
+  // When the manifest cannot load, the page shows no playground at all.
+  const broken = await browser.newContext({ colorScheme });
+  const missing = await broken.newPage();
+  await missing.route(`${origin}/playground/manifest.json`, (route) => route.fulfill({ status: 500, body: "" }));
+  await missing.goto(`${origin}${CHAPTER}`);
+  await missing.waitForLoadState("networkidle");
+  assert.equal(await missing.$(".playground-try"), null, "no Try it without a manifest");
+  assert.ok(await missing.isHidden("[data-playground-button]"), "no header button without a manifest");
+  await broken.close();
+}
+
+/** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
+export async function checkPlaygroundPanel(playwright) {
+  const { origin, close } = await serveBook(() => dist);
+  const browser = await playwright.chromium.launch({ env: browserEnv });
+  try {
+    for (const scheme of ["light", "dark"]) await checkTheme(browser, origin, scheme);
+  } finally {
+    await browser.close();
+    close();
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await checkPlaygroundPanel(loadPlaywright());
+  console.log(
+    "check:playground-panel: the panel opens, runs, resizes, closes and stays out of the way, in both themes",
+  );
+}

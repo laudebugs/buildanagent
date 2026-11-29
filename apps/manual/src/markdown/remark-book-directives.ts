@@ -165,6 +165,21 @@ const listingTitle = (children: PhrasingContent[]): PhrasingContent => ({
   children,
 });
 
+/**
+ * A file listing's figure, marked with its file and harness for the playground (book plan BK25). The page script reads
+ * the build's playground manifest and adds a "Try it" button to a listing whose file it lists; a listing it does not
+ * list keeps no button, and a page without JavaScript shows none.
+ */
+function playgroundData(
+  data: ContainerDirective["data"],
+  source: { readonly path: string; readonly harness: string },
+): ContainerDirective["data"] {
+  return {
+    ...data,
+    hProperties: { ...data?.hProperties, dataPlaygroundFile: source.path, dataPlaygroundHarness: source.harness },
+  };
+}
+
 /** The figure element of a listing, named by the elements whose ids `labelledBy` lists. */
 const listingFigureData = (id: string, domId: string, labelledBy: string[]): ContainerDirective["data"] => ({
   hName: "figure",
@@ -515,10 +530,9 @@ function fileListing(
     name: "listing",
     attributes: node.attributes ?? {},
     children: numbers.size === 0 ? [caption, html] : [caption, html, notesList(domId, numbers, notes)],
-    data: listingFigureData(
-      id,
-      domId,
-      tabbed.has(node) ? [`${domId}-heading`, `${domId}-caption`] : [`${domId}-caption`],
+    data: playgroundData(
+      listingFigureData(id, domId, tabbed.has(node) ? [`${domId}-heading`, `${domId}-caption`] : [`${domId}-caption`]),
+      source,
     ),
     ...(node.position ? { position: node.position } : {}),
   };

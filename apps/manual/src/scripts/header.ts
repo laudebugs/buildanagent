@@ -20,6 +20,21 @@ const PHONE = "(max-width: 760px), (pointer: coarse)";
 const header = document.querySelector<HTMLElement>("[data-site-header]");
 const root = document.documentElement;
 const phone = window.matchMedia(PHONE);
+const inner = header?.querySelector<HTMLElement>(".site-header__inner") ?? null;
+const isPhone = () => phone.matches || root.hasAttribute("data-header-compact");
+
+/**
+ * Marks the header compact when its desktop row overflows it, so styles/header.css lays it out as a phone's. The mark
+ * comes off, the row is measured and the mark goes back on within one call, before the browser paints, so a header
+ * that grows wide enough gets its desktop row back. A phone window has the phone row already, so it is never marked.
+ */
+function fitHeader(): void {
+  if (inner === null) return;
+  root.removeAttribute("data-header-compact");
+  if (!phone.matches && inner.scrollWidth > inner.clientWidth) root.setAttribute("data-header-compact", "");
+}
+fitHeader();
+let wasPhone = isPhone();
 
 let state: HeaderState = initialHeaderState(window.scrollY);
 let headerHeight = header?.getBoundingClientRect().height ?? 0;
@@ -40,6 +55,7 @@ const isOpen = (button: HTMLElement | null) => button?.getAttribute("aria-expand
 function flags(): HeaderFlags {
   const active = document.activeElement;
   return {
+    // Only a phone window hides its header on a scroll; a desktop header in the phone's row stays put.
     phone: phone.matches,
     menuOpen: isOpen(menuButton),
     searchOpen: isOpen(searchToggle),
@@ -169,13 +185,31 @@ function paintProgress(y: number): void {
 
 window.addEventListener("scroll", schedule, { passive: true });
 window.addEventListener("resize", refresh);
-phone.addEventListener("change", () => {
-  if (!phone.matches) closeAll();
+/** Switches between the phone header and the desktop header when the window or the header's own width crosses over. */
+function onPhoneChange(): void {
+  const now = isPhone();
+  if (now === wasPhone) return;
+  wasPhone = now;
+  if (!now) closeAll();
   measure();
   state = initialHeaderState(window.scrollY);
   root.removeAttribute("data-header-hidden");
   schedule();
+}
+phone.addEventListener("change", () => {
+  fitHeader();
+  onPhoneChange();
 });
+// The header is fitted again whenever it or a part of its row changes size: the window, the docked playground, a
+// button the page shows, or a font that loads.
+if (header && inner && "ResizeObserver" in window) {
+  const observer = new ResizeObserver(() => {
+    fitHeader();
+    onPhoneChange();
+  });
+  observer.observe(header);
+  for (const part of inner.children) observer.observe(part);
+}
 /** Remeasures the chapter and the header, then paints the next frame. */
 function refresh(): void {
   measure();

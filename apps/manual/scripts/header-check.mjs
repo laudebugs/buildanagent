@@ -264,17 +264,24 @@ async function desktop(browser) {
   check(near(side.top, 80, 1) && near(left.top, 80, 1), "at 1600px both rails stick 24px below the header");
   await wide.context.close();
 
-  // A window just over the phone's width keeps one row: nothing wraps or spills sideways.
+  // A window just over the phone's width keeps one row: nothing wraps or spills sideways, and nothing in the row runs
+  // past the header's edge (a row too wide for the header takes the phone's layout instead).
   for (const width of [761, 800, 1024]) {
     const narrow = await open(browser, { viewport: { width, height: 800 } });
     const fits = await narrow.page.evaluate(() => {
       const bar = document.querySelector(".site-header").getBoundingClientRect().height;
-      return { bar, overflow: document.documentElement.scrollWidth - innerWidth };
+      const row = document.querySelector(".site-header__inner");
+      return {
+        bar,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        spill: row.scrollWidth - row.clientWidth,
+      };
     });
     check(
       near(fits.bar, 56, 0.5) && fits.overflow <= 0,
       `at ${width}px the header is one 56px row and the page does not scroll sideways`,
     );
+    check(fits.spill <= 0, `at ${width}px nothing in the header runs past its edge`);
     await narrow.context.close();
   }
 
