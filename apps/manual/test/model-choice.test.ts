@@ -71,9 +71,9 @@ describe("the picker's models", () => {
     }
   });
 
-  it("starts on Qwen3 1.7B, then the stored choice, then the address's override, which it never stores", () => {
+  it("starts on the scripted model, then the stored choice, then the address's override, which it never stores", () => {
     const storage = memory();
-    expect(initialChoice({ search: "", storage })).toBe("1.7b");
+    expect(initialChoice({ search: "", storage })).toBe("scripted");
     expect(storeChoice(storage, SCRIPTED)).toBe(true);
     expect(storage.values.get(CHOICE_KEY)).toBe("scripted");
     expect(initialChoice({ search: "", storage })).toBe("scripted");
@@ -88,14 +88,14 @@ describe("the picker's models", () => {
     const storage = memory();
     storage.values.set(CHOICE_KEY, "0.6b");
     expect(storedChoice(storage)).toBeUndefined();
-    expect(initialChoice({ search: "", storage })).toBe("1.7b");
+    expect(initialChoice({ search: "", storage })).toBe("scripted");
   });
 
   it("works without storage: nothing reads as stored, and writes report that they were refused", () => {
     expect(storedChoice(refusing)).toBeUndefined();
     expect(storedChoice(undefined)).toBeUndefined();
     expect(storeChoice(refusing, "4b")).toBe(false);
-    expect(initialChoice({ search: "", storage: refusing })).toBe("1.7b");
+    expect(initialChoice({ search: "", storage: refusing })).toBe("scripted");
     expect(rememberedReady(refusing, spec17)).toBe(false);
     expect(rememberReady(refusing, spec17, true)).toBe(false);
   });

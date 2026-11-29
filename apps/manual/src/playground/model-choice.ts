@@ -60,12 +60,13 @@ export const storeChoice = (storage: KeyValueStore | undefined, key: ModelKey): 
   writeStored(storage, CHOICE_KEY, key);
 
 /**
- * The model a page starts on: the address's override, then the reader's stored choice, then the recommended model,
- * Qwen3 1.7B. A browser without WebGPU runs the scripted model whatever this says, and keeps the stored choice for
+ * The model a page starts on: the address's override, then the reader's stored choice, then the scripted model. The owner decided on
+ * 2026-11-29 that a reader's first Run plays the scripted model; Qwen3 1.7B stays recommended (DEFAULT_LOCAL_MODEL)
+ * and the bare override means it. A browser without WebGPU runs the scripted model whatever this says, and keeps the stored choice for
  * a browser that has it (playground-model.ts).
  */
 export const initialChoice = (options: { readonly search: string; readonly storage: KeyValueStore | undefined }) =>
-  overrideOf(options.search) ?? storedChoice(options.storage) ?? DEFAULT_LOCAL_MODEL;
+  overrideOf(options.search) ?? storedChoice(options.storage) ?? SCRIPTED;
 
 /** The stored readiness: each downloaded model's key and the revision it downloaded. Anything malformed reads as none. */
 function readiness(storage: KeyValueStore | undefined): Record<string, string> {

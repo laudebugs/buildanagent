@@ -4,9 +4,10 @@
 // real Cache API entries and requests one weight shard from Hugging Face's address when it loads. The check answers
 // that request itself, so it sees exactly when a weight would download, and nothing leaves the local server. In the
 // light and the dark theme it fails unless:
-// - the picker groups the scripted model and Qwen's two models, Qwen3 1.7B (recommended, chosen by default) and 4B,
-//   each with a mark and the size the build measured, and offers nothing else;
-// - the keyboard opens the picker on the chosen model, arrow keys choose another and Escape returns to the button;
+// - the picker groups the scripted model (chosen first, by the owner's decision of 2026-11-29) and Qwen's two models,
+//   Qwen3 1.7B (recommended) and 4B, each with a mark and the size the build measured, and offers nothing else;
+// - a first Run with no stored choice runs the scripted model, with no dialog, no engine worker and no weight request;
+// - after the reader chooses Qwen3 1.7B, the keyboard opens the picker on the chosen model, arrow keys choose another and Escape returns to the button;
 // - Run on a model not yet downloaded opens the setup dialog, with focus on Cancel, naming the host, the size, what
 //   the browser keeps, the licence and its model card, and the storage notice; no engine worker and no weight is
 //   requested before the reader confirms, Escape cancels and returns focus to Run, and confirming downloads and runs;
@@ -164,9 +165,9 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
   const { page, counts } = session;
   try {
     const tab = await openPanel(page);
-    // The picker: two groups, three models, 1.7B chosen and recommended, the build's sizes, nothing else offered.
+    // The picker: two groups, three models, the scripted model chosen, 1.7B recommended, the build's sizes.
     const picker = await pickerOf(tab);
-    assert.match(picker.toggle, /Model: Qwen3 1\.7B.*Download needed/, picker.toggle);
+    assert.match(picker.toggle, /Model: Scripted model/, picker.toggle);
     assert.deepEqual(
       picker.groups.map((group) => [group.badge, group.provider, group.models.map((model) => model.key)]),
       [
@@ -178,19 +179,33 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     assert.deepEqual(
       models.map((model) => [model.name, model.mark, model.recommended, model.checked]),
       [
-        ["Scripted model", "S", false, false],
-        ["Qwen3 1.7B", "1.7B", true, true],
+        ["Scripted model", "S", false, true],
+        ["Qwen3 1.7B", "1.7B", true, false],
         ["Qwen3 4B", "4B", false, false],
       ],
     );
     assert.equal(models[1]?.detail, `${size17} · Download needed`);
     assert.equal(models[2]?.detail, `${size4} · Download needed`);
     results.push(
-      `${colorScheme}: picker groups Scripted and Qwen, 1.7B recommended and chosen, ${size17} and ${size4}`,
+      `${colorScheme}: picker groups Scripted and Qwen, scripted chosen first, 1.7B recommended, ${size17} and ${size4}`,
     );
 
-    // The keyboard: Enter opens the list on the chosen model, arrows choose, Escape closes and returns to the button.
+    // A first Run with no stored choice runs the scripted model: no dialog, no engine, no weight.
+    assert.equal(await page.evaluate(() => localStorage.getItem("manual-playground-model")), null);
+    await tab.locator(".playground__run").first().click();
+    assert.match(await result(tab), /^Finished: \d+ checks held/);
+    assert.equal(await page.locator("dialog.playground-setup[open]").count(), 0, "the first Run opened the dialog");
+    assert.deepEqual(counts(), { worker: 0, weights: 0 }, "the first Run started the engine or fetched a weight");
+    results.push(`${colorScheme}: the first Run, with no choice, runs the scripted model and requests nothing`);
+
+    // The reader chooses Qwen3 1.7B; the steps below start from that choice.
     const toggle = tab.locator(".playground-models__toggle");
+    await toggle.click();
+    await tab.locator('.playground-models__radio[value="1.7b"]').check();
+    await page.keyboard.press("Escape");
+    assert.match((await pickerOf(tab)).toggle, /Model: Qwen3 1\.7B.*Download needed/);
+
+    // The keyboard: Enter opens the list on the chosen model, arrows choose, Escape closes and returns to the button.
     await toggle.focus();
     await page.keyboard.press("Enter");
     assert.equal(await toggle.getAttribute("aria-expanded"), "true");
@@ -302,7 +317,8 @@ async function checkEdges(browser, origin, worker) {
   // The browser remembers a download whose files it has since deleted: Run asks again, and requests no weight first.
   {
     const remembered = `localStorage.setItem("manual-playground-model-ready", JSON.stringify({ "1.7b": "80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc" }));`;
-    const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [remembered] });
+    const choice = `localStorage.setItem("manual-playground-model", "1.7b");`;
+    const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [choice, remembered] });
     const tab = await openPanel(session.page);
     assert.match((await pickerOf(tab)).toggle, /Ready/);
     await tab.locator(".playground__run").first().click();
@@ -316,7 +332,7 @@ async function checkEdges(browser, origin, worker) {
   {
     const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [WITHOUT_STORAGE] });
     const tab = await openPanel(session.page);
-    assert.match((await pickerOf(tab)).toggle, /Qwen3 1\.7B/);
+    assert.match((await pickerOf(tab)).toggle, /Scripted model/);
     await tab.locator(".playground-models__toggle").click();
     await tab.locator('.playground-models__radio[value="4b"]').check();
     assert.match((await pickerOf(tab)).toggle, /Qwen3 4B/);
