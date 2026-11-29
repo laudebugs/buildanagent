@@ -94,8 +94,8 @@ test("every text pair on every page and panel meets WCAG AA and matches its reco
       pairs += 1;
     }
   }
-  // 21 on each of the ten pages and 5 on each of the ten panels.
-  assert.equal(pairs, 260);
+  // 27 on each of the ten pages and 5 on each of the ten panels.
+  assert.equal(pairs, 320);
 });
 
 // The keys the decorative list names (rule, grid, border) and the backgrounds are the only colours that carry no text.
@@ -184,32 +184,106 @@ test("a box's left rule uses a colour recorded at 3:1 or more on the page in bot
   }
 });
 
-// A table's header rule separates the header from the body, so it takes a colour recorded at 3:1 or more on the page in
-// both modes (WCAG 1.4.11), while the row lines use the divider colour, which the JSON records as decorative only. The
-// patterns tolerate whitespace, so a reformat of the stylesheet does not fail the test.
-test("a table's header rule uses a colour recorded at 3:1 or more, and its row lines the decorative divider", () => {
-  const components = readFileSync(new URL("../src/styles/components.css", import.meta.url), "utf8");
-  const header = /\.table__scroll\s+thead\s+th\s*\{([^}]*)\}/.exec(components)?.[1];
-  assert.ok(header, "components.css has a `.table__scroll thead th` rule");
-  const headerBorder = /border-bottom:\s*(\d+)px\s+solid\s+var\(--color-([a-z-]+)\)/.exec(header);
-  assert.ok(headerBorder, "the header rule sets a border-bottom width and a --color- token");
-  const rows = /\.table__scroll\s+th,\s*\.table__scroll\s+td\s*\{([^}]*)\}/.exec(components)?.[1];
-  assert.ok(rows, "components.css has a `.table__scroll th, .table__scroll td` rule");
-  const rowBorder = /border-bottom:\s*(\d+)px\s+solid\s+var\(--color-rule\)/.exec(rows);
-  assert.ok(rowBorder, "the row lines use the divider colour, --color-rule");
-  assert.ok(Number(headerBorder[1]) > Number(rowBorder[1]), "the header rule is heavier than a row line");
-  const key = (headerBorder[2] ?? "").replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+// A table's rules above and below it and under its header row mark its edges and its header, so they take a colour
+// recorded at 3:1 or more on the page in every theme (WCAG 1.4.11). Its column lines use the divider colour and its
+// banded rows the band shade, which the JSON records as decorative only, and body text and links are recorded at 4.5:1
+// on the band. No rule runs under each body row on screen; a printed table gets one, because a printer drops the band.
+// The patterns tolerate whitespace, so a reformat of the stylesheet does not fail the test.
+test("a table has heavy rules above and below and a header rule at 3:1, divider column lines and a banded body", () => {
+  const css = readFileSync(new URL("../src/styles/components.css", import.meta.url), "utf8");
+  const body = (selector: string, from = css): string => {
+    const found = new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`).exec(from)?.[1];
+    assert.ok(found, `components.css has a \`${selector.replaceAll("\\", "")}\` rule`);
+    return found;
+  };
+  const table = body("\\.table__scroll table");
+  const edge = /border-block:\s*(\d+)px\s+solid\s+var\(--color-([a-z-]+)\)/.exec(table);
+  assert.ok(edge, "the table sets a border-block width and a --color- token");
+  assert.doesNotMatch(table, /border(-inline|-left|-right)?:/, "the table has no side edges");
+  const header = /border-bottom:\s*(\d+)px\s+solid\s+var\(--color-([a-z-]+)\)/.exec(body("\\.table__scroll thead th"));
+  assert.ok(header, "the header row sets a border-bottom width and a --color- token");
+  assert.ok(Number(edge[1]) > Number(header[1]), "the rules above and below are heavier than the header rule");
+  const cells = body("\\.table__scroll th,\\s*\\.table__scroll td");
+  assert.doesNotMatch(cells, /border/, "a body row has no rule of its own on screen");
+  assert.match(
+    body("\\.table__scroll :is\\(th, td\\) \\+ :is\\(th, td\\)"),
+    /border-inline-start:\s*1px\s+solid\s+var\(--color-rule\)/,
+    "the column lines use the divider colour",
+  );
+  assert.match(
+    body("\\.table__scroll tbody tr:nth-child\\(even\\)"),
+    /background-color:\s*var\(--color-table-band\)/,
+    "every other body row takes the band shade",
+  );
+  const print = css.slice(css.indexOf("@media print", css.indexOf(".table__scroll tbody tr:nth-child(even)")));
+  assert.match(
+    print,
+    /^@media print \{\s*\.table__scroll tbody tr \+ tr :is\(th, td\) \{\s*border-top:\s*1px solid var\(--color-rule\);/,
+    "a printed table rules each body row, since the band does not print",
+  );
+  for (const token of [edge[2], header[2]]) {
+    const key = (token ?? "").replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    for (const mode of PAGE_SETS) {
+      const pair = tokens.color.nonText.contrast.find((found) => found.color === `${mode}.${key}`);
+      assert.ok(pair, `nonText records ${mode}.${key}, the table's rule`);
+      assert.equal(pair.on, `${mode}.background`);
+      assert.ok(contrastRatio(qualified(pair.color), qualified(pair.on)) >= NON_TEXT_MINIMUM);
+    }
+  }
   for (const mode of PAGE_SETS) {
-    const pair = tokens.color.nonText.contrast.find((found) => found.color === `${mode}.${key}`);
-    assert.ok(pair, `nonText records ${mode}.${key}, the header rule`);
-    assert.equal(pair.on, `${mode}.background`);
-    assert.ok(contrastRatio(qualified(pair.color), qualified(pair.on)) >= NON_TEXT_MINIMUM);
-    // The row lines are a divider: decorative in every theme but High contrast, whose rule reaches 3:1 by design.
+    // The column lines are a divider: decorative in every theme but High contrast, whose rule reaches 3:1 by design.
     assert.ok(
       [...tokens.color.decorativeOnly.contrast, ...tokens.color.nonText.contrast].some(
         (found) => found.color === `${mode}.rule`,
       ),
     );
+    assert.ok(
+      tokens.color.decorativeOnly.contrast.some((found) => found.color === `${mode}.tableBand`),
+      `${mode}.tableBand is recorded as decorative on the page`,
+    );
+    for (const text of ["text", "link"]) {
+      const pair = tokens.color[mode].contrast.find((found) => found.text === text && found.on === "tableBand");
+      assert.ok(pair && pair.ratio >= TEXT_MINIMUM, `${mode}: ${text} on tableBand reaches 4.5:1`);
+    }
+  }
+});
+
+// Inline code sits on a chip (src/styles/base.css), so every text colour that can hold code, body, soft and muted text
+// and links, is recorded at 4.5:1 on it, and so is every underline colour at 3:1, since a reader may underline code. The
+// chip is decorative on the page. Code on a panel keeps the panel's look, because the chip is a page colour.
+test("inline code takes the chip, every text colour reads on it, and every underline keeps 3:1 on it", () => {
+  const base = readFileSync(new URL("../src/styles/base.css", import.meta.url), "utf8");
+  const chip = /\n:not\(pre\) > code \{([^}]*)\}/.exec(base)?.[1] ?? "";
+  assert.match(chip, /background-color:\s*var\(--color-code-chip\);/);
+  assert.match(chip, /padding:\s*0\.1em 0\.35em;/);
+  assert.match(chip, /border-radius:\s*3px;/);
+  assert.match(chip, /-webkit-box-decoration-break:\s*clone;/);
+  assert.match(chip, /(?<!-)box-decoration-break:\s*clone;/);
+  assert.match(
+    base,
+    /:is\(\.panel, \.figure__stage, h1, h2, h3, h4, h5, h6\) :not\(pre\) > code \{[^}]*background-color:\s*transparent;/,
+  );
+  for (const mode of PAGE_SETS) {
+    for (const text of ["text", "textSoft", "textMuted", "link"]) {
+      const pair = tokens.color[mode].contrast.find((found) => found.text === text && found.on === "codeChip");
+      assert.ok(pair && pair.ratio >= TEXT_MINIMUM, `${mode}: ${text} on codeChip reaches 4.5:1`);
+    }
+    assert.ok(
+      tokens.color.decorativeOnly.contrast.some((found) => found.color === `${mode}.codeChip`),
+      `${mode}.codeChip is recorded as decorative on the page`,
+    );
+    for (const color of UNDERLINE_KEYS) {
+      const pair = tokens.color.nonText.contrast.find(
+        (found) => found.color === `${mode}.underline${upper(color)}` && found.on === `${mode}.codeChip`,
+      );
+      assert.ok(pair, `nonText records ${mode}.underline${upper(color)} on codeChip`);
+      // The band sits between the page and the chip, so a line that clears both clears the band too; checked anyway.
+      for (const on of ["codeChip", "tableBand"])
+        assert.ok(
+          contrastRatio(qualified(`${mode}.underline${upper(color)}`), qualified(`${mode}.${on}`)) >= NON_TEXT_MINIMUM,
+          `${mode}: the ${color} underline keeps 3:1 on ${on}`,
+        );
+    }
   }
 });
 

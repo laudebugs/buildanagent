@@ -150,11 +150,26 @@ The new examples are `packages/sdk/examples/08-observer-events.ts`, `09-gate-and
 | 100 | After the first code review: the gate check's message says `beforeToolCall` ran for both calls and `afterToolCall` ran only for the call that executed | § tool hooks | ✅ | Re-check of rows 95 and 96: `09-gate-and-redact.ts` check message; the hook list it compares is unchanged
 | 101 | After the writing review: the hook-shape sentences, the events and steering paragraphs and the `#steer` and `#prompt` notes are split or reworded | § events; § tool hooks; § steering | ✅ | Re-check of rows 9, 13, 88, 89, 95, 96 and 99: wording only; the cited rows' claims are unchanged, and the patch claim for our SDK is now stated beside the after moment |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Section | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 102 | We recommend three rules for an SDK: one closed stream of events describes the run, six named moments let code change it, and observers, which only watch, stay apart from interceptors. | Opening (thesis) | ✅ | Opening, last paragraph; rows 2, 19 and 57, and rows 103 to 109 for the three rules. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours |
+| 103 | In our SDK, each end event carries the finished item, so a log stores only the end events and a replay never meets a half-built message. | § A run is one closed stream of events | ✅ | § A run is one closed stream of events; rows 9, 10 and 82. Row 9 for the end events that carry the finished item; row 10 for the log that stores them and the replay that never meets a half-built message. The chapter makes this claim about our SDK, and the bullet keeps that limit |
+| 104 | As of November 2026, our SDK has six interceptors, named by moment, that let code change a run at the model and the tool. | § Six interceptors | ✅ | § Six interceptors let code change a run; rows 19 and 20. The qualifier "as of November 2026" is the chapter's own, with `0.1.0-alpha.26` (row 8) |
+| 105 | Observers only watch, so a failing one cannot fail the run: in our SDK, a throw is reported as an event. | § Observers only watch | ✅ | § Observers only watch; rows 59, 62, 63, 64 and 91. Row 91 for the return value the run never reads; row 62 for the throw reported as a `hook_error` event and the run's normal end, with its exception for a failure at `run_end`; rows 63 and 64 for the bounded wait, 10 seconds by default, that stops a hung observer from holding the run open |
+| 106 | A closed event union has to name every event the runtime can emit, so our SDK fails a test when a run emits a type missing from its list. | § A run is one closed stream of events | ✅ | § A run is one closed stream of events, second choice; rows 14, 15 and 18. Row 14 for the requirement that a union name every event the runtime can emit, with the Copilot contrast of row 15; row 18 for `AGENT_EVENT_TYPES` and the test that fails on a missing type |
+| 107 | A hook that returns nothing lets a tool call go on in Copilot and ADK, so a forgotten return is permission. Our SDK's gate throws an error instead. | § Six interceptors, forgotten return | ✅ | § Six interceptors, "a `return` you forget is permission"; rows 31, 32, 33 and 74. Rows 31, 32 and 74 for Copilot and ADK, where returning nothing lets the call go on; row 33 for our gate's `invalid_hook_result` error. Row 74 is a ✏️ row; the ✅ covers a faithful restatement of it, including its correction, not new proof |
+| 108 | We default to failing closed: a failed gate denies its call, and a failed hook after a tool call withholds the result. | § Six interceptors, failure | ✅ | § Six interceptors, "We default to that rule"; rows 44 and 45. Row 45 for the denied call and the withheld result; row 44 for Pi's rule that gates fail closed. The ✅ covers a faithful restatement of the chapter's default, including its "we default to" marking |
+| 109 | We recommend starting each job as an observer and promoting it to an interceptor only when it needs a veto or a replacement. | § Observers only watch, closing paragraph | ✅ | § Observers only watch, last paragraph; rows 68 and 59. Row 68 for the weakest hook that does each job. The ✅ covers a faithful restatement of the chapter's recommendation, including its "we recommend" marking, not proof that it is right: it stays ours |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 91 |
+| ✅ confirmed | 99 |
 | ✏️ corrected | 6 (rows 30, 42, 74, 75, 76 and 84) |
 | ⚠️ unverified, an illustration marked as ours in the text | 4 (rows 1, 3, 52 and 69) |
-| Total | 101 |
+| Total | 109 |

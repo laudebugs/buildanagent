@@ -120,6 +120,18 @@ So the designs that hold do not rely on the model to refuse. Meta's Rule of Two 
 
 The click on Pay shows what the chapter built. A person who watches sees the page, the plan and the pending approval, all drawn from one log. Steering means editing the plan or rejecting the call, and taking over means a relay that the agent pauses for. On a call, the same gate is a spoken read-back before the tool runs. What the page says cannot widen what the agent may do, because the network it can reach and the credentials it can use were fixed before the page loaded.
 
+## Key points
+
+- A person who watches an agent needs to see what it did, steer it and take over when it is about to act.
+- An agent UI is a set of views over one event log, and a chat is only one of them.
+- Undo covers the edits an agent made. It does not reach saves, sends, deletes and deployments, which sit outside every undo layer our agent-UI report surveyed, so the click on Pay has to wait for a person.
+- A browser agent sees a page as labelled elements, the accessibility snapshot, which by November 2026 is the default page representation. A screenshot is the fallback: the browser-use report judges that a canvas, a video or a cross-origin frame still needs one.
+- A person can watch an agent's browser and take over, if the agent pauses when they do.
+- A takeover needs the agent to stop sending input, the harness to record it and the next turn to start from the page the person left.
+- A voice agent runs as a session of events and keeps the tool loop; it must guess when a turn ends and keep only the words the person heard. We would also never leave dead air while a tool runs.
+- We recommend that a voice agent read a consequential call back before it runs; no source states the rule.
+- Because a page can carry instructions, the browser's boundary is the network it can reach and the credentials it can use, not the model's refusal.
+
 ## Exercises
 
 1. **Replay a run's event log into two views, and show they agree.** In `verify/vercel-ai-sdk/examples/06-streaming.ts`, collect every part of `result.stream` into one array, the log. Build two views from that array alone: a chat view that joins the `text-delta` parts, and a step view that counts the `finish-step` parts. Before you run it, say what the chat view must equal and how many steps a one-answer run has. Then run `pnpm test` in `verify/vercel-ai-sdk` and check that the chat view equals `result.text` and the log replays to the same two views a second time.

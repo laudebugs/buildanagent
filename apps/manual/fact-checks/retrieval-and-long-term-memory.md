@@ -188,11 +188,28 @@ The claims log for [`retrieval-and-long-term-memory.md`](../src/content/chapters
 | --- | --- | --- | --- | --- |
 | 127 | Corrects the line numbers in row 75: at `langchain@1.6.6` and `@langchain/core@1.4.1`, `index.d.ts` imports `InMemoryStore` from `@langchain/core/stores` at line 47 and exports it at line 50, `stores.d.ts` declares the class at line 50 and `mget` at line 58, and `tools/types.d.ts` types `store` as `BaseStore<string, unknown> \| null` at line 377; the claim itself is unchanged | § Memory | ✏️ | Read from the installed packages and compared with the 1.6.1 and 1.3.4 tarballs on 2026-11-22: the lines were 44, 47, 51–59 and 378 there, and each moved by up to three lines with no change to the declarations. `@langchain/langgraph-checkpoint@1.2.3` is unchanged, so row 74's `base.d.ts` search (no `ttl` or `expir` text) still holds. The example's check "the store that \"langchain\" exports under the same name has no search()" passes at 1.6.6 |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 128 | An agent should carry a small, stable core in every request and fetch everything else through a search tool when a step needs it. | Opening (thesis) | ✅ | § Carry; rows 5, 6, 14 and 114. The chapter's thesis and closing paragraph, restated |
+| 129 | In our synthesis, carry text in every request only when it stays unchanged for the cache's lifetime, is small, is reused often enough to repay the cache write, and most requests need much of it. | § Carry | ✅ | § Carry; rows 7, 8, 10, 13 and 14. Row 13 is ⚠️, our synthesis: the ✅ covers a faithful restatement, including the "our synthesis" marking, not proof |
+| 130 | For an agent, start with keyword ranking, even though it sounds old-fashioned beside embeddings, and let a measured miss justify anything more. | § Rank | ✅ | § Rank; rows 25, 28 and 29. Row 29 is ⚠️, our recommendation: the ✅ covers a faithful restatement, including the chapter's "lesson for an agent" marking, not proof. Row 28 keeps the authors' warning about lexical bias. The chapter itself says keyword search "sounds old-fashioned beside embeddings" (§ Rank) |
+| 131 | Our rule is to filter by tenant before ranking, inside the query that ranks, never on its results. | § Rank | ✅ | § Rank; rows 38 to 42. Row 42 is ⚠️, our rule: the ✅ covers a faithful restatement, including the "our rule" marking, not proof. Rows 39 to 41 back the order |
+| 132 | Measure the retriever on a labelled set of real queries, reporting recall@k on the answerable ones and counting how often the queries that should return nothing return anything. | § Rank | ✅ | § Rank; rows 55 to 58. Row 57 is ⚠️, our recommendation: the ✅ covers a faithful restatement, not proof. The chapter states it as advice; the bullet adds no marking and no number |
+| 133 | Store a lasting fact as a small record that carries its source. | § Memory | ✅ | § Memory, "What to store"; row 72. The harness plan's records carry a source field; the chapter says each system it surveys "either verified it or attached where it came from" |
+| 134 | Our rule is to reread a recalled record's source before the record changes an action, and to rewrite or delete a record whose source has changed or vanished. | § Memory | ✅ | § Memory, "When to recall"; rows 86 to 89. Row 89 is ⚠️, our rule: the ✅ covers a faithful restatement, including the "our rule" marking, not proof |
+| 135 | Let a record expire unless a successful check renews it. | § Memory | ✅ | § Memory, "When to forget"; rows 91 to 95 and 101. Row 92 is ⚠️: no store listed expires a record by itself, so the bullet is advice, as the heading is. Row 101 backs renewal on a check as the harness plan's design and our rule. Row 91 backs the Copilot rule that a check, not a retrieval, renews a memory; row 95 notes the chapter's own example renews nothing |
+| 136 | In our judgement, a directory of small record files with a short index, searched with grep and glob, is enough for one agent and one user. | § Files | ✅ | § Files; rows 103 and 104. Row 103 is ⚠️, our judgement: the ✅ covers a faithful restatement, including the "in our judgement" marking, not proof |
+| 137 | A memory service earns its price on one of three signals: many end users who each need an isolated profile, recall across thousands of records, or users who ask temporal questions. | § Files | ✅ | § Files; rows 109 and 111. Row 111 is ⚠️, our reading of how the second and third signals show: the ✅ covers the three signals as the main report names them, not that reading |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 113 |
+| ✅ confirmed | 123 |
 | ✏️ corrected | 4 (rows 11, 27, 36 and 127) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 127 |
+| Total | 137 |
