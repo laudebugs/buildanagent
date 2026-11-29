@@ -1,5 +1,6 @@
-// The spike's engines: WebLLM with either of the two WebLLM bridges, or a Transformers.js pipeline with its own
-// `tools`. Each loads one model into the page once per cell, and the harness runs every listing of the cell on it.
+// The spike's engines: WebLLM with one of its three bridges (its own `tools`, the manual JSON one, or the native one
+// that speaks a model's own tool-call format), or a Transformers.js pipeline with its own `tools`. Each loads one model
+// into the page once per cell, and the harness runs every listing of the cell on it.
 import {
   AutoTokenizer,
   InterruptableStoppingCriteria,
@@ -8,14 +9,15 @@ import {
 } from "@huggingface/transformers";
 import { CreateMLCEngine, type MLCEngine, prebuiltAppConfig } from "@mlc-ai/web-llm";
 import { manualBridge } from "../../src/playground/local-model/manual-bridge.js";
-import type { ChatBridge, EngineCall } from "../../src/playground/local-model/types.js";
+import type { ChatBridge, EngineCall, EngineRequest } from "../../src/playground/local-model/types.js";
 import { webllmToolsBridge } from "../../src/playground/local-model/webllm-tools-bridge.js";
+import { type NativeEngineRequest, type NativeFamily, nativeBridge } from "./native-bridge.js";
 import { type TemplateMessage, transformersBridge } from "./transformers-bridge.js";
 
 /** One cell's engine, as the runner asks for it. */
 export interface CellSpec {
   readonly runtime: "webllm" | "transformers";
-  readonly bridge: "tools" | "manual";
+  readonly bridge: "tools" | "manual" | "native";
   /** WebLLM's prebuilt model id, or the Hugging Face repository of an ONNX build. */
   readonly model: string;
   /** The Hugging Face commit the weights load from. */
@@ -27,6 +29,18 @@ export interface CellSpec {
   readonly contextWindow?: number;
   /** The ONNX build's dtype, such as `q4f16`. */
   readonly dtype?: string;
+  /**
+   * Whether the model's chat template has a thinking switch, as Qwen3's does; the manual bridge turns thinking off only
+   * then (manual-bridge.ts). Undefined counts as true, as T81a's Qwen3 cells ran.
+   */
+  readonly thinkingSwitch?: boolean;
+  /**
+   * The commit of mlc-ai/binary-mlc-llm-libs the compiled library loads from, in place of the prebuilt entry's main
+   * branch. Undefined keeps main, as T81a's cells ran.
+   */
+  readonly libraryCommit?: string;
+  /** The tool-call format the native bridge speaks; the runner sets it for the models whose templates it checked. */
+  readonly nativeFamily?: NativeFamily;
 }
 
 /** A loaded engine: its bridge, and what the record says about the model. */
@@ -45,12 +59,20 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
     ...entry.overrides,
     ...(spec.contextWindow === undefined ? {} : { context_window_size: spec.contextWindow }),
   };
-  const pinned = { ...entry, model, overrides };
+  const modelLib =
+    spec.libraryCommit === undefined
+      ? entry.model_lib
+      : entry.model_lib.replace("/binary-mlc-llm-libs/main/", `/binary-mlc-llm-libs/${spec.libraryCommit}/`);
+  if (spec.libraryCommit !== undefined && modelLib === entry.model_lib) {
+    throw new Error(`${spec.model}'s library ${entry.model_lib} is not on binary-mlc-llm-libs' main branch`);
+  }
+  const pinned = { ...entry, model, model_lib: modelLib, overrides };
   const engine: MLCEngine = await CreateMLCEngine(spec.model, {
     appConfig: { ...prebuiltAppConfig, model_list: [pinned] },
     initProgressCallback: (report) => progress(report.text),
   });
-  const call: EngineCall = async (request, signal) => {
+  // Typed for both request shapes, so the one function serves every WebLLM bridge.
+  const call = async (request: EngineRequest | NativeEngineRequest, signal?: AbortSignal) => {
     const interrupt = () => void engine.interruptGenerate();
     signal?.addEventListener("abort", interrupt, { once: true });
     try {
@@ -61,22 +83,37 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
       signal?.removeEventListener("abort", interrupt);
     }
   };
-  const bridge =
-    spec.bridge === "tools"
-      ? webllmToolsBridge(call, { maxTokens: spec.maxTokens, thinking: spec.thinking })
-      : manualBridge(call, { maxTokens: spec.maxTokens });
+  const bridge = webllmBridge(spec, call);
   return {
     bridge,
     modelInfo: {
       id: spec.model,
       repository: entry.model,
       revision: spec.revision,
-      modelLib: entry.model_lib,
+      modelLib,
+      ...(spec.thinkingSwitch === undefined ? {} : { thinkingSwitch: spec.thinkingSwitch }),
+      ...(spec.nativeFamily === undefined ? {} : { nativeFamily: spec.nativeFamily }),
       contextWindow: overrides.context_window_size,
       vramRequiredMB: entry.vram_required_MB,
     },
     unload: () => engine.unload(),
   };
+}
+
+/** The WebLLM bridge a cell names, over the engine's `call`. */
+function webllmBridge(
+  spec: CellSpec,
+  call: (request: EngineRequest | NativeEngineRequest, signal?: AbortSignal) => ReturnType<EngineCall>,
+): ChatBridge {
+  if (spec.bridge === "tools") return webllmToolsBridge(call, { maxTokens: spec.maxTokens, thinking: spec.thinking });
+  if (spec.bridge === "native") {
+    if (spec.nativeFamily === undefined) throw new Error(`${spec.model} has no native tool-call format`);
+    return nativeBridge(call, { family: spec.nativeFamily, maxTokens: spec.maxTokens });
+  }
+  return manualBridge(call, {
+    maxTokens: spec.maxTokens,
+    ...(spec.thinkingSwitch === undefined ? {} : { thinkingSwitch: spec.thinkingSwitch }),
+  });
 }
 
 /** Loads the ONNX build `spec.model` into a Transformers.js text-generation pipeline on WebGPU. */

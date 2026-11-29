@@ -1,0 +1,52 @@
+{
+  "read": "2026-11-29",
+  "licence": "Apache-2.0, as each Hugging Face repository's model card states; see THIRD-PARTY-NOTICES.md",
+  "models": {
+    "qwen3.5-2b": {
+      "template": {
+        "repo": "Qwen/Qwen3.5-2B",
+        "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+        "path": "chat_template.jinja",
+        "file": "upstream/qwen3.5-2b.chat_template.jinja",
+        "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+      },
+      "mlcConfig": {
+        "repo": "mlc-ai/Qwen3.5-2B-q4f16_1-MLC",
+        "revision": "dd74e9c8a20c4546df85c844103bff87b6dcacad",
+        "path": "mlc-chat-config.json",
+        "file": "upstream/qwen3.5-2b.mlc-chat-config.json",
+        "sha256": "43577b6de9a4c62cf0fe9c5ee57bc52ebb2fc487c64a21bf78d62431186b4b01"
+      },
+      "tokenizer": {
+        "repo": "mlc-ai/Qwen3.5-2B-q4f16_1-MLC",
+        "revision": "dd74e9c8a20c4546df85c844103bff87b6dcacad",
+        "path": "tokenizer.json",
+        "bytes": 12807982,
+        "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+      }
+    },
+    "minicpm5-2b": {
+      "template": {
+        "repo": "openbmb/MiniCPM5-2B",
+        "revision": "42433e90dad95123ab87729fd7011e7110629556",
+        "path": "chat_template.jinja",
+        "file": "upstream/minicpm5-2b.chat_template.jinja",
+        "sha256": "bc1f78ef8a86b6bdf64a056cf89dd0ac506db4f198ab363d85168e2500ab44dd"
+      },
+      "mlcConfig": {
+        "repo": "mlc-ai/MiniCPM5-2B-q4f16_1-MLC",
+        "revision": "dde85332796a9d8c050290f0b3aae524159a3bb4",
+        "path": "mlc-chat-config.json",
+        "file": "upstream/minicpm5-2b.mlc-chat-config.json",
+        "sha256": "e3d138119a997e4b287d268a9438ecc3b42817bf9eb8ecb1bde70bc95ba14a63"
+      },
+      "tokenizer": {
+        "repo": "mlc-ai/MiniCPM5-2B-q4f16_1-MLC",
+        "revision": "dde85332796a9d8c050290f0b3aae524159a3bb4",
+        "path": "tokenizer.json",
+        "bytes": 9894271,
+        "sha256": "3e065a558a034185fe299917b398685c1facd0169a9eea1e629eb30c171fed81"
+      }
+    }
+  }
+}

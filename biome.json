@@ -24,6 +24,7 @@
       "!apps/manual/src/data/sources.json",
       "!apps/manual/src/data/glossary.json",
       "!apps/manual/src/content/analogies.json",
+      "!apps/manual/spikes/tool-calling/native-formats/upstream",
       "!docs/design/notes/note-designs.html"
     ]
   },

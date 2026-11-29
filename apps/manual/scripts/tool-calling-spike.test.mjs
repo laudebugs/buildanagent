@@ -1,11 +1,21 @@
-// Tests for the T81a runner's timeout and resume logic. No browser runs: a promise that never settles stands in for a
-// stalled page.
+// Tests for the runner's timeout and resume logic, for its extra models' entries and for the native bridge's option.
+// No browser runs: a promise that never settles stands in for a stalled page.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { evaluateWithin, finishedKeys, PageStalled } from "./tool-calling-spike.mjs";
+import {
+  evaluateWithin,
+  finishedKeys,
+  MORE_MODELS,
+  NATIVE_FAMILIES,
+  PageStalled,
+  RESULTS,
+  RESULTS_MORE,
+  resolveModelSet,
+  smallestFirst,
+} from "./tool-calling-spike.mjs";
 
 test("evaluateWithin rejects with PageStalled when the page never answers", async () => {
   const page = { evaluate: () => new Promise(() => {}) };
@@ -43,4 +53,69 @@ test("finishedKeys leaves out runs recorded as unmeasured and keeps the rest", (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the extra models match WebLLM 0.2.89's prebuilt entries and run smallest first", async () => {
+  const { prebuiltAppConfig } = await import("@mlc-ai/web-llm");
+  const keys = Object.keys(MORE_MODELS);
+  assert.equal(keys.length, 6);
+  for (const key of keys) {
+    const { vramMB, webllm } = MORE_MODELS[key];
+    const entry = prebuiltAppConfig.model_list.find((record) => record.model_id === webllm.id);
+    assert.ok(entry, `${webllm.id} is in the prebuilt list`);
+    assert.equal(entry.vram_required_MB, vramMB, `${key}'s VRAM`);
+    assert.equal(entry.model.replace(/\/+$/, ""), `https://huggingface.co/mlc-ai/${webllm.id}`);
+    assert.equal(
+      entry.model_lib,
+      `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/${webllm.library}`,
+    );
+    assert.match(webllm.revision, /^[0-9a-f]{40}$/);
+    assert.equal(typeof webllm.thinkingSwitch, "boolean");
+  }
+  const vrams = keys.map((key) => MORE_MODELS[key].vramMB);
+  assert.deepEqual(
+    vrams,
+    [...vrams].sort((a, b) => a - b),
+    "MORE_MODELS is listed smallest first",
+  );
+  assert.deepEqual(smallestFirst(["ministral3-3b", "4b", "lfm2.5-1.2b"]), ["4b", "lfm2.5-1.2b", "ministral3-3b"]);
+});
+
+test("WebLLM's tools parameter refuses every extra model, which is why they run on the manual bridge", async () => {
+  const { functionCallingModelIds } = await import("@mlc-ai/web-llm");
+  for (const { webllm } of Object.values(MORE_MODELS)) {
+    assert.ok(!functionCallingModelIds.includes(webllm.id), `${webllm.id} is not in functionCallingModelIds`);
+  }
+});
+
+test("resolveModelSet keeps the Qwen3 defaults, sends the extra models to the manual bridge and their own file", () => {
+  assert.deepEqual(resolveModelSet(["0.6b", "1.7b", "4b"], undefined, undefined), {
+    bridges: "tools,manual,transformers",
+    out: RESULTS,
+  });
+  assert.deepEqual(resolveModelSet(["lfm2.5-1.2b", "qwen3.5-2b"], undefined, undefined), {
+    bridges: "manual",
+    out: RESULTS_MORE,
+  });
+  assert.notEqual(RESULTS, RESULTS_MORE);
+  assert.throws(() => resolveModelSet(["1.7b", "lfm2.5-1.2b"], "manual", undefined), /pass --out/);
+  assert.equal(resolveModelSet(["1.7b", "lfm2.5-1.2b"], "manual", "/tmp/x.jsonl").out, "/tmp/x.jsonl");
+  assert.throws(() => resolveModelSet(["lfm2.5-1.2b"], "transformers", undefined), /no transformers build/);
+  assert.throws(() => resolveModelSet(["ministral3-3b"], "tools", undefined), /refuses ministral3-3b/);
+});
+
+test("resolveModelSet takes --bridges native only for the two checked models, and only with --out", () => {
+  assert.deepEqual(Object.keys(NATIVE_FAMILIES).sort(), ["minicpm5-2b", "qwen3.5-2b"]);
+  for (const key of Object.keys(NATIVE_FAMILIES)) assert.ok(key in MORE_MODELS, `${key} is one of T81f's models`);
+  assert.deepEqual(resolveModelSet(["minicpm5-2b", "qwen3.5-2b"], "native", "/tmp/native.jsonl"), {
+    bridges: "native",
+    out: "/tmp/native.jsonl",
+  });
+  assert.equal(resolveModelSet(["qwen3.5-2b"], "manual,native", "/tmp/x.jsonl").bridges, "manual,native");
+  assert.throws(
+    () => resolveModelSet(["qwen3.5-2b", "lfm2.5-1.2b"], "native", "/tmp/x.jsonl"),
+    /--bridges native speaks only qwen3\.5-2b and minicpm5-2b.*not lfm2\.5-1\.2b/,
+  );
+  assert.throws(() => resolveModelSet(["1.7b"], "native", "/tmp/x.jsonl"), /not 1\.7b/);
+  assert.throws(() => resolveModelSet(["qwen3.5-2b"], "native", undefined), /--bridges native: pass --out/);
 });

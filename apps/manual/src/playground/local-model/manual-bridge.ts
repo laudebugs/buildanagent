@@ -14,12 +14,24 @@
 // Earlier turns are rewritten into the same protocol, so the model sees its own past calls as the envelopes it wrote:
 // an assistant's tool calls become envelopes, and each tool result becomes a user message in `<tool_response>` tags,
 // the wrapping Qwen3's own chat template gives tool results. JSON mode leaves no room for a `<think>` block, so the
-// bridge turns thinking off.
+// bridge turns thinking off for a model whose template has a thinking switch (`thinkingSwitch`, the default). For a
+// model without one it sends no switch, because WebLLM 0.2.89 answers `enable_thinking: false` by writing an empty
+// `<think>` block into the reply's prefix whatever the model's template.
+//
+// A request may ask for structured output with `response_format`, as `@ai-sdk/openai` does for the AI SDK's `output`
+// setting; our gateway never does. With `json_schema` the answer must match that schema, and with `json_object` it must
+// be a JSON object. When the request also offers tools, the envelope stays and its answer branch carries the object:
+//
+//   {"type": "answer", "output": {...}}                              a structured final answer
+//
+// Without tools, JSON mode holds the reply to the schema itself. Either way the answer's content is the object's JSON.
+// A request with no tools and no `response_format` is answered in plain text, and the bridge unwraps an answer
+// envelope the model writes anyway, which it does after a conversation of envelopes.
 import {
   argumentsOf,
+  bridgeResultOf,
   callNames,
   conversationOf,
-  finishOf,
   idFactory,
   maxTokensOf,
   systemOf,
@@ -31,10 +43,12 @@ import type {
   BridgeResult,
   ChatBridge,
   ChatRequest,
+  ChatResponseFormat,
   ChatTool,
   ChatToolCall,
   EngineCall,
   EngineMessage,
+  EngineRequest,
   JsonObject,
 } from "./types.js";
 
@@ -42,6 +56,11 @@ import type {
 export interface ManualBridgeOptions {
   /** The most output tokens one answer may use. */
   readonly maxTokens: number;
+  /**
+   * Whether the model's chat template has a thinking switch, as Qwen3's does; the bridge then sends
+   * `enable_thinking: false`. False sends no switch. Defaults to true.
+   */
+  readonly thinkingSwitch?: boolean;
 }
 
 /** What the model's reply reads as. */
@@ -57,26 +76,58 @@ Use a tool whenever the request needs information or an action that a tool provi
 return. Call one tool at a time. The result of a call comes back in <tool_response> tags. Answer once you have what
 you need.`;
 
+// The protocol when the answer is structured: the same, with the answer as an object in "output".
+const STRUCTURED_PROTOCOL = PROTOCOL.replace(
+  '{"type": "answer", "text": "<your answer>"}',
+  '{"type": "answer", "output": <a JSON object that matches the answer schema below>}',
+);
+
+// The instruction for a structured answer to a request with no tools.
+const JSON_ONLY = "Reply with exactly one JSON object and nothing else.";
+
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A tool's parameters schema without the keys a grammar compiler need not read. */
-function parametersOf(tool: ChatTool): JsonObject {
-  const { $schema: _ignored, ...rest } = tool.function.parameters ?? { type: "object" };
+/** A schema without the keys a grammar compiler need not read, or any object when it is empty. */
+function schemaOf(schema: JsonObject | undefined): JsonObject {
+  const { $schema: _ignored, ...rest } = schema ?? { type: "object" };
   return Object.keys(rest).length === 0 ? { type: "object" } : rest;
 }
 
-/** The system prompt: the request's own, then the protocol and every tool with its parameters. */
-export function manualSystemPrompt(system: string, tools: readonly ChatTool[]): string {
+/** A tool's parameters schema without the keys a grammar compiler need not read. */
+const parametersOf = (tool: ChatTool): JsonObject => schemaOf(tool.function.parameters);
+
+/**
+ * The schema a structured answer must match: the request's own for `json_schema`, any object for `json_object`, or
+ * undefined when the answer is plain text.
+ */
+export function answerSchemaOf(format: ChatResponseFormat | undefined): JsonObject | undefined {
+  if (format?.type === "json_schema") return schemaOf(format.json_schema.schema);
+  if (format?.type === "json_object") return { type: "object" };
+  return undefined;
+}
+
+/**
+ * The system prompt: the request's own, then the protocol and every tool with its parameters. A structured answer
+ * adds its schema, and with no tools it replaces the protocol with a request for the JSON object alone.
+ */
+export function manualSystemPrompt(system: string, tools: readonly ChatTool[], answer?: JsonObject): string {
+  const schema = answer ? `Answer schema: ${JSON.stringify(answer)}` : "";
+  if (answer && tools.length === 0) return [system, JSON_ONLY, schema].filter((part) => part !== "").join("\n\n");
   const listed = tools.map((tool) => {
     const description = tool.function.description ? `: ${tool.function.description}` : "";
     return `- ${tool.function.name}${description}\n  parameters: ${JSON.stringify(parametersOf(tool))}`;
   });
-  return [system, PROTOCOL, `Tools:\n${listed.join("\n")}`].filter((part) => part !== "").join("\n\n");
+  return [system, answer ? STRUCTURED_PROTOCOL : PROTOCOL, `Tools:\n${listed.join("\n")}`, schema]
+    .filter((part) => part !== "")
+    .join("\n\n");
 }
 
-/** The JSON schema of the envelope: one branch per tool, with its parameters, and one for the answer. */
-export function envelopeSchema(tools: readonly ChatTool[]): JsonObject {
+/**
+ * The JSON schema of the envelope: one branch per tool, with its parameters, and one for the answer, which holds
+ * `text` or, for a structured answer, an `output` that matches `answer`.
+ */
+export function envelopeSchema(tools: readonly ChatTool[], answer?: JsonObject): JsonObject {
   const calls = tools.map((tool) => ({
     type: "object",
     properties: {
@@ -87,18 +138,32 @@ export function envelopeSchema(tools: readonly ChatTool[]): JsonObject {
     required: ["type", "name", "arguments"],
     additionalProperties: false,
   }));
-  const answer = {
+  const field = answer ? "output" : "text";
+  const final = {
     type: "object",
-    properties: { type: { type: "string", enum: ["answer"] }, text: { type: "string" } },
-    required: ["type", "text"],
+    properties: { type: { type: "string", enum: ["answer"] }, [field]: answer ?? { type: "string" } },
+    required: ["type", field],
     additionalProperties: false,
   };
-  return { anyOf: [...calls, answer] };
+  return { anyOf: [...calls, final] };
+}
+
+/** The JSON object a text holds, or undefined when it holds none. */
+function objectIn(text: string): JsonObject | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObject(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** An assistant's turn as the envelopes the model would have written for it. */
-function assistantEnvelopes(content: string, toolCalls: readonly ChatToolCall[]): string {
-  if (toolCalls.length === 0) return JSON.stringify({ type: "answer", text: content });
+function assistantEnvelopes(content: string, toolCalls: readonly ChatToolCall[], structured: boolean): string {
+  if (toolCalls.length === 0) {
+    const output = structured ? objectIn(content) : undefined;
+    return JSON.stringify(output ? { type: "answer", output } : { type: "answer", text: content });
+  }
   return toolCalls
     .map((call) => JSON.stringify({ type: "tool_call", name: call.function.name, arguments: argumentsOf(call) }))
     .join("\n");
@@ -107,7 +172,8 @@ function assistantEnvelopes(content: string, toolCalls: readonly ChatToolCall[])
 /** The request's conversation in the protocol: envelopes for the assistant, tool results as tagged user turns. */
 export function manualMessages(request: ChatRequest): EngineMessage[] {
   const tools = request.tools ?? [];
-  const messages: EngineMessage[] = [{ role: "system", content: manualSystemPrompt(systemOf(request), tools) }];
+  const answer = answerSchemaOf(request.response_format);
+  const messages: EngineMessage[] = [{ role: "system", content: manualSystemPrompt(systemOf(request), tools, answer) }];
   const conversation = conversationOf(request);
   const names = callNames(conversation);
   let results: string[] = [];
@@ -125,7 +191,7 @@ export function manualMessages(request: ChatRequest): EngineMessage[] {
     if (message.role === "assistant") {
       messages.push({
         role: "assistant",
-        content: assistantEnvelopes(textOf(message.content), message.tool_calls ?? []),
+        content: assistantEnvelopes(textOf(message.content), message.tool_calls ?? [], answer !== undefined),
       });
     } else {
       messages.push({ role: "user", content: textOf(message.content) });
@@ -138,8 +204,11 @@ export function manualMessages(request: ChatRequest): EngineMessage[] {
 /** Drops a Markdown code fence around the reply, which a model sometimes writes even in JSON mode. */
 const unfenced = (text: string) => text.replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/, "$1").trim();
 
-/** Reads a reply of the protocol as a tool call, an answer, or neither, with the reason. */
-export function parseManualReply(output: string): ParsedReply {
+/**
+ * Reads a reply of the protocol as a tool call, an answer, or neither, with the reason. When `structured`, an answer
+ * holds an object in `output`, and its text is that object's JSON.
+ */
+export function parseManualReply(output: string, structured = false): ParsedReply {
   const text = unfenced(splitReasoning(output).text);
   if (text === "") return { kind: "unparseable", reason: "the reply is empty" };
   let value: unknown;
@@ -149,6 +218,11 @@ export function parseManualReply(output: string): ParsedReply {
     return { kind: "unparseable", reason: `the reply is not JSON: ${(error as Error).message}` };
   }
   if (!isObject(value)) return { kind: "unparseable", reason: "the reply is not a JSON object" };
+  if (value.type === "answer" && structured) {
+    return isObject(value.output)
+      ? { kind: "answer", text: JSON.stringify(value.output) }
+      : { kind: "unparseable", reason: 'a structured answer needs an object "output"' };
+  }
   if (value.type === "answer") {
     return typeof value.text === "string"
       ? { kind: "answer", text: value.text }
@@ -172,14 +246,13 @@ export function manualBridge(call: EngineCall, options: ManualBridgeOptions): Ch
     name: "webllm-manual",
     async complete(request, signal) {
       const tools = request.tools ?? [];
+      const answer = answerSchemaOf(request.response_format);
       const response = await call(
         {
           messages: manualMessages(request),
-          ...(tools.length > 0
-            ? { response_format: { type: "json_object", schema: JSON.stringify(envelopeSchema(tools)) } }
-            : {}),
+          ...engineFormatOf(tools, answer, request.response_format),
           max_tokens: maxTokensOf(request, options.maxTokens),
-          extra_body: { enable_thinking: false },
+          ...(options.thinkingSwitch === false ? {} : { extra_body: { enable_thinking: false } }),
           stream: false,
         },
         signal,
@@ -187,13 +260,48 @@ export function manualBridge(call: EngineCall, options: ManualBridgeOptions): Ch
       const choice = response.choices[0];
       const raw = choice?.message.content ?? "";
       const usage = usageOf(response);
-      return replyOf(tools.length > 0 ? parseManualReply(raw) : plainAnswer(raw), raw, choice?.finish_reason, usage);
+      const parsed =
+        tools.length > 0 ? parseManualReply(raw, answer !== undefined) : answer ? jsonAnswer(raw) : plainAnswer(raw);
+      return replyOf(parsed, raw, choice?.finish_reason, usage);
     },
   };
 }
 
-/** A reply to a request with no tools, which is not held to the protocol. */
-const plainAnswer = (raw: string): ParsedReply => ({ kind: "answer", text: splitReasoning(raw).text });
+/**
+ * The engine's JSON mode for a request: the envelope's schema when there are tools, the answer's schema for a
+ * structured answer without tools (any object for `json_object`), and none for plain text.
+ */
+function engineFormatOf(
+  tools: readonly ChatTool[],
+  answer: JsonObject | undefined,
+  format: ChatResponseFormat | undefined,
+): Pick<EngineRequest, "response_format"> {
+  if (tools.length > 0) {
+    return { response_format: { type: "json_object", schema: JSON.stringify(envelopeSchema(tools, answer)) } };
+  }
+  if (format?.type === "json_schema" && answer) {
+    return { response_format: { type: "json_object", schema: JSON.stringify(answer) } };
+  }
+  return answer ? { response_format: { type: "json_object" } } : {};
+}
+
+/**
+ * A reply to a request with no tools, which is not held to the protocol. A model that has read a conversation of
+ * envelopes may still write `{"type": "answer", "text": …}`, so an answer envelope gives its text.
+ */
+function plainAnswer(raw: string): ParsedReply {
+  const text = splitReasoning(raw).text;
+  const parsed = parseManualReply(raw);
+  return parsed.kind === "answer" ? parsed : { kind: "answer", text };
+}
+
+/** A structured reply to a request with no tools: the JSON object itself, flagged when it is not one. */
+function jsonAnswer(raw: string): ParsedReply {
+  const text = unfenced(splitReasoning(raw).text);
+  return objectIn(text)
+    ? { kind: "answer", text }
+    : { kind: "unparseable", reason: "the reply is not a JSON object, which the request's response_format asks for" };
+}
 
 /** The parsed reply as the bridge's answer. */
 export function replyOf(
@@ -204,23 +312,12 @@ export function replyOf(
 ): BridgeResult {
   const extra = usage ? { usage } : {};
   if (parsed.kind === "tool_call") {
-    const toolCall: ChatToolCall = {
-      id: nextCallId(),
-      type: "function",
-      function: { name: parsed.name, arguments: JSON.stringify(parsed.arguments) },
-    };
-    return {
-      reply: { content: null, toolCalls: [toolCall], finishReason: "tool_calls", ...extra },
-      diagnostics: { raw },
-    };
+    const read = { calls: [{ name: parsed.name, arguments: parsed.arguments }], content: null };
+    return bridgeResultOf(read, raw, finish, extra, nextCallId);
   }
-  const finishReason = finishOf(finish, false);
-  if (parsed.kind === "answer") {
-    return { reply: { content: parsed.text, toolCalls: [], finishReason, ...extra }, diagnostics: { raw } };
-  }
+  if (parsed.kind === "answer")
+    return bridgeResultOf({ calls: [], content: parsed.text }, raw, finish, extra, nextCallId);
   // The text the model wrote, without a think block, goes on as the answer; the raw output stays in the diagnostics.
-  return {
-    reply: { content: splitReasoning(raw).text, toolCalls: [], finishReason, ...extra },
-    diagnostics: { raw, parseError: parsed.reason },
-  };
+  const read = { calls: [], content: splitReasoning(raw).text, parseError: parsed.reason };
+  return bridgeResultOf(read, raw, finish, extra, nextCallId);
 }
