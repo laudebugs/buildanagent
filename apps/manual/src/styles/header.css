@@ -37,8 +37,8 @@
     --header-height: 52px;
     --toolbar-height: 56px;
     --toolbar-space: calc(var(--toolbar-height) + env(safe-area-inset-bottom, 0px));
-    /* What a fixed element at the window's foot rises by: the toolbar's room while it shows, 0px while it is slid away
-       or steps aside (below), so the update notice follows it down. */
+    /* How far a fixed element at the window's foot rises: by the toolbar's room while the toolbar shows, by 0px while
+       it is slid away or steps aside (below). The update notice uses this, so it follows the toolbar down. */
     --toolbar-offset: var(--toolbar-space);
   }
 }
@@ -50,8 +50,8 @@ html {
   scroll-padding-bottom: var(--toolbar-space);
 }
 
-/* The page ends above the phone toolbar, so its last lines and the footer scroll clear of it. The padding stays while the
-   toolbar slides away, so hiding the toolbar never moves the text. */
+/* The page ends above the phone toolbar, so its last lines and the footer scroll clear of it. The padding stays while
+   the toolbar slides away, so hiding the toolbar never moves the text. */
 body {
   padding-block-end: var(--toolbar-space);
 }
@@ -425,9 +425,8 @@ body {
   }
 }
 
-/* The compact row keeps all five buttons, so it keeps the "manual" kind label for screen readers only, as the phone's
-   row did before the tools moved to the toolbar; beside a docked playground the row has little room. The phone's own
-   row shows the label, so this rule has no copy in the phone block above. */
+/* The compact row keeps all five buttons and has little room beside a docked playground, so the "manual" label stays
+   for screen readers only. The phone's row shows the label, so the phone block above has no copy of this rule. */
 :root[data-header-compact] .site-header__kind {
   position: absolute;
   width: 1px;
@@ -623,7 +622,8 @@ body {
 
   /* The theme list and the reading settings open upward from the toolbar as sheets across the window, rounded at the
      top, and never taller than the window between the two bars. Their backdrop leaves the toolbar uncovered, so a tap
-     on another tool moves straight to it. The :root raises the reading panel's rule over reading-panel.css's own. */
+     on another tool moves straight to it. The :root prefix gives these rules higher
+     specificity than the reading panel's rule in reading-panel.css. */
   .theme-panel {
     top: auto;
     right: 0;
@@ -648,8 +648,8 @@ body {
   }
 }
 
-/* On a touch screen a focused text field usually raises the on-screen keyboard, and the toolbar would ride on it or
-   hide under it, so it steps aside the same way until the field lets go. A narrow window with a mouse has no such
+/* On a touch screen a focused text field usually raises the on-screen keyboard, so the toolbar would ride on the
+   keyboard or hide under it; the toolbar steps aside the same way until the field loses focus. A narrow window with a mouse has no such
    keyboard and keeps its toolbar. */
 @media (pointer: coarse) {
   :root:has(
@@ -707,8 +707,8 @@ body {
   height: 100%;
 }
 
-/* A tool: its icon over its one-word label, the whole cell a target at least 44px square. Its label, not its colour,
-   names it; an open tool's panel is marked by the text colour and a line in the accent along its top. */
+/* A tool: its icon over its one-word label, the whole cell a target at least 44px square. Its label names it, not its
+   colour. The text colour and a line in the accent along its top mark a tool whose panel is open. */
 .tool-bar__tool {
   position: relative;
   box-sizing: border-box;

@@ -11,7 +11,8 @@
   width: 100%;
   max-width: calc(var(--page-width) + 2 * var(--gutter));
   margin-inline: auto;
-  /* A landscape phone's notch, which viewport-fit=cover lets the page draw under, takes the gutter's place when wider. */
+  /* A landscape phone's notch, which viewport-fit=cover lets the page draw under, replaces the gutter
+     wherever the notch's inset is larger. */
   padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px)) max(var(--gutter), env(safe-area-inset-right, 0px));
 }
 

@@ -171,8 +171,8 @@ export async function selectIn(page, paragraphIndex, from, length) {
 
 /**
  * Brings a phone's header and toolbar back when a scroll down slid them away, as a reader does: a 40px scroll up,
- * well past header-state.ts's 8px threshold. It waits for the attribute to go rather than for a fixed time, because
- * the change lands on the next animation frame, which a loaded machine can delay, and then for the 0.2s slide.
+ * well past header-state.ts's 8px threshold. It waits for the attribute to go, not for a fixed time, because the
+ * change lands on the next animation frame, which a loaded machine can delay. It then waits out the 0.2s slide.
  */
 export async function showBars(page) {
   if (!(await page.evaluate(() => document.documentElement.hasAttribute("data-header-hidden")))) return;

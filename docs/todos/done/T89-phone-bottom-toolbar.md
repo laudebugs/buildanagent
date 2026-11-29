@@ -26,7 +26,7 @@ On a phone the manual's header is one 52px row that holds the wordmark and five 
 
 - The phone row: the wordmark with its "manual" label, Search and Menu; the menu holds links only.
 - The toolbar: five labelled tools, each a 44px target, a `role="toolbar"` with roving focus, `aria-expanded` on a tool that opens a panel, the safe area at the foot, and the panels opening upward from it.
-- The page's bottom padding and scroll padding, the selection's sheet, the note popover, the update notice, no JavaScript, print and reduced motion.
+- How the page makes room: bottom padding and scroll padding, the selection's sheet, the note popover and the update notice. Also the cases without JavaScript, in print and under reduced motion.
 - The unit tests, the browser checks, a new toolbar check, the README and the fact-check log.
 
 **Out of scope**
@@ -60,7 +60,6 @@ On a phone the manual's header is one 52px row that holds the wordmark and five 
 ## Risks and open questions
 
 - No real iPhone was run: Safari's own toolbar, its keyboard and the home indicator's safe area are untested.
-- The compact range, a wide window whose desktop row overflows, keeps its compact row and gets no toolbar.
 - A touch screen wider than 760px, such as a tablet, counts as a phone here and gets the toolbar, as it already got the phone's row.
 
 ## Definition of done
@@ -77,12 +76,12 @@ On a phone the manual's header is one 52px row that holds the wordmark and five 
 On a phone the header's row now holds the whole wordmark with its "manual" label, Search and Menu, and the reading tools sit in a toolbar at the window's foot. Before, the name showed 60px wide at 360px and was cut off; now the wordmark is 161px wide at 360, 390 and 430px.
 
 - **The toolbar.** Contents, Text, Theme, Try it and Notes, each a cell at least 44px square with its icon over a one-word label, in a `nav` landmark named "Reading tools" whose row carries `role="toolbar"`. The row is one tab stop with arrow-key, Home and End movement. Text, Theme and Notes carry `aria-expanded`. Every tool but Contents renders hidden and the script behind its panel shows it, so a chapter with no runnable listing shows four tools and a page that is not a chapter three, never a disabled one.
-- **Contents.** It links to the contents page. On a chapter it opens the chapter's own "All chapters" list instead, scrolls it into view and focuses it, because the reader most often wants another chapter, or to close the list and keep reading.
-- **Room and hiding.** `--toolbar-height` (56px, 0px off a phone) and `--toolbar-space` (plus the bottom safe area, read through `viewport-fit=cover`) set the body's bottom padding and the root's bottom scroll padding. The toolbar slides with the header on the same attribute, and an open theme list now pins both bars as the reading settings do.
+- **Contents.** It links to the contents page. On a chapter it opens the chapter's own "All chapters" list instead, scrolls it into view and focuses it, because the reader usually wants another chapter, or to close the list and keep reading.
+- **Room and hiding.** `--toolbar-height` is 56px on a phone and 0px elsewhere. `--toolbar-space` adds the bottom safe area, which `viewport-fit=cover` lets the page read. The body's bottom padding and the root's bottom scroll padding read `--toolbar-space`. The toolbar slides with the header on the same attribute, and an open theme list now pins both bars as the reading settings do.
 - **The selection's sheet and the keyboard.** While the sheet is open the toolbar steps out of view and out of the tab order, so the sheet keeps the window's foot. On a touch screen it does the same while a text field has focus, since the on-screen keyboard is then likely up; a narrow window with a mouse keeps it.
 - **Panels.** Text and Theme open as sheets that rise from the toolbar's top edge, and the note popover and the update notice stop above it. The open playground covers the toolbar on a phone and makes it inert.
 - **The compact range** keeps its compact row and all five buttons, with no toolbar: it is a desktop window, usually with a mouse, and its row has room once the links move into the menu.
 - **No JavaScript, print, reduced motion.** Without a script, and in print, the toolbar is not drawn and the page keeps no room for it. Reduced motion removes its transition.
 - **A fix the checks found.** A mouse press on the note sheet's handle now calls `preventDefault`, because Chromium otherwise began a text selection and a drag of a link under the sheet and cancelled the swipe.
-- **Checks.** `check:toolbar` is new. `check:header`, `check:settings`, `check:reading`, `check:note-sheet`, `check:notes-panel`, `check:note-move` and `check:touch-fields` now look for the tool the reader can see. `check:header` passes at 761 and 800px. The WebKit failures left are on `main` too: two keyboard-focus steps in `check:header`, and the keyboard Tab steps of `check:notes-panel` and `check:note-popover` that row T87-5 records.
-- **Not tested.** No real iPhone was run, so Safari's own bottom toolbar, its on-screen keyboard and the home indicator's safe area are untested.
+- **Checks.** `check:toolbar` is new. `check:header`, `check:settings`, `check:reading`, `check:note-sheet`, `check:notes-panel`, `check:note-move` and `check:touch-fields` now look for the tool the reader can see. `check:header` passes at 761 and 800px. The WebKit failures left are on `main` too: two keyboard-focus steps in `check:header`, and the keyboard Tab steps of `check:notes-panel` and `check:note-popover` (rows T87-5 and T89-8).
+- **Not tested.** A real iPhone; see Risks.

@@ -125,9 +125,9 @@ function closeAll(): void {
 }
 
 menuButton?.addEventListener("click", () => setMenu(!isOpen(menuButton)));
-// Opening the reading settings or the theme list closes the menu and the search panel, so only one thing hangs over the
-// page. Both panels are popovers, which a click on the menu or search button closes in turn. An open panel pins both
-// bars, as the menu does, so the next frame reads it.
+// Opening the reading settings or the theme list closes the menu and the search panel, so only one panel covers the
+// page. The reading settings and the theme list are popovers, which a click on the menu or search button closes in
+// turn. An open popover pins both bars, as the menu does; the next frame's hide rule sees that.
 for (const panel of [settingsPanel, themePanel]) {
   panel?.addEventListener("beforetoggle", (event) => {
     if ((event as ToggleEvent).newState === "open") closeAll();
@@ -175,7 +175,7 @@ function rove(to: HTMLElement): void {
 toolbar?.addEventListener("focusin", (event) => {
   if (event.target instanceof HTMLElement && event.target.matches(".tool-bar__tool")) rove(event.target);
 });
-/** Where each key moves focus from the tool at `at`, among tools 0 to `last`: the arrows wrap, Home and End go to the ends. */
+/** Where each key moves focus from the tool at `at`, among tools 0 to `last`: arrows wrap, Home and End jump. */
 const MOVES: Record<string, (at: number, last: number) => number> = {
   ArrowRight: (at, last) => (at + 1) % (last + 1),
   ArrowLeft: (at, last) => (at + last) % (last + 1),
@@ -216,7 +216,7 @@ const chapter = document.querySelector<HTMLElement>("[data-reading-chapter]");
 let start = 0;
 let end = 0;
 
-/** The chapter's top and the end of its main text, as positions in the document; remeasured when the page's size changes. */
+/** The chapter's top and the end of its main text, as document positions; remeasured when the page's size changes. */
 function measure(): void {
   headerHeight = header?.getBoundingClientRect().height ?? 0;
   if (!chapter) return;

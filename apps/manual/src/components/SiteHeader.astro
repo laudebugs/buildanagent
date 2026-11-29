@@ -17,8 +17,8 @@ import ThemePicker from "./ThemePicker.astro";
 // laid out as its contents, so the button is one of the tools' flex items; an empty slot is not drawn.
 //
 // Each toolbar button but Contents renders hidden, and the script that runs its panel shows it, as it shows the
-// header's own button: public/scripts/reading-panel.js the Text button, public/scripts/theme.js the Theme button,
-// src/scripts/playground.ts the Try it button and public/scripts/notes.js the Notes button. A tool whose script does
+// header's own button: public/scripts/reading-panel.js shows Text, public/scripts/theme.js shows Theme,
+// src/scripts/playground.ts shows Try it and public/scripts/notes.js shows Notes. A tool whose script does
 // not run is therefore missing, never disabled. The toolbar sits outside the header, because a fixed element inside the
 // header would move with the header's own transform. A navigation landmark holds it, so no part of the page sits
 // outside a landmark; the toolbar role goes on the row inside, as a nav element cannot take it. The landmark's name,

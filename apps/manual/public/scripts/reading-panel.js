@@ -1,6 +1,6 @@
 // The header's reading settings panel (design S1, src/components/ReadingSettings.astro): the "Aa" button opens a
 // popover under it on a desktop, and on a phone the toolbar's Text button opens it as a bottom sheet above the toolbar.
-// There the reader picks a typeface pairing and a text size. A choice applies at once through
+// In the panel the reader picks a typeface pairing and a text size. A choice applies at once through
 // window.manualReadingSettings, which public/scripts/reading-settings.js defines in <head>, and is saved in
 // localStorage through its save(), so the early script applies it before the next page's first paint. When a service
 // worker controls the page, a non-default pairing's fonts are also saved for offline reading (reading-offline.js).
