@@ -235,14 +235,18 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | 134 | Both done-tool replays take two steps: `ping` returns "pong", then `finalAnswer` carries "42"; the AI SDK's `hasToolCall` ends the loop, ours ends `done` with `result.output`, and neither script's spare response is reached. Merged from two paragraphs into one. | § Every run has two stop reasons | ✅ | `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts` (`pong`, `"never reached"`), `packages/sdk/examples/08-stop-done-tool.ts` (`pong`, tools `ping,finalAnswer`) and both transcripts, which show two requests |
 | 135 | A cap of five or six leaves room for a failed call or two on a three-call task. | § A cap stops a run | ⚠️ | Arithmetic on the three calls of Chapter 1's order-status request; the margin is our judgement, as row 26 says |
 | 136 | A bus counts every stop the same way, so a bus company's count is the contrast with SDKs' differing units; the analogy register's `breaks` text says the same. | § A cap stops a run; `analogies.json` | ✅ | Row 9 vetted the analogy; this edit changes only its wording. |
-| 137 | The `max_steps` result is a deliberate design that moves the check into the types. | § Every run has two stop reasons | ✅ | Row 104 for the type check; the choice is the SDK README's own stated design, and the sentence now says "We chose" for our SDK instead of "In our reading" |
+| 137 | In our reading, the `max_steps` result is a design choice, not a verdict on the other SDKs: it moves the check from the caller's discipline into the types. | § Every run has two stop reasons | ✅ | Row 104 for the type check. The sentence keeps the original's hedge, "In our reading" (an interim draft said "We chose this design on purpose", which the SDK's README does not state, so it was reverted) |
 | 138 | Review fixes: two long sentences split (the Copilot `session.abort()` sentence and the `ToolSearch` turn), the "Structured output works like this" opener cut, and "Finished" defined positively. | Opening; § A cap stops a run; § Every run has two stop reasons | ✅ | Wording only. Same evidence as rows 76 and 129, and the `ToolSearch` turn's own row |
+| 139 | The ADK TypeScript port, at version 2.5.0, logs the error but does not throw when an answer breaks the schema, so the stored value can be anything. | § A schema checks the shape | ✅ | Same evidence as row 52 and the table row it matches ("Logs the error and stores the answer anyway"). The earlier wording, "raises no error", read as if nothing was logged |
+| 140 | The opening names only three defaults (the AI SDK's one model call, ADK's 500 and the SDKs with no cap) and points to the table, which holds the rest. The Think and OpenAI figures, the LangChain 25-steps-is-13-calls count and the ToolLoopAgent's 20 moved out of the opening. | Opening | ✅ | Rows 18, 19, 20, 76 and the table's own rows carry each figure; no claim was dropped from the chapter |
+| 141 | A default cap has to suit every task, so it fits none of yours well; "a default cap is sized for no task in particular". | § A cap stops a run; closing paragraph | ⚠️ | Our paraphrase of the AI SDK's own description of its default as "a safety measure to prevent runaway loops" [ai-sdk-loop-control]; the docs do not say it fits no task, so this is our judgement |
+| 142 | Moving the budget-cap paragraphs under their own heading, "A budget cap stops a run on cost, and one SDK checks before each call", and the done-tool paragraphs under "A run can end on purpose when the model calls a done tool", changed no claim. | Section headings | ✅ | Structure only; rows 25, 101 and 108 still cover the paragraphs |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 120 |
+| ✅ confirmed | 123 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
-| ⚠️ unverified, our recommendation, marked as ours in the text | 6 (rows 26, 63, 81, 93, 116 and 135) |
-| Total | 138 |
+| ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
+| Total | 142 |
