@@ -2376,10 +2376,10 @@
   border-inline-start: 0;
 }
 
-/* A docked playground covers the window's right edge, and a folded one keeps a rail there, so the Notes button and panel
-   move in by that width and sit in the chapter's corner and edge. The panel's width stays 25rem, or the chapter's width
-   when that is narrower, down to the 360px the docked playground leaves the chapter. Closed, wide or undocked, they keep
-   the window's edge. */
+/* A docked playground covers the window's right edge, and a folded one keeps a rail there. In either state the Notes
+   button and panel move in by that width, into the chapter's corner. The panel stays 25rem wide, or as wide as the
+   chapter when that is narrower (down to the 360px chapter a docked playground leaves). Closed, wide or undocked, they
+   keep the window's edge. */
 html[data-playground-open][data-playground-folded] .notes-open {
   right: calc(0.5rem + var(--playground-rail));
 }
