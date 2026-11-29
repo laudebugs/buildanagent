@@ -9,7 +9,7 @@ switchTo: [B13, B16, B17]
 
 Who may change a run, and who may only watch it? Suppose your support agent closes the wrong ticket at 2 a.m. By morning two people want something from you. The on-call engineer asks what the agent did, step by step. The support lead asks whether you can make it stop doing that. The questions sound alike, but they need different powers: seeing a run takes a record of what happened, and changing a run takes a place where your code may step in.
 
-An SDK that blurs the two lets a hook that you meant as a log line veto a tool call. Every SDK behind this chapter's listings offers both powers: Copilot has events and hooks, LangChain has streaming and middleware, Google's ADK has the events its runner returns and callbacks, and Pi has subscribers and extension hooks. How should an SDK expose what happens inside a run, and where may outside code change it? We recommend three rules: one closed stream of events describes the run, six named moments let code change it, and observers that only watch stay apart from the interceptors that can change anything.
+An SDK that blurs the two lets a hook that you meant as a log line veto a tool call. Every SDK behind this chapter's listings offers both powers: Copilot has events and hooks, LangChain has streaming and middleware, Google's ADK has the events its runner returns and callbacks, and Pi has subscribers and extension hooks. How should an SDK expose what happens inside a run, and where may outside code change it? We recommend three rules: one closed stream of events describes the run, six named moments let code change it, and observers, which only watch, stay apart from interceptors.
 
 ## A run is one closed stream of events, and each end event carries the finished item
 
@@ -160,13 +160,13 @@ Start each job as an observer, and promote it to an interceptor only when it nee
 
 ## Key points
 
-- We recommend three rules for an SDK: one closed stream of events describes the run, six named moments let code change it, and observers that only watch stay apart from the interceptors that can change anything.
+- We recommend three rules for an SDK: one closed stream of events describes the run, six named moments let code change it, and observers, which only watch, stay apart from interceptors.
 - In our SDK, each end event carries the finished item, so a log stores only the end events and a replay never meets a half-built message.
-- A closed event union has to name every event the runtime can emit, and our SDK exports one list of every type and fails a test when a run emits a type missing from it.
-- As of November 2026, our SDK has six interceptors, named by moment, that let code change a run at the model and the tool, and a step calls them in one fixed order.
+- A closed event union has to name every event the runtime can emit, so our SDK fails a test when a run emits a type missing from its list.
+- As of November 2026, our SDK has six interceptors, named by moment, that let code change a run at the model and the tool.
 - A hook that returns nothing lets a tool call go on in Copilot and ADK, so a forgotten return is permission. Our SDK's gate throws an error instead.
 - We default to failing closed: a failed gate denies its call, and a failed hook after a tool call withholds the result.
-- Observers only watch, so a failing one cannot fail the run. In our SDK, the run never reads an observer's return value, a throw is reported as an event, and the run waits for observers at most 10 seconds by default.
+- Observers only watch, so a failing one cannot fail the run: in our SDK, a throw is reported as an event.
 - We recommend starting each job as an observer and promoting it to an interceptor only when it needs a veto or a replacement.
 
 ## Exercises
