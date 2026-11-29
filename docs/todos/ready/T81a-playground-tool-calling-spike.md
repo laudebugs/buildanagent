@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T79](T79-playground-runner.md) |
+| Depends on | [T79](../done/T79-playground-runner.md) |
 | Size | M |
 
 ## Goal
@@ -18,7 +18,7 @@ Find out whether Qwen3 0.6B, 1.7B and 4B can finish the chapters' multi-step too
 - [`browser-playground.md`](../../research/book/browser-playground.md), "WebLLM is the closest runtime, and tool calls on small models are the main risk". WebLLM's README labels `tools` and `tool_choice` "(WIP)", and its `functionCallingModelIds` list holds only Hermes 2 Pro and Hermes 3 models of 7B and 8B size. The README supports "manual function calling without `tools` or `tool_choice`".
 - The Qwen3 model card, which points to Qwen-Agent's tool-calling templates and parsers; we write the equivalent.
 - Transformers.js 4.3.2, which added `tools` to its text-generation pipeline in 4.2.0, as a second runtime to try.
-- [T79](T79-playground-runner.md): the runner and the `fetch` seam each harness accepts.
+- [T79](../done/T79-playground-runner.md): the runner and the `fetch` seam each harness accepts.
 
 ## Scope
 
