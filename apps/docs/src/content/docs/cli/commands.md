@@ -38,7 +38,7 @@ The CLI signs each pause for approval with a key from a key ring, the set of sig
 
 ## Serve the protocol with rpc
 
-`buildanagent rpc` authenticates nobody: whoever holds its standard input and output acts as the session's user, so run it only where you trust every process that can reach those streams. It serves the harness's protocol to one client over those streams, one JSON-RPC message per line. The [protocol quick start](/protocol/quick-start/) writes a client for it.
+`buildanagent rpc` binds no identity: whoever holds its standard input and output acts as the session's user, and an approval's `by` is passed on as the client sent it. Run it only where you trust every process that can reach those streams. A program that needs `by` checked serves the harness with `stdioTransport()` and an `identity`, as [the server page](/harness/server/) describes. It serves the harness's protocol to one client over those streams, one JSON-RPC message per line. The [protocol quick start](/protocol/quick-start/) writes a client for it.
 
 ## Read the full help
 

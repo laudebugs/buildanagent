@@ -14,7 +14,7 @@ import {
   type ServerMessage,
 } from "@buildanagent/protocol";
 import { HarnessError } from "../errors.js";
-import type { Connection, Dispatcher } from "./dispatcher.js";
+import type { Connection, ConnectionIdentity, Dispatcher } from "./dispatcher.js";
 
 /** The default of each transport's `writeTimeoutMs`. */
 export const DEFAULT_WRITE_TIMEOUT_MS = 30_000;
@@ -77,13 +77,17 @@ export class RpcSession {
   /** True once the transport closes the connection itself, so its own close is not taken for the server's. */
   #closing = false;
 
-  /** Connects to `dispatcher`, which throws when it is closed. */
-  constructor(dispatcher: Dispatcher, peer: RpcPeer) {
+  /**
+   * Connects to `dispatcher`, bound to `identity` when the host gave one. The dispatcher throws when it is closed or
+   * the identity is malformed.
+   */
+  constructor(dispatcher: Dispatcher, peer: RpcPeer, identity?: ConnectionIdentity) {
     this.#peer = peer;
     this.#connection = dispatcher.connect((message) => this.#deliver(message), {
       onClose: () => {
         if (!this.#closing) peer.stop("the connection closed");
       },
+      ...(identity === undefined ? {} : { identity }),
     });
   }
 

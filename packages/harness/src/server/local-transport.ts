@@ -11,7 +11,7 @@ import type {
   ServerRequest,
   ServerResultMap,
 } from "@buildanagent/protocol";
-import type { Connection, Dispatcher } from "./dispatcher.js";
+import type { Connection, ConnectionIdentity, Dispatcher } from "./dispatcher.js";
 
 type Methods = ClientCommand["method"] & keyof ClientResultMap;
 type ParamsOf<M extends Methods> = ClientCommand extends infer C
@@ -70,30 +70,39 @@ function cancelling(connection: Connection, closed: () => boolean) {
   };
 }
 
-/** Connects a new client to `dispatcher`. */
-export function inProcessTransport(dispatcher: Dispatcher): InProcessClient {
+/** What `inProcessTransport()` takes besides the dispatcher. */
+export interface InProcessOptions {
+  /** Binds the client to one user, as `ConnectOptions.identity` describes. Default: no identity. */
+  readonly identity?: ConnectionIdentity;
+}
+
+/** Connects a new client to `dispatcher`, bound to `options.identity` when one is given. */
+export function inProcessTransport(dispatcher: Dispatcher, options: InProcessOptions = {}): InProcessClient {
   const listeners = new Set<(message: ServerMessage) => void>();
   const waiting = new Map<number | string, { resolve: (value: never) => void; reject: (error: Error) => void }>();
   // The cancel listener of each accepted turn, removed once the turn settles.
   const turns = new Map<string, () => void>();
   let nextId = 1;
   let closed = false;
-  const connection: Connection = dispatcher.connect((message) => {
-    if (!("method" in message)) {
-      if (message.id === null) return;
-      const pending = waiting.get(message.id);
-      waiting.delete(message.id);
-      if (pending === undefined) return;
-      if ("error" in message) pending.reject(new RpcFailure(message.error));
-      else pending.resolve(message.result as never);
-      return;
-    }
-    if (message.method === "turn/settled") {
-      turns.get(message.params.turn)?.();
-      turns.delete(message.params.turn);
-    }
-    for (const listener of listeners) listener(message);
-  });
+  const connection: Connection = dispatcher.connect(
+    (message) => {
+      if (!("method" in message)) {
+        if (message.id === null) return;
+        const pending = waiting.get(message.id);
+        waiting.delete(message.id);
+        if (pending === undefined) return;
+        if ("error" in message) pending.reject(new RpcFailure(message.error));
+        else pending.resolve(message.result as never);
+        return;
+      }
+      if (message.method === "turn/settled") {
+        turns.get(message.params.turn)?.();
+        turns.delete(message.params.turn);
+      }
+      for (const listener of listeners) listener(message);
+    },
+    options.identity === undefined ? {} : { identity: options.identity },
+  );
   const answer = (id: string, body: { result: unknown } | { error: RpcError }) => {
     if (!closed) void connection.receive({ jsonrpc: "2.0", id, ...body } as never);
   };

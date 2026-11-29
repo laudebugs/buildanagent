@@ -98,8 +98,26 @@ export interface Connection {
   close(): void;
 }
 
+/**
+ * Who is on the other end of a connection, as the host decided before it connected. The dispatcher authenticates
+ * nobody: it checks each message against this identity and trusts the host for the identity itself.
+ */
+export interface ConnectionIdentity {
+  /** The user the connection acts for. A non-empty string, compared with `DispatcherOptions.userId` and `Resolution.by`. */
+  readonly userId: string;
+}
+
 /** What `Dispatcher.connect()` takes besides `send`. */
 export interface ConnectOptions {
+  /**
+   * Binds the connection to one user. A command on a dispatcher that serves another user is then answered with
+   * `IdentityMismatch` and changes nothing. An answer to an approval or a clarification whose `by` names another user
+   * is refused with an `answer_refused` event that carries `IdentityMismatch`; nothing is written, and the request is
+   * asked again. An answer without `by` is written with `by` set to `userId`. Without an identity, the connection acts
+   * as the dispatcher's user and `by` is passed on as the client sent it. A `userId` that is not a non-empty string
+   * throws a `HarnessError`, code `invalid_transport_options`.
+   */
+  readonly identity?: ConnectionIdentity;
   /**
    * Called once when the connection closes, whether the caller closed it with `close()` or the server did. The server
    * closes a connection for a client that leaves 128 refusals unread. A transport uses it to stop serving a connection that is gone.
@@ -262,6 +280,26 @@ function checkQueueSize(size: number | undefined): number {
   return size;
 }
 
+/** The identity a connection is bound to, checked before it connects. */
+function checkIdentity(identity: ConnectionIdentity | undefined): ConnectionIdentity | undefined {
+  if (identity === undefined) return undefined;
+  const userId = (identity as { userId?: unknown }).userId;
+  if (typeof userId !== "string" || userId === "") {
+    throw new HarnessError("invalid_transport_options", "identity.userId must be a non-empty string");
+  }
+  return { userId };
+}
+
+/**
+ * The resolution a bound connection's answer gives: with `by` set to the bound user when the answer left it out, or
+ * `undefined` when it names someone else. An unbound connection's answer passes as it came.
+ */
+function boundResolution(resolution: Resolution, identity: ConnectionIdentity | undefined): Resolution | undefined {
+  if (identity === undefined) return resolution;
+  if (resolution.by === undefined) return { ...resolution, by: identity.userId };
+  return resolution.by === identity.userId ? resolution : undefined;
+}
+
 class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   readonly #options: DispatcherOptions<H>;
   #closed = false;
@@ -293,7 +331,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
 
   connect(send: Deliver, options: ConnectOptions = {}): Connection {
     if (this.#closed) throw new Error("the dispatcher is closed");
-    const connection = new ServerConnection(this, send, this.#queueSize, options.onClose);
+    const identity = checkIdentity(options.identity);
+    const connection = new ServerConnection(this, send, this.#queueSize, options.onClose, identity);
     this.#connections.add(connection);
     return connection;
   }
@@ -350,6 +389,12 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     const command = (
       (sent as { params?: unknown }).params === undefined ? { ...sent, params: {} } : sent
     ) as ClientCommand & { id: Id };
+    // Every session this dispatcher serves is its user's, so a connection bound to someone else names another user's
+    // sessions with any command, initialize's list of waiting requests included. It is refused before anything runs.
+    const bound = connection.identity;
+    if (bound !== undefined && bound.userId !== this.#options.userId) {
+      throw failure(ErrorCodes.IdentityMismatch, "this connection is bound to a user this server does not serve");
+    }
     // An experimental method answers NotOptedIn before its params are read, as it would for any params.
     const experimental: readonly string[] = EXPERIMENTAL_METHODS;
     if (experimental.includes(command.method) && !connection.optedIn(command.method)) {
@@ -795,8 +840,15 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     if ("error" in answer) return;
     const opened = this.#opened.get(session);
     if (opened === undefined || opened.answers.has(request.id)) return;
-    const resolution = resolutionOf(answer.result, request);
+    const given = resolutionOf(answer.result, request);
+    if (given === undefined) {
+      this.#ask(connection, session, request);
+      return;
+    }
+    const resolution = boundResolution(given, connection.identity);
     if (resolution === undefined) {
+      // Nothing is taken or written, so another client's answer still counts; this one is told why and asked again.
+      this.#refuseAnswer(connection, session, request, "the answer's by names a user other than the connection's");
       this.#ask(connection, session, request);
       return;
     }
@@ -804,6 +856,23 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     opened.generation += 1;
     for (const other of this.#connections) other.withdrawPending(request.id);
     this.#pump(session);
+  }
+
+  /** Tells one connection, and no other, that its answer to `request` was refused and why. */
+  #refuseAnswer(connection: ServerConnection, session: string, request: SignedPendingRequest, why: string): void {
+    connection.event({
+      jsonrpc: "2.0",
+      method: "event",
+      params: {
+        session,
+        seq: this.#lastSeq.get(session) ?? -1,
+        event: {
+          type: "answer_refused",
+          requestId: request.id,
+          error: { code: ErrorCodes.IdentityMismatch, message: why },
+        },
+      },
+    });
   }
 
   /** Starts a resume with the answers that wait, once the session is free. */

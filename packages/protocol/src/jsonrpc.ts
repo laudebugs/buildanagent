@@ -6,7 +6,7 @@
 import { ProtocolError } from "./errors.js";
 import type { Id, ProtocolMessage } from "./messages.js";
 
-/** The JSON-RPC error codes the protocol uses: the standard ones, and three of its own in the server-error range. */
+/** The JSON-RPC error codes the protocol uses: the standard ones, and four of its own in the server-error range. */
 export const ErrorCodes = {
   ParseError: -32700,
   InvalidRequest: -32600,
@@ -19,6 +19,11 @@ export const ErrorCodes = {
   SessionLocked: -32002,
   /** The client used an experimental method it did not opt into. */
   NotOptedIn: -32003,
+  /**
+   * The connection is bound to one user, and the message named another: a command on a server that serves another
+   * user's sessions, or an answer whose `by` names someone else.
+   */
+  IdentityMismatch: -32004,
 } as const;
 
 /** The methods a client may call. `$/cancelRequest` is a notification, and the others are requests. */

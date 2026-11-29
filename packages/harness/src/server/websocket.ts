@@ -12,7 +12,7 @@
  */
 import { ErrorCodes, JsonlFramer, ProtocolError } from "@buildanagent/protocol";
 import { HarnessError } from "../errors.js";
-import type { Dispatcher } from "./dispatcher.js";
+import type { ConnectionIdentity, Dispatcher } from "./dispatcher.js";
 import { checkWriteTimeout, RpcSession } from "./rpc-session.js";
 import { Stopper } from "./stdio-streams.js";
 
@@ -83,6 +83,13 @@ export interface WebSocketOptions {
   readonly writeTimeoutMs?: number;
   /** Stops the transport now: the connection closes, and the socket is closed with code 1000. */
   readonly signal?: AbortSignal;
+  /**
+   * The user the host has decided holds the socket, once it has checked the caller. The transport binds the
+   * connection to it, so the dispatcher refuses a command on another user's sessions and an approval whose `by` names
+   * someone else, with `IdentityMismatch`. Default: no identity, and whoever holds the socket acts as the
+   * dispatcher's user.
+   */
+  readonly identity?: ConnectionIdentity;
   /**
    * Takes one line of the transport's own diagnostics, such as a frame it answered with an error or why it stopped. A
    * line never holds what the client sent. Default: diagnostics are dropped.
@@ -156,7 +163,8 @@ function withoutNewline(text: string): string {
 /**
  * Serves one client over one open WebSocket, one JSON-RPC 2.0 message per text frame, and resolves once the client is
  * gone or the transport stops. The host accepts the socket, and whatever authenticates the peer happens there: the
- * transport authenticates nobody, so whoever holds the socket acts as the dispatcher's user.
+ * transport authenticates nobody. With `identity`, the connection is bound to that user, as `ConnectOptions.identity`
+ * describes; without it, whoever holds the socket acts as the dispatcher's user.
  *
  * Each frame must hold exactly one message, one line of JSON; a trailing newline is allowed and not needed. A frame
  * that isn't JSON, or holds a lone surrogate, is answered with `ParseError`. A binary frame, a frame with more than one
@@ -184,8 +192,9 @@ function withoutNewline(text: string): string {
  * 1009 and 1011; a socket that throws for one of them is closed with 4008, 4009 or 4011 instead, with the same reason.
  * A socket that throws for that code too is left as it is, and the transport logs the error's name, never its message,
  * and still resolves. However it stops, it removes its listeners and closes the connection. A turn the client started
- * goes on in the dispatcher. An option out of range, or a socket that is not open, rejects with a `HarnessError`, code
- * `invalid_transport_options`, before the transport connects.
+ * goes on in the dispatcher. An option out of range, an `identity` whose `userId` is not a non-empty string, or a
+ * socket that is not open, rejects with a `HarnessError`, code `invalid_transport_options`, before the transport
+ * takes the socket.
  */
 export async function webSocketTransport(
   dispatcher: Dispatcher,
@@ -200,7 +209,9 @@ export async function webSocketTransport(
   if (socket.readyState !== OPEN) {
     throw new HarnessError("invalid_transport_options", "the socket must be open when the transport takes it");
   }
-  await new WebSocketSession(dispatcher, socket, options.log ?? (() => undefined), limits).run(options.signal);
+  await new WebSocketSession(dispatcher, socket, options.log ?? (() => undefined), limits, options.identity).run(
+    options.signal,
+  );
 }
 
 interface Limits {
@@ -222,19 +233,29 @@ class WebSocketSession {
   /** The one wait for room while the send buffer is full, shared by every message sent meanwhile. */
   #full: Promise<void> | undefined;
 
-  constructor(dispatcher: Dispatcher, socket: WebSocketLike, log: (line: string) => void, limits: Limits) {
+  constructor(
+    dispatcher: Dispatcher,
+    socket: WebSocketLike,
+    log: (line: string) => void,
+    limits: Limits,
+    identity: ConnectionIdentity | undefined,
+  ) {
     this.#socket = socket;
     this.#log = log;
     this.#limits = limits;
     // The frame is checked against the bound before it is framed, so the framer's own bound never cuts it.
     this.#framer = new JsonlFramer({ maxLineBytes: limits.maxMessageBytes });
-    this.#rpc = new RpcSession(dispatcher, {
-      label: "websocket",
-      log,
-      write: (line) => this.#send(line),
-      // The client broke a bound, or the dispatcher closed the connection for refusals it left unread.
-      stop: (why) => this.#stop(why, POLICY_VIOLATION),
-    });
+    this.#rpc = new RpcSession(
+      dispatcher,
+      {
+        label: "websocket",
+        log,
+        write: (line) => this.#send(line),
+        // The client broke a bound, or the dispatcher closed the connection for refusals it left unread.
+        stop: (why) => this.#stop(why, POLICY_VIOLATION),
+      },
+      identity,
+    );
   }
 
   async run(signal: AbortSignal | undefined): Promise<void> {

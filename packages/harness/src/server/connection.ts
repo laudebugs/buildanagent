@@ -97,12 +97,21 @@ export class ServerConnection {
   #refusals = 0;
   #open = true;
   readonly #onClose: (() => void) | undefined;
+  /** The user the host bound this connection to, if it bound one. */
+  readonly identity: { readonly userId: string } | undefined;
 
-  constructor(host: ConnectionHost, deliver: Deliver, limit: number, onClose?: () => void) {
+  constructor(
+    host: ConnectionHost,
+    deliver: Deliver,
+    limit: number,
+    onClose?: () => void,
+    identity?: { readonly userId: string },
+  ) {
     this.#host = host;
     this.#outbox = new Outbox(deliver, limit);
     this.#limit = limit;
     this.#onClose = onClose;
+    this.identity = identity;
   }
 
   /** Whether the client is still connected. */

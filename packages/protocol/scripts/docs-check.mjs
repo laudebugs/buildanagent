@@ -17,6 +17,7 @@ export const CONFIG = {
   blocksFromExamples: true,
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
+    IdentityMismatch: "an ErrorCodes code",
     InvalidRequest: "an ErrorCodes code",
     NotOptedIn: "an ErrorCodes code",
     ParseError: "an ErrorCodes code",

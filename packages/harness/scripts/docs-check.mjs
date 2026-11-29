@@ -42,6 +42,7 @@ export const CONFIG = {
     UpdateItem: "a DynamoDB API action",
     at: "a WakeEvent field",
     InvalidParams: "an error code the protocol package exports",
+    IdentityMismatch: "an error code the protocol package exports",
     QueueFull: "an error code the protocol package exports",
     Readable: "a Node stream class",
     Writable: "a Node stream class",

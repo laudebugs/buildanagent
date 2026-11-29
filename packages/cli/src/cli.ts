@@ -34,9 +34,11 @@ Commands:
   keys rotate                 Add a new approval key and make it current.
   keys prune                  Remove the approval keys no waiting request names.
   rpc                         Serve the protocol as JSON-RPC lines over standard
-                              input and output, until input ends. It
-                              authenticates nobody: whoever holds the streams
-                              acts as the session's user.
+                              input and output, until input ends. It binds no
+                              identity: whoever holds the streams acts as the
+                              session's user, and an approval's by is passed on
+                              as sent. To check by, a program serves the
+                              harness's stdioTransport() with an identity.
 
 Options:
   --model <provider>:<id>     The model to run, such as anthropic:claude-sonnet-5-5

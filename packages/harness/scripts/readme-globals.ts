@@ -92,6 +92,7 @@ declare global {
   const createToolRegistry: typeof tools.createToolRegistry;
   const fileSpillStore: typeof file.fileSpillStore;
   const inProcessTransport: typeof server.inProcessTransport;
+  const stdioTransport: typeof server.stdioTransport;
   const jsonlStore: typeof jsonl.jsonlStore;
   const pruneSessions: typeof jsonl.pruneSessions;
   const recordsOf: typeof extensions.recordsOf;

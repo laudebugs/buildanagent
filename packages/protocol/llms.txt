@@ -36,7 +36,7 @@ The sections of README.md and every public export, generated from this package's
 - `encode()`: Turns a message into one line of JSON ending in `\n`, after the same envelope check `decode()` makes.
 - `interface EntryBase`: The fields every entry has, with its `type`.
 - `interface EnvStampEntry`: The environment a session ran in.
-- `ErrorCodes`: The JSON-RPC error codes the protocol uses: the standard ones, and three of its own in the server-error range.
+- `ErrorCodes`: The JSON-RPC error codes the protocol uses: the standard ones, and four of its own in the server-error range.
 - `EXPERIMENTAL_METHODS`: The client methods that need an opt-in, because they may change before a client other than ours uses them.
 - `interface ExtensionLoadedEntry`: An extension was loaded, with the hash of what ran.
 - `FORMAT_VERSION`: The format version of every entry this package writes and reads.
