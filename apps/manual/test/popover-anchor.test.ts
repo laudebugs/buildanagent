@@ -61,7 +61,7 @@ function headerWindow() {
   return { win, doc, rights, observers, toggle, distance };
 }
 
-test("a panel opens at its button's distance from the window's right edge, and one without a button box keeps the stylesheet's place", () => {
+test("a panel opens at its button's distance from the window's right edge; a hidden button leaves the stylesheet's place", () => {
   const { doc, toggle, distance } = headerWindow();
   assert.equal(distance("theme-panel"), "", "closed: the stylesheet's own place");
   toggle("theme-panel", "open");
