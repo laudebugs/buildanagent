@@ -171,6 +171,17 @@ So treat a validated object as well-formed and nothing more. We recommend three 
 
 An agent, then, stops for one of three reasons: the model finishes, a condition you wrote holds, or a cap runs out, and a default cap is set by people who never saw your task. Set the cap yourself, in the unit your SDK counts. Read why the run ended before you read what it said. And when the answer comes back as a typed object, trust its shape to the schema and its truth to your own checks. [[ch:evals-observability-and-release]] takes up checking an agent's claim against a record the agent cannot edit.
 
+## Key points
+
+- An agent stops when the model finishes, when a condition you wrote holds, or when a cap runs out.
+- A cap ends the run wherever it is, and the SDKs that have one count in different units: model calls, steps, turns or graph super-steps. The same number means different things.
+- We recommend setting your own cap from the longest run the task legitimately needs, in model calls or in the unit your SDK counts.
+- A run has two stop reasons: one for each model response and one for the run as a whole.
+- The SDKs report a cap differently: ours returns a stop reason in the result; the OpenAI Agents SDK, LangChain and ADK throw; the Claude Agent SDK yields a result, then throws; the AI SDK reports nothing for a cap you set.
+- Our rule is to read why the run ended before you read what it said: a run a cap cut off is not finished, and a finished run may still not have succeeded.
+- A schema fixes the shape of the answer, never its truth, and even constrained decoding lets a refusal or a cut-off answer through.
+- We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out.
+
 ## Exercises
 
 1. **Set a cap one step below what the task needs, and read the stop reason.** The run in [[lst:stop-on-done]] needs two steps: one to call `ping` and one to call `finalAnswer`. In `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts`, change that agent's `isStepCount(10)` to `isStepCount(1)`. Before you run anything, predict three things: how many steps the run takes, the run's last finish reason, and the output of its last tool result. The example's two checks after that agent assume the old cap, and a failing `check()` stops the run at the first failure, so replace them with checks of your three predictions. Run `pnpm test` in `verify/vercel-ai-sdk`, then read the events for `model-3` in `results/transcripts/07-agent-stop-conditions.json`. How many requests reached the model, and which field of the result, if any, tells you that the cap ended the run rather than the model? `pnpm test` rewrites the transcripts and `results/run-examples.json`, so restore the example and its results with `git checkout verify/vercel-ai-sdk` when you are done.
