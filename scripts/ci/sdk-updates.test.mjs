@@ -884,7 +884,7 @@ snapshots:
 
   for (const [name, version, message] of [
     [
-      "names a longer version than the bump",
+      "names a snapshot the lockfile lacks",
       "4.160.1(@cloudflare/workers-types@5.20261115.10)(@types/node@26.6.6)",
       /wrangler@4\.160\.1\(@cloudflare\/workers-types@5\.20261115\.10\)\(@types\/node@26\.6\.6\) is missing/,
     ],
@@ -896,13 +896,25 @@ snapshots:
     ["quotes the version", `'4.160.1(${WORKERS})(@types/node@26.6.6)'`, /changes the apps\/docs importer$/m],
     ["uses a YAML anchor", `4.160.1(&a ${WORKERS})(@types/node@26.6.6)`, /changes the apps\/docs importer$/m],
     ["uses a flow mapping", `4.160.1({${WORKERS}})(@types/node@26.6.6)`, /changes the apps\/docs importer$/m],
-    ["nests an unbalanced group", `4.160.1(${WORKERS}(x@1.0.0)(@types/node@26.6.6)`, /is missing/],
+    [
+      "nests an unbalanced group, so it names no snapshot",
+      `4.160.1(${WORKERS}(x@1.0.0)(@types/node@26.6.6)`,
+      /is missing/,
+    ],
   ]) {
     test(`refuses a workspace importer whose peer ${name}`, () => {
       const patch = honest().replace(`version: 4.160.1(${WORKERS})(@types/node@26.6.6)`, `version: ${version}`);
       assert.match(problems(patch), message);
     });
   }
+
+  test("reads what a suffix names, not the suffix: a peer that really moves to a release no bump names is refused", () => {
+    const longer = honest().replaceAll("5.20261115.1", "5.20261115.10");
+    assert.match(
+      problems(longer),
+      /@cloudflare\/workers-types@5\.20261115\.10, which is neither in main nor a planned bump/,
+    );
+  });
 
   test("refuses another harness's peer that the updated harness doesn't resolve, and accepts one it does", () => {
     const evil = honest()
@@ -912,10 +924,7 @@ snapshots:
         "  sdk-x@3.0.0(evil@9.9.9):\n    dependencies:\n      evil: 9.9.9\n",
       )
       .replace("  x@1.0.0: {}", "  evil@9.9.9: {}\n\n  x@1.0.0: {}");
-    assert.match(
-      problems(evil),
-      /verify\/other importer's sdk-x: the snapshot sdk-x@3\.0\.0\(evil@9\.9\.9\) adds evil, which isn't a peer/,
-    );
+    assert.match(problems(evil), /verify\/other importer's sdk-x: the snapshot sdk-x@3\.0\.0\(evil@9\.9\.9\) drops x/);
     const shared = honest()
       .replace("specifier: 1.0.0\n        version: 1.0.0\n", "specifier: 2.0.0\n        version: 2.0.0\n")
       .replace("version: 3.0.0(x@1.0.0)", "version: 3.0.0(x@2.0.0)")
@@ -1186,6 +1195,51 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
       "rewrites the integrity of a package a workspace tool installs",
       (t) => t.replace("sha512-b2FpMTk=", "sha512-ZXZpbA=="),
       /changes packages openai@7\.19\.0/,
+    ],
+    [
+      "aliases a workspace tool's peer to another package the updated harness resolves",
+      (t) =>
+        t
+          .replace(
+            "  openai@7.19.0(undici@8.12.4):\n    optionalDependencies:\n      undici: 8.12.4\n",
+            "  openai@7.19.0(undici@8.12.4):\n    optionalDependencies:\n      undici: evil@8.12.4\n",
+          )
+          .replace(
+            "      '@anthropic-ai/sdk': 1.12.0\n    optionalDependencies:",
+            "      '@anthropic-ai/sdk': 1.12.0\n      evil: 8.12.4\n    optionalDependencies:",
+          )
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@8.12.4:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          )
+          .replace("  lc@1.6.5:\n    dependencies:", "  evil@8.12.4: {}\n\n  lc@1.6.5:\n    dependencies:"),
+      /the snapshot openai@7\.19\.0\(undici@8\.12\.4\) points undici at another package, evil@8\.12\.4/,
+    ],
+    [
+      "hides a dependency of a new snapshot in a flow mapping",
+      (t) =>
+        t
+          .replace("\n  undici@8.12.4: {}\n", "\n  undici@8.12.4:\n    dependencies: {evil: 1.0.0}\n")
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@1.0.0:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          ),
+      /the snapshot undici@8\.12\.4 holds "dependencies: \{evil: 1\.0\.0\}", which pnpm doesn't write/,
+    ],
+    [
+      "drops a workspace tool's dependency, so Node would find a hoisted copy",
+      (t) =>
+        t.replace(`      nanoid: 5.1.16\n      openai: 7.19.0(undici@8.12.4)`, "      openai: 7.19.0(undici@8.12.4)"),
+      /agents@0\.33\.0\(b19e3f720e11176da3afd0b75b5828c4\) drops nanoid/,
+    ],
+    [
+      "drops another harness's dependency",
+      (t) =>
+        t.replace(
+          "  lc@1.6.5:\n    dependencies:\n      '@anthropic-ai/sdk': 1.12.0\n",
+          "  lc@1.6.5:\n    dependencies:\n",
+        ),
+      /the snapshot lc@1\.6\.5 drops @anthropic-ai\/sdk/,
     ],
     [
       "gives an existing snapshot a line pnpm doesn't write in a snapshot",

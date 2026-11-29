@@ -50,7 +50,7 @@
 
 ## Tests
 
-`scripts/ci/sdk-updates.test.mjs`: the describe block "lockfileProblems on what pnpm rewrites across the workspace" holds the honest 2026-11-29 shape and eight tampered variants. The earlier blocks keep every refusal they had, with messages updated for the walk.
+`scripts/ci/sdk-updates.test.mjs`: the describe block "lockfileProblems on what pnpm rewrites across the workspace" holds the honest 2026-11-29 shape and twelve tampered variants. The earlier blocks keep every refusal they had, with messages updated for the walk.
 
 ## Docs to update
 
@@ -62,7 +62,7 @@ A workspace tool's optional peer may now move to a newer release that no bump na
 
 ## Definition of done
 
-- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Claimed: the first commit created this file in `ongoing/` (Status `ongoing`); the todo never sat in `ready/`, because it was written when the work started
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
