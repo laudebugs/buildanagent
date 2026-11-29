@@ -1,0 +1,98 @@
+# None of six more small WebLLM models passes the book's tool loops on the JSON bridge, and the best, Ministral 3 3B, finishes 54 of 95
+
+**Status:** the measurement finished on 2026-11-29 under T81a's rule, unchanged. Every fact below is dated to that day. The fact-check log is [fact-check-more-small-models-for-the-playground.md](fact-check-more-small-models-for-the-playground.md), and every run is in [`tool-calling-spike-run/results-more-models.jsonl`](tool-calling-spike-run/results-more-models.jsonl).
+
+The playground's picker offers two local models, Qwen3 1.7B and 4B, because [T81a](tool-calling-on-small-browser-models.md) found only those two that pass. Qwen3 0.6B failed, so the phone sheet has no local model at all. We therefore ran six more WebLLM models, 95 runs each, through the 19 tool-using listings of our SDK in desktop Chrome with WebGPU: LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B, SmolLM2 1.7B, Qwen3.5 2B and Ministral 3 3B. All six fail the owner's 80% rule, finishing between 0 and 54 of 95 runs, so the picker keeps Qwen3 1.7B and 4B. Most failures are one mistake: an answer where a tool call belonged. We read that as a sign that the bridge's JSON format is foreign to these models, and a follow-up todo can test the reading.
+
+## The rule is T81a's, unchanged
+
+The six models ran under the rule the owner confirmed for T81a on 2026-11-29, before that measurement's first run ([T81a's rule](../../todos/done/T81a-playground-tool-calling-spike.md#the-gono-go-rule-the-owner-confirmed-it-on-2026-11-29-before-any-measurement)). Each model ran the 19 runnable listings of our SDK that offer the model tools, five times each, which makes 95 runs per model at the model's default sampling settings. A run finishes when the model calls at least one tool, every call parses and matches its tool's schema, every tool runs, and the model answers within the example's step cap. A model passes when at least 80% of its runs finish, so at most 19 of 95 may fail.
+
+Two of the owner's rulings from 2026-11-29 carry over. First, a run that answers without calling any tool fails as `no-tool-call`, because every listing's scripted loop calls one, so such an answer is a guess at what a tool would return. Second, a call that the example's own gate denies is not a failure: the denied call did what the example's policy said, so the run is judged on what the model did next. The verdict gives the strict count beside the share, in which a finished run with a denied call fails.
+
+Every run went through the manual JSON bridge, the one T81b's engine uses. WebLLM's `tools` parameter refuses every model outside `functionCallingModelIds`, which in web-llm 0.2.89 lists only Hermes 2 Pro and Hermes 3 builds of 7B and 8B, so none of the six could use it. T81a's summary script applies the threshold in code, and its per-model verdict for this file is the script's output, not a reading of the table ([`tool-calling-summary.mjs`](../../../apps/manual/scripts/tool-calling-summary.mjs)).
+
+## Six models ran, each from a pinned revision, smallest VRAM first
+
+The six models are WebLLM 0.2.89 prebuilt builds from mlc-ai's Hugging Face repositories. Each loaded its weights from the repository's head commit on 2026-11-29, read from the Hugging Face API. Each loaded its compiled library from `mlc-ai/binary-mlc-llm-libs` at commit `5b7251f3bdce957be2a7bf73a6f6c560d9874df4`, main on that day, in place of the prebuilt entry's main branch. The playground's own library pin, `146ed9cd`, predates the MiniCPM5 and LFM2.5 libraries, so it could not serve every model here. The VRAM column is the prebuilt entry's `vram_required_MB`, and the models ran in that order, smallest first. The download is what WebLLM fetches on a first load, the repository's chat config, tensor cache, tokenizer and weight shards plus the library, measured by `model-sizes.ts --more` into [`more-models-sizes.json`](tool-calling-spike-run/more-models-sizes.json).
+
+| Model | WebLLM id (`mlc-ai/`) | Revision | VRAM | Download | Licence |
+| --- | --- | --- | --- | --- | --- |
+| LFM2.5 1.2B Instruct | `LFM2.5-1.2B-Instruct-q4f16_1-MLC` | `5ee9872852480fda71940dbc384ef11bd48347d1` | 1,001 MB | 669 MB | LFM Open License v1.0 |
+| MiniCPM5 2B | `MiniCPM5-2B-q4f16_1-MLC` | `dde85332796a9d8c050290f0b3aae524159a3bb4` | 1,586 MB | 1.43 GB | Apache-2.0 |
+| Qwen3.5 0.8B | `Qwen3.5-0.8B-q4f16_1-MLC` | `0ec138972555613c1d7812a821778ad0398c8790` | 1,629 MB | 444 MB | Apache-2.0 |
+| SmolLM2 1.7B Instruct | `SmolLM2-1.7B-Instruct-q4f16_1-MLC` | `84f57f8580a9d8d623266b600ad4273bb9fd84c1` | 1,774 MB | 972 MB | Apache-2.0 |
+| Qwen3.5 2B | `Qwen3.5-2B-q4f16_1-MLC` | `dd74e9c8a20c4546df85c844103bff87b6dcacad` | 2,245 MB | 1.08 GB | Apache-2.0 |
+| Ministral 3 3B Instruct | `Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC` | `eebad8da4ac64947d8dc9507007fc0279bf52454` | 2,864 MB | 1.95 GB | Apache-2.0 |
+
+The playground's Qwen3 1.7B downloads 986 MB and asks for 2,037 MB of VRAM. Qwen3.5 0.8B downloads the least of the six but asks for more VRAM than LFM2.5 or MiniCPM5, so its memory, not its download, decides whether a phone can hold it.
+
+The manual bridge turns thinking off only for a model whose chat template has a thinking switch. WebLLM 0.2.89 answers `enable_thinking: false` by writing an empty `<think>` block into the start of the reply, whatever the model's template, so the bridge now takes a `thinkingSwitch` option, true by default so the playground's Qwen3 models are unchanged. Qwen3.5 and MiniCPM5 have the switch, and their templates write the same empty block when thinking is off, so they keep the flag. LFM2.5, SmolLM2 and Ministral 3 have none, so the bridge sends none to them.
+
+## All six models fail: LFM2.5 finishes none, and Ministral 3 finishes the most with 54 of 95
+
+Ministral 3 3B finished 54 of 95 runs (57%), MiniCPM5 2B 49 (52%), Qwen3.5 2B 48 (51%), Qwen3.5 0.8B 7 (7%), SmolLM2 1.7B 2 (2%) and LFM2.5 1.2B none. The threshold is 76 of 95, and Qwen3 1.7B, T81a's best, finished 94. The strict count, which also fails a finished run that had a call the example's gate denied, lowers four of the six by one to five runs. [`tool-calling-summary.mjs`](../../../apps/manual/scripts/tool-calling-summary.mjs) printed the verdict for every model: fails with the manual bridge.
+
+| Model | Finished | Share | Strict | Median s | Main failures |
+| --- | --- | --- | --- | --- | --- |
+| LFM2.5 1.2B Instruct | 0 | 0% | 0 | 1.0 | `no-tool-call` 95 |
+| MiniCPM5 2B | 49 | 52% | 44 | 3.1 | `no-tool-call` 44, `tool-error` 2 |
+| Qwen3.5 0.8B | 7 | 7% | 7 | 2.1 | `no-tool-call` 84, four modes once each |
+| SmolLM2 1.7B Instruct | 2 | 2% | 1 | 1.1 | `no-tool-call` 93 |
+| Qwen3.5 2B | 48 | 51% | 43 | 4.1 | `no-tool-call` 35, `tool-error` 4, `unparseable-call` 3 |
+| Ministral 3 3B Instruct | 54 | 57% | 51 | 12.4 | `no-final-answer` 25, `step-cap` 8, `no-tool-call` 4, `timeout` 4 |
+
+The median is seconds per run over all 95 runs, finished or not, and the strict column counts a finished run with a denied call as a failure. For comparison, Qwen3 1.7B's median was 2.4 seconds and Qwen3 4B's 5.3. The three models that finish under 10% of their runs are fast because most of their runs end after a single reply, and Ministral 3 is the slowest, at more than twice Qwen3 4B's median.
+
+## Five of the six fail by answering where a tool call belonged, and Ministral 3 fails by stopping at an approval
+
+Across the six models, 355 of the 410 failed runs are `no-tool-call`, and in every one of the 355 the raw reply was the bridge's `answer` envelope, a finished answer in the JSON shape the bridge asked for. The model was therefore not failing at JSON. Each model chose to answer where the listing's scripted loop calls a tool. LFM2.5 did so in all 95 runs, SmolLM2 in 93, Qwen3.5 0.8B in 84, MiniCPM5 in 44 and Qwen3.5 2B in 35.
+
+Ministral 3's failures differ, because it called tools. Its 41 failed runs are 25 `no-final-answer`, 8 `step-cap`, 4 `no-tool-call` and 4 `timeout`. Of the 25 runs with no final answer, 19 ended `awaiting_approval`: the model called a tool the example's gate holds for a person. In 6 of the 19 the example never approves, so the run ends there by design. In the other 13 the example approved and resumed the run, one to three times. Each resumed loop ended `awaiting_approval` again, because Ministral called a gated tool again. The other six runs with no final answer ended `no_progress` (2) or `budget` (4). The 8 step-cap runs used up their listing's step cap without answering.
+
+Two runs, one on each Qwen3.5 model, failed before the model wrote a token. WebLLM threw `GrammarMatcherInitError: Failed to initialize the grammar matcher for response format `json_object`: Aborted(). Build with -sASSERTIONS for more info.` on Qwen3.5 0.8B's first run of `13-triage-agent` and on Qwen3.5 2B's first run of `12-approval-gate`. Neither run produced a completion token. The classifier records both as `runtime-error`, and under T81a's rule they count as failures. We do not know the cause, and we did not retry them.
+
+## Each model's own template writes a different tool-call format, so the bridge's JSON envelope is foreign to all six (our reading)
+
+The manual bridge asks every model for one JSON envelope, `{"type": "tool_call", "name": ..., "arguments": ...}` or `{"type": "answer", ...}`, and constrains the reply with WebLLM's `json_object` mode. The envelope is no model's trained tool format. The chat template on each original model card shows the format its makers trained for, and the six differ.
+
+| Model | Tool-call format in its chat template |
+| --- | --- |
+| SmolLM2 1.7B Instruct | none: the template has no tools section |
+| Qwen3 1.7B (T81a, for comparison) | `<tool_call>{"name": ..., "arguments": ...}</tool_call>` |
+| MiniCPM5 2B | `<function name="f"><param name="p">value</param></function>` |
+| Ministral 3 3B | `[TOOL_CALLS]f[ARGS]{json}` |
+| LFM2.5 1.2B | `<|tool_call_start|>[f(p=value)]<|tool_call_end|>` |
+| Qwen3.5 (0.8B and 2B) | `<tool_call><function=f><parameter=p>value</parameter></function></tool_call>`, with no JSON object |
+
+WebLLM does not render those templates either. It builds the prompt from the conversation template in each build's `mlc-chat-config.json`, and all six builds set `use_function_calling` to false. Qwen3.5 2B's config lists only a user and an assistant role. WebLLM 0.2.89's `ResponseFormat` also offers `structural_tag`, which constrains tag-delimited spans and leaves the text outside them free, but our bridge does not use it.
+
+The one comparison we have supports that reading. T81a's Transformers.js route renders Qwen3's own template with the tools, and it finished 12 of 70 measured runs on Qwen3 0.6B, against 2 of 95 on the manual bridge. The two routes differ in more than the format, and 25 Transformers.js runs went unmeasured, so the comparison suggests the format matters without showing it does.
+
+## One M1 Pro ran every run, with the versions T81a used
+
+The machine is the one T81a used: an Apple M1 Pro with 16 GB of unified memory, running desktop Chrome 158.0.8127.38 in a headed window, with a WebGPU adapter that reported vendor "apple" and architecture "metal-3". Every run recorded `@mlc-ai/web-llm` 0.2.89, `@buildanagent/sdk` 0.1.0-alpha.49 and `esbuild` 0.28.2, and the same settings: 1024 output tokens, thinking off where the model's template has a switch, and 300 seconds per run before a timeout. The runs started between 14:25 and 16:10 Eastern time on 2026-11-29.
+
+The machine ran short of memory during the measurement. The runner's memory sampler stopped it twice, at 15:16 during Qwen3.5 2B's cell and at 15:33 during Ministral 3's, and the runner and its Chrome ignored the first stop signal until we killed them by hand. The runner resumed after each stop and skipped the runs already recorded. Before the second resumption the owner closed other apps. Three runs, two on Qwen3.5 0.8B and one on Qwen3.5 2B, were recorded as not measured because the page closed under them, and each was rerun; the summary counts the rerun. The file holds 573 rows for 570 runs. Because memory pressure can slow a run, treat the median seconds as indicative.
+
+## Five of the six are Apache-2.0, and LFM2.5's licence adds one term the dialog must show
+
+Each licence comes from the original model's card on Hugging Face, read through the Hugging Face API on 2026-11-29. Five cards state Apache-2.0: [openbmb/MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B), [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B), [HuggingFaceTB/SmolLM2-1.7B-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct), [Qwen/Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) and [mistralai/Ministral-3-3B-Instruct-2512-BF16](https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512-BF16). For these five, the setup dialog needs what it shows for Qwen3 today: the licence's name and a link to the original card. Of their mlc-ai builds, only MiniCPM5's ships a licence file, as T81a found for the Qwen3 builds.
+
+[LiquidAI/LFM2.5-1.2B-Instruct](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct) is under the LFM Open License v1.0. Its text follows Apache-2.0's, with one addition in section 5: commercial use is licensed only for an entity whose annual revenue stays under the "Threshold" of $10 million, and the threshold does not bind a qualifying non-profit's non-commercial use. The book is free, so the book itself is within the licence, but a reader at a larger company who uses the model commercially is not. The dialog would therefore need one extra line that names that limit and links the licence. The mlc-ai build ships the licence file and its card points to section 5.
+
+## Five models were considered and not measured
+
+- **Gemma 3 1B, Llama 3.2 1B and Hermes 3 3B.** All three are in WebLLM 0.2.89's prebuilt list, but the owner decided on 2026-11-29, "let's not consider those with legal questions". Gemma 3 comes under Google's Gemma Terms of Use and its Prohibited Use Policy. Llama 3.2, and Hermes 3 3B as a fine-tune of Llama 3.2 3B, come under the Llama 3.2 Community License, with its Acceptable Use Policy and its "Built with Llama" display.
+- **Granite 4.1 3B** ([ibm-granite/granite-4.1-3b](https://huggingface.co/ibm-granite/granite-4.1-3b), Apache-2.0). WebLLM 0.2.89 has no prebuilt entry for it, and `binary-mlc-llm-libs` has no library, so the playground could not load it without a build of our own.
+- **Salesforce xLAM** (`xLAM-2-1b-fc-r`, `xLAM-2-3b-fc-r` and `Llama-xLAM-2-8b-fc-r`). Their cards state CC-BY-NC-4.0, which forbids commercial use, so the book could not offer them to every reader.
+
+The owner's first table also named LFM2.5 1.2B Thinking, but no MLC build of it exists as of 2026-11-29: Hugging Face lists GGUF, MLX and ONNX builds, and mlc-ai publishes only the Instruct and 350M variants of LFM2.5. The measurement therefore used LFM2.5 1.2B Instruct.
+
+## The picker adds none of the six, and a follow-up should test each model's own tool format
+
+The picker keeps Qwen3 1.7B as its default and Qwen3 4B, and adds none of these six. No model here beats Qwen3 1.7B's 94 of 95, and the two nearest 50%, MiniCPM5 2B and Qwen3.5 2B, would still fail about one run in two.
+
+T84's phone sheet also gets no local model from this set. WebLLM marks four of the six `low_resource_required`: LFM2.5, Qwen3.5 0.8B, SmolLM2 and Ministral 3. The three that ask for under 2 GB of VRAM finished 0, 7 and 2 of 95, and Ministral 3 asks for 2,864 MB. The phone sheet stays on the scripted model.
+
+The failures point at the bridge more than at the models, so we recommend one follow-up todo, filed after this report merges. It would try a bridge that prompts each family in its own trained format and constrains the reply with `structural_tag`, in two layers. The first is an offline test that renders each official chat template with `@huggingface/jinja` and compares it, as text and as tokens, with what the bridge plus WebLLM build. The second is a small GPU check on MiniCPM5 2B and Qwen3.5 2B, the two nearest 50%, before any full run. The owner decides whether to file it. Until it reports, the picker and the phone sheet stay as they are.
