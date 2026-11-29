@@ -159,15 +159,15 @@ Pick a fixed tier first, then measure what a router adds, because we found no pa
 ## Key points
 
 - A call is fast or slow by what it emits, and the choice costs money, time and cache.
-- A fast call emits no reasoning tokens before its answer, a slow call emits them, and a decision model is a fast call whose answer is a typed value with a probability for each allowed option.
+- A decision model is a fast call whose answer is a typed value with a probability for each allowed option.
 - Lower the effort before you change the model: Anthropic's guide to choosing a model says tuning effort is often a better lever than switching models.
 - Change effort without losing the cache. As of November 2026, Anthropic's per-message effort, in beta, keeps the cached prefix, while changing the top-level effort between requests can invalidate it.
-- Ask a decision model questions whose answers form a fixed set, and measure its calibration on your own data, because every vendor figure is the vendor's own.
-- Keep arithmetic and consent in code: a decision model is not a security boundary, and a probability states intent, not consent.
+- Ask a decision model questions whose answers form a fixed set.
+- Measure a decision model's calibration on your own data.
+- Keep arithmetic in code, because TypeSafe's page on its model's weak spots says arithmetic is not a judgment.
 - A cascade escalates on a check that code can run, not on the cheap model's own confidence.
-- A weak check costs more than it saves: the verifier has to cost far less than the slow call, and a check of the schema alone accepts a wrong answer that parses.
+- A verifier has to cost far less than the slow call, or the cascade saves nothing.
 - A model router needs a baseline it can beat, a priced cache and a result on your own traffic.
-- Pick a fixed tier first, then measure what a router adds.
 
 ## Exercises
 
