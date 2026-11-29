@@ -312,7 +312,8 @@ async function notes(page) {
     await page.evaluate((bar) => getComputedStyle(document.querySelector(bar)).visibility === "visible", BAR),
     "the toolbar no longer steps aside once the sheet closes",
   );
-  await page.evaluate(() => window.scrollBy(0, -40));
+  await page.evaluate(() => window.scrollBy(0, -80));
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-header-hidden"));
   await settle(page);
   check(await barInView(page), "and the first scroll up brings it back");
   const count = await page.textContent(TOOL("[data-tool-notes-count]"));
