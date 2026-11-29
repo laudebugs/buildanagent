@@ -181,6 +181,18 @@ OWASP therefore asks for containment, which limits what a successful injection c
 
 Willison names the combination that turns an injection into a leak: an agent with access to private data, exposure to untrusted content, and a way to communicate externally. He calls it the lethal trifecta, and for users who mix tools freely, he says, "the only way to stay safe" is "to avoid that lethal trifecta combination entirely" [@willison-lethal-trifecta]. A developer can apply the same rule to one agent: take away one of the three. The triage agent from the OpenAI capstone reads a customer's text, and the example gives it an `escalate`{checked=row-48} tool that needs approval. A forged memo can ask for an escalation, but it cannot approve one, so the injected request reaches a person's decision instead of an action. Design each tool so that the worst call an injected memo can cause is one you would accept, and ask a person about everything worse.
 
+## Key points
+
+- An approval is more than a click: it is a pause saved as data, a decision that arrives later, and a rule for what that decision may cover. An approval is also one gate among several.
+- Our SDK, the AI SDK, the OpenAI Agents SDK and LangChain each end the run with the gated call still pending. Each keeps the paused run in a different place, so your code saves the pause and a later run resumes from the saved copy.
+- On our SDK, the AI SDK, the OpenAI Agents SDK and LangChain alike, the tool does not run before the decision, it runs exactly once after an approval, and a rejection never runs it.
+- A saved approval must cover exactly the call the reviewer saw: in our November 2026 test, an edited saved call ran on the OpenAI Agents SDK 0.22.0 and, with no secret set, on the AI SDK 7.0.173.
+- Our SDK signs every pause it writes and rejected the answer to an edited call, though the signature protects the decision, not the reviewer's judgment.
+- A safe SDK, or a safe server around an unsafe one, binds the decision to the exact call, checks the call again when the run resumes, learns who decided from the session, and lets a decision count once.
+- A guardrail is a check beside the agent that looks at one place: the user's input, the model's final answer or a tool call about to run. OpenAI's guide recommends several together, and an approval is the one that asks a person.
+- Prompt injection is something to contain, not prevent. OWASP says it is unclear whether any fool-proof method of prevention exists, so it asks for containment: limit what a successful injection can do, including human approval for high-risk actions.
+- We recommend designing each tool so that the worst call an injected instruction can cause is one you would accept, and asking a person about everything worse.
+
 ## Exercises
 
 1. **Change the tool's input between pause and approval, and say what a safe SDK should do.** In `verify/openai-agents-sdk/examples/10-approval-tamper.ts`, copy the pending call's arguments from `first.interruptions[0]` into a variable before the state is saved. After the state comes back from the edited string, compare that copy with the arguments of `state.getInterruptions()[0]`, and call `state.reject(...)` on a mismatch instead of `state.approve(...)`. Predict what `executed` holds at the end and which of the file's two checks must change, then run `pnpm test` in `verify/openai-agents-sdk`. Next, open `verify/vercel-ai-sdk/examples/13-approval-tamper.ts` and say which of the four things a safe SDK does your comparison covers, and which it leaves to the AI SDK's secret. Where must your copy of the arguments live for the comparison to mean anything? Restore both folders with `git checkout -- examples results` when you are done.
