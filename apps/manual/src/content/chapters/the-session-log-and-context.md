@@ -125,8 +125,8 @@ Our plan carries the idea into the harness: a plan and progress file convention 
 ## Key points
 
 - A session log that keeps every entry in one append-only tree lets a harness fork, resume and shorten what the model sees without losing anything.
-- One append-only tree of typed entries keeps every path, so going back erases nothing, and the model receives only the active branch.
-- HEAD, a fork and a writer lock make the tree something any process can resume, and a new process goes on from the file alone.
+- Typed entries keep every path, so going back erases nothing, and the model receives only the active branch.
+- HEAD, a fork and a writer lock make the tree something any process can resume. Our harness lets a new process go on from the file alone.
 - Context policy runs five layers, cheapest first, and none of them deletes an entry. As of November 2026 our harness builds all five.
 - A compaction is an entry, so its summary stands in for the older messages while they stay in the file, and a path that skips it reverses it.
 - A task too big for one window keeps its state in files, such as a progress file and a feature list, because, in our reading, a file is exact where a summary is a model's memory of the work.
