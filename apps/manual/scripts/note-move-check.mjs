@@ -12,8 +12,8 @@
 //    with the theme list open puts the box back without closing the list, the box staying a manual popover until it
 //    closes;
 //  - an Escape from the header's search box, or one for the header's search panel or menu in a 700px window, where
-//    those are panels and the box can still be free, closes only that and leaves the box with its draft; and Home in
-//    that window, with the reading panel open as a sheet, puts the box back without closing the sheet;
+//    those are panels and the box can still be free, closes only that and leaves the box with its draft;
+//  - Home in that window, with the reading panel open as a sheet, puts the box back without closing the sheet;
 //  - a free box stays inside the window when the window shrinks, and turns into the bottom sheet when it narrows to a
 //    phone's width;
 //  - on an iPhone 14 (a coarse pointer) and in a narrow window the popover is the bottom sheet it was, with no grip;
@@ -257,10 +257,10 @@ async function run(name, context) {
   check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
 
   // 8d. Home with another popover open puts the box back without closing that popover; the box stays manual until it
-  // closes, so nothing else closes, and it is auto again for the next note. At this width the reading panel can't be
-  // that popover: opening it puts focus inside it, and focus that leaves the desktop panel for the page closes it
-  // (public/scripts/reading-panel.js), so the panel closes as soon as the grip takes focus. runHeader covers the sheet.
-  // The theme list moves no focus and closes on no focusout, so a keyboard reader can reach the grip with it open.
+  // closes, and it is auto again for the next note. The reading panel can't be that popover at this width. Opening it
+  // moves focus inside, and public/scripts/reading-panel.js closes the desktop panel when focus leaves for the page,
+  // so it closes as soon as the grip takes focus; runHeader covers the reading panel's sheet. Opening the theme list
+  // moves no focus, and the list has no focusout rule, so a keyboard reader can reach the grip with it open.
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
   await page.focus(".notes-pop__grip");
@@ -343,7 +343,8 @@ async function run(name, context) {
 
 /**
  * Between the sheet's 40rem and the header's 760px a window shows a free box beside the header's search and menu
- * buttons, whose panels are not popovers: an Escape for either closes only that panel.
+ * buttons, whose panels are not popovers: an Escape for either closes only that panel. The reading panel is a sheet
+ * at this width, and Home on the grip puts the box back without closing it.
  */
 async function runHeader(name, context) {
   const page = await context.newPage();
@@ -372,8 +373,8 @@ async function runHeader(name, context) {
     check(!(await read(page)).open, `${name}: Escape from the box then closes it`);
   }
 
-  // Below 760px the reading panel is a sheet, which keeps its focusout rule off, while the box still has its grip, so
-  // focus can reach the grip with the panel open, as a screen reader's focus can. Home then leaves the panel open.
+  // Below 760px the reading panel is a sheet and its focusout rule is off, but the box keeps its grip. A screen
+  // reader's focus can reach the grip with the sheet open, so Home must leave the sheet open.
   await addNote(page);
   await page.fill(".notes-pop__field", DRAFT);
   await drag(page, 40, 200);
