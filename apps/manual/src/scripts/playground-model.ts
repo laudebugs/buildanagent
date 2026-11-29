@@ -336,7 +336,7 @@ export class ModelController {
   #renderLine(line: HTMLElement): void {
     const session = this.#sessions.get(this.#choice);
     if (session === undefined) {
-      line.textContent = "Model: the scripted model, which replays the recorded model turns. It downloads nothing.";
+      line.textContent = "Model: the scripted model. It replays recorded turns and downloads nothing.";
       line.dataset.state = "scripted-choice";
       return;
     }
@@ -349,15 +349,15 @@ export class ModelController {
     const state = session.state;
     const size = downloadSize(this.#downloads[session.spec.key]?.bytes ?? 0);
     const idle = this.#ready(session.spec)
-      ? `Model: ${label}, downloaded to this browser. Run loads it on this device.`
-      : `Model: ${label}, on this device. Run asks before it downloads ${size}, once.`;
+      ? `Model: ${label}, downloaded to this browser. Run loads it here.`
+      : `Model: ${label}. Run asks before it downloads ${size}.`;
     const text: Record<State["kind"], string> = {
       idle,
       checking: `Model: ${label}. Checking for WebGPU…`,
       loading: `Model: ${label}. Loading: ${Math.round((state.kind === "loading" ? state.progress : 0) * 100)}%`,
       ready: `Model: ${label}, loaded on this device.`,
       removing: `Removing ${label} from this browser…`,
-      removed: `${label} was removed from this browser. Run asks before it downloads ${size} again.`,
+      removed: `${label} was removed. Run asks before it downloads ${size} again.`,
       scripted: state.kind === "scripted" ? state.why : "",
       failed: state.kind === "failed" ? failureMessage(state.failure, label) : "",
     };
@@ -643,27 +643,21 @@ class SetupDialog {
       this.#facts.append(element("dt", undefined, term), dd);
     };
     this.#facts.replaceChildren();
-    fact("Size", `${downloadSize(download.bytes)}, in ${download.files} files, measured on ${download.measured}.`);
+    fact("Size", `${downloadSize(download.bytes)} in ${download.files} files, measured ${download.measured}.`);
     fact(
       "Downloaded from",
-      `${weightsHost}: the ${download.repository} repository at revision ${download.revision.slice(0, 7)}, the WebLLM build of ${spec.label}. Its compiled library comes from ${librariesHost}, mlc-ai/binary-mlc-llm-libs at ${LIBRARY_COMMIT.slice(0, 7)}.`,
+      `${weightsHost}, repository ${download.repository}, revision ${download.revision.slice(0, 7)}. The compiled library comes from ${librariesHost}, mlc-ai/binary-mlc-llm-libs, commit ${LIBRARY_COMMIT.slice(0, 7)}.`,
     );
     fact(
       "Kept",
-      "In this site's cache in your browser, so later Runs load the model without downloading it. Removing the download deletes every file of it.",
+      "In this site's cache in your browser, so later Runs skip the download. Removing it deletes every file.",
     );
-    const card = element("a", undefined, `the model card of ${new URL(spec.card).pathname.slice(1)}`);
+    const card = element("a", undefined, `model card of ${new URL(spec.card).pathname.slice(1)}`);
     card.href = spec.card;
     card.target = "_blank";
     card.rel = "noopener noreferrer";
-    fact(
-      "Licence",
-      `${spec.label} is released under the ${spec.licence} licence, as `,
-      card,
-      " states (it opens in a new tab). The WebLLM build names that model as its base and states no licence of its own.",
-    );
-    this.#notice.textContent =
-      "Your browser may delete the download when it runs short of space, and Safari deletes it after seven days of browsing without a visit to this site. The book does not ask your browser to keep it for good. If it is gone, Run asks again before it downloads the model.";
+    fact("Licence", `${spec.licence}, as the `, card, " states (opens in a new tab).");
+    this.#notice.textContent = "Your browser may delete the download. If it does, Run asks again before it downloads.";
     this.#status.textContent = "";
   }
 
@@ -777,7 +771,7 @@ export async function runListing(
 }
 
 /** The words a Run's results show when the reader cancelled the download. */
-const CANCELLED = "Not run: the model was not downloaded. Choose the scripted model, or press Run again.";
+const CANCELLED = "Not run: you cancelled the download. Choose the scripted model, or press Run again.";
 
 /** The words a Run's results show when the reader chose another model before the Run got its model. */
 const SUPERSEDED_RUN = "Not run: you chose another model.";

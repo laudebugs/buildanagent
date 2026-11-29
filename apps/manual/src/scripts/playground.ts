@@ -132,7 +132,7 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
       element(
         "p",
         "playground__model",
-        "Model: the scripted model. Only our own SDK's listings can run on a model in your browser so far.",
+        "Model: the scripted model. Only our SDK's listings can use a browser model so far.",
       ),
     );
   }

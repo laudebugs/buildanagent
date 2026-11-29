@@ -333,14 +333,13 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     await dialog.waitFor();
     const text = (await dialog.textContent()) ?? "";
     assert.match(text, /Download Qwen3 1\.7B to this browser\?/);
-    assert.ok(text.includes(`${size17}, in ${downloads["1.7b"].files} files`), text);
-    assert.match(text, /huggingface\.co: the mlc-ai\/Qwen3-1\.7B-q4f16_1-MLC repository at revision 80b3abc/);
+    assert.ok(text.includes(`${size17} in ${downloads["1.7b"].files} files`), text);
+    assert.match(text, /huggingface\.co, repository mlc-ai\/Qwen3-1\.7B-q4f16_1-MLC, revision 80b3abc/);
     assert.match(text, /raw\.githubusercontent\.com/);
     assert.match(text, /cache in your browser/);
-    assert.match(text, /Apache-2\.0 licence/);
+    assert.match(text, /Apache-2\.0, as the model card of Qwen\/Qwen3-1\.7B states/);
     assert.equal(await dialog.locator("a").getAttribute("href"), "https://huggingface.co/Qwen/Qwen3-1.7B");
-    assert.match(text, /may delete the download.*Safari deletes it after seven days/);
-    assert.match(text, /does not ask your browser to keep it for good/);
+    assert.match(text, /Your browser may delete the download\. If it does, Run asks again/);
     const focus = await focused(page);
     assert.match(focus.className, /playground-setup__cancel/, "the dialog opens with focus on Cancel");
     await page.waitForTimeout(300);
@@ -357,7 +356,7 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
       true,
       `Escape returns focus to Run, not ${JSON.stringify(await focused(page))}`,
     );
-    assert.match(await result(tab), /^Not run: the model was not downloaded/);
+    assert.match(await result(tab), /^Not run: you cancelled the download/);
     assert.deepEqual(counts(), { worker: 0, weights: 0 }, "a cancelled dialog loaded something");
     results.push(`${colorScheme}: dialog before the download, focus on Cancel, Escape cancels, nothing requested`);
 
@@ -392,7 +391,7 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     assert.equal(await about.evaluate((node) => node === document.activeElement), true, "focus returns after Remove");
     assert.deepEqual(await cachedKeys(page), [], "Remove left cache entries behind");
     assert.match((await pickerOf(again)).toggle, /Qwen3 1\.7B.*Download needed/);
-    assert.match((await again.locator(".playground__model").textContent()) ?? "", /was removed from this browser/);
+    assert.match((await again.locator(".playground__model").textContent()) ?? "", /was removed\. Run asks/);
     assert.equal(await page.evaluate(() => localStorage.getItem("manual-playground-model-ready")), "{}");
     await again.locator(".playground__run").first().click();
     await dialog.waitFor();
@@ -599,7 +598,7 @@ async function checkEdges(browser, origin, worker) {
         .map((panel) => panel.querySelector(".playground__model")?.textContent ?? ""),
     );
     assert.ok(others.length > 0, "the chapter's tabs include another runnable harness");
-    for (const line of others) assert.match(line, /scripted model\. Only our own SDK's listings/);
+    for (const line of others) assert.match(line, /scripted model\. Only our SDK's listings/);
     results.push(`scripted: no dialog, no engine; ${others.length} other harness tabs show the scripted model`);
     await session.context.close();
   }

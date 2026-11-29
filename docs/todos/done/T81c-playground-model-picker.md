@@ -69,8 +69,8 @@ Vitest for the size reader and the stored choice; a Playwright check, `check:pla
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Notes
 
@@ -90,7 +90,8 @@ The licence links go to the original model cards, [Qwen/Qwen3-1.7B](https://hugg
 - **Scope.** Only `packages/sdk` tabs show the picker. The other runnable tabs show one line saying they run on the scripted model, because a disabled picker would offer a choice the reader cannot make; T81d and T81e add the picker there.
 - **The query switch.** `?local-model=` stays as a one-page override for tests and debugging. It is never stored, and it still opens the dialog before a download.
 - **The sizes.** `scripts/model-sizes.ts` sums the files WebLLM fetches at each pinned revision from Hugging Face's tree API, plus the library from GitHub's contents API, into the committed `model-sizes.json`. The build checks the JSON against the pins offline and fails when it is stale. *A deviation the owner may revisit:* the sizes come from this committed measurement, verified against the pins at build time, rather than from a network fetch during the build, so CI stays offline. A new pin therefore needs `model-sizes` run by hand before the build passes. As of 2026-11-29: Qwen3 1.7B, 986,150,347 bytes in 34 files; Qwen3 4B, 2,281,400,242 bytes in 78 files. T81b's line said 968 MB, the tensor cache's `ParamBytes`, which counts the weights alone.
-- **Persistent storage.** The book does not call `navigator.storage.persist()`. The notice says the browser decides how long to keep the download.
+- **Persistent storage.** The book does not call `navigator.storage.persist()`. The notice says the browser may delete the download and that Run asks again.
+- **The dialog's length.** The owner found the first dialog wordy. The writing review cut it to one or two short sentences a fact, and left out Safari's seven-day rule, which the notice's one sentence already covers.
 
 ### For the owner
 

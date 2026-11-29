@@ -177,7 +177,7 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       const tab = await openPanel(session.page);
       const size = `${Math.round(manifest.localModel.models["1.7b"].bytes / 1_000_000)} MB`;
       const line = (await tab.locator(".playground__model").textContent()) ?? "";
-      assert.ok(line.includes(`Qwen3 1.7B, on this device. Run asks before it downloads ${size}`), line);
+      assert.ok(line.includes(`Qwen3 1.7B. Run asks before it downloads ${size}`), line);
       const outcome = await run(tab);
       assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in \d+ model calls/, outcome.report);
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
