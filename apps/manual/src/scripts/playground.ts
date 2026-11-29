@@ -28,7 +28,7 @@ import {
 } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
-import { controllerFor, LOCAL_HARNESS, type ModelController, runListing } from "./playground-model.js";
+import { controllerFor, LOCAL_HARNESSES, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
 
 const MANIFEST_URL = "/playground/manifest.json";
@@ -123,16 +123,16 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
   const code = codeOf(listing, label);
   content.append(meta);
-  // Only our own SDK's listings run on a local model so far, so only their tabs offer the picker; the other runnable
-  // tabs say which model they run on, rather than show a picker the reader cannot use.
-  const local = entry !== undefined && models.offersLocal && listing.harness === LOCAL_HARNESS;
+  // Only our own SDK's and the AI SDK's listings run on a local model so far, so only their tabs offer the picker; the
+  // other runnable tabs say which model they run on, rather than show a picker the reader cannot use.
+  const local = entry !== undefined && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
   if (local) content.append(models.picker(), models.statusLine());
   else if (entry !== undefined) {
     content.append(
       element(
         "p",
         "playground__model",
-        "Model: the scripted model. Only our SDK's listings can use a browser model so far.",
+        "Model: the scripted model. Only our SDK's and the AI SDK's listings can use a browser model so far.",
       ),
     );
   }
