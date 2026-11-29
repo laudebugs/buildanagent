@@ -12,7 +12,8 @@
 //    with the theme list open puts the box back without closing the list, the box staying a manual popover until it
 //    closes;
 //  - an Escape from the header's search box, or one for the header's search panel or menu in a 700px window, where
-//    those are panels and the box can still be free, closes only that and leaves the box with its draft;
+//    those are panels and the box can still be free, closes only that and leaves the box with its draft; and Home in
+//    that window, with the reading panel open as a sheet, puts the box back without closing the sheet;
 //  - a free box stays inside the window when the window shrinks, and turns into the bottom sheet when it narrows to a
 //    phone's width;
 //  - on an iPhone 14 (a coarse pointer) and in a narrow window the popover is the bottom sheet it was, with no grip;
@@ -35,6 +36,7 @@ const check = (condition, message) => {
 };
 
 const DRAFT = "A draft that must survive every move.";
+const THEME_PANEL = "[data-site-header] [data-theme-panel]";
 
 async function fresh(page) {
   await page.goto(`${origin}/tools/`);
@@ -255,10 +257,10 @@ async function run(name, context) {
   check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
 
   // 8d. Home with another popover open puts the box back without closing that popover; the box stays manual until it
-  // closes, so nothing else closes, and it is auto again for the next note. The reading panel can't be that popover:
-  // opening it puts focus inside it, and focus that leaves it for the page closes it (public/scripts/reading-panel.js),
-  // so the grip can't take focus while it is open. The theme list keeps focus on its button and stays open while focus
-  // moves on, so a keyboard reader can reach the grip with it open.
+  // closes, so nothing else closes, and it is auto again for the next note. At this width the reading panel can't be
+  // that popover: opening it puts focus inside it, and focus that leaves the desktop panel for the page closes it
+  // (public/scripts/reading-panel.js), so the grip can't take focus while it is open. runHeader covers it as a sheet.
+  // The theme list moves no focus and closes on no focusout, so a keyboard reader can reach the grip with it open.
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
   await page.focus(".notes-pop__grip");
@@ -268,14 +270,12 @@ async function run(name, context) {
   check(!readingAfterFocus, `${name}: focus moving to the grip closes the reading panel, as any focus leaving it does`);
   check((await read(page)).free, `${name}: and leaves the box free`);
   await page.click("[data-site-header] [data-theme-picker]");
-  await page.waitForSelector("[data-site-header] [data-theme-panel]:popover-open");
+  await page.waitForSelector(`${THEME_PANEL}:popover-open`);
   await page.focus(".notes-pop__grip");
   await page.keyboard.press("Home");
   await page.waitForTimeout(150);
   s = await read(page);
-  const themeOpen = await page.evaluate(() =>
-    document.querySelector("[data-site-header] [data-theme-panel]").matches(":popover-open"),
-  );
+  const themeOpen = await page.evaluate((sel) => document.querySelector(sel).matches(":popover-open"), THEME_PANEL);
   check(themeOpen, `${name}: Home on the grip leaves the theme list open`);
   check(s.open && !s.free && s.mode === "manual", `${name}: the box is back and stays manual meanwhile (${s.mode})`);
   check(s.field === DRAFT, `${name}: the draft survives going back with the theme list open`);
@@ -285,7 +285,7 @@ async function run(name, context) {
   await page.waitForTimeout(100);
   s = await read(page);
   check(!s.open && s.mode === "auto", `${name}: Cancel closes it and it is auto again (${s.mode})`);
-  await page.evaluate(() => document.querySelector("[data-site-header] [data-theme-panel]").hidePopover());
+  await page.evaluate((sel) => document.querySelector(sel).hidePopover(), THEME_PANEL);
 
   // 8e. An Escape from the header's search box, which sits in the header at this width, leaves the box open.
   await addNote(page);
@@ -371,6 +371,26 @@ async function runHeader(name, context) {
     await page.waitForTimeout(100);
     check(!(await read(page)).open, `${name}: Escape from the box then closes it`);
   }
+
+  // Below 760px the reading panel is a sheet, which keeps its focusout rule off, while the box still has its grip, so
+  // focus can reach the grip with the panel open, as a screen reader's focus can. Home then leaves the panel open.
+  await addNote(page);
+  await page.fill(".notes-pop__field", DRAFT);
+  await drag(page, 40, 200);
+  await page.click("[data-reading-button]");
+  await page.waitForSelector("#reading-panel:popover-open");
+  await page.focus(".notes-pop__grip");
+  await page.keyboard.press("Home");
+  await page.waitForTimeout(150);
+  const s = await read(page);
+  const reading = await page.evaluate(() => document.querySelector("#reading-panel").matches(":popover-open"));
+  check(reading, `${name}: Home on the grip leaves the reading panel's sheet open`);
+  check(s.open && !s.free && s.mode === "manual", `${name}: the box is back and stays manual meanwhile (${s.mode})`);
+  check(s.field === DRAFT, `${name}: the draft survives going back with the sheet open`);
+  await page.focus('.notes-pop__act[data-action="cancel"]');
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(100);
+  check((await read(page)).mode === "auto", `${name}: Cancel makes the box auto again`);
   await page.close();
 }
 
