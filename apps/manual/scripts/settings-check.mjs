@@ -9,10 +9,11 @@
 // - the arrow keys move between the pairings and between the size steps, which stop at the ends;
 // - a choice survives a reload with its attributes on <html> in the first animation frame, and Reset restores the
 //   defaults and leaves nothing in localStorage;
-// - on an iPhone 14 touch profile the panel is a modal bottom sheet inside the window, Tab stays inside it, it scrolls
-//   inside itself on a short screen, and the header stays shown while it is open;
+// - on an iPhone 14 touch profile the toolbar's Text tool opens the panel as a modal bottom sheet that rises from the
+//   toolbar's top edge, Tab stays inside it, it scrolls inside itself on a short screen, and the header stays shown
+//   while it is open;
 // - at 150% with the panel open, no sampled page scrolls sideways on the phone in any pairing, the header is one 52px
-//   row, and the panel, the Notes button and the save control fit the window;
+//   row of Search and Menu, and the panel, the Notes button and the save control fit the window;
 // - when localStorage exists but every write throws, the note reads "Not saved: this browser blocked storage" as soon as
 //   the panel opens, a pick still applies to the page for that view, the note stays unsaved, and a reload is back at
 //   Book; on a normal page the note reads "Saved on this device" after a pick;
@@ -81,7 +82,10 @@ const check = (condition, message) => {
 const first = (family) => family?.split(",")[0]?.trim().replace(/^"|"$/g, "");
 const near = (a, b, within = 0.5) => Math.abs(a - b) <= within;
 
-const BUTTON = "[data-reading-button]";
+// The header's "Aa" button on a desktop and the toolbar's Text tool on a phone open the panel; BUTTON finds the one that
+// shows for Playwright, and SHOWN finds it inside the page.
+const BUTTON_CSS = "[data-reading-button]";
+const BUTTON = `${BUTTON_CSS}:visible`;
 const PANEL = "#reading-panel";
 
 /** A context whose pages start with `values` in localStorage and record the attributes in the first frame. */
@@ -108,7 +112,7 @@ async function context(browser, options, values = {}) {
 async function open(ctx, origin, url) {
   const page = await ctx.newPage();
   await page.goto(`${origin}${url}`, { waitUntil: "load" });
-  await page.waitForSelector(`${BUTTON}:not([hidden])`);
+  await page.waitForSelector(BUTTON);
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -167,7 +171,7 @@ async function desktopChecks(browser, origin) {
       dx: icon.left + icon.width / 2 - (box.left + box.width / 2),
       dy: icon.top + icon.height / 2 - (box.top + box.height / 2),
     };
-  }, BUTTON);
+  }, BUTTON_CSS);
   check(
     button.width >= 36 && button.width <= 44 && button.height >= 36 && button.height <= 44,
     `the button is 36 to 44px square (${button.width} x ${button.height})`,
@@ -184,7 +188,7 @@ async function desktopChecks(browser, origin) {
   check(await isOpen(page), "a click opens the panel");
   const placed = await page.evaluate(
     ([b, p]) => {
-      const box = document.querySelector(b).getBoundingClientRect();
+      const box = [...document.querySelectorAll(b)].find((e) => e.getClientRects().length > 0).getBoundingClientRect();
       const panel = document.querySelector(p);
       const rect = panel.getBoundingClientRect();
       return {
@@ -193,10 +197,10 @@ async function desktopChecks(browser, origin) {
         inside: rect.left >= 0 && rect.right <= document.documentElement.clientWidth && rect.bottom <= innerHeight,
         sheet: panel.hasAttribute("data-sheet"),
         modal: panel.getAttribute("aria-modal"),
-        expanded: document.querySelector(b).getAttribute("aria-expanded"),
+        expanded: [...document.querySelectorAll(b)].find((e) => e.getClientRects().length > 0).getAttribute("aria-expanded"),
       };
     },
-    [BUTTON, PANEL],
+    [BUTTON_CSS, PANEL],
   );
   check(
     placed.top >= 0 && placed.top <= 12 && placed.right <= 1,
@@ -301,7 +305,7 @@ async function desktopChecks(browser, origin) {
     frame?.font === "slab" && frame?.size === "130",
     `the choice is on <html> in the first frame (${JSON.stringify(frame)})`,
   );
-  await page.waitForSelector(`${BUTTON}:not([hidden])`);
+  await page.waitForSelector(BUTTON);
   await page.click(BUTTON);
   const checked = await page.evaluate(
     (p) => [...document.querySelectorAll(`${p} input:checked`)].map((i) => i.value),
@@ -348,7 +352,7 @@ async function storageFailureChecks(browser, origin) {
       Storage.prototype.setItem = refuse;
     });
     const page = await open(blocked, origin, CHAPTER);
-    await page.waitForSelector(`${BUTTON}:not([hidden])`);
+    await page.waitForSelector(BUTTON);
     check(
       (await page.evaluate(() => window.__probeWrites)) === 0,
       "a page view that never opens the panel makes no probe write",
@@ -367,7 +371,7 @@ async function storageFailureChecks(browser, origin) {
     await page.click("[data-reading-reset]");
     check((await note()) === UNSAVED, "Reset, which only removes keys, keeps the unsaved note");
     await page.reload({ waitUntil: "load" });
-    await page.waitForSelector(`${BUTTON}:not([hidden])`);
+    await page.waitForSelector(BUTTON);
     const reloaded = await families(page);
     check(reloaded.font === null && reloaded.stored.every((value) => value === null), "a reload is back at Book");
   } finally {
@@ -396,9 +400,9 @@ async function phoneChecks(browser, origin) {
   const ctx = await context(browser, { ...iphone, deviceScaleFactor: 2 });
   const page = await open(ctx, origin, CHAPTER);
   const box = await page.evaluate((b) => {
-    const rect = document.querySelector(b).getBoundingClientRect();
+    const rect = [...document.querySelectorAll(b)].find((e) => e.getClientRects().length > 0).getBoundingClientRect();
     return { width: rect.width, height: rect.height };
-  }, BUTTON);
+  }, BUTTON_CSS);
   check(box.width >= 44 && box.height >= 44, `the button is a 44px target (${box.width} x ${box.height})`);
   // Scroll down so the header hides, then up so it shows, then open the panel and scroll again.
   await page.mouse.wheel(0, 1200);
@@ -426,16 +430,17 @@ async function phoneChecks(browser, origin) {
         top: rect.top,
         headerBottom: header.bottom,
         width: innerWidth,
-        height: innerHeight,
-        expanded: document.querySelector(b).getAttribute("aria-expanded"),
+        // The sheet rises from the toolbar's top edge (styles/header.css).
+        height: document.querySelector("[data-tool-bar]").getBoundingClientRect().top,
+        expanded: [...document.querySelectorAll(b)].find((e) => e.getClientRects().length > 0).getAttribute("aria-expanded"),
       };
     },
-    [BUTTON, PANEL],
+    [BUTTON_CSS, PANEL],
   );
   check(sheet.sheet && sheet.modal === "true", "the panel is a modal sheet");
   check(
     near(sheet.left, 0) && near(sheet.right, sheet.width) && near(sheet.bottom, sheet.height, 1),
-    `the sheet spans the window's foot (${sheet.left}-${sheet.right}, bottom ${sheet.bottom} of ${sheet.height})`,
+    `the sheet spans the window and rises from the toolbar (${sheet.left}-${sheet.right}, bottom ${sheet.bottom}, toolbar at ${sheet.height})`,
   );
   check(sheet.top >= sheet.headerBottom, `the sheet stays below the header (${sheet.top} >= ${sheet.headerBottom})`);
   await page.evaluate(() => window.scrollBy(0, 800));
@@ -483,7 +488,7 @@ async function phoneChecks(browser, origin) {
       top: rect.top,
       bottom: rect.bottom,
       headerBottom: header.bottom,
-      height: innerHeight,
+      height: document.querySelector("[data-tool-bar]").getBoundingClientRect().top,
     };
   }, PANEL);
   check(
@@ -492,7 +497,7 @@ async function phoneChecks(browser, origin) {
   );
   check(
     scroll.top >= scroll.headerBottom && near(scroll.bottom, scroll.height, 1),
-    `it fits between the header and the window's foot (${scroll.top}-${scroll.bottom} of ${scroll.height})`,
+    `it fits between the header and the toolbar (${scroll.top}-${scroll.bottom}, toolbar at ${scroll.height})`,
   );
   await short.close();
 }
@@ -524,13 +529,14 @@ async function largeChecks(browser, origin) {
             header: box(header).height,
             row: buttons.every((e) => box(e).top >= 0 && box(e).bottom <= 52 && box(e).right <= innerWidth),
             buttons: buttons.length,
-            button: buttons.some((e) => e.matches(b)),
+            // On a phone the toolbar's Text tool opens the panel, and the row keeps Search and Menu.
+            button: [...document.querySelectorAll(`[data-tool-bar] ${b}`)].some((e) => box(e).width > 0),
             panel: panel.left >= 0 && panel.right <= innerWidth && panel.bottom <= innerHeight + 1,
             notes: inside(notes),
             save: inside(save),
           };
         },
-        [BUTTON, PANEL],
+        [BUTTON_CSS, PANEL],
       );
       check(
         measured.scroll <= measured.client,
@@ -539,8 +545,8 @@ async function largeChecks(browser, origin) {
       if (url === CHAPTER) {
         check(near(measured.header, 52), `the header is one 52px row (${measured.header})`);
         check(
-          measured.row && measured.button && measured.buttons >= 4,
-          `its ${measured.buttons} buttons sit in the row`,
+          measured.row && measured.button && measured.buttons === 2,
+          `its ${measured.buttons} buttons sit in the row, and the toolbar shows Text`,
         );
         check(measured.panel, "the open sheet fits the window");
         check(measured.notes && measured.save, "the Notes button and the save control fit the window");

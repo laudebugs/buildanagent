@@ -1466,4 +1466,17 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T88-8 | A finger drags a selection's handles without sending the page pointer events, so a pause in the selection's changes stands in for a release | `notes.js` comment (TOUCH_SETTLE_MS), README, todo | ⚠️ | Not measured: Playwright cannot drag native handles and no real phone was run; the unit test drives the pause with selection changes alone |
 | T88-9 | After Cancel a phone shows the handles and Copy on the selection given back | README | ⚠️ | Not measured: the checks read `getSelection()` after Cancel, which a page script set with `addRange`, and no real phone was run |
 
-**Totals:** 896 claims: 772 ✅, 107 ✏️, 17 ⚠️.
+
+## T89: a slim phone header with the reading tools in a toolbar at the window's foot
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T89-1 | On 2026-11-29 the owner chose option B: a slim top bar with the wordmark, Search and Menu, and the reading tools in a toolbar at the foot of a phone's window | Todo, README, plan row, `sticky-header.md` | ✅ | The owner's choice, relayed in the task for this todo, and option B of the mock `mobile-header-options.html` |
+| T89-2 | Before this change, at 360 px the wordmark's name showed 60 px wide and was cut off, with the "manual" label hidden; after it, the whole wordmark with its label is 161 px wide at 360, 390 and 430 px | `sticky-header.md` | ✅ | Chromium (Playwright 1.57.0) with touch emulation against builds of `main` at 6f11f246 and of this branch, 2026-11-29: `scrollWidth > clientWidth` on `.site-header__wordmark` before, not after |
+| T89-3 | The toolbar is 56 px tall, each tool at least 44 px square, five tools on a chapter with a runnable listing, four on a chapter without one and three on the glossary; it hides on a scroll down with the header, returns on the first scroll up and has no transition under reduced motion | README, todo | ✅ | `check:toolbar` in Chromium at 360, 390 and 430 px in both themes, 2026-11-29: every check passed |
+| T89-4 | Text and Theme open their panels upward from the toolbar's top edge, and the selection's sheet and a focused text field put the toolbar out of view | README, todo | ✅ | `check:toolbar` in Chromium, 2026-11-29 |
+| T89-5 | axe-core rejects `role="toolbar"` on a `nav` element (`aria-allowed-role`) and flags a toolbar outside a landmark (`region`), so the row inside the `nav` carries the role | `SiteHeader.astro` comment, README | ✅ | axe-core 4.14.1 run by `check:toolbar` against the first version of the toolbar, 2026-11-29: those two violations; none after the change |
+| T89-6 | `check:header` passes at 761 and 800 px on this machine: the header is one 56 px row and nothing in it runs past its edge | `sticky-header.md` | ✅ | `check:header` in Chromium against this branch's build, 2026-11-29 |
+| T89-7 | `viewport-fit=cover` lets the page read `env(safe-area-inset-bottom)`, so the toolbar sits above an iPhone's home indicator, and Safari's own bottom toolbar leaves the fixed toolbar in view | README, `header.css` comment | ⚠️ | Not measured: no real iPhone was run, and Chromium's emulation reports a safe-area inset of 0. The `viewport-fit` behaviour is from the CSS Round Display spec and WebKit's documentation, not a device |
+
+**Totals:** 903 claims: 778 ✅, 107 ✏️, 18 ⚠️.
