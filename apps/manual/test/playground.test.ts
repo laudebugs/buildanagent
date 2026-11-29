@@ -365,30 +365,53 @@ test("declarationsOf ignores layout, quotes and comments, and sees a changed tok
 });
 
 test("mapLimited returns results in order and starts no item after the first rejection", async () => {
+  // One deferred promise per item sets the order in which the items finish, with no timers.
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const gates = [deferred<number>(), deferred<number>(), deferred<number>()];
+  const ordered = mapLimited([0, 1, 2], 2, (n) => (gates[n] as ReturnType<typeof deferred<number>>).promise);
+  // The second item finishes first, then the first, and only then does the third start and finish.
+  (gates[1] as ReturnType<typeof deferred<number>>).resolve(2);
+  (gates[0] as ReturnType<typeof deferred<number>>).resolve(6);
+  (gates[2] as ReturnType<typeof deferred<number>>).resolve(4);
+  assert.deepEqual(await ordered, [6, 2, 4]);
+
   const started: number[] = [];
-  assert.deepEqual(
-    await mapLimited([3, 1, 2], 2, async (n) => {
-      await new Promise((done) => setTimeout(done, n));
-      return n * 2;
-    }),
-    [6, 2, 4],
-  );
-  await assert.rejects(
-    mapLimited([0, 1, 2, 3, 4, 5], 2, async (n) => {
-      started.push(n);
-      await new Promise((done) => setTimeout(done, 5));
-      if (n === 1) throw new Error("boom");
-    }),
-    /boom/,
-  );
+  const items = [0, 1, 2, 3, 4, 5].map(() => deferred<void>());
+  const failing = mapLimited([0, 1, 2, 3, 4, 5], 2, (n) => {
+    started.push(n);
+    return (items[n] as ReturnType<typeof deferred<void>>).promise;
+  });
+  const settled = assert.rejects(failing, /boom/);
+  // Item 0 finishes, so item 2 starts; item 1 then fails, and no worker takes item 3 or later.
+  (items[0] as ReturnType<typeof deferred<void>>).resolve();
+  await new Promise((done) => setImmediate(done));
+  (items[1] as ReturnType<typeof deferred<void>>).reject(new Error("boom"));
+  (items[2] as ReturnType<typeof deferred<void>>).resolve();
+  await settled;
   assert.deepEqual(started, [0, 1, 2]);
 });
 
 test("analyseAll throws the first MixedPackageError in the sources' order, whichever analysis ends first", async () => {
   const sources = ["lib.ts", "01-a.ts", "02-b.ts", "03-c.ts"].map((path) => ({ path: `examples/${path}` }));
   const analysed: string[] = [];
+  const finished: string[] = [];
   const analyse = async (source: { path: string }) => {
     analysed.push(source.path);
+    try {
+      return await run(source);
+    } finally {
+      finished.push(source.path);
+    }
+  };
+  const run = async (source: { path: string }) => {
     // The later source fails first.
     await new Promise((done) => setTimeout(done, source.path.endsWith("02-b.ts") ? 20 : 1));
     if (source.path.endsWith("02-b.ts") || source.path.endsWith("03-c.ts")) {
@@ -397,5 +420,6 @@ test("analyseAll throws the first MixedPackageError in the sources' order, which
     return {} as never;
   };
   await assert.rejects(analyseAll(sources, analyse), /^Error: examples\/02-b\.ts: mixed in examples\/02-b\.ts$/);
+  assert.deepEqual([...finished].sort(), [...analysed].sort());
   assert.ok(analysed.includes("examples/03-c.ts"));
 });

@@ -174,8 +174,10 @@ const CONCURRENT_BUILDS = 4;
 type Analysis =
   | { readonly kind: "skipped"; readonly reason: string }
   | { readonly kind: "ok"; readonly value: Awaited<ReturnType<typeof analyseExample>> }
-  | { readonly kind: "failed"; readonly message: string }
-  | { readonly kind: "mixed"; readonly message: string };
+  | { readonly kind: "failed"; readonly message: string };
+
+/** An analysis step's result, before `analyseAll` throws on `"mixed"`, so callers never see that kind. */
+type Step = Analysis | { readonly kind: "mixed"; readonly message: string };
 
 /** Why `source` is not analysed, or undefined when it is. */
 function skipReason(source: { readonly path: string }): string | undefined {
@@ -193,7 +195,7 @@ export async function analyseAll<S extends { readonly path: string }>(
   sources: readonly S[],
   analyse: (source: S) => Promise<Awaited<ReturnType<typeof analyseExample>>>,
 ): Promise<Analysis[]> {
-  const analyses = await mapLimited(sources, CONCURRENT_BUILDS, async (source): Promise<Analysis> => {
+  const analyses = await mapLimited(sources, CONCURRENT_BUILDS, async (source): Promise<Step> => {
     const reason = skipReason(source);
     if (reason !== undefined) return { kind: "skipped", reason };
     try {
@@ -207,7 +209,7 @@ export async function analyseAll<S extends { readonly path: string }>(
   });
   const mixed = analyses.find((analysis) => analysis.kind === "mixed");
   if (mixed !== undefined) throw new Error(mixed.message);
-  return analyses;
+  return analyses.filter((analysis): analysis is Analysis => analysis.kind !== "mixed");
 }
 
 /** Bundles every playground example of `book` into `dist`, and writes and returns the manifest. */
@@ -226,7 +228,7 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
       skipped[source.path] = analysis.reason;
       continue;
     }
-    if (analysis.kind === "failed" || analysis.kind === "mixed") {
+    if (analysis.kind === "failed") {
       skipped[source.path] = `does not bundle for the browser: ${analysis.message.split("\n")[0]}`;
       continue;
     }
