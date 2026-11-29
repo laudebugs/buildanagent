@@ -432,10 +432,11 @@ html[data-playground-folded] .playground__divider {
 }
 
 /* The ring sits on the host, outside the editor's shadow root: the gutter is sticky with its own background and would
-   paint over a ring drawn inside. Offset -2px keeps all of it inside the host's box, clear of the scrolling panel. */
+   paint over a ring drawn inside. Offset 0 draws it just outside the border, where CodeMirror's background cannot
+   cover it; a negative offset would hide all but its outer pixel. */
 .playground__editor:focus-within {
   outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: 0;
 }
 
 .playground__strip {

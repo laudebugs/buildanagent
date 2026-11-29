@@ -16,7 +16,9 @@
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground-editor`. It needs Chromium through Playwright, as the other check:* scripts do.
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
 import { serveBook } from "./lib/offline-site.mjs";
 
@@ -121,34 +123,91 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.keyboard.type("x");
   assert.equal(await docText(page), original, "the read-only context refuses a keystroke");
 
-  // The focus ring is drawn on the host, so it surrounds the gutter too.
-  const ring = await panel.evaluate((tab) => {
-    const host = tab.querySelector(".playground__editor");
-    const box = host.getBoundingClientRect();
-    const gutter = host.shadowRoot.querySelector(".cm-gutters").getBoundingClientRect();
-    const style = getComputedStyle(host);
+  // The focus ring is drawn on the host, so it surrounds the gutter too. Look at the pixels: CodeMirror's own
+  // background covers any part of the ring that falls inside the host's box.
+  const host = panel.locator(".playground__editor");
+  const root = await host.evaluateHandle((node) => node.shadowRoot);
+  assert.ok(await root.evaluate((shadow) => shadow.querySelector(".cm-editor.cm-focused")), "the editor is focused");
+  assert.equal(
+    await root.evaluate((shadow) => getComputedStyle(shadow.querySelector(".cm-editor")).outlineStyle),
+    "none",
+    "CodeMirror draws no second ring inside the editor's root",
+  );
+  await host.scrollIntoViewIfNeeded();
+  const geometry = await host.evaluate((node) => {
+    const box = node.getBoundingClientRect();
     return {
-      style: style.outlineStyle,
-      width: Number.parseFloat(style.outlineWidth),
-      contains: box.left <= gutter.left && box.top <= gutter.top && box.bottom >= gutter.bottom,
+      left: box.left + scrollX,
+      top: box.top + scrollY,
+      right: box.right + scrollX,
+      bottom: box.bottom + scrollY,
+      accent: getComputedStyle(document.documentElement).getPropertyValue("--color-accent"),
     };
   });
-  assert.equal(ring.style, "solid", "the focused editor has a solid ring");
-  assert.equal(ring.width, 2, "two pixels wide");
-  assert.ok(ring.contains, "the ring's box contains the gutter's left edge");
-  assert.equal(
-    await panel.evaluate(
-      (tab) =>
-        tab.querySelector(".playground__editor").shadowRoot.querySelector(".cm-editor.cm-focused") &&
-        getComputedStyle(tab.querySelector(".playground__editor").shadowRoot.querySelector(".cm-editor")).outlineStyle,
-    ),
-    "none",
-    "the editor draws no second ring inside its root",
-  );
-  if (process.env.EDFOCUS_SHOTS)
-    await panel
-      .locator(".playground__editor")
-      .screenshot({ path: `${process.env.EDFOCUS_SHOTS}/focused-${colorScheme}.png`, animations: "disabled" });
+  const mid = {
+    x: Math.round((geometry.left + geometry.right) / 2),
+    y: Math.round((geometry.top + geometry.bottom) / 2),
+  };
+  const band = 6;
+  const strips = {
+    top: { x: mid.x - 20, y: Math.round(geometry.top) - band, width: 40, height: 2 * band },
+    bottom: { x: mid.x - 20, y: Math.round(geometry.bottom) - band, width: 40, height: 2 * band },
+    left: { x: Math.round(geometry.left) - band, y: mid.y - 20, width: 2 * band, height: 40 },
+    right: { x: Math.round(geometry.right) - band, y: mid.y - 20, width: 2 * band, height: 40 },
+  };
+  const shots = {};
+  for (const [edge, clip] of Object.entries(strips)) {
+    shots[edge] = (await page.screenshot({ clip, fullPage: true, animations: "disabled" })).toString("base64");
+  }
+  // A blank page decodes the strips on a canvas, and resolves the accent token to the pixel colour a canvas paints.
+  const decoder = await context.newPage();
+  try {
+    const painted = await decoder.evaluate(
+      async ({ shots: strips64, accent }) => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        canvas.width = canvas.height = 1;
+        ctx.fillStyle = accent.trim();
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        const result = {};
+        for (const [edge, base64] of Object.entries(strips64)) {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          canvas.width = image.width;
+          canvas.height = image.height;
+          ctx.drawImage(image, 0, 0);
+          const { data } = ctx.getImageData(0, 0, image.width, image.height);
+          const lines = edge === "top" || edge === "bottom" ? image.width : image.height;
+          const across = edge === "top" || edge === "bottom" ? image.height : image.width;
+          // Accent pixels along each line that crosses the edge; the fewest of any line is what the edge shows.
+          let fewest = Number.POSITIVE_INFINITY;
+          for (let line = 0; line < lines; line++) {
+            let count = 0;
+            for (let step = 0; step < across; step++) {
+              const [x, y] = edge === "top" || edge === "bottom" ? [line, step] : [step, line];
+              const at = (y * image.width + x) * 4;
+              const near = (value, want) => Math.abs(value - want) <= 2;
+              if (near(data[at], r) && near(data[at + 1], g) && near(data[at + 2], b)) count++;
+            }
+            fewest = Math.min(fewest, count);
+          }
+          result[edge] = fewest;
+        }
+        return result;
+      },
+      { shots, accent: geometry.accent },
+    );
+    for (const edge of Object.keys(strips)) {
+      assert.ok(
+        painted[edge] >= 2,
+        `the ring paints two accent pixels on the ${edge} edge: ${JSON.stringify(painted)}`,
+      );
+    }
+  } finally {
+    await decoder.close();
+  }
 
   // Four kinds of token, four colours: the book's own.
   const colours = await page.evaluate(() => {
@@ -361,9 +420,9 @@ async function checkTheme(browser, origin, colorScheme) {
 }
 
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
-export async function checkPlaygroundEditor(playwright) {
+export async function checkPlaygroundEditor(playwright, { channel } = {}) {
   const { origin, close } = await serveBook(() => dist);
-  const browser = await playwright.chromium.launch({ env: browserEnv });
+  const browser = await playwright.chromium.launch({ env: browserEnv, ...(channel === undefined ? {} : { channel }) });
   try {
     for (const scheme of ["light", "dark"]) await checkTheme(browser, origin, scheme);
   } finally {
@@ -373,6 +432,14 @@ export async function checkPlaygroundEditor(playwright) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await checkPlaygroundEditor(loadPlaywright());
+  const { values } = parseArgs({
+    options: { playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE }, channel: { type: "string" } },
+  });
+  await checkPlaygroundEditor(
+    loadPlaywright(values.playwright === undefined ? undefined : resolve(values.playwright)),
+    {
+      channel: values.channel,
+    },
+  );
   console.log("check:playground-editor: the editor edits, checks, completes, hints, compiles and runs, in both themes");
 }
