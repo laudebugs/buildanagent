@@ -51,6 +51,11 @@ export class ListingPicker {
       event.stopPropagation();
       this.#setOpen(false, true);
     });
+    // Tab out of the list closes it, so a list the keyboard left never stays open over the panel.
+    this.root.addEventListener("focusout", (event) => {
+      const next = event.relatedTarget;
+      if (!this.#list.hidden && next instanceof Node && !this.root.contains(next)) this.#setOpen(false, false);
+    });
     // A press outside the picker closes the list without taking focus from what the reader pressed.
     document.addEventListener("pointerdown", (event) => {
       if (!this.#list.hidden && !this.root.contains(event.target as Node)) this.#setOpen(false, false);

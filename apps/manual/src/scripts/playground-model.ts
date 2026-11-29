@@ -463,6 +463,10 @@ export class ModelController {
       if (open) (radios.find((radio) => radio.checked) ?? radios[0])?.focus();
       else toggle.focus();
     };
+    // The list opens over the panel, so a press outside the picker closes it, as the theme picker's list closes.
+    document.addEventListener("pointerdown", (event) => {
+      if (!list.hidden && !root.contains(event.target as Node)) setOpen(false, false);
+    });
     toggle.addEventListener("click", () => {
       void this.#checkGpu();
       setOpen(toggle.getAttribute("aria-expanded") !== "true", true);
