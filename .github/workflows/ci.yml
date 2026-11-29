@@ -36,6 +36,9 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      # Every relative link and anchor in the tracked Markdown must resolve (`scripts/ci/markdown-links.mjs`); it reads
+      # only `git ls-files`, needs no network or secrets, and takes under a second.
+      - run: pnpm check:links
       # The maintainability checks (docs/guidelines/maintainability.md, "How it's checked"): an import cycle or a
       # relative import between packages, a repeated block, an unused file, export or dependency, and a todo id in a
       # comment.

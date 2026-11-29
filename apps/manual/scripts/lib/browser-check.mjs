@@ -51,10 +51,20 @@ export async function serveDist() {
   return { server, origin: `http://127.0.0.1:${server.address().port}` };
 }
 
-/** Selects `length` characters, from `from`, inside the first text node long enough in the n-th long paragraph. */
+/**
+ * Selects `length` characters, from `from`, inside the first text node long enough in the n-th long paragraph. The
+ * selection collapses first, for two frames, as a reader's press collapses it: a selection that Escape gave back opens
+ * no popover again until it changes, so making the same one again needs that change.
+ */
 export async function selectIn(page, paragraphIndex, from, length) {
   return page.evaluate(
-    ([index, start, count]) => {
+    async ([index, start, count]) => {
+      if (getSelection().rangeCount > 0 && !getSelection().isCollapsed) {
+        getSelection().removeAllRanges();
+        // selectionchange comes in a task of its own, and the page reads the selection a frame after it.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
       const paragraph = [...document.querySelectorAll("article p")].filter((p) => p.textContent.trim().length > 200)[
         index
       ];
@@ -72,6 +82,8 @@ export async function selectIn(page, paragraphIndex, from, length) {
       const selection = getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
+      // The popover clears the selection as it takes focus, so waitForOffer finds the passage here.
+      window.__selected = range.cloneRange();
       return range.toString();
     },
     [paragraphIndex, from, length],
@@ -83,7 +95,8 @@ export async function waitForOffer(page) {
   // A reader selects what they can see, so a selection made off screen by a script is scrolled into view first: the
   // popover hides while its passage is out of the window.
   await page.evaluate(() => {
-    const range = getSelection().rangeCount > 0 ? getSelection().getRangeAt(0) : undefined;
+    const range =
+      getSelection().rangeCount > 0 && !getSelection().isCollapsed ? getSelection().getRangeAt(0) : window.__selected;
     const rect = range?.getBoundingClientRect();
     if (rect && (rect.top < 80 || rect.bottom > innerHeight - 80)) scrollBy(0, rect.top - innerHeight / 3);
   });
