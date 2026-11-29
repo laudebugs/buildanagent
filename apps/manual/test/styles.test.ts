@@ -205,3 +205,28 @@ test("the note grip shows only to a fine pointer outside the sheet, and a free b
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.notes-pop \{\s*transition: box-shadow/);
   assert.doesNotMatch(css, /\n\.notes-pop \{[^}]*transition/, "no transition outside the motion query");
 });
+
+// The playground docks on the window's right and covers it, so the Notes button, the notes panel and the update notice
+// move in by its width and keep to the chapter's column. Closed, wide, folded or undocked, they keep the window's edge.
+test("a docked playground moves the Notes button, the notes panel and the update notice into the chapter's column", () => {
+  const css = readFileSync(new URL("styles/components.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const docked =
+    'html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded])';
+  const rule = (selector: string): string => {
+    const start = css.indexOf(`${docked} ${selector} {`);
+    assert.ok(start >= 0, `no docked rule for ${selector}`);
+    return css.slice(start, css.indexOf("}", start));
+  };
+  assert.match(
+    rule(".notes-open"),
+    /right: calc\(max\(0\.5rem, env\(safe-area-inset-right\)\) \+ var\(--playground-width\)\);/,
+  );
+  const panel = rule(".notes-dialog");
+  assert.match(panel, /inset-inline-end: var\(--playground-width\);/);
+  assert.match(panel, /inline-size: min\(25rem, calc\(100% - var\(--playground-width\)\)\);/);
+  assert.match(panel, /max-inline-size: calc\(100% - var\(--playground-width\)\);/);
+  assert.match(rule(".update-notice"), /inset-inline-end: calc\(1rem \+ var\(--playground-width\)\);/);
+  // The base rules stay on the window's edge.
+  assert.match(css, /\.notes-open \{[^}]*right: max\(0\.5rem, env\(safe-area-inset-right\)\);/);
+  assert.match(css, /\.notes-dialog \{[^}]*inset: var\(--notes-panel-top, 0px\) 0 0 auto;/);
+});

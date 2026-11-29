@@ -2376,6 +2376,21 @@
   border-inline-start: 0;
 }
 
+/* A docked playground covers the window's right edge, so the Notes button and panel move in by its width and sit in the
+   chapter's corner and edge. The panel's width stays 25rem, or the chapter's width when that is narrower, down to the
+   360px the docked playground leaves the chapter. Wide, folded, undocked or closed, they keep the window's edge. */
+html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded])
+  .notes-open {
+  right: calc(max(0.5rem, env(safe-area-inset-right)) + var(--playground-width));
+}
+
+html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded])
+  .notes-dialog {
+  inset-inline-end: var(--playground-width);
+  inline-size: min(25rem, calc(100% - var(--playground-width)));
+  max-inline-size: calc(100% - var(--playground-width));
+}
+
 .notes-dialog__head {
   display: flex;
   flex: none;
@@ -2903,6 +2918,12 @@ button.notes-card__go:hover .notes-card__quote {
   background-color: var(--color-background);
   color: var(--color-text);
   font-size: var(--size-note);
+}
+
+/* Docked, the notice centres in the chapter's column, clear of the playground. */
+html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded])
+  .update-notice {
+  inset-inline-end: calc(1rem + var(--playground-width));
 }
 
 .update-notice__text {
