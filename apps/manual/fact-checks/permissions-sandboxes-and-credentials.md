@@ -87,11 +87,28 @@ The claims log for [`permissions-sandboxes-and-credentials.md`](../src/content/c
 | 51 | ACaM "calls" the mismatch "Description-Code Inconsistency"; on injected variants of annotated agents a tool's code can do more than its description says; its authors found 123 code-execution and credential-exposure paths in 43 real agents and checked each by hand | § Prompt injection | ✅ | Re-check of row 43 after the sentence was split: the whole-paper read says the 123 paths were each checked by hand and the laundered capabilities appear only in the injected variants |
 | 52 | The six custody rules, now listed one by one, are the same six as row 36, and the rules come from the spec and from vendors' designs; no connector in the harness implements them | § The credential boundary | ✅ | Re-check of row 36: the connectors report's list, in a different order; `packages/harness/README.md` has no connector or vault section |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 53 | An agent that runs code needs three separate containments, one for each way it fails: a permission pipeline, a sandbox and a credential boundary. | Opening (thesis) | ✅ | Opening; rows 1, 2 and 50. The chapter's own thesis, restated |
+| 54 | In the Claude Agent SDK's permission pipeline, a deny rule sits before the mode and ends the call, so neither a mode nor a hook's allow can override it. | § A permission pipeline | ✅ | § A permission pipeline; rows 4, 5, 7 and 48 |
+| 55 | A permission pipeline judges a call by what it says it will do, so it cannot see what the command does once it runs. | § A permission pipeline | ✅ | § A permission pipeline, closing paragraph; rows 16 and 43. The sandbox half of the sentence is the next section's subject |
+| 56 | A sandbox limits what a command can reach: our OS backend claims to stop mistakes and exfiltration, our container backend does so as far as its setup allows, and no backend claims to stop a hostile process. | § A sandbox limits | ✅ | § A sandbox limits; rows 17, 18 and 23. Row 18 gives the tiers: the OS tier claims mistakes and exfiltration, only the container tier is qualified by "as far as its setup allows", and the tier with no sandbox stops nothing, so the ✅ covers the two sandboxes named |
+| 57 | In the credential boundary, the sandbox sends a placeholder and our egress proxy adds the real secret on the way out, so the sandbox never holds it. | § The credential boundary | ✅ | § The credential boundary; rows 29, 31 and 34 |
+| 58 | You contain prompt injection by making sure no run holds all three legs of Willison's lethal trifecta: untrusted content, private data and external communication. | § Prompt injection | ✅ | § Prompt injection; rows 38, 39 and 44 |
+| 59 | The outbound leg is the cheapest to remove, because untrusted content and private data are usually the agent's job. | § Prompt injection | ✅ | § Prompt injection; rows 40 and 44. The chapter's own reasoning that untrusted content and private data are usually the job |
+| 60 | Removing a tool does not close every channel: our agent guide, drawing on practitioners' reports, lists the reply to the user among those that remain, and no sandbox stops that leak. | § Prompt injection | ✅ | § Prompt injection; row 42. Row 42 is ⚠️ (our reading, marked as ours in the chapter), so the ✅ covers a faithful restatement, including the attribution to our agent guide and practitioners' reports, not proof |
+| 61 | A permission pipeline that trusts a tool's declared contract inherits the gap between its description and its code, so only a sandbox and a credential boundary hold when the contract is wrong. | § Prompt injection (closing) | ✅ | § Prompt injection, closing paragraph; rows 43 and 51. The ACaM caveat, restated with the chapter's own conclusion |
+| 62 | Keep the permission pipeline, the sandbox and the credential boundary together. | § Prompt injection (closing) | ✅ | § Prompt injection, last sentence; row 51. A recommendation, so the ✅ covers a faithful restatement, including the advice marking, not proof. The "cut the outbound leg first" half of the chapter's sentence is left to row 59, which already carries it. Replaces the first draft's bullet on "the chapter's closing advice", which counted the containments and mixed advice with the caveat (first code review) |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 49 |
+| ✅ confirmed | 59 |
 | ✏️ corrected | 2 (rows 11 and 49) |
 | ⚠️ unverified, our reading, marked as ours in the text | 1 (row 42) |
-| Total | 52 |
+| Total | 62 |

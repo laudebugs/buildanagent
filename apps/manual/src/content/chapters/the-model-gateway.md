@@ -231,6 +231,16 @@ The ceiling prices the prefix as a cache write, since that is the dearest way to
 
 Cost accounting is the fifth job that needs the gateway's view of both sides. The loop knows what the task has spent and what it plans to do next. The provider's terms give the rates, the tiers and the token classes. Only the gateway holds both, which is why the same layer retries, caches, replays reasoning and keeps the ledger.
 
+## Key points
+
+- A model gateway sits between your agent loop and the providers' APIs. Retries, caching, reasoning replay and cost accounting live there because only the gateway sees each call both in the loop's terms and in the provider's.
+- Every provider adapter in our gateway implements one streaming method and hides one wire protocol, so the loop can call any provider.
+- A retry is safe only before the first output, and only for a failure that waiting can fix.
+- Prompt caching pays only while the front of the request stays byte for byte the same.
+- Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature.
+- Every message carries its cost, and the total is unknown, never zero, when the price is unknown.
+- In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap.
+
 ## Exercises
 
 1. **Project the next call, then let the budget decide.** In `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts`, take the usage in the replay of [[lst:cache-hit]]: the first call wrote 3,973 tokens to the cache, used 14 uncached tokens and wrote 20 of output, and the second call read the prefix back. Work out by hand what the example's projection says for the second call: the prefix priced as a cache write, 12 uncached question tokens, and the 500-token answer limit, all at the rates in [[lst:sonnet-rates]]. Then print `ledger.projected`{checked=row-101} right after the `second` call and compare it with your figure (the answer is $0.0149565). Decide whether the $0.03 budget allows that call after the first call's $0.01016. Finally set `BUDGET_NANOS`{checked=row-101} to `25_000_000`{checked=row-101} and predict which `ask` the budget refuses first and which of the example's checks then fails. The refused call is the one after the first, and the check "an error that is not retryable fails at once" fails, because the budget refused it before the model could fail. When you are done, restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.

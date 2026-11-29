@@ -107,11 +107,26 @@ Package claims are checked against `@buildanagent/sdk@0.1.0-alpha.26` at the com
 | 64 | The header comment of `11-scripted-turns.ts` says the chapter lists it beside the mock models of four other SDKs: the chapter's mock block holds OpenAI, LangChain, Pi and ADK beside ours | § A mock replaces the provider | ✅ | The `::::tabs` block of `mock-openai`, `mock-langchain`, `mock-pi` and `mock-adk` in the chapter |
 | 65 | The todo's Outcome says `13-triage-agent.ts` has the region `gate` only and that the capstone tab lists the whole file | Todo T61 | ✅ | Row 58; `grep -n '#region' packages/sdk/examples/13-triage-agent.ts` shows one region, `gate` |
 
+## Key points (2026-11-28)
+
+The summary at the end of the chapter restates claims the chapter's sections already back, and each row below names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 66 | A mock model removes the model from a test, so the same code gives the same answer on every run, with no key and no bill, but a passing test proves less than it seems. | Opening (thesis) | ✅ | The chapter's opening, second paragraph, which says the mock gives "the same answer on every run, with no key and no bill" and that a passing test proves "less than it seems"; rows 1, 3, 23 and 24 back the pieces. The thesis restates the opening's own conclusion |
+| 67 | A mock replaces the provider at one of three seams: an object in your process, a shim inside workerd, or an HTTP API behind a real CLI, and the seam decides what a passing test covers. | § A mock replaces the provider | ✅ | § A mock replaces the provider, [[fig:mock-seams]]; rows 4, 8 and 9 are the three seams, and rows 11, 12 and 13 back "the seam decides what a passing test covers" |
+| 68 | A test at a seam still proves only that your code handles the answers you scripted. | § A mock replaces the provider | ✅ | The section's closing paragraph, "A test at either seam still proves only that your code handles the answers you scripted"; the sentence has no row of its own, and row 11 backs the boundary it rests on. The bullet says "a seam" where the chapter says "either seam" |
+| 69 | A check proves only the rule you wrote, so write rules an empty answer cannot pass. | § A check proves the rule you wrote | ✅ | The section's heading, "A check proves the rule you wrote, so write rules an empty answer cannot pass"; rows 23 and 24, and row 23 shows an empty answer passing a weak check. The second half is the chapter's advice, kept as advice; the ✅ covers a faithful restatement, not proof |
+| 70 | Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, it needs a condition on the answer's content, on a side effect, or on a count of calls. | § A check proves the rule you wrote | ✅ | The section's last paragraph, "Before you trust a check, ask what a do-nothing agent would do to it. If the check still passes, the check is the problem, and it needs a condition on the answer's content, on a side effect, or on a count of calls"; rows 23 and 30, with the three kinds of condition in row 29. The chapter gives this as advice and the bullet keeps the condition "if the check still passes"; the ✅ covers a faithful restatement, not proof |
+| 71 | A complete agent is a lookup tool, a risky tool behind a gate, a typed result and a cap, and its checks say which of them holds. | § A complete agent | ✅ | § A complete agent, its heading and opening paragraph; rows 26 and 29 |
+| 72 | The other capstones share that shape and differ in the gate. The OpenAI Agents SDK, LangChain, Google ADK, Cloudflare Agents and Copilot SDK capstones stop the run and wait for an answer, as ours does; the Claude Agent SDK and Pi capstones deny or block the escalation. | § A complete agent | ✅ | § A complete agent, the paragraphs "Seven more capstones" ("They agree on the shape and differ in the gate") and "Two of the other seven do not pause"; rows 32, 33 and 34, which name the five SDKs that pause and the two that deny or block. The bullet names the five that pause and the two that deny or block, and says nothing about the step cap, which row 36 shows the capstones do not share |
+| 73 | The cap is the part of a first agent that is easiest to forget, because a scripted model never loops and a real one can. | § A complete agent | ⚠️ | The section's last sentence; row 38 (⚠️, our reading) backs it. This row restates that claim faithfully, including the marking: the ⚠️ stands, and the claim is our reading, not proof |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 56 |
+| ✅ confirmed | 63 |
 | ✏️ corrected | 6 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted) |
-| ⚠️ unverified, an illustration or our reading, marked as ours in the text | 3 (rows 2, 25 and 38) |
-| Total | 65 |
+| ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
+| Total | 73 |
