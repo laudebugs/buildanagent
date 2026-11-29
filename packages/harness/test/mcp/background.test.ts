@@ -90,7 +90,12 @@ describe("the first turn", () => {
     closers.push(() => manager.close());
     const session = await mcpSession(registry, manager, [doneStep, doneStep]);
     const turn = session.turn("first");
-    assert.ok(await eventually(() => direct.seen.length === 1 && quick.seen.length >= 3));
+    // `quick` receiving tools/list is not `quick` connected: the manager still hashes the list before it can register it,
+    // and if the clock passes ten seconds first, `quick` misses the wait too. Give that real-time work a moment, as below.
+    assert.ok(
+      await eventually(() => direct.seen.length === 1 && quick.seen.some((request) => request.rpc === "tools/list")),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
     await timers.advance(9999);
     assert.equal(session.adapter.calls.length, 0);
     await timers.advance(1);
