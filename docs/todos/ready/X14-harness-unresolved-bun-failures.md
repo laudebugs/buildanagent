@@ -15,7 +15,7 @@
 
 [X7](../done/X7-bun-miniflare-workerd.md) fixed gap 1, but `harness`'s Cloudflare suite has a second cause under Bun, which X7 left to this todo. Vitest's SSR dependency optimizer (`deps.optimizer.ssr.enabled: true` in `vitest.config.ts`) makes Bun bundle `esbuild`, which refuses with "The esbuild JavaScript API cannot be bundled". As a result `test/cloudflare` doesn't load, and its 56 cases show as skipped. With the optimizer off and X7's fix in place, `cloudflare.test.ts` passes 56 of 56. Excluding `esbuild` from the optimizer, setting `noDiscovery` and listing `esbuild` in `server.deps.external` did not help. This todo needs a config that keeps the optimizer's benefit for the other test files and lets `test/cloudflare` load.
 
-This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator.test.ts:78` still calls `mf.dispatchFetch("http://localhost/")` directly, so it hits gap 1 under Bun. [X9](X9-bun-pi-schema-resolution.md) (pull request #532) is changing that file, so X7 left the line alone. Once X9 lands, switch it to the Bun-safe dispatch X7 added in `packages/harness/test/cloudflare/dispatch.ts` (or a copy in `sdk`'s tests).
+This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator.test.ts:83` still calls `mf.dispatchFetch("http://localhost/")` directly, so it hits gap 1 under Bun. X7 left the line alone because [X9](../done/X9-bun-pi-schema-resolution.md) (#532, now merged) was changing that file at the time. Switch it to the Bun-safe dispatch X7 added in `packages/harness/test/cloudflare/dispatch.ts` (or a copy in `sdk`'s tests).
 
 ## Context
 
