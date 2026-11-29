@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, test } from "vitest";
 import { inExcludedFolder } from "../scripts/offline-build.mjs";
+import { connectSources, MODEL_HOSTING } from "../src/playground/local-model/hosting.js";
 import { builtBook } from "./built.js";
 
 // Reads the pages test/built-book.ts built once for the whole run: the gallery renders every component in both themes
@@ -559,15 +560,17 @@ test("every page ends with a footer whose links to the repository and the author
   }
 });
 
-test("the content security policy allows only the book's own origin, with no inline code", () => {
+test("the content security policy allows the book's own origin and the local model's hosts, with no inline code", () => {
   const csp = policy();
   assert.deepEqual(csp.get("default-src"), ["'none'"]);
   assert.deepEqual(csp.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
   // Pagefind's stylesheet draws its search icon as a data: SVG.
   assert.deepEqual(csp.get("img-src"), ["'self'", "data:"]);
-  for (const name of ["style-src", "font-src", "connect-src", "worker-src", "manifest-src", "form-action"]) {
+  for (const name of ["style-src", "font-src", "worker-src", "manifest-src", "form-action"]) {
     assert.deepEqual(csp.get(name), ["'self'"], name);
   }
+  // The playground's local model fetches its weights and library from these hosts (test/playground.test.ts).
+  assert.deepEqual(csp.get("connect-src"), ["'self'", ...connectSources(MODEL_HOSTING)]);
   assert.deepEqual(csp.get("base-uri"), ["'none'"]);
   assert.deepEqual(csp.get("frame-ancestors"), ["'none'"]);
   for (const [name, sources] of csp) {

@@ -531,3 +531,28 @@ p.playground__problem {
   border-style: solid;
   background-color: var(--panel-grid);
 }
+
+/* The local model's status line and its report on a run (book plan BK25). */
+.playground__model {
+  margin: 0;
+  color: var(--panel-comment);
+  font-size: 0.9rem;
+}
+
+.playground__model[data-state^="failed"] {
+  color: var(--panel-terracotta);
+}
+
+.playground__model-report {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.playground__model-report p {
+  margin: 0;
+}
+
+.playground__answer {
+  overflow-wrap: anywhere;
+}

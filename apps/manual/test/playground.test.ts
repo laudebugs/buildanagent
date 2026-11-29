@@ -23,6 +23,7 @@ import {
   pinMismatch,
   resolvedVersionOf,
 } from "../src/playground/bundle.js";
+import { connectSources, MODEL_HOSTING } from "../src/playground/local-model/hosting.js";
 import { FRAME_URL } from "../src/playground/paths.js";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -59,14 +60,33 @@ test("the runner frame gets one policy of its own: sandboxed, no network, framed
   assert.deepEqual(policy.get("default-src"), ["'none'"]);
 });
 
-test("every other page keeps the book's policy, which now lets it frame the runner", () => {
-  // /playground/frame.html only redirects to FRAME_URL; it is listed to pin that a stray path fails closed.
-  for (const path of ["/", "/talking-to-a-model/", "/playground/frame.html", "/playground/packages-sdk/01.ABC.js"]) {
+test("every other page keeps the book's policy, which lets it frame the runner and reach the model's hosts", () => {
+  // /playground/frame.html only redirects to FRAME_URL; it is listed to pin that a stray path fails closed. The
+  // engine worker gets the book's policy too, so its connect-src is the one that lets WebLLM fetch the weights.
+  const paths = [
+    "/",
+    "/talking-to-a-model/",
+    "/playground/frame.html",
+    "/playground/packages-sdk/01.ABC.js",
+    "/playground/local-model/engine.ABC.js",
+  ];
+  for (const path of paths) {
     const policy = policyAt(path);
     assert.deepEqual(policy.get("frame-src"), ["'self'"], path);
     assert.deepEqual(policy.get("frame-ancestors"), ["'none'"], path);
-    assert.deepEqual(policy.get("connect-src"), ["'self'"], path);
+    assert.deepEqual(policy.get("connect-src"), ["'self'", ...connectSources(MODEL_HOSTING)], path);
+    assert.deepEqual(policy.get("worker-src"), ["'self'"], path);
   }
+});
+
+test("connect-src names exactly the weights' host, its CDN and the model libraries' host", () => {
+  assert.deepEqual(connectSources(MODEL_HOSTING), [
+    "https://huggingface.co",
+    "https://us.aws.cdn.hf.co",
+    "https://raw.githubusercontent.com",
+  ]);
+  // Every source is an https origin with no path or wildcard, so the policy allows those hosts and nothing near them.
+  for (const source of connectSources(MODEL_HOSTING)) assert.equal(new URL(source).origin, source);
 });
 
 test("the bundles allow the frame's cross-origin module imports, and nothing else of the book does", () => {

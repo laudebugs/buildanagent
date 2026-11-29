@@ -11,10 +11,10 @@
 
 import { ICON_PATHS } from "../components/icons.js";
 import { checkLine } from "../playground/editor/region.js";
-import { runInFrame } from "../playground/host.js";
 import { VIRTUAL_ROOT } from "../playground/pack-types.js";
 import { type EditorFiles, megabytes } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
+import { type LocalModelSession, runListing } from "./playground-model.js";
 
 /** What a runnable tab's editor area needs from the panel. */
 export interface EditorTab {
@@ -28,6 +28,10 @@ export interface EditorTab {
   readonly bundle: string;
   readonly frame: string;
   readonly files: EditorFiles;
+  /** The listing's harness, which decides whether a chosen local model answers its runs. */
+  readonly harness: string;
+  /** The page's local model, when the reader chose one (playground-model.ts). */
+  readonly session?: LocalModelSession | undefined;
 }
 
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
@@ -140,7 +144,12 @@ export function addEditorTab(tab: EditorTab): void {
   const runPrebuilt = async () => {
     results.replaceChildren(element("p", "playground__status", "Running…"));
     // The prebuilt bundle is the book's own code, so its checks sit at the book's lines, whatever the reader edited.
-    const run = await runInFrame(tab.bundle, { frameUrl: tab.frame, container: tab.content });
+    const run = await runListing(tab.bundle, {
+      frameUrl: tab.frame,
+      container: tab.content,
+      harness: tab.harness,
+      session: tab.session,
+    });
     renderRun(results, run, bookText === undefined ? undefined : where(bookText));
   };
 
@@ -222,7 +231,10 @@ export function addEditorTab(tab: EditorTab): void {
     results.replaceChildren(element("p", "playground__status", "Running your edit…"));
     renderRun(
       results,
-      await runInFrame({ code: compiled.code }, { frameUrl: tab.frame, container: tab.content }),
+      await runListing(
+        { code: compiled.code },
+        { frameUrl: tab.frame, container: tab.content, harness: tab.harness, session: tab.session },
+      ),
       where(code),
     );
   };

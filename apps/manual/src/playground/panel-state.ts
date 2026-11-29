@@ -90,6 +90,8 @@ export interface PanelManifest {
   readonly harnesses?: Readonly<Record<string, { readonly types: PanelDownload; readonly runtime: PanelDownload }>>;
   /** esbuild's binary, which compiles an edit. */
   readonly compiler?: PanelDownload;
+  /** The local model's engine worker, which loads only when the reader chooses a local model and runs an example. */
+  readonly localModel?: { readonly worker: PanelDownload };
 }
 
 /** The files a listing's editor needs, or undefined when the manifest cannot give it an editor. */

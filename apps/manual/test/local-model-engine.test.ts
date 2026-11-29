@@ -1,0 +1,485 @@
+// The local model's engine path (book plan BK25): the messages each hop accepts, the hosting setting, the failure
+// states in words, and the page's client driving the engine worker's service over a stand-in for WebLLM that replays
+// Qwen3 1.7B's recorded output from T81a's measurement. No engine runs and nothing leaves the process.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createModel } from "@buildanagent/gateway";
+import { openaiChat } from "@buildanagent/gateway/openai-chat";
+import { defineTool, run } from "@buildanagent/sdk";
+import { prebuiltAppConfig } from "@mlc-ai/web-llm";
+import { describe, expect, it } from "vitest";
+import { markMockTransport } from "../../../packages/gateway/src/request-policy.js";
+import {
+  LocalModelClient,
+  LocalModelError,
+  type WorkerLike,
+  webgpuProblem,
+} from "../src/playground/local-model/client.js";
+import {
+  createEngineService,
+  type Engine,
+  type EngineFactory,
+  MAX_OUTPUT_TOKENS,
+} from "../src/playground/local-model/engine-service.js";
+import { classifyFailure, failureMessage, loopWatch, midLoopStop } from "../src/playground/local-model/failures.js";
+import { createLocalFetch } from "../src/playground/local-model/fetch-shim.js";
+import {
+  connectSources,
+  HostingMismatchError,
+  LOCAL_MODELS,
+  localModelOf,
+  MODEL_HOSTING,
+  type ModelHosting,
+  type PrebuiltRecord,
+  pinnedRecord,
+} from "../src/playground/local-model/hosting.js";
+import { parseManualReply, replyOf } from "../src/playground/local-model/manual-bridge.js";
+import {
+  isBridgeResult,
+  isChatRequest,
+  isWorkerCommand,
+  isWorkerEvent,
+  MAX_MESSAGES,
+  MAX_REQUEST_CHARS,
+  modelRequestOf,
+  type WorkerEvent,
+} from "../src/playground/local-model/protocol.js";
+import type { BridgeResult, ChatRequest, EngineRequest, EngineResponse } from "../src/playground/local-model/types.js";
+import { chosenModel } from "../src/scripts/playground-model.js";
+
+const RESULTS = fileURLToPath(
+  new URL("../../../docs/research/book/tool-calling-spike-run/results.jsonl", import.meta.url),
+);
+
+interface RecordedRun {
+  readonly cell: { readonly bridge: string; readonly model: string };
+  readonly listing: string;
+  readonly run: number;
+  readonly exchanges: readonly { readonly raw?: string; readonly finishReason?: string }[];
+}
+
+/** One run's raw outputs from T81a's results file, in the order the model wrote them. */
+function recordedRaws(model: string, listing: string, runIndex = 0): string[] {
+  for (const line of readFileSync(RESULTS, "utf8").split("\n")) {
+    if (line.trim() === "") continue;
+    const record = JSON.parse(line) as RecordedRun;
+    if (record.cell.bridge === "manual" && record.cell.model === model && record.listing === listing) {
+      if (record.run === runIndex) return record.exchanges.map((exchange) => exchange.raw ?? "");
+    }
+  }
+  throw new Error(`no recorded run of ${listing} on ${model}`);
+}
+
+const QWEN_17 = "Qwen3-1.7B-q4f16_1-MLC";
+const TOOL_LOOP = recordedRaws(QWEN_17, "packages/sdk/examples/03-tool-loop.ts");
+
+const weatherRequest: ChatRequest = {
+  model: QWEN_17,
+  messages: [
+    { role: "system", content: "You report the weather." },
+    { role: "user", content: "Weather in Lisbon?" },
+  ],
+  tools: [
+    {
+      type: "function",
+      function: {
+        name: "weather",
+        description: "Get the weather for a city",
+        parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+      },
+    },
+  ],
+  stream: true,
+  max_completion_tokens: 16384,
+};
+
+describe("the messages each hop accepts", () => {
+  it("accepts the request our gateway's adapter sends, and refuses one of the wrong shape or size", () => {
+    expect(isChatRequest(weatherRequest)).toBe(true);
+    const bad: unknown[] = [
+      null,
+      "text",
+      { ...weatherRequest, messages: [] },
+      { ...weatherRequest, model: 3 },
+      { ...weatherRequest, messages: [{ role: "robot", content: "hi" }] },
+      { ...weatherRequest, messages: [{ role: "user", content: 3 }] },
+      { ...weatherRequest, messages: [{ role: "tool", content: "x" }] },
+      { ...weatherRequest, messages: [{ role: "assistant", content: null, tool_calls: [{ id: "a" }] }] },
+      { ...weatherRequest, tools: [{ type: "function", function: { name: "two words" } }] },
+      { ...weatherRequest, max_completion_tokens: -1 },
+      { ...weatherRequest, temperature: 9 },
+      { ...weatherRequest, messages: Array.from({ length: MAX_MESSAGES + 1 }, () => ({ role: "user", content: "x" })) },
+      { ...weatherRequest, messages: [{ role: "user", content: "x".repeat(MAX_REQUEST_CHARS) }] },
+    ];
+    for (const value of bad) expect(isChatRequest(value), JSON.stringify(value)?.slice(0, 80)).toBe(false);
+  });
+
+  it("reads a frame's model request only with a whole-number id and a valid request", () => {
+    expect(modelRequestOf({ type: "model-request", id: 1, request: weatherRequest })?.id).toBe(1);
+    for (const id of [0, -1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) {
+      expect(modelRequestOf({ type: "model-request", id, request: weatherRequest })).toBeUndefined();
+    }
+    expect(modelRequestOf({ type: "model-request", id: 2, request: { messages: "hi" } })).toBeUndefined();
+    expect(modelRequestOf({ type: "check", id: 3, request: weatherRequest })).toBeUndefined();
+  });
+
+  it("checks the worker's commands and events, and drops anything else", () => {
+    expect(isWorkerCommand({ type: "load", model: "1.7b" })).toBe(true);
+    expect(isWorkerCommand({ type: "complete", id: 1, request: weatherRequest })).toBe(true);
+    expect(isWorkerCommand({ type: "abort", id: 1 })).toBe(true);
+    for (const value of [
+      { type: "load", model: "../x" },
+      { type: "complete", id: 1 },
+      { type: "eval", code: "1" },
+      7,
+    ]) {
+      expect(isWorkerCommand(value)).toBe(false);
+    }
+    const result = replyOf(parseManualReply(TOOL_LOOP[0] ?? ""), TOOL_LOOP[0] ?? "", "stop", undefined);
+    expect(isBridgeResult(result)).toBe(true);
+    expect(isWorkerEvent({ type: "reply", id: 1, result })).toBe(true);
+    expect(isWorkerEvent({ type: "progress", progress: 0.5, text: "Fetching" })).toBe(true);
+    expect(isWorkerEvent({ type: "load-failed", failure: { kind: "memory", detail: "lost" } })).toBe(true);
+    const wrong = [
+      { type: "reply", id: 1, result: { reply: { content: 3 } } },
+      { type: "progress", progress: 2, text: "" },
+      { type: "load-failed", failure: { kind: "boom", detail: "" } },
+      { type: "ready", model: "<script>" },
+    ];
+    for (const value of wrong) expect(isWorkerEvent(value)).toBe(false);
+  });
+});
+
+describe("the hosting setting", () => {
+  it("pins each offered model's WebLLM record to T81a's revision, on the hosts the policy allows", () => {
+    for (const spec of LOCAL_MODELS) {
+      const record = prebuiltAppConfig.model_list.find(
+        (entry) => entry.model_id === spec.id,
+      ) as unknown as PrebuiltRecord;
+      expect(record, spec.id).toBeDefined();
+      const pinned = pinnedRecord(record, spec, MODEL_HOSTING);
+      expect(pinned.model).toBe(`https://huggingface.co/mlc-ai/${spec.id}/resolve/${spec.revision}/`);
+      expect(pinned.model_lib).toBe(record.model_lib);
+      for (const url of [pinned.model, pinned.model_lib]) {
+        expect(connectSources(MODEL_HOSTING)).toContain(new URL(url).origin);
+      }
+    }
+  });
+
+  it("moves every URL onto another host by changing the setting alone, as R2 would", () => {
+    const r2: ModelHosting = {
+      weights: "https://models.example.org/mlc-ai/",
+      redirects: [],
+      libraries: "https://models.example.org/libs/",
+    };
+    const spec = localModelOf("1.7b");
+    if (spec === undefined) throw new Error("no 1.7b");
+    const record = prebuiltAppConfig.model_list.find(
+      (entry) => entry.model_id === spec.id,
+    ) as unknown as PrebuiltRecord;
+    const pinned = pinnedRecord(record, spec, r2);
+    expect(pinned.model).toBe(`https://models.example.org/mlc-ai/${spec.id}/resolve/${spec.revision}/`);
+    expect(pinned.model_lib).toMatch(/^https:\/\/models\.example\.org\/libs\/v0_2_\d+\/base\/Qwen3-1\.7B/);
+    expect(connectSources(r2)).toEqual(["https://models.example.org"]);
+  });
+
+  it("refuses a record that WebLLM moved to another host, rather than rewrite it wrongly", () => {
+    const spec = LOCAL_MODELS[0];
+    if (spec === undefined) throw new Error("no model");
+    const moved = {
+      model: `https://elsewhere.example/${spec.id}`,
+      model_id: spec.id,
+      model_lib: "https://x.example/a.wasm",
+    };
+    expect(() => pinnedRecord(moved, spec, MODEL_HOSTING)).toThrow(HostingMismatchError);
+  });
+
+  it("offers only the models T81a passed, and reads the reader's switch from the address", () => {
+    expect(LOCAL_MODELS.map((model) => model.key)).toEqual(["1.7b", "4b"]);
+    expect(chosenModel("")).toBeUndefined();
+    expect(chosenModel("?local-model")?.key).toBe("1.7b");
+    expect(chosenModel("?local-model=4b")?.key).toBe("4b");
+    expect(chosenModel("?local-model=0.6b")).toBeUndefined();
+  });
+});
+
+describe("the failure states in words", () => {
+  it("sorts WebLLM's errors into the five kinds", () => {
+    const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+    expect(classifyFailure(named("WebGPUNotAvailableError", "WebGPU is not supported")).kind).toBe("no-webgpu");
+    expect(classifyFailure(named("ShaderF16SupportError", "f16")).kind).toBe("no-webgpu");
+    expect(classifyFailure(named("DeviceLostError", "The WebGPU device was lost")).kind).toBe("memory");
+    expect(classifyFailure(new RangeError("Array buffer allocation failed")).kind).toBe("memory");
+    expect(classifyFailure(named("QuotaExceededError", "quota")).kind).toBe("storage");
+    expect(classifyFailure(new TypeError("Failed to fetch"), 0.4)).toEqual({
+      kind: "download",
+      detail: "TypeError: Failed to fetch",
+      progress: 0.4,
+    });
+    expect(classifyFailure(new Error("Cannot fetch https://huggingface.co/x")).kind).toBe("download");
+    expect(classifyFailure(new Error("something else")).kind).toBe("engine");
+  });
+
+  it("says each one plainly, and that an interrupted download keeps what it fetched", () => {
+    const label = "Qwen3 1.7B";
+    expect(failureMessage({ kind: "no-webgpu", detail: "" }, label)).toMatch(/no WebGPU.*scripted model instead/);
+    expect(failureMessage({ kind: "download", detail: "", progress: 0.4 }, label)).toBe(
+      "The download of Qwen3 1.7B stopped at 40%. The parts already downloaded are kept, so Run downloads only the rest.",
+    );
+    expect(failureMessage({ kind: "download", detail: "", progress: 0 }, label)).toMatch(/failed before it started/);
+    expect(failureMessage({ kind: "memory", detail: "" }, label)).toMatch(/ran out of memory/);
+    expect(failureMessage({ kind: "storage", detail: "" }, label)).toMatch(/no room/);
+    expect(failureMessage({ kind: "engine", detail: "boom" }, label)).toBe("Qwen3 1.7B failed: boom");
+  });
+
+  it("finds where a recorded loop stopped early, and finds no stop in one that finished", () => {
+    const finished = loopWatch();
+    for (const raw of TOOL_LOOP)
+      finished.observe(weatherRequest, replyOf(parseManualReply(raw), raw, "stop", undefined));
+    expect(finished.summary()).toEqual({ calls: 2, lastAnswer: "The weather in Lisbon is 21°C." });
+
+    // Qwen3 0.6B's recorded reply to the same listing: an answer without the tool call the loop needs.
+    const [guess = ""] = recordedRaws("Qwen3-0.6B-q4f16_1-MLC", "packages/sdk/examples/03-tool-loop.ts");
+    const guessed = loopWatch();
+    guessed.observe(weatherRequest, replyOf(parseManualReply(guess), guess, "stop", undefined));
+    expect(guessed.summary().stopped).toMatch(/without calling any tool/);
+
+    // A reply cut off by the output limit, and one that is not the protocol's JSON.
+    const cut = '{"type": "tool_call", "name": "weather", "argu';
+    expect(midLoopStop(weatherRequest, replyOf(parseManualReply(cut), cut, "length", undefined))).toMatch(
+      /output limit/,
+    );
+    const prose = "I think it is sunny.";
+    expect(midLoopStop(weatherRequest, replyOf(parseManualReply(prose), prose, "stop", undefined))).toMatch(
+      /neither a tool call nor an answer/,
+    );
+  });
+
+  it("reports no WebGPU, no GPU and no 16-bit floats before anything downloads", async () => {
+    const adapter = (features: string[]) => ({ requestAdapter: async () => ({ features: new Set(features) }) });
+    expect(await webgpuProblem(undefined)).toMatch(/no WebGPU/);
+    expect(await webgpuProblem({ requestAdapter: async () => null })).toMatch(/no GPU/);
+    expect(await webgpuProblem(adapter([]))).toMatch(/shader-f16/);
+    expect(await webgpuProblem(adapter(["shader-f16"]))).toBeUndefined();
+  });
+});
+
+/** A stand-in for WebLLM's engine that replays `raws` in order and records each request it was sent. */
+function replayEngine(raws: readonly string[]) {
+  const requests: EngineRequest[] = [];
+  let next = 0;
+  let interrupted = 0;
+  const engine: Engine = {
+    async resetChat() {},
+    interruptGenerate() {
+      interrupted += 1;
+    },
+    chat: {
+      completions: {
+        async create(request: EngineRequest): Promise<EngineResponse> {
+          requests.push(request);
+          const content = raws[next % raws.length] ?? "";
+          next += 1;
+          return {
+            choices: [{ message: { content }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+          };
+        },
+      },
+    },
+  };
+  return { engine, requests, interrupted: () => interrupted };
+}
+
+/** A factory whose loads follow `plan`: each entry is the progress to report and, when set, the error to throw. */
+function plannedFactory(engine: Engine, plan: { progress: number[]; error?: Error }[]) {
+  const loads: { modelId: string; urls: string[] }[] = [];
+  const factory: EngineFactory = {
+    records: prebuiltAppConfig.model_list as unknown as PrebuiltRecord[],
+    async create(modelId, { appConfig, onProgress }) {
+      const step = plan[loads.length] ?? { progress: [1] };
+      loads.push({ modelId, urls: appConfig.model_list.flatMap((record) => [record.model, record.model_lib]) });
+      for (const progress of step.progress) onProgress({ progress, text: `Fetching ${Math.round(progress * 100)}%` });
+      if (step.error) throw step.error;
+      return engine;
+    },
+  };
+  return { factory, loads };
+}
+
+/** A worker stand-in that runs the service in this process, passing every message through structuredClone. */
+function inProcessWorker(factory: EngineFactory) {
+  const listeners: ((event: MessageEvent) => void)[] = [];
+  const posted: WorkerEvent[] = [];
+  const service = createEngineService(factory, (event) => {
+    posted.push(event);
+    const copy = structuredClone(event);
+    queueMicrotask(() => {
+      for (const listener of listeners) listener({ data: copy } as MessageEvent);
+    });
+  });
+  const worker: WorkerLike = {
+    postMessage(command) {
+      void service.handle(structuredClone(command));
+    },
+    addEventListener(type: string, listener: (event: never) => void) {
+      if (type === "message") listeners.push(listener as (event: MessageEvent) => void);
+    },
+  };
+  return { worker, posted };
+}
+
+describe("the client and the engine worker's service", () => {
+  it("runs our SDK's tool loop to its final answer over Qwen3 1.7B's recorded output", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const { factory, loads } = plannedFactory(replay.engine, [{ progress: [0.25, 1] }]);
+    const { worker } = inProcessWorker(factory);
+    const client = new LocalModelClient("1.7b", () => worker);
+    const progress: number[] = [];
+    await client.load((share) => progress.push(share));
+    expect(progress).toEqual([0.25, 1]);
+    expect(loads).toHaveLength(1);
+    expect(loads[0]?.urls[0]).toBe(
+      "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc/",
+    );
+
+    const watch = loopWatch();
+    const bridge = {
+      name: "client",
+      async complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> {
+        const result = await client.complete(request, signal);
+        watch.observe(request, result);
+        return result;
+      },
+    };
+    const transport = markMockTransport(createLocalFetch({ bridge, baseURL: "http://local-model.invalid/v1" }));
+    const adapter = openaiChat({ apiKey: "local-model", baseURL: "http://local-model.invalid/v1", transport });
+    const calls: unknown[] = [];
+    const weather = defineTool({
+      name: "weather",
+      description: "Get the weather for a city",
+      inputSchema: {
+        type: "object",
+        properties: { city: { type: "string" }, unit: { type: "string", enum: ["C", "F"] } },
+        required: ["city"],
+        additionalProperties: false,
+      },
+      async execute(input) {
+        calls.push(input);
+        return { content: [{ type: "text", text: JSON.stringify({ ...(input as object), temperature: 21 }) }] };
+      },
+    });
+    const result = await run({
+      model: createModel({ adapter, id: QWEN_17 }),
+      system: "You report the weather.",
+      tools: [weather],
+      maxSteps: 5,
+      input: "Weather in Lisbon?",
+    }).result;
+    expect(result.stopReason).toBe("done");
+    expect(calls).toEqual([{ city: "Lisbon", unit: "C" }]);
+    expect(watch.summary()).toEqual({ calls: 2, lastAnswer: "The weather in Lisbon is 21°C." });
+    // Every request went through the manual bridge: JSON mode, thinking off, and the output held to the cap.
+    for (const request of replay.requests) {
+      expect(request.response_format?.type).toBe("json_object");
+      expect(request.extra_body).toEqual({ enable_thinking: false });
+      expect(request.max_tokens).toBe(MAX_OUTPUT_TOKENS);
+    }
+    // The second request carries the tool's result the way Qwen3's template wraps it.
+    expect(replay.requests[1]?.messages.at(-1)?.content).toMatch(/<tool_response name="weather">/);
+  });
+
+  it("an interrupted download fails with its progress, and the next load resumes and loads", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const { factory, loads } = plannedFactory(replay.engine, [
+      { progress: [0.1, 0.4], error: new TypeError("Failed to fetch") },
+      { progress: [0.4, 1] },
+    ]);
+    const { worker } = inProcessWorker(factory);
+    const client = new LocalModelClient("1.7b", () => worker);
+    const failed = await client.load().catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(LocalModelError);
+    expect((failed as LocalModelError).failure).toEqual({
+      kind: "download",
+      detail: "TypeError: Failed to fetch",
+      progress: 0.4,
+    });
+    expect(client.ready).toBe(false);
+    await client.load();
+    expect(client.ready).toBe(true);
+    expect(loads).toHaveLength(2);
+  });
+
+  it("an out-of-memory load and an unknown model fail in words, and a request before any load fails too", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const lost = Object.assign(new Error("The WebGPU device was lost while loading the model."), {
+      name: "DeviceLostError",
+    });
+    const { factory } = plannedFactory(replay.engine, [{ progress: [0.9], error: lost }]);
+    const { worker } = inProcessWorker(factory);
+    const client = new LocalModelClient("1.7b", () => worker);
+    await expect(client.complete(weatherRequest)).rejects.toThrow(/not loaded/);
+    const failed = (await client.load().catch((error: unknown) => error)) as LocalModelError;
+    expect(failed.failure.kind).toBe("memory");
+    const unknown = new LocalModelClient("0.6b", () => inProcessWorker(factory).worker);
+    await expect(unknown.load()).rejects.toThrow(/no local model 0.6b/);
+  });
+
+  it("an aborted request rejects as fetch does and interrupts the engine", async () => {
+    let release: () => void = () => {};
+    const slow: Engine = {
+      async resetChat() {},
+      interruptGenerate() {
+        release();
+      },
+      chat: {
+        completions: {
+          create: () =>
+            new Promise<EngineResponse>((resolve) => {
+              release = () => resolve({ choices: [{ message: { content: TOOL_LOOP[0] ?? "" } }] });
+            }),
+        },
+      },
+    };
+    const { factory } = plannedFactory(slow, [{ progress: [1] }]);
+    const { worker, posted } = inProcessWorker(factory);
+    const client = new LocalModelClient("1.7b", () => worker);
+    await client.load();
+    const controller = new AbortController();
+    const pending = client.complete(weatherRequest, controller.signal);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(posted.filter((event) => event.type === "reply")).toEqual([]);
+    expect(posted.at(-1)).toMatchObject({ type: "failed", id: 1 });
+  });
+
+  it("ignores a command that is not the protocol's and an event that is not, from either side", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const { factory, loads } = plannedFactory(replay.engine, []);
+    const posted: WorkerEvent[] = [];
+    const service = createEngineService(factory, (event) => posted.push(event));
+    await service.handle({ type: "complete", id: 1, request: { messages: "x" } });
+    await service.handle({ type: "load", model: "1.7b", extra: "ignored" });
+    await service.handle("load");
+    expect(loads).toHaveLength(1);
+    expect(posted.map((event) => event.type)).toEqual(["progress", "ready"]);
+
+    const listeners: ((event: MessageEvent) => void)[] = [];
+    const fake: WorkerLike = {
+      postMessage() {
+        queueMicrotask(() => {
+          for (const listener of listeners) listener({ data: { type: "ready", model: "<b>" } } as MessageEvent);
+          for (const listener of listeners) listener({ data: { type: "ready", model: "1.7b" } } as MessageEvent);
+        });
+      },
+      addEventListener(type: string, listener: (event: never) => void) {
+        if (type === "message") listeners.push(listener as (event: MessageEvent) => void);
+      },
+    };
+    const client = new LocalModelClient("1.7b", () => fake);
+    await client.load();
+    expect(client.ready).toBe(true);
+  });
+});

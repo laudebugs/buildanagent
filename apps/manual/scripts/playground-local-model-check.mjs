@@ -1,0 +1,256 @@
+// Drives the playground's local model on a built chapter in Chrome, with a stub engine in place of WebLLM (book plan
+// BK25). It serves the built book with public/_headers' rules, opens the chapter that lists our SDK's
+// 03-tool-loop.ts with the switch `?local-model=1.7b`, and runs that listing through the panel. The engine worker is the build's own code, bundled again with
+// scripts/lib/stub-webllm.mjs in WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
+// manual JSON bridge all run, and nothing downloads. It fails unless:
+// - a page that never runs the local model, with or without the switch, requests no engine worker, no WebLLM code and
+//   nothing from the model's hosts;
+// - with the switch, Run loads the model with progress, runs the listing to the model's final answer and says so;
+// - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
+// - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
+//   words, and the next Run after the interruption finishes;
+// - a model that writes prose instead of the protocol's JSON is reported as stopping mid-loop;
+// - the frame keeps its own policy, connect-src 'none', and no request leaves the local server.
+//
+// Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
+// check:playground-local-model`. `--playwright <path>` (or PLAYWRIGHT_CORE) names a playwright-core folder where the
+// workspace has none, and `--channel chrome` runs the installed Chrome.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { build } from "esbuild";
+import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
+import { directives } from "./lib/headers.mjs";
+import { serveBook } from "./lib/offline-site.mjs";
+
+// The chapter that lists our SDK's first tool loop, whose recorded Qwen3 1.7B output the stub replays.
+const CHAPTER = "/call-workflow-loop/";
+const LISTING = "packages/sdk/examples/03-tool-loop.ts";
+const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
+
+// A WebGPU that offers an adapter with 16-bit floats, which is all the page asks before it starts the worker; the stub
+// engine needs no GPU. And a browser with no WebGPU at all.
+const WITH_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => ({
+  requestAdapter: async () => ({ features: new Set(["shader-f16"]) }) }) });`;
+const WITHOUT_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => undefined });`;
+
+/** The engine worker with the stub in WebLLM's place, as one ES module. */
+async function stubWorker() {
+  const stub = fileURLToPath(new URL("./lib/stub-webllm.mjs", import.meta.url));
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL("../src/playground/local-model/engine-worker.ts", import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    logLevel: "silent",
+    plugins: [
+      {
+        name: "stub-webllm",
+        setup(b) {
+          b.onResolve({ filter: /^@mlc-ai\/web-llm$/ }, () => ({ path: stub }));
+        },
+      },
+    ],
+  });
+  return result.outputFiles[0].text;
+}
+
+/** A fresh context on the chapter, with every request recorded and any that leaves the local server blocked. */
+async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, search = "?local-model=1.7b" }) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript(gpu);
+  const requests = [];
+  const outside = [];
+  const framePolicies = [];
+  // Requests from the page, its frames and its workers all pass through the context's routes.
+  await context.route("**/*", (route) => {
+    const url = route.request().url();
+    requests.push(url);
+    if (url.startsWith(origin)) return route.continue();
+    outside.push(url);
+    return route.abort();
+  });
+  await context.route(`${origin}${worker.url}`, (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      body: `globalThis.__stubScenario = ${JSON.stringify(scenario)};\n${worker.text}`,
+    });
+  });
+  const page = await context.newPage();
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/playground/frame") {
+      framePolicies.push(response.headers()["content-security-policy"] ?? "");
+    }
+  });
+  await page.goto(`${origin}${CHAPTER}${search}`);
+  await page.waitForSelector(".playground-try");
+  return { context, page, requests, outside, framePolicies };
+}
+
+/** Opens the panel on our SDK's tool loop and returns its open tab. */
+async function openPanel(page) {
+  await page.locator(`figure[data-playground-file="${LISTING}"] .playground-try`).first().click();
+  await page.waitForSelector("#playground:not([hidden])");
+  return page
+    .locator("#playground [role=tabpanel]:not([hidden]), #playground .playground__body > .playground__tab-content")
+    .first();
+}
+
+/** Presses Run in the open tab and waits for its result to replace "Running…". */
+async function run(tab) {
+  await tab.locator(".playground__run").first().click();
+  const status = tab.locator(".playground__results .playground__status").first();
+  await status.waitFor({ timeout: 60_000 });
+  await tab
+    .locator(".playground__results .playground__status:not(:text-matches('^Running'))")
+    .first()
+    .waitFor({ timeout: 120_000 });
+  const line = tab.locator(".playground__model");
+  const hasLine = (await line.count()) > 0;
+  return {
+    status: (await tab.locator(".playground__results .playground__status").first().textContent()) ?? "",
+    report: (await tab.locator(".playground__results").first().textContent()) ?? "",
+    line: hasLine ? ((await line.textContent()) ?? "") : "",
+    state: hasLine ? ((await line.getAttribute("data-state")) ?? "") : "",
+  };
+}
+
+const workerRequests = (requests, worker) => requests.filter((url) => new URL(url).pathname === worker.url);
+const modelHostRequests = (requests) =>
+  requests.filter((url) => MODEL_HOSTS.some((host) => new URL(url).hostname.endsWith(host)) || /web-llm/i.test(url));
+
+export async function checkLocalModel(playwright, { channel } = {}) {
+  const manifest = JSON.parse(readFileSync(`${dist}playground/manifest.json`, "utf8"));
+  const url = manifest.localModel?.worker?.url;
+  assert.match(url ?? "", /^\/playground\/local-model\/engine\.[A-Z0-9]+\.js$/, "the build ships the engine worker");
+  const worker = { url, text: await stubWorker() };
+  const { origin, close } = await serveBook(() => dist);
+  const browser = await playwright.chromium.launch({ env: browserEnv, ...(channel === undefined ? {} : { channel }) });
+  const results = [];
+  const finish = async (session) => {
+    assert.deepEqual(session.outside, [], "a request tried to leave the local server");
+    for (const policy of session.framePolicies) assert.deepEqual(directives(policy).get("connect-src"), ["'none'"]);
+    await session.context.close();
+  };
+  try {
+    // 1. A page that never runs the local model downloads none of it: not with the switch and the panel closed, and
+    // not without the switch and a scripted Run.
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "ok" });
+      await session.page.waitForLoadState("networkidle");
+      assert.deepEqual(workerRequests(session.requests, worker), [], "the closed panel started the engine worker");
+      assert.deepEqual(modelHostRequests(session.requests), [], "the closed panel fetched WebLLM or weights");
+      results.push("switch on, no Run: no engine, no weights");
+      await finish(session);
+    }
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "ok", search: "" });
+      const tab = await openPanel(session.page);
+      assert.equal(await tab.locator(".playground__model").count(), 0, "no model line without the switch");
+      const outcome = await run(tab);
+      assert.match(outcome.status, /^Finished: \d+ checks held/, outcome.status);
+      assert.deepEqual(workerRequests(session.requests, worker), [], "a scripted run started the engine worker");
+      assert.deepEqual(modelHostRequests(session.requests), [], "a scripted run fetched WebLLM or weights");
+      results.push("no switch: no engine, no weights, scripted run finishes");
+      await finish(session);
+    }
+
+    // 2. The switch and a GPU: Run loads the stub model and runs the listing to the model's final answer.
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "ok" });
+      const tab = await openPanel(session.page);
+      assert.match((await tab.locator(".playground__model").textContent()) ?? "", /Qwen3 1\.7B.*968\.0 MB/);
+      const outcome = await run(tab);
+      assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in \d+ model calls/, outcome.report);
+      assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
+      assert.doesNotMatch(outcome.report, /stopped mid-loop/);
+      assert.equal(outcome.state, "ready", outcome.line);
+      assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
+      assert.deepEqual(modelHostRequests(session.requests), [], "the stub run fetched nothing from the model's hosts");
+      // A second run reuses the loaded model and its worker.
+      const again = await run(tab);
+      assert.match(again.status, /^Finished against Qwen3 1\.7B/);
+      assert.equal(workerRequests(session.requests, worker).length, 1, "the second run reuses the worker");
+      results.push(`local model: ${outcome.status}`);
+      await finish(session);
+    }
+
+    // 3. No WebGPU: a plain sentence, and the scripted model.
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "ok", gpu: WITHOUT_WEBGPU });
+      const tab = await openPanel(session.page);
+      const outcome = await run(tab);
+      assert.equal(outcome.state, "scripted");
+      assert.match(outcome.line, /has no WebGPU.*runs against the scripted model instead/, outcome.line);
+      assert.match(outcome.status, /^Finished: \d+ checks held\.$/, outcome.status);
+      assert.deepEqual(workerRequests(session.requests, worker), [], "no WebGPU, so no engine worker");
+      results.push(`no WebGPU: ${outcome.line}`);
+      await finish(session);
+    }
+
+    // 4. The failures, each in words.
+    const failures = [
+      ["offline", "failed-download", /download of Qwen3 1\.7B failed before it started/],
+      ["oom", "failed-memory", /ran out of memory/],
+    ];
+    for (const [scenario, state, words] of failures) {
+      const session = await openPage(browser, origin, { worker, scenario });
+      const tab = await openPanel(session.page);
+      const outcome = await run(tab);
+      assert.equal(outcome.state, state, `${scenario}: ${outcome.line}`);
+      assert.match(outcome.line, words);
+      assert.match(outcome.status, /^Stopped with an error: /);
+      assert.match(outcome.status, words);
+      results.push(`${scenario}: ${outcome.line}`);
+      await finish(session);
+    }
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "interrupt" });
+      const tab = await openPanel(session.page);
+      const first = await run(tab);
+      assert.equal(first.state, "failed-download");
+      assert.match(
+        first.line,
+        /stopped at 40%\. The parts already downloaded are kept, so Run downloads only the rest\./,
+      );
+      const second = await run(tab);
+      assert.match(second.status, /^Finished against Qwen3 1\.7B/, second.status);
+      assert.equal(second.state, "ready");
+      results.push(`interrupted, then resumed: ${first.line}`);
+      await finish(session);
+    }
+
+    // 5. A model that answers in prose instead of the protocol stops the loop, and the report says where.
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "prose" });
+      const tab = await openPanel(session.page);
+      const outcome = await run(tab);
+      assert.match(outcome.report, /The model stopped mid-loop: the reply was neither a tool call nor an answer/);
+      results.push("prose: stopped mid-loop");
+      await finish(session);
+    }
+    return results;
+  } finally {
+    await browser.close();
+    close();
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({
+    options: {
+      playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE },
+      channel: { type: "string" },
+    },
+  });
+  const playwright = loadPlaywright(values.playwright === undefined ? undefined : resolve(values.playwright));
+  const results = await checkLocalModel(playwright, { channel: values.channel });
+  for (const line of results) console.log(`ok - ${line}`);
+  console.log(`check:playground-local-model: ${results.length} scenarios passed against a stub engine`);
+}

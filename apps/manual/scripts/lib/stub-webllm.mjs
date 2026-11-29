@@ -1,0 +1,64 @@
+// A stand-in for @mlc-ai/web-llm in the engine worker, for check:playground-local-model (book plan BK25). The check
+// bundles the real worker (src/playground/local-model/engine-worker.ts) with this module in WebLLM's place, so the
+// page, the frame, the worker's protocol and the manual JSON bridge all run as they do for a reader, and only the model
+// is replaced: nothing downloads and no GPU is needed. The check serves the bundle with one line in front that sets
+// `globalThis.__stubScenario`, which picks how the load goes and what the model writes.
+//
+// The replies are Qwen3 1.7B's own output on packages/sdk/examples/03-tool-loop.ts, as T81a recorded it
+// (docs/research/book/tool-calling-spike-run/results.jsonl): a tool call, then, once a tool result is in the
+// conversation, the answer.
+
+const TOOL_CALL =
+  '<think>\n\n</think>\n\n{"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}';
+const ANSWER = '<think>\n\n</think>\n\n{"type": "answer", "text": "The weather in Lisbon is 21°C."}';
+const PROSE = "I think it is sunny in Lisbon today.";
+
+/** WebLLM 0.2.89's prebuilt records for the two offered models, as its prebuiltAppConfig lists them. */
+export const prebuiltAppConfig = {
+  model_list: ["Qwen3-1.7B-q4f16_1-MLC", "Qwen3-4B-q4f16_1-MLC"].map((id) => ({
+    model: `https://huggingface.co/mlc-ai/${id}`,
+    model_id: id,
+    model_lib: `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/${id.replace("-MLC", "")}_cs1k-webgpu.wasm`,
+    overrides: { context_window_size: 4096 },
+  })),
+};
+
+let attempts = 0;
+
+const named = (name, message) => Object.assign(new Error(message), { name });
+
+/** How each scenario's loads go: the progress each attempt reports, and the error it then throws, if any. */
+const LOADS = {
+  ok: [{ progress: [0.5, 1] }],
+  prose: [{ progress: [1] }],
+  interrupt: [{ progress: [0.2, 0.4], error: () => new TypeError("Failed to fetch") }, { progress: [0.4, 1] }],
+  offline: [{ progress: [], error: () => new TypeError("Failed to fetch") }],
+  oom: [
+    { progress: [0.9], error: () => named("DeviceLostError", "The WebGPU device was lost while loading the model.") },
+  ],
+};
+
+export async function CreateMLCEngine(_modelId, { initProgressCallback }) {
+  const scenario = globalThis.__stubScenario ?? "ok";
+  const plan = LOADS[scenario] ?? LOADS.ok;
+  const step = plan[Math.min(attempts, plan.length - 1)];
+  attempts += 1;
+  for (const progress of step.progress) initProgressCallback?.({ progress, timeElapsed: 0, text: `stub ${progress}` });
+  if (step.error) throw step.error();
+  return {
+    async resetChat() {},
+    interruptGenerate() {},
+    chat: {
+      completions: {
+        async create(request) {
+          const last = request.messages.at(-1)?.content ?? "";
+          const content = scenario === "prose" ? PROSE : last.includes("<tool_response") ? ANSWER : TOOL_CALL;
+          return {
+            choices: [{ message: { content }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 200, completion_tokens: 30, total_tokens: 230 },
+          };
+        },
+      },
+    },
+  };
+}
