@@ -28,7 +28,7 @@ const EXAMPLE_TIMEOUT_MS = 45_000;
 /**
  * A tsconfig whose `paths` send each `@buildanagent/*` export to the file its `source` condition names. Bun has no
  * `module.registerHooks` for source-condition.mjs to call, and its runtime `onResolve` plugins never see a bare
- * package specifier. Its `--conditions=source` flag would reach third-party packages too, and pi-schema 1.5.2 declares
+ * package specifier. Bun's `--conditions=source` flag would reach third-party packages too, and pi-schema 1.5.2 declares
  * `source` for files its tarball omits. Bun does apply `paths` to bare specifiers, and only to the ones listed, so this
  * gives the same resolution as the Node hook for our own packages alone.
  */
@@ -41,7 +41,7 @@ function sourcePathsTsconfig(): string {
       points = entryPoints(packageDir);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      // readdirSync lists entries that are no package (.DS_Store), and a package may declare no `source` condition,
+      // readdirSync lists entries that aren't packages (.DS_Store), and a package may declare no `source` condition,
       // which makes entryPoints throw a TypeError. A malformed package.json (SyntaxError) still fails loudly.
       if (code === "ENOENT" || code === "ENOTDIR" || error instanceof TypeError) continue;
       throw error;
