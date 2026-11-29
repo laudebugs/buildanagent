@@ -75,7 +75,7 @@ export function sourcesOf(key: NativeModelKey): ModelSources {
  * Per call id, then per parameter, a past call's non-string argument as Python's Jinja prints it for one template.
  * The templates run under Python in transformers and print such a value with `str()` or `tojson`, which spell
  * `True`, `None`, a repr or a float differently from @huggingface/jinja. So the render is given these strings in
- * place of the values, which both templates write unchanged, and the strings are written by hand from Python's rules,
+ * place of the values, which both templates write unchanged. The strings are written by hand from Python's rules,
  * apart from the bridge's own python-values.ts.
  */
 export type PythonArguments = Readonly<Record<string, Readonly<Record<string, string>>>>;

@@ -11,8 +11,8 @@
 //   Conversation.getPromptArrayInternal        lines 10517-10633, the branch without images
 //
 // The prompt is built whole on every request: the spike's engine calls `resetChat()` before each one, so WebLLM never
-// takes `getPromptArrayLastRound()`'s path, and no build here has an artifact manifest, so it never takes the
-// artifact path either. `getInputData()` (lines 13966-14040) then tokenizes each piece of the array on its own and
+// takes `getPromptArrayLastRound()`'s path. No build here has an artifact manifest, so it never takes the artifact
+// path either. `getInputData()` (lines 13966-14040) then tokenizes each piece of the array on its own and
 // concatenates the ids after `system_prefix_token_ids`; scripts/native-tokens-check.mjs checks that step.
 //
 // WebLLM inserts each text with `String.prototype.replace` and a string replacement, so a `$&` or `$'` in a message is
@@ -20,8 +20,8 @@
 // keeps the `{function_string}` removal, which deletes that text from a user or assistant message.
 //
 // The copy drops `message.name`. WebLLM writes a message's `name`, when it has one, as the role header in place of
-// the conv_template's role (appendMessage, line 10833). That is harmless while EngineMessage has no `name`, so no
-// request the bridge builds can carry one.
+// the conv_template's role (appendMessage, line 10833). The omission is harmless while EngineMessage has no `name`,
+// so no request the bridge builds can carry one.
 import type { EngineMessage } from "../../src/playground/local-model/types.js";
 
 /** The fields of an mlc-chat-config.json `conv_template` that the text path reads. */

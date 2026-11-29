@@ -1,7 +1,7 @@
 // Loads one of WebLLM's WebAssembly packages in Node. @mlc-ai/web-xgrammar and @mlc-ai/web-tokenizers ship one UMD
-// bundle marked `"type": "module"`, so Node runs it as ESM: the bundle finds no CommonJS `exports` and puts its exports
-// on `globalThis` instead, and its Emscripten loader calls `require("url")` and reads `__filename`, both on import and
-// again when it first instantiates its WebAssembly. So the two are set on `globalThis` when missing and left there:
+// bundle marked `"type": "module"`, so Node runs it as ESM. The bundle finds no CommonJS `exports` and puts its exports
+// on `globalThis` instead. Its Emscripten loader also calls `require("url")` and reads `__filename`, both on import and
+// again when it first instantiates its WebAssembly. So both are set on `globalThis` when missing and left there:
 // taking them back after the import breaks the first `Tokenizer.fromJSON()`.
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";

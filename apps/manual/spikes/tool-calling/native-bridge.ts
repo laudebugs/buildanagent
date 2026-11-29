@@ -21,17 +21,17 @@
 //   both templates write for it into the reply header.
 // - Every `$` in a content is doubled, because WebLLM inserts a content into its role's entry in the conv_template's
 //   `role_templates` (or into `system_template`) with `String.replace` and a string replacement, which reads `$$` as
-//   one `$` and `$&` as a pattern. That holds only for a role with an entry: for a role without one WebLLM uses the
+//   one `$` and `$&` as a pattern. The doubling suits only a role with an entry: for a role without one WebLLM uses the
 //   content as it is, and the doubled `$` would reach the model doubled. Both pinned conv_templates have entries for
 //   user and assistant, which the test checks.
 // - A user or assistant content may not hold `{function_string}`: WebLLM deletes the first one after the insert, so
 //   the bridge refuses it rather than send the model a prompt the template never wrote.
 //
 // Past assistant turns carry what the template writes for them: Qwen3.5 an empty think block after the last user
-// query only, MiniCPM5 an empty think block on every assistant turn. An argument value is written as Python's Jinja,
-// which transformers runs, prints it (python-values.ts): Qwen3.5's template applies `tojson` to an object or array and
-// `| string` to anything else (`True`, `None`, `1e-05`), and MiniCPM5's prints every value with `str()` (a repr such
-// as `['a', True]` for an array).
+// query only, MiniCPM5 an empty think block on every assistant turn. An argument value is written as Python's Jinja
+// prints it, because transformers runs the template under Python (python-values.ts). Qwen3.5's template applies
+// `tojson` to an object or array and `| string` to anything else (`True`, `None`, `1e-05`). MiniCPM5's prints every
+// value with `str()` (a repr such as `['a', True]` for an array).
 //
 // The reply's arguments are typed by the tool's JSON schema the way the template serialised them: a string-typed
 // parameter keeps its text, anything else is read as JSON (with Python's True, False and None accepted).
@@ -296,9 +296,9 @@ function propertiesOf(tool: ChatTool): [string, JsonObject][] {
 }
 
 // Qwen3.5's value: free text for a string, which ends at the parameter's end tag, and JSON for anything else. The
-// grammar is built from tags rather than xgrammar's `qwen_xml_parameter` format, because in 0.1.27 that format's
-// string (its `xml_string` rule, printed by Grammar.toString()) refuses a raw newline, `<`, `>` and `&`, which
-// Qwen3.5's template writes inside a value as they are, and it fixes the parameters to the schema's order.
+// grammar is built from tags rather than xgrammar's `qwen_xml_parameter` format, for two reasons in 0.1.27. That
+// format's string (its `xml_string` rule, printed by Grammar.toString()) refuses a raw newline, `<`, `>` and `&`,
+// which Qwen3.5's template writes inside a value as they are. It also fixes the parameters to the schema's order.
 const qwenValue = (schema: JsonObject): StructuralTagFormat =>
   isTextSchema(schema) ? textValue(schema, { type: "any_text" }) : jsonValue(schema);
 
@@ -338,7 +338,7 @@ function pythonLiteralsOf(schema: JsonObject): string[] {
 /**
  * A value of a non-string schema: JSON, or the Python spelling of a boolean or null the schema allows, since the
  * template writes `True` and `None` in past calls and the parser reads them back. MiniCPM5's template also writes an
- * object or array as a Python repr (`['a', True]`), which this grammar does not allow: the reply's must be JSON.
+ * object or array as a Python repr (`['a', True]`), which this grammar does not allow: the reply's value must be JSON.
  */
 function jsonValue(schema: JsonObject): StructuralTagFormat {
   const json: StructuralTagFormat = { type: "json_schema", json_schema: schema };
@@ -357,9 +357,9 @@ const MINICPM_TEXT: StructuralTagFormat = {
   ],
 };
 
-// xgrammar 0.1.27 refuses an empty const_string and an empty separator (both compile errors, checked in Node), so a
-// tool without parameters closes its call inside the tag's content, and MiniCPM5's parameters, which the template
-// writes with nothing between them, end their tags one character early and take the `>` as the separator.
+// xgrammar 0.1.27 refuses an empty const_string and an empty separator (both compile errors, checked in Node). So a
+// tool without parameters closes its call inside the tag's content. MiniCPM5's parameters, which the template writes
+// with nothing between them, end their tags one character early and take the `>` as the separator.
 
 /** Qwen3.5's tag for one tool. */
 function qwenTag(tool: ChatTool): TagFormat {
@@ -515,7 +515,7 @@ export type NativeFamily = keyof typeof FAMILIES;
 /**
  * The system turn's content, or undefined when the template writes none. With no tools and no system message,
  * Qwen3.5's template writes no system turn, but WebLLM then sends the build's default system message: the one case
- * the bridge cannot match, which the book's tool loops never send.
+ * the bridge cannot match. The book's tool loops never make that request.
  */
 function systemContent(request: ChatRequest, family: Family): string | undefined {
   const tools = request.tools ?? [];
@@ -586,8 +586,8 @@ export function nativeMessages(request: ChatRequest, familyName: NativeFamily): 
 
 /**
  * The structural_tag constraint for a request's tools: free text, until the model opens the family's call tag; from
- * there the call must name a known tool and give that tool's parameters, each value of its schema's type. A tool with
- * parameters must be given at least one, and a required parameter left out is left to the SDK's own check.
+ * there the call must name a known tool and give that tool's parameters, each value of its schema's type. A call to a
+ * tool with parameters must give at least one, and a required parameter left out is left to the SDK's own check.
  */
 export function nativeStructuralTag(tools: readonly ChatTool[], familyName: NativeFamily): StructuralTag {
   const family: Family = FAMILIES[familyName];
