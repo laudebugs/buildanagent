@@ -29,7 +29,7 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 **In scope**
 
 - Make `test/cloudflare` load under Bun (the `esbuild` bundling above), then count the cases it runs.
-- Switch `sdk/test/workerd-validator.test.ts:78` to the Bun-safe dispatch once X9 has landed.
+- Switch `sdk/test/workerd-validator.test.ts:83` to the Bun-safe dispatch once X9 has landed.
 - Re-run `packages/harness`'s suite under Bun after X7 and X8 land, to see how many of the 34 failures remain.
 - For each remaining failure, find its root cause: a new Bun gap, or an instance of a cause X6 already found elsewhere (Miniflare/workerd, `registerHooks`, `pi-schema`, the allowlisted-`PATH` gap) that happens to also touch `harness`.
 - Explain the skip-count jump from 104 to 160: find which test file's `describe`/setup throws before its cases register under Bun, hiding failures that a bare skip count doesn't show.
@@ -43,7 +43,7 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 ## Tasks
 
 - [ ] Find a Vitest config under which `test/cloudflare` loads under Bun, and record what was tried.
-- [ ] Replace the raw `dispatchFetch` call at `sdk/test/workerd-validator.test.ts:78` after X9 lands.
+- [ ] Replace the raw `dispatchFetch` call at `sdk/test/workerd-validator.test.ts:83` after X9 lands.
 - [ ] Confirm X7 and X8 have landed; re-run `packages/harness`'s suite under Bun.
 - [ ] For each remaining failing file, reproduce one failing test with verbose output and trace its actual error.
 - [ ] Find the cause of the skip-count jump (104 → 160): which file's setup throws under Bun before registering its cases.
