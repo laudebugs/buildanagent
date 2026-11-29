@@ -43,6 +43,8 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:notes-panel` | Build | The notes panel sits below the header, each card shows two buttons, and its menus, Delete, Share and Export work | 11 s |
 | `check:note-editor` | Build | The note editor takes focus, and each way of closing it leaves no stray state | 7 s |
 | `check:marks` | Build | Each underline style draws its line, Firefox 145 gets the fallback shade, the toolbar and popover make and change an underline, each theme paints the first frame, and the theme list works from the keyboard | 10 s |
+| `check:playground` | Build | Every bundle of the playground runs in the sandboxed frame on a real book page, under the book's own headers, and its checks match the example's transcript | 4 s |
+| `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin, runs each kind of tab, resizes, folds and restores, makes the page `inert` while it covers it, and still works when storage throws or the manifest fails, in both themes | 12 s |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
 | `check:save-offline` | Own book | The footer's save control saves the book and reads it offline | 14 s |
@@ -813,7 +815,7 @@ As of 2026-11-28, all 26 examples pass, and 25 have a transcript to match. `test
 
 ### The panel docks beside the chapter
 
-A reader opens a listing's example in a panel fixed to the right of the chapter, runs it there, and keeps the chapter in view. T80a built the panel (book plan BK25, layout A, which the owner chose on 2026-11-28). `src/scripts/playground.ts` holds it, `src/playground/panel-state.ts` holds the parts that need no page (the width rules, the stored values and which tabs can run), and `src/styles/playground.css` styles it. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The code in the panel is read-only; the editor comes in T80b.
+A reader opens a listing's example in a panel fixed to the right of the chapter, runs it there, and keeps the chapter in view. T80a built the panel (book plan BK25, layout A, which the owner chose on 2026-11-28). `src/scripts/playground.ts` holds it, `src/playground/panel-state.ts` holds the parts that need no page (the width rules, the stored values and which tabs can run), and `src/styles/playground.css` styles it. The tabs' keys live in `src/scripts/tab-keys.ts`, which the chapter's own tabs share, and the icons' paths live once in `src/components/icons.ts`, for the replay, the header and the panel. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The code in the panel is read-only; the editor comes in T80b.
 
 #### A listing becomes runnable in two steps
 
@@ -823,21 +825,25 @@ The panel stays out of the way when anything on that path fails. A page with no 
 
 #### Two buttons and a note open it
 
-Each runnable listing gets a Try it button at the end of its caption, and the header gets a Playground button, hidden until the script shows it on a page with a runnable listing. Try it opens the panel on its own listing. Playground opens it on the page's first runnable listing. Before that listing, a dismissable note says what Try it does and that each recorded run stays beside its listing. Dismissing the note stores `manual-playground-note-dismissed` in `localStorage`. If the browser refuses storage, the note still shows on each visit, and the panel works.
+Each runnable listing gets a Try it button at the end of its caption, and the header gets a Playground button, hidden until the script shows it on a page with a runnable listing. The header button's hook is `data-playground-button`; the page itself carries `data-playground-open` on `<html>` while the panel is open. Try it opens the panel on its own listing. Playground opens it on the page's first runnable listing. Before that listing, a dismissable note names both ways in, Try it and the header's Playground button, and says that each recorded run stays beside its listing.
+
+Both openers carry `aria-controls="playground"` and an `aria-expanded` that opening and closing keep true for the opener that opened the panel only. Try it's accessible name starts with its visible text: "Try it: <name>", where the name is the listing's. Dismissing the note stores `manual-playground-note-dismissed` in `localStorage`. If the browser refuses storage, the note still shows on each visit, and the panel works.
 
 #### The panel docks on a wide window and covers the page on a narrow one
 
-On a window at least 680 pixels wide, the page gives up the panel's width: the `body` takes padding equal to `--playground-width`, so the header and the chapter narrow beside the panel and nothing slides under it. Below 680 pixels, the panel covers the page and the divider disappears. The same covering layout applies when the reader presses Hide the chapter in the panel's head, which becomes Show the chapter and docks the panel again. Close, or Escape inside the panel, hides it and returns focus to the button that opened it. When the panel opens, focus goes to its title.
+On a window at least 680 pixels wide, the page gives up the panel's width: the `body` takes padding equal to `--playground-width`, so the header and the chapter narrow beside the panel and nothing slides under it. Below 680 pixels, the panel covers the page and the divider disappears. The same covering layout applies when the reader presses Hide the chapter in the panel's head, which becomes Show the chapter and docks the panel again. While the panel covers the page, every other child of `<body>` is `inert`, so Tab stays in the panel and a screen reader finds nothing behind it.
+
+A fold button in the head folds the panel to a narrow rail beside the chapter, and the rail holds one restore button, Show the playground, which brings the panel back and moves focus to its title. Folding moves focus to the restore button. A folded panel covers nothing, so the page is not `inert` then. Hide the chapter and Show the chapter collapse and restore one side; the fold and the rail collapse and restore the other. Close, or Escape inside the panel, hides it and returns focus to the button that opened it. When the panel opens, focus goes to its title.
 
 #### The divider moves by pointer and by keyboard
 
-The divider is a focusable `role="separator"` on the panel's left edge. A pointer drag (Pointer Events, so a mouse, a pen or a finger) sets the width to the window's width minus the pointer's position. With the divider focused, Left widens the panel by 32 pixels, Right narrows it by 32, Home widens it as far as it goes and End narrows it as far as it goes. The limits come from `clampWidth()`: the panel is never narrower than 320 pixels, and never wide enough to leave the chapter under 360. The default is 560. `aria-valuenow` reports the width as a percentage of the window, and `aria-valuetext` says the width in pixels. After every move, the width goes into `localStorage` under `manual-playground-width`, and the next page the reader opens starts at that width, clamped to its own window. A browser that refuses storage keeps the width for the current page.
+The divider is a focusable `role="separator"` on the panel's left edge. A pointer drag (Pointer Events, so a mouse, a pen or a finger) starts only on the main button, and sets the width to the window's width minus the pointer's position. With the divider focused, Left widens the panel by 32 pixels, Right narrows it by 32, Home widens it as far as it goes and End narrows it as far as it goes. The limits come from `clampWidth()`: the panel is never narrower than 320 pixels, and never wide enough to leave the chapter under 360. The default is 560. `aria-valuenow` reports the width as a percentage of the window, `aria-valuemin` and `aria-valuemax` report the two limits in the same unit (from `dividerRange()`), and `aria-valuetext` says the width in pixels. A keyboard step stores the width at once, and a drag stores it once, when it ends, so a drag does not write on every move. The width goes into `localStorage` under `manual-playground-width`, and the next page the reader opens starts at that width, clamped to its own window. A browser that refuses storage keeps the width for the current page.
 
 #### A tab is runnable, not here yet or Node only
 
-A listing shown in tabs opens as the same tabs in the panel, with the reader's own tab selected. The tabs follow the tabs pattern of the chapter's own: Left and Right move between them, and Home and End jump to the first and last. Each tab names its state under its title, and the state decides what the tab offers.
+A listing shown in tabs opens as the same tabs in the panel, with the reader's own tab selected. The tabs follow the chapter's own tabs pattern, through the shared `tab-keys.ts`: Left and Right move between them, and Home and End jump to the first and last. Each tab names its state under its title, and the state decides what the tab offers.
 
-- **Runnable.** The tab shows the pin from the listing's caption, the code, a Run button and an empty results area. Run starts the whole example file against the scripted model, in a fresh sandboxed frame.
+- **Runnable.** The tab shows the pin the bundle was built from, which the manifest records for the listing's file and which matches the caption's, the code, a Run button and an empty results area. Run starts the whole example file against the scripted model, in a fresh sandboxed frame.
 - **Not here yet.** The SDK has no bundle in the manifest, but could run in a browser. The tab shows its code and a note that the example is not in the playground yet, then the recorded run and the command that runs the harness on the reader's machine. It has no Run button.
 - **Node only.** The harness is in `NODE_ONLY` in `panel-state.ts`: `verify/claude-agent-sdk`, `verify/copilot-sdk`, `verify/cloudflare-agents` and `verify/pi`. The first two start a command-line process, Cloudflare Agents need the Workers runtime, and Pi's coding agent reads files and starts processes. The tab shows the same as a not-here-yet tab, with a note that the SDK runs only in Node.
 
@@ -863,16 +869,19 @@ pnpm --filter @buildanagent/manual check:playground-panel
 The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, and asserts these points:
 
 - each runnable listing gains Try it, the header shows Playground, and the note sits before the first listing;
-- Try it opens the panel on the listing's own tab, with the caption's pin, and moves focus into it;
+- the manifest's pin for the first listing's file equals the caption's pin, and Try it opens the panel on that tab with the same pin, sets `aria-expanded` to true and moves focus into the panel;
 - a not-here-yet tab and a Node-only tab show their code and their command, and no Run;
-- Run ends in "Finished" and every check reads Held or Failed;
-- the keyboard resizes the divider, and Hide the chapter covers the page;
-- Close returns focus to Try it;
-- the note stays dismissed after a reload, and still shows when `localStorage` throws;
+- each tab's own Run ends in "Finished", every check reads Held or Failed, and the replay and the command show in the tab;
+- the keyboard resizes the divider, and `aria-valuemin` and `aria-valuemax` match the limits;
+- Hide the chapter covers the page and makes it `inert`, and Show the chapter docks the panel and lifts `inert`;
+- the fold button folds the panel to the rail, and the restore button brings it back;
+- Close, and Escape inside the panel, return focus to Try it and set `aria-expanded` back to false; the header's Playground button reopens the panel, Escape closes it and focus returns to that button;
+- the note stays dismissed after a reload, and still shows when `localStorage` throws, and the panel opens and resizes when storage throws;
+- a run with a failing manifest shows no button, note or panel;
 - a listing and its replay sit side by side at 1280 pixels and stack at 600;
 - no sideways scroll at 360 pixels, with the panel open or closed, and no request leaves the local server.
 
-The check drags the divider with the mouse and with touch-type pointer events, and moves it with the keyboard.
+The check drags the divider with the mouse and with touch-type pointer events, and moves it with the keyboard. The touch drag sends synthetic pointer events, so real touch input and `touch-action` stay untested.
 
 #### The panel's page must not live under `/playground/`
 
