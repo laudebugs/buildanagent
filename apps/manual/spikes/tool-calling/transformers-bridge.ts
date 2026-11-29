@@ -5,6 +5,8 @@
 import {
   argumentsOf,
   conversationOf,
+  finishOf,
+  idFactory,
   maxTokensOf,
   systemOf,
   textOf,
@@ -98,7 +100,7 @@ function safeParse(text: string): unknown {
   }
 }
 
-let sequence = 0;
+const nextCallId = idFactory("call_tjs_");
 
 /** Creates the bridge over a Transformers.js text-generation pipeline, wrapped as `generate`. */
 export function transformersBridge(generate: Generate, options: { readonly maxTokens: number }): ChatBridge {
@@ -112,14 +114,11 @@ export function transformersBridge(generate: Generate, options: { readonly maxTo
       });
       const { reasoning, text } = splitReasoning(out.text);
       const parsed = parseTaggedCalls(text);
-      const toolCalls: ChatToolCall[] = parsed.calls.map((call) => {
-        sequence += 1;
-        return {
-          id: `call_tjs_${sequence}`,
-          type: "function",
-          function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-        };
-      });
+      const toolCalls: ChatToolCall[] = parsed.calls.map((call) => ({
+        id: nextCallId(),
+        type: "function",
+        function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+      }));
       const usage =
         out.promptTokens !== undefined && out.completionTokens !== undefined
           ? {
@@ -133,7 +132,7 @@ export function transformersBridge(generate: Generate, options: { readonly maxTo
           content: parsed.content === "" ? null : parsed.content,
           ...(reasoning === "" ? {} : { reasoning }),
           toolCalls,
-          finishReason: toolCalls.length > 0 ? "tool_calls" : out.truncated ? "length" : "stop",
+          finishReason: finishOf(out.truncated ? "length" : "stop", toolCalls.length > 0),
           ...(usage ? { usage } : {}),
         },
         diagnostics: {

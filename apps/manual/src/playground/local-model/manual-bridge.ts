@@ -15,7 +15,17 @@
 // an assistant's tool calls become envelopes, and each tool result becomes a user message in `<tool_response>` tags,
 // the wrapping Qwen3's own chat template gives tool results. JSON mode leaves no room for a `<think>` block, so the
 // bridge turns thinking off.
-import { argumentsOf, callNames, conversationOf, maxTokensOf, systemOf, textOf, usageOf } from "./messages.js";
+import {
+  argumentsOf,
+  callNames,
+  conversationOf,
+  finishOf,
+  idFactory,
+  maxTokensOf,
+  systemOf,
+  textOf,
+  usageOf,
+} from "./messages.js";
 import { splitReasoning } from "./reasoning.js";
 import type {
   BridgeResult,
@@ -154,11 +164,7 @@ export function parseManualReply(output: string): ParsedReply {
   return { kind: "unparseable", reason: 'the reply\'s "type" is neither "tool_call" nor "answer"' };
 }
 
-let callSequence = 0;
-const nextCallId = () => {
-  callSequence += 1;
-  return `call_local_${callSequence}`;
-};
+const nextCallId = idFactory("call_local_");
 
 /** Creates the manual bridge. `call` is the engine's `chat.completions.create`, bound. */
 export function manualBridge(call: EngineCall, options: ManualBridgeOptions): ChatBridge {
@@ -208,12 +214,13 @@ export function replyOf(
       diagnostics: { raw },
     };
   }
-  const finishReason = finish === "length" ? "length" : "stop";
+  const finishReason = finishOf(finish, false);
   if (parsed.kind === "answer") {
     return { reply: { content: parsed.text, toolCalls: [], finishReason, ...extra }, diagnostics: { raw } };
   }
+  // The text the model wrote, without a think block, goes on as the answer; the raw output stays in the diagnostics.
   return {
-    reply: { content: raw, toolCalls: [], finishReason, ...extra },
+    reply: { content: splitReasoning(raw).text, toolCalls: [], finishReason, ...extra },
     diagnostics: { raw, parseError: parsed.reason },
   };
 }

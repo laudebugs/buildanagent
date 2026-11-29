@@ -9,9 +9,9 @@
 // every mode it sees and reports the first in `FAILURE_ORDER` as the run's outcome: a timeout or a runtime error
 // says the loop never ran to its end, and a bad call says more about the model than where the loop stopped.
 //
-// Two of the example's own decisions are not failures. A call a gate denied did not run because the example's policy
-// said so, and the result text says so; the run is judged on what the model did next. A run that ends paused for an
-// approval the example never gives ends without a final answer, and counts as `no-final-answer`.
+// A call the example's own gate denied is not a failure (the owner's ruling, 2026-11-29): the call did what the
+// example's policy said, and the result text says so, so the run is judged on what the model did next. A run that ends
+// paused for an approval the example never gives ends without a final answer, and counts as `no-final-answer`.
 import type { ExchangeRecord, LoopRecord } from "./protocol.js";
 
 /** Why a run did not finish. */
@@ -120,7 +120,14 @@ export function classifyRun(run: RunObservation): Classification {
     why.push("the model never called a tool");
   }
   if (!run.timedOut) {
-    const end = endMode(run.loops.findLast((loop) => !loop.nested));
+    const chain = run.loops.filter((loop) => !loop.nested);
+    // A loop the example resumed after its step cap still hit the cap, so every top-level loop counts, not only the last.
+    for (const loop of chain.slice(0, -1)) {
+      if (loop.stopReason !== "max_steps") continue;
+      modes.add("step-cap");
+      why.push(`stopped at the cap of ${loop.maxSteps} steps`);
+    }
+    const end = endMode(chain.at(-1));
     if (end.mode !== undefined) {
       modes.add(end.mode);
       why.push(end.why);

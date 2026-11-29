@@ -1,6 +1,15 @@
-// What both bridges share: reading a request's text, its output limit and its tool calls, and building the reply's
-// usage. WebLLM requires every message's content to be one string, so content parts are joined into one.
-import type { ChatContentPart, ChatMessage, ChatRequest, ChatToolCall, ChatUsage, EngineResponse } from "./types.js";
+// What the bridges share: reading a request's text, its output limit and its tool calls, and building the reply's
+// usage, finish reason and ids. WebLLM requires every message's content to be one string, so content parts are joined
+// into one.
+import type {
+  ChatContentPart,
+  ChatMessage,
+  ChatRequest,
+  ChatToolCall,
+  ChatUsage,
+  EngineResponse,
+  FinishReason,
+} from "./types.js";
 
 /** A message's text: a string as it is, and the text parts of a list joined by blank lines. */
 export function textOf(content: string | readonly ChatContentPart[] | null): string {
@@ -39,7 +48,20 @@ export function usageOf(response: EngineResponse): ChatUsage | undefined {
   return {
     prompt_tokens: usage.prompt_tokens,
     completion_tokens: usage.completion_tokens,
-    total_tokens: usage.total_tokens ?? usage.prompt_tokens + usage.completion_tokens,
+    total_tokens: usage.total_tokens,
+  };
+}
+
+/** The reply's finish reason: `tool_calls` when it calls a tool, `length` when the engine hit the limit, else `stop`. */
+export const finishOf = (reason: string | null | undefined, hasCalls: boolean): FinishReason =>
+  hasCalls ? "tool_calls" : reason === "length" ? "length" : "stop";
+
+/** A source of ids that are unique within the page: `prefix` and a count, such as `call_local_3`. */
+export function idFactory(prefix: string): () => string {
+  let sequence = 0;
+  return () => {
+    sequence += 1;
+    return `${prefix}${sequence}`;
   };
 }
 

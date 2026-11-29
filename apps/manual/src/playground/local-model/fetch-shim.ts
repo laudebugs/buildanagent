@@ -9,7 +9,9 @@
 // before the first chunk goes out, because the bridges parse the complete output before they know what it is.
 //
 // An engine failure answers 400 with an OpenAI-style error body. The gateway classifies a 400 as final, so the run
-// ends with an error at once instead of retrying a local failure that a retry would only repeat.
+// ends with an error at once instead of retrying a local failure that a retry would only repeat. An aborted request
+// throws instead, as `fetch` does, so the gateway reports the call as aborted rather than as a failed one.
+import { idFactory } from "./messages.js";
 import type { BridgeResult, ChatBridge, ChatReply, ChatRequest } from "./types.js";
 
 /** One request the shim answered, or failed to, for a harness that records the run. */
@@ -30,7 +32,10 @@ export interface LocalFetchOptions {
   readonly baseURL: string;
   /** Called once per request, after it is answered or fails. */
   readonly onExchange?: (exchange: LocalExchange) => void;
-  /** The clock, in milliseconds; `performance.now()` by default. */
+  /**
+   * The clock, in milliseconds since the epoch; `Date.now()` by default. It times each exchange and stamps each
+   * answer's `created`.
+   */
   readonly now?: () => number;
 }
 
@@ -49,7 +54,7 @@ const endpointOf = (baseURL: string) => `${baseURL.replace(/\/+$/, "")}/chat/com
 /** Creates the local model's `fetch` over `options.bridge`. */
 export function createLocalFetch(options: LocalFetchOptions): LocalFetch {
   const endpoint = endpointOf(options.baseURL);
-  const now = options.now ?? (() => performance.now());
+  const now = options.now ?? (() => Date.now());
   return async (input, init) => {
     const request = input instanceof Request && init === undefined ? input : new Request(input, init);
     if (request.method !== "POST" || request.url !== endpoint) {
@@ -64,10 +69,15 @@ export function createLocalFetch(options: LocalFetchOptions): LocalFetch {
     } catch (error) {
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       options.onExchange?.({ request: body, error: message, ms: now() - started });
+      if (request.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       return errorResponse(400, message, "local_engine_error");
     }
-    options.onExchange?.({ request: body, result, ms: now() - started });
-    return body.stream === true ? streamResponse(body, result.reply) : json(200, completionOf(body, result.reply));
+    const ended = now();
+    options.onExchange?.({ request: body, result, ms: ended - started });
+    const created = Math.floor(ended / 1000);
+    return body.stream === true
+      ? streamResponse(body, result.reply, created)
+      : json(200, completionOf(body, result.reply, created));
   };
 }
 
@@ -85,18 +95,14 @@ async function readBody(request: Request): Promise<ChatRequest | undefined> {
   return body as ChatRequest;
 }
 
-let sequence = 0;
-const completionId = () => {
-  sequence += 1;
-  return `chatcmpl-local-${sequence}`;
-};
+const completionId = idFactory("chatcmpl-local-");
 
-/** The reply as one `chat.completion`, for a request that does not stream. */
-export function completionOf(request: ChatRequest, reply: ChatReply) {
+/** The reply as one `chat.completion`, for a request that does not stream. `created` is in seconds since the epoch. */
+export function completionOf(request: ChatRequest, reply: ChatReply, created: number) {
   return {
     id: completionId(),
     object: "chat.completion",
-    created: Math.floor(Date.now() / 1000),
+    created,
     model: request.model,
     choices: [
       {
@@ -115,8 +121,8 @@ export function completionOf(request: ChatRequest, reply: ChatReply) {
 }
 
 /** The reply as the chunks a streamed answer sends, in order, without the closing `[DONE]`. */
-export function chunksOf(request: ChatRequest, reply: ChatReply): unknown[] {
-  const base = { id: completionId(), object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000) };
+export function chunksOf(request: ChatRequest, reply: ChatReply, created: number): unknown[] {
+  const base = { id: completionId(), object: "chat.completion.chunk", created };
   const head = { ...base, model: request.model };
   const delta = {
     role: "assistant",
@@ -135,8 +141,8 @@ export function chunksOf(request: ChatRequest, reply: ChatReply): unknown[] {
 }
 
 /** The reply as a server-sent event stream, which the adapter reads as it reads OpenAI's. */
-function streamResponse(request: ChatRequest, reply: ChatReply): Response {
-  const text = `${chunksOf(request, reply)
+function streamResponse(request: ChatRequest, reply: ChatReply, created: number): Response {
+  const text = `${chunksOf(request, reply, created)
     .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
     .join("")}data: [DONE]\n\n`;
   return new Response(text, { status: 200, headers: { "content-type": "text/event-stream" } });

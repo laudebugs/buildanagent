@@ -1,14 +1,14 @@
-stopped by the memory guard: swap grew by 1.7 GB, over the 1.0 GB limit. Every run so far is in /Users/laudebugs/git/buildanagent.git/T81A/docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
+stopped by the memory guard: swap grew by 1.7 GB, over the 1.0 GB limit. Every run so far is in docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
 exit 3
 --- waiting for rustc to finish: Sun Nov 29 07:27:18 EST 2026
 --- resuming: Sun Nov 29 07:28:59 EST 2026, total = 4096.00M  used = 2835.31M  free = 1260.69M  (encrypted)
-stopped by the memory guard: swap grew by 1.2 GB, over the 1.0 GB limit. Every run so far is in /Users/laudebugs/git/buildanagent.git/T81A/docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
+stopped by the memory guard: swap grew by 1.2 GB, over the 1.0 GB limit. Every run so far is in docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
 exit 3
 --- resuming with --max-swap-gb 3 (the owner's choice): Sun Nov 29 07:33:32 EST 2026, total = 5120.00M  used = 3967.31M  free = 1152.69M  (encrypted)
-stopped by the memory guard: swap grew by 3.1 GB, over the 3.0 GB limit. Every run so far is in /Users/laudebugs/git/buildanagent.git/T81A/docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
+stopped by the memory guard: swap grew by 3.1 GB, over the 3.0 GB limit. Every run so far is in docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
 exit 3
 --- resuming on a clear machine: Sun Nov 29 07:47:13 EST 2026, total = 2048.00M  used = 876.94M  free = 1171.06M  (encrypted)
-stopped by the memory guard: swap grew by 4.6 GB, over the 3.0 GB limit. Every run so far is in /Users/laudebugs/git/buildanagent.git/T81A/docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
+stopped by the memory guard: swap grew by 4.6 GB, over the 3.0 GB limit. Every run so far is in docs/research/book/tool-calling-spike-run/results.jsonl; rerun to resume.
 --- stopped by hand: the run stalled for 8 minutes on a Transformers.js run while swap reached 6 GB (Sun Nov 29 07:56:20 EST 2026)
 --- resuming with --max-swap-gb 8 (the owner's choice), the in-run watchdog and WebLLM cells first: Sun Nov 29 07:58:50 EST 2026, total = 3072.00M  used = 1666.31M  free = 1405.69M  (encrypted)
 --- stopped by hand at Sun Nov 29 08:41:26 EST 2026: the first Transformers.js run of the resumed 0.6B cell made no progress for 20 minutes after the model loaded, while swap grew from 1.3 GB to 6.8 GB

@@ -16,19 +16,19 @@ Give the reader the owner's model switcher: a scripted model with no download, a
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md), "The owner reviewed one design on 2026-11-28" (the picker) and "WebLLM is the closest runtime" (the storage notice and the sizes).
-- [T81a](../done/T81a-playground-tool-calling-spike.md): which models the picker may offer.
-- The owner's open questions 1 and 2: where the weights live and which model is the desktop default (Qwen3 1.7B is proposed).
+- [T81a](../done/T81a-playground-tool-calling-spike.md) and [its report](../../research/book/tool-calling-on-small-browser-models.md): the picker may offer Qwen3 1.7B and 4B, which pass, and not Qwen3 0.6B, which fails. SmolLM3 3B was not measured, so it is not offered.
+- The owner's open questions 1 and 2: where the weights live, and which model is the desktop default. The default is Qwen3 1.7B, which the owner proposed and the measurement supports: it is both the most reliable of the models that pass (94 of 95 runs, against 81 for 4B) and the fastest (a median of 2.4 s per run, against 5.3 s).
 - MDN's page on storage quotas and eviction: a browser may evict a whole origin under pressure, and Safari deletes script-written data after seven days of browser use without a visit when tracking prevention is on.
 
 ## Scope
 
 **In scope**
 
-- A picker grouped by provider (Qwen, SmolLM3's maker and the scripted model), with a mark for each provider and model (see the brand-terms task below), a size, a "recommended" mark on the default and a "download needed" or "ready" state.
+- A picker grouped by provider (Qwen and the scripted model), with a mark for each provider and model (see the brand-terms task below), a size, a "recommended" mark on the default and a "download needed" or "ready" state.
 - A setup dialog, shown before the first download, that names the source host, the size, what stays in the browser's cache and a button to remove it. It reads each model's size from the weights' repository at build time instead of repeating numbers that go stale.
 - A storage notice in the dialog: the browser may delete the download, and the reader can download again.
 - The choice and the readiness remembered in `localStorage`, with a try/catch and a working page without it.
-- Only the models T81a approved; the default follows the owner's answer to question 2.
+- Only the models T81a approved, Qwen3 1.7B and 4B, with 1.7B as the default.
 
 **Out of scope**
 
@@ -60,8 +60,8 @@ Vitest for the size reader and the stored choice; a Playwright check, `check:pla
 
 ## Risks and open questions
 
-- The licences of the models other than Qwen3 1.7B were not checked in the report; T81a records them before anything joins the picker.
-- The weights' host and the default model are the owner's.
+- T81a checked the licences. The three Qwen3 model cards state Apache-2.0, while the `mlc-ai` and `onnx-community` builds the picker downloads state none and name the Qwen3 model as their `base_model`. The setup dialog therefore cites Qwen3's licence and links the original model card.
+- The weights' host is the owner's open question 1.
 
 ## Definition of done
 

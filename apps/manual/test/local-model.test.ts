@@ -134,7 +134,7 @@ describe("the fetch shim", () => {
   });
 
   it("leaves the usage chunk out when the request does not ask for it", () => {
-    const chunks = chunksOf({ model: "m", messages: [], stream: true }, toolCallResult.reply);
+    const chunks = chunksOf({ model: "m", messages: [], stream: true }, toolCallResult.reply, 0);
     expect(chunks).toHaveLength(2);
   });
 
@@ -167,6 +167,66 @@ describe("the fetch shim", () => {
     expect(response.status).toBe(400);
     expect((await response.json()).error.message).toBe("RangeError: the context window is full");
     expect(exchanges).toMatchObject([{ error: "RangeError: the context window is full" }]);
+  });
+
+  it("stamps each answer's created from the injected clock", async () => {
+    const fetch = createLocalFetch({
+      bridge: fixedBridge(toolCallResult),
+      baseURL: BASE,
+      now: () => 1_700_000_000_500,
+    });
+    const body = await (await fetch(post({ model: "m", messages: [{ role: "user", content: "hi" }] }))).json();
+    expect(body.created).toBe(1_700_000_000);
+    const streamed = await fetch(post({ model: "m", messages: [{ role: "user", content: "hi" }], stream: true }));
+    const [first] = events(await streamed.text()).map((data) => (data === "[DONE]" ? data : JSON.parse(data)));
+    expect(first.created).toBe(1_700_000_000);
+  });
+
+  it("throws on an aborted request instead of answering 400, so the gateway reports it as aborted", async () => {
+    const controller = new AbortController();
+    const bridge: ChatBridge = {
+      name: "aborting",
+      complete: async (_request, signal) => {
+        controller.abort();
+        throw signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+      },
+    };
+    const fetch = createLocalFetch({ bridge, baseURL: BASE });
+    const request = new Request(ENDPOINT, {
+      method: "POST",
+      body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+      signal: controller.signal,
+    });
+    await expect(fetch(request)).rejects.toMatchObject({ name: "AbortError" });
+    const named: ChatBridge = {
+      name: "abort-error",
+      complete: async () => {
+        throw new DOMException("stopped", "AbortError");
+      },
+    };
+    await expect(
+      createLocalFetch({ bridge: named, baseURL: BASE })(post({ model: "m", messages: [] })),
+    ).rejects.toThrow("stopped");
+  });
+
+  it("reports an aborted call through our gateway as aborted, not as an error", async () => {
+    const controller = new AbortController();
+    const bridge: ChatBridge = {
+      name: "aborting",
+      complete: async () => {
+        controller.abort();
+        throw new DOMException("The operation was aborted.", "AbortError");
+      },
+    };
+    const transport = markMockTransport(createLocalFetch({ bridge, baseURL: BASE }));
+    const model = createModel({ adapter: openaiChat({ apiKey: "local-model", baseURL: BASE, transport }), id: "qwen" });
+    const message = await model
+      .complete(
+        { system: "", messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }], tools: [] },
+        { signal: controller.signal },
+      )
+      .catch((error: unknown) => error);
+    expect(message).toMatchObject({ stopReason: "aborted" });
   });
 
   it("serves our gateway's OpenAI-compatible adapter: the request it sends and the tool call it reads", async () => {
@@ -360,6 +420,13 @@ describe("the manual bridge", () => {
     expect(result.diagnostics.parseError).toContain("not JSON");
   });
 
+  it("returns unparseable output without its think block, and keeps the raw output in the diagnostics", async () => {
+    const raw = "<think>The user wants weather.</think>\nIt is sunny.";
+    const result = await manualBridge(fakeEngine(raw).call, { maxTokens: 256 }).complete(request);
+    expect(result.reply.content).toBe("It is sunny.");
+    expect(result.diagnostics).toMatchObject({ raw, parseError: expect.stringContaining("not JSON") });
+  });
+
   it("answers a request with no tools in plain text, without JSON mode", async () => {
     const engine = fakeEngine("Hello.");
     const result = await manualBridge(engine.call, { maxTokens: 256 }).complete({
@@ -491,6 +558,16 @@ describe("the run classifier", () => {
 
   it("fails a loop stopped by its step cap", () => {
     expect(classifyRun(observe([loop({ stopReason: "max_steps" })])).detail).toBe("stopped at the cap of 5 steps");
+  });
+
+  it("fails a chain whose earlier top-level loop hit its step cap, even when a later one ends done", () => {
+    const capped = loop({ stopReason: "max_steps", toolResults: [ok] });
+    const resumed = loop({ kind: "continue", stopReason: "done", finalText: "21C" });
+    expect(classifyRun(observe([capped, resumed]))).toMatchObject({
+      outcome: "step-cap",
+      modes: ["step-cap"],
+      detail: "stopped at the cap of 5 steps",
+    });
   });
 
   it("judges the end of the chain: a resumed approval that ends done finishes", () => {

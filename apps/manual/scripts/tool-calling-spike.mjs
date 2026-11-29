@@ -20,6 +20,7 @@
 //   --listings all                listing names or name prefixes, comma-separated, such as 03,05-order (default: all)
 //   --out <file>                  the results file (default: docs/research/book/tool-calling-spike-run/results.jsonl)
 //   --timeout 300                 seconds a run may take before it counts as a timeout
+//   --playwright <path>           a playwright-core folder, when the workspace has no Playwright (or PLAYWRIGHT_CORE)
 //   --max-tokens 1024             the most output tokens one model answer may use
 //   --thinking off                Qwen3's thinking mode where a bridge leaves it to the model (on or off)
 //   --profile <dir>               the persistent Chrome profile (default: ~/Library/Caches/buildanagent-tool-calling/chrome-profile)
@@ -34,16 +35,23 @@
 // before every model load and every run the runner reads macOS's free memory (memory_pressure) and the swap in use.
 // When free memory falls below --min-free-gb, or swap grows past --max-swap-gb, it stops cleanly; the results file
 // keeps every run so far, and the same command resumes from there.
+//
+// The Node-side timeout. The page's own timer cannot fire while the page or its GPU is stalled, and one run on
+// 2026-11-29 stalled for 20 minutes that way. So the runner also gives each run --timeout plus a minute: when no result
+// has come back by then, it closes this Chrome, records the run as a `timeout` that says the page stopped responding,
+// and opens a fresh Chrome with the model for the next run. A run whose page or browser closed under it for any other
+// reason is not recorded: the runner reopens Chrome and goes on, and a later resume runs it again.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
-import { createRequire } from "node:module";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, extname, join, normalize, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { browserEnv, loadPlaywright, nearestBin, serveDir } from "./lib/browser-check.mjs";
+import { notMeasured } from "./tool-calling-summary.mjs";
 
 const MANUAL = fileURLToPath(new URL("..", import.meta.url));
+const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 /** Where the harness page is built: a throwaway folder, rebuilt on every run. */
 const SCRATCH = process.env.TOOL_SPIKE_SCRATCH ?? join(tmpdir(), "buildanagent-tool-calling");
 /** The results the report reads, kept in the repository so that a restart cannot wipe them. */
@@ -89,8 +97,20 @@ const BRIDGES = {
   transformers: { runtime: "transformers", bridge: "tools" },
 };
 
-/** The only variables Chrome and the build inherit: no provider key or other secret passes through. */
-const childEnv = () => ({ PATH: process.env.PATH ?? "", HOME: homedir(), TMPDIR: tmpdir(), LANG: "C.UTF-8" });
+/** How long past --timeout the runner waits for a run's result before it decides the page stopped responding. */
+const GRACE_MS = 60_000;
+
+/**
+ * The only variables Chrome and the build inherit: no provider key or other secret passes through, and HOME is a
+ * fresh temporary folder. The Chrome profile, which holds the model cache, is passed to Chrome explicitly.
+ */
+const childEnv = (() => {
+  let env;
+  return () => {
+    env ??= { ...browserEnv, HOME: mkdtempSync(join(tmpdir(), "tool-spike-home-")), TMPDIR: tmpdir() };
+    return env;
+  };
+})();
 
 function options() {
   const { values } = parseArgs({
@@ -107,6 +127,7 @@ function options() {
       "min-free-gb": { type: "string", default: "3" },
       "max-swap-gb": { type: "string", default: "1" },
       port: { type: "string", default: "47181" },
+      playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE },
       headless: { type: "boolean", default: false },
     },
   });
@@ -129,24 +150,29 @@ function options() {
     profile: resolve(values.profile),
     port: Number(values.port),
     headless: values.headless,
+    playwright: values.playwright === undefined ? undefined : resolve(values.playwright),
     minFreeBytes: Number(values["min-free-gb"]) * 2 ** 30,
     maxSwapGrowth: Number(values["max-swap-gb"]) * 2 ** 30,
   };
 }
 
+const UNITS = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
+
 /**
  * The memory macOS could give a process now, and swap in use. "Free" is the kernel's own figure, the system-wide free
  * percentage that `memory_pressure` reports, which counts the file cache and other pages it can reclaim; counting
- * vm_stat's free and inactive pages alone missed about half of that on 2026-11-29.
+ * vm_stat's free and inactive pages alone missed about half of that on 2026-11-29. A figure that does not parse throws,
+ * because reading it as 0 would turn the memory guard off or stop every run.
  */
 export function memoryState() {
   const pressure = execFileSync("memory_pressure", ["-Q"], { encoding: "utf8" });
-  const share = Number(/free percentage: (\d+)%/.exec(pressure)?.[1] ?? 0) / 100;
+  const percent = /free percentage: (\d+)%/.exec(pressure);
+  if (percent === null) throw new Error(`memory_pressure -Q gave no free percentage: ${pressure.trim()}`);
   const total = Number(execFileSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).trim());
   const swap = execFileSync("sysctl", ["-n", "vm.swapusage"], { encoding: "utf8" });
-  const used = /used = ([\d.]+)([MG])/.exec(swap);
-  const swapUsed = used ? Number(used[1]) * (used[2] === "G" ? 2 ** 30 : 2 ** 20) : 0;
-  return { free: share * total, swapUsed };
+  const used = /used = ([\d.]+)([KMG])/.exec(swap);
+  if (used === null) throw new Error(`sysctl vm.swapusage gave no swap in use: ${swap.trim()}`);
+  return { free: (Number(percent[1]) / 100) * total, swapUsed: Number(used[1]) * UNITS[used[2]] };
 }
 
 /** Why the run must stop now to keep the machine safe, or undefined while memory is fine. */
@@ -160,19 +186,8 @@ function memoryProblem(opts, swapAtStart) {
   return undefined;
 }
 
-/** tsx, from the nearest node_modules/.bin above this script. */
-function tsxBin() {
-  let dir = MANUAL;
-  while (dir !== dirname(dir)) {
-    const bin = join(dir, "node_modules", ".bin", "tsx");
-    if (existsSync(bin)) return bin;
-    dir = dirname(dir);
-  }
-  throw new Error("tsx is not installed; run pnpm install");
-}
-
 function buildHarness(outdir) {
-  const result = spawnSync(tsxBin(), [join(MANUAL, "spikes/tool-calling/build.ts"), outdir], {
+  const result = spawnSync(nearestBin("tsx"), [join(MANUAL, "spikes/tool-calling/build.ts"), outdir], {
     cwd: MANUAL,
     env: childEnv(),
     stdio: "inherit",
@@ -181,63 +196,19 @@ function buildHarness(outdir) {
   return JSON.parse(readFileSync(join(outdir, "build.json"), "utf8"));
 }
 
-const TYPES = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".json": "application/json",
-  ".wasm": "application/wasm",
-};
-
-/** Serves `root` on the fixed loopback port. */
-async function serve(root, port) {
-  const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname));
-    let file = join(root, path);
-    if (file.endsWith("/")) file = join(file, "index.html");
-    if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {
-      response.statusCode = 404;
-      response.end("not found");
-      return;
-    }
-    response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-    response.setHeader("cache-control", "no-store");
-    createReadStream(file).pipe(response);
-  });
-  await new Promise((done, fail) => {
-    server.once("error", fail);
-    server.listen(port, "127.0.0.1", done);
-  });
-  return { server, origin: `http://127.0.0.1:${port}` };
-}
-
-const PLAYWRIGHT_FALLBACK = join(
-  homedir(),
-  ".nvm/versions/node/v24.11.1/lib/node_modules/@playwright/mcp/node_modules/playwright-core",
-);
-
-/** Playwright from the workspace, npm's global folder, or the Playwright MCP server's own playwright-core. */
-function loadPlaywright() {
-  const require = createRequire(import.meta.url);
-  for (const name of ["playwright", "playwright-core"]) {
-    try {
-      return require(name);
-    } catch {}
-  }
-  try {
-    const global = execFileSync("npm", ["root", "-g"], { encoding: "utf8", env: childEnv() }).trim();
-    return createRequire(join(global, "x.js"))("playwright");
-  } catch {}
-  return createRequire(join(PLAYWRIGHT_FALLBACK, "x.js"))(PLAYWRIGHT_FALLBACK);
-}
-
-/** The keys of the runs the results file already holds. */
+/**
+ * The keys of the runs the results file already holds. A run recorded while its page or browser had already closed
+ * never reached the model, so it is left out and runs again.
+ */
 function finishedKeys(out) {
   if (!existsSync(out)) return new Set();
   const keys = new Set();
   for (const line of readFileSync(out, "utf8").split("\n")) {
     if (line.trim() === "") continue;
     try {
-      keys.add(JSON.parse(line).key);
+      const record = JSON.parse(line);
+      if (notMeasured(record)) keys.delete(record.key);
+      else keys.add(record.key);
     } catch {}
   }
   return keys;
@@ -304,19 +275,77 @@ async function openHarness(context, origin) {
   return page;
 }
 
+/** Thrown when a page's call returns nothing within `ms`: the page stopped responding. */
+class PageStalled extends Error {}
+
+/** Thrown when Chrome has no WebGPU adapter, which no cell can run without, so the whole run stops. */
+class NoWebGPU extends Error {}
+
+/** `page.evaluate(fn, arg)`, raced against `ms`; a call still pending then rejects with `PageStalled`. */
+async function evaluateWithin(page, fn, arg, ms) {
+  let timer;
+  const call = page.evaluate(fn, arg);
+  // The call rejects once the context closes; that rejection is handled here when the timer has already won.
+  call.catch(() => {});
+  try {
+    return await Promise.race([
+      call,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new PageStalled(`no result after ${Math.round(ms / 1000)} s`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A Chrome for one cell with the harness open and the cell's model loaded, and whether it has closed since. */
+async function openSession(playwright, opts, origin, cell) {
+  // A fresh Chrome for each session: closing it returns the model's GPU and WebAssembly memory to macOS.
+  const context = await launch(playwright, opts);
+  const session = { context, closed: false };
+  context.on("close", () => {
+    session.closed = true;
+  });
+  try {
+    session.browserVersion = context.browser()?.version() ?? "unknown";
+    session.page = await openHarness(context, origin);
+    session.page.on("crash", () => {
+      session.closed = true;
+    });
+    session.gpu = await session.page.evaluate(() => globalThis.toolSpike.gpuInfo());
+    if (!session.gpu.available) {
+      throw new NoWebGPU("WebGPU has no adapter in this Chrome; run it headed (without --headless)");
+    }
+    session.modelInfo = await session.page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec);
+    return session;
+  } catch (error) {
+    await context.close().catch(() => {});
+    throw error;
+  }
+}
+
+/** Records that a cell's model was not loaded, and why. */
+function recordLoadError(opts, cell, detail) {
+  console.log(`${cell.name}: ${detail}`);
+  const record = { key: `${cell.name}|load`, cell: cell.spec, size: cell.size, outcome: "load-error", detail };
+  appendFileSync(opts.out, `${JSON.stringify({ ...record, startedAt: new Date().toISOString() })}\n`);
+}
+
 async function main() {
   const opts = options();
   const outdir = join(SCRATCH, "build");
   const built = buildHarness(outdir);
   const listings = selectListings(built.listings, opts.listings);
   const cells = cellsOf(opts);
+  const shown = relative(REPO, opts.out);
   mkdirSync(dirname(opts.out), { recursive: true });
   const done = finishedKeys(opts.out);
-  const { server, origin } = await serve(outdir, opts.port);
-  const playwright = loadPlaywright();
+  const { server, origin } = await serveDir(outdir, { port: opts.port, noStore: true });
+  const playwright = loadPlaywright(opts.playwright);
   const { swapUsed: swapAtStart } = memoryState();
   const stop = (why) => {
-    console.log(`stopped by the memory guard: ${why}. Every run so far is in ${opts.out}; rerun to resume.`);
+    console.log(`stopped by the memory guard: ${why}. Every run so far is in ${shown}; rerun to resume.`);
     process.exitCode = 3;
   };
 
@@ -338,37 +367,38 @@ async function main() {
       const need = LOADED_GB[cell.size] * 2 ** 30 + opts.minFreeBytes;
       const { free } = memoryState();
       if (free < need) {
-        const detail = `not loaded: ${(free / 2 ** 30).toFixed(1)} GB free, under the ${(need / 2 ** 30).toFixed(1)} GB this model needs with the margin`;
-        console.log(`${cell.name}: ${detail}`);
-        appendFileSync(
-          opts.out,
-          `${JSON.stringify({ key: `${cell.name}|load`, cell: cell.spec, size: cell.size, outcome: "load-error", detail, startedAt: new Date().toISOString() })}\n`,
+        const gb = (bytes) => (bytes / 2 ** 30).toFixed(1);
+        recordLoadError(
+          opts,
+          cell,
+          `not loaded: ${gb(free)} GB free, under the ${gb(need)} GB this model needs with the margin`,
         );
         continue;
       }
-      // A fresh Chrome for each cell: closing it returns the model's GPU and WebAssembly memory to macOS.
-      const context = await launch(playwright, opts);
+      console.log(`${cell.name}: loading the model, then ${pending.length} runs`);
+      let session;
       try {
-        const browserVersion = context.browser()?.version() ?? "unknown";
-        let page = await openHarness(context, origin);
-        const gpu = await page.evaluate(() => globalThis.toolSpike.gpuInfo());
-        if (!gpu.available) throw new Error("WebGPU has no adapter in this Chrome; run it headed (without --headless)");
-        console.log(`${cell.name}: Chrome ${browserVersion}, loading the model, then ${pending.length} runs`);
-        let modelInfo;
-        try {
-          modelInfo = await page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec);
-        } catch (error) {
-          console.log(`${cell.name}: the model did not load: ${error.message}`);
-          appendFileSync(
-            opts.out,
-            `${JSON.stringify({ key: `${cell.name}|load`, cell: cell.spec, size: cell.size, outcome: "load-error", detail: error.message, startedAt: new Date().toISOString() })}\n`,
-          );
-          continue;
-        }
-        console.log(`  loaded in ${modelInfo.loadMs} ms`);
+        session = await openSession(playwright, opts, origin, cell);
+      } catch (error) {
+        if (error instanceof NoWebGPU) throw error;
+        recordLoadError(opts, cell, `the model did not load: ${error.message}`);
+        continue;
+      }
+      console.log(`  Chrome ${session.browserVersion}, loaded in ${session.modelInfo.loadMs} ms`);
+      try {
         for (const { listing, run } of pending) {
           const during = memoryProblem(opts, swapAtStart);
           if (during !== undefined) return stop(during);
+          if (session === undefined) {
+            // The last run closed Chrome; a fresh one, with the model loaded again, takes the next run.
+            try {
+              session = await openSession(playwright, opts, origin, cell);
+            } catch (error) {
+              console.log(`${cell.name}: stopped, because Chrome could not be reopened: ${error.message}`);
+              break;
+            }
+          }
+          const { context, page, modelInfo, browserVersion, gpu } = session;
           const startedAt = new Date().toISOString();
           let result;
           // The watchdog: a stuck run pushed swap from 0.9 GB to 6 GB in eight minutes on 2026-11-29, with no check
@@ -380,25 +410,45 @@ async function main() {
             if (breach !== undefined) void context.close().catch(() => {});
           }, 5000);
           try {
-            result = await page.evaluate((spec) => globalThis.toolSpike.runListing(spec), {
-              listing: listing.name,
-              bundle: listing.bundle,
-              id: `${listing.name}-${run}-${Date.now()}`,
-              timeoutMs: opts.timeoutMs,
-            });
+            result = await evaluateWithin(
+              page,
+              (spec) => globalThis.toolSpike.runListing(spec),
+              {
+                listing: listing.name,
+                bundle: listing.bundle,
+                id: `${listing.name}-${run}-${Date.now()}`,
+                timeoutMs: opts.timeoutMs,
+              },
+              opts.timeoutMs + GRACE_MS,
+            );
           } catch (error) {
-            if (breach !== undefined) {
-              clearInterval(watchdog);
-              return stop(`${breach}, during ${listing.name} #${run}`);
+            clearInterval(watchdog);
+            if (breach !== undefined) return stop(`${breach}, during ${listing.name} #${run}`);
+            if (error instanceof PageStalled) {
+              // The page's own timer never fired, so the page or its GPU is stuck: close this Chrome and start afresh.
+              result = {
+                outcome: "timeout",
+                modes: ["timeout"],
+                detail: `the page stopped responding: ${error.message}, past the run's ${opts.timeoutMs / 1000} s timeout`,
+              };
+              await context.close().catch(() => {});
+              session = undefined;
+            } else if (session.closed || notMeasured({ outcome: "runtime-error", detail: error.message })) {
+              // The page or the browser closed under the run, so the model never answered it: record nothing.
+              console.log(`  ${listing.name} #${run}: not measured, the page closed (${error.message}); reopening`);
+              await context.close().catch(() => {});
+              session = undefined;
+              continue;
+            } else {
+              // The page itself failed, such as a lost GPU device: record the run, then reload the page and the model.
+              result = {
+                outcome: "runtime-error",
+                modes: ["runtime-error"],
+                detail: `the page failed: ${error.message}`,
+              };
+              session.page = await openHarness(context, origin).catch(() => page);
+              await session.page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec).catch(() => {});
             }
-            // The page itself failed, such as a lost GPU device: record the run, then reload the page and the model.
-            result = {
-              outcome: "runtime-error",
-              modes: ["runtime-error"],
-              detail: `the page failed: ${error.message}`,
-            };
-            page = await openHarness(context, origin).catch(() => page);
-            await page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec).catch(() => {});
           }
           clearInterval(watchdog);
           const record = {
@@ -419,13 +469,13 @@ async function main() {
           );
         }
       } finally {
-        await context.close();
+        await session?.context.close().catch(() => {});
       }
     }
   } finally {
     server.close();
   }
-  console.log(`results: ${opts.out}`);
+  console.log(`results: ${shown}`);
 }
 
 // Run only when started as a script, so a test or a check can import memoryState() without starting a run.

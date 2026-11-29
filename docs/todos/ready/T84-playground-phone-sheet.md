@@ -1,4 +1,4 @@
-# T84: Offer the playground on phones with the scripted model and the smallest local model
+# T84: Offer the playground on phones with the scripted model
 
 | Field | Value |
 | --- | --- |
@@ -11,54 +11,49 @@
 
 ## Goal
 
-Show the playground on a phone as the owner asked: "let's show it on mobile but only show for small models and advise going on desktop for larger models". A phone's sheet offers the scripted model and Qwen3 0.6B, and the larger models read "On a computer". The cutoff is our judgment, so this todo measures what real phones allow.
+Show the playground on a phone as the owner asked: "let's show it on mobile but only show for small models and advise going on desktop for larger models". A phone's sheet offers the scripted model only, and the local models read "On a computer". Qwen3 0.6B was the one model small enough for a phone, and it failed T81a's measurement: 2 of 95 runs finished, against the 80% the rule asks ([the report](../../research/book/tool-calling-on-small-browser-models.md)).
 
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md): WebGPU ships in Chrome on Android 12 and later with ARM, Qualcomm or Intel GPUs from 121 and in Safari 26 on iOS and iPadOS, as of November 2026. WebLLM's estimate of 1.4 GB for Qwen3 0.6B says nothing about what a phone's browser grants.
-- [T81a](../done/T81a-playground-tool-calling-spike.md): whether 0.6B can call tools at all. If it cannot, the sheet offers the scripted model only.
+- [T81a](../done/T81a-playground-tool-calling-spike.md): Qwen3 0.6B fails, Qwen3 1.7B and 4B pass, so the picker offers 1.7B and 4B on a computer and the scripted model on a phone.
 - The book's existing sheets, such as the note sheet (`scripts/note-sheet-check.mjs`) and the reading settings, for the pattern.
 
 ## Scope
 
 **In scope**
 
-- A bottom sheet for narrow screens that holds the playground, the picker and the checks, with the larger models marked "On a computer" and not selectable.
-- Measurements on at least one iPhone and one Android phone of the tested sizes: whether WebGPU exists, whether Qwen3 0.6B loads, the time to load and to finish a listing, and whether the tab is killed. Record the devices, the OS and browser versions and the dates.
+- A bottom sheet for narrow screens that holds the playground, the picker and the checks, with the local models marked "On a computer" and not selectable.
 - Editing on a phone, if the T80b editor works there; otherwise the sheet runs listings read-only and says so.
-- Setting the cutoff from the measurements: if 0.6B fails on the tested phones, the sheet offers the scripted model only, and the owner decides.
 
 **Out of scope**
 
-- Larger models on phones, and any tablet-specific layout.
+- Local models on phones, and any tablet-specific layout.
+- Measuring a model on real phones. That becomes an optional later todo only if a model small enough for a phone passes T81a's rule on a computer first.
 
 ## Tasks
 
 - [ ] Build the sheet with the book's tokens, a handle and a swipe-down close.
 - [ ] Gate the picker by screen and by WebGPU, and write the "On a computer" wording.
-- [ ] Measure on real devices, and write the table into a short report with a fact-check log.
 - [ ] Add a Playwright check at a phone viewport with touch input, loaded through `scripts/lib/browser-check.mjs`.
 
 ## Acceptance criteria
 
 - [ ] On a phone viewport the sheet opens from "Try it" and the header, runs a listing against the scripted model and has no horizontal scroll.
-- [ ] The larger models read "On a computer" and cannot start a download on a phone.
-- [ ] The report lists each tested device with its result, and the sheet's cutoff matches it.
-- [ ] Every figure has a fact-check row, and `pnpm fact-check-logs` passes.
+- [ ] The local models read "On a computer" and cannot start a download on a phone.
 
 ## Tests
 
-A Playwright check at a phone viewport; the device measurements are run by hand and recorded in the report.
+A Playwright check at a phone viewport.
 
 ## Docs to update
 
-`apps/manual/README.md`, `AGENTS.md`'s `book/` entry for the report, and the book plan's BK25 with the cutoff.
+`apps/manual/README.md`, and the book plan's BK25 with the phone sheet's scripted-only list.
 
 ## Risks and open questions
 
-- A phone's browser may refuse the allocation or kill the tab, so the sheet must fall back to the scripted model in words.
-- The owner has no phone measurements yet, so the cutoff may move.
-- Safari's seven-day eviction hits phones hardest, and the storage notice must say so.
+- A reader on a phone may expect a local model, so the "On a computer" wording must say why the sheet offers only the scripted model.
+- The owner's request named small models on phones; a model small enough for a phone that passes T81a's rule would reopen it, through the optional re-measure under Out of scope.
 
 ## Definition of done
 

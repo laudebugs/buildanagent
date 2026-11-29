@@ -6,17 +6,9 @@
 //
 // WebLLM throws `ToolCallOutputParseError` and similar errors when it cannot read the calls a model wrote. That is the
 // model's failure, not the engine's, so the bridge reports it as unparseable output rather than as an engine error.
-import { conversationOf, maxTokensOf, systemOf, textOf, usageOf } from "./messages.js";
+import { conversationOf, finishOf, maxTokensOf, systemOf, textOf, usageOf } from "./messages.js";
 import { splitReasoning } from "./reasoning.js";
-import type {
-  BridgeResult,
-  ChatBridge,
-  ChatRequest,
-  EngineCall,
-  EngineMessage,
-  EngineRequest,
-  FinishReason,
-} from "./types.js";
+import type { BridgeResult, ChatBridge, ChatRequest, EngineCall, EngineMessage, EngineRequest } from "./types.js";
 
 /** What `webllmToolsBridge()` takes besides the engine. */
 export interface ToolsBridgeOptions {
@@ -49,9 +41,6 @@ export function engineMessagesOf(request: ChatRequest): EngineMessage[] {
   }
   return messages;
 }
-
-const finishOf = (reason: string | null | undefined, hasCalls: boolean): FinishReason =>
-  hasCalls ? "tool_calls" : reason === "length" ? "length" : "stop";
 
 /** Creates the bridge over WebLLM's `tools` parameter. `call` is the engine's `chat.completions.create`, bound. */
 export function webllmToolsBridge(call: EngineCall, options: ToolsBridgeOptions): ChatBridge {

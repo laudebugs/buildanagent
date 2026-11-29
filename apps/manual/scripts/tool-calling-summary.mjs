@@ -1,7 +1,11 @@
 // Summarises the T81a tool-calling spike's results (scripts/tool-calling-spike.mjs) and applies the go/no-go rule the
-// owner confirmed on 2026-11-29. It prints one table row per model and bridge: the runs, the runs that finished and
-// their share, the failure modes and the median time per run. A run that answers without calling a tool fails, as
-// "no-tool-call".
+// owner confirmed on 2026-11-29. It prints one table row per model and bridge: the runs measured, the runs that
+// finished and their share, the failure modes, the median time per run and the runs not measured. A run that answers
+// without calling a tool fails, as "no-tool-call".
+//
+// A run not measured is one recorded as a runtime error because the page, its context or the browser had already
+// closed: the model never got to answer it. Such a row says nothing about the model, so the share leaves it out and the
+// table counts it apart. The runner reruns these runs on resume.
 //
 // The rule: a model passes with a bridge when at least 80% of its runs finish, and passes when it passes with either
 // WebLLM bridge. If Qwen3 0.6B passes, the picker offers all three models; if not but 1.7B or 4B passes, only the
@@ -18,6 +22,28 @@ const DEFAULT_RESULTS = fileURLToPath(
 const THRESHOLD = 0.8;
 const SIZES = ["0.6b", "1.7b", "4b"];
 const RUNS_PER_LISTING = 5;
+
+/** Playwright's message when the page, its context or the browser closed under a call. */
+const CLOSED = /Target page, context or browser has been closed|Target closed|Browser has been closed/;
+
+/** Whether a record is a run the model never got to answer, because the page or the browser had already closed. */
+export function notMeasured(record) {
+  return record.outcome === "runtime-error" && CLOSED.test(record.detail ?? "");
+}
+
+// The gate's text for a call it refused, as classify.ts reads it.
+const DENIED = /^Tool call ".*" was (denied|approved, but current policy now denies it)/;
+
+/**
+ * Whether a finished run included a call the example's own gate denied. The owner ruled on 2026-11-29 that such a
+ * call is not a failure; the strict count, which fails these runs too, is printed beside the share.
+ */
+export function finishedWithDenial(record) {
+  if (record.outcome !== "finished") return false;
+  return (record.loops ?? []).some((loop) =>
+    (loop.toolResults ?? []).some((result) => result.isError && DENIED.test(result.text)),
+  );
+}
 
 /** The records of a results file, the last one for each key, so a rerun of a run replaces it. */
 export function readResults(text) {
@@ -37,7 +63,7 @@ const median = (values) => {
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
-/** One row per cell: its runs, finished runs, failure modes and median time. */
+/** One row per cell: its runs measured, finished runs, failure modes, median time and runs not measured. */
 export function summarise(records) {
   const cells = new Map();
   for (const record of records) {
@@ -49,20 +75,27 @@ export function summarise(records) {
       model: record.cell.model,
       bridge: name,
       runs: 0,
+      unmeasured: 0,
       finished: 0,
+      denied: 0,
       modes: {},
       times: [],
       listings: new Set(),
     };
-    cell.runs += 1;
     cell.listings.add(record.listing);
+    cells.set(key, cell);
+    if (notMeasured(record)) {
+      cell.unmeasured += 1;
+      continue;
+    }
+    cell.runs += 1;
     if (record.outcome === "finished") {
       cell.finished += 1;
+      if (finishedWithDenial(record)) cell.denied += 1;
     } else {
       cell.modes[record.outcome] = (cell.modes[record.outcome] ?? 0) + 1;
     }
     if (typeof record.durationMs === "number") cell.times.push(record.durationMs);
-    cells.set(key, cell);
   }
   return [...cells.values()]
     .map((cell) => ({
@@ -98,9 +131,8 @@ export function verdict(rows) {
 const pad = (text, width) => String(text).padEnd(width);
 
 function print(rows) {
-  const header = ["model", "bridge", "listings", "runs", "finished", "share", "median s"];
-  const widths = [32, 21, 9, 6, 9, 7, 9, 0];
-  header.push("failures");
+  const header = ["model", "bridge", "listings", "runs", "finished", "share", "median s", "unmeasured", "failures"];
+  const widths = [32, 21, 9, 6, 9, 7, 9, 11, 0];
   console.log(header.map((cell, index) => pad(cell, widths[index])).join(""));
   for (const row of rows) {
     const modes = Object.entries(row.modes)
@@ -115,11 +147,22 @@ function print(rows) {
       row.finished,
       `${Math.round(row.share * 100)}%`,
       row.medianMs === undefined ? "-" : (row.medianMs / 1000).toFixed(1),
+      row.unmeasured,
       modes || "-",
     ];
     console.log(cells.map((cell, index) => pad(cell, widths[index])).join(""));
   }
   console.log("* Transformers.js, the second runtime: reported, but outside the rule's verdict.");
+  console.log("runs: the runs measured. unmeasured: runs the page or the browser closed before the model answered.");
+  for (const row of rows.filter((r) => r.denied > 0)) {
+    const strict = row.finished - row.denied;
+    console.log(
+      `${row.model} ${row.bridge}: strictly ${strict}/${row.runs} (${Math.round((strict / row.runs) * 100)}%), counting as failures the ${row.denied === 1 ? "finished run" : `${row.denied} finished runs`} with a call the gate denied.`,
+    );
+  }
+  for (const row of rows.filter((r) => r.unmeasured > 0)) {
+    console.log(`${row.model} ${row.bridge}: ${row.runs} runs measured, ${row.unmeasured} not measured.`);
+  }
 }
 
 function main() {
