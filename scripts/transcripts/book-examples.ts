@@ -9,7 +9,7 @@
 // examples/lib/check.ts installs the gateway's offline setup before anything else runs.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,8 +19,41 @@ import { transcriptRun } from "./write.mjs";
 
 const TSX = import.meta.resolve("tsx");
 const SOURCE_CONDITION = fileURLToPath(new URL("./source-condition.mjs", import.meta.url));
+const PACKAGES_DIR = fileURLToPath(new URL("../../packages/", import.meta.url));
 /** How long one example may run before it is killed, shorter than the test's own 60-second limit. */
 const EXAMPLE_TIMEOUT_MS = 45_000;
+
+/**
+ * A tsconfig whose `paths` send each `@buildanagent/*` export to the file its `source` condition names. Bun has no
+ * `module.registerHooks` for source-condition.mjs to call, and its runtime `onResolve` plugins never see a bare
+ * package specifier. Its `--conditions=source` flag would reach third-party packages too, and pi-schema 1.5.2 declares
+ * `source` for files its tarball omits. Bun does apply `paths` to bare specifiers, and only to the ones listed, so this
+ * gives the same resolution as the Node hook for our own packages alone.
+ */
+function sourcePathsTsconfig(): string {
+  const paths: Record<string, string[]> = {};
+  for (const dir of readdirSync(PACKAGES_DIR)) {
+    let manifest: { name?: string; exports?: Record<string, { source?: string } | string> };
+    try {
+      manifest = JSON.parse(readFileSync(join(PACKAGES_DIR, dir, "package.json"), "utf8"));
+    } catch {
+      continue;
+    }
+    for (const [key, target] of Object.entries(manifest.exports ?? {})) {
+      if (typeof target === "string" || target.source === undefined) continue;
+      paths[manifest.name + key.slice(1)] = [join(PACKAGES_DIR, dir, target.source)];
+    }
+  }
+  return JSON.stringify({ compilerOptions: { baseUrl: "/", paths } });
+}
+
+/** The flags that make an example resolve our workspace packages through their `source` condition, on either runtime. */
+function sourceConditionArgs(home: string): string[] {
+  if (process.versions.bun === undefined) return ["--import", SOURCE_CONDITION];
+  const tsconfig = join(home, "tsconfig.json");
+  writeFileSync(tsconfig, sourcePathsTsconfig());
+  return [`--tsconfig-override=${tsconfig}`];
+}
 
 /** What differs between packages. */
 export interface BookExamplesOptions {
@@ -54,7 +87,7 @@ async function runExample(
   };
   const args = ["--import", TSX];
   const transcript = transcriptRun(args, env);
-  args.push("--import", SOURCE_CONDITION, join(examplesDir, file));
+  args.push(...sourceConditionArgs(home), join(examplesDir, file));
   try {
     const result = await new Promise<{ exit: number | null; out: string }>((done) => {
       const child = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
