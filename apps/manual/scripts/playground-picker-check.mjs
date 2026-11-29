@@ -18,9 +18,12 @@
 // - cached files without the browser's mark show the manage dialog, a cache without the library reads as not
 //   downloaded, and neither check fetches anything;
 // - another tab's choice and download mark show in the picker at once;
+// - a choice made in another tab while the dialog is open makes its Run load nothing and say so, and leaves the newly
+//   chosen model alone; after another tab removes a model this page downloaded, Run here asks again;
 // - a remembered download the browser has deleted asks again, a page without localStorage still works, the scripted
 //   choice runs with no dialog, and the other harnesses' tabs show the scripted model without a picker;
-// - every text of the picker and the dialog reaches 4.5:1 on its background, and axe-core finds no violation.
+// - every text of the picker and the dialog reaches 4.5:1 on its background, and axe-core finds no violation on the
+//   page, the open picker or the dialog.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground-picker`. `--playwright <path>` (or PLAYWRIGHT_CORE) names a playwright-core folder where the
@@ -183,6 +186,8 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
   const { page, counts } = session;
   try {
     const tab = await openPanel(page);
+    // The page-level rules, such as landmarks and the page's heading order, with the panel open and the list closed.
+    assert.deepEqual(await axeViolations(page), [], "axe-core on the playground page");
     // The picker: two groups, three models, the scripted model chosen, 1.7B recommended, the build's sizes.
     const picker = await pickerOf(tab);
     assert.match(picker.toggle, /Model: Scripted model/, picker.toggle);
@@ -421,6 +426,64 @@ async function checkEdges(browser, origin, worker) {
     await fromAnotherTab(session.context, origin, "manual-playground-model-ready", ready);
     await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Ready/ }).waitFor();
     results.push("another tab: its choice and its download mark show in this page's picker at once");
+    await session.context.close();
+  }
+  // A switch while the dialog is open: confirming downloads nothing, and the newly chosen model is left alone.
+  {
+    const choice = `localStorage.setItem("manual-playground-model", "1.7b");`;
+    const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [choice] });
+    const { page } = session;
+    const tab = await openPanel(page);
+    await tab.locator(".playground__run").first().click();
+    const dialog = page.locator("dialog.playground-setup[open]");
+    await dialog.waitFor();
+    assert.match((await dialog.textContent()) ?? "", /Download Qwen3 1\.7B/);
+    await fromAnotherTab(session.context, origin, "manual-playground-model", "4b");
+    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B/ }).waitFor();
+    await dialog.locator(".playground-setup__download").click();
+    assert.equal(await result(tab), "Not run: you chose another model.");
+    assert.deepEqual(session.counts(), { worker: 0, weights: 0 }, "the dialog's model loaded after the switch");
+    assert.match((await pickerOf(tab)).toggle, /Qwen3 4B.*Download needed/, "the newly chosen model changed state");
+    assert.equal(await page.evaluate(() => localStorage.getItem("manual-playground-model-ready")), null);
+    results.push(
+      "switched: a switch while the dialog is open loads nothing, and the Run says another model was chosen",
+    );
+    await session.context.close();
+  }
+  // A confirmation lasts only as long as the download: another tab removes it, and this page's next Run asks again.
+  {
+    const choice = `localStorage.setItem("manual-playground-model", "1.7b");`;
+    const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [choice] });
+    const { page } = session;
+    const tab = await openPanel(page);
+    const run = tab.locator(".playground__run").first();
+    const dialog = page.locator("dialog.playground-setup[open]");
+    const radio = (key) => tab.locator(`.playground-models__radio[value="${key}"]`);
+    await run.click();
+    await dialog.waitFor();
+    await dialog.locator(".playground-setup__download").click();
+    assert.match(await result(tab), /^Finished against Qwen3 1\.7B on this device/);
+    // A Run on Qwen3 4B ends the 1.7B worker, so this page holds 1.7B only in the cache.
+    await tab.locator(".playground-models__toggle").click();
+    await radio("4b").check();
+    await page.keyboard.press("Escape");
+    await run.click();
+    await dialog.waitFor();
+    await dialog.locator(".playground-setup__download").click();
+    assert.match(await result(tab), /^Finished against Qwen3 4B on this device/);
+    const ready = JSON.stringify({ "4b": "a5c9fab855e3ccbdfed2e7e69683d75f30332161" });
+    await fromAnotherTab(session.context, origin, "manual-playground-model-ready", ready);
+    await tab.locator(".playground-models__toggle").click();
+    await radio("1.7b").check();
+    await page.keyboard.press("Escape");
+    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 1\.7B.*Download needed/ }).waitFor();
+    const weights = session.counts().weights;
+    await run.click();
+    await dialog.waitFor();
+    assert.match((await dialog.textContent()) ?? "", /Download Qwen3 1\.7B to this browser\?/);
+    assert.equal(session.counts().weights, weights, "the removed model downloaded again before the dialog");
+    await page.keyboard.press("Escape");
+    results.push("removed elsewhere: after another tab removes a model this page downloaded, Run asks again");
     await session.context.close();
   }
   // No localStorage: the picker still chooses and Run still asks.

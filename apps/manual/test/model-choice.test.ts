@@ -216,13 +216,13 @@ describe("the size reader", () => {
     );
     // The size pattern's legitimate matches, by file: the help text's size of esbuild, which no model pin changes.
     const allowed: Readonly<Record<string, readonly string[]>> = { "src/scripts/playground.ts": ["3 MB"] };
-    const sizeWords = /\b\d+(\.\d+)?\s?[MG]B\b/g;
+    const sizeWords = /\b\d+(\.\d+)?\s?(?:[KMG]i?B|(?:kilo|mega|giga)bytes?)\b/gi;
     for (const file of files) {
       const text = readFileSync(join(APP, file), "utf8");
       const digits = text.replace(/(\d)_(?=\d)/g, "$1");
       for (const number of numbers) expect(digits.includes(number), `${file} holds ${number}`).toBe(false);
       for (const word of words) expect(text.includes(word), `${file} holds "${word}"`).toBe(false);
-      const { strings, literals } = code.test(file) ? tokensOf(file, text) : { strings: [text], literals: [] };
+      const { strings, literals } = code.test(file) ? tokensOf(file, text) : markupTokensOf(file, text);
       for (const value of literals) {
         expect(value < 10_000_000 || /^10*$/.test(String(value)), `${file} holds the number ${value}`).toBe(true);
       }
@@ -245,6 +245,15 @@ describe("the size reader", () => {
     expect(literals).toContain(986_000_000);
     expect(strings.some((text) => /986 MB/.test(text))).toBe(true);
   });
+
+  it("reads the scripts of an .astro or .html file, and a bigint", () => {
+    const astro = ["---", "const a = 986_000_000n;", "---", "<p>Hi</p>", "<script>const b = 9.86e8;</script>"].join(
+      "\n",
+    );
+    expect(markupTokensOf("x.astro", astro).literals).toEqual([986_000_000, 986_000_000]);
+    const html = '<p>Hi</p><script type="module">const c = `986 MB`;</script>';
+    expect(markupTokensOf("x.html", html).strings.some((text) => /986 MB/.test(text))).toBe(true);
+  });
 });
 
 /** The text of every string literal and template part in a script, and the value of every number literal. */
@@ -255,10 +264,27 @@ function tokensOf(file: string, text: string): { strings: string[]; literals: nu
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) strings.push(node.text);
     if (ts.isNumericLiteral(node)) literals.push(Number(node.getText(source).replace(/_/g, "")));
+    if (ts.isBigIntLiteral(node)) literals.push(Number(node.getText(source).replace(/[_n]/g, "")));
     ts.forEachChild(node, visit);
   };
   visit(source);
   return { strings, literals };
+}
+
+/**
+ * The same for an .astro or .html file: its whole text, for the sizes its markup shows, and the strings and numbers of
+ * its frontmatter and its <script> blocks, which tokensOf() reads as TypeScript.
+ */
+function markupTokensOf(file: string, text: string): { strings: string[]; literals: number[] } {
+  const scripts = [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1] ?? "");
+  const frontmatter = file.endsWith(".astro") ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] : undefined;
+  const parts = [...(frontmatter === undefined ? [] : [frontmatter]), ...scripts].map((code) =>
+    tokensOf(`${file}.ts`, code),
+  );
+  return {
+    strings: [text, ...parts.flatMap((part) => part.strings)],
+    literals: parts.flatMap((part) => part.literals),
+  };
 }
 
 describe("the model's files in the cache", () => {

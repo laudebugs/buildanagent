@@ -13,7 +13,9 @@
 //
 // Choosing a model only stores the choice; the next Run, or the picker's "About the … download", opens the dialog,
 // and the picker says "Download needed" meanwhile. Moving through the models with the arrow keys never ends a
-// download in progress: a session that is loading keeps its worker until a Run starts on another model.
+// download in progress: a session that is loading keeps its worker until a Run starts on another model. A Run
+// whose model stops being the choice before it asks or loads ends there, with words that say so, and leaves the
+// newly chosen model alone.
 //
 // The choice is kept in localStorage (model-choice.ts), and another tab's change to it, or to what is downloaded,
 // shows here at once through the `storage` event. `?local-model=1.7b`, `?local-model=4b` or a bare
@@ -172,11 +174,17 @@ class LocalModelSession {
   }
 }
 
-/** What a Run gets from the picker: a local model, the scripted model, or nothing, when the reader cancelled. */
+/**
+ * What a Run gets from the picker: a local model, the scripted model, or nothing, when the reader cancelled the dialog
+ * or chose another model before the Run got its model.
+ */
 export type Prepared =
   | { readonly kind: "local"; readonly model: RunModel }
   | { readonly kind: "scripted" }
-  | { readonly kind: "cancelled" };
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "superseded" };
+
+const SUPERSEDED: Prepared = { kind: "superseded" };
 
 /** What the reader decided in the setup dialog. */
 type Decision = "download" | "scripted" | "cancel";
@@ -188,7 +196,10 @@ export class ModelController {
   readonly #sessions = new Map<string, LocalModelSession>();
   readonly #views = new Set<{ readonly node: HTMLElement; readonly render: () => void }>();
   // The models the reader agreed to download on this page, so a failed or interrupted download goes on without asking.
+  // A confirmation covers one download: once the download finishes, the key moves to #downloaded.
   readonly #confirmed = new Set<string>();
+  // The models this page downloaded, which a later Run loads after the worker's cache check, even without storage.
+  readonly #downloaded = new Set<string>();
   #choice: ModelKey;
   #gpu: Promise<string | undefined> | undefined;
   #gpuProblem: string | undefined;
@@ -223,8 +234,29 @@ export class ModelController {
         const stored = storedChoice(this.#storage);
         if (stored !== undefined && (stored === SCRIPTED || this.#sessions.has(stored))) this.#select(stored);
       }
+      if (key === READY_KEY || key === null) this.#forgetRemoved();
       if (key === CHOICE_KEY || key === READY_KEY || key === null) this.#render();
     });
+  }
+
+  /**
+   * Drops this page's consent for every model another tab removed, unless its worker here holds it or is busy with it,
+   * so the next Run asks before it downloads the model again.
+   */
+  #forgetRemoved(): void {
+    for (const [key, session] of this.#sessions) {
+      if (rememberedReady(this.#storage, session.spec) || session.loaded || session.busy) continue;
+      this.#confirmed.delete(key);
+      this.#downloaded.delete(key);
+    }
+  }
+
+  /** Records that the model loaded, so any confirmation ends with the download it was given for. */
+  #finished(spec: LocalModelSpec): void {
+    rememberReady(this.#storage, spec, true);
+    this.#confirmed.delete(spec.key);
+    this.#downloaded.add(spec.key);
+    this.#render();
   }
 
   /** Whether the build ships the local models, so the picker has anything to offer beyond the scripted model. */
@@ -484,19 +516,20 @@ export class ModelController {
         session.dispose();
         rememberReady(this.#storage, spec, false);
         this.#confirmed.delete(spec.key);
+        this.#downloaded.delete(spec.key);
         this.#render();
       });
       return;
     }
     const decision = await this.#dialogFor().setup(spec, download, opener, false);
-    if (decision !== "download") return;
+    // The choice may have changed while the dialog was open; the download was confirmed for this model only.
+    if (decision !== "download" || this.#choice !== spec.key) return;
     this.#confirmed.add(spec.key);
     if ((await this.#checkGpu()) !== undefined) return;
     this.#freeOthers(spec.key);
     try {
       await session.load();
-      rememberReady(this.#storage, spec, true);
-      this.#render();
+      this.#finished(spec);
     } catch {
       // The status line already says why, in words.
     }
@@ -517,21 +550,23 @@ export class ModelController {
     }
     session.set({ kind: "checking" });
     const problem = await this.#checkGpu();
+    // The reader chose another model meanwhile, by an arrow key or from another tab: this Run is no longer theirs.
+    if (this.#choice !== spec.key) return this.#supersede(session);
     if (problem !== undefined) {
       session.set({ kind: "scripted", why: failureMessage({ kind: "no-webgpu", detail: problem }, spec.label) });
       return { kind: "scripted" };
     }
     let asked = this.#confirmed.has(spec.key);
-    if (!asked && rememberedReady(this.#storage, spec)) {
+    // A model downloaded once loads without the dialog only while its files are still in the cache.
+    if (!asked && (this.#downloaded.has(spec.key) || rememberedReady(this.#storage, spec))) {
       // The browser may have deleted the files since; the worker's cache check reads no weight.
       const cached = await session.cached().catch(() => undefined);
-      // The reader chose another model meanwhile, which may have ended this worker: the answer means nothing.
-      if (this.#choice !== spec.key) {
-        session.set({ kind: "idle" });
-        return { kind: "cancelled" };
-      }
+      if (this.#choice !== spec.key) return this.#supersede(session);
       // Only a real "not there" clears the mark; a check that failed leaves it, and the dialog asks this time.
-      if (cached === false) rememberReady(this.#storage, spec, false);
+      if (cached === false) {
+        rememberReady(this.#storage, spec, false);
+        this.#downloaded.delete(spec.key);
+      }
       asked = cached === true;
     }
     session.set({ kind: "idle" });
@@ -544,13 +579,21 @@ export class ModelController {
         this.choose(SCRIPTED);
         return { kind: "scripted" };
       }
+      // The choice changed while the dialog was open: the consent was for a model no longer chosen.
+      if (this.#choice !== spec.key) return SUPERSEDED;
       this.#confirmed.add(spec.key);
     }
     this.#freeOthers(spec.key);
     const model = await session.load();
-    rememberReady(this.#storage, spec, true);
-    this.#render();
+    this.#finished(spec);
     return { kind: "local", model };
+  }
+
+  /** Ends a Run whose model is no longer chosen: its worker goes, so it holds no memory for a model nobody runs. */
+  #supersede(session: LocalModelSession): Prepared {
+    session.dispose();
+    this.#render();
+    return SUPERSEDED;
   }
 }
 
@@ -711,8 +754,9 @@ export function controllerFor(
 
 /**
  * Runs `program` as runInFrame() does, on the chosen model when the listing's harness uses it: the local model,
- * after the dialog when it would download, or the scripted model. Undefined when the reader cancelled the dialog. A
- * model that fails to load ends the run as an error that says why, without starting the frame.
+ * after the dialog when it would download, or the scripted model. A run that never started, because the reader
+ * cancelled the dialog or chose another model meanwhile, comes back as the words its results show. A model that fails
+ * to load ends the run as an error that says why, without starting the frame.
  */
 export async function runListing(
   program: string | PlaygroundProgram,
@@ -721,7 +765,7 @@ export async function runListing(
     readonly models?: ModelController | undefined;
     readonly opener?: HTMLElement | undefined;
   },
-): Promise<PlaygroundRun | undefined> {
+): Promise<PlaygroundRun | string> {
   const { harness, models, opener, ...rest } = options;
   if (models === undefined || opener === undefined || harness !== LOCAL_HARNESS) return runInFrame(program, rest);
   let prepared: Prepared;
@@ -733,10 +777,14 @@ export async function runListing(
       error instanceof LocalModelError ? failureMessage(error.failure, spec?.label ?? "The model") : String(error);
     return { status: "error", checks: [], logs: [], error: message };
   }
-  if (prepared.kind === "cancelled") return undefined;
+  if (prepared.kind === "cancelled") return CANCELLED;
+  if (prepared.kind === "superseded") return SUPERSEDED_RUN;
   if (prepared.kind === "scripted") return runInFrame(program, rest);
   return runInFrame(program, { timeoutMs: LOCAL_TIMEOUT_MS, ...rest, model: prepared.model });
 }
 
 /** The words a Run's results show when the reader cancelled the download. */
-export const CANCELLED = "Not run: the model was not downloaded. Choose the scripted model, or press Run again.";
+const CANCELLED = "Not run: the model was not downloaded. Choose the scripted model, or press Run again.";
+
+/** The words a Run's results show when the reader chose another model before the Run got its model. */
+const SUPERSEDED_RUN = "Not run: you chose another model.";

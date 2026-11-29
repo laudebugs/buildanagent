@@ -14,7 +14,7 @@ import { checkLine } from "../playground/editor/region.js";
 import { VIRTUAL_ROOT } from "../playground/pack-types.js";
 import { type EditorFiles, megabytes } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
-import { CANCELLED, type ModelController, runListing } from "./playground-model.js";
+import { type ModelController, runListing } from "./playground-model.js";
 
 /** What a runnable tab's editor area needs from the panel. */
 export interface EditorTab {
@@ -151,7 +151,7 @@ export function addEditorTab(tab: EditorTab): void {
       models: tab.models,
       opener: run,
     });
-    if (outcome === undefined) results.replaceChildren(element("p", "playground__status", CANCELLED));
+    if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
     else renderRun(results, outcome, bookText === undefined ? undefined : where(bookText));
   };
 
@@ -235,7 +235,7 @@ export function addEditorTab(tab: EditorTab): void {
       { code: compiled.code },
       { frameUrl: tab.frame, container: tab.content, harness: tab.harness, models: tab.models, opener: run },
     );
-    if (outcome === undefined) results.replaceChildren(element("p", "playground__status", CANCELLED));
+    if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
     else renderRun(results, outcome, where(code));
   };
 

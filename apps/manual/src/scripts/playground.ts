@@ -28,7 +28,7 @@ import {
 } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
-import { CANCELLED, controllerFor, LOCAL_HARNESS, type ModelController, runListing } from "./playground-model.js";
+import { controllerFor, LOCAL_HARNESS, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
 
 const MANIFEST_URL = "/playground/manifest.json";
@@ -178,7 +178,7 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
           models,
           opener: run,
         });
-        if (outcome === undefined) results.replaceChildren(element("p", "playground__status", CANCELLED));
+        if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
         else renderRun(results, outcome);
       } finally {
         run.removeAttribute("aria-disabled");
