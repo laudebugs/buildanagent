@@ -12,6 +12,9 @@
 import assert from "node:assert/strict";
 import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
+// The Notes button the reader can see: the corner one, or on a phone the toolbar's (src/components/SiteHeader.astro).
+const NOTES_BUTTON = ":is(.notes-open, [data-tool-notes]):visible";
+
 const { chromium, webkit, devices } = loadPlaywright();
 // --webkit runs it in WebKit, Safari's engine, when `npx playwright install webkit` has installed it.
 const engine = process.argv.includes("--webkit") ? webkit : chromium;
@@ -62,7 +65,7 @@ async function checkFields(where, expectShown = []) {
 await page.goto(`${origin}/tools/`);
 const meta = await page.getAttribute("meta[name='viewport']", "content");
 check(!/maximum-scale|user-scalable/.test(meta), `the viewport meta forbids no zoom (${meta})`);
-await page.waitForSelector(".notes-open");
+await page.waitForSelector(".notes-open", { state: "attached" });
 await checkFields("chapter, nothing open");
 
 // The sheet that a selection opens to mark the passage and take its note.
@@ -76,7 +79,7 @@ await selectIn(page, 1, 20, 60);
 await waitForOffer(page);
 // The sheet covers the Notes button; Escape closes it and gives the selection back for the panel.
 await page.keyboard.press("Escape");
-await page.click(".notes-open");
+await page.click(NOTES_BUTTON);
 await page.click(".notes-dialog__selection >> text=Add note");
 await page.waitForSelector("#notes-field", { state: "visible" });
 await checkFields("note dialog", ["textarea.notes-dialog__field"]);

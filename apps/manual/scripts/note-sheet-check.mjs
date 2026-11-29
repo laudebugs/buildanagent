@@ -40,7 +40,7 @@ async function openSheet(page, note, at = 0.5, { touch = true, length = 70 } = {
   await page.goto(`${origin}/tools/`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   await selectIn(page, 2, 10, length);
   await markSelection(page, "blue");
   await reopen(page, at, touch);
@@ -317,7 +317,7 @@ async function runTapOffer(name, browser) {
   await page.goto(`${origin}/tools/`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   // A tap on the chapter's title makes the finger the last thing the page heard, as a long press would.
   await page.locator("h1").tap();
   const quote = await selectIn(page, 2, 10, 40);

@@ -112,7 +112,7 @@ try {
 
   // 2. A chapter whose addresses the server rewrote is saved and reported, not dropped in silence.
   await page.goto(`${origin}/tools/`);
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   check(
     await page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
     "the next page is controlled by the worker",
@@ -169,7 +169,7 @@ try {
   }
 
   await page.goto(`${origin}/tools/`);
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   await page.evaluate(() => {
     const paragraph = [...document.querySelectorAll("article p")].find((p) => p.textContent.trim().length > 200);
     const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
@@ -188,7 +188,7 @@ try {
   await page.click(".notes-pop__act[data-action='save']");
   await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
   await page.reload();
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   check(
     await page.evaluate(() => CSS.highlights.get("manual-hl-green")?.size === 1),
     "offline, a highlight saved offline is still there after a reload",

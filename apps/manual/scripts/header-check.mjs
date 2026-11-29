@@ -7,13 +7,15 @@
 // - a phone's header hides on a scroll down, returns on the first scroll up, stays shown near the top, ignores a move
 //   under 8px, stays shown while the menu or search is open or keyboard focus is inside it, and is revealed when focus
 //   moves into it; with prefers-reduced-motion it still hides, with no transition;
-// - the settings slot holds the reading settings button, shown in the row between the search and the theme picker;
+// - on a desktop the settings slot's reading settings button shows in the row before the theme picker; on a phone the
+//   row holds only the wordmark, with its "manual" label in full, Search and Menu, and the reading tools sit in the
+//   toolbar at the window's foot (scripts/toolbar-check.mjs checks that toolbar);
 // - the progress line is about 0 at the top of a chapter, about 50% in the middle and 100% at the end of its main text,
 //   rides the header's bottom edge and stays at the top of the window while a phone's header is hidden, and a page
 //   that is not a chapter has none;
 // - a heading a link jumps to, down or up, shows fully below the header, and the chapter rails stick below it;
-// - the phone menu opens, lists Contents, Glossary, Sources and Notes, closes on Escape, on a tap outside and on a
-//   link, returns focus, and its Notes entry opens the notes panel; the search button opens the search field;
+// - the phone menu opens, lists Contents, Glossary, Sources and the shared links, closes on Escape, on a tap outside and
+//   on a link, and returns focus; the search button opens the search field;
 // - the note popover and the Notes button never sit under the header, and a glossary card opens below it;
 // - opening the "All chapters" list on a phone moves the progress line's end with the article;
 // - a chapter page has no axe-core violation, with the header in both modes of the phone.
@@ -76,12 +78,13 @@ const open = async (browser, options, url = CHAPTER) => {
   const context = await browser.newContext({ serviceWorkers: "block", ...options });
   const page = await context.newPage();
   await page.goto(`${origin}${url}`, { waitUntil: "load" });
-  await page.waitForSelector(".notes-open");
+  // On a phone the corner Notes button is not drawn (the toolbar's takes its place), so this waits for it in the DOM.
+  await page.waitForSelector(".notes-open", { state: "attached" });
   await settle(page);
   return { context, page };
 };
 
-async function common(page, height) {
+async function common(page, height, phone = false) {
   const header = await rect(page, ".site-header");
   check(near(header.height, height, 0.5), `the header is ${height}px tall (measured ${header.height})`);
   check(
@@ -89,15 +92,16 @@ async function common(page, height) {
     "the header is sticky",
   );
   check(
-    await page.evaluate(() => {
-      const slot = document.querySelector(".site-header [data-slot='settings']");
-      const button = slot?.querySelector("[data-reading-button]");
-      const theme = document.querySelector(".site-header [data-theme-picker]");
-      if (!button || button.hidden || !theme) return false;
-      const box = button.getBoundingClientRect();
-      // The slot is laid out as its contents, so the button is one of the tools; DOM order puts it before the toggle.
-      return box.width > 0 && box.right <= theme.getBoundingClientRect().left;
-    }),
+    phone ||
+      (await page.evaluate(() => {
+        const slot = document.querySelector(".site-header [data-slot='settings']");
+        const button = slot?.querySelector("[data-reading-button]");
+        const theme = document.querySelector(".site-header [data-theme-picker]");
+        if (!button || button.hidden || !theme) return false;
+        const box = button.getBoundingClientRect();
+        // The slot is laid out as its contents, so the button is one of the tools; DOM order puts it before the toggle.
+        return box.width > 0 && box.right <= theme.getBoundingClientRect().left;
+      })),
     "the settings slot's Aa button is shown in the row, before the theme picker",
   );
   // The progress line.
@@ -150,7 +154,7 @@ async function jumps(page, bottom, name) {
 }
 
 async function overlaps(page, bottom, touch) {
-  const notes = await rect(page, ".notes-open");
+  const notes = await rect(page, touch ? "[data-tool-notes]" : ".notes-open");
   check(notes.top >= bottom, "the Notes button is below the header");
   // A highlight placed just under the header, whose popover would open above it if the window had room there.
   await page.evaluate(() => localStorage.clear());
@@ -325,7 +329,7 @@ async function allChapters(browser) {
 
 async function phone(browser) {
   const { context, page } = await open(browser, iphone);
-  await common(page, 52);
+  await common(page, 52, true);
   check(
     (await page.evaluate(() => getComputedStyle(document.querySelector(".site-header__nav")).display)) === "none",
     "the links are not in the phone's row",
@@ -349,8 +353,20 @@ async function phone(browser) {
   });
   check(
     row.rows === 1 && row.overflow <= 0,
-    "the search, theme and menu buttons share one row and the page does not scroll sideways",
+    "the search and menu buttons share one row and the page does not scroll sideways",
   );
+  const shown = await page.evaluate(() =>
+    [...document.querySelectorAll(".site-header__tools button")]
+      .filter((el) => el.getBoundingClientRect().width > 0)
+      .map((el) => el.getAttribute("aria-label")),
+  );
+  check(JSON.stringify(shown) === JSON.stringify(["Search", "Menu"]), `the row holds only Search and Menu (${shown})`);
+  const word = await page.evaluate(() => {
+    const name = document.querySelector(".site-header__wordmark");
+    const kind = document.querySelector(".site-header__kind");
+    return { clipped: name.scrollWidth > name.clientWidth, kind: kind.getBoundingClientRect().width };
+  });
+  check(!word.clipped && word.kind > 1, "the wordmark shows in full, with its manual label");
 
   // Hide and show.
   await scrollTo(page, 40);
@@ -407,9 +423,8 @@ async function phone(browser) {
     els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()),
   );
   check(
-    JSON.stringify(names) ===
-      JSON.stringify(["Contents", "Glossary", "Sources", "Docs", "Manual", "Site", "GitHub", "Notes"]),
-    `the menu lists Contents, Glossary, Sources, Docs, Manual, Site, GitHub and Notes (${names})`,
+    JSON.stringify(names) === JSON.stringify(["Contents", "Glossary", "Sources", "Docs", "Manual", "Site", "GitHub"]),
+    `the menu lists Contents, Glossary, Sources, Docs, Manual, Site and GitHub (${names})`,
   );
   check(
     await page.evaluate(() => document.activeElement?.closest("[data-menu]") !== null),
@@ -428,15 +443,6 @@ async function phone(browser) {
   await page.click("[data-menu-button]");
   await page.touchscreen.tap(200, 400);
   check((await page.getAttribute("[data-menu-button]", "aria-expanded")) === "false", "a tap outside closes the menu");
-  await page.click("[data-menu-button]");
-  await page.click("[data-menu-notes]");
-  await page.waitForSelector(".notes-dialog[open]");
-  check(
-    (await page.getAttribute("[data-menu-button]", "aria-expanded")) === "false",
-    "the Notes entry opens the notes panel and closes the menu",
-  );
-  await page.keyboard.press("Escape");
-  await settle(page);
 
   // Search.
   await scrollTo(page, 0);
@@ -472,12 +478,10 @@ async function phone(browser) {
     !(await page.evaluate(() => !!document.querySelector("[data-reading-progress]"))),
     "the glossary has no progress line",
   );
-  check((await page.$("[data-menu-notes]:not([hidden])")) === null, "(no Notes entry is shown off a chapter)");
   await page.click("[data-menu-button]");
   check(
-    !(await page.evaluate(() => !!document.querySelector(".notes-open"))) &&
-      (await page.$$eval("[data-menu] button", (b) => b.every((e) => e.hidden))),
-    "the menu shows no Notes entry off a chapter",
+    (await page.$$eval("[data-menu] button", (b) => b.length)) === 0,
+    "the menu holds links only, with no Notes entry",
   );
   await context.close();
 
@@ -514,7 +518,8 @@ async function screenshots(browser, name) {
   const top = { x: 0, y: 0, width: 1280, height: 400 };
   // The theme button opens the theme list; a pick applies at once and Escape closes the list.
   const pickTheme = async (p, theme) => {
-    await p.click(".site-header [data-theme-picker]");
+    // The header's theme button on a desktop, the toolbar's on a phone: whichever shows.
+    await p.locator("[data-theme-picker]:visible").click();
     await p.check(`.site-header [data-theme-panel] input[value="${theme}"]`);
     await p.keyboard.press("Escape");
   };

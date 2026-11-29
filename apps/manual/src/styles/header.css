@@ -577,9 +577,7 @@ body {
     bottom: 0;
     z-index: 30;
     box-sizing: border-box;
-    display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
+    display: block;
     height: var(--toolbar-space);
     padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     border-top: 1px solid var(--color-rule);
@@ -634,6 +632,14 @@ body {
   :root .reading-panel[data-sheet]::backdrop {
     bottom: var(--toolbar-space, 0px);
   }
+}
+
+/* The row of tools inside the toolbar's landmark: equal columns across the window, as many as the tools that show. */
+.tool-bar__tools {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  height: 100%;
 }
 
 /* A tool: its icon over its one-word label, the whole cell a target at least 44px square. Its label, not its colour,

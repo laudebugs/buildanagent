@@ -51,10 +51,10 @@ test("the phone menu holds links only: Notes moved to the toolbar", () => {
 });
 
 test("the phone toolbar is a labelled toolbar of five tools, each named by its visible word", () => {
-  const bar = /<nav class="tool-bar"[^>]*>([\s\S]*?)<\/nav>/.exec(component);
-  assert.ok(bar, "SiteHeader.astro renders the toolbar");
-  assert.match(bar[0], /role="toolbar"/);
-  assert.match(bar[0], /aria-label="Reading tools"/);
+  const bar = /<nav class="tool-bar" aria-label="Reading tools" data-tool-bar>([\s\S]*?)<\/nav>/.exec(component);
+  assert.ok(bar, "SiteHeader.astro renders the toolbar in a navigation landmark");
+  // A nav element cannot take the toolbar role, so the row inside it does.
+  assert.match(bar[0], /<div class="tool-bar__tools" role="toolbar" aria-label="Reading tools"/);
   const body = bar[1] ?? "";
   const labels = [...body.matchAll(/<span class="tool-bar__label">([^<]+)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(labels, ["Contents", "Text", "Theme", "Try it", "Notes"]);
@@ -68,9 +68,13 @@ test("the phone toolbar is a labelled toolbar of five tools, each named by its v
     assert.match(button, /tabindex="-1"/, button);
   }
   // A tool whose visible word is not its whole name keeps that word first in its name (WCAG 2.5.3).
-  const names = [...body.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1] ?? "");
+  const names = [...body.matchAll(/<(?:a|button)[^>]*\baria-label="([^"]+)"/g)].map((m) => m[1] ?? "");
   assert.ok(names.length >= 2);
-  for (const name of names) assert.ok(labels.some((label) => name.startsWith(label ?? "?")), name);
+  for (const name of names)
+    assert.ok(
+      labels.some((label) => name.startsWith(label ?? "?")),
+      name,
+    );
   // The toolbar sits after the header, not inside it: the header's transform would carry a fixed child with it.
   assert.ok(component.indexOf("</header>") < component.indexOf('<nav class="tool-bar"'));
 });
