@@ -325,14 +325,30 @@ The paragraph added to § Choosing a model after the owner approved the model-ro
 | 217 | After the code review: the Anthropic measurement (Opus 5.5 at `low` against Sonnet 5.5, about 7% more per solved task) is dated "As of November 2026", like the chapter's prices | § Choosing a model | ✏️ | [Optimizing for cost and intelligence](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence), read 2026-11-28: the page reports the measurement without a date of its own, and results of this kind move with each release. Row 208's figures are unchanged |
 | 218 | After the independent writing review: the measurement sentence is split in two, so Opus's token prices (twice Sonnet's) come first and "yet" introduces the equal share of tasks solved at about 7% more per solved task | § Choosing a model | ✅ | Re-check of row 208 against the page's "but on the SWE-bench Pro subset Opus 5.5 at `low` solved about the same share of tasks as Sonnet 5.5 at its default": wording only; the price ratio, the effort level, the 7% and the "subset of SWE-bench Pro" are unchanged |
 
+## Key points (2026-11-28)
+
+The Key points section restates the chapter's thesis and each section's main claim, so each row below checks one bullet against the rows that back it.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 219 | A model call sends the whole conversation and gets back one message, often as a stream of pieces. | Key points, Opening | ✅ | Restates the chapter's opening summary paragraph's first sentence: rows 3 (the call is stateless and sends the full history) and 30 (the reply can arrive as a stream). The bullet drops the paragraph's list of what the later sections cover; each of those has its own bullet |
+| 220 | Every message carries a role, and because the model keeps nothing between calls, a request can grow only as large as the model's context window. | Key points, § Messages and roles | ✅ | Rows 5, 6 and 17 back the roles and the stateless request; row 114 backs the context window as the limit on a request's size |
+| 221 | A stream hands you the answer in deltas, and a delta is provisional: only the message at the end says what the model finished saying. We recommend showing deltas to people as they arrive but storing, billing and acting on the final message alone. | Key points, § Streams | ✅ | Rows 30 and 104 back that a delta is provisional and the final message is the one that counts; row 99 defines a delta. Row 31 (⚠️) is the recommendation, marked "We recommend": the ✅ covers a faithful restatement, including that marking, not proof |
+| 222 | A call is billed for the tokens you send and the tokens you get back, each class at its own rate, and a cache read costs a fraction of an uncached input token while the cache holds it. | Key points, § Usage | ✅ | Rows 34 and 35 back the billed classes and their names; rows 41 and 46 back the cache read's lower price; row 106 backs "only while the cache holds it" |
+| 223 | Keep the system prompt short and freeze it for the session, because changing it breaks both the prompt cache and the prefix check on thinking signatures. | Key points, § The system prompt | ✅ | Rows 53, 54 and 64 back the short, frozen prompt; rows 58 and 59 back the cache break; rows 61 and 84 back the prefix check that reaches back to the system prompt |
+| 224 | Start with the most capable model, then try smaller ones against your evals. | Key points, § Choosing a model | ✅ | Rows 65, 66, 67 and 68 back starting with the most capable model and trying smaller ones against evals |
+| 225 | We recommend comparing models by the cost of each task that passes your evals, not by the price of a call. | Key points, § Choosing a model | ✅ | Row 75 (⚠️) is the recommendation: the ✅ covers a faithful restatement, including the "we recommend" marking, not proof |
+| 226 | Our rule is to prompt, retrieve and measure first, and to tune a model only for a behaviour gap that prompting could not close. A tuned model is a new model: it has its own price, it retires with its base model, and it needs the same safety and regression evals as any new model. | Key points, § Tuning | ✅ | Rows 154, 155 and 157 back tuning for a behaviour gap and prompting first; rows 165 and 172 back the tuned model's own price and its retirement with its base model. Row 197 (⚠️) is our closing rule, marked "Our rule", and row 177 (⚠️) is our safety conclusion, marked "We conclude": the ✅ covers a faithful restatement, including those markings, not proof |
+| 227 | A thinking block comes back with a signature, and the signature fingerprints everything before it. In a tool call, Anthropic's rule is to pass every thinking block back complete and unmodified, alongside the tool use block it accompanied. | Key points, § Thinking | ✅ | Rows 80, 82 and 84 back the signature, the pause inside a tool call and the fingerprint of everything before the block; row 83 backs Anthropic's rule, which the chapter gives for a tool call |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 188 |
-| ✏️ corrected | 14 (rows 12, 17, 24, 38, 49, 91, 93, 103, 108, 116, 133, 140, 146 and 205) |
+| ✅ confirmed | 197 |
+| ✏️ corrected | 15 (rows 12, 17, 24, 38, 49, 91, 93, 103, 108, 116, 133, 140, 146, 205 and 217) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 15 (rows 16, 31, 57, 75, 164, 168, 171, 174, 177, 178, 188, 191, 196, 197 and 214) |
-| Total | 217 |
+| Total | 227 |
 
 A row corrected in place (140 and 133) is ✏️, and so is the correction row that records the change (146 and 205), as in Chapter 1's rows 134 and 135, so each correction counts as two ✏️ rows.
 
