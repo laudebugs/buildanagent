@@ -149,7 +149,7 @@ One caveat limits all of this. A permission pipeline decides from what a tool ca
 - The outbound leg is the cheapest to remove, because untrusted content and private data are usually the agent's job.
 - Removing a tool does not close every channel: our agent guide, drawing on practitioners' reports, lists the reply to the user among those that remain, and no sandbox stops that leak.
 - A permission pipeline that trusts a tool's declared contract inherits the gap between its description and its code, so only a sandbox and a credential boundary hold when the contract is wrong.
-- Keep the permission pipeline, the sandbox and the credential boundary together, and cut the outbound leg first.
+- Keep the permission pipeline, the sandbox and the credential boundary together.
 
 ## Exercises
 
