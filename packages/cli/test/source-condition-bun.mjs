@@ -15,8 +15,8 @@ function findInstalled(start, name) {
   throw new Error(`no ${name} install found above ${start}`);
 }
 
-// The harness depends on pi-schema, so the harness's own install folder is the one that holds the package. Its
-// package.json isn't exported, so the folder is found on disk instead of through `import.meta.resolve`.
+// The harness depends on pi-schema, so the package sits in the harness's install folder. The harness doesn't export
+// its package.json, so the folder is found on disk instead of through `import.meta.resolve`.
 const harnessDir = realpathSync(findInstalled(dirname(fileURLToPath(import.meta.url)), "@buildanagent/harness"));
 const piSchemaDir = realpathSync(findInstalled(harnessDir, "@earendil-works/pi-schema"));
 const { exports: entries } = JSON.parse(readFileSync(join(piSchemaDir, "package.json"), "utf8"));
