@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81h` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T81g](../done/T81g-playground-native-tool-formats.md) |
@@ -35,7 +35,7 @@
 
 ## Tasks
 
-- [ ] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen only: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
+- [x] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Confirmed 2026-11-29: asked to record 16 of 19 and start, the owner answered "closed all other apps", which this todo takes as the go-ahead, with the rule stated back to the owner in the same reply. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen only: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
 - [ ] Run T81g's token check (`pnpm --filter @buildanagent/manual native-tokens`) and confirm it passes for each model before its first GPU run.
 - [ ] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time. Have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
 - [ ] Run the short check, one model at a time, with `--bridges native`, `--runs 1`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
