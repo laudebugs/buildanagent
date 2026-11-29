@@ -4,7 +4,7 @@
   "decided": "2026-11-19",
   "color": {
     "themes": {
-      "$comment": "The themes a reader can pick in the header (T77; the owner's choices on 2026-11-28, revised later that day). A theme is a palette in a scheme: Clay and Cream, Plum, Amethyst, Ocean, Forest and High contrast, each in light and dark. Later that day the owner replaced Paper with Plum and Slate with Ocean, and added Amethyst. Each entry names its data-theme id, its palette, its scheme and its page and panel sets. Clay and Cream's light and dark keep the ids light and dark, and the page follows prefers-color-scheme between them until the reader picks; the other palettes apply once picked. src/design/tokens.ts writes light and dark into src/styles/tokens.css and the other ten into src/styles/themes.css.",
+      "$comment": "The themes a reader can pick in the header (T77; the owner's choices on 2026-11-28, revised later that day). A theme is a palette in a scheme: Clay and Cream, Plum, Amethyst, Ocean, Forest and High contrast, each in light and dark. Plum replaced Paper, Ocean replaced Slate, and Amethyst is new. Each entry names its data-theme id, its palette, its scheme and its page and panel sets. Clay and Cream's light and dark keep the ids light and dark, and the page follows prefers-color-scheme between them until the reader picks; the other palettes apply once picked. src/design/tokens.ts writes light and dark into src/styles/tokens.css and the other ten into src/styles/themes.css.",
       "list": [
         {
           "id": "light",
