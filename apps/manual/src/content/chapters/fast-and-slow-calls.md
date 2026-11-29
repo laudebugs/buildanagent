@@ -164,10 +164,10 @@ Pick a fixed tier first, then measure what a router adds, because we found no pa
 - Change effort without losing the cache. As of November 2026, Anthropic's per-message effort, in beta, keeps the cached prefix, while changing the top-level effort between requests can invalidate it.
 - Ask a decision model questions whose answers form a fixed set.
 - Measure a decision model's calibration on your own data.
-- Keep arithmetic in code, because TypeSafe's page on its model's weak spots says arithmetic is not a judgment.
+- Keep arithmetic and consent in code. TypeSafe's page on its model's weak spots says arithmetic is not a judgment; a probability states intent, not consent.
 - A cascade escalates on a check that code can run, not on the cheap model's own confidence.
 - A verifier has to cost far less than the slow call, or the cascade saves nothing.
-- A model router needs a baseline it can beat, a priced cache and a result on your own traffic.
+- In our view, a model router needs a baseline it can beat, a priced cache and a result on your own traffic.
 
 ## Exercises
 
