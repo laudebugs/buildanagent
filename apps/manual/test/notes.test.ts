@@ -1243,6 +1243,7 @@ test("the popover shows the colours, the passage as a quotation, the note as the
   const { win } = stage([CONTRACT, FAILED]);
   click(win, q(win, "article p:last-of-type"), 50, 310);
   assert.deepEqual(popChildren(win), [
+    "notes-pop__grip",
     "notes-pop__grab",
     "notes-pop__head",
     "notes-pop__quote",
@@ -1282,6 +1283,7 @@ test("a plain highlight shows the quotation and an Add-a-note field, and Save wr
   const { win, calls } = stage([CONTRACT]);
   click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
   assert.deepEqual(popChildren(win), [
+    "notes-pop__grip",
     "notes-pop__grab",
     "notes-pop__head",
     "notes-pop__quote",
@@ -1635,6 +1637,235 @@ test("on a phone a new note opens in the sheet, and crossing the sheet's width k
     assert.deepEqual(painted(win, highlightName("blue", false)), [SELECTED], "and the blue draft");
   }
   assert.equal(win.localStorage.getItem(KEY), stored({ tools: [CONTRACT] }), "nothing was stored");
+});
+
+// A note box the reader moves aside on a desktop (the owner's pick C1, 2026-11-28). happy-dom has no layout, so the box
+// is given a rectangle that follows the left and top the script sets, as a browser's would.
+function movable(win: Window) {
+  const pop = q<HTMLElement>(win, ".notes-pop") as HTMLElement;
+  vi.spyOn(pop, "getBoundingClientRect").mockImplementation(() => {
+    const left = Number.parseFloat(pop.style.left) || 0;
+    const top = Number.parseFloat(pop.style.top) || 0;
+    return rect(left, top, left + 372, top + 200) as unknown as DOMRect;
+  });
+  return pop;
+}
+
+function pointer(win: Window, type: string, x: number, y: number, options: { pointerType?: string } = {}) {
+  const grip = q(win, ".notes-pop__grip") as Element;
+  const event = new win.PointerEvent(type, {
+    clientX: x,
+    clientY: y,
+    button: 0,
+    pointerId: 1,
+    pointerType: options.pointerType ?? "mouse",
+    bubbles: true,
+    cancelable: true,
+  });
+  grip.dispatchEvent(event as unknown as Event);
+  return event;
+}
+
+function gripKey(win: Window, key: string) {
+  const event = new win.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  (q(win, ".notes-pop__grip") as Element).dispatchEvent(event as unknown as Event);
+  return event;
+}
+
+/** Opens a new note under its passage, types a draft and drags the grip by (dx, dy) from (100, 400). */
+function freeNote(win: Window, dx: number, dy: number) {
+  addNote(win);
+  const pop = movable(win);
+  const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
+  field.value = "A draft that must survive every move.";
+  pop.style.left = "100px";
+  pop.style.top = "400px";
+  const down = pointer(win, "pointerdown", 110, 404);
+  pointer(win, "pointermove", 110 + dx, 404 + dy);
+  pointer(win, "pointerup", 110 + dx, 404 + dy);
+  return { pop, field, down };
+}
+
+test("the note box has a grip named Move note, and a drag past a few pixels moves and frees it, keeping the draft", () => {
+  const { win, calls } = stage([CONTRACT]);
+  addNote(win);
+  const pop = movable(win);
+  const grip = q<HTMLButtonElement>(win, ".notes-pop__grip") as HTMLButtonElement;
+  assert.equal(grip.tagName, "BUTTON");
+  assert.equal(grip.getAttribute("aria-label"), "Move note");
+  assert.equal(grip.getAttribute("type"), "button");
+  assert.equal(pop.firstElementChild, grip, "the grip is the box's top row");
+  assert.equal(pop.getAttribute("popover"), "auto", "a box under its passage closes on a click outside");
+  const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
+  field.value = "A draft.";
+  pop.style.left = "100px";
+  pop.style.top = "400px";
+  const down = pointer(win, "pointerdown", 110, 404);
+  assert.equal(down.defaultPrevented, true, "the press keeps focus where it was and selects no text");
+  assert.ok((win.document.activeElement as unknown) === field, "focus stays in the field");
+  pointer(win, "pointermove", 112, 405);
+  assert.equal(pop.hasAttribute("data-free"), false, "a move of two pixels moves nothing");
+  pointer(win, "pointermove", 310, 254);
+  assert.equal(pop.hasAttribute("data-free"), true, "past the threshold the box is free");
+  assert.equal(pop.hasAttribute("data-dragging"), true);
+  assert.equal(pop.getAttribute("popover"), "manual", "a free box closes only on its own buttons and Escape");
+  assert.deepEqual([pop.style.left, pop.style.top], ["300px", "250px"], "the box follows the pointer");
+  pointer(win, "pointermove", 2000, -50);
+  assert.deepEqual([pop.style.left, pop.style.top], [`${1024 - 372 - 8}px`, "8px"], "and stays 8px inside the window");
+  pointer(win, "pointerup", 2000, -50);
+  assert.equal(pop.hasAttribute("data-dragging"), false);
+  assert.equal(field.value, "A draft.", "the draft survives the drag");
+  assert.ok((win.document.activeElement as unknown) === field, "and focus with it");
+  assert.match(liveText(win), /^Note moved\./);
+  assert.equal(calls.includes("hide"), false, "the box never closed");
+  assert.equal(win.localStorage.getItem(KEY), stored({ tools: [CONTRACT] }), "nothing was stored");
+});
+
+test("a finger, a right button or a sheet never drags the box", () => {
+  const { win } = stage([CONTRACT]);
+  addNote(win);
+  const pop = movable(win);
+  pointer(win, "pointerdown", 110, 404, { pointerType: "touch" });
+  pointer(win, "pointermove", 310, 254, { pointerType: "touch" });
+  assert.equal(pop.hasAttribute("data-free"), false, "a finger moves nothing");
+  const right = new win.PointerEvent("pointerdown", { button: 2, pointerId: 1, pointerType: "mouse", bubbles: true });
+  (q(win, ".notes-pop__grip") as Element).dispatchEvent(right as unknown as Event);
+  pointer(win, "pointermove", 310, 254);
+  assert.equal(pop.hasAttribute("data-free"), false, "nor does the right button");
+  pop.toggleAttribute("data-sheet", true);
+  pointer(win, "pointerdown", 110, 404);
+  pointer(win, "pointermove", 310, 254);
+  assert.equal(gripKey(win, "ArrowRight").defaultPrevented, false, "nor an arrow key on a sheet");
+  assert.equal(pop.hasAttribute("data-free"), false, "a sheet stays on the bottom edge");
+});
+
+test("with the grip focused the arrow keys move the box 16px, and Home puts it back under its passage", () => {
+  const { win } = stage([CONTRACT]);
+  layout(win, { ...RECTS, [SELECTED]: [rect(20, 300, 120, 320)] });
+  addNote(win);
+  const pop = movable(win);
+  const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
+  field.value = "Typed, then moved by key.";
+  const home = [pop.style.left, pop.style.top];
+  assert.deepEqual(home, ["20px", "328px"], "it opened under its passage");
+  pop.style.left = "100px";
+  pop.style.top = "400px";
+  (q<HTMLButtonElement>(win, ".notes-pop__grip") as HTMLButtonElement).focus();
+  for (const [key, left, top] of [
+    ["ArrowRight", 116, 400],
+    ["ArrowRight", 132, 400],
+    ["ArrowDown", 132, 416],
+    ["ArrowUp", 132, 400],
+    ["ArrowLeft", 116, 400],
+  ] as const) {
+    assert.equal(gripKey(win, key).defaultPrevented, true, `${key} is the grip's`);
+    assert.deepEqual([pop.style.left, pop.style.top], [`${left}px`, `${top}px`], `${key} moves 16px`);
+  }
+  assert.equal(pop.hasAttribute("data-free"), true);
+  assert.equal(gripKey(win, "Tab").defaultPrevented, false, "Tab still leaves the grip");
+  assert.equal(gripKey(win, "Home").defaultPrevented, true);
+  assert.equal(pop.hasAttribute("data-free"), false, "Home puts it back");
+  assert.equal(pop.getAttribute("popover"), "auto", "where a click outside closes it again");
+  assert.deepEqual([pop.style.left, pop.style.top], home, "under its passage, where it opened");
+  assert.equal(liveText(win), "Note back under its passage.");
+  assert.equal(field.value, "Typed, then moved by key.");
+  assert.ok(
+    (win.document.activeElement as unknown) === q(win, ".notes-pop__grip"),
+    "focus stays on the grip after Home",
+  );
+});
+
+test("a double-click on the grip puts a free box back", () => {
+  const { win } = stage([CONTRACT]);
+  const { pop, field } = freeNote(win, 200, -150);
+  assert.equal(pop.hasAttribute("data-free"), true);
+  (q(win, ".notes-pop__grip") as Element).dispatchEvent(
+    new win.MouseEvent("dblclick", { bubbles: true, cancelable: true }) as unknown as Event,
+  );
+  assert.equal(pop.hasAttribute("data-free"), false);
+  assert.equal(pop.getAttribute("popover"), "auto");
+  assert.equal(field.value, "A draft that must survive every move.");
+});
+
+test("a free box stays where it was put while the page scrolls, and never hides with its passage", () => {
+  const { win } = stage([CONTRACT]);
+  const { pop } = freeNote(win, 200, -150);
+  const at = [pop.style.left, pop.style.top];
+  // The passage scrolls far above the window.
+  vi.spyOn(win.Range.prototype, "getClientRects").mockReturnValue([rect(10, -900, 200, -880)] as never);
+  win.dispatchEvent(new win.Event("scroll"));
+  assert.deepEqual([pop.style.left, pop.style.top], at, "it stays put");
+  assert.equal(pop.hasAttribute("data-offscreen"), false, "and shows");
+  assert.equal(pop.hasAttribute("data-side"), false, "with no side of a passage");
+});
+
+test("a click on a mark and a selection elsewhere leave a free box open with its draft, and show no toolbar", async () => {
+  const { win, calls } = stage([CONTRACT, FAILED]);
+  const { pop, field } = freeNote(win, 200, -150);
+  // A click on another highlight opens nothing while the box is free.
+  click(win, q(win, "article p:nth-of-type(2)"), 50, 110);
+  assert.equal(pop.getAttribute("aria-label"), "New note", "the box is still the new note");
+  assert.equal(field.value, "A draft that must survive every move.");
+  assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", SELECTED].sort(), "and its draft is drawn");
+  // A selection in the article, which would otherwise show the toolbar, shows nothing.
+  const paragraph = q(win, "article p:last-of-type")?.lastChild as Node;
+  select(win, paragraph, 30, paragraph, 38);
+  win.document.dispatchEvent(new win.Event("selectionchange"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, true, "no toolbar while the box is free");
+  assert.equal(pop.hasAttribute("data-free"), true);
+  assert.equal(field.value, "A draft that must survive every move.");
+  assert.deepEqual(calls, ["show", "show"], "never closed: shown, then shown again as a manual popover");
+  // Once the box is back under its passage the toolbar returns for a selection.
+  gripKey(win, "Home");
+  select(win, paragraph, 30, paragraph, 38);
+  win.document.dispatchEvent(new win.Event("selectionchange"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar is back");
+});
+
+test("Escape, Cancel and Save note close a free box as before, and the next box opens under its passage again", () => {
+  for (const how of ["escape", "cancel", "save"] as const) {
+    const { win, calls } = stage([CONTRACT]);
+    const { pop } = freeNote(win, 200, -150);
+    if (how === "escape") {
+      (q(win, ".notes-pop__field") as HTMLElement).focus();
+      win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    } else popAction(win, how).click();
+    assert.equal(calls.at(-1), "hide", `${how} closes the box`);
+    assert.equal(pop.hasAttribute("data-free"), false, `${how}: no longer free`);
+    assert.equal(pop.getAttribute("popover"), "auto", `${how}: the next box closes on a click outside again`);
+    assert.ok(!win.document.activeElement?.closest(".notes-pop"), `${how}: focus is not left in it`);
+    const notes = storedItems(win).filter((found) => found.note !== "");
+    assert.deepEqual(
+      notes.map((found) => found.note),
+      how === "save" ? ["A draft that must survive every move."] : [],
+      `${how}: only Save note stores the draft`,
+    );
+  }
+});
+
+test("a free box that crosses into the sheet's width stops being free and keeps its draft", () => {
+  const win = page({ items: [CONTRACT] });
+  layout(win, { ...RECTS, [SELECTED]: [rect(20, 300, 120, 320)] });
+  const calls = withPopover(win);
+  const listeners: ((event: unknown) => void)[] = [];
+  const query = {
+    matches: false,
+    media: "(max-width: 40rem)",
+    addEventListener: (_type: string, listener: (event: unknown) => void) => listeners.push(listener),
+  };
+  Object.defineProperty(win, "matchMedia", { configurable: true, value: () => query });
+  start(win as unknown as globalThis.Window);
+  const { pop, field } = freeNote(win, 200, -150);
+  assert.equal(pop.getAttribute("popover"), "manual");
+  query.matches = true;
+  for (const listener of listeners) listener({});
+  assert.equal(pop.hasAttribute("data-sheet"), true, "now a sheet");
+  assert.equal(pop.hasAttribute("data-free"), false, "and not free");
+  assert.equal(pop.getAttribute("popover"), "auto", "so a tap outside closes it, as on a phone");
+  assert.equal(field.value, "A draft that must survive every move.");
+  assert.equal(calls.includes("hide"), false, "it never closed");
 });
 
 test("opening a highlight's marker while a new note is open drops the new note", () => {

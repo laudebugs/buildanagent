@@ -190,3 +190,18 @@ test("body text breaks an unbroken string, so a chapter never widens the page on
   // `anywhere` would shrink table cells' minimum width, and the table would squeeze its columns instead of scrolling.
   assert.doesNotMatch(base, /overflow-wrap:\s*anywhere/, "base.css leaves table sizing to .table__scroll");
 });
+
+// The note box's grip shows only to a fine pointer outside the sheet, so a phone and a touch screen keep the sheet as it
+// was, and a moved box's shadow eases in only when the reader has not asked for reduced motion.
+test("the note grip shows only to a fine pointer outside the sheet, and a free box's shadow respects reduced motion", () => {
+  const css = readFileSync(new URL("styles/components.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /\n\.notes-pop__grip \{\s*display: none;\s*\}/);
+  assert.match(
+    css,
+    /@media \(pointer: fine\) \{\s*\.notes-pop:not\(\[data-sheet\]\) \.notes-pop__grip \{\s*display: flex;[^}]*touch-action: none;/,
+  );
+  assert.match(css, /\.notes-pop__grip:focus-visible \{\s*outline: 2px solid var\(--color-accent\);/);
+  assert.match(css, /\.notes-pop\[data-free\] \{\s*box-shadow:/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.notes-pop \{\s*transition: box-shadow/);
+  assert.doesNotMatch(css, /\n\.notes-pop \{[^}]*transition/, "no transition outside the motion query");
+});
