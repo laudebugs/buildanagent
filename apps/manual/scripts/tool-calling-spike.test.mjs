@@ -57,7 +57,7 @@ test("finishedKeys leaves out runs recorded as unmeasured and keeps the rest", (
 test("T81f's models match WebLLM 0.2.89's prebuilt entries and run smallest first", async () => {
   const { prebuiltAppConfig } = await import("@mlc-ai/web-llm");
   const keys = Object.keys(MORE_MODELS);
-  assert.equal(keys.length, 9);
+  assert.equal(keys.length, 6);
   for (const key of keys) {
     const { vramMB, webllm } = MORE_MODELS[key];
     const entry = prebuiltAppConfig.model_list.find((record) => record.model_id === webllm.id);
@@ -77,7 +77,7 @@ test("T81f's models match WebLLM 0.2.89's prebuilt entries and run smallest firs
     [...vrams].sort((a, b) => a - b),
     "MORE_MODELS is listed smallest first",
   );
-  assert.deepEqual(smallestFirst(["ministral3-3b", "4b", "gemma3-1b"]), ["4b", "gemma3-1b", "ministral3-3b"]);
+  assert.deepEqual(smallestFirst(["ministral3-3b", "4b", "lfm2.5-1.2b"]), ["4b", "lfm2.5-1.2b", "ministral3-3b"]);
 });
 
 test("resolveModelSet keeps T81a's defaults, sends T81f's models to the manual bridge and their own file", () => {
@@ -85,13 +85,13 @@ test("resolveModelSet keeps T81a's defaults, sends T81f's models to the manual b
     bridges: "tools,manual,transformers",
     out: RESULTS,
   });
-  assert.deepEqual(resolveModelSet(["gemma3-1b", "qwen3.5-2b"], undefined, undefined), {
+  assert.deepEqual(resolveModelSet(["lfm2.5-1.2b", "qwen3.5-2b"], undefined, undefined), {
     bridges: "manual",
     out: RESULTS_MORE,
   });
   assert.notEqual(RESULTS, RESULTS_MORE);
-  assert.throws(() => resolveModelSet(["1.7b", "gemma3-1b"], "manual", undefined), /pass --out/);
-  assert.equal(resolveModelSet(["1.7b", "gemma3-1b"], "manual", "/tmp/x.jsonl").out, "/tmp/x.jsonl");
-  assert.throws(() => resolveModelSet(["gemma3-1b"], "transformers", undefined), /no transformers build/);
-  assert.throws(() => resolveModelSet(["hermes3-3b"], "tools", undefined), /refuses hermes3-3b/);
+  assert.throws(() => resolveModelSet(["1.7b", "lfm2.5-1.2b"], "manual", undefined), /pass --out/);
+  assert.equal(resolveModelSet(["1.7b", "lfm2.5-1.2b"], "manual", "/tmp/x.jsonl").out, "/tmp/x.jsonl");
+  assert.throws(() => resolveModelSet(["lfm2.5-1.2b"], "transformers", undefined), /no transformers build/);
+  assert.throws(() => resolveModelSet(["ministral3-3b"], "tools", undefined), /refuses ministral3-3b/);
 });

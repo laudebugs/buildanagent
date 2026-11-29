@@ -69,8 +69,8 @@ test("serveDir serves inside its root, and refuses a path outside it or a malfor
 test("otherVerdicts judges T81f's models one by one at 80% and leaves the Qwen3 sizes to verdict()", () => {
   const rows = summarise([
     ...Array.from({ length: 5 }, (_, i) => ({
-      key: `g${i}`,
-      cell: { runtime: "webllm", bridge: "manual", model: "gemma", size: "gemma3-1b" },
+      key: `l${i}`,
+      cell: { runtime: "webllm", bridge: "manual", model: "lfm", size: "lfm2.5-1.2b" },
       listing: "a",
       outcome: i < 4 ? "finished" : "no-tool-call",
     })),
@@ -81,5 +81,5 @@ test("otherVerdicts judges T81f's models one by one at 80% and leaves the Qwen3 
       outcome: "finished",
     },
   ]);
-  assert.deepEqual(otherVerdicts(rows), [{ model: "gemma", bridge: "webllm-manual", passes: true, complete: true }]);
+  assert.deepEqual(otherVerdicts(rows), [{ model: "lfm", bridge: "webllm-manual", passes: true, complete: true }]);
 });

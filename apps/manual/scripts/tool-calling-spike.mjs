@@ -1,5 +1,5 @@
 // The T81a tool-calling spike's runner: it measures whether Qwen3 0.6B, 1.7B and 4B finish the book's tool loops in a
-// browser, and T81f's nine other WebLLM models (MORE_MODELS) through the manual bridge. It builds the harness (spikes/tool-calling/build.ts) into the scratch directory, serves it on a loopback
+// browser, and T81f's six other WebLLM models (MORE_MODELS) through the manual bridge. It builds the harness (spikes/tool-calling/build.ts) into the scratch directory, serves it on a loopback
 // port, and drives a headed Chrome with WebGPU through Playwright. For each cell, a runtime, a bridge and a model, it
 // loads the model once and runs every listing the given number of times, appending one JSON line per run to the
 // results file as soon as the run ends. A run already in the file is skipped, so an interrupted measurement resumes
@@ -13,7 +13,7 @@
 //
 // Usage: node apps/manual/scripts/tool-calling-spike.mjs [options]
 //   --models 0.6b,1.7b,4b         the models to run: T81a's Qwen3 sizes (the default), or T81f's by key
-//                                 (gemma3-1b, llama3.2-1b, ... in MORE_MODELS), or `more` for all of T81f's,
+//                                 (lfm2.5-1.2b, minicpm5-2b, ... in MORE_MODELS), or `more` for all of T81f's,
 //                                 smallest first
 //   --bridges tools,manual,transformers
 //                                 WebLLM's tools parameter, the manual JSON-mode bridge, and Transformers.js's tools
@@ -106,24 +106,6 @@ export const MORE_LIBRARY_COMMIT = "5b7251f3bdce957be2a7bf73a6f6c560d9874df4";
  * because none is in web-llm 0.2.89's `functionCallingModelIds`, so they run only through the manual bridge.
  */
 export const MORE_MODELS = {
-  "gemma3-1b": {
-    vramMB: 711.07,
-    webllm: {
-      id: "gemma3-1b-it-q4f16_1-MLC",
-      revision: "0f6103ed635931ff91a95db543365f0a77cbfb7d",
-      library: "v0_2_87/base/gemma3-1b-it-q4f16_1_cs512-webgpu.wasm",
-      thinkingSwitch: false,
-    },
-  },
-  "llama3.2-1b": {
-    vramMB: 879.04,
-    webllm: {
-      id: "Llama-3.2-1B-Instruct-q4f16_1-MLC",
-      revision: "2a37b0a5ecb622d51ddc2fac74de0b95872affd7",
-      library: "v0_2_87/base/Llama-3.2-1B-Instruct-q4f16_1_cs1k-webgpu.wasm",
-      thinkingSwitch: false,
-    },
-  },
   "lfm2.5-1.2b": {
     vramMB: 1001.09,
     webllm: {
@@ -167,16 +149,6 @@ export const MORE_MODELS = {
       revision: "dd74e9c8a20c4546df85c844103bff87b6dcacad",
       library: "v0_2_87/base/Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm",
       thinkingSwitch: true,
-    },
-  },
-  "hermes3-3b": {
-    vramMB: 2263.69,
-    webllm: {
-      id: "Hermes-3-Llama-3.2-3B-q4f16_1-MLC",
-      revision: "3fde29351cd71c23c361a0fb468748b0ec8dcfce",
-      // WebLLM's entry loads Llama 3.2 3B's library: Hermes 3 3B is a fine-tune with the same architecture.
-      library: "v0_2_87/base/Llama-3.2-3B-Instruct-q4f16_1_cs1k-webgpu.wasm",
-      thinkingSwitch: false,
     },
   },
   "ministral3-3b": {
