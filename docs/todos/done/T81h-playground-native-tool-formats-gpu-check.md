@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81h` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T81g](../done/T81g-playground-native-tool-formats.md) |
@@ -36,18 +36,18 @@
 ## Tasks
 
 - [x] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Confirmed 2026-11-29: asked to record 16 of 19 and start, the owner answered "closed all other apps", which this todo takes as the go-ahead, with the rule stated back to the owner in the same reply. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen only: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
-- [ ] Run T81g's token check (`pnpm --filter @buildanagent/manual native-tokens`) and confirm it passes for each model before its first GPU run.
-- [ ] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time. Have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
-- [ ] Run the short check, one model at a time, with `--bridges native`, `--runs 1`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
-- [ ] Run the full measurement for each model that meets the go rule, under the same guard, into `results-native-formats.jsonl` beside it.
-- [ ] Write the result with its fact-check rows: each model's finished runs against its manual-bridge figure, its failure modes, and whether the remaining four models deserve the same test.
+- [x] Run T81g's token check (`pnpm --filter @buildanagent/manual native-tokens`) and confirm it passes for each model before its first GPU run.
+- [x] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time. Have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
+- [x] Run the short check, one model at a time, with `--bridges native`, `--runs 1`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
+- [x] Run the full measurement for each model that meets the go rule, under the same guard, into `results-native-formats.jsonl` beside it. Not needed: neither model met the go rule.
+- [x] Write the result with its fact-check rows: each model's finished runs against its manual-bridge figure, its failure modes, and whether the remaining four models deserve the same test.
 
 ## Acceptance criteria
 
-- [ ] The owner's confirmation of the go rule is recorded before the first short-check run.
-- [ ] The short-check file holds 19 measured runs for each model T81g passed. The full file holds 95 measured runs for each model that met the go rule, and none for a model that did not.
-- [ ] The result names each model's finished runs on both bridges, and states whether each passes T81a's rule.
-- [ ] Every figure in the result has a fact-check row, and `pnpm fact-check-logs` passes.
+- [x] The owner's confirmation of the go rule is recorded before the first short-check run.
+- [x] The short-check file holds 19 measured runs for each model T81g passed. The full file holds 95 measured runs for each model that met the go rule, and none for a model that did not.
+- [x] The result names each model's finished runs on both bridges, and states whether each passes T81a's rule.
+- [x] Every figure in the result has a fact-check row, and `pnpm fact-check-logs` passes.
 
 ## Tests
 
@@ -62,11 +62,19 @@ T81f's report or the new report, its fact-check log, BK25 with the result, and `
 - `structural_tag` uses the grammar engine that failed to start twice for `json_object` in T81f. Record any such run with its raw message.
 - If both models stay near 50% on the native bridge, the format reading is weakened, and the result should say so.
 
+## Outcome
+
+Neither model met the go rule, so neither got the full measurement, and the picker keeps Qwen3 1.7B and 4B. On the native bridge's 19-run screen, MiniCPM5 2B finished 13 runs and Qwen3.5 2B finished 6, against the 16 the rule asks. MiniCPM5 came 3 runs short. Its share rose from 52% on the manual bridge (49 of 95) to 68%. Qwen3.5's fell from 51% (48 of 95) to 32%. On each listing's first run alone, the manual bridge had finished 9 of 19 for MiniCPM5 and 11 of 19 for Qwen3.5.
+
+In all 13 of its failed runs, Qwen3.5 2B answered in prose or asked a clarifying question, with no attempt at a tool call. So T81f's reading, that the JSON envelope rather than the models caused most failures, holds at most for one model of two. One possible reason, which nothing here measures: the manual bridge's JSON mode makes every reply a tool call or an answer, while the native bridge leaves free text open until the model writes its call tag. The other four T81f models do not get the native-format test.
+
+The screen ran under the committed guard, [`tool-calling-guard.mjs`](../../../apps/manual/scripts/tool-calling-guard.mjs), which started at 81% free memory and never had to stop the run. T81g's token check passed all twelve cases just before the first run. Evidence: [the report's new section](../../research/book/more-small-models-for-the-playground.md#the-native-bridge-finished-13-of-19-for-minicpm5-2b-and-6-of-19-for-qwen35-2b-so-neither-gets-the-full-measurement), its fact-check rows T81h-1 to T81h-22, [`results-native-formats-check.jsonl`](../../research/book/tool-calling-spike-run/results-native-formats-check.jsonl) and [`summary-native-formats-check.txt`](../../research/book/tool-calling-spike-run/summary-native-formats-check.txt).
+
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

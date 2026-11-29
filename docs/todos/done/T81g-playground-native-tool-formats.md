@@ -11,7 +11,7 @@
 
 ## Goal
 
-T81f measured six more WebLLM models on the book's tool loops, and none passed. Its report reads the failures as a format mismatch but did not measure it ([report](../../research/book/more-small-models-for-the-playground.md#each-models-own-template-writes-a-different-tool-call-format-so-the-bridges-json-envelope-is-foreign-to-all-six-our-reading)). The manual JSON bridge asks every model for one JSON envelope, while each model's own chat template writes tool calls in a different format. This todo builds a bridge that prompts two models in their own formats, and proves offline that its prompt matches each official template, as text and as tokens. [T81h](../ongoing/T81h-playground-native-tool-formats-gpu-check.md) then runs the models on the GPU. The owner agreed on 2026-11-29 that no GPU run starts for a model until this offline test passes for it.
+T81f measured six more WebLLM models on the book's tool loops, and none passed. Its report reads the failures as a format mismatch but did not measure it ([report](../../research/book/more-small-models-for-the-playground.md#each-models-own-template-writes-a-different-tool-call-format-so-the-bridges-json-envelope-is-foreign-to-all-six-our-reading)). The manual JSON bridge asks every model for one JSON envelope, while each model's own chat template writes tool calls in a different format. This todo builds a bridge that prompts two models in their own formats, and proves offline that its prompt matches each official template, as text and as tokens. [T81h](../done/T81h-playground-native-tool-formats-gpu-check.md) then runs the models on the GPU. The owner agreed on 2026-11-29 that no GPU run starts for a model until this offline test passes for it.
 
 The two models are Qwen3.5 2B, which finished 48 of 95 runs on the manual bridge, and MiniCPM5 2B, which finished 49. The report names them because most of their failures were answers where a tool call belonged, which is the failure the format reading explains. Ministral 3 3B finished more runs, 54, but it failed mostly by stopping at an approval pause, so it does not test the reading.
 
@@ -37,7 +37,7 @@ The two models are Qwen3.5 2B, which finished 48 of 95 runs on the manual bridge
 
 **Out of scope** (and which todo covers it)
 
-- Any GPU run, and the result: [T81h](../ongoing/T81h-playground-native-tool-formats-gpu-check.md).
+- Any GPU run, and the result: [T81h](../done/T81h-playground-native-tool-formats-gpu-check.md).
 - The other four T81f models: a later todo, if T81h shows the format matters.
 - Adding any model to the picker, or changing the manual bridge or the playground's default model.
 
