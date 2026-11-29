@@ -635,9 +635,8 @@
 }
 
 /* The table's lines, open and banded (the owner's pick B4, 2026-11-28): a 2px rule above and below the table and a
-   1px rule under the header row, all in the muted text colour, which reaches 3:1 on the page in every theme, so the
-   table's edges and its header read as lines that mean something. It has no side edges, so it stays part of the page.
-   Between columns runs a light line in the divider colour, and every other body row takes the band shade; both are
+   1px rule under the header row, all in the muted text colour, which reaches 3:1 on the page in every theme. The table
+   has no side edges, so it stays part of the page. Between columns runs a light line in the divider colour, and every other body row takes the band shade; both are
    decorative only, and body text and links keep 4.5:1 on the band. The band, not a rule under each row, separates the
    rows, so a row of several lines still reads as one. A printer drops backgrounds, so on paper each body row gets the
    divider rule under it instead. A header cell aligns left only when its column has no alignment of its own, because

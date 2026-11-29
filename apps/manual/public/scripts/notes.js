@@ -1445,7 +1445,8 @@ class Notes {
     this.popGrip.addEventListener("pointermove", (event) => this.onMove(event));
     this.popGrip.addEventListener("pointerup", (event) => this.endMove(event));
     this.popGrip.addEventListener("pointercancel", (event) => this.endMove(event));
-    // Losing the capture ends the drag, unless the grip holds it again, as it does after freeing the box re-shows it.
+    // Losing the capture ends the drag, unless the grip took it again, as it does when freeing the box shows the
+    // popover again.
     this.popGrip.addEventListener("lostpointercapture", (event) => {
       if (!this.popGrip.hasPointerCapture?.(event.pointerId)) this.endMove(event);
     });
@@ -1550,7 +1551,8 @@ class Notes {
     // An Escape that ends an input method's composition belongs to the field, not to the popover.
     // A moved box stays open while the reader uses the page, so an Escape meant for something else closes only that:
     // the notes panel, the reading panel, the theme list, the header's menu or search panel, or the header's search box,
-    // which the header's own script answers. It closes the box when it comes from inside the box or nothing else is open.
+    // which the header's own script answers. The box closes only when the Escape comes from inside it or nothing else
+    // is open.
     const forOther =
       this.popFree &&
       !this.pop.contains(event.target) &&
