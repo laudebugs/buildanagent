@@ -1,0 +1,133 @@
+// The spike's engines: WebLLM with either of the two WebLLM bridges, or a Transformers.js pipeline with its own
+// `tools`. Each loads one model into the page once per cell, and the harness runs every listing of the cell on it.
+import {
+  AutoTokenizer,
+  InterruptableStoppingCriteria,
+  pipeline,
+  type TextGenerationPipeline,
+} from "@huggingface/transformers";
+import { CreateMLCEngine, type MLCEngine, prebuiltAppConfig } from "@mlc-ai/web-llm";
+import { manualBridge } from "../../src/playground/local-model/manual-bridge.js";
+import type { ChatBridge, EngineCall } from "../../src/playground/local-model/types.js";
+import { webllmToolsBridge } from "../../src/playground/local-model/webllm-tools-bridge.js";
+import { type TemplateMessage, transformersBridge } from "./transformers-bridge.js";
+
+/** One cell's engine, as the runner asks for it. */
+export interface CellSpec {
+  readonly runtime: "webllm" | "transformers";
+  readonly bridge: "tools" | "manual";
+  /** WebLLM's prebuilt model id, or the Hugging Face repository of an ONNX build. */
+  readonly model: string;
+  /** The Hugging Face commit the weights load from. */
+  readonly revision: string;
+  readonly maxTokens: number;
+  /** Qwen3's thinking mode for the bridges that leave it to the model; the manual bridge always turns it off. */
+  readonly thinking: boolean;
+  /** WebLLM's context window, when it overrides the prebuilt entry's. */
+  readonly contextWindow?: number;
+  /** The ONNX build's dtype, such as `q4f16`. */
+  readonly dtype?: string;
+}
+
+/** A loaded engine: its bridge, and what the record says about the model. */
+export interface LoadedCell {
+  readonly bridge: ChatBridge;
+  readonly modelInfo: Record<string, unknown>;
+  unload(): Promise<void>;
+}
+
+/** Loads WebLLM's prebuilt `spec.model`, with its weights pinned to `spec.revision`. */
+async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Promise<LoadedCell> {
+  const entry = prebuiltAppConfig.model_list.find((record) => record.model_id === spec.model);
+  if (entry === undefined) throw new Error(`${spec.model} is not in WebLLM's prebuilt app config`);
+  const model = `${entry.model.replace(/\/+$/, "")}/resolve/${spec.revision}/`;
+  const overrides = {
+    ...entry.overrides,
+    ...(spec.contextWindow === undefined ? {} : { context_window_size: spec.contextWindow }),
+  };
+  const pinned = { ...entry, model, overrides };
+  const engine: MLCEngine = await CreateMLCEngine(spec.model, {
+    appConfig: { ...prebuiltAppConfig, model_list: [pinned] },
+    initProgressCallback: (report) => progress(report.text),
+  });
+  const call: EngineCall = async (request, signal) => {
+    const interrupt = () => void engine.interruptGenerate();
+    signal?.addEventListener("abort", interrupt, { once: true });
+    try {
+      await engine.resetChat();
+      // WebLLM's request type is wider than ours; the bridges send only fields it reads.
+      return (await engine.chat.completions.create(request as never)) as Awaited<ReturnType<EngineCall>>;
+    } finally {
+      signal?.removeEventListener("abort", interrupt);
+    }
+  };
+  const bridge =
+    spec.bridge === "tools"
+      ? webllmToolsBridge(call, { maxTokens: spec.maxTokens, thinking: spec.thinking })
+      : manualBridge(call, { maxTokens: spec.maxTokens });
+  return {
+    bridge,
+    modelInfo: {
+      id: spec.model,
+      repository: entry.model,
+      revision: spec.revision,
+      modelLib: entry.model_lib,
+      contextWindow: overrides.context_window_size,
+      vramRequiredMB: entry.vram_required_MB,
+    },
+    unload: () => engine.unload(),
+  };
+}
+
+/** Loads the ONNX build `spec.model` into a Transformers.js text-generation pipeline on WebGPU. */
+async function loadTransformers(spec: CellSpec, progress: (text: string) => void): Promise<LoadedCell> {
+  const dtype = spec.dtype ?? "q4f16";
+  const options = {
+    device: "webgpu",
+    dtype,
+    revision: spec.revision,
+    progress_callback: (info: { status: string; file?: string; progress?: number }) =>
+      progress(`${info.status} ${info.file ?? ""} ${info.progress === undefined ? "" : Math.round(info.progress)}`),
+  } as const;
+  const generator = (await pipeline("text-generation", spec.model, options as never)) as TextGenerationPipeline;
+  const tokenizer = await AutoTokenizer.from_pretrained(spec.model, { revision: spec.revision });
+  const generate = async (
+    messages: TemplateMessage[],
+    request: { tools: readonly unknown[]; maxNewTokens: number; signal?: AbortSignal },
+  ) => {
+    const stop = new InterruptableStoppingCriteria();
+    request.signal?.addEventListener("abort", () => stop.interrupt(), { once: true });
+    const kwargs = { tools: request.tools, enable_thinking: spec.thinking };
+    const prompt = tokenizer.apply_chat_template(
+      messages as never,
+      {
+        tokenize: false,
+        add_generation_prompt: true,
+        ...kwargs,
+      } as never,
+    ) as unknown as string;
+    const promptTokens = tokenizer.encode(prompt).length;
+    const output = (await generator(
+      messages as never,
+      {
+        max_new_tokens: request.maxNewTokens,
+        tools: request.tools as never,
+        tokenizer_encode_kwargs: { enable_thinking: spec.thinking },
+        stopping_criteria: stop,
+      } as never,
+    )) as unknown as { generated_text: { content: string }[] }[];
+    const text = output[0]?.generated_text.at(-1)?.content ?? "";
+    const completionTokens = tokenizer.encode(text).length;
+    return { text, promptTokens, completionTokens, truncated: completionTokens >= request.maxNewTokens };
+  };
+  return {
+    bridge: transformersBridge(generate, { maxTokens: spec.maxTokens }),
+    modelInfo: { id: spec.model, repository: `https://huggingface.co/${spec.model}`, revision: spec.revision, dtype },
+    unload: () => generator.dispose(),
+  };
+}
+
+/** Loads the engine a cell names. */
+export function loadCell(spec: CellSpec, progress: (text: string) => void): Promise<LoadedCell> {
+  return spec.runtime === "webllm" ? loadWebLLM(spec, progress) : loadTransformers(spec, progress);
+}

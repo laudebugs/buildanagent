@@ -1,0 +1,11 @@
+{
+  // The spike's stand-ins import our packages' testing entries, which reach the gateway's Node-side mock server, so
+  // they are checked against Node's types, as src/playground/shims/ is; the main tsconfig.json leaves them out.
+  "extends": "../../../../../tsconfig.packages.json",
+  "compilerOptions": {
+    "lib": ["es2024"],
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["*.ts", "../protocol.ts"]
+}
