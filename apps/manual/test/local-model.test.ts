@@ -22,6 +22,7 @@ import type {
   BridgeResult,
   ChatBridge,
   ChatRequest,
+  ChatResponseFormat,
   ChatTool,
   EngineRequest,
   EngineResponse,
@@ -435,6 +436,216 @@ describe("the manual bridge", () => {
     });
     expect(engine.requests[0]?.response_format).toBeUndefined();
     expect(result.reply.content).toBe("Hello.");
+  });
+});
+
+// T81d's real-model run of verify/vercel-ai-sdk/examples/04-prepare-step.ts: Qwen3 1.7B's reply to the last step,
+// which offers no tools, as the run recorded it.
+const RECORDED_NO_TOOLS_REPLY =
+  '{"type":"answer","text":"Pi (π) is a mathematical constant representing the ratio of a circle\'s circumference to its diameter. It is an irrational number, meaning it cannot be expressed as a simple fraction, and it has a value of approximately 3.14159."}';
+
+const orderParameters = (properties: string[]) => ({
+  $schema: "http://json-schema.org/draft-07/schema#",
+  type: "object",
+  properties: Object.fromEntries(properties.map((name) => [name, { type: "string" }])),
+  required: properties,
+  additionalProperties: false,
+});
+
+const triageSchema = {
+  type: "object",
+  properties: {
+    category: { type: "string", enum: ["billing", "shipping", "bug", "other"] },
+    action: { type: "string", enum: ["refunded", "escalated", "answered"] },
+    summary: { type: "string" },
+  },
+  required: ["category", "action", "summary"],
+  additionalProperties: false,
+};
+
+// The third request of verify/vercel-ai-sdk/examples/09-triage-agent.ts, as @ai-sdk/openai 4.0.118 sends it in a local
+// run: both tools and, as on every step of the agent, the triage schema in `response_format`.
+const triageFormat: ChatResponseFormat = {
+  type: "json_schema",
+  json_schema: {
+    schema: { $schema: "http://json-schema.org/draft-07/schema#", ...triageSchema },
+    strict: true,
+    name: "triage",
+  },
+};
+
+const triageRequest: ChatRequest = {
+  model: "qwen3-1.7b",
+  response_format: triageFormat,
+  messages: [
+    {
+      role: "system",
+      content: "You triage support tickets. Look up the order first. Refund with issueRefund; a person approves it.",
+    },
+    { role: "user", content: "I was charged twice for order A-1. Please refund it." },
+    {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        { id: "call_7", type: "function", function: { name: "lookupOrder", arguments: '{"orderId":"A-1"}' } },
+      ],
+    },
+    { role: "tool", tool_call_id: "call_7", content: '{"status":"delivered","amount":40}' },
+    {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "call_8",
+          type: "function",
+          function: { name: "issueRefund", arguments: '{"orderId":"A-1","reason":"charged twice"}' },
+        },
+      ],
+    },
+    { role: "tool", tool_call_id: "call_8", content: '{"refunded":"A-1"}' },
+  ],
+  tools: [
+    {
+      type: "function",
+      function: {
+        name: "lookupOrder",
+        description: "Look up an order by id",
+        parameters: orderParameters(["orderId"]),
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "issueRefund",
+        description: "Refund an order in full",
+        parameters: orderParameters(["orderId", "reason"]),
+      },
+    },
+  ],
+  tool_choice: "auto",
+};
+
+const triage = { category: "billing", action: "refunded", summary: "Refunded A-1 after a double charge." };
+
+describe("the manual bridge without tools", () => {
+  it("unwraps the answer envelope the model wrote anyway, as on 04-prepare-step's last step", async () => {
+    const engine = fakeEngine(RECORDED_NO_TOOLS_REPLY);
+    const result = await manualBridge(engine.call, { maxTokens: 256 }).complete({
+      model: "m",
+      messages: [
+        { role: "user", content: "What is pi?" },
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [{ id: "call_1", type: "function", function: { name: "search", arguments: '{"q":"pi"}' } }],
+        },
+        { role: "tool", tool_call_id: "call_1", content: '"results for pi"' },
+      ],
+    });
+    expect(engine.requests[0]?.response_format).toBeUndefined();
+    expect(result.reply.content).toMatch(/^Pi \(π\) is a mathematical constant/);
+    expect(result.reply.content).not.toContain('"type"');
+    expect(result.diagnostics).toEqual({ raw: RECORDED_NO_TOOLS_REPLY });
+  });
+
+  it("keeps plain text, and any JSON that is not an answer envelope, as it is", async () => {
+    for (const raw of ["<think>\n\n</think>\n\nPi is about 3.14.", '{"pi": 3.14}']) {
+      const result = await manualBridge(fakeEngine(raw).call, { maxTokens: 256 }).complete({
+        model: "m",
+        messages: [{ role: "user", content: "What is pi?" }],
+      });
+      expect(result.reply.content).toBe(splitReasoning(raw).text);
+    }
+  });
+
+  it("holds a json_schema answer to the schema in JSON mode and returns the object's JSON", async () => {
+    const engine = fakeEngine(`\`\`\`json\n${JSON.stringify(triage)}\n\`\`\``);
+    const result = await manualBridge(engine.call, { maxTokens: 256 }).complete({
+      model: "m",
+      messages: [{ role: "user", content: "Triage: charged twice for A-1." }],
+      response_format: triageFormat,
+    });
+    const sent = engine.requests[0];
+    expect(sent?.response_format?.type).toBe("json_object");
+    expect(JSON.parse(sent?.response_format?.schema ?? "{}")).toEqual(triageSchema);
+    expect(sent?.messages[0]?.content).toBe(
+      `Reply with exactly one JSON object and nothing else.\n\nAnswer schema: ${JSON.stringify(triageSchema)}`,
+    );
+    expect(JSON.parse(result.reply.content ?? "")).toEqual(triage);
+    expect(result.reply.finishReason).toBe("stop");
+  });
+
+  it("asks for any JSON object for json_object, and flags a reply that is not one", async () => {
+    const engine = fakeEngine("The order was refunded.");
+    const result = await manualBridge(engine.call, { maxTokens: 256 }).complete({
+      model: "m",
+      messages: [{ role: "user", content: "Triage: charged twice for A-1." }],
+      response_format: { type: "json_object" },
+    });
+    expect(engine.requests[0]?.response_format).toEqual({ type: "json_object" });
+    expect(result.reply.content).toBe("The order was refunded.");
+    expect(result.diagnostics.parseError).toContain("not a JSON object");
+  });
+
+  it("treats a text response_format as no format at all", async () => {
+    const engine = fakeEngine("Hello.");
+    await manualBridge(engine.call, { maxTokens: 256 }).complete({
+      model: "m",
+      messages: [{ role: "user", content: "hi" }],
+      response_format: { type: "text" },
+    });
+    expect(engine.requests[0]?.response_format).toBeUndefined();
+  });
+});
+
+describe("the manual bridge with tools and a response_format", () => {
+  it("keeps the envelope for tool calls and puts the triage schema in the answer branch", () => {
+    const schema = envelopeSchema(triageRequest.tools ?? [], triageSchema) as {
+      anyOf: { properties: Record<string, unknown>; required: string[] }[];
+    };
+    expect(schema.anyOf.map((branch) => branch.properties.name)).toEqual([
+      { type: "string", enum: ["lookupOrder"] },
+      { type: "string", enum: ["issueRefund"] },
+      undefined,
+    ]);
+    expect(schema.anyOf[2]?.properties).toEqual({ type: { type: "string", enum: ["answer"] }, output: triageSchema });
+    expect(schema.anyOf[2]?.required).toEqual(["type", "output"]);
+  });
+
+  it("sends the recorded triage request with that schema and the structured protocol", async () => {
+    const engine = fakeEngine(JSON.stringify({ type: "answer", output: triage }));
+    const result = await manualBridge(engine.call, { maxTokens: 256 }).complete(triageRequest);
+    const sent = engine.requests[0];
+    expect(JSON.parse(sent?.response_format?.schema ?? "{}")).toEqual(
+      envelopeSchema(triageRequest.tools ?? [], triageSchema),
+    );
+    const system = sent?.messages[0]?.content ?? "";
+    expect(system).toContain('{"type": "answer", "output": <a JSON object that matches the answer schema below>}');
+    expect(system.endsWith(`Answer schema: ${JSON.stringify(triageSchema)}`)).toBe(true);
+    expect(system).not.toContain("$schema");
+    expect(sent?.messages.at(-1)).toEqual({
+      role: "user",
+      content: '<tool_response name="issueRefund">\n{"refunded":"A-1"}\n</tool_response>',
+    });
+    expect(result.reply).toMatchObject({ toolCalls: [], finishReason: "stop" });
+    expect(JSON.parse(result.reply.content ?? "")).toEqual(triage);
+  });
+
+  it("still maps a tool call, and flags an answer in text instead of output", async () => {
+    const call = '{"type":"tool_call","name":"lookupOrder","arguments":{"orderId":"A-1"}}';
+    const called = await manualBridge(fakeEngine(call).call, { maxTokens: 256 }).complete(triageRequest);
+    expect(called.reply.toolCalls[0]?.function).toEqual({ name: "lookupOrder", arguments: '{"orderId":"A-1"}' });
+    const prose = '{"type":"answer","text":"The refund for order A-1 has been processed."}';
+    const answered = await manualBridge(fakeEngine(prose).call, { maxTokens: 256 }).complete(triageRequest);
+    expect(answered.diagnostics.parseError).toContain('an object "output"');
+  });
+
+  it("replays an earlier structured answer as an output envelope", () => {
+    const messages = manualMessages({
+      ...triageRequest,
+      messages: [...triageRequest.messages, { role: "assistant", content: JSON.stringify(triage) }],
+    });
+    expect(messages.at(-1)).toEqual({ role: "assistant", content: JSON.stringify({ type: "answer", output: triage }) });
   });
 });
 

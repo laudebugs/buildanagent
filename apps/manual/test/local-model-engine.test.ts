@@ -51,6 +51,7 @@ import {
   isWorkerEvent,
   MAX_MESSAGES,
   MAX_REQUEST_CHARS,
+  MAX_RESPONSE_FORMAT_CHARS,
   modelRequestOf,
   type WorkerCommand,
   type WorkerEvent,
@@ -123,6 +124,30 @@ describe("the messages each hop accepts", () => {
       { ...weatherRequest, messages: [{ role: "user", content: "x".repeat(MAX_REQUEST_CHARS) }] },
     ];
     for (const value of bad) expect(isChatRequest(value), JSON.stringify(value)?.slice(0, 80)).toBe(false);
+  });
+
+  it("accepts the response_format @ai-sdk/openai sends, and refuses one of the wrong shape or size", () => {
+    const schema = { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] };
+    const good = [
+      { type: "text" },
+      { type: "json_object" },
+      { type: "json_schema", json_schema: { schema, strict: true, name: "triage" } },
+      { type: "json_schema", json_schema: { name: "response", description: "A triage record" } },
+    ];
+    for (const format of good) expect(isChatRequest({ ...weatherRequest, response_format: format })).toBe(true);
+    const bad: unknown[] = [
+      "json",
+      { type: "yaml" },
+      { type: "json_schema" },
+      { type: "json_schema", json_schema: { schema: "object" } },
+      { type: "json_schema", json_schema: { schema, strict: "yes" } },
+      { type: "json_schema", json_schema: { schema, name: 3 } },
+      { type: "json_schema", json_schema: { schema: { description: "x".repeat(MAX_RESPONSE_FORMAT_CHARS) } } },
+    ];
+    for (const format of bad) {
+      const request = { ...weatherRequest, response_format: format };
+      expect(isChatRequest(request), JSON.stringify(format).slice(0, 80)).toBe(false);
+    }
   });
 
   it("refuses a request at its first overlong text field, before it reads further or copies the request", () => {
