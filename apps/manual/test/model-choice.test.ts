@@ -223,6 +223,9 @@ describe("the size reader", () => {
       for (const number of numbers) expect(digits.includes(number), `${file} holds ${number}`).toBe(false);
       for (const word of words) expect(text.includes(word), `${file} holds "${word}"`).toBe(false);
       const { strings, literals } = code.test(file) ? tokensOf(file, text) : markupTokensOf(file, text);
+      if (!code.test(file)) {
+        for (const number of markupNumbers(text)) expect.fail(`${file} holds the number ${number} in its markup`);
+      }
       for (const value of literals) {
         expect(value < 10_000_000 || /^10*$/.test(String(value)), `${file} holds the number ${value}`).toBe(true);
       }
@@ -254,7 +257,23 @@ describe("the size reader", () => {
     const html = '<p>Hi</p><script type="module">const c = `986 MB`;</script>';
     expect(markupTokensOf("x.html", html).strings.some((text) => /986 MB/.test(text))).toBe(true);
   });
+
+  it("catches a number in an exponent or in groups of digits in the markup itself", () => {
+    expect(markupNumbers(["---", "---", "<p>{9.86e8} bytes</p>"].join("\n"))).toEqual(["9.86e8"]);
+    expect(markupNumbers("<p>{986_000_000}</p>")).toEqual(["986_000_000"]);
+    expect(markupNumbers("<p>Qwen3 1.7B, 4 GB of memory</p>")).toEqual([]);
+  });
 });
+
+/**
+ * The numbers an .astro or .html file's whole text writes as an exponent or in groups of digits, which the scan's
+ * plain digit check misses in a template expression such as `{9.86e8}`.
+ */
+function markupNumbers(text: string): string[] {
+  return [...text.matchAll(/\b\d+(\.\d+)?e\d+\b/gi), ...text.matchAll(/\b\d{1,3}(_\d{3}){2,}\b/g)].map(
+    (match) => match[0],
+  );
+}
 
 /** The text of every string literal and template part in a script, and the value of every number literal. */
 function tokensOf(file: string, text: string): { strings: string[]; literals: number[] } {

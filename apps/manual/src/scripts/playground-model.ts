@@ -7,9 +7,9 @@
 // A Run on a local model asks before anything downloads: the setup dialog names the host, the size, what stays in the
 // browser and the licence, and the reader confirms. Then the page checks for WebGPU, starts the engine worker and
 // loads the model, showing the progress in each SDK tab's status line. A model the browser remembers as downloaded
-// loads without the dialog, after the worker confirms that its files are still in the cache, since the browser may
-// have deleted them. The dialog also removes a downloaded model. Nothing of WebLLM and none of the weights load before
-// the reader confirms.
+// loads without the dialog only after the worker confirms that its files are still in the cache, since the browser or
+// another tab may have deleted them; when they are gone, the dialog asks again. The dialog also removes a downloaded
+// model. Nothing of WebLLM and none of the weights load before the reader confirms.
 //
 // Choosing a model only stores the choice; the next Run, or the picker's "About the … download", opens the dialog,
 // and the picker says "Download needed" meanwhile. Moving through the models with the arrow keys never ends a
@@ -18,7 +18,8 @@
 // newly chosen model alone.
 //
 // The choice is kept in localStorage (model-choice.ts), and another tab's change to it, or to what is downloaded,
-// shows here at once through the `storage` event. `?local-model=1.7b`, `?local-model=4b` or a bare
+// shows here at once through the `storage` event. That event only redraws the picker: it never grants or revokes a
+// consent, which the cache check before each load decides. `?local-model=1.7b`, `?local-model=4b` or a bare
 // `?local-model` overrides it for one page, for testing and debugging, and is never stored; it still asks first.
 
 import {
@@ -195,10 +196,11 @@ export class ModelController {
   readonly #downloads: Readonly<Record<string, ModelDownload>>;
   readonly #sessions = new Map<string, LocalModelSession>();
   readonly #views = new Set<{ readonly node: HTMLElement; readonly render: () => void }>();
-  // The models the reader agreed to download on this page, so a failed or interrupted download goes on without asking.
-  // A confirmation covers one download: once the download finishes, the key moves to #downloaded.
+  // The models the reader agreed to download on this page. A confirmation lasts until that model's download succeeds,
+  // so a failed or interrupted download goes on at the next Run without asking; then the key moves to #downloaded.
   readonly #confirmed = new Set<string>();
-  // The models this page downloaded, which a later Run loads after the worker's cache check, even without storage.
+  // The models this page downloaded. A later Run loads one without the dialog only when the worker's cache check finds
+  // all its files; when they are gone, the key leaves this set and the dialog asks first.
   readonly #downloaded = new Set<string>();
   #choice: ModelKey;
   #gpu: Promise<string | undefined> | undefined;
@@ -227,31 +229,19 @@ export class ModelController {
     }
     const wanted = initialChoice({ search: options.search, storage: options.storage });
     this.#choice = this.#sessions.has(wanted) ? wanted : SCRIPTED;
-    // Another tab of the book may choose a model or download or remove one; this page follows it.
+    // Another tab of the book may choose a model or download or remove one; this page follows its choice and redraws.
+    // Consent stays as it was: a removal elsewhere shows at the next Run, whose cache check finds the files gone.
     options.events?.addEventListener("storage", (event) => {
       const { key } = event as StorageEvent;
       if (key === CHOICE_KEY || key === null) {
         const stored = storedChoice(this.#storage);
         if (stored !== undefined && (stored === SCRIPTED || this.#sessions.has(stored))) this.#select(stored);
       }
-      if (key === READY_KEY || key === null) this.#forgetRemoved();
       if (key === CHOICE_KEY || key === READY_KEY || key === null) this.#render();
     });
   }
 
-  /**
-   * Drops this page's consent for every model another tab removed, unless its worker here holds it or is busy with it,
-   * so the next Run asks before it downloads the model again.
-   */
-  #forgetRemoved(): void {
-    for (const [key, session] of this.#sessions) {
-      if (rememberedReady(this.#storage, session.spec) || session.loaded || session.busy) continue;
-      this.#confirmed.delete(key);
-      this.#downloaded.delete(key);
-    }
-  }
-
-  /** Records that the model loaded, so any confirmation ends with the download it was given for. */
+  /** Records that the model loaded, so its confirmation ends with the download it was given for. */
   #finished(spec: LocalModelSpec): void {
     rememberReady(this.#storage, spec, true);
     this.#confirmed.delete(spec.key);
@@ -524,8 +514,10 @@ export class ModelController {
     const decision = await this.#dialogFor().setup(spec, download, opener, false);
     // The choice may have changed while the dialog was open; the download was confirmed for this model only.
     if (decision !== "download" || this.#choice !== spec.key) return;
-    this.#confirmed.add(spec.key);
     if ((await this.#checkGpu()) !== undefined) return;
+    // The WebGPU check waits too, and the reader may choose another model meanwhile.
+    if (this.#choice !== spec.key) return;
+    this.#confirmed.add(spec.key);
     this.#freeOthers(spec.key);
     try {
       await session.load();
@@ -556,8 +548,9 @@ export class ModelController {
       session.set({ kind: "scripted", why: failureMessage({ kind: "no-webgpu", detail: problem }, spec.label) });
       return { kind: "scripted" };
     }
+    // A live confirmation resumes its download without asking. A model downloaded once loads without the dialog only
+    // while all its files are still in the cache, whatever the browser's mark or another tab's events say.
     let asked = this.#confirmed.has(spec.key);
-    // A model downloaded once loads without the dialog only while its files are still in the cache.
     if (!asked && (this.#downloaded.has(spec.key) || rememberedReady(this.#storage, spec))) {
       // The browser may have deleted the files since; the worker's cache check reads no weight.
       const cached = await session.cached().catch(() => undefined);
