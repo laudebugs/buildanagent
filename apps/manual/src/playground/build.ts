@@ -146,15 +146,21 @@ async function writeCompiler(dist: string, out: string): Promise<PlaygroundDownl
 
 /**
  * Maps `items` through `fn`, at most `limit` at a time, and returns the results in the items' order, so the build's
- * output does not depend on which call finishes first.
+ * output does not depend on which call finishes first. After the first rejection, no worker starts another item.
  */
-async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
   let next = 0;
+  let failed = false;
   const worker = async () => {
-    while (next < items.length) {
+    while (!failed && next < items.length) {
       const index = next++;
-      results[index] = await fn(items[index] as T);
+      try {
+        results[index] = await fn(items[index] as T);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
@@ -166,8 +172,43 @@ async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T
 const CONCURRENT_BUILDS = 4;
 
 type Analysis =
+  | { readonly kind: "skipped"; readonly reason: string }
   | { readonly kind: "ok"; readonly value: Awaited<ReturnType<typeof analyseExample>> }
-  | { readonly kind: "failed"; readonly message: string };
+  | { readonly kind: "failed"; readonly message: string }
+  | { readonly kind: "mixed"; readonly message: string };
+
+/** Why `source` is not analysed, or undefined when it is. */
+function skipReason(source: { readonly path: string }): string | undefined {
+  if (!EXAMPLE_NAME.test(basename(source.path))) {
+    return "a helper module that examples import, not a program of its own";
+  }
+  return REPLAY_ONLY.get(source.path);
+}
+
+/**
+ * Analyses `sources` concurrently and returns the results in their order. Every analysis finishes before the first
+ * `MixedPackageError`, in the sources' order, is thrown, so the error does not depend on which analysis ends first.
+ */
+export async function analyseAll<S extends { readonly path: string }>(
+  sources: readonly S[],
+  analyse: (source: S) => Promise<Awaited<ReturnType<typeof analyseExample>>>,
+): Promise<Analysis[]> {
+  const analyses = await mapLimited(sources, CONCURRENT_BUILDS, async (source): Promise<Analysis> => {
+    const reason = skipReason(source);
+    if (reason !== undefined) return { kind: "skipped", reason };
+    try {
+      return { kind: "ok", value: await analyse(source) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Two copies of the main package fail the build, as a pin mismatch does; any other error only skips the example.
+      if (error instanceof MixedPackageError) return { kind: "mixed", message: `${source.path}: ${message}` };
+      return { kind: "failed", message };
+    }
+  });
+  const mixed = analyses.find((analysis) => analysis.kind === "mixed");
+  if (mixed !== undefined) throw new Error(mixed.message);
+  return analyses;
+}
 
 /** Bundles every playground example of `book` into `dist`, and writes and returns the manifest. */
 export async function buildPlayground(book: Book, dist: string): Promise<PlaygroundManifest> {
@@ -177,32 +218,15 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
   const skipped: Record<string, string> = {};
   const runnable = new Map<string, { path: string; pin: string; version: string | undefined }[]>();
   const sources = playgroundSources(book);
-  const toAnalyse = (source: (typeof sources)[number]) =>
-    EXAMPLE_NAME.test(basename(source.path)) && !REPLAY_ONLY.has(source.path);
   // The analyses run concurrently, and their results are read in the sources' order, as a loop would read them.
-  const analyses = await mapLimited(sources, CONCURRENT_BUILDS, async (source): Promise<Analysis | undefined> => {
-    if (!toAnalyse(source)) return undefined;
-    try {
-      return { kind: "ok", value: await analyseExample(repoRoot, source) };
-    } catch (error) {
-      // Two copies of the main package fail the build, as a pin mismatch does; any other error only skips the example.
-      if (error instanceof MixedPackageError) throw new Error(`${source.path}: ${error.message}`);
-      return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
-    }
-  });
+  const analyses = await analyseAll(sources, (source) => analyseExample(repoRoot, source));
   for (const [index, source] of sources.entries()) {
-    if (!EXAMPLE_NAME.test(basename(source.path))) {
-      skipped[source.path] = "a helper module that examples import, not a program of its own";
+    const analysis = analyses[index] as Analysis;
+    if (analysis.kind === "skipped") {
+      skipped[source.path] = analysis.reason;
       continue;
     }
-    const replayOnly = REPLAY_ONLY.get(source.path);
-    if (replayOnly !== undefined) {
-      skipped[source.path] = replayOnly;
-      continue;
-    }
-    const analysis = analyses[index];
-    if (analysis === undefined) throw new Error(`${source.path} was never analysed`);
-    if (analysis.kind === "failed") {
+    if (analysis.kind === "failed" || analysis.kind === "mixed") {
       skipped[source.path] = `does not bundle for the browser: ${analysis.message.split("\n")[0]}`;
       continue;
     }

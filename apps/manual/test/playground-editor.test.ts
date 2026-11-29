@@ -240,8 +240,12 @@ function changedDefaults(one: string, other: string): Binding[] {
 /** Whether the module a wrapper wraps marks itself as compiled from ESM. */
 function setsEsModule(text: string, wrapper: string): boolean {
   const start = text.indexOf(`var ${wrapper}=__commonJS(`);
-  const end = text.indexOf("=__commonJS(", start + wrapper.length + 5);
-  return text.slice(start, end < 0 ? undefined : end).includes("__esModule");
+  assert.ok(start >= 0, `no wrapper ${wrapper}`);
+  // The module ends where the next top-level wrapper starts.
+  const next = /\b(?:var|let|const)\s+[\w$]+\s*=\s*__(?:commonJS|esm)\(/g;
+  next.lastIndex = start + 1;
+  const end = next.exec(text)?.index;
+  return text.slice(start, end).includes("__esModule");
 }
 
 /** The package a CommonJS wrapper wraps, from the module path esbuild keys it by. */

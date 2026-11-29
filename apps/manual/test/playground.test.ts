@@ -14,7 +14,7 @@ import { EXCLUDED_FOLDERS, isExcluded, listFiles } from "../scripts/offline-buil
 import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
 import { type Book, loadBook } from "../src/book/load.js";
 import { PASSED_THROUGH } from "../src/offline/worker.js";
-import { buildPlayground, playgroundSources, REPLAY_ONLY } from "../src/playground/build.js";
+import { analyseAll, buildPlayground, mapLimited, playgroundSources, REPLAY_ONLY } from "../src/playground/build.js";
 import {
   analyseExample,
   bundleHarness,
@@ -140,10 +140,35 @@ for (const [shim, harness] of STAND_INS) {
   });
 }
 
-/** The code of each top-level declaration in `text` named in `names`, printed again without its comments. */
+/** A node's tokens as text, without comments, with string literals in one quoting and trailing commas dropped. */
+function tokensOf(node: ts.Node, file: ts.SourceFile): string {
+  const tokens: { kind: ts.SyntaxKind; text: string }[] = [];
+  const walk = (child: ts.Node) => {
+    if (ts.isJSDoc(child)) return;
+    if (child.getChildCount(file) > 0) {
+      for (const inner of child.getChildren(file)) walk(inner);
+    } else if (child.kind !== ts.SyntaxKind.EndOfFileToken) {
+      const text = ts.isStringLiteral(child) ? JSON.stringify(child.text) : child.getText(file);
+      tokens.push({ kind: child.kind, text });
+    }
+  };
+  walk(node);
+  const closers = [ts.SyntaxKind.CloseParenToken, ts.SyntaxKind.CloseBracketToken, ts.SyntaxKind.CloseBraceToken];
+  return tokens
+    .filter(
+      (token, i) =>
+        token.kind !== ts.SyntaxKind.CommaToken || !closers.includes(tokens[i + 1]?.kind ?? ts.SyntaxKind.Unknown),
+    )
+    .map((token) => token.text)
+    .join(" ");
+}
+
+/**
+ * The tokens of each top-level declaration in `text` named in `names`, so that a reflowed literal, a change of quotes
+ * or a comment does not count as a change, and a changed token does.
+ */
 function declarationsOf(text: string, names: readonly string[]): Map<string, string> {
   const file = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true);
-  const printer = ts.createPrinter({ removeComments: true });
   const found = new Map<string, string>();
   for (const statement of file.statements) {
     const declared = ts.isFunctionDeclaration(statement)
@@ -151,9 +176,7 @@ function declarationsOf(text: string, names: readonly string[]): Map<string, str
       : ts.isVariableStatement(statement)
         ? statement.declarationList.declarations.map((d) => (ts.isIdentifier(d.name) ? d.name.text : "")).join()
         : undefined;
-    if (declared !== undefined && names.includes(declared)) {
-      found.set(declared, printer.printNode(ts.EmitHint.Unspecified, statement, file));
-    }
+    if (declared !== undefined && names.includes(declared)) found.set(declared, tokensOf(statement, file));
   }
   return found;
 }
@@ -331,4 +354,48 @@ test("the offline list leaves the playground out, so saving the book never downl
     listFiles(dist).map((file) => file.url),
     ["/"],
   );
+});
+
+test("declarationsOf ignores layout, quotes and comments, and sees a changed token", () => {
+  const original = "function f(a: number) {\n  return g(a, 'x', [1, 2]); // note\n}\n";
+  const reflowed = 'function f(a: number) {\n  return g(\n    a,\n    "x",\n    [1, 2,],\n  );\n}\n';
+  const changed = 'function f(a: number) {\n  return g(a, "y", [1, 2]);\n}\n';
+  assert.equal(declarationsOf(original, ["f"]).get("f"), declarationsOf(reflowed, ["f"]).get("f"));
+  assert.notEqual(declarationsOf(original, ["f"]).get("f"), declarationsOf(changed, ["f"]).get("f"));
+});
+
+test("mapLimited returns results in order and starts no item after the first rejection", async () => {
+  const started: number[] = [];
+  assert.deepEqual(
+    await mapLimited([3, 1, 2], 2, async (n) => {
+      await new Promise((done) => setTimeout(done, n));
+      return n * 2;
+    }),
+    [6, 2, 4],
+  );
+  await assert.rejects(
+    mapLimited([0, 1, 2, 3, 4, 5], 2, async (n) => {
+      started.push(n);
+      await new Promise((done) => setTimeout(done, 5));
+      if (n === 1) throw new Error("boom");
+    }),
+    /boom/,
+  );
+  assert.deepEqual(started, [0, 1, 2]);
+});
+
+test("analyseAll throws the first MixedPackageError in the sources' order, whichever analysis ends first", async () => {
+  const sources = ["lib.ts", "01-a.ts", "02-b.ts", "03-c.ts"].map((path) => ({ path: `examples/${path}` }));
+  const analysed: string[] = [];
+  const analyse = async (source: { path: string }) => {
+    analysed.push(source.path);
+    // The later source fails first.
+    await new Promise((done) => setTimeout(done, source.path.endsWith("02-b.ts") ? 20 : 1));
+    if (source.path.endsWith("02-b.ts") || source.path.endsWith("03-c.ts")) {
+      throw new MixedPackageError(`mixed in ${source.path}`);
+    }
+    return {} as never;
+  };
+  await assert.rejects(analyseAll(sources, analyse), /^Error: examples\/02-b\.ts: mixed in examples\/02-b\.ts$/);
+  assert.ok(analysed.includes("examples/03-c.ts"));
 });
