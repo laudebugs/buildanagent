@@ -2342,7 +2342,8 @@
   grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
 }
 
-/* The Notes button sits in the window's corner, fixed, so it never moves the chapter's text. */
+/* The Notes button sits in the window's corner, fixed, so it never moves the chapter's text. On a phone the toolbar's
+   Notes tool takes its place (header.css). */
 .notes-open {
   position: fixed;
   right: max(0.5rem, env(safe-area-inset-right));
@@ -2940,7 +2941,8 @@ button.notes-card__go:hover .notes-card__quote {
 .update-notice {
   position: fixed;
   inset-inline: 1rem;
-  inset-block-end: 1rem;
+  /* Above the phone toolbar while it is drawn (header.css). */
+  inset-block-end: calc(1rem + var(--toolbar-space, 0px));
   z-index: 50;
   box-sizing: border-box;
   display: flex;

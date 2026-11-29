@@ -1,7 +1,14 @@
-/* The sticky header, and the reading progress line along its bottom edge. The header is 56px on a desktop and one 52px row
-   on a phone, where it slides away while a reader scrolls down and returns on the first upward scroll (src/scripts/header.ts
-   decides when). --header-height is its height; the page's scroll padding, the chapter rails' sticky offset and the progress
-   line read it.
+/* The sticky header, the reading progress line along its bottom edge, and the phone's toolbar at the window's foot. The
+   header is 56px on a desktop and one 52px row on a phone, where it slides away while a reader scrolls down and returns on
+   the first upward scroll (src/scripts/header.ts decides when). --header-height is its height; the page's scroll padding,
+   the chapter rails' sticky offset and the progress line read it.
+
+   On a phone the header's row holds only the wordmark, Search and Menu, and the reading tools sit in a toolbar fixed to
+   the window's foot: Contents, Text, Theme, Try it and Notes, each a 44px target with its one-word label. The toolbar
+   slides down out of view with the header and comes back with it. --toolbar-height is its height above the safe area,
+   0px wherever it is not drawn, and --toolbar-space adds the safe area below it (env(safe-area-inset-bottom), which the
+   layout's viewport-fit=cover lets the page read). The page's bottom padding and scroll padding, the panels that open
+   upward from the toolbar and the update notice read --toolbar-space.
 
    A phone here is a window up to 760px wide or a touch screen. The header is the one part of the page that answers to the
    window and not to a layout container, because its height sets the page's scroll padding, which no container can set. So
@@ -11,23 +18,37 @@
    A wider window can still be too narrow for the desktop row, whose width depends on its links, its buttons and its
    fonts; while the playground is docked (styles/playground.css) the header is narrower than the window, too. So
    src/scripts/header.ts sets data-header-compact on the root whenever the desktop row overflows the header, and each
-   phone block has a copy under that attribute, at the desktop's 56px height. The script runs after the page is parsed,
-   so a first paint in that range can show the desktop row for a frame before the mark lands. Without JavaScript the
-   row stays as it is. */
+   phone block has a copy under that attribute, at the desktop's 56px height. That range keeps every tool in its row
+   and gets no toolbar: it is a desktop window, often with a mouse, and its row still has room for the five buttons once
+   the links move into the menu. So the blocks that move the tools into the toolbar have no compact copy. The script runs
+   after the page is parsed, so a first paint in that range can show the desktop row for a frame before the mark lands.
+   Without JavaScript the row stays as it is. */
 
 :root {
   --header-height: 56px;
+  --toolbar-height: 0px;
+  --toolbar-space: 0px;
 }
 
 @media (max-width: 760px), (pointer: coarse) {
   :root {
     --header-height: 52px;
+    --toolbar-height: 56px;
+    --toolbar-space: calc(var(--toolbar-height) + env(safe-area-inset-bottom, 0px));
   }
 }
 
-/* A jumped-to heading, a footnote and a passage a note goes back to stop below the header, with a little room. */
+/* A jumped-to heading, a footnote and a passage a note goes back to stop below the header, with a little room, and a
+   focused control or a scrolled-to passage stops above the phone toolbar. */
 html {
   scroll-padding-top: calc(var(--header-height) + 12px);
+  scroll-padding-bottom: var(--toolbar-space);
+}
+
+/* The page ends above the phone toolbar, so its last lines and the footer scroll clear of it. The padding stays while the
+   toolbar slides away, so hiding the toolbar never moves the text. */
+body {
+  padding-block-end: var(--toolbar-space);
 }
 
 .site-header {
@@ -39,6 +60,11 @@ html {
   border-bottom: 1px solid var(--color-rule);
   background-color: var(--color-background);
   transition: transform 0.2s ease;
+}
+
+/* In a landscape phone the window's side edges can hold a notch, which viewport-fit=cover lets the page draw under. */
+.site-header {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 
 /* A hidden phone header slides up out of view. It stays in the page's flow, so nothing below it moves. */
@@ -183,9 +209,8 @@ html {
     text-overflow: ellipsis;
   }
 
-  /* Keep the kind label and the Playground button's label for screen readers while saving room beside the phone's
-     44px buttons; the Playground button shows its icon alone. */
-  .site-header__kind,
+  /* Keep the Playground button's label for screen readers while saving room beside the 44px buttons; the button shows
+     its icon alone. (A phone draws the toolbar's Try it instead.) */
   .site-header__playground span {
     position: absolute;
     width: 1px;
@@ -299,9 +324,8 @@ html {
     text-overflow: ellipsis;
   }
 
-  /* Keep the kind label and the Playground button's label for screen readers while saving room beside the phone's
-     44px buttons; the Playground button shows its icon alone. */
-  .site-header__kind,
+  /* Keep the Playground button's label for screen readers while saving room beside the 44px buttons; the button shows
+     its icon alone. (A phone draws the toolbar's Try it instead.) */
   .site-header__playground span {
     position: absolute;
     width: 1px;
@@ -493,7 +517,7 @@ html {
     gap: calc(0.25rem / var(--reading-scale));
   }
 
-  /* Four 44px buttons share the row with the wordmark, so they sit 4px apart, as the row's items do. */
+  /* The 44px buttons share the row with the wordmark, so they sit 4px apart, as the row's items do. */
   .site-header__tools {
     gap: calc(0.25rem / var(--reading-scale));
   }
@@ -516,7 +540,7 @@ html {
     gap: calc(0.25rem / var(--reading-scale));
   }
 
-  /* Four 44px buttons share the row with the wordmark, so they sit 4px apart, as the row's items do. */
+  /* The 44px buttons share the row with the wordmark, so they sit 4px apart, as the row's items do. */
   .site-header__tools {
     gap: calc(0.25rem / var(--reading-scale));
   }
@@ -531,10 +555,182 @@ html {
   }
 }
 
+/* The phone toolbar. It is not drawn on a desktop, nor in the compact range above, whose row keeps its tools. */
+.tool-bar {
+  display: none;
+}
+
+/* On a phone the header's Playground, "Aa" and theme buttons and the corner Notes button give way to the toolbar's
+   tools, which open the same panels. The toolbar is fixed to the window's foot, above the page and below the header's
+   own popovers; the panels it opens hang upward from its top edge. */
+@media (max-width: 760px), (pointer: coarse) {
+  .site-header__playground,
+  .site-header .reading-button,
+  .site-header .theme-picker,
+  .notes-open {
+    display: none;
+  }
+
+  .tool-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 30;
+    box-sizing: border-box;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    height: var(--toolbar-space);
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-top: 1px solid var(--color-rule);
+    background-color: var(--color-background);
+    transition: transform 0.2s ease;
+  }
+
+  /* The toolbar slides down out of view with the header, and comes back with it. */
+  :root[data-header-hidden] .tool-bar {
+    transform: translateY(100%);
+  }
+
+  /* While a text field has focus the on-screen keyboard is usually up, and the toolbar would ride on it or hide under it;
+     while the note's bottom sheet is open the sheet sits where the toolbar is. Either way the toolbar steps aside,
+     without a transition, and is out of the tab order until the field or the sheet lets go. */
+  :root:has(
+      :is(
+          input:not([type="radio"], [type="checkbox"], [type="range"], [type="button"]),
+          textarea,
+          [contenteditable]
+        ):focus,
+      .notes-pop[data-sheet]:popover-open
+    )
+    .tool-bar {
+    visibility: hidden;
+    transform: translateY(100%);
+    transition: none;
+  }
+
+  /* The theme list and the reading settings open upward from the toolbar as sheets across the window, rounded at the
+     top, and never taller than the window between the two bars. Their backdrop leaves the toolbar uncovered, so a tap
+     on another tool moves straight to it. The :root raises the reading panel's rule over reading-panel.css's own. */
+  .theme-panel {
+    top: auto;
+    right: 0;
+    bottom: var(--toolbar-space, 0px);
+    left: 0;
+    width: auto;
+    max-height: calc(100dvh - var(--header-height) - var(--toolbar-space, 0px) - 8px);
+    padding-inline: max(14px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px));
+    border-inline: 0;
+    border-block-end: 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  :root .reading-panel[data-sheet] {
+    bottom: var(--toolbar-space, 0px);
+    max-block-size: min(85dvh, calc(100dvh - var(--header-height) - var(--toolbar-space, 0px) - 8px));
+    padding-block-end: 1em;
+  }
+
+  :root .reading-panel[data-sheet]::backdrop {
+    bottom: var(--toolbar-space, 0px);
+  }
+}
+
+/* A tool: its icon over its one-word label, the whole cell a target at least 44px square. Its label, not its colour,
+   names it; an open tool's panel is marked by the text colour and a line in the accent along its top. */
+.tool-bar__tool {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-code);
+  font-size: calc(var(--size-label) / var(--reading-scale));
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tool-bar__tool[hidden] {
+  display: none;
+}
+
+.tool-bar__tool:hover {
+  color: var(--color-text);
+}
+
+.tool-bar__tool:focus-visible {
+  outline-offset: -4px;
+}
+
+.tool-bar__tool[aria-expanded="true"] {
+  color: var(--color-text);
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.tool-bar__tool svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool-bar__tool .tool-bar__fill {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.tool-bar__label {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Notes count, as the corner button shows it: a pill beside the icon, gone while the chapter has no note. */
+.tool-bar__count {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+  min-width: 1.4em;
+  padding-inline: 0.3em;
+  border-radius: 999px;
+  background-color: var(--color-highlight);
+  color: var(--color-text);
+  font-size: calc(0.6875rem / var(--reading-scale));
+  line-height: 1.4;
+  text-align: center;
+}
+
+.tool-bar__count:empty {
+  display: none;
+}
+
 /* Without JavaScript the phone buttons stay hidden, so the links and the search box show in a header that wraps and may
    be taller than its height. Such a header is static: a sticky header of unknown height would cover the page's scroll
-   padding, which is sized for the one-row header. It scrolls away with the page. */
+   padding, which is sized for the one-row header. It scrolls away with the page. The toolbar's tools need their
+   scripts, so it is not drawn, and the page gives up no room for it. */
 @media (scripting: none) {
+  :root {
+    --toolbar-height: 0px;
+    --toolbar-space: 0px;
+  }
+
+  .tool-bar {
+    display: none;
+  }
+
   .site-header {
     position: static;
     height: auto;
@@ -590,13 +786,20 @@ html {
 /* After the rules that set the transitions: the two selectors tie on specificity, so the later rule wins. */
 @media (prefers-reduced-motion: reduce) {
   .site-header,
-  .reading-progress {
+  .reading-progress,
+  .tool-bar {
     transition: none;
   }
 }
 
 @media print {
-  .reading-progress {
+  :root {
+    --toolbar-height: 0px;
+    --toolbar-space: 0px;
+  }
+
+  .reading-progress,
+  .tool-bar {
     display: none;
   }
 }

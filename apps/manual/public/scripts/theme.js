@@ -139,11 +139,24 @@
     // The list renders hidden, because a browser without the popover API also drops the `:popover-open` rule that
     // hides a closed one; only where popovers work does it take part.
     for (const panel of panels) panel.hidden = !popover;
+    // A button says whether its list is open: the header's and the phone toolbar's buttons open the same list.
+    for (const panel of panels) {
+      panel.addEventListener("toggle", (event) => {
+        for (const button of buttons) {
+          if (button.getAttribute("popovertarget") === panel.id)
+            button.setAttribute("aria-expanded", String(event.newState === "open"));
+        }
+      });
+    }
     for (const button of buttons) {
       button.hidden = false;
-      if (popover) continue;
+      if (popover) {
+        button.setAttribute("aria-expanded", "false");
+        continue;
+      }
       // Without the popover API the button never opens the list; it switches between light and dark.
       button.removeAttribute("popovertarget");
+      button.removeAttribute("aria-expanded");
       button.addEventListener("click", () => {
         state.mode = mode() === "dark" ? "light" : "dark";
         saved = store(MODE_KEY, state.mode, DEVICE);

@@ -445,7 +445,7 @@ function addNote(first: Listing): void {
   const text = element(
     "p",
     undefined,
-    "The Try it button in a listing's caption runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top opens it on this chapter's first runnable listing. Each recorded run stays beside its listing. To run code you change, the playground first downloads esbuild, a compiler, once: about 3 MB.",
+    "The Try it button in a listing's caption runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top, or Try it in the toolbar at the foot of a phone's screen, opens it on this chapter's first runnable listing. Each recorded run stays beside its listing. To run code you change, the playground first downloads esbuild, a compiler, once: about 3 MB.",
   );
   const dismiss = element("button", "control playground-note__dismiss");
   dismiss.type = "button";
@@ -480,13 +480,13 @@ async function start(): Promise<void> {
   for (const listing of runnable) {
     listing.figure.querySelector(".listing__caption")?.append(tryButton(listing, panel));
   }
-  const header = document.querySelector<HTMLButtonElement>("[data-playground-button]");
-  if (header) {
-    header.hidden = false;
-    panel.register(header);
+  // The header's Playground button and, on a phone, the toolbar's Try it button.
+  for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-playground-button]")) {
+    opener.hidden = false;
+    panel.register(opener);
     // The first runnable listing the reader can see, so a closed tab's listing is never the one that opens.
-    header.addEventListener("click", () =>
-      panel.open(runnable.find((listing) => listing.figure.offsetParent !== null) ?? first, header),
+    opener.addEventListener("click", () =>
+      panel.open(runnable.find((listing) => listing.figure.offsetParent !== null) ?? first, opener),
     );
   }
   addNote(first);

@@ -1,10 +1,11 @@
-// The two decisions behind the sticky header, as pure functions: whether a phone's header is hidden after a scroll, and
+// The two decisions behind the sticky header, as pure functions: whether a phone's header and its toolbar at the
+// window's foot are hidden after a scroll, and
 // how far through a chapter a reader is. They read no DOM and no clock, so a unit test can run them over a scroll
 // trace. scripts/header.ts is the thin DOM wrapper that feeds them and applies their answers.
 
 /** What the header remembers between two scroll events. */
 export interface HeaderState {
-  /** Whether the header is slid out of view. */
+  /** Whether the header, and on a phone the toolbar with it, is slid out of view. */
   readonly hidden: boolean;
   /** The scroll position the last direction was measured from. */
   readonly lastY: number;
@@ -20,7 +21,9 @@ export interface HeaderFlags {
   readonly searchOpen: boolean;
   /** Whether the reading settings panel is open. */
   readonly settingsOpen: boolean;
-  /** Whether a keyboard reader's focus is inside the header. */
+  /** Whether the theme list is open. */
+  readonly themeOpen: boolean;
+  /** Whether a keyboard reader's focus is inside the header or the phone toolbar. */
   readonly focusInside: boolean;
   /** The header's height in pixels: the reader is "near the top" while the page is scrolled less than this. */
   readonly headerHeight: number;
@@ -36,8 +39,8 @@ export function initialHeaderState(scrollY = 0): HeaderState {
 
 /**
  * The header's state after a scroll to `scrollY`. It hides on a downward scroll and returns on the first upward one, and
- * it stays shown on a desktop, near the top of the page, while the menu, search or reading settings are open and while
- * focus is inside it.
+ * it stays shown on a desktop, near the top of the page, while the menu, search, reading settings or theme list are open
+ * and while focus is inside it or the toolbar.
  * A move shorter than the threshold changes nothing and keeps its starting point, so a slow scroll still adds up.
  * A rubber-band overscroll (a negative `scrollY`) counts as the top.
  */
@@ -53,6 +56,7 @@ export function nextHeaderState(
     flags.menuOpen ||
     flags.searchOpen ||
     flags.settingsOpen ||
+    flags.themeOpen ||
     flags.focusInside ||
     y < flags.headerHeight;
   if (pinned) return { hidden: false, lastY: y };

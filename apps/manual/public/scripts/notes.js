@@ -1028,6 +1028,14 @@ class Notes {
       className: "notes-markers notes-ui",
     });
     doc.body.append(this.live, this.openButton, this.dialog, this.pop, this.markers);
+    // On a phone the toolbar at the window's foot holds the Notes button (src/components/SiteHeader.astro), and the
+    // stylesheet hides the corner one; both open the same panel and show the same count.
+    this.toolButton = doc.querySelector("[data-tool-notes]");
+    this.toolCount = this.toolButton?.querySelector("[data-tool-notes-count]") ?? null;
+    if (this.toolButton) {
+      this.toolButton.setAttribute("data-notes-ui", "");
+      this.toolButton.hidden = false;
+    }
     this.updateCount();
   }
 
@@ -1466,6 +1474,8 @@ class Notes {
       { capture: true },
     );
     this.openButton.addEventListener("click", () => this.open(this.openButton));
+    this.toolButton?.addEventListener("pointerdown", () => this.onSelection());
+    this.toolButton?.addEventListener("click", () => this.open(this.toolButton));
     this.selectionHighlight.addEventListener("click", () =>
       this.addPending(false, { ...this.currentMark(), kind: "highlight", color: colorKey(this.color) }),
     );
@@ -2285,7 +2295,8 @@ class Notes {
     const first = rects[0];
     const last = rects[rects.length - 1];
     if (!first || !last) return;
-    const height = win.innerHeight;
+    // The phone toolbar covers the window's foot while it shows, so the popover stops above it.
+    const height = win.innerHeight - this.toolbarClear();
     const gap = 8;
     // The sticky header covers the window's top while it shows, so it is the top limit, and a passage under it is away.
     const clear = this.headerClear();
@@ -2509,6 +2520,18 @@ class Notes {
    */
   headerClear() {
     return this.doc.documentElement.hasAttribute("data-header-hidden") ? 0 : this.headerHeight();
+  }
+
+  /**
+   * How much of the window's foot the phone toolbar covers (src/components/SiteHeader.astro): its height while it
+   * shows, and 0 while it is slid away with the header, stepped aside for a field or the sheet, or not drawn at all.
+   */
+  toolbarClear() {
+    const bar = this.doc.querySelector("[data-tool-bar]");
+    if (!bar || this.doc.documentElement.hasAttribute("data-header-hidden")) return 0;
+    const style = this.win.getComputedStyle?.(bar);
+    if (!style || style.display === "none" || style.visibility === "hidden") return 0;
+    return bar.getBoundingClientRect().height;
   }
 
   /** The sticky header's height, `--header-height`, whether it shows or not, or 0 on a page without one. */
@@ -3210,8 +3233,17 @@ class Notes {
   }
 
   updateCount() {
-    this.count.textContent = this.items.length > 0 ? String(this.items.length) : "";
-    this.openButton.setAttribute("aria-label", this.items.length > 0 ? `Notes, ${this.items.length} saved` : "Notes");
+    const count = this.items.length > 0 ? String(this.items.length) : "";
+    const label = this.items.length > 0 ? `Notes, ${this.items.length} saved` : "Notes";
+    this.count.textContent = count;
+    this.openButton.setAttribute("aria-label", label);
+    if (this.toolCount) this.toolCount.textContent = count;
+    this.toolButton?.setAttribute("aria-label", label);
+  }
+
+  /** The Notes button the reader can see: the toolbar's on a phone, the corner one elsewhere. */
+  launcher() {
+    return this.toolButton && this.toolButton.getClientRects().length > 0 ? this.toolButton : this.openButton;
   }
 
   ordered() {
@@ -3223,7 +3255,8 @@ class Notes {
   }
 
   open(opener) {
-    this.opener = opener && opener !== this.doc.body ? opener : this.openButton;
+    this.opener = opener && opener !== this.doc.body ? opener : this.launcher();
+    this.toolButton?.setAttribute("aria-expanded", "true");
     // A box the reader moved aside is a manual popover, so it can stay open under the panel with its draft; any other
     // popover closes, as the panel covers its passage.
     if (!this.popFree) this.closePop();
@@ -3241,6 +3274,7 @@ class Notes {
   }
 
   onClose() {
+    this.toolButton?.setAttribute("aria-expanded", "false");
     this.closeMenu(false);
     this.form.hidden = true;
     this.formTarget = undefined;
@@ -3258,7 +3292,7 @@ class Notes {
     const active = this.doc.activeElement;
     if (active && active !== this.doc.body && !this.dialog.contains(active)) return;
     if (opener?.isConnected && typeof opener.focus === "function") opener.focus();
-    else this.openButton.focus();
+    else this.launcher().focus();
   }
 
   /**

@@ -1,5 +1,5 @@
-// The sticky header's script: the phone menu, the phone search panel, the hide-on-scroll rule and the reading progress
-// line. The decisions live in header-state.ts; this file reads the page, calls them and applies the answers. Without
+// The sticky header's script: the phone menu, the phone search panel, the phone toolbar at the window's foot, the
+// hide-on-scroll rule both bars follow and the reading progress line. The decisions live in header-state.ts; this file reads the page, calls them and applies the answers. Without
 // JavaScript the buttons this file shows stay hidden, the header stays shown, and the progress line stays empty.
 //
 // It has one passive scroll listener, which only asks for an animation frame; the frame reads the scroll position and
@@ -43,12 +43,22 @@ let frame = 0;
 // The menu and the search panel, both present on every page.
 const menuButton = header?.querySelector<HTMLButtonElement>("[data-menu-button]") ?? null;
 const menu = header?.querySelector<HTMLElement>("[data-menu]") ?? null;
-const notesEntry = header?.querySelector<HTMLButtonElement>("[data-menu-notes]") ?? null;
 const searchToggle = header?.querySelector<HTMLButtonElement>("[data-search-toggle]") ?? null;
 const searchPanel = header?.querySelector<HTMLElement>("[data-header-search]") ?? null;
-// The reading settings' button and panel (public/scripts/reading-panel.js runs them); the slot holds them on every page.
-const settingsButton = header?.querySelector<HTMLButtonElement>("[data-reading-button]") ?? null;
+// The phone toolbar (SiteHeader.astro), a sibling of the header: the scripts that run its panels show its buttons.
+const toolbar = document.querySelector<HTMLElement>("[data-tool-bar]");
+// The reading settings' panel (public/scripts/reading-panel.js runs it), which the header's "Aa" button and the
+// toolbar's Text button open, and the theme list (public/scripts/theme.js), which the theme buttons open.
 const settingsPanel = header?.querySelector<HTMLElement>("[data-reading-panel]") ?? null;
+const themePanel = header?.querySelector<HTMLElement>("[data-theme-panel]") ?? null;
+const isPopoverOpen = (panel: HTMLElement | null) => {
+  try {
+    return !!panel?.matches(":popover-open");
+  } catch {
+    // A browser without the popover API cannot match the selector, and has no such panel open.
+    return false;
+  }
+};
 
 const isOpen = (button: HTMLElement | null) => button?.getAttribute("aria-expanded") === "true";
 
@@ -59,9 +69,11 @@ function flags(): HeaderFlags {
     phone: phone.matches,
     menuOpen: isOpen(menuButton),
     searchOpen: isOpen(searchToggle),
-    settingsOpen: isOpen(settingsButton),
+    settingsOpen: isPopoverOpen(settingsPanel),
+    themeOpen: isPopoverOpen(themePanel),
     // A tap leaves focus on a button in some browsers; only focus a keyboard or a typing reader put there counts.
-    focusInside: !!header && !!active && header.contains(active) && active.matches(":focus-visible"),
+    focusInside:
+      !!active && (!!header?.contains(active) || !!toolbar?.contains(active)) && active.matches(":focus-visible"),
     headerHeight,
   };
 }
@@ -89,9 +101,7 @@ function setMenu(open: boolean, refocus = false): void {
   menuButton.setAttribute("aria-expanded", String(open));
   menu.hidden = !open;
   if (open) {
-    // The Notes entry belongs to chapters: public/scripts/notes.js adds its button there and nowhere else.
-    if (notesEntry) notesEntry.hidden = !document.querySelector(".notes-open");
-    menu.querySelector<HTMLElement>("a, button:not([hidden])")?.focus();
+    menu.querySelector<HTMLElement>("a")?.focus();
   } else if (refocus) {
     menuButton.focus();
   }
@@ -114,23 +124,22 @@ function closeAll(): void {
 }
 
 menuButton?.addEventListener("click", () => setMenu(!isOpen(menuButton)));
-// Opening the reading settings closes the menu and the search panel, so only one thing hangs under the header. The
-// settings panel is a popover, which a click on the menu or search button closes in turn. Its open state pins the
-// header, as the menu's does, so the next frame reads it.
-settingsButton?.addEventListener("click", closeAll);
-settingsPanel?.addEventListener("toggle", schedule);
+// Opening the reading settings or the theme list closes the menu and the search panel, so only one thing hangs over the
+// page. Both panels are popovers, which a click on the menu or search button closes in turn. An open panel pins both
+// bars, as the menu does, so the next frame reads it.
+for (const panel of [settingsPanel, themePanel]) {
+  panel?.addEventListener("beforetoggle", (event) => {
+    if ((event as ToggleEvent).newState === "open") closeAll();
+  });
+  panel?.addEventListener("toggle", schedule);
+}
 searchToggle?.addEventListener("click", () => setSearch(!isOpen(searchToggle)));
 if (menuButton) menuButton.hidden = false;
 if (searchToggle) searchToggle.hidden = false;
 
 // A link in the menu is a navigation, so the menu closes; the page that opens starts with it closed.
 menu?.addEventListener("click", (event) => {
-  const target = event.target instanceof Element ? event.target.closest("a, button") : null;
-  if (!target) return;
-  // The Notes entry is about to be hidden with the menu, so focus moves to the menu button first; when the notes close,
-  // focus returns to a visible control and not to the page.
-  setMenu(false, target === notesEntry);
-  if (target === notesEntry) document.querySelector<HTMLElement>(".notes-open")?.click();
+  if (event.target instanceof Element && event.target.closest("a")) setMenu(false);
 });
 
 document.addEventListener("keydown", (event) => {
@@ -148,9 +157,56 @@ header?.addEventListener("focusout", (event) => {
   if (event.relatedTarget instanceof Node && !header.contains(event.relatedTarget)) closeAll();
 });
 
-// Keyboard focus moving into a hidden header brings it back.
+// Keyboard focus moving into a hidden header or toolbar brings both back.
 header?.addEventListener("focusin", schedule);
+toolbar?.addEventListener("focusin", schedule);
 window.addEventListener("pageshow", closeAll);
+
+// ---- The phone toolbar -------------------------------------------------------------------------------------------
+
+// The toolbar is one stop in the tab order, as a toolbar is: the tool last focused keeps tabindex 0, and the arrow
+// keys, Home and End move between the tools that show. A tool its script never showed is skipped.
+const tools = () =>
+  [...(toolbar?.querySelectorAll<HTMLElement>(".tool-bar__tool") ?? [])].filter((tool) => !tool.hidden);
+function rove(to: HTMLElement): void {
+  for (const tool of tools()) tool.tabIndex = tool === to ? 0 : -1;
+}
+toolbar?.addEventListener("focusin", (event) => {
+  if (event.target instanceof HTMLElement && event.target.matches(".tool-bar__tool")) rove(event.target);
+});
+toolbar?.addEventListener("keydown", (event) => {
+  const list = tools();
+  const at = list.indexOf(document.activeElement as HTMLElement);
+  if (at < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  const last = list.length - 1;
+  const next =
+    event.key === "ArrowRight"
+      ? (at + 1) % list.length
+      : event.key === "ArrowLeft"
+        ? (at + last) % list.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? last
+            : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  list[next]?.focus();
+});
+
+// Contents goes to the contents page, as its link says, except on a chapter: there it opens the chapter's own "All
+// chapters" list, above the text on a phone, scrolls it into view and gives it focus, so the reader can pick a chapter
+// or close the list and keep reading the one they are on.
+const chaptersList = document.querySelector<HTMLDetailsElement>(".sidebar__chapters details");
+toolbar?.querySelector<HTMLAnchorElement>("[data-tool-contents]")?.addEventListener("click", (event) => {
+  if (!chaptersList || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  closeAll();
+  chaptersList.open = true;
+  const summary = chaptersList.querySelector<HTMLElement>("summary");
+  summary?.focus({ preventScroll: true });
+  chaptersList.scrollIntoView({ block: "start" });
+});
 
 // ---- The reading progress line -------------------------------------------------------------------------------------
 

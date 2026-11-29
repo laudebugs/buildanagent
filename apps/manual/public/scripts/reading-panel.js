@@ -1,5 +1,5 @@
 // The header's reading settings panel (design S1, src/components/ReadingSettings.astro): the "Aa" button opens a popover
-// under it on a desktop and a bottom sheet on a phone, where the reader picks a typeface pairing and a text size. A
+// under it on a desktop, and on a phone the toolbar's Text button opens it as a bottom sheet above the toolbar, where the reader picks a typeface pairing and a text size. A
 // choice applies at once through window.manualReadingSettings, which public/scripts/reading-settings.js defines in
 // <head>, and is saved in localStorage through its save(), so the early script applies it before the next page's first
 // paint. When a service worker controls the page, a non-default pairing's fonts are also saved for offline reading
@@ -147,10 +147,19 @@ function storageOf(win) {
 export function start(win) {
   const doc = win.document;
   const api = win.manualReadingSettings;
-  const button = doc.querySelector("[data-reading-button]");
+  // The header's "Aa" button and the phone toolbar's Text button open the same panel; only one of them shows at a time.
+  const buttons = [...doc.querySelectorAll("[data-reading-button]")];
   const panel = doc.querySelector("[data-reading-panel]");
-  if (!api || typeof api.save !== "function" || !button || !panel || typeof panel.showPopover !== "function")
+  if (
+    !api ||
+    typeof api.save !== "function" ||
+    buttons.length === 0 ||
+    !panel ||
+    typeof panel.showPopover !== "function"
+  )
     return null;
+  /** The button the reader can see, which the panel hangs from and gives focus back to. */
+  const shown = () => buttons.find((each) => each.getClientRects().length > 0) ?? buttons[0];
   const root = doc.documentElement;
   const storage = storageOf(win);
   const fonts = [...panel.querySelectorAll("input[name='reading-font']")];
@@ -255,7 +264,7 @@ export function start(win) {
       panel.style.top = "";
       return;
     }
-    panel.style.top = `${Math.round(button.getBoundingClientRect().bottom + GAP)}px`;
+    panel.style.top = `${Math.round(shown().getBoundingClientRect().bottom + GAP)}px`;
   };
 
   panel.addEventListener("beforetoggle", (event) => {
@@ -272,7 +281,7 @@ export function start(win) {
 
   panel.addEventListener("toggle", (event) => {
     const open = event.newState === "open";
-    button.setAttribute("aria-expanded", String(open));
+    for (const button of buttons) button.setAttribute("aria-expanded", String(open));
     if (!open) saveLater.flush();
     if (open) {
       returnFocus = false;
@@ -280,7 +289,7 @@ export function start(win) {
     } else if (returnFocus) {
       // Escape and Close give focus back to the button; a click outside leaves it where the reader clicked.
       returnFocus = false;
-      button.focus();
+      shown().focus();
     }
   });
 
@@ -304,7 +313,7 @@ export function start(win) {
   // Focus that leaves the desktop popover for the page closes it, so it never hangs over text the reader moved on to.
   panel.addEventListener("focusout", (event) => {
     const next = event.relatedTarget;
-    if (isSheet() || !(next instanceof win.Node) || panel.contains(next) || next === button) return;
+    if (isSheet() || !(next instanceof win.Node) || panel.contains(next) || buttons.includes(next)) return;
     panel.hidePopover();
   });
 
@@ -334,7 +343,7 @@ export function start(win) {
   if (note && !storage) note.textContent = NOTE_UNSAVED;
   sync();
   panel.hidden = false;
-  button.hidden = false;
+  for (const button of buttons) button.hidden = false;
   if (settings.font !== api.DEFAULT_FONT) saveOffline().catch(() => undefined);
   return { settings: () => settings };
 }
