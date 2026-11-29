@@ -12,8 +12,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const DEFAULT_RESULTS =
-  "/private/tmp/claude-501/-Users-laudebugs-git-buildanagent-git/cd60819d-5feb-4bd6-a6ab-ea84817b94bb/scratchpad/tool-calling/results.jsonl";
+const DEFAULT_RESULTS = fileURLToPath(
+  new URL("../../../docs/research/book/tool-calling-spike-run/results.jsonl", import.meta.url),
+);
 const THRESHOLD = 0.8;
 const SIZES = ["0.6b", "1.7b", "4b"];
 const RUNS_PER_LISTING = 5;
