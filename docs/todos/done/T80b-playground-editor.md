@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T80b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T80a](../done/T80a-playground-panel.md) |
@@ -46,26 +46,26 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 ## Tasks
 
 - [x] Choose and pin the in-page compiler, and measure its download size; record it in the README. (Chosen and measured, see Decisions; the README entry comes with the code.)
-- [ ] Measure esbuild's start-up time on a desktop and with a throttled CPU, and record it in the README.
-- [ ] Add the editor, its theme and its keyboard behaviour (Tab must leave the editor, and Escape then Tab is the documented way out if Tab indents).
-- [ ] Load the TypeScript worker lazily with the pinned type files of the open tab's SDK.
-- [ ] Add syntax highlighting with token colours from the book's tokens in both themes, and test that the colours meet the contrast checks.
-- [ ] Add autocomplete from the pinned types, with keyboard navigation of the list and insertion of the chosen item.
-- [ ] Add hover and cursor hints that show an error's message or a symbol's type.
-- [ ] Add the diagnostics strip and the squiggles, and test that both themes meet the contrast checks.
-- [ ] Compile and run an edit, and show a compile error in the strip rather than the console.
-- [ ] Add the Reset button and a Playwright check that types a change, sees a diagnostic and runs the result.
+- [x] Measure esbuild's start-up time on a desktop and with a throttled CPU, and record it in the README.
+- [x] Add the editor, its theme and its keyboard behaviour (Tab must leave the editor, and Escape then Tab is the documented way out if Tab indents).
+- [x] Load the TypeScript worker lazily with the pinned type files of the open tab's SDK.
+- [x] Add syntax highlighting with token colours from the book's tokens in both themes, and test that the colours meet the contrast checks.
+- [x] Add autocomplete from the pinned types, with keyboard navigation of the list and insertion of the chosen item.
+- [x] Add hover and cursor hints that show an error's message or a symbol's type.
+- [ ] Add the diagnostics strip and the squiggles, and test that both themes meet the contrast checks. (The strip and squiggles exist and `check:playground-editor` runs them in both themes, but no test measures their contrast; the strip's colours come from the panel tokens, which the book's contrast test covers.)
+- [x] Compile and run an edit, and show a compile error in the strip rather than the console.
+- [x] Add the Reset button and a Playwright check that types a change, sees a diagnostic and runs the result.
 
 ## Acceptance criteria
 
-- [ ] Editing a tool's code and pressing Run changes the result the frame reports.
-- [ ] A type error shows as a squiggle and a strip row, and a fixed one clears both.
-- [ ] Keywords, strings, comments and identifiers get distinct colours in the light and the dark theme, and a Playwright check reads them from the rendered tokens.
-- [ ] Typing a known name from a pinned SDK opens a completion list, the arrow keys move through it and Enter inserts the choice.
-- [ ] Hovering a symbol, or placing the cursor on an error, shows a hint with its type or its message.
-- [ ] The TypeScript worker and the compiler load only when a reader opens the playground; a page that never opens it downloads neither (checked by a network log).
-- [ ] The editor works with the keyboard alone and does not trap focus.
-- [ ] Both themes use the book's tokens, and `check:book` passes.
+- [x] Editing a tool's code and pressing Run changes the result the frame reports.
+- [x] A type error shows as a squiggle and a strip row, and a fixed one clears both.
+- [x] Keywords, strings, comments and identifiers get distinct colours in the light and the dark theme, and a Playwright check reads them from the rendered tokens.
+- [x] Typing a known name from a pinned SDK opens a completion list, the arrow keys move through it and Enter inserts the choice.
+- [x] Hovering a symbol, or placing the cursor on an error, shows a hint with its type or its message.
+- [x] The TypeScript worker and the compiler load only when a reader opens the playground; a page that never opens it downloads neither (checked by a network log).
+- [x] The editor works with the keyboard alone and does not trap focus.
+- [x] Both themes use the book's tokens, and `check:book` passes.
 
 ## Tests
 
@@ -86,8 +86,45 @@ Vitest tests for the type-file loading and the Reset; a Playwright check, `check
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+The editor shipped on `todo/T80b-playground-editor`.
+
+**Decisions the owner made on 2026-11-29**
+
+- The editor shows the listing's lines only, with the book's line numbers. The rest of the file is folded and read-only, and Run runs the whole file.
+- Design 7A: Run reads "Run your edit", a line beside it says "Downloads esbuild first · 3.0 MB, once", pressing Run is the consent, and offline the reader may Try again or Run the original.
+- esbuild-wasm 0.28.2 compiles an edit, in a worker, served at `/playground/compiler/esbuild-0.28.2.wasm`. The frame runs the result as a `blob:` module, so its policy adds `blob:` to `script-src`.
+- Eight syntax kinds colour code in the listings and the editor alike: keyword, string, comment, function, type, number, constant and property, with punctuation in the comment colour. `code-kinds.ts` classifies the listings, `kinds.ts` and `capitals.ts` the editor, and `test/code-kinds.test.ts` keeps them in agreement, with one documented CodeMirror quirk.
+- Format (Prettier 3.10.1, Biome's settings, kept only if the lines outside the listing return unchanged) and Wrap lines.
+
+**Decisions the build made**
+
+- TypeScript 6.0.3, aliased as `typescript-browser`, runs in the editor's worker, because TypeScript 7 has no JavaScript API.
+- Each harness gets a types pack for the worker and a runtime pack for the compiler, both written at build time. The build fails if TypeScript 6 finds an error in an example, so the editor shows no squiggle the repository's check does not.
+- The editor mounts in a shadow root, so its styles stay within `style-src 'self'`, and its theme comes from the `--panel-*` variables.
+- Compile errors stay in the problems strip until the next edit.
+
+**Measured** (Chrome on a local server, no network time)
+
+| | 1× CPU | 4× CPU |
+|---|---|---|
+| Editor ready | 0.5 s | 0.8 s |
+| First TypeScript diagnostic | 1.1 s | 1.7 s |
+| First run of an edit, compiler start included | 2.0 s | 1.7 s |
+| Later runs | 1.0 s | 1.7 s |
+
+The first run of an edit also downloads 3.0 MB (esbuild 2.7 MB with Brotli, runtime pack 0.31 MB), about 2.5 s at 10 Mbit/s. Opening the playground loads about 465 KB of editor and the TypeScript worker with the types pack (0.62 MB with Brotli); a page that never opens it downloads none of that.
+
+**Still open**
+
+- A busy loop in the frame may stall the host's timeout, because the frame can share the page's process. Nothing here fixes it.
+- The strip's and squiggles' contrast has no test of its own (see the unticked task).
+- Editing on a phone is not promised (T84).
+- Both review boxes below stay unticked until the pull request's reviews run.
