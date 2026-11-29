@@ -1,13 +1,14 @@
 // Runs the tool-calling spike's runner under a memory sampler that stops it before macOS runs out of memory. On
 // 2026-11-29 a run on a 16 GB M1 Pro restarted the machine, and later runs were stopped twice when free memory fell
-// below 25%; the runner's own guard reads memory only before each run, so a sampler outside it checks every 5 seconds.
+// below 25%. The runner's own guard reads memory only before each run, so a sampler outside it checks every 5 seconds.
 // The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard sends SIGKILL.
 //
 // SIGKILL reaches the runner's process group, but Playwright starts Chrome detached, in a group of its own, and a
 // killed runner cannot close it. So the guard also kills every process whose command line holds Chrome's
-// `--user-data-dir=` flag for the runner's profile: only Chrome's does, since the guard and the runner name the
-// profile, if at all, as `--profile`. It stops the same way when a memory reading fails, since a guard that cannot
-// read memory guards nothing, and when it is interrupted itself, since the detached runner would otherwise outlive it.
+// `--user-data-dir=` flag for the runner's profile. Only Chrome's does, since the guard and the runner name the
+// profile, if at all, as `--profile`. The guard stops the run the same way when a memory reading fails, since a guard
+// that cannot read memory guards nothing, and when the guard itself is interrupted, since the detached runner would
+// otherwise outlive it.
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
 //          [--every 5] [--notes <file>] -- <the runner's own options>
