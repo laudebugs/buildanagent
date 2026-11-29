@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T81b](T81b-playground-local-model-engine.md), [T82](../done/T82-playground-more-sdks.md) |
+| Depends on | [T81b](../ongoing/T81b-playground-local-model-engine.md), [T82](../done/T82-playground-more-sdks.md) |
 | Size | M |
 
 ## Goal
@@ -16,7 +16,7 @@ Let a reader run the OpenAI Agents and LangChain listings against the model on t
 ## Context
 
 - [T82](../done/T82-playground-more-sdks.md) and `apps/manual/README.md`, "The playground runs four harnesses' examples in a sandboxed frame": the stand-ins in `apps/manual/src/playground/shims/` and how each harness resolves.
-- [T81b](T81b-playground-local-model-engine.md): the adapter that answers `POST {baseURL}/chat/completions` for the frame's `fetch` shim, with the manual JSON bridge as its tool-call path. It does not answer `/responses`.
+- [T81b](../ongoing/T81b-playground-local-model-engine.md): the adapter that answers `POST {baseURL}/chat/completions` for the frame's `fetch` shim, with the manual JSON bridge as its tool-call path. It does not answer `/responses`.
 - The two seams, checked against the pinned packages:
   - OpenAI Agents, `@openai/agents-openai` 0.22.0 in `verify/openai-agents-sdk/node_modules/@openai/agents-openai/dist/`: the default API is Responses (`defaults.js:20`, read by `shouldUseResponsesByDefault` at `defaults.js:34-36`), and `OpenAIProvider` builds an `OpenAIResponsesModel` unless told otherwise (`openaiProvider.js:93`, `110-123`). The chat-completions seams are `setOpenAIAPI("chat_completions")` (`defaults.js:40-42`) or `new OpenAIChatCompletionsModel(client, id)` (`openaiChatCompletionsModel.d.ts:19`), both re-exported by `@openai/agents` (`agents/dist/index.d.ts:2`). The `client` is an `openai` 7.57.0 client built with `baseURL` and a custom `fetch`, handed over by `setDefaultOpenAIClient` (`defaults.d.ts:11`) or directly to the model.
   - LangChain, `@langchain/openai` 1.8.4 in `verify/langchain/node_modules/@langchain/openai/dist/`: `ChatOpenAI` uses chat completions unless `useResponsesApi` is true (`chat_models/index.js:617`, `631`), a built-in tool or Responses-only kwarg is bound, or the model name prefers Responses (`_useResponsesApi`, `chat_models/index.js:638-642`). So `new ChatOpenAI({ model, configuration: { baseURL, fetch } })` reaches `/chat/completions` while no listing binds a built-in tool and the model name is one the adapter serves.

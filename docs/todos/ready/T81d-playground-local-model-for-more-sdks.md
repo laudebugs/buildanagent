@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T81b](T81b-playground-local-model-engine.md), [T82](../done/T82-playground-more-sdks.md) |
+| Depends on | [T81b](../ongoing/T81b-playground-local-model-engine.md), [T82](../done/T82-playground-more-sdks.md) |
 | Size | S |
 
 ## Goal
@@ -16,7 +16,7 @@ Let a reader run the AI SDK listings against the model on their device, as T81b 
 ## Context
 
 - [T82](../done/T82-playground-more-sdks.md) and `apps/manual/README.md`, "The playground runs four harnesses' examples in a sandboxed frame": the stand-ins in `apps/manual/src/playground/shims/` and how the harness resolves.
-- [T81b](T81b-playground-local-model-engine.md): the adapter that answers `POST {baseURL}/chat/completions` for the frame's `fetch` shim, with the manual JSON bridge as its tool-call path. It does not answer `/responses`.
+- [T81b](../ongoing/T81b-playground-local-model-engine.md): the adapter that answers `POST {baseURL}/chat/completions` for the frame's `fetch` shim, with the manual JSON bridge as its tool-call path. It does not answer `/responses`.
 - The seam, checked against the pinned `@ai-sdk/openai` 4.0.118 in `verify/vercel-ai-sdk/node_modules/@ai-sdk/openai/dist/`:
   - `createOpenAI({ baseURL, fetch })(id)` is the Responses API: `index.js:11682-11685` makes the callable provider return `createResponsesModel`, and that model's `url` is `${baseURL}${path}` with a responses path (`index.js:11686-11694`). T81b's adapter would answer it with a 404.
   - `provider.chat(id)` is the chat-completions model: `index.js:11626` builds `OpenAIChatLanguageModel`, `index.js:11713` exposes it as `provider.chat`, and the model posts to `/chat/completions` (`index.js:2217` for `doGenerate`, `index.js:2297` for `doStream`). `index.d.ts:2509` declares it.

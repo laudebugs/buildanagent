@@ -26,7 +26,7 @@ Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four h
 
 - A `check.ts` stand-in and a resolve step for each of the three harnesses, in the T79 bundler, with the `browser` export condition and the same `node:` check.
 - Bundling and running every example of the three harnesses that has a replay, against the scripted model first. The scripted model enters through each harness's own seam (a scripted `fetch` over the chat-completions wire format, or a `Model` object).
-- With [T81b](../ready/T81b-playground-local-model-engine.md) done, the same `fetch` shim serves the local model. T82 does not wait for T81b: the three harnesses run against the scripted model first, and the local model joins whenever T81b lands.
+- With [T81b](../ongoing/T81b-playground-local-model-engine.md) done, the same `fetch` shim serves the local model. T82 does not wait for T81b: the three harnesses run against the scripted model first, and the local model joins whenever T81b lands.
 - A list of the examples that stay replay-only in these harnesses and why (for example a child process, a filesystem or Node's `Buffer`).
 
 **Out of scope**
