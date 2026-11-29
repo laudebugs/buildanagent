@@ -9,11 +9,13 @@
 // examples/lib/check.ts installs the gateway's offline setup before anything else runs.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
+// @ts-expect-error: package-docs.mjs is plain JavaScript and ships no types.
+import { entryPoints } from "../package-docs.mjs";
 // @ts-expect-error: the transcript writer is plain JavaScript and ships no types.
 import { transcriptRun } from "./write.mjs";
 
@@ -33,18 +35,20 @@ const EXAMPLE_TIMEOUT_MS = 45_000;
 function sourcePathsTsconfig(): string {
   const paths: Record<string, string[]> = {};
   for (const dir of readdirSync(PACKAGES_DIR)) {
-    let manifest: { name?: string; exports?: Record<string, { source?: string } | string> };
+    const packageDir = join(PACKAGES_DIR, dir);
+    let points: { specifier: string; source: string }[];
     try {
-      manifest = JSON.parse(readFileSync(join(PACKAGES_DIR, dir, "package.json"), "utf8"));
-    } catch {
-      continue;
+      points = entryPoints(packageDir);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // readdirSync lists entries that are no package (.DS_Store), and a package may declare no `source` condition,
+      // which makes entryPoints throw a TypeError. A malformed package.json (SyntaxError) still fails loudly.
+      if (code === "ENOENT" || code === "ENOTDIR" || error instanceof TypeError) continue;
+      throw error;
     }
-    for (const [key, target] of Object.entries(manifest.exports ?? {})) {
-      if (typeof target === "string" || target.source === undefined) continue;
-      paths[manifest.name + key.slice(1)] = [join(PACKAGES_DIR, dir, target.source)];
-    }
+    for (const { specifier, source } of points) paths[specifier] = [join(packageDir, source)];
   }
-  return JSON.stringify({ compilerOptions: { baseUrl: "/", paths } });
+  return JSON.stringify({ compilerOptions: { paths } });
 }
 
 /** The flags that make an example resolve our workspace packages through their `source` condition, on either runtime. */
@@ -87,8 +91,8 @@ async function runExample(
   };
   const args = ["--import", TSX];
   const transcript = transcriptRun(args, env);
-  args.push(...sourceConditionArgs(home), join(examplesDir, file));
   try {
+    args.push(...sourceConditionArgs(home), join(examplesDir, file));
     const result = await new Promise<{ exit: number | null; out: string }>((done) => {
       const child = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
       let out = "";
