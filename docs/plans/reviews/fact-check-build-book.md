@@ -1530,4 +1530,12 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T81g-3 | The test checks a copy of WebLLM's wrapping, because the bundle does not export the code that builds a prompt | BK25 | ✅ | web-llm 0.2.89 `lib/index.js`: the final `export { … }` list omits `getConversationFromChatCompletionRequest`, `getConversation` and `Conversation`, which `lib/conversation.d.ts` declares |
 | T81g-4 | The review added a case for Python-style values: a boolean, a null, an array, an object and a float, written as Python's Jinja writes them | BK25 | ✅ | `native-cases.ts`, the case "a boolean, a null, an array, an object and a float, as Python prints them", passing in both checks for both models |
 
-**Totals:** 929 claims: 799 ✅, 109 ✏️, 21 ⚠️.
+## T81h: the native bridge's 19-run screen on the GPU
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T81h-1 | Neither model met the go rule of 16 of 19, so neither got the full measurement: MiniCPM5 2B finished 13 and Qwen3.5 2B 6 | BK25 | ✅ | `tool-calling-spike-run/summary-native-formats-check.txt`, from `results-native-formats-check.jsonl`; the rule is in T81h's todo, which records the owner's go-ahead of 2026-11-29 as the reply "closed all other apps" |
+| T81h-2 | On the same 19 listings' first runs, MiniCPM5 2B went from 9 finished on the manual bridge to 13, and Qwen3.5 2B from 11 to 6 | BK25 | ✏️ | Each listing's run 0 in `results-more-models.jsonl` (manual) against `results-native-formats-check.jsonl` (native), last row per key. Corrected in review: the first draft set the manual bridge's 95-run shares, 52% and 51%, against the 19-run screen |
+| T81h-3 | No reply from Qwen3.5 in its 13 failed runs holds a tool-call tag | BK25 | ✅ | All 13 `no-tool-call` rows for Qwen3.5 2B in `results-native-formats-check.jsonl`: no exchange's `raw` holds `<tool_call>`; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81h-1 to T81h-22, gives the detail |
+
+**Totals:** 932 claims: 801 ✅, 110 ✏️, 21 ⚠️.
