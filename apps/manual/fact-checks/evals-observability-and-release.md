@@ -79,11 +79,28 @@ The claims log for [`evals-observability-and-release.md`](../src/content/chapter
 | 46 | After the rewording: an incident becomes a task in the suite of the first section, and a call that started before the switch is recorded and settled as the side-effects chapter shows | § Four stages | ⚠️ | Re-check of rows 39 and 41; the settled-call link is the same reasoning as row 39 |
 
 
+## Key points (2026-11-28)
+
+Each row below restates one bullet of the chapter's Key points section and names the rows that back it.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 49 | A pass rate on one attempt hides how often an agent fails. Knowing an agent got better takes a score that counts consistency, a grader you can trust, a record of every run, and a staged release behind a switch that can stop it. | Opening and every section | ✅ | Rows 1, 10, 11, 20, 21, 30 and 38 back each part: the opening paragraph states the four needs, and the sections back them |
+| 50 | pass^k counts a task only when every one of k attempts passes, while pass@k counts it when any attempt passes, so pass@k hides the failures. | § pass^k | ✅ | Rows 1 to 3: the definitions and the 0.75 cubed arithmetic |
+| 51 | Our agent guide turns pass^k into a release gate that runs each task five times in a clean environment. It blocks the release when a regression task that used to pass all five attempts misses one, or a safety task fails one. These thresholds are our proposals. | § pass^k | ✅ | Rows 5 and 45 (five attempts, clean environment, the gate's two blocking cases, our proposals). Row 5 is marked as our proposals; the ✅ covers a faithful restatement, including the "our proposals" marking, not proof |
+| 52 | An LLM judge grades answers that code cannot check, such as free-form replies, against a rubric, and its grading code rejects a verdict that is malformed or whose grade contradicts its score. | § An LLM judge | ✅ | Rows 10, 11, 13, 14 and 15: the judge, the rubric, the schema and the grade check |
+| 53 | In our agent guide, an unparsable verdict becomes unscored and never a fail, and a judge's scores gate no release until they agree with human-labelled answers. | § An LLM judge | ✅ | Row 16, which is ⚠️ (our design). The ✅ covers a faithful restatement of the chapter's "our agent guide" marking, not proof |
+| 54 | A run's spans form a tree that records what the run did, with its tokens and cost, so a bad run can be read and a regression can be seen. | § A run's spans | ✅ | Rows 20 to 24: the span tree and the token counts; row 24 backs the cost, which the log's entries hold for each call |
+| 55 | As of November 2026, our harness projects its spans from the session log, so the log stays the only record and a span is a view of it. | § A run's spans | ✅ | Rows 24, 25 and 47: the projection is built, as of November 2026; row 47 corrects row 26 |
+| 56 | Our agent guide sizes four stages for a support triage agent: the offline gate, two weeks of shadow, a canary on one low-risk queue, and general release. The durations are our proposals, and the evidence for the sequence is thin. | § Four stages | ✅ | Rows 30, 32, 33, 35, 36 and 37: the stages, which the chapter says the guide sizes for a support triage agent, our proposals, and the thin evidence. Row 33 is ⚠️ (our inference); the ✅ covers a faithful restatement of the chapter's marking, not proof |
+| 57 | In our agent guide, the kill switch can stop one tool, one tier, one tenant or everything. The pipeline reads it on every call, so it acts in the middle of a run without a deploy, and the agent falls back to human-only triage. | § Four stages | ✅ | Row 38: the kill switch levels, the per-call read and the human-only fallback; our design, not a vendor feature, as row 38 says; the chapter frames the release plan, kill switch included, as our agent guide's. The ✅ covers a faithful restatement, not proof |
+| 58 | Each incident returns to the suite as a new task, so the next release has to pass it on every attempt. | § Four stages | ✅ | Rows 34 and 46: every incident ends with a new regression task, and the task must pass on every attempt; row 46 is ⚠️ (the settled-call link), which this claim does not use. The ✅ covers a faithful restatement, not proof |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 31 |
-| ✏️ corrected | 0 |
+| ✅ confirmed | 41 |
+| ✏️ corrected | 2 |
 | ⚠️ unverified, our design or an abstract-only paper claim, marked as ours in the text | 15 |
-| Total | 46 |
+| Total | 58 |
