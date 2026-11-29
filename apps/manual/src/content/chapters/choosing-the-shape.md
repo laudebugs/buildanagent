@@ -148,11 +148,11 @@ Subagents pay when the work is wide, and they lose when it is narrow. Anthropic 
 
 - An agent's shape is set by choices made before any prompt is written: who owns the loop, how the work is planned and how many agents share it, and each choice has a price.
 - Who owns the loop decides between buying, adopting and building, and moving later costs a rewrite of what you built on top.
-- In one study, swapping the harness changed about as many tasks as rerunning the same harness did, so a better score is no reason to buy a loop.
+- In one study, swapping the harness changed about as many tasks as rerunning the same harness did. A better score is no reason to buy a loop, but the time it saves and the work it was tuned for can be.
 - Whatever the tier, keep your evaluations and your telemetry in your own hands, because they are what let you leave a tier when the numbers turn.
 - The reason-act loop is the default plan, and an upfront plan or a reflection pass has to earn its extra model calls.
 - We recommend starting with a reason-act loop and adding a plan or a reflection only for a failure you can name. No controlled benchmark that we found compares these patterns under identical models, as of November 2026, so the rule is ours.
-- Code, a classifier or the model can pick the next specialist. In a workflow your code fixes the order, in a router your code or a classifier picks the branch, and in a handoff the model chooses the transfer.
+- Code, a classifier or the model can pick the next specialist, and each pick costs a different number of calls. In a workflow your code fixes the order, in a router your code or a classifier picks the branch, and in a handoff the model chooses the transfer. A pick costs no model call when your code makes it and one when a model classifies or hands off.
 - A subagent keeps its reading out of its parent's context, but every subagent's tokens still land on the bill, so the saving is in context, not in cost.
 - We recommend adding a subagent when one context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat.
 
