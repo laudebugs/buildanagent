@@ -1,7 +1,7 @@
 // Tests for the memory guard's readings, its stop rule and its options. No process is spawned and no memory is read.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { freePercentOf, guardOptions, stopReason, swapUsedMbOf } from "./tool-calling-guard.mjs";
+import { chromePattern, freePercentOf, guardOptions, stopReason, swapUsedMbOf } from "./tool-calling-guard.mjs";
 
 test("freePercentOf reads memory_pressure's free percentage", () => {
   const output = "The system has 17179869184 (1048576 pages).\nSystem-wide memory free percentage: 79%\n";
@@ -33,4 +33,18 @@ test("guardOptions refuses a limit or interval that is not a positive number", (
   assert.throws(() => guardOptions(["--min-free-percent", "lots"]), /--min-free-percent must be a positive number/);
   assert.throws(() => guardOptions(["--max-swap-growth-gb", "0"]), /--max-swap-growth-gb must be a positive number/);
   assert.throws(() => guardOptions(["--every=-1"]), /--every must be a positive number/);
+});
+
+test("guardOptions reads --profile=<dir> too, and resolves a relative profile", () => {
+  assert.equal(guardOptions(["--", "--profile=/tmp/p"]).profile, "/tmp/p");
+  assert.equal(guardOptions(["--", "--profile", "rel/p"]).profile, `${process.cwd()}/rel/p`);
+});
+
+test("chromePattern matches Chrome's flag for exactly that profile, and not the guard's own options", () => {
+  const pattern = new RegExp(chromePattern("/tmp/a.b/chrome-profile"));
+  assert.match("Chrome --user-data-dir=/tmp/a.b/chrome-profile --no-first-run", pattern);
+  assert.match("Chrome --user-data-dir=/tmp/a.b/chrome-profile", pattern);
+  assert.doesNotMatch("Chrome --user-data-dir=/tmp/a.b/chrome-profile-2", pattern);
+  assert.doesNotMatch("Chrome --user-data-dir=/tmp/aXb/chrome-profile", pattern);
+  assert.doesNotMatch("node tool-calling-guard.mjs -- --profile /tmp/a.b/chrome-profile", pattern);
 });

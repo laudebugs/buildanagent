@@ -4,8 +4,9 @@
 // The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard sends SIGKILL.
 //
 // SIGKILL reaches the runner's process group, but Playwright starts Chrome detached, in a group of its own, and a
-// killed runner cannot close it. So the guard also kills every process whose command line names the runner's Chrome
-// profile. It stops the same way when a memory reading fails, since a guard that cannot read memory guards nothing,
+// killed runner cannot close it. So the guard also kills every process whose command line holds Chrome's
+// `--user-data-dir=` flag for the runner's profile: only Chrome's does, since the guard and the runner name the
+// profile, if at all, as `--profile`. It stops the same way when a memory reading fails, since a guard that cannot read memory guards nothing,
 // and when it is interrupted itself, since the detached runner would otherwise outlive it.
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
@@ -16,7 +17,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -69,7 +70,7 @@ export function guardOptions(argv) {
       notes: { type: "string" },
     },
   });
-  const profile = passed.indexOf("--profile");
+  const profile = profileOf(passed);
   return {
     limits: {
       minFreePercent: positive("min-free-percent", values["min-free-percent"]),
@@ -78,8 +79,22 @@ export function guardOptions(argv) {
     everyMs: positive("every", values.every) * 1000,
     notes: values.notes,
     passed,
-    profile: profile === -1 ? DEFAULT_PROFILE : (passed[profile + 1] ?? DEFAULT_PROFILE),
+    profile,
   };
+}
+
+/** The runner's Chrome profile from its options, `--profile <dir>` or `--profile=<dir>`, resolved as it resolves it. */
+function profileOf(passed) {
+  for (const [index, arg] of passed.entries()) {
+    if (arg.startsWith("--profile=")) return resolve(arg.slice("--profile=".length));
+    if (arg === "--profile" && passed[index + 1] !== undefined) return resolve(passed[index + 1]);
+  }
+  return DEFAULT_PROFILE;
+}
+
+/** A pkill pattern for Chrome's flag naming exactly this profile, with the path's regex characters escaped. */
+export function chromePattern(profile) {
+  return `--user-data-dir=${profile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`;
 }
 
 const sample = () => ({
@@ -108,7 +123,7 @@ function main() {
     } catch {
       runner.kill("SIGKILL");
     }
-    spawnSync("pkill", ["-9", "-f", options.profile]);
+    spawnSync("pkill", ["-9", "-f", chromePattern(options.profile)]);
   };
   const timer = setInterval(() => {
     try {
