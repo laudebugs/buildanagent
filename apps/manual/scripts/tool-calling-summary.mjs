@@ -70,6 +70,8 @@ export function summarise(records) {
       ...cell,
       listings: cell.listings.size,
       share: cell.runs === 0 ? 0 : cell.finished / cell.runs,
+      // The share that finished after calling at least one tool, which the rule does not require.
+      shareWithTools: cell.runs === 0 ? 0 : (cell.finished - cell.finishedWithoutTools) / cell.runs,
       medianMs: median(cell.times),
     }))
     .sort((a, b) => SIZES.indexOf(a.size) - SIZES.indexOf(b.size) || a.bridge.localeCompare(b.bridge));
@@ -99,8 +101,9 @@ export function verdict(rows) {
 const pad = (text, width) => String(text).padEnd(width);
 
 function print(rows) {
-  const header = ["model", "bridge", "listings", "runs", "finished", "share", "no tool call", "median s", "failures"];
-  const widths = [26, 20, 9, 6, 9, 7, 13, 9, 0];
+  const header = ["model", "bridge", "listings", "runs", "finished", "share", "no tool call", "with tool", "median s"];
+  const widths = [32, 21, 9, 6, 9, 7, 13, 10, 9, 0];
+  header.push("failures");
   console.log(header.map((cell, index) => pad(cell, widths[index])).join(""));
   for (const row of rows) {
     const modes = Object.entries(row.modes)
@@ -115,12 +118,17 @@ function print(rows) {
       row.finished,
       `${Math.round(row.share * 100)}%`,
       row.finishedWithoutTools,
+      `${Math.round(row.shareWithTools * 100)}%`,
       row.medianMs === undefined ? "-" : (row.medianMs / 1000).toFixed(1),
       modes || "-",
     ];
     console.log(cells.map((cell, index) => pad(cell, widths[index])).join(""));
   }
   console.log("* Transformers.js, the second runtime: reported, but outside the rule's verdict.");
+  console.log(
+    '"no tool call" counts finished runs in which the model answered without calling a tool; "with tool" is the share',
+  );
+  console.log("of runs that finished after at least one tool call, which the rule as written does not require.");
 }
 
 function main() {

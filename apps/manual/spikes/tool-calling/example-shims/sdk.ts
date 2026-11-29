@@ -27,9 +27,12 @@ const TEXT_KEPT = 160;
 const textOfBlocks = (blocks: readonly { type: string; text?: string }[]) =>
   blocks.flatMap((block) => (block.type === "text" && typeof block.text === "string" ? [block.text] : [])).join("");
 
+// The tool each call id names, across the run's loops: a resumed loop's results answer calls an earlier loop made.
+// The bundle is evaluated afresh for every run, so the map holds one run's calls.
+const names = new Map<string, string>();
+
 /** Each tool result in `messages`, named by the call it answers. */
 function toolOutcomes(messages: readonly Message[]): ToolOutcome[] {
-  const names = new Map<string, string>();
   const outcomes: ToolOutcome[] = [];
   for (const message of messages) {
     if (message.role === "assistant") {

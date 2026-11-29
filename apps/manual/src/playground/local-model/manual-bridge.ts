@@ -43,7 +43,9 @@ export type ParsedReply =
 const PROTOCOL = `You can call tools. Reply with exactly one JSON object and nothing else.
 To call a tool: {"type": "tool_call", "name": "<tool name>", "arguments": {<arguments that match the tool's parameters>}}
 To give your final answer to the user: {"type": "answer", "text": "<your answer>"}
-Call one tool at a time. The result of a call comes back in <tool_response> tags. Answer once you have what you need.`;
+Use a tool whenever the request needs information or an action that a tool provides, and never guess what a tool would
+return. Call one tool at a time. The result of a call comes back in <tool_response> tags. Answer once you have what
+you need.`;
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
