@@ -103,12 +103,17 @@ function hopHeaders(request: Request, url: URL, hasBody: boolean, toWorker: bool
 }
 
 /**
- * Sends a request to the Worker in `mf`, as `mf.dispatchFetch` does. Under Bun, `dispatchFetch` can't reach workerd:
- * it hands undici's `fetch` a `dispatcher` that rewrites the request's origin to workerd's real address, and Bun's
- * built-in `undici` replacement ignores the option, so the request goes to the original host and port and is refused
- * (https://github.com/oven-sh/bun/issues/39247). Under Bun this does what `dispatchFetch` does itself: it sends the
- * request to workerd's address with the headers the dispatcher adds, follows redirects as the request's `redirect`
- * mode asks (adding the headers again on each hop), and throws the Worker's uncaught exception when workerd reports one.
+ * Sends a request to the Worker in `mf`, as `mf.dispatchFetch` does.
+ *
+ * Under Bun, `dispatchFetch` can't reach workerd. It passes undici's `fetch` a `dispatcher` that rewrites the request's
+ * origin to workerd's real address, and Bun's built-in `undici` replacement ignores that option, so the request goes
+ * to the original host and port and is refused (https://github.com/oven-sh/bun/issues/39247). Under Bun, this function
+ * does the dispatcher's work itself:
+ * - It sends the request to workerd's address with `MF-Original-URL` and `MF-Disable-Pretty-Error` headers.
+ * - It follows redirects as the request's `redirect` mode asks, adding both headers again on each hop to the Worker.
+ * - It throws the Worker's uncaught exception when workerd reports one.
+ *
+ * Under Node, it calls `mf.dispatchFetch`.
  */
 async function dispatchFetch(mf: Miniflare, input: string | URL | Request, init?: RequestInit): Promise<Response> {
   if (!process.versions.bun) return mf.dispatchFetch(input, init as never) as unknown as Promise<Response>;
