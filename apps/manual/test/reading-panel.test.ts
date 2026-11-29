@@ -773,3 +773,13 @@ test("a storage event from another storage area is ignored", () => {
   win.dispatchEvent(new win.StorageEvent("storage", { key: "manual-reading-font", storageArea: storage as never }));
   assert.equal(root.getAttribute("data-reading-font"), "slab");
 });
+
+test("the panel opens under its button; its right edge is popover-anchor.js's, not an inline style", () => {
+  const { win, panel, button } = panelWindow();
+  start(win as unknown as globalThis.Window);
+  button.getBoundingClientRect = () =>
+    ({ left: 540, right: 576, top: 10, bottom: 46, width: 36, height: 36 }) as DOMRect;
+  panel.showPopover();
+  assert.equal(panel.style.top, "52px", "6px under the button");
+  assert.equal(panel.style.right, "", "the stylesheet places the right edge");
+});
