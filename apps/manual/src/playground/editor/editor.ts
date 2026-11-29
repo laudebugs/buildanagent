@@ -16,6 +16,8 @@ import {
   Decoration,
   type DecorationSet,
   EditorView,
+  GutterMarker,
+  gutterLineClass,
   highlightActiveLine,
   keymap,
   lineNumbers,
@@ -36,7 +38,7 @@ import { capitalsAsConstants } from "./capitals.js";
 import { editableSpan } from "./editable.js";
 import editorCss from "./editor.css?inline";
 import { editorTypescript, kindHighlighter } from "./kinds.js";
-import { type LineRange, regionOf, type Span } from "./region.js";
+import { describeEditable, type LineRange, regionOf, type Span } from "./region.js";
 import { panelTheme } from "./theme.js";
 
 const workers = new Map<string, Promise<WorkerShape>>();
@@ -62,7 +64,29 @@ export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
   return worker;
 }
 
-/** Dims the read-only lines and marks them for assistive technology through the strip's description. */
+/** A gutter class on each line the reader may edit, which never scrolls sideways out of view. */
+const editableMark = new (class extends GutterMarker {
+  override elementClass = "cm-playground-editable-gutter";
+})();
+
+function editableGutter(field: StateField<Span>): Extension {
+  return gutterLineClass.compute([field], (state) => {
+    const span = state.field(field);
+    const builder = new RangeSetBuilder<GutterMarker>();
+    for (let pos = span.from; pos <= span.to; ) {
+      const line = state.doc.lineAt(pos);
+      builder.add(line.from, line.from, editableMark);
+      pos = line.to + 1;
+    }
+    return builder.finish();
+  });
+}
+
+/**
+ * Marks each line by whether the reader may edit it: a bar in the gutter beside the listing's lines (design D, the
+ * owner's choice of 2026-11-29), and the rest dimmed. The marks follow the span, so they move as the reader adds or
+ * removes lines.
+ */
 function readOnlyLines(field: StateField<Span>): Extension {
   const dim = Decoration.line({ class: "cm-playground-readonly" });
   const build = (state: EditorState): DecorationSet => {
@@ -75,11 +99,14 @@ function readOnlyLines(field: StateField<Span>): Extension {
     }
     return builder.finish();
   };
-  return StateField.define<DecorationSet>({
-    create: build,
-    update: (set, transaction) => (transaction.docChanged ? build(transaction.state) : set),
-    provide: (f) => EditorView.decorations.from(f),
-  });
+  return [
+    editableGutter(field),
+    StateField.define<DecorationSet>({
+      create: build,
+      update: (set, transaction) => (transaction.docChanged ? build(transaction.state) : set),
+      provide: (f) => EditorView.decorations.from(f),
+    }),
+  ];
 }
 
 /** The error under the cursor as a hint, so a keyboard reader gets what a pointer gets on hover. */
@@ -115,6 +142,9 @@ export interface CompileProblem {
   readonly file?: string;
   readonly line?: number;
 }
+
+/** The id of the editor's description, unique within its shadow root, which each editor has to itself. */
+const EDITABLE_ID = "playground-editable-lines";
 
 /** One row of the diagnostics strip: the line, then the message, as the owner's chosen design shows them. */
 export interface StripRow {
@@ -247,7 +277,11 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       ...historyKeymap,
       ...defaultKeymap,
     ]),
-    EditorView.contentAttributes.of({ "aria-label": `Editor for ${options.label}` }),
+    EditorView.contentAttributes.of({
+      "aria-label": `Editor for ${options.label}`,
+      // The description sits in the editor's own shadow root: an id reference does not cross the shadow boundary.
+      "aria-describedby": EDITABLE_ID,
+    }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         // A compile error belongs to the code that was compiled; the next edit clears it.
@@ -276,7 +310,12 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   sheet.replaceSync(editorCss);
   shadow.adoptedStyleSheets = [sheet];
   const mount = document.createElement("div");
-  shadow.append(mount);
+  // What the gutter bar shows, in words, for a reader who cannot see it, naming only the sides that are folded.
+  const description = document.createElement("p");
+  description.id = EDITABLE_ID;
+  description.className = "cm-playground-description";
+  description.textContent = describeEditable(region);
+  shadow.append(description, mount);
   const view = new EditorView({
     parent: mount,
     root: shadow,

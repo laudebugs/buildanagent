@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { beforeAll, test } from "vitest";
 import { buildOptions, harnessOf } from "../src/playground/bundle.js";
 import { editableSpan } from "../src/playground/editor/editable.js";
-import { changeAllowed, checkLine, parseLines, regionOf } from "../src/playground/editor/region.js";
+import { changeAllowed, checkLine, describeEditable, parseLines, regionOf } from "../src/playground/editor/region.js";
 import { PACK_BUILD_OPTIONS, packPlugin } from "../src/playground/pack-plugin.js";
 import { editorFiles, megabytes, type PanelManifest } from "../src/playground/panel-state.js";
 import {
@@ -114,6 +114,13 @@ test("a message written twice is placed on the listing's line, whichever quotes 
   const code = "check(x, 'twice');\nrun();\ncheck(y, \"twice\");\n";
   assert.equal(checkLine(code, "twice", { first: 3, last: 3 }), "line 3");
   assert.equal(checkLine(code, "twice", { first: 2, last: 2 }), "line 1, outside this listing");
+});
+
+test("the editor's description names only the sides that are folded", () => {
+  const span = { from: 0, to: 1 };
+  assert.match(describeEditable({ before: span, after: span }), /lines above and below it/);
+  assert.match(describeEditable({ after: span }), /lines below it/);
+  assert.match(describeEditable({}), /whole file is the listing/);
 });
 
 test("a listing gets an editor only when the manifest gives its source, its harness's packs and the compiler", () => {

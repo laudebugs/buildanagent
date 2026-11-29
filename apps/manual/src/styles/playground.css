@@ -348,14 +348,67 @@ html[data-playground-folded] .playground__divider {
   padding: 0.25rem 0.5rem;
 }
 
-/* The editor (T80b). CodeMirror draws the code with the book's token classes (.tok-*, components.css), so the editor's
-   colours are the listings' tested pairs in both themes. The read-only context is dimmed by colour and named in the
-   fold buttons, never by colour alone. */
+/* The editor's surroundings. Its own styles live in src/playground/editor/editor.css and theme.ts, inside its shadow
+   root; the code there takes the book's token classes, so its colours are the listings' tested pairs in both themes,
+   and the read-only context is dimmed and named in the fold buttons, never marked by colour alone. */
+
+/* The toolbar under the editor: Run and Reset at the start, Format and Wrap lines at the end, each group wrapping on
+   a narrow panel rather than the buttons' labels. */
+.playground__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
 .playground__editor-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.playground__toolbar .control {
+  white-space: nowrap;
+}
+
+.playground__toolbar-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 1.25rem;
+}
+
+.playground__run-state,
+.playground__edit-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.playground__edit-state {
+  margin-inline-start: auto;
+}
+
+.playground__locked-note {
+  margin: 0;
+  color: var(--panel-comment);
+  font-size: 0.85rem;
+}
+
+/* The same bar as the editable lines', so the note points at them. */
+.playground__locked-mark {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.8rem;
+  margin-inline-end: 0.4rem;
+  border-inline-start: 2px solid var(--panel-terracotta);
+  vertical-align: -0.1rem;
 }
 
 .playground__editor-tools[hidden],
@@ -367,7 +420,6 @@ html[data-playground-folded] .playground__divider {
 }
 
 .playground__edited {
-  margin-inline-end: auto;
   padding: 0.1rem 0.5rem;
   border: 1px solid var(--panel-border);
   border-radius: 999px;

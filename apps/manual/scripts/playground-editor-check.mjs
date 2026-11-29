@@ -82,6 +82,39 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.match(folds[0], /^Lines 1–\d+, read-only/);
   const original = await docText(page);
 
+  // The toolbar: Run and Reset at the start, Format and Wrap lines at the end, all below the editor.
+  const order = await panel
+    .locator(".playground__toolbar button")
+    .evaluateAll((buttons) => buttons.map((button) => button.textContent.trim()));
+  assert.deepEqual(order, ["Run", "Reset", "Format", "Wrap lines"], "the toolbar's buttons, in order");
+  const below = await panel.evaluate((tab) => {
+    const editor = tab.querySelector(".playground__editor").getBoundingClientRect();
+    return tab.querySelector(".playground__toolbar").getBoundingClientRect().top >= editor.bottom;
+  });
+  assert.ok(below, "the toolbar sits below the editor");
+  const sides = await panel.evaluate((tab) => ({
+    start: tab.querySelector(".playground__run-row").getBoundingClientRect().right,
+    end: tab.querySelector(".playground__editor-tools").getBoundingClientRect().left,
+  }));
+  assert.ok(sides.start <= sides.end, "Run and Reset sit left of Format and Wrap lines");
+
+  // The bar in the gutter marks exactly the listing's lines, and the caption explains it to every reader.
+  const marked = () =>
+    panel
+      .locator(".cm-lineNumbers .cm-playground-editable-gutter")
+      .evaluateAll((cells) => cells.map((cell) => Number(cell.textContent)));
+  const span = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  assert.deepEqual(await marked(), span, "the gutter bar marks the listing's lines");
+  const caption = panel.locator(".playground__locked-note");
+  assert.match(await caption.innerText(), /^Edit the marked lines/);
+  // The description must live in the editor's own shadow root: an id reference does not cross the boundary.
+  const description = await panel.evaluate((tab) => {
+    const root = tab.querySelector(".playground__editor").shadowRoot;
+    const id = root.querySelector(".cm-content").getAttribute("aria-describedby");
+    return root.getElementById(id)?.textContent ?? "";
+  });
+  assert.match(description, /^You can edit the listing's lines/, "the editor's description resolves in its root");
+
   // A keystroke in the read-only context changes nothing.
   await content.click();
   await page.keyboard.press("ControlOrMeta+Home");
@@ -116,6 +149,7 @@ async function checkTheme(browser, origin, colorScheme) {
   await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
   await page.keyboard.press("End");
   await page.keyboard.type('\nconst broken: number = "not a number";');
+  assert.deepEqual(await marked(), [...span, last + 1], "an added line joins the marked lines");
   const problem = panel.locator(".playground__problem").first();
   await problem.waitFor({ timeout: 30_000 });
   assert.match(await problem.textContent(), /^Line \d+ Type 'string' is not assignable to type 'number'/);
@@ -265,6 +299,36 @@ async function checkTheme(browser, origin, colorScheme) {
     "the book's policy refuses nothing the editor does",
   );
   await context.close();
+
+  // When the editor cannot load, the tab keeps the book's code: the editor-only controls stay hidden, and Run still
+  // runs the listing as printed.
+  const broken = await browser.newContext({ colorScheme, viewport: { width: 1440, height: 900 } });
+  try {
+    const without = await broken.newPage();
+    await without.route(/\/_astro\/editor\.[^/]*\.js$/, (route) => route.abort());
+    await without.goto(`${origin}${CHAPTER}`);
+    await without.waitForSelector(".playground-try");
+    // The blocked request must actually fail before the hidden controls prove anything.
+    const failed = without.waitForEvent("requestfailed", (request) => /\/editor\.[^/]*\.js$/.test(request.url()));
+    await without.locator(".playground-try").first().click();
+    await failed;
+    const tab = without.locator("#playground [role=tabpanel]:not([hidden])");
+    await tab.locator(".playground__run").waitFor();
+    for (const hidden of [".playground__locked-note", ".playground__reset", ".playground__editor-tools"]) {
+      assert.ok(await tab.locator(hidden).isHidden(), `${hidden} stays hidden without the editor`);
+    }
+    assert.equal(
+      (await tab.locator(".playground__run").textContent()).trim(),
+      "Run",
+      "Run still runs the printed listing",
+    );
+    await tab.locator(".playground__run").click();
+    await tab.locator(".playground__checks").waitFor({ timeout: 30_000 });
+    // The printed listing's own checks all hold, as its recorded run says.
+    assert.match(await tab.locator(".playground__status").first().textContent(), /^Finished: \d+ checks? held\.$/);
+  } finally {
+    await broken.close();
+  }
 }
 
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */

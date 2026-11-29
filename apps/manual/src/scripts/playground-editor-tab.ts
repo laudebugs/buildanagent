@@ -1,9 +1,11 @@
 // A runnable tab with the editor (book plan BK25). The tab shows the listing's code until the editor has
-// loaded, then the editor: the listing's lines are editable, the rest of the file folded and read-only. Under it sit
-// the problems strip, Run and the results.
+// loaded, then the editor: the listing's lines are editable and marked by a bar in the gutter, the rest of the file
+// folded and read-only. Under it, in order: the caption that explains the bar, the problems strip, the toolbar (Run
+// and Reset at the start, Format and Wrap lines at the end), a line of states (Run's notice or progress, the Edited
+// marker and the last format's result), and the results.
 //
-// The notice beside Run follows design 7A, which the owner chose on 2026-11-29. A listing as printed runs from its
-// prebuilt bundle and downloads nothing. Once the reader edits, Run reads "Run your edit", and a line beside it says
+// The notice under Run follows design 7A, which the owner chose on 2026-11-29. A listing as printed runs from its
+// prebuilt bundle and downloads nothing. Once the reader edits, Run reads "Run your edit", and the line under it says
 // that the first run downloads esbuild and how much. Pressing Run starts the download, with progress and Cancel, and
 // then the run. Offline, the edit is kept, and the reader may try again or run the listing as printed.
 
@@ -31,26 +33,28 @@ export interface EditorTab {
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
 export function addEditorTab(tab: EditorTab): void {
   const box = element("div", "playground__editor");
-  const tools = element("div", "playground__editor-tools");
+  // One toolbar under the editor: Run and Reset on the left with the download notice, Format and Wrap lines on the
+  // right with what the last format did, the owner's layout of 2026-11-29.
+  const iconButton = (className: string, text: string, path: string) => {
+    const button = element("button", `control ${className}`);
+    button.type = "button";
+    button.append(icon(path), element("span", undefined, text));
+    return button;
+  };
   const editedChip = element("span", "playground__edited", "Edited");
   editedChip.hidden = true;
-  const reset = element("button", "control playground__reset", "Reset");
-  reset.type = "button";
+  const reset = iconButton("playground__reset", "Reset", ICON_PATHS.restart);
   reset.disabled = true;
-  const wrap = element("button", "control playground__wrap", "Wrap lines");
-  wrap.type = "button";
+  const wrap = iconButton("playground__wrap", "Wrap lines", ICON_PATHS.wrap);
   wrap.setAttribute("aria-pressed", "false");
-  const format = element("button", "control playground__format", "Format");
-  format.type = "button";
+  const format = iconButton("playground__format", "Format", ICON_PATHS.format);
   format.title = "Format the listing (Shift+Alt+F)";
   const toolStatus = element("span", "playground__tool-status");
   toolStatus.setAttribute("role", "status");
-  tools.append(editedChip, toolStatus, wrap, format, reset);
   const strip = element("div", "playground__strip");
   strip.setAttribute("role", "region");
   strip.setAttribute("aria-label", "Problems in the code");
   strip.hidden = true;
-  const runRow = element("div", "playground__run-row");
   const run = element("button", "control playground__run");
   run.type = "button";
   const runLabel = element("span", undefined, "Run");
@@ -62,13 +66,34 @@ export function addEditorTab(tab: EditorTab): void {
   const bar = element("progress", "playground__bar");
   bar.max = 1;
   bar.value = 0;
-  const cancel = element("button", "control", "Cancel");
-  cancel.type = "button";
+  const cancel = iconButton("playground__cancel", "Cancel", ICON_PATHS.close);
   progress.append(progressText, bar, cancel);
-  runRow.append(run, notice, progress);
+  const runRow = element("div", "playground__run-row");
+  runRow.append(run, reset);
+  const tools = element("div", "playground__editor-tools");
+  tools.append(format, wrap);
+  const toolbar = element("div", "playground__toolbar");
+  toolbar.append(runRow, tools);
+  // Under the buttons: what Run will download, or its progress, and what the last format did.
+  const states = element("div", "playground__toolbar-states");
+  const runState = element("div", "playground__run-state");
+  runState.append(notice, progress);
+  const editState = element("div", "playground__edit-state");
+  editState.append(editedChip, toolStatus);
+  states.append(runState, editState);
+  // The bar beside the editable lines, explained in one line (design D, the owner's choice of 2026-11-29). It names no
+  // line numbers, so it stays true when the reader adds or removes lines.
+  const lockedNote = element("p", "playground__locked-note");
+  const mark = element("span", "playground__locked-mark");
+  mark.setAttribute("aria-hidden", "true");
+  // The editor describes the same lines in words for a reader who cannot see the bar (describeEditable in editor.ts).
+  lockedNote.append(mark, "Edit the marked lines. The rest is the book's example, locked so its checks still hold.");
+  // These show once the editor has loaded; until then the tab shows the book's code, which nobody can edit, and Run
+  // runs it as printed.
+  for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = true;
   const results = element("div", "playground__results");
   results.setAttribute("aria-live", "polite");
-  tab.code.after(tools, box, strip, runRow, results);
+  tab.code.after(box, lockedNote, strip, toolbar, states, results);
 
   // The download the first run of an edit costs: the compiler and the files it compiles with.
   const download = tab.files.compiler.brotli + tab.files.runtime.brotli;
@@ -123,11 +148,9 @@ export function addEditorTab(tab: EditorTab): void {
   const failed = (message: string) => {
     const box = element("div", "playground__offline");
     box.append(element("p", undefined, `${message} Your edit is kept.`));
-    const again = element("button", "control", "Try again");
-    again.type = "button";
+    const again = iconButton("playground__again", "Try again", ICON_PATHS.restart);
     again.addEventListener("click", () => void runEdit());
-    const original = element("button", "control", "Run the original");
-    original.type = "button";
+    const original = iconButton("playground__original", "Run the original", ICON_PATHS.play);
     original.addEventListener("click", () => void runPrebuilt());
     box.append(again, original);
     results.replaceChildren(box);
@@ -260,9 +283,9 @@ export function addEditorTab(tab: EditorTab): void {
         },
       });
       tab.code.hidden = true;
+      for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = false;
     } catch {
       // Without the editor the tab keeps the listing's code and runs it as printed.
-      tools.hidden = true;
       box.hidden = true;
     }
   };
