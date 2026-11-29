@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const shots = arg("--shots");
@@ -306,6 +306,59 @@ async function runDesktop(name, browser) {
   await context.close();
 }
 
+/**
+ * A finger on the sheet a selection offers: taps on Underline, a style, a chip and Save mark the passage while the
+ * selection is still live, and every control in the sheet is at least a 44 pixel target.
+ */
+async function runTapOffer(name, browser) {
+  const context = await browser.newContext({ ...phone, colorScheme: "light" });
+  const page = await context.newPage();
+  await page.goto(`${origin}/tools/`);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector(".notes-open");
+  const quote = await selectIn(page, 2, 10, 40);
+  await waitForOffer(page);
+  await page.locator(".notes-pop [data-pick='kind:underline']").tap();
+  const sizes = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        ".notes-pop [role='radio'], .notes-pop__act:not([hidden]), .notes-pop__close, .notes-pop__field",
+      ),
+    ]
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          what: el.getAttribute("data-pick") ?? el.getAttribute("data-action") ?? el.className,
+          h: r.height,
+          w: r.width,
+        };
+      }),
+  );
+  const small = sizes.filter((size) => size.h < 44 || size.w < 44);
+  check(
+    sizes.length >= 16 && small.length === 0,
+    `${name} tap: every control in the sheet is a 44px target (${small.map((s) => `${s.what} ${Math.round(s.w)}x${Math.round(s.h)}`).join(", ") || `${sizes.length} measured`})`,
+  );
+  await page.locator(".notes-pop [data-pick='style:dotted']").tap();
+  await page.locator(".notes-pop [data-pick='color:teal']").tap();
+  await page.locator(".notes-pop__act[data-action='save']").tap();
+  await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
+  const stored = await page.evaluate(() =>
+    Object.values(JSON.parse(localStorage.getItem("manual-notes") ?? "{}").chapters ?? {}).flat(),
+  );
+  check(
+    stored.length === 1 &&
+      stored[0].quote === quote.trim() &&
+      stored[0].kind === "underline" &&
+      stored[0].style === "dotted" &&
+      stored[0].color === "teal",
+    `${name} tap: taps on the offered sheet store a dotted teal underline (${JSON.stringify(stored.map((i) => [i.kind, i.style, i.color]))})`,
+  );
+  await context.close();
+}
+
 /** Forced colours (Chromium only): the pressed colour's ring and a focused swatch's ring are still drawn. */
 async function runForced(name, browser) {
   const context = await browser.newContext({ ...phone, forcedColors: "active" });
@@ -343,6 +396,7 @@ for (const [name, engine] of engines) {
   const browser = await engine.launch({ env: browserEnv });
   for (const scheme of ["dark", "light"]) await runTouch(name, browser, scheme, name === "chromium" && shots);
   await runDesktop(name, browser);
+  await runTapOffer(name, browser);
   if (name === "chromium") await runForced(name, browser);
   await browser.close();
 }

@@ -186,6 +186,7 @@ try {
   await page.waitForSelector(".notes-pop:popover-open");
   await page.click(".notes-pop [data-pick='color:green']");
   await page.click(".notes-pop__act[data-action='save']");
+  await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
   await page.reload();
   await page.waitForSelector(".notes-open");
   check(

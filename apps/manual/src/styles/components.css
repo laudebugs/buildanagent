@@ -1756,7 +1756,7 @@
   display: none;
 }
 
-/* Design E: the kind and the mark in words on one row, then the colour chips, then the styles for an underline. */
+/* The kind and the mark in words on one row, then the colour chips, then the styles for an underline (BK24). */
 .notes-pop__head {
   display: grid;
   gap: 8px;
@@ -1849,30 +1849,16 @@
   text-underline-offset: 0.2em;
 }
 
-.notes-style--wavy,
 .notes-style[data-style="wavy"] {
   text-decoration-style: wavy;
 }
 
-.notes-style--dotted,
 .notes-style[data-style="dotted"] {
   text-decoration-style: dotted;
 }
 
-.notes-style--double,
 .notes-style[data-style="double"] {
   text-decoration-style: double;
-}
-
-.notes-kind[aria-pressed="true"],
-.notes-style[aria-pressed="true"] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.notes-swatch[aria-pressed="true"] {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
 }
 
 /* In the popover every colour is a chip with its dot and its name, in a grid that wraps, so a reader never has to hover
@@ -2217,7 +2203,7 @@
   background-color: var(--color-background);
 }
 
-/* Design D's sheet: the field first and a large Save, which fills the row beside Cancel. The colour chips fit three or
+/* The sheet: the field first and a large Save, which fills the row beside Cancel. The colour chips fit three or
    four to a row on a phone, and the sheet scrolls past them when the keyboard leaves it little room. */
 .notes-pop[data-sheet] .notes-pop__act--primary {
   flex: 1;
@@ -2736,7 +2722,7 @@ button.notes-card__go:hover .notes-card__quote {
   text-decoration: none;
 }
 
-/* Printed, the chapter carries no notes: no highlight, marker, popover, toolbar, button or panel. */
+/* Printed, the chapter carries no notes: no highlight, marker, popover, button or panel. */
 @media print {
   .notes-ui,
   .notes-dot,

@@ -1088,7 +1088,10 @@ class Notes {
       "aria-describedby": "notes-pop-count",
       hidden: true,
     });
-    this.popHint = element(doc, "span", { className: "notes-pop__hint", text: "Ctrl+Enter to save, Esc to cancel" });
+    this.popHint = element(doc, "span", {
+      className: "notes-pop__hint",
+      text: "Ctrl+Enter or Cmd+Enter to save, Esc to cancel",
+    });
     this.popCount = element(doc, "span", { id: "notes-pop-count", className: "notes-pop__count" });
     this.popMeta = element(doc, "p", { className: "notes-pop__meta", hidden: true }, [this.popHint, this.popCount]);
     this.popEdit = action("edit", "Edit");
@@ -1124,7 +1127,7 @@ class Notes {
 
   /**
    * Puts the popover's parts in their order, which is also their reading and tab order. Under the passage the mark comes
-   * first and the note after it, as design E has them. As a bottom sheet the field comes first, right under the handle
+   * first and the note after it. As a bottom sheet the field comes first, right under the handle
    * and above the on-screen keyboard, then the colours, which scroll with the sheet, and the actions at its foot.
    */
   arrangePop(sheet) {
@@ -1276,13 +1279,18 @@ class Notes {
     // A popover shown while a pointer is down closes again on its release, since the browser's light dismiss reads a
     // press and a release outside it as a click outside. So a selection made by dragging opens the popover once the
     // pointer is up, and a press anywhere waits for its release.
+    // Only the primary button's press counts: a right-click's menu can swallow its release, which would leave the
+    // popover waiting for a release that never comes. A window that loses focus mid-press gives up the wait too.
     doc.addEventListener(
       "pointerdown",
-      () => {
-        this.pointerDown = true;
+      (event) => {
+        if (event.isPrimary !== false && (event.button ?? 0) === 0) this.pointerDown = true;
       },
       { capture: true },
     );
+    win.addEventListener("blur", () => {
+      this.pointerDown = false;
+    });
     for (const type of ["pointerup", "pointercancel"]) {
       win.addEventListener(
         type,
@@ -1461,7 +1469,10 @@ class Notes {
         // Ctrl+Enter saves the mark as shown, or to Cancel when the selection cannot be marked.
         this.popFromKey = true;
         this.hold();
-        if (!this.pop.hasAttribute("data-sheet")) this.bringIntoView(this.popRange);
+        if (!this.pop.hasAttribute("data-sheet") && this.popRange) {
+          this.showPassage(this.popRange, true);
+          this.placePop();
+        }
         if (this.popField.hidden || this.popField.disabled) this.popCancel.focus();
         else this.focusField();
       } else {
@@ -1524,8 +1535,8 @@ class Notes {
   }
 
   /**
-   * Marks the pending selection from the panel's Selected text, or opens the panel's form to write its note. A change
-   * that fails says why in the panel.
+   * Marks the pending selection from the panel's Selected text, or opens the panel's form to write its note; only the
+   * open panel calls it. A change that fails says why in the panel.
    */
   addPending(withNote, mark = this.currentMark()) {
     const pending = this.pending;
@@ -1546,7 +1557,7 @@ class Notes {
         }
         this.pending = undefined;
         this.clearSelection();
-        if (this.dialog.open) this.selectionBlock.hidden = true;
+        this.selectionBlock.hidden = true;
         return;
       }
       this.notice(
@@ -1558,7 +1569,6 @@ class Notes {
     }
     if (withNote) {
       this.formTarget = existing ? { id: existing.id, anchor: anchorOf(existing) } : { anchor: pending.anchor };
-      if (!this.dialog.open) this.open(this.doc.activeElement);
       this.selectionBlock.hidden = true;
       this.openForm(existing?.note ?? "", pending.anchor.quote);
       this.clearSelection();
@@ -1574,11 +1584,9 @@ class Notes {
     this.say(markedMessage(item));
     this.pending = undefined;
     this.clearSelection();
-    if (this.dialog.open) {
-      this.selectionBlock.hidden = true;
-      this.renderList();
-      this.list.querySelector("button")?.focus();
-    }
+    this.selectionBlock.hidden = true;
+    this.renderList();
+    this.list.querySelector("button")?.focus();
   }
 
   /** A new stored item: the anchor, the note and the mark, given as `{ kind, color, style }` or as another item. */
@@ -2018,6 +2026,8 @@ class Notes {
    * Takes up the popover the selection offered: the reader chose a mark, moved into the field or pressed the
    * shortcut. The selection is cleared, so the draft shows in the text in its own colour and style and follows every
    * choice from then on, and the popover stays open while the reader works in it. Calling it again does nothing.
+   * `popHeld` says the popover was taken up, whatever it is open on; `draft.held` says a draft is drawn on the page,
+   * which paint, offer and endPop read before the popover's own state is reset.
    */
   hold() {
     if (!this.popOpen || !this.popOffered || this.popHeld) return;
@@ -2101,7 +2111,7 @@ class Notes {
       // A passage the reader cannot see, such as one scrolled away before Edit in the panel, is brought into view
       // first, so the popover opens beside it rather than hidden. The passage itself is scrolled to, not its block,
       // which can be taller than the window, and it lands just below the sticky header.
-      if (!offer) this.bringIntoView(range);
+      if (!offer) this.showPassage(range, true);
       this.placePop();
     }
     if (offer) return;
@@ -2111,21 +2121,6 @@ class Notes {
     const writing = this.popEditing || item === undefined || item.note === "";
     if (writing && (!this.popFromKey || editing)) this.focusField();
     else this.focusPick();
-  }
-
-  /**
-   * Scrolls a passage that is out of the window so its first line lands 16 pixels below the sticky header. A phone
-   * header slid away comes back on any upward scroll, so a scroll up makes room for its full height.
-   */
-  bringIntoView(range) {
-    const { win } = this;
-    const lines = [...(range?.getClientRects?.() ?? [])];
-    const clear = this.headerClear();
-    const away = lines.length > 0 && (lines[lines.length - 1].bottom < clear || lines[0].top > win.innerHeight);
-    if (!away) return;
-    const up = lines[0].top - clear - 16 < 0;
-    win.scrollBy?.(0, Math.round(lines[0].top - (up ? this.headerHeight() : clear) - 16));
-    this.placePop();
   }
 
   /** Switches an open popover between the sheet and the popover under the passage, leaving its content alone. */
@@ -3241,17 +3236,20 @@ class Notes {
   }
 
   /**
-   * Scrolls a passage that is not fully in the window so its first line sits just below the sticky header. A scroll up
-   * makes room for the header's full height, since a phone header slid away comes back on any upward scroll.
+   * Scrolls a passage that is not fully in the window, or with `onlyWhenAway` one wholly out of it, so its first line
+   * sits 16 pixels below the sticky header. A scroll up makes room for the header's full height, since a phone header
+   * slid away comes back on any upward scroll.
    */
-  showPassage(range) {
+  showPassage(range, onlyWhenAway = false) {
     const { win } = this;
     const lines = [...range.getClientRects()];
     if (lines.length === 0 || typeof win.scrollBy !== "function") return;
     const clear = this.headerClear();
     const top = lines[0].top;
     const bottom = lines[lines.length - 1].bottom;
-    if (top >= clear && bottom <= win.innerHeight) return;
+    const away = bottom < clear || top > win.innerHeight;
+    const partly = top < clear || bottom > win.innerHeight;
+    if (!(onlyWhenAway ? away : partly)) return;
     const up = top < clear;
     win.scrollBy(0, Math.round(top - (up ? this.headerHeight() : clear) - 16));
   }

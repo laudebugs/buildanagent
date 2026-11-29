@@ -1,4 +1,4 @@
-// Checks how a reader marks a passage and writes its note in one popover on a desktop (design E), in desktop Chromium
+// Checks how a reader marks a passage and writes its note in one popover on a desktop (BK24), in desktop Chromium
 // and, when a WebKit build is installed, desktop WebKit (the engine Safari uses):
 //  - a selection opens only the popover at the passage: no notes panel, no "Your notes on this chapter" title, no
 //    Export button, no list, and a click in the note field gives it focus inside the click;
@@ -237,7 +237,7 @@ async function run(name, context) {
   );
   check(s.count === "0 / 500", `${name}: the count reads 0 / 500 (${s.count})`);
   check(
-    (await page.locator(".notes-pop__hint").textContent()) === "Ctrl+Enter to save, Esc to cancel" &&
+    (await page.locator(".notes-pop__hint").textContent()) === "Ctrl+Enter or Cmd+Enter to save, Esc to cancel" &&
       (await page.locator(".notes-pop__hint").isVisible()),
     `${name}: the popover names the keys that save and cancel`,
   );
