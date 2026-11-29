@@ -9,12 +9,14 @@
 // kept in localStorage. Without JavaScript, or when the manifest cannot load, the page shows no playground at all.
 
 import { ICON_PATHS } from "../components/icons.js";
-import { type PlaygroundRun, runInFrame } from "../playground/host.js";
+import { parseLines } from "../playground/editor/region.js";
+import { runInFrame } from "../playground/host.js";
 import {
   availabilityOf,
   clampWidth,
   dividerRange,
   docks,
+  editorFiles,
   isManifest,
   KEY_STEP,
   localCommand,
@@ -25,6 +27,8 @@ import {
   WIDTH_KEY,
   writeStored,
 } from "../playground/panel-state.js";
+import { element, icon, renderRun } from "./playground-dom.js";
+import { addEditorTab } from "./playground-editor-tab.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
 
 const MANIFEST_URL = "/playground/manifest.json";
@@ -36,35 +40,6 @@ function storage(): Storage | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** An element with its class and text, the one way this script builds markup: never from HTML strings. */
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const SVG = "http://www.w3.org/2000/svg";
-
-/** A small stroke icon, hidden from screen readers, which read the button's text. */
-function icon(path: string): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("class", "playground-icon");
-  svg.setAttribute("width", "14");
-  svg.setAttribute("height", "14");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const shape = document.createElementNS(SVG, "path");
-  shape.setAttribute("d", path);
-  svg.append(shape);
-  return svg;
 }
 
 /** A listing figure the build marked with its file and harness. */
@@ -138,37 +113,6 @@ function replayOf(listing: Listing): HTMLElement | undefined {
   return copy;
 }
 
-/** What a run reported, as a list a screen reader reads in order: every check says "held" or "failed" in words. */
-function renderRun(target: HTMLElement, run: PlaygroundRun): void {
-  target.replaceChildren();
-  const held = run.checks.filter((check) => check.ok).length;
-  const failed = run.checks.length - held;
-  const summary =
-    run.status === "done"
-      ? `Finished: ${held} ${held === 1 ? "check" : "checks"} held${failed ? `, ${failed} failed and caught` : ""}.`
-      : run.status === "timeout"
-        ? "Stopped: the example did not finish in time."
-        : `Stopped with an error: ${run.error ?? "unknown"}`;
-  target.append(element("p", `playground__status playground__status--${run.status}`, summary));
-  if (run.checks.length > 0) {
-    const list = element("ol", "playground__checks");
-    for (const check of run.checks) {
-      const item = element("li", check.ok ? "playground__check" : "playground__check playground__check--failed");
-      item.append(element("span", "playground__verdict", check.ok ? "Held" : "Failed"), ` ${check.message}`);
-      list.append(item);
-    }
-    target.append(list);
-  }
-  if (run.logs.length > 0) {
-    const details = element("details", "playground__logs");
-    details.append(element("summary", undefined, `Console (${run.logs.length} lines)`));
-    const pre = element("pre", "playground__log");
-    pre.textContent = run.logs.map((log) => (log.level === "log" ? log.text : `${log.level}: ${log.text}`)).join("\n");
-    details.append(pre);
-    target.append(details);
-  }
-}
-
 /** One tab's content: a runnable example's code, pin and Run button, or a Node-only example's code, run and command. */
 function tabContent(listing: Listing, manifest: PanelManifest, label: string): HTMLElement {
   const content = element("div", "playground__tab-content");
@@ -177,7 +121,23 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string): H
   const pin = entry?.pin ?? textOf(listing.figure, ".listing__pin");
   const meta = element("p", "playground__meta");
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
-  content.append(meta, codeOf(listing, label));
+  const code = codeOf(listing, label);
+  content.append(meta, code);
+  const files = editorFiles(manifest, listing.file, listing.harness);
+  const lines = parseLines(listing.figure.dataset.playgroundLines);
+  if (entry !== undefined && files !== undefined && lines !== undefined) {
+    addEditorTab({
+      content,
+      code,
+      file: listing.file,
+      lines,
+      label,
+      bundle: entry.bundle,
+      frame: manifest.frame,
+      files,
+    });
+    return content;
+  }
   if (entry !== undefined) {
     const note = element("p", "playground__note", "Run starts the whole example file, with the scripted model.");
     const run = element("button", "control playground__run");
@@ -485,7 +445,7 @@ function addNote(first: Listing): void {
   const text = element(
     "p",
     undefined,
-    "Try it, in a listing's caption, runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top opens it on this chapter's first runnable listing. Each recorded run stays beside its listing.",
+    "The Try it button in a listing's caption runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top opens it on this chapter's first runnable listing. Each recorded run stays beside its listing. To run code you change, the playground first downloads esbuild, a compiler, once: about 3 MB.",
   );
   const dismiss = element("button", "control playground-note__dismiss");
   dismiss.type = "button";

@@ -206,9 +206,8 @@ test("the note grip shows only to a fine pointer outside the sheet, and a free b
   assert.doesNotMatch(css, /\n\.notes-pop \{[^}]*transition/, "no transition outside the motion query");
 });
 
-// The playground docks on the window's right and covers it, and a folded one keeps a rail there, so the Notes button, the
-// notes panel and the update notice move in by that width and keep to the chapter's column. Closed, wide or undocked,
-// they keep the window's edge.
+// A docked playground covers the window's right edge, and a folded one keeps a rail there. In either state the Notes
+// button, the notes panel and the update notice move in by that width. Closed, wide or undocked, they keep the edge.
 test("a docked or folded playground moves the Notes button, the notes panel and the update notice into the chapter's column", () => {
   const css = readFileSync(new URL("styles/components.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

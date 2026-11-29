@@ -172,11 +172,19 @@ const listingTitle = (children: PhrasingContent[]): PhrasingContent => ({
  */
 function playgroundData(
   data: ContainerDirective["data"],
-  source: { readonly path: string; readonly harness: string },
+  source: { readonly path: string; readonly harness: string; readonly lines: readonly { readonly number: number }[] },
 ): ContainerDirective["data"] {
+  // The editor makes the listing's own lines editable, from the first it shows to the last.
+  const numbers = source.lines.map((line) => line.number);
+  const lines = numbers.length > 0 ? `${Math.min(...numbers)}-${Math.max(...numbers)}` : undefined;
   return {
     ...data,
-    hProperties: { ...data?.hProperties, dataPlaygroundFile: source.path, dataPlaygroundHarness: source.harness },
+    hProperties: {
+      ...data?.hProperties,
+      dataPlaygroundFile: source.path,
+      dataPlaygroundHarness: source.harness,
+      ...(lines === undefined ? {} : { dataPlaygroundLines: lines }),
+    },
   };
 }
 

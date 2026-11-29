@@ -52,6 +52,11 @@
   --panel-terracotta: #a3401c;
   --panel-grid: #e6dae0;
   --panel-border: #e4cfda;
+  --panel-function: #235a8c;
+  --panel-type: #6a3f8f;
+  --panel-number: #a02d5e;
+  --panel-constant: #0c625d;
+  --panel-property: #8c4a24;
 }
 
 :root[data-theme="plum-dark"],
@@ -105,6 +110,11 @@
   --panel-terracotta: #e2704b;
   --panel-grid: #23181f;
   --panel-border: #422837;
+  --panel-function: #8cc4e0;
+  --panel-type: #c6a6ec;
+  --panel-number: #f09abb;
+  --panel-constant: #7fd1c6;
+  --panel-property: #e8b08a;
 }
 
 :root[data-theme="amethyst-light"],
@@ -158,6 +168,11 @@
   --panel-terracotta: #a23f1c;
   --panel-grid: #e1d5ed;
   --panel-border: #e0ccf2;
+  --panel-function: #235a8c;
+  --panel-type: #6a3f8f;
+  --panel-number: #a02d5e;
+  --panel-constant: #0c625d;
+  --panel-property: #8c4a24;
 }
 
 :root[data-theme="amethyst-dark"],
@@ -211,6 +226,11 @@
   --panel-terracotta: #e2704b;
   --panel-grid: #1d1528;
   --panel-border: #3a2552;
+  --panel-function: #8cc4e0;
+  --panel-type: #c6a6ec;
+  --panel-number: #f09abb;
+  --panel-constant: #7fd1c6;
+  --panel-property: #e8b08a;
 }
 
 :root[data-theme="ocean-light"],
@@ -264,6 +284,11 @@
   --panel-terracotta: #a3401c;
   --panel-grid: #d5e0eb;
   --panel-border: #ccddf0;
+  --panel-function: #235a8c;
+  --panel-type: #6a3f8f;
+  --panel-number: #a02d5e;
+  --panel-constant: #0c625d;
+  --panel-property: #8c4a24;
 }
 
 :root[data-theme="ocean-dark"],
@@ -317,6 +342,11 @@
   --panel-terracotta: #e2704b;
   --panel-grid: #111d29;
   --panel-border: #183450;
+  --panel-function: #8cc4e0;
+  --panel-type: #c6a6ec;
+  --panel-number: #f09abb;
+  --panel-constant: #7fd1c6;
+  --panel-property: #e8b08a;
 }
 
 :root[data-theme="forest-light"],
@@ -370,6 +400,11 @@
   --panel-terracotta: #a3401c;
   --panel-grid: #dbe1da;
   --panel-border: #cfdccb;
+  --panel-function: #235a8c;
+  --panel-type: #6a3f8f;
+  --panel-number: #a02d5e;
+  --panel-constant: #0c625d;
+  --panel-property: #8c4a24;
 }
 
 :root[data-theme="forest-dark"],
@@ -423,6 +458,11 @@
   --panel-terracotta: #e2704b;
   --panel-grid: #19201c;
   --panel-border: #2a3b31;
+  --panel-function: #8cc4e0;
+  --panel-type: #c6a6ec;
+  --panel-number: #f09abb;
+  --panel-constant: #7fd1c6;
+  --panel-property: #e8b08a;
 }
 
 :root[data-theme="contrast-light"],
@@ -476,6 +516,11 @@
   --panel-terracotta: #8c3718;
   --panel-grid: #e6e6e6;
   --panel-border: #6b6b6b;
+  --panel-function: #174a63;
+  --panel-type: #4f2c72;
+  --panel-number: #7e1f47;
+  --panel-constant: #0a514d;
+  --panel-property: #6b3618;
 }
 
 :root[data-theme="contrast-dark"],
@@ -529,4 +574,9 @@
   --panel-terracotta: #e5805f;
   --panel-grid: #1c1c1c;
   --panel-border: #8f8f8f;
+  --panel-function: #a9d6ee;
+  --panel-type: #d6bdf3;
+  --panel-number: #f7b3cd;
+  --panel-constant: #9ee0d6;
+  --panel-property: #f0c4a4;
 }

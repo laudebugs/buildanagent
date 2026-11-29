@@ -120,7 +120,7 @@ function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): 
  * The esbuild options every playground build shares. `extraPlugins` run before the playground's own resolver, so a
  * caller can resolve an import differently, as the tool-calling spike does to swap in a local model.
  */
-export function playgroundBuildOptions(
+export function buildOptions(
   repoRoot: string,
   harnessDir: string,
   harness: PlaygroundHarness,
@@ -170,7 +170,7 @@ function nodeImportsOf(metafile: Metafile, output: string, seen = new Set<string
 export async function analyseExample(repoRoot: string, example: ExampleSource): Promise<BundledExample> {
   const harness = harnessOf(example.harness);
   const result = await build({
-    ...playgroundBuildOptions(repoRoot, example.harness, harness),
+    ...buildOptions(repoRoot, example.harness, harness),
     entryPoints: [join(repoRoot, example.path)],
     outfile: join(repoRoot, ".playground-analysis.js"),
   });
@@ -202,7 +202,7 @@ export async function bundleHarness(
 ): Promise<HarnessBundles> {
   const harness = harnessOf(harnessDir);
   const result = await build({
-    ...playgroundBuildOptions(repoRoot, harnessDir, harness),
+    ...buildOptions(repoRoot, harnessDir, harness),
     entryPoints: paths.map((path) => join(repoRoot, path)),
     outdir,
     splitting: true,

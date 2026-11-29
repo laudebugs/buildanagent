@@ -15,7 +15,7 @@ import { build, type Plugin } from "esbuild";
 import { loadBook } from "../../src/book/load.js";
 import { transcriptPathOf } from "../../src/book/transcripts.js";
 import { playgroundSources } from "../../src/playground/build.js";
-import { analyseExample, harnessOf, playgroundBuildOptions } from "../../src/playground/bundle.js";
+import { analyseExample, buildOptions, harnessOf } from "../../src/playground/bundle.js";
 
 const HARNESS = "packages/sdk";
 const SPIKE = import.meta.dirname;
@@ -109,7 +109,7 @@ async function main() {
   mkdirSync(join(outdir, "listings"), { recursive: true });
 
   const { runnable, left } = await listingsOf(repoRoot);
-  const options = playgroundBuildOptions(repoRoot, HARNESS, harnessOf(HARNESS), [spikeResolver(repoRoot)]);
+  const options = buildOptions(repoRoot, HARNESS, harnessOf(HARNESS), [spikeResolver(repoRoot)]);
   await build({
     ...options,
     write: true,

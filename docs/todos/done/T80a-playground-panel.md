@@ -18,7 +18,7 @@ Give the runner a home: layout A, the panel the owner chose on 2026-11-28 ("cont
 - [`browser-playground.md`](../../research/book/browser-playground.md), "The owner reviewed one design on 2026-11-28": entry points, recorded runs, layout, Node-only tabs.
 - [`apps/manual/README.md`](../../../apps/manual/README.md): how listings, tabs and replays render today.
 - `apps/manual/src/components/`: `ListingBlock.astro` (the caption), `Replay.astro`, `Tabs.astro`, `SiteHeader.astro`.
-- [T80b](../ready/T80b-playground-editor.md) adds the editor; [T79](T79-playground-runner.md) supplies the frame and bridge.
+- [T80b](T80b-playground-editor.md) adds the editor; [T79](T79-playground-runner.md) supplies the frame and bridge.
 
 ## Scope
 

@@ -71,7 +71,10 @@ test("a listing written in the chapter goes through the file listings' highlight
     );
     assert.match(figure, /<pre class="listing__code" tabindex="0" aria-label="Code of listing 2\.\d+"><code>/);
     assert.match(figure, /<span class="line" data-line="2"><span class="line__number" aria-hidden="true">2<\/span>/);
-    assert.match(figure, /<span class="tok-keyword">"role"<\/span>: <span class="tok-string">"user"<\/span>/);
+    assert.match(
+      figure,
+      /<span class="tok-property">"role"<\/span><span class="tok-punctuation">:<\/span> <span class="tok-string">"user"<\/span>/,
+    );
     assert.match(figure, /<figure id="lst-body" class="numbered listing panel"/);
     assert.match(
       figure,
@@ -132,7 +135,10 @@ test("a listing's lines keep their numbers in the file and lose the markers of r
 });
 
 test("Shiki highlights the listing into the panel's token classes, with no colour of its own", () => {
-  assert.match(second, /<span class="tok-keyword">export<\/span> <span class="tok-keyword">function<\/span> greet/);
+  assert.match(
+    second,
+    /<span class="tok-keyword">export<\/span> <span class="tok-keyword">function<\/span> <span class="tok-function">greet<\/span>/,
+  );
   assert.match(second, /<span class="tok-string">`Hello, <\/span>/);
   assert.doesNotMatch(second.slice(second.indexOf('id="lst-greet"')), /style=/);
 });

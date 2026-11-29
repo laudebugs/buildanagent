@@ -2,19 +2,12 @@ import { type BundledLanguage, bundledLanguages, createCssVariablesTheme, create
 import type { ListingSource } from "../book/listings.js";
 import type { SourceLine } from "../book/regions.js";
 import type { CodeToken, ListingLine } from "../components/types.js";
+import { kindOfScopes, nextContext, type TokenContext } from "./code-kinds.js";
 
-// Shiki's CSS-variables theme colours each token with a variable named for its syntax kind, such as
-// var(--shiki-token-keyword), instead of a colour. The book reads that name back as one of the panel's token kinds,
-// so a listing takes its colours from the design tokens like every other panel, and no colour reaches the page from
-// Shiki.
+// Shiki tokenizes with TypeScript's TextMate grammar, and the book reads each token's scopes back as one of the eight
+// syntax kinds (code-kinds.ts), so a listing takes its colours from the design tokens like every other panel and no
+// colour reaches the page from Shiki. The CSS-variables theme only satisfies Shiki's need for a theme.
 const theme = createCssVariablesTheme({ name: "book-listing", variablePrefix: "--shiki-" });
-
-const KINDS: Readonly<Record<string, CodeToken["kind"]>> = {
-  "var(--shiki-token-keyword)": "keyword",
-  "var(--shiki-token-string)": "string",
-  "var(--shiki-token-string-expression)": "string",
-  "var(--shiki-token-comment)": "comment",
-};
 
 let highlighter: ReturnType<typeof createHighlighter> | undefined;
 
@@ -39,10 +32,29 @@ async function highlightLines(lines: readonly SourceLine[], lang: BundledLanguag
   highlighter ??= createHighlighter({ themes: [theme], langs: ["typescript", "tsx"] });
   const ready = await highlighter;
   if (lang !== "text" && !ready.getLoadedLanguages().includes(lang)) await ready.loadLanguage(lang);
-  const { tokens } = ready.codeToTokens(lines.map((line) => line.text).join("\n"), { lang, theme });
+  const { tokens } = ready.codeToTokens(lines.map((line) => line.text).join("\n"), {
+    lang,
+    theme,
+    includeExplanation: "scopeName",
+  });
+  // A token's kind may depend on the code before it, across lines (code-kinds.ts), so the walk carries that along.
+  let context: TokenContext = { previous: "", bracket: "" };
+  const brackets: string[] = [];
   return lines.map((line, index) => ({
     number: line.number,
-    tokens: merge((tokens[index] ?? []).map((token) => ({ text: token.content, kind: KINDS[token.color ?? ""] }))),
+    tokens: merge(
+      (tokens[index] ?? []).flatMap((token) =>
+        (token.explanation ?? [{ content: token.content, scopes: [] }]).map((part) => {
+          const kind = kindOfScopes(
+            part.content,
+            part.scopes.map((scope) => scope.scopeName),
+            context,
+          );
+          context = nextContext(context, part.content, kind, brackets);
+          return { text: part.content, kind };
+        }),
+      ),
+    ),
     ...(line.note === undefined ? {} : { note: line.note }),
   }));
 }
