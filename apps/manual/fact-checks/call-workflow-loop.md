@@ -212,11 +212,27 @@ T50 turned five of the chapter's six listings into tabs blocks, with a listing o
 | 136 | After the writing review, the reworded sentences keep their claims: our SDK has no workflow class (row 114), and our `maxSteps: 1` run ends after one model call that ran the tool but brought no answer (row 125) | § Workflow; § The loop | ✅ | Re-read against the same sources on 2026-11-22; the review split two paragraphs and reordered two sentences, and changed no claim |
 | 137 | Row 53's transcript cites line 11 of `verify/pi/examples/01-hello-session.ts`, where the `prompt()` call now sits | Listings | ✏️ | Corrects row 53, which said line 10. Chapter 10's marker pass on the example added one line above the call, and `results/transcripts/01-hello-session.json` records `"line": 11` for the request (`grep -n 'prompt(' verify/pi/examples/01-hello-session.ts` gives line 11). No other row or page of this chapter cites that line |
 
+## Key points (2026-11-28)
+
+The Key points section restates what each section of the chapter already claims, and each row below checks one bullet against the rows that back it.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 138 | Use the least autonomy that works: pick a call, a workflow or a loop by asking who decides the next step, your code or the model. | Opening; § Choose the shape | ✅ | Restates the chapter's thesis and its closing split. Rows 56 and 59 back it: in a call and a workflow your code lays out every path, in a loop the model chooses, and the four questions set the shape. |
+| 139 | Start with one model call and stop there if it does the job, because in our view a program with one step has one place to fail. | § One call | ✅ | Rows 2 and 3 back the advice to start simple, and row 11 backs the reason; the bullet keeps only its first clause, one place to fail. Row 11 is ⚠️, our judgement marked "In our view": the ✅ here covers a faithful restatement that keeps the "in our view" marking, not proof. |
+| 140 | When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review. | § A workflow | ✅ | Rows 12, 14 and 15 back the definition, the chain and draft-then-review as a prompt chain. The bullet leaves out the check clause, which the chapter keeps (rows 19 and 21). |
+| 141 | When the next step depends on what the last step returned, the model chooses it in an agent loop. For the tools in this chapter, your code runs each tool and appends the result. | § The loop | ✅ | Rows 22 and 23 back the model directing its own steps; rows 24, 30 and 32 back the ask-run-append cycle. Row 24 limits the cycle to client tools, and the bullet keeps that limit as "for the tools in this chapter". |
+| 142 | We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK. | § The loop | ✅ | Rows 40, 121 and 126 back the differing defaults. Row 41 is ⚠️, our recommendation marked "We recommend": the ✅ covers a faithful restatement that keeps the "we recommend" marking, not proof. |
+| 143 | A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session. As of November 2026 Pi starts with the tools read, bash, edit and write by default, and bash and write can run commands and change files. | § A harness | ✅ | Rows 44, 89, 90 and 91 back the three jobs; rows 49, 50 and 94 back the tools, their default status, the November 2026 dating and what bash and write can do. |
+| 144 | Each step up from a call to a workflow to a loop gains flexibility and gives up control, and Anthropic names higher costs and the potential for compounding errors as the price of agents. | § Choose the shape | ✅ | Rows 60 and 82 back the trade and Anthropic's two quoted costs. |
+| 145 | We recommend combining the shapes: your code does what must happen the same way every time, and one capped loop handles only the steps no one could write down in advance. | § Choose the shape | ✅ | Row 63 backs the combination. Row 63 is ⚠️, our recommendation marked "we recommend combining them": the ✅ covers a faithful restatement that keeps the "we recommend" marking, not proof. |
+| 146 | Every listing runs against a mock model that plays back scripted answers, so a passing example proves that your code handles those answers, not that a real model will give them. | § How these examples run without a key (box) | ✅ | Rows 64 and 73 back the mock model and what it plays back; rows 71 and 72 back the limit of what a passing example proves. |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 123 |
+| ✅ confirmed | 132 |
 | ✏️ corrected | 10 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135 and 137) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 4 (rows 11, 41, 63 and 97) |
-| Total | 137 |
+| Total | 146 |
