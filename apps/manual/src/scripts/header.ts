@@ -175,19 +175,21 @@ function rove(to: HTMLElement): void {
 toolbar?.addEventListener("focusin", (event) => {
   if (event.target instanceof HTMLElement && event.target.matches(".tool-bar__tool")) rove(event.target);
 });
+/** Where each key moves focus from the tool at `at`, among tools 0 to `last`: the arrows wrap, Home and End go to the ends. */
+const MOVES: Record<string, (at: number, last: number) => number> = {
+  ArrowRight: (at, last) => (at + 1) % (last + 1),
+  ArrowLeft: (at, last) => (at + last) % (last + 1),
+  Home: () => 0,
+  End: (_at, last) => last,
+};
 toolbar?.addEventListener("keydown", (event) => {
   const list = tools();
   const at = list.indexOf(document.activeElement as HTMLElement);
   if (at < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
   const last = list.length - 1;
-  const moves: Record<string, number> = {
-    ArrowRight: (at + 1) % list.length,
-    ArrowLeft: (at + last) % list.length,
-    Home: 0,
-    End: last,
-  };
-  const next = moves[event.key];
-  if (next === undefined) return;
+  const move = MOVES[event.key];
+  if (!move) return;
+  const next = move(at, last);
   event.preventDefault();
   list[next]?.focus();
 });

@@ -97,17 +97,17 @@
     const sync = () => {
       const how = state.mode === DEVICE ? `matching this device (${mode()})` : mode();
       const other = mode() === "dark" ? "light" : "dark";
+      // The phone toolbar's button shows the word "Theme", so its name starts with that word (WCAG 2.5.3).
+      const labelFor = (tool) => {
+        if (popover) return `Theme: ${nameOf(state.palette)}, ${how}`;
+        return tool ? `Theme: switch to ${other}` : `Switch to ${other} theme`;
+      };
       for (const button of buttons) {
-        // The phone toolbar's button shows the word "Theme", so its name starts with that word (WCAG 2.5.3), and it
-        // takes no tooltip, which a long press would show.
         const tool = button.closest("[data-tool-bar]") !== null;
-        const label = popover
-          ? `Theme: ${nameOf(state.palette)}, ${how}`
-          : tool
-            ? `Theme: switch to ${other}`
-            : `Switch to ${other} theme`;
+        const label = labelFor(tool);
         button.dataset.mode = mode();
         button.setAttribute("aria-label", label);
+        // The toolbar's button takes no tooltip, which a long press on a phone would show.
         if (!tool) button.title = label;
       }
       for (const panel of panels) {
