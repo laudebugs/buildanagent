@@ -68,7 +68,7 @@
   margin-left: auto;
 }
 
-/* Theme picker: an icon button that opens the theme list under the header at the window's right. The list has two
+/* Theme picker: an icon button that opens the theme list under the header, right-aligned with the button. The list has two
    groups of native radios: the mode, as a three-part switch, and the palettes, each beside its name and a sample of its
    light and dark themes in their own colours, so the name, not the colour, says which it is. The list is a native
    popover, so Escape and a click outside close it and focus returns to the button. */
@@ -92,7 +92,13 @@
 
 .theme-panel {
   position: fixed;
-  inset: calc(var(--header-height, 3.5rem) + 4px) max(8px, env(safe-area-inset-right)) auto auto;
+  /* The right edge is the window's, as without JavaScript. public/scripts/theme.js sets --popover-right to the distance
+     from the window's right edge to the button's right edge when the list opens, so the list hangs under its button
+     when the header's row ends short of the window, as it does beside the docked playground. The inner min() keeps the
+     list's left edge 8px inside the window; the outer max() keeps the safe area and the 8px gap on the right. */
+  inset: calc(var(--header-height, 3.5rem) + 4px)
+    max(8px, env(safe-area-inset-right), min(var(--popover-right, 0px), calc(100vw - 8px - min(19rem, 100vw - 16px))))
+    auto auto;
   box-sizing: border-box;
   width: min(19rem, calc(100vw - 16px));
   max-height: calc(100dvh - var(--header-height, 3.5rem) - 16px);

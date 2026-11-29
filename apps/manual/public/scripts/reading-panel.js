@@ -262,6 +262,15 @@ export function start(win) {
     panel.style.right = `${Math.max(EDGE, Math.round(root.clientWidth - rect.right))}px`;
   };
 
+  // While open, the popover follows the button: a resize moves it, as does the docked playground narrowing the header.
+  const replace = () => {
+    if (panel.matches(":popover-open")) place();
+  };
+  win.addEventListener("resize", replace);
+  if (typeof win.ResizeObserver === "function" && button.parentElement) {
+    new win.ResizeObserver(replace).observe(button.parentElement);
+  }
+
   panel.addEventListener("beforetoggle", (event) => {
     if (event.newState !== "open") return;
     const sheet = Boolean(sheetQuery?.matches);

@@ -773,3 +773,22 @@ test("a storage event from another storage area is ignored", () => {
   win.dispatchEvent(new win.StorageEvent("storage", { key: "manual-reading-font", storageArea: storage as never }));
   assert.equal(root.getAttribute("data-reading-font"), "slab");
 });
+
+test("the popover hangs under its button and follows it when a resize moves the button while it is open", () => {
+  const { win, panel, button, root } = panelWindow();
+  start(win as unknown as globalThis.Window);
+  Object.defineProperty(root, "clientWidth", { value: 1200, configurable: true });
+  let right = 676;
+  button.getBoundingClientRect = () =>
+    ({ left: right - 36, right, top: 10, bottom: 46, width: 36, height: 36 }) as DOMRect;
+  panel.showPopover();
+  assert.equal(panel.style.top, "52px", "6px under the button");
+  assert.equal(panel.style.right, "524px", "the button's right edge, not the window's");
+  right = 600;
+  win.dispatchEvent(new win.Event("resize"));
+  assert.equal(panel.style.right, "600px");
+  panel.hidePopover();
+  right = 300;
+  win.dispatchEvent(new win.Event("resize"));
+  assert.equal(panel.style.right, "600px", "a closed panel is not measured");
+});

@@ -103,6 +103,33 @@
       }
     };
     scheme.addEventListener("change", sync);
+    /**
+     * Hangs a list under its button: the CSS right-aligns the list to the button's right edge from this distance, the
+     * window's right edge to the button's, and keeps it inside the window (styles/components.css). Only a visible
+     * button gives a rect, so a hidden one leaves the CSS's own place, the window's right edge.
+     */
+    const place = (panel) => {
+      const button = buttons.find((candidate) => candidate.getAttribute("popovertarget") === panel.id);
+      const rect = button?.getBoundingClientRect();
+      if (!rect || rect.width === 0) panel.style.removeProperty("--popover-right");
+      else panel.style.setProperty("--popover-right", `${Math.max(0, Math.round(root.clientWidth - rect.right))}px`);
+    };
+    for (const panel of panels) {
+      // beforetoggle runs before the list shows, so it is in place at its first frame. While open it follows a resize,
+      // including the one the docked playground causes by narrowing the header.
+      panel.addEventListener("beforetoggle", (event) => {
+        if (event.newState === "open") place(panel);
+      });
+      window.addEventListener("resize", () => {
+        if (panel.matches(":popover-open")) place(panel);
+      });
+      if (typeof ResizeObserver === "function") {
+        const observer = new ResizeObserver(() => {
+          if (panel.matches(":popover-open")) place(panel);
+        });
+        for (const button of buttons) if (button.parentElement) observer.observe(button.parentElement);
+      }
+    }
     // Another tab of the book may change the theme; this page then shows it.
     window.addEventListener("storage", (event) => {
       if (event.key !== MODE_KEY && event.key !== PALETTE_KEY && event.key !== null) return;
