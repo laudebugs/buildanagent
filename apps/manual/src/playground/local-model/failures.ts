@@ -1,5 +1,5 @@
 // What can go wrong with the local model, and how the panel says it (book plan BK25). The worker sorts every error
-// WebLLM throws into one of five kinds, and the panel words each kind for the reader. A sixth state is not an error:
+// WebLLM throws into one of six kinds, and the panel words each kind for the reader. A seventh state is not an error:
 // a model that stops in the middle of a loop, by writing something that is neither a tool call nor an answer or by
 // running out of output tokens, still answers, so the run goes on and the panel says afterwards where it stopped.
 import type { Failure, FailureKind } from "./protocol.js";
@@ -19,7 +19,12 @@ const nameOf = (error: unknown): string =>
 // WebLLM's own error classes for a browser or GPU that cannot run it (web-llm 0.2.89, lib/error.d.ts).
 const NO_WEBGPU = new Set(["WebGPUNotAvailableError", "WebGPUNotFoundError", "ShaderF16SupportError"]);
 const OUT_OF_MEMORY = /out of memory|\bOOM\b|allocation failed|Array buffer allocation|device (was )?lost/i;
-const NETWORK = /failed to fetch|networkerror|network error|load failed|cannot fetch|err_|status:? ?(4|5)\d\d/i;
+const NETWORK = /failed to fetch|networkerror|network error|load failed|cannot fetch|status:? ?(4|5)\d\d/i;
+// Chrome's net error codes, such as ERR_CONNECTION_RESET, in capitals only, so a word like "buffer_err_x" is no match.
+const NET_ERROR = /\bERR_[A-Z_]+/;
+// WebLLM's IntegrityError, by its class or its message (web-llm 0.2.89, lib/index.js), for a file whose sha384 differs
+// from the hash its record pins.
+const INTEGRITY = /Integrity verification failed for /;
 
 /**
  * The kind of a failure from the error WebLLM threw. `progress` is how far the download had got, from 0 to 1, which a
@@ -31,10 +36,11 @@ export function classifyFailure(error: unknown, progress?: number): Failure {
   const at = progress === undefined ? {} : { progress };
   let kind: FailureKind = "engine";
   if (NO_WEBGPU.has(name)) kind = "no-webgpu";
+  else if (name === "IntegrityError" || INTEGRITY.test(detail)) kind = "integrity";
   else if (name === "DeviceLostError" || OUT_OF_MEMORY.test(detail)) kind = "memory";
   else if (name === "QuotaExceededError" || /quota/i.test(detail)) kind = "storage";
   // The message, not the class, says a download failed: a TypeError is also what a bug in the engine throws.
-  else if (name === "NetworkError" || NETWORK.test(detail)) kind = "download";
+  else if (name === "NetworkError" || NETWORK.test(detail) || NET_ERROR.test(detail)) kind = "download";
   return { kind, detail, ...at };
 }
 
@@ -50,6 +56,12 @@ export const workerFailure = (message: string): Failure => ({
 /** A share from 0 to 1 as a whole percentage, such as "40%". */
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
+/** The file an IntegrityError names, as " (<url>)", or nothing when its text names none. */
+function integrityUrl(detail: string): string {
+  const url = /Integrity verification failed for (\S+)/.exec(detail)?.[1];
+  return url === undefined ? "" : ` (${url})`;
+}
+
 /** What the panel says about a failure, in words. */
 export function failureMessage(failure: Failure, label: string): string {
   switch (failure.kind) {
@@ -63,6 +75,8 @@ export function failureMessage(failure: Failure, label: string): string {
       return `The browser has no room to keep ${label}. Free some space, or allow this site more storage, then press Run to try again.`;
     case "memory":
       return `${label} ran out of memory on this device. Close other tabs or programs, then press Run to try again.`;
+    case "integrity":
+      return `${label} stopped before it ran: a file it downloaded${integrityUrl(failure.detail)} differs from the hash the book pinned for it, so the file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy.`;
     case "engine":
       return `${label} failed: ${failure.detail}`;
   }

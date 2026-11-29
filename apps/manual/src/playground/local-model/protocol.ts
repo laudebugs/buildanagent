@@ -164,7 +164,7 @@ export function modelRequestOf(data: Record<string, unknown>): ModelRequestMessa
 // The second hop: the page and the engine worker.
 
 /** What makes a load fail, as the panel words it (failures.ts). */
-export type FailureKind = "no-webgpu" | "download" | "storage" | "memory" | "engine";
+export type FailureKind = "no-webgpu" | "download" | "integrity" | "storage" | "memory" | "engine";
 
 /** Why a load or a request failed: the kind, the engine's own text, and how far the download had got (0 to 1). */
 export interface Failure {
@@ -187,7 +187,7 @@ export type WorkerEvent =
   | { readonly type: "reply"; readonly id: number; readonly result: BridgeResult }
   | { readonly type: "failed"; readonly id: number; readonly failure: Failure };
 
-const FAILURE_KINDS = new Set<string>(["no-webgpu", "download", "storage", "memory", "engine"]);
+const FAILURE_KINDS = new Set<string>(["no-webgpu", "download", "integrity", "storage", "memory", "engine"]);
 
 const isFailure = (value: unknown): value is Failure =>
   isRecord(value) &&

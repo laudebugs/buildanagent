@@ -52,6 +52,7 @@ import {
   MAX_MESSAGES,
   MAX_REQUEST_CHARS,
   modelRequestOf,
+  type WorkerCommand,
   type WorkerEvent,
 } from "../src/playground/local-model/protocol.js";
 import type { BridgeResult, ChatRequest, EngineRequest, EngineResponse } from "../src/playground/local-model/types.js";
@@ -265,7 +266,7 @@ describe("the hosting setting", () => {
 });
 
 describe("the failure states in words", () => {
-  it("sorts WebLLM's errors into the five kinds", () => {
+  it("sorts WebLLM's errors into the six kinds", () => {
     const named = (name: string, message: string) => Object.assign(new Error(message), { name });
     expect(classifyFailure(named("WebGPUNotAvailableError", "WebGPU is not supported")).kind).toBe("no-webgpu");
     expect(classifyFailure(named("ShaderF16SupportError", "f16")).kind).toBe("no-webgpu");
@@ -279,12 +280,31 @@ describe("the failure states in words", () => {
     });
     expect(classifyFailure(new Error("Cannot fetch https://huggingface.co/x")).kind).toBe("download");
     expect(classifyFailure(new Error("something else")).kind).toBe("engine");
+    // Chrome's net error codes count as a download failure, but only in capitals and as a word of their own.
+    expect(classifyFailure(new TypeError("net::ERR_CONNECTION_RESET")).kind).toBe("download");
+    expect(classifyFailure(new Error("buffer_err_x")).kind).toBe("engine");
+    expect(classifyFailure(new Error("err_connection_reset")).kind).toBe("engine");
     // A TypeError is a download failure only when its message says so; otherwise it is a bug in the engine.
     expect(classifyFailure(new TypeError("Cannot read properties of undefined (reading 'x')")).kind).toBe("engine");
     expect(workerFailure("the script did not load")).toEqual({
       kind: "engine",
       detail: "its engine stopped (the script did not load). Press Run to start it again.",
     });
+  });
+
+  it("says a file that differs from its pinned hash is a mismatch, not a bug in the engine", () => {
+    // WebLLM 0.2.89's IntegrityError, as lib/index.js builds it.
+    const url = "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/80b3abc/tokenizer.json";
+    const message = `Integrity verification failed for ${url}\n  Expected: sha384-a\n  Actual: sha384-b\nThis may indicate file corruption or tampering.`;
+    const thrown = Object.assign(new Error(message), { name: "IntegrityError" });
+    const failure = classifyFailure(thrown, 0.2);
+    expect(failure.kind).toBe("integrity");
+    // A copy that lost its class on the way still says so in its message.
+    expect(classifyFailure(new Error(message)).kind).toBe("integrity");
+    expect(failureMessage(failure, "Qwen3 1.7B")).toBe(
+      `Qwen3 1.7B stopped before it ran: a file it downloaded (${url}) differs from the hash the book pinned for it, so the file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy.`,
+    );
+    expect(isWorkerEvent({ type: "load-failed", failure })).toBe(true);
   });
 
   it("says each one plainly, and that an interrupted download keeps what it fetched", () => {
@@ -616,4 +636,57 @@ describe("the client and the engine worker's service", () => {
     expect(loads).toHaveLength(2);
     expect(client.ready).toBe(true);
   });
+
+  it("a request during a load waits for that load instead of starting another", async () => {
+    const { worker, posted, emit } = handWorker();
+    const client = new LocalModelClient("1.7b", () => worker);
+    const loading = client.load();
+    const answer = client.complete(weatherRequest);
+    await Promise.resolve();
+    expect(posted.map((command) => command.type)).toEqual(["load"]);
+    emit({ type: "ready", model: "1.7b" });
+    await loading;
+    await vi.waitFor(() => expect(posted.map((command) => command.type)).toEqual(["load", "complete"]));
+    const [, sent] = posted;
+    const raw = TOOL_LOOP[0] ?? "";
+    const result: BridgeResult = replyOf(parseManualReply(raw), raw, "stop", undefined);
+    emit({ type: "reply", id: sent?.type === "complete" ? sent.id : -1, result });
+    expect(await answer).toEqual(result);
+  });
+
+  it("a request aborted while it waits for the load fails at once, and the load goes on", async () => {
+    const { worker, posted, emit } = handWorker();
+    const client = new LocalModelClient("1.7b", () => worker);
+    const loading = client.load();
+    const controller = new AbortController();
+    const answer = client.complete(weatherRequest, controller.signal).catch((error: unknown) => error);
+    controller.abort();
+    const failed = (await answer) as LocalModelError;
+    expect(failed).toBeInstanceOf(LocalModelError);
+    expect(failed.failure.detail).toMatch(/aborted while the model was loading/);
+    expect(posted.map((command) => command.type)).toEqual(["load"]);
+    emit({ type: "ready", model: "1.7b" });
+    await loading;
+    expect(client.ready).toBe(true);
+  });
 });
+
+/** A stand-in worker that records each command and sends only the events a test emits. */
+function handWorker() {
+  const posted: WorkerCommand[] = [];
+  const listeners = new Set<(event: MessageEvent) => void>();
+  const worker: WorkerLike = {
+    postMessage: (command) => posted.push(command),
+    addEventListener(type: string, listener: (event: never) => void) {
+      if (type === "message") listeners.add(listener as (event: MessageEvent) => void);
+    },
+    removeEventListener(type: string, listener: (event: never) => void) {
+      if (type === "message") listeners.delete(listener as (event: MessageEvent) => void);
+    },
+    terminate() {},
+  };
+  const emit = (event: WorkerEvent) => {
+    for (const listener of listeners) listener({ data: event } as MessageEvent);
+  };
+  return { worker, posted, emit };
+}

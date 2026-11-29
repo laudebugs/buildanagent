@@ -82,6 +82,10 @@ export function scripted(steps: ScriptStep[]): { adapter: ScriptedRun; model: Mo
   return { adapter, model: createModel({ adapter, id: SCRIPTED_MODEL_ID }) };
 }
 
+// Whether this run has said that a local run's costs are illustrative: an example that prices several models says it
+// once.
+let priceNoteShown = false;
+
 /** Like `scripted()`, but the model reports itself as a catalog model, so createModel() prices every answer. */
 export function pricedScripted(
   steps: ScriptStep[],
@@ -89,10 +93,12 @@ export function pricedScripted(
 ): { adapter: ScriptedModel; model: Model } {
   const local = frameModel();
   if (local !== undefined) {
-    console.log(
-      `note - the costs below are ${id}'s catalog prices, which this example's scripted model uses to illustrate; ` +
-        `${local.id} runs on this device and costs nothing`,
-    );
+    if (!priceNoteShown) {
+      priceNoteShown = true;
+      console.log(
+        `note - the costs below use the catalog prices of ${id}; ${local.id} runs on this device and costs nothing`,
+      );
+    }
     return localModel(local, id, "anthropic");
   }
   const adapter = new ScriptedModel(steps, { ref: { api: "anthropic-messages", provider: "anthropic" } });

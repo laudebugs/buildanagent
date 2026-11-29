@@ -41,7 +41,8 @@ export class LocalModelClient {
   #ready = false;
   // Whether the model ever loaded, so a request after a failed worker loads it again instead of failing as unloaded.
   #loaded = false;
-  #reloading: Promise<void> | undefined;
+  // The load in flight, which a request waits on instead of starting a second one.
+  #loading: Promise<void> | undefined;
   #load:
     | { resolve: () => void; reject: (error: LocalModelError) => void; progress: (p: number, t: string) => void }
     | undefined;
@@ -121,24 +122,39 @@ export class LocalModelClient {
     if (this.#ready) return Promise.resolve();
     if (this.#load !== undefined) return Promise.reject(new Error("the model is already loading"));
     const worker = this.#connect();
-    return new Promise((resolve, reject) => {
+    const loading = new Promise<void>((resolve, reject) => {
       this.#load = { resolve, reject, progress: onProgress };
       worker.postMessage({ type: "load", model: this.model });
+    }).finally(() => {
+      if (this.#loading === loading) this.#loading = undefined;
+    });
+    this.#loading = loading;
+    return loading;
+  }
+
+  /**
+   * Waits for the load in flight, or starts one, and gives up at once when `signal` aborts: the load goes on for the
+   * next request, but this one fails without waiting for it.
+   */
+  #untilLoaded(signal?: AbortSignal): Promise<void> {
+    const loading = this.#loading ?? this.load();
+    if (signal === undefined) return loading;
+    return new Promise((resolve, reject) => {
+      const onAbort = () =>
+        reject(new LocalModelError({ kind: "engine", detail: "the request was aborted while the model was loading" }));
+      signal.addEventListener("abort", onAbort, { once: true });
+      loading.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
     });
   }
 
   /**
-   * Answers one request from the model, loading it first when a failed worker took it away; an aborted signal rejects
-   * with an AbortError, as fetch does.
+   * Answers one request from the model. It waits for a load in flight, and loads the model again when a failed worker
+   * took it away. A signal that aborts during that wait rejects at once with a LocalModelError; one that aborts before
+   * or after it rejects with an AbortError, as fetch does.
    */
   async complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> {
     if (signal?.aborted) throw abortError();
-    if (!this.#ready && this.#loaded) {
-      this.#reloading ??= this.load().finally(() => {
-        this.#reloading = undefined;
-      });
-      await this.#reloading;
-    }
+    if (!this.#ready && (this.#loaded || this.#loading !== undefined)) await this.#untilLoaded(signal);
     if (signal?.aborted) throw abortError();
     const worker = this.#connect();
     this.#nextId += 1;

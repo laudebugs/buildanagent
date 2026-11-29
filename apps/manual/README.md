@@ -1050,24 +1050,25 @@ The playground's build bundles the worker on its own, WebLLM included, into `dis
 
 `MODEL_HOSTING` in `src/playground/local-model/hosting.ts` names where the model loads from. It holds Hugging Face's `mlc-ai` repositories for the weights, every host under `hf.co` for the CDN that huggingface.co redirects their bytes to, and GitHub's `binary-mlc-llm-libs` for WebLLM's compiled model library. A copy on R2 would replace the setting alone, plus a CORS rule and a custom domain.
 
-Every file the model loads is pinned. `pinnedRecord()` moves WebLLM's prebuilt record onto the setting, pins the weights to the revision T81a measured, and loads the library from commit `146ed9cd` of `binary-mlc-llm-libs` (`LIBRARY_COMMIT`, the 2026-10-30 commit that added the v0_2_87 libraries) instead of its `main` branch. The record also carries sha384 hashes of each model's `mlc-chat-config.json`, `tokenizer.json` and library, computed on 2026-11-29 from those revisions. WebLLM checks each hash after the download and throws an `IntegrityError` on a mismatch, so a changed file fails as an engine error instead of running. `pinnedRecord()` refuses a record that names another library than the one hashed, which a WebLLM upgrade would bring.
+Every file the model loads is pinned, but only three are hash-checked. `pinnedRecord()` moves WebLLM's prebuilt record onto the setting, pins the weights to the Hugging Face revision T81a measured, and loads the library from commit `146ed9cd` of `binary-mlc-llm-libs` (`LIBRARY_COMMIT`, the 2026-10-30 commit that added the v0_2_87 libraries) instead of its `main` branch. The record also carries sha384 hashes of each model's library, `mlc-chat-config.json` and `tokenizer.json`, computed on 2026-11-29 from those revisions. WebLLM checks each hash after the download and throws an `IntegrityError` on a mismatch, so a changed file stops the load instead of running. The weight shards and `tensor-cache.json` are pinned to the Hugging Face commit but not hash-checked, because WebLLM 0.2.89's record has no integrity field for them. `pinnedRecord()` refuses a record that names another library than the one hashed, which a WebLLM upgrade would bring.
 
 Only the engine worker can reach those hosts. Every page keeps `connect-src 'self'`. The rule for `/playground/local-model/*` in `_headers` drops the book's policy and gives the worker its own, whose `connect-src` is `'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com`. Chrome applies a dedicated worker's own response policy to the worker's requests: a probe on the built book on 2026-11-29 fetched the 1.7B model's `mlc-chat-config.json`, its tokenizer (through `us.aws.cdn.hf.co`) and its library from inside a worker under `/playground/local-model/`, while the same three fetches from the page were blocked. `test/playground.test.ts` fails when the worker's list and `connectSources(MODEL_HOSTING)` differ. The wildcard covers whichever CDN host Hugging Face picks for a reader: `us.aws.cdn.hf.co` for a request from the United States, and `cdn-lfs*.hf.co` or `cas-bridge.xethub.hf.co` elsewhere.
 
 #### Each failure is said in words
 
-The worker sorts WebLLM's errors into five kinds (`classifyFailure()` in `src/playground/local-model/failures.ts`), and the tab's status line, `.playground__model`, words each one (`failureMessage()`). A failed load ends the run as an error with the same words, without starting the frame.
+The worker sorts WebLLM's errors into six kinds (`classifyFailure()` in `src/playground/local-model/failures.ts`), and the tab's status line, `.playground__model`, words each one (`failureMessage()`). A failed load ends the run as an error with the same words, without starting the frame.
 
 | State | What the reader sees | Next Run |
 | --- | --- | --- |
 | No WebGPU, no GPU or no `shader-f16` | "This browser cannot run Qwen3 1.7B, because it has no WebGPU or its GPU lacks what the model needs. The example runs against the scripted model instead." | Runs the scripted model |
 | A download that fails before it starts | "The download of Qwen3 1.7B failed before it started: check the connection, then press Run to try again." | Tries again |
 | An interrupted download | "The download of Qwen3 1.7B stopped at 40%. The parts already downloaded are kept, so Run downloads only the rest." | Fetches only the missing weight shards, which WebLLM caches one by one |
+| A downloaded file differs from its pinned hash (WebLLM's `IntegrityError`) | "Qwen3 1.7B stopped before it ran: a file it downloaded (…) differs from the hash the book pinned for it, so the file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy." | Fails the same way, because WebLLM caches a file before it checks the hash |
 | No room to store the weights | "The browser has no room to keep Qwen3 1.7B. …" | Tries again |
 | Out of memory | "Qwen3 1.7B ran out of memory on this device. Close other tabs or programs, then press Run to try again." | Tries again |
 | The worker itself fails | "Qwen3 1.7B failed: its engine stopped (…). Press Run to start it again." | Starts a new worker, which loads the model from the browser's cache |
 
-A download failure is told apart by its message, such as "Failed to fetch", not by its class: a `TypeError` with any other message is a bug in the engine, so it reads as an engine failure.
+A download failure is told apart by its message, such as "Failed to fetch" or a Chrome code such as `ERR_CONNECTION_RESET`, not by its class: a `TypeError` with any other message is a bug in the engine, so it reads as an engine failure.
 
 #### A run against the local model reports what the model did
 
