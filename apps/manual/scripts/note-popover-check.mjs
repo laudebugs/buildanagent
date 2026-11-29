@@ -68,13 +68,16 @@ async function selectAt(page, index, at, from = 10, length = 40) {
   return text;
 }
 
-/** Selects the same passage again, which offers the popover of the highlight already on it, and clicks its field. */
+/** Selects the same passage again, which opens the popover of the highlight already on it, and clicks its field. */
 async function addNoteOn(page) {
   await selectAt(page, 3, 0.3);
   await addNote(page);
 }
 
-/** Takes up the popover the selection offered: a click in its field, or Alt+Shift+N from the keyboard. */
+/**
+ * Works in the popover a selection opened: a click in its field, which already holds focus, or Alt+Shift+N, which
+ * reopens a popover Escape closed or scrolls a passage out of the window back into view.
+ */
 async function addNote(page, how = "click") {
   await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
   if (how === "click") await page.click(".notes-pop__field");

@@ -1613,6 +1613,17 @@ test("a finger's selection opens the sheet only after a pause, so the handles ca
   assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", "failed call comes"].sort());
 });
 
+test("a Shift-click with a mouse opens the popover on the click's release, with Shift still held", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Shift", shiftKey: true, bubbles: true }));
+  win.document.dispatchEvent(
+    new win.PointerEvent("pointerdown", { bubbles: true, isPrimary: true, pointerType: "mouse", shiftKey: true }),
+  );
+  win.dispatchEvent(new win.PointerEvent("pointerup", { bubbles: true, pointerType: "mouse", shiftKey: true }));
+  await selectOnly(win);
+  assert.deepEqual(calls, ["show"]);
+});
+
 test("a press without Shift ends a wait for a Shift release the page never heard", async () => {
   const { win, calls } = stage([CONTRACT]);
   win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Shift", shiftKey: true, bubbles: true }));
@@ -1628,6 +1639,7 @@ test("a new selection never replaces a draft whose note was typed, even once foc
   field.blur();
   await offerSelection(win, 2, 9);
   assert.deepEqual(calls, ["show"], "the popover stays as it was");
+  assert.equal(liveText(win), "Save or cancel the open note first.", "and the live region says why");
   assert.equal(field.value, "Keep me.");
   assert.deepEqual(painted(win, PLAIN).sort(), ["a contract with a model", SELECTED].sort(), "on its own passage");
 });
