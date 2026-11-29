@@ -81,7 +81,7 @@ Each licence comes from the original model's card on Hugging Face, read through 
 
 [LiquidAI/LFM2.5-1.2B-Instruct](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct) is under the LFM Open License v1.0. Its text follows Apache-2.0's, with one addition in section 5: commercial use is licensed only for an entity whose annual revenue stays under the "Threshold" of $10 million, and the threshold does not bind a qualifying non-profit's non-commercial use. On our reading, which is not legal advice, the book is within the licence because it is free, but a reader at a larger company who uses the model commercially is not. The dialog would therefore need one extra line that names that limit and links the licence. The mlc-ai build ships the licence file and its card points to section 5.
 
-## Five models were considered and not measured
+## Seven more models were considered and not measured
 
 - **Gemma 3 1B, Llama 3.2 1B and Hermes 3 3B.** All three are in WebLLM 0.2.89's prebuilt list, but the owner decided on 2026-11-29, "let's not consider those with legal questions". Gemma 3 comes under Google's Gemma Terms of Use and its Prohibited Use Policy. Llama 3.2, and Hermes 3 3B as a fine-tune of Llama 3.2 3B, come under the Llama 3.2 Community License, with its Acceptable Use Policy and its "Built with Llama" display.
 - **Granite 4.1 3B** ([ibm-granite/granite-4.1-3b](https://huggingface.co/ibm-granite/granite-4.1-3b), Apache-2.0). WebLLM 0.2.89 has no prebuilt entry for it, and `binary-mlc-llm-libs` has no library, so the playground could not load it without a build of our own.
