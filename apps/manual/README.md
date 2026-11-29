@@ -904,7 +904,7 @@ The listing picker shows the open listing in two lines, its number above its nam
 
 The row under the header holds two groups, each under a small heading that says what it chooses. "Choose an SDK" holds the tabs. Each tab shows a mark and a short name from `src/playground/sdk-marks.ts`. The marks are plain strokes the book draws itself, because no vendor's terms clearly allow its official mark, and an SDK the table does not know gets a generic mark and its own name. A tab's accessible name is the SDK's full name. Its tip gives the version, or "Node only", or "Not here yet"; it shows on hover and on keyboard focus, and Escape dismisses it until the pointer or focus leaves. A line sets the SDKs that cannot run in the browser apart from the ones that can.
 
-"Model to run" holds the model picker, which opens as a list under its button along the panel's right edge. One picker serves every tab. It shows for a tab that can use a local model, gives way to the words "Scripted model" for another runnable tab, and leaves the row for a tab that does not run.
+"Model to run" holds the model picker, which opens as a list under its button along the panel's right edge. One picker serves every tab. The picker shows for a tab that can use a local model, gives way to the words "Scripted model" for another runnable tab, and leaves the row for a tab that does not run.
 
 When the panel is narrower than 44rem (704 pixels), the tabs other than the open one show their marks alone, Hide the chapter shows only its icon, and the model button leaves its state to the status line below it. Each keeps its accessible name. The rule is a container query on the panel, so it follows the panel's width and not the window's.
 
