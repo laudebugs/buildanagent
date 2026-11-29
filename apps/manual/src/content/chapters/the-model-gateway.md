@@ -234,10 +234,10 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 ## Key points
 
 - A model gateway sits between your agent loop and the providers' APIs. Retries, caching, reasoning replay and cost accounting live there because only the gateway sees each call both in the loop's terms and in the provider's.
-- Every provider adapter in our gateway implements one streaming method and hides one wire protocol.
+- Every provider adapter in our gateway implements one streaming method and hides one wire protocol, so the loop can call any provider.
 - A retry is safe only before the first output, and only for a failure that waiting can fix.
 - Prompt caching pays only while the front of the request stays byte for byte the same.
-- Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature, without changing the transcript.
+- Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature.
 - Every message carries its cost, and the total is unknown, never zero, when the price is unknown.
 - In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap.
 

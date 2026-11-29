@@ -200,11 +200,11 @@ The chapter's Key points section restates claims the sections above already back
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 148 | A model gateway sits between your agent loop and the providers' APIs. Retries, caching, reasoning replay and cost accounting live there because only the gateway sees each call both in the loop's terms and in the provider's. | Opening (thesis) | ✅ | Opening; rows 5, 9 and 100. Rows 5 and 100 are ⚠️ (our argument, marked as such in the chapter); row 9 backs that the design puts the jobs in the gateway. The ✅ covers a faithful restatement of that argument, including its marking, not proof of it |
-| 149 | Every provider adapter in our gateway implements one streaming method and hides one wire protocol. | § One streaming method | ✅ | § One streaming method; rows 6, 9 and 119. Rows 6 and 119 for the one streaming method per adapter, row 9 for the adapter leaving retries, usage, cost and caching to the gateway |
+| 148 | A model gateway sits between your agent loop and the providers' APIs. Retries, caching, reasoning replay and cost accounting live there because only the gateway sees each call both in the loop's terms and in the provider's. | Opening (thesis) | ⚠️ | Opening; rows 5, 9 and 100. Rows 5 and 100 are ⚠️ (our argument, marked as such in the chapter); row 9 backs that the design puts the jobs in the gateway. The bullet restates that argument, which the chapter marks as ours, so the row is ⚠️ like rows 5 and 100 |
+| 149 | Every provider adapter in our gateway implements one streaming method and hides one wire protocol, so the loop can call any provider. | § One streaming method | ✅ | § One streaming method; rows 6, 9, 12 and 119. Rows 6 and 119 for the one streaming method per adapter, row 12 for the two adapters sending different wire protocols (the table's two request paths), row 9 for the adapter leaving retries, usage, cost and caching to the gateway, which is what lets the loop call any provider through one method |
 | 150 | A retry is safe only before the first output, and only for a failure that waiting can fix. | § A retry is safe only before the first output | ✅ | § Retries; rows 28, 30, 31 and 35. Row 28 for "only before any content", rows 30, 31 and 35 for the kinds of failure that waiting can fix |
-| 151 | Prompt caching pays only while the front of the request stays byte for byte the same. | § Prompt caching | ✅ | § Prompt caching; rows 48 and 49. Row 49 for the exact-match rule and the identical prefix. The bullet claims only the rule, so the ⚠️ inference of row 59 is not restated |
-| 152 | Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature, without changing the transcript. | § Reasoning replays only on the model that wrote it | ✅ | § Reasoning; rows 68, 70, 71, 77 and 78. Rows 68 and 70 for the judgment against the target model and the dropped foreign blocks, row 71 for Pi's same design, rows 77 and 78 for leaving the transcript unchanged |
+| 151 | Prompt caching pays only while the front of the request stays byte for byte the same. | § Prompt caching | ✅ | § Prompt caching; row 49, for the exact-match rule and the identical prefix. The bullet claims only the rule, so the ⚠️ inference of row 59 is not restated |
+| 152 | Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature. | § Reasoning replays only on the model that wrote it | ✅ | § Reasoning; rows 68 and 70, for the judgment against the target model and the dropped foreign blocks |
 | 153 | Every message carries its cost, and the total is unknown, never zero, when the price is unknown. | § Every message carries its cost | ✅ | § Cost; rows 84 and 85, for the cost on each message and the total that is `null`, never zero |
 | 154 | In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap. | § Every message carries its cost | ✅ | § Cost; rows 89, 90 and 133. Rows 89 and 90 for the pre-call projection and the stop, row 133 for `run()` making the check. The chapter says "our loop"; the bullet keeps that scope |
 
@@ -212,7 +212,7 @@ The chapter's Key points section restates claims the sections above already back
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 131 |
+| ✅ confirmed | 130 |
 | ✏️ corrected | 13 |
-| ⚠️ unverified, our argument or an inference marked as such | 10 |
+| ⚠️ unverified, our argument or an inference marked as such | 11 |
 | Total | 154 |
