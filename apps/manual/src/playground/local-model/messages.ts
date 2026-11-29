@@ -1,0 +1,63 @@
+// What both bridges share: reading a request's text, its output limit and its tool calls, and building the reply's
+// usage. WebLLM requires every message's content to be one string, so content parts are joined into one.
+import type { ChatContentPart, ChatMessage, ChatRequest, ChatToolCall, ChatUsage, EngineResponse } from "./types.js";
+
+/** A message's text: a string as it is, and the text parts of a list joined by blank lines. */
+export function textOf(content: string | readonly ChatContentPart[] | null): string {
+  if (content === null) return "";
+  if (typeof content === "string") return content;
+  return content
+    .flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
+    .join("\n\n");
+}
+
+/** The request's system prompt: the text of a leading system or developer message, or "". */
+export function systemOf(request: ChatRequest): string {
+  const [first] = request.messages;
+  return first !== undefined && (first.role === "system" || first.role === "developer") ? textOf(first.content) : "";
+}
+
+/** The request's messages after its system prompt. */
+export function conversationOf(request: ChatRequest): readonly ChatMessage[] {
+  const [first, ...rest] = request.messages;
+  return first !== undefined && (first.role === "system" || first.role === "developer") ? rest : request.messages;
+}
+
+/**
+ * The output limit to send the engine: the request's own, held to `cap`. Our adapter asks for the model's whole
+ * output allowance, 16,384 tokens for a model it has no catalog entry for, which a small local model never needs.
+ */
+export function maxTokensOf(request: ChatRequest, cap: number): number {
+  const asked = request.max_completion_tokens ?? request.max_tokens ?? cap;
+  return Math.min(asked, cap);
+}
+
+/** The usage the engine reported, or undefined when it reported none. */
+export function usageOf(response: EngineResponse): ChatUsage | undefined {
+  const usage = response.usage;
+  if (usage === undefined) return undefined;
+  return {
+    prompt_tokens: usage.prompt_tokens,
+    completion_tokens: usage.completion_tokens,
+    total_tokens: usage.total_tokens ?? usage.prompt_tokens + usage.completion_tokens,
+  };
+}
+
+/** The names of the tools the request's earlier assistant messages called, by call id. */
+export function callNames(messages: readonly ChatMessage[]): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const call of message.tool_calls ?? []) names.set(call.id, call.function.name);
+  }
+  return names;
+}
+
+/** A tool call's arguments as a value, or the text itself when it is not JSON. */
+export function argumentsOf(call: ChatToolCall): unknown {
+  try {
+    return JSON.parse(call.function.arguments);
+  } catch {
+    return call.function.arguments;
+  }
+}

@@ -116,8 +116,16 @@ function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): 
   return readManifest(input.slice(0, input.indexOf(marker) + marker.length - 1)).version;
 }
 
-/** The esbuild options every playground build shares. */
-function buildOptions(repoRoot: string, harnessDir: string, harness: PlaygroundHarness) {
+/**
+ * The esbuild options every playground build shares. `extraPlugins` run before the playground's own resolver, so a
+ * caller can resolve an import differently, as the tool-calling spike does to swap in a local model.
+ */
+export function playgroundBuildOptions(
+  repoRoot: string,
+  harnessDir: string,
+  harness: PlaygroundHarness,
+  extraPlugins: readonly Plugin[] = [],
+) {
   return {
     absWorkingDir: repoRoot,
     bundle: true,
@@ -132,7 +140,7 @@ function buildOptions(repoRoot: string, harnessDir: string, harness: PlaygroundH
     logLevel: "silent" as const,
     // Packages an example imports, such as zod, resolve from its harness, at the versions the harness pins.
     nodePaths: [join(repoRoot, harnessDir, "node_modules")],
-    plugins: [playgroundResolver(repoRoot, harnessDir, harness)],
+    plugins: [...extraPlugins, playgroundResolver(repoRoot, harnessDir, harness)],
   };
 }
 
@@ -162,7 +170,7 @@ function nodeImportsOf(metafile: Metafile, output: string, seen = new Set<string
 export async function analyseExample(repoRoot: string, example: ExampleSource): Promise<BundledExample> {
   const harness = harnessOf(example.harness);
   const result = await build({
-    ...buildOptions(repoRoot, example.harness, harness),
+    ...playgroundBuildOptions(repoRoot, example.harness, harness),
     entryPoints: [join(repoRoot, example.path)],
     outfile: join(repoRoot, ".playground-analysis.js"),
   });
@@ -194,7 +202,7 @@ export async function bundleHarness(
 ): Promise<HarnessBundles> {
   const harness = harnessOf(harnessDir);
   const result = await build({
-    ...buildOptions(repoRoot, harnessDir, harness),
+    ...playgroundBuildOptions(repoRoot, harnessDir, harness),
     entryPoints: paths.map((path) => join(repoRoot, path)),
     outdir,
     splitting: true,
