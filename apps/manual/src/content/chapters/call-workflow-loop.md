@@ -182,6 +182,18 @@ The AI SDK's examples use a helper of the same name, and [[lst:scripted-mock]] s
 Mocks part company with simulators where a simulator is at its best. A flight simulator models the aircraft and answers whatever the pilot does, but a scripted mock can give only the answers someone wrote for it in advance. A passing example therefore proves that your code handles the answers you scripted; it cannot prove that a real model will give them. [[ch:testing-offline-and-a-first-agent]] covers what such tests can and cannot show.
 :::::
 
+## Key points
+
+- Use the least autonomy that works: pick a call, a workflow or a loop by asking who decides the next step, your code or the model.
+- Start with one model call and stop there if it does the job, because in our view a program with one step has one place to fail.
+- When you know the steps in advance, write them as a workflow: your code fixes the order of the model calls, as in draft-then-review.
+- When the next step depends on what the last step returned, the model chooses it in an agent loop. For the tools in this chapter, your code runs each tool and appends the result.
+- We recommend every loop state its own cap, because the default differs between our SDK and the AI SDK.
+- A harness such as Pi runs the loop for you: it assembles the context, brings its own tools and keeps the session. As of November 2026 Pi starts with the tools read, bash, edit and write by default, and bash and write can run commands and change files.
+- Each step up from a call to a workflow to a loop gains flexibility and gives up control, and Anthropic names higher costs and the potential for compounding errors as the price of agents.
+- We recommend combining the shapes: your code does what must happen the same way every time, and one capped loop handles only the steps no one could write down in advance.
+- Every listing runs against a mock model that plays back scripted answers, so a passing example proves that your code handles those answers, not that a real model will give them.
+
 ## Exercises
 
 1. **Turn the workflow into a loop.** In `verify/google-adk/examples/02-workflow-agents.ts`, copy the block that [[lst:workflow]] lists. Replace `SequentialAgent` with a `LoopAgent` that holds the same writer and reviewer and stops after `maxIterations: 3`{checked=row-74}. Give the reviewer ADK's built-in `EXIT_LOOP` tool, and script its model to call `exit_loop` when it approves a draft and to ask for a new draft otherwise; the loop test further down the same file shows how. Before you run anything, predict how many model calls the loop makes if the reviewer approves the first draft, the second draft, or none, and write each prediction as a `check()`, as the file's own tests do. Run `pnpm test` in `verify/google-adk`, fix your reasoning wherever a check fails, and compare the counts with the workflow's two. Which of the two programs knows its number of calls before it runs?
