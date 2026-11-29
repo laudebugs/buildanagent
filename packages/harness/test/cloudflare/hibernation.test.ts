@@ -12,6 +12,8 @@ import { createToolRegistry } from "@buildanagent/harness/tools";
 import { type ClientMessage, decode, encode, type ServerMessage } from "@buildanagent/protocol";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
+import { approvalSetup, callTool, reply } from "../server/server-helpers.js";
+import { memoryBackend } from "../session/memory-backend.js";
 
 class FakeSocket implements HibernatableWebSocketLike {
   readyState = 1;
@@ -251,5 +253,74 @@ describe("webSocketHibernation", () => {
     await bridge.webSocketClose(abnormal, 1006);
     assert.deepEqual([normal.closed, abnormal.closed], [[1000], [undefined]]);
     assert.equal(bridge.served(), 0);
+  });
+
+  test("an identity in transport binds a socket served again after an eviction, so a mismatched by is still refused", async () => {
+    const backend = memoryBackend();
+    const before = approvalSetup([{ content: [callTool("c1", "refund", { id: "o1" })] }], [], {}, backend);
+    const transport = { identity: { userId: "ada" } };
+    const socket = new FakeSocket();
+    const bridge = webSocketHibernation({ dispatcher: before.dispatcher, transport });
+    bridge.accept(socket);
+    const init = { clientInfo: { name: "t", version: "1" }, capabilities: [] };
+    await bridge.webSocketMessage(socket, frame({ jsonrpc: "2.0", id: 1, method: "initialize", params: init }));
+    await bridge.webSocketMessage(
+      socket,
+      frame({ jsonrpc: "2.0", id: 2, method: "session/create", params: { session: "s1", cwd: "/w" } }),
+    );
+    await until(() => answerTo(socket, 2) !== undefined, "session/create");
+    const input = [{ type: "text" as const, text: "refund o1" }];
+    await bridge.webSocketMessage(
+      socket,
+      frame({ jsonrpc: "2.0", id: 3, method: "turn/start", params: { session: "s1", input } }),
+    );
+    await until(() => settledCount(socket) === 1, "the paused turn");
+
+    // The object leaves memory: a new dispatcher and bridge over the same log, given the same transport options.
+    const after = approvalSetup([reply("Refunded.")], [], {}, backend);
+    const evicted = webSocketHibernation({ dispatcher: after.dispatcher, transport });
+    const asked = () =>
+      socket.received.filter(
+        (message): message is Extract<ServerMessage, { method: "approval/request" }> =>
+          "method" in message && message.method === "approval/request" && "id" in message,
+      );
+    const askedBefore = asked().length;
+    await evicted.webSocketMessage(
+      socket,
+      frame({ jsonrpc: "2.0", id: 4, method: "approval/list", params: { session: "s1" } }),
+    );
+    await until(() => answerTo(socket, 4) !== undefined && asked().length > askedBefore, "the replayed request");
+    const request = asked().at(-1);
+    assert.ok(request !== undefined);
+    const answer = (by: string) =>
+      frame({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { resolutions: [{ requestId: request.params.request.id, decision: "allow", by }] },
+      } as ClientMessage);
+    await evicted.webSocketMessage(socket, answer("eve"));
+    const refused = () =>
+      socket.received.filter(
+        (message) =>
+          "method" in message && message.method === "event" && message.params.event.type === "answer_refused",
+      );
+    await until(() => refused().length === 1, "the refusal");
+    assert.deepEqual(after.resolved, []);
+    assert.deepEqual(after.refunds, []);
+
+    // The bound user's own answer to the request asked again goes through.
+    await until(() => asked().length > askedBefore + 1, "the request asked again");
+    const again = asked().at(-1);
+    assert.ok(again !== undefined);
+    await evicted.webSocketMessage(
+      socket,
+      frame({
+        jsonrpc: "2.0",
+        id: again.id,
+        result: { resolutions: [{ requestId: again.params.request.id, decision: "allow", by: "ada" }] },
+      } as ClientMessage),
+    );
+    await until(() => settledCount(socket) === 2, "the resume");
+    assert.deepEqual(after.refunds, [{ id: "o1" }]);
   });
 });

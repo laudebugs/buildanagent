@@ -43,7 +43,10 @@ export interface HibernatableWebSocketLike {
 export interface WebSocketHibernationOptions {
   /** The object's dispatcher, which every socket's transport connects to. */
   readonly dispatcher: Dispatcher;
-  /** The transport's options for every socket, except `signal`: a socket's transport stops when the socket closes. */
+  /**
+   * The transport's options for every socket, except `signal`: a socket's transport stops when the socket closes. An
+   * `identity` here binds every socket to that one user, including a socket served again after an eviction.
+   */
   readonly transport?: Omit<WebSocketOptions, "signal">;
 }
 

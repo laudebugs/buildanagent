@@ -26,7 +26,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const shots = arg("--shots");
@@ -156,10 +156,10 @@ async function overlaps(page, bottom, touch) {
   await page.evaluate(() => localStorage.clear());
   await scrollTo(page, 0);
   await selectIn(page, 2, 10, 60);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  const bar = await rect(page, ".notes-toolbar");
-  check(bar.top >= bottom - 0.5, `the selection toolbar is below the header (top ${bar.top.toFixed(0)})`);
-  await page.click(".notes-toolbar .notes-swatch--blue");
+  await waitForOffer(page);
+  const bar = await rect(page, ".notes-pop");
+  check(bar.top >= bottom - 0.5, `the selection's popover is below the header (top ${bar.top.toFixed(0)})`);
+  await markSelection(page, "blue");
   const spot = await page.evaluate((fraction) => {
     const range = [...CSS.highlights.values()].flatMap((h) => [...h])[0];
     range.startContainer.parentElement.scrollIntoView({ block: "center", behavior: "instant" });

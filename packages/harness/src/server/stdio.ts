@@ -12,6 +12,7 @@
  * can serve it without a rewrite.
  */
 import { ErrorCodes, type FramedMessage, JsonlFramer } from "@buildanagent/protocol";
+import type { ConnectionIdentity } from "./connection.js";
 import type { Dispatcher } from "./dispatcher.js";
 import { checkWriteTimeout, messageOf, RpcSession } from "./rpc-session.js";
 import {
@@ -56,6 +57,13 @@ export interface StdioOptions {
    * from 1 to 2,147,483,647, or `Infinity` to wait forever. Default 30,000 (30 seconds).
    */
   readonly writeTimeoutMs?: number;
+  /**
+   * The user the host has decided is on the other end of the streams. The transport binds the connection to it, and
+   * the dispatcher checks every command and every answer against it as `ConnectOptions.identity` describes. The transport
+   * authenticates nobody: the host decides who the user is. Default: no identity, and whoever holds the streams acts
+   * as the dispatcher's user.
+   */
+  readonly identity?: ConnectionIdentity;
 }
 
 const encoder = new TextEncoder();
@@ -74,6 +82,10 @@ const encoder = new TextEncoder();
  * What the server sends waits for the output to take it, so a client that stops reading holds the server's queue, and
  * the dispatcher drops live events past the queue size instead of buffering them.
  *
+ * With `identity`, the connection is bound to that user, as `ConnectOptions.identity` describes. Without it, the
+ * transport authenticates nobody: whoever holds the two streams acts as the dispatcher's user, and `Resolution.by` is
+ * passed on as the client sent it.
+ *
  * The end of the input is the client's goodbye. The transport answers every command it has read, waits until each
  * line already sent is written, then closes the connection and resolves. A turn the client started goes on in the
  * dispatcher, but its events have nowhere to go, so a client that wants `turn/settled` keeps its input open until that
@@ -83,7 +95,8 @@ const encoder = new TextEncoder();
  * without waiting, and logs why, when the output fails or closes, when the dispatcher closes the connection or when
  * `signal` aborts. It never ends, closes or cancels either stream: it removes its listeners and releases its locks,
  * and the host owns the rest. A `writeTimeoutMs` that is not a whole number from 1 to 2,147,483,647 or `Infinity`
- * rejects with a `HarnessError`, code `invalid_transport_options`, before the transport connects.
+ * rejects with a `HarnessError`, code `invalid_transport_options`, before the transport connects, and so does an
+ * `identity` whose `userId` is not a non-empty string.
  */
 export async function stdioTransport(dispatcher: Dispatcher, io: StdioIo, options: StdioOptions = {}): Promise<void> {
   // Checked before the session connects, so a bad option leaves no connection behind.
@@ -112,12 +125,16 @@ class StdioSession {
     this.#log = io.log ?? (() => undefined);
     this.#writeTimeoutMs = writeTimeoutMs;
     this.#framer = new JsonlFramer(options.maxLineBytes === undefined ? {} : { maxLineBytes: options.maxLineBytes });
-    this.#rpc = new RpcSession(dispatcher, {
-      label: "stdio",
-      log: this.#log,
-      write: (line) => this.#writer.write(encoder.encode(line)),
-      stop: (why) => this.#stopper.stop(why),
-    });
+    this.#rpc = new RpcSession(
+      dispatcher,
+      {
+        label: "stdio",
+        log: this.#log,
+        write: (line) => this.#writer.write(encoder.encode(line)),
+        stop: (why) => this.#stopper.stop(why),
+      },
+      options.identity,
+    );
     try {
       this.#writer = lineWriter(io.output, this.#stopper, () => this.#restart?.());
     } catch (error) {

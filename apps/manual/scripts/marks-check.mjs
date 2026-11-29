@@ -1,15 +1,15 @@
 // Checks the reader's underlines and themes in Chromium against a built book:
 //  - every underline style draws a line in its colour under the passage, and the line is not a background;
 //  - a browser that reports Firefox 145 gets the neutral fallback shade instead of a line;
-//  - the toolbar makes an underline in the style and colour picked, and the popover changes its kind;
+//  - the selection's popover makes an underline in the style and colour picked, and a mark's popover changes its kind;
 //  - each theme stored before the load is on <html> and paints the page before the first script after it runs;
 //  - the theme list opens from the header, names every theme, and a pick applies, is stored and survives a reload.
-// With --shots <dir> it also saves screenshots of the toolbar, the popover and each theme.
+// With --shots <dir> it also saves screenshots of the selection's popover, a mark's popover and each theme.
 //
 // It needs Playwright and a built book (`pnpm --filter @buildanagent/manual build`), so `pnpm test` does not run it.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
 const { chromium } = loadPlaywright();
 const tokens = JSON.parse(readFileSync(new URL("../../../docs/design/book-tokens.json", import.meta.url), "utf8"));
@@ -110,20 +110,27 @@ async function stripUnder(page, name) {
   await context.close();
 }
 
-// 2. The toolbar makes an underline, and the popover turns it back into a highlight.
+// 2. The selection's popover makes an underline, and the mark's popover turns it back into a highlight.
 {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await open(context);
   await selectIn(page, 0, 0, 30);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar .notes-kind[data-kind='underline']");
-  await page.click(".notes-toolbar .notes-style[data-style='double']");
+  await waitForOffer(page);
+  await page.click(".notes-pop [data-pick='kind:underline']");
+  await page.click(".notes-pop [data-pick='style:double']");
+  check((await page.locator(".notes-pop .notes-swatch").count()) === 8, "the popover offers eight underline colours");
+  await page.click(".notes-pop [data-pick='color:stone']");
   check(
-    (await page.locator(".notes-toolbar .notes-swatch").count()) === 8,
-    "the toolbar offers eight underline colours",
+    (await page.textContent(".notes-pop__mark")) === "Double stone underline",
+    "the popover names the mark in words",
   );
-  if (shots) await page.locator(".notes-toolbar").screenshot({ path: join(shots, "toolbar-underline.png") });
-  await page.click(".notes-toolbar .notes-swatch[data-color='stone']");
+  check(
+    await page.evaluate(() => CSS.highlights.get("manual-ul-double-stone")?.size === 1),
+    "the underline previews in the text before Save",
+  );
+  if (shots) await page.locator(".notes-pop").screenshot({ path: join(shots, "selection-underline.png") });
+  await page.click(".notes-pop__act[data-action='save']");
+  await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("manual-notes")).chapters.tools[0]);
   check(
     stored.kind === "underline" && stored.color === "stone" && stored.style === "double",
@@ -192,7 +199,7 @@ async function stripUnder(page, name) {
   await button.click();
   await page.waitForSelector(".site-header .theme-panel:popover-open");
   const names = await page.locator(".site-header .theme-panel [data-theme-name]").allTextContents();
-  check(names.length === 8, `the list names three modes and five palettes (${names.join(", ")})`);
+  check(names.length === 9, `the list names three modes and six palettes (${names.join(", ")})`);
   if (shots) await page.locator(".site-header .theme-panel").screenshot({ path: join(shots, "theme-list.png") });
   await page.keyboard.press("Tab");
   check(

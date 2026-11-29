@@ -3,15 +3,17 @@
 //  - on a fine pointer the popover shows a grip bar across its top, a button named "Move note";
 //  - dragging the grip moves the box with the pointer, and the box is then free: it stays where it was put while the
 //    page scrolls, never hides with its passage, and a click or a text selection elsewhere leaves it open with its draft
-//    and opens no selection toolbar;
+//    and offers no new popover;
 //  - with the grip focused, the arrow keys move the box 16px at a time; Home, or a double-click on the grip, puts it
 //    back under its passage, where a click outside closes it again;
-//  - Escape and Save note close a free box as they close any other, and the draft survives every move until then;
+//  - Escape and Save close a free box as they close any other, and the draft survives every move until then;
 //  - the Notes button opens the panel over a free box without closing it; an Escape meant for the notes panel or the
-//    reading panel closes only that panel; and Home with the reading panel open puts the box back without closing the
-//    panel, the box staying a manual popover until it closes;
+//    reading panel closes only that panel; focus moving from the reading panel to the grip closes the panel; and Home
+//    with the theme list open puts the box back without closing the list, the box staying a manual popover until it
+//    closes;
 //  - an Escape from the header's search box, or one for the header's search panel or menu in a 700px window, where
 //    those are panels and the box can still be free, closes only that and leaves the box with its draft;
+//  - Home in that window, with the reading panel open as a sheet, puts the box back without closing the sheet;
 //  - a free box stays inside the window when the window shrinks, and turns into the bottom sheet when it narrows to a
 //    phone's width;
 //  - on an iPhone 14 (a coarse pointer) and in a narrow window the popover is the bottom sheet it was, with no grip;
@@ -34,6 +36,7 @@ const check = (condition, message) => {
 };
 
 const DRAFT = "A draft that must survive every move.";
+const THEME_PANEL = "[data-site-header] [data-theme-panel]";
 
 async function fresh(page) {
   await page.goto(`${origin}/tools/`);
@@ -42,16 +45,18 @@ async function fresh(page) {
   await page.waitForSelector(".notes-open");
 }
 
-/** Brings the n-th long paragraph to 30% of the window's height, selects a passage in it and presses Add note. */
+/**
+ * Brings the n-th long paragraph to 30% of the window's height, selects a passage in it, which offers the popover, and
+ * clicks the popover's note field, which takes it up.
+ */
 async function addNote(page, index = 2) {
   await page.evaluate((i) => {
     const p = [...document.querySelectorAll("article p")].filter((el) => el.textContent.trim().length > 200)[i];
     scrollTo({ top: p.getBoundingClientRect().top + scrollY - innerHeight * 0.3, behavior: "instant" });
   }, index);
   await selectIn(page, index, 10, 40);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar >> text=Add note");
   await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
+  await page.click(".notes-pop__field");
 }
 
 const read = (page) =>
@@ -74,7 +79,8 @@ const read = (page) =>
       field: pop.querySelector(".notes-pop__field")?.value ?? "",
       activeInPop: Boolean(active?.closest(".notes-pop")),
       activeClass: active?.className ?? "",
-      toolbar: !document.querySelector(".notes-toolbar").hidden,
+      // A popover offered on another selection would replace this one and its draft.
+      replaced: pop.getAttribute("aria-label") !== "Mark the selection",
       stored: JSON.parse(localStorage.getItem("manual-notes") ?? "null"),
       live: document.querySelector("[data-notes-ui][role='status'].visually-hidden")?.textContent ?? "",
       viewport: { w: document.documentElement.clientWidth, h: innerHeight },
@@ -104,7 +110,7 @@ async function run(name, context) {
   await page.fill(".notes-pop__field", DRAFT);
   let s = await read(page);
   const home = s.rect;
-  check(s.open && !s.sheet && s.mode === "auto", `${name}: Add note opens the popover under its passage`);
+  check(s.open && !s.sheet && s.mode === "auto", `${name}: a selection opens the popover under its passage`);
   check(s.grip !== null && s.grip.width >= s.rect.width - 2, `${name}: a grip bar spans the box's top`);
   const tree = await page.locator(".notes-pop__grip").ariaSnapshot();
   check(/button "Move note"/.test(tree), `${name}: the grip is a button named "Move note" (${tree.trim()})`);
@@ -132,7 +138,7 @@ async function run(name, context) {
   check(near(s.rect.top, moved.top) && near(s.rect.left, moved.left), `${name}: a scroll leaves the free box in place`);
   check(!s.offscreen && !s.hidden && s.open, `${name}: the free box stays shown with its passage scrolled away`);
 
-  // 4. A click on the page and a text selection elsewhere keep it open, with its draft, and open no toolbar.
+  // 4. A click on the page and a text selection elsewhere keep it open, with its draft, and offer no new popover.
   // The press and release points of a 30-character run of plain text in a long paragraph the box does not cover, so
   // the press lands on the chapter's text, not a link, a glossary term or the box.
   const run = await page.evaluate(() => {
@@ -175,7 +181,7 @@ async function run(name, context) {
     s.open && s.free && s.field === DRAFT,
     `${name}: a selection elsewhere leaves the free box open with its draft`,
   );
-  check(!s.toolbar, `${name}: a selection elsewhere opens no selection toolbar while the box is free`);
+  check(!s.replaced, `${name}: a selection elsewhere offers no new popover while the box is free`);
 
   // 5. The arrow keys move a focused grip 16px at a time.
   await page.focus(".notes-pop__grip");
@@ -250,25 +256,36 @@ async function run(name, context) {
   check(!readingOpen, `${name}: Escape closes the reading panel`);
   check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
 
-  // 8d. Home with the reading panel open puts the box back without closing the panel; the box stays manual until it
-  // closes, so nothing else closes, and it is auto again for the next note.
+  // 8d. Home with another popover open puts the box back without closing that popover; the box stays manual until it
+  // closes, and it is auto again for the next note. The reading panel can't be that popover at this width. Opening it
+  // moves focus inside, and public/scripts/reading-panel.js closes the desktop panel when focus leaves for the page,
+  // so it closes as soon as the grip takes focus. (runHeader covers the reading panel's sheet.) Opening the theme list
+  // moves no focus, and the list has no focusout rule, so a keyboard reader can reach the grip with it open.
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
+  await page.focus(".notes-pop__grip");
+  const readingAfterFocus = await page.evaluate(() =>
+    document.querySelector("#reading-panel").matches(":popover-open"),
+  );
+  check(!readingAfterFocus, `${name}: focus moving to the grip closes the reading panel, as any focus leaving it does`);
+  check((await read(page)).free, `${name}: and leaves the box free`);
+  await page.click("[data-site-header] [data-theme-picker]");
+  await page.waitForSelector(`${THEME_PANEL}:popover-open`);
   await page.focus(".notes-pop__grip");
   await page.keyboard.press("Home");
   await page.waitForTimeout(150);
   s = await read(page);
-  const stillReading = await page.evaluate(() => document.querySelector("#reading-panel").matches(":popover-open"));
-  check(stillReading, `${name}: Home on the grip leaves the reading panel open`);
+  const themeOpen = await page.evaluate((sel) => document.querySelector(sel).matches(":popover-open"), THEME_PANEL);
+  check(themeOpen, `${name}: Home on the grip leaves the theme list open`);
   check(s.open && !s.free && s.mode === "manual", `${name}: the box is back and stays manual meanwhile (${s.mode})`);
-  check(s.field === DRAFT, `${name}: the draft survives going back with the panel open`);
-  // The reading panel lies over the box, so Cancel is pressed from the keyboard.
+  check(s.field === DRAFT, `${name}: the draft survives going back with the theme list open`);
+  // The theme list may lie over the box, so Cancel is pressed from the keyboard.
   await page.focus('.notes-pop__act[data-action="cancel"]');
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
   s = await read(page);
   check(!s.open && s.mode === "auto", `${name}: Cancel closes it and it is auto again (${s.mode})`);
-  await page.evaluate(() => document.querySelector("#reading-panel").hidePopover());
+  await page.evaluate((sel) => document.querySelector(sel).hidePopover(), THEME_PANEL);
 
   // 8e. An Escape from the header's search box, which sits in the header at this width, leaves the box open.
   await addNote(page);
@@ -294,14 +311,14 @@ async function run(name, context) {
   check(!s.open && s.display === "none" && !s.activeInPop, `${name}: Escape closes a free box`);
   check(storedNotes(s).length === 0 && !s.free && s.mode === "auto", `${name}: Escape stores nothing and resets it`);
 
-  // 10. Save note on a free box stores the draft.
+  // 10. Save on a free box stores the draft.
   await addNote(page);
   await page.fill(".notes-pop__field", DRAFT);
   await drag(page, 150, 200);
-  await page.click(".notes-pop >> text=Save note");
+  await page.click(".notes-pop__act[data-action='save']");
   await page.waitForTimeout(100);
   s = await read(page);
-  check(!s.open && storedNotes(s).some((note) => note.note === DRAFT), `${name}: Save note on a free box stores it`);
+  check(!s.open && storedNotes(s).some((note) => note.note === DRAFT), `${name}: Save on a free box stores it`);
 
   // 11. A smaller window keeps a free box inside it; a phone's width turns it into the sheet.
   await addNote(page, 3);
@@ -326,7 +343,8 @@ async function run(name, context) {
 
 /**
  * Between the sheet's 40rem and the header's 760px a window shows a free box beside the header's search and menu
- * buttons, whose panels are not popovers: an Escape for either closes only that panel.
+ * buttons, whose panels are not popovers: an Escape for either closes only that panel. The reading panel is a sheet
+ * at this width, and Home on the grip puts the box back without closing it.
  */
 async function runHeader(name, context) {
   const page = await context.newPage();
@@ -354,6 +372,28 @@ async function runHeader(name, context) {
     await page.waitForTimeout(100);
     check(!(await read(page)).open, `${name}: Escape from the box then closes it`);
   }
+
+  // Below 760px the reading panel is a sheet and its focusout rule is off, but the box keeps its grip. A screen
+  // reader's focus can reach the grip with the sheet open, so Home must leave the sheet open.
+  await addNote(page);
+  await page.fill(".notes-pop__field", DRAFT);
+  await drag(page, 40, 200);
+  await page.click("[data-reading-button]");
+  await page.waitForSelector("#reading-panel:popover-open");
+  const sheet = await page.evaluate(() => document.querySelector("#reading-panel").hasAttribute("data-sheet"));
+  check(sheet, `${name}: the reading panel is a sheet at this width`);
+  await page.focus(".notes-pop__grip");
+  await page.keyboard.press("Home");
+  await page.waitForTimeout(150);
+  const s = await read(page);
+  const reading = await page.evaluate(() => document.querySelector("#reading-panel").matches(":popover-open"));
+  check(reading, `${name}: Home on the grip leaves the reading panel's sheet open`);
+  check(s.open && !s.free && s.mode === "manual", `${name}: the box is back and stays manual meanwhile (${s.mode})`);
+  check(s.field === DRAFT, `${name}: the draft survives going back with the sheet open`);
+  await page.focus('.notes-pop__act[data-action="cancel"]');
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(100);
+  check((await read(page)).mode === "auto", `${name}: Cancel makes the box auto again`);
   await page.close();
 }
 
@@ -364,7 +404,7 @@ async function runSheet(name, context) {
   await addNote(page);
   await page.waitForTimeout(150);
   const s = await read(page);
-  check(s.open && s.sheet && !s.free && s.mode === "auto", `${name}: Add note opens the bottom sheet`);
+  check(s.open && s.sheet && !s.free && s.mode === "auto", `${name}: a selection opens the bottom sheet`);
   check(s.grip === null, `${name}: the sheet shows no grip`);
   check(near(s.rect.bottom, s.viewport.h, 1) && near(s.rect.width, s.viewport.w, 1), `${name}: on the bottom edge`);
   await page.close();

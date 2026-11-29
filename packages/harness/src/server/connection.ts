@@ -20,6 +20,27 @@ import {
 import { isHarnessError } from "../errors.js";
 import { type Deliver, Outbox } from "./outbox.js";
 
+/**
+ * Who is on the other end of a connection, as the host decided before it connected. The dispatcher authenticates
+ * nobody: it checks every command and every answer's `by` against this identity and trusts the host for the identity itself.
+ */
+export interface ConnectionIdentity {
+  /** The user the connection acts for. A non-empty string, compared with `DispatcherOptions.userId` and `Resolution.by`. */
+  readonly userId: string;
+}
+
+/** `{ identity }` when there is one, and `{}` otherwise, for options that leave an absent identity out. */
+export const identityOption = (identity: ConnectionIdentity | undefined): { readonly identity?: ConnectionIdentity } =>
+  identity === undefined ? {} : { identity };
+
+/** What a `ServerConnection` takes besides its host, its delivery and its queue bound. */
+interface ServerConnectionOptions {
+  /** Called once when the connection closes. */
+  readonly onClose?: (() => void) | undefined;
+  /** The user the host bound the connection to, if it bound one. */
+  readonly identity?: ConnectionIdentity | undefined;
+}
+
 /** A client's answer to a server request: its result, or the error it sent instead. */
 export type ServerAnswer = { readonly result: unknown } | { readonly error: RpcError };
 
@@ -97,12 +118,15 @@ export class ServerConnection {
   #refusals = 0;
   #open = true;
   readonly #onClose: (() => void) | undefined;
+  /** The user the host bound this connection to, if it bound one. */
+  readonly identity: ConnectionIdentity | undefined;
 
-  constructor(host: ConnectionHost, deliver: Deliver, limit: number, onClose?: () => void) {
+  constructor(host: ConnectionHost, deliver: Deliver, limit: number, options: ServerConnectionOptions = {}) {
     this.#host = host;
     this.#outbox = new Outbox(deliver, limit);
     this.#limit = limit;
-    this.#onClose = onClose;
+    this.#onClose = options.onClose;
+    this.identity = options.identity;
   }
 
   /** Whether the client is still connected. */

@@ -1,8 +1,8 @@
 // The reader's theme: a palette in a mode. The page loads this file as a blocking script in <head>, so a stored choice
-// applies before the first paint and the page never flashes another theme. The palette is Clay and Cream, Paper,
-// Slate, Forest or High contrast, and the mode is light, dark or matching the device. With nothing stored the page
-// shows Clay and Cream and follows prefers-color-scheme. The header's theme button opens a popover with the mode as
-// three radios and the palettes as five; where the popover API is missing the list stays hidden and the button switches
+// applies before the first paint and the page never flashes another theme. The palette is Clay and Cream, Plum,
+// Amethyst, Ocean, Forest or High contrast, and the mode is light, dark or matching the device. With nothing stored the
+// page shows Clay and Cream and follows prefers-color-scheme. The header's theme button opens a popover with the mode as
+// three radios and the palettes as six; where the popover API is missing the list stays hidden and the button switches
 // between light and dark. Without JavaScript the page follows prefers-color-scheme in Clay and Cream, and the button and
 // the list stay hidden. The file is served as-is from public/, not bundled, so a content security policy can allow it
 // by path.
@@ -14,11 +14,20 @@
   const CLAY = "clay";
   const DEVICE = "device";
   // The palettes book-tokens.json's themes list names, in its order; test/theme.test.ts keeps the two equal.
-  const PALETTES = ["clay", "paper", "slate", "forest", "contrast"];
+  const PALETTES = ["clay", "plum", "amethyst", "ocean", "forest", "contrast"];
+  // Palettes the book has replaced, and the palette each one's readers now get. Keep this map: a reader's browser
+  // still stores "paper" or "slate", and an offline or cached copy of an older page may keep writing those names.
+  // Without the map, such a reader would fall back to Clay and Cream.
+  const RENAMED = new Map([
+    ["paper", "plum"],
+    ["slate", "ocean"],
+  ]);
   const root = document.documentElement;
   const read = (key, allowed) => {
     try {
-      const value = localStorage.getItem(key);
+      const stored = localStorage.getItem(key);
+      // Only the palette key holds a renamed value; the mode key is "light" or "dark".
+      const value = key === PALETTE_KEY ? (RENAMED.get(stored) ?? stored) : stored;
       return allowed.includes(value) ? value : null;
     } catch {
       return null;
@@ -83,7 +92,7 @@
       panels[0]?.querySelector(`input[value="${value}"]`)?.closest("label")?.querySelector("[data-theme-name]")
         ?.textContent ?? value;
     let saved = true;
-    // The button names the palette and the mode, such as "Theme: Paper, dark". Without the popover API it names the
+    // The button names the palette and the mode, such as "Theme: Plum, dark". Without the popover API it names the
     // other mode, which a press switches to.
     const sync = () => {
       const how = state.mode === DEVICE ? `matching this device (${mode()})` : mode();
