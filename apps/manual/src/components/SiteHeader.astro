@@ -19,6 +19,8 @@ const bookLinks = [
 ];
 const siteLinks = siteChromeLinks("manual", { selfHref: "/" });
 const wordmark = SITE_CHROME.sites.manual;
+
+import { ICON_PATHS } from "./icons.js";
 ---
 
 <header class="site-header" data-site-header>
@@ -48,9 +50,9 @@ const wordmark = SITE_CHROME.sites.manual;
     <div class="site-header__tools">
       <!-- The playground's button (book plan BK25): src/scripts/playground.ts shows it on a chapter with a runnable
            listing and opens the playground on that listing; elsewhere, and without JavaScript, it stays hidden. -->
-      <button type="button" class="control site-header__playground" data-playground-open aria-controls="playground" hidden>
+      <button type="button" class="control site-header__playground" data-playground-button aria-controls="playground" hidden>
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false">
-          <path d="M7 4l12 8-12 8z"></path>
+          <path d={ICON_PATHS.play}></path>
         </svg>
         <span>Playground</span>
       </button>

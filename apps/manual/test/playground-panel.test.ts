@@ -6,6 +6,7 @@ import {
   availabilityOf,
   clampWidth,
   DEFAULT_PANEL,
+  dividerRange,
   docks,
   isManifest,
   localCommand,
@@ -45,7 +46,15 @@ test("a window too narrow for both gives the panel all of it, as an overlay", ()
   const narrow = MIN_CHAPTER + MIN_PANEL - 1;
   assert.equal(docks(narrow), false);
   assert.equal(clampWidth(400, narrow), narrow);
+});
+
+test("a window with room for both docks the panel beside the chapter", () => {
   assert.equal(docks(MIN_CHAPTER + MIN_PANEL), true);
+});
+
+test("the divider reports its range as the panel's limits, in percent of the window", () => {
+  assert.deepEqual(dividerRange(1000), { min: 32, max: 64 });
+  assert.deepEqual(dividerRange(MIN_CHAPTER + MIN_PANEL - 1), { min: 100, max: 100 });
 });
 
 test("the stored width is read back, and anything else counts as none", () => {
@@ -65,9 +74,12 @@ test("a browser that refuses storage reads as empty and writes as refused, witho
   assert.equal(writeStored(undefined, WIDTH_KEY, "1"), false);
 });
 
-test("only a manifest with a frame and well-formed examples turns the playground on", () => {
+test("a manifest with a frame and well-formed examples turns the playground on", () => {
   assert.ok(isManifest({ frame: "/playground/frame", examples: { "a.ts": { bundle: "/b.js", pin: "x@1" } } }));
   assert.ok(isManifest({ frame: "/playground/frame", examples: {} }));
+});
+
+test("anything else leaves the playground off", () => {
   assert.ok(!isManifest(null));
   assert.ok(!isManifest({ frame: 1, examples: {} }));
   assert.ok(!isManifest({ frame: "/f", examples: { "a.ts": { bundle: "/b.js" } } }));

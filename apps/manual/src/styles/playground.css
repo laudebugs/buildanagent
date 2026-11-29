@@ -48,7 +48,7 @@
   border-color: transparent;
 }
 
-html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide]) body {
+html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded]) body {
   padding-inline-end: var(--playground-width);
 }
 
@@ -284,4 +284,34 @@ html[data-playground-wide] .playground__divider {
 
 .playground__command code {
   overflow-wrap: anywhere;
+}
+
+/* Folded: the panel keeps a rail as wide as one button, which brings it back, and the chapter takes the rest. */
+.playground__rail {
+  display: none;
+}
+
+html[data-playground-open][data-playground-folded] body {
+  padding-inline-end: 3rem;
+}
+
+html[data-playground-folded] .playground {
+  width: 3rem;
+}
+
+html[data-playground-folded] .playground__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding-block: 0.75rem;
+}
+
+html[data-playground-folded] .playground__divider {
+  display: none;
+}
+
+.playground__fold,
+.playground__unfold {
+  padding: 0.25rem 0.5rem;
 }

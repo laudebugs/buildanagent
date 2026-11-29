@@ -30,6 +30,16 @@ export function clampWidth(wanted: number | undefined, viewport: number): number
   return Math.round(Math.min(widest, Math.max(MIN_PANEL, width)));
 }
 
+/**
+ * The divider's range as percentages of the window, for its aria-valuemin and aria-valuemax: the narrowest panel and
+ * the widest that leaves the chapter its minimum. A window too narrow for both has no range, and the panel covers it.
+ */
+export function dividerRange(viewport: number): { readonly min: number; readonly max: number } {
+  if (!docks(viewport)) return { min: 100, max: 100 };
+  const percent = (width: number) => Math.round((width / viewport) * 100);
+  return { min: percent(MIN_PANEL), max: percent(viewport - MIN_CHAPTER) };
+}
+
 /** Whether the viewport has room for the chapter beside the panel; if not, the panel covers the page. */
 export function docks(viewport: number): boolean {
   return viewport - MIN_CHAPTER >= MIN_PANEL;

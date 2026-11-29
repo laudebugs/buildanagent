@@ -1,25 +1,7 @@
 // Progressive enhancement for `.tabs`: without this script every panel shows under its own heading. With it, a tab
 // list built from those headings shows one panel at a time, following the WAI-ARIA tabs pattern with automatic
-// activation (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/).
-
-function select(tabs: HTMLButtonElement[], panels: HTMLElement[], index: number, focus: boolean): void {
-  tabs.forEach((tab, i) => {
-    const selected = i === index;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    const panel = panels[i];
-    if (panel) panel.hidden = !selected;
-  });
-  if (focus) tabs[index]?.focus();
-}
-
-function nextIndex(key: string, index: number, count: number): number | undefined {
-  if (key === "ArrowRight") return (index + 1) % count;
-  if (key === "ArrowLeft") return (index - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return undefined;
-}
+// activation (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/), from tab-keys.ts.
+import { nextTabIndex as nextIndex, selectTab as select } from "./tab-keys.js";
 
 // Maps each enhanced panel to the call that shows it, so a link to anything inside a hidden panel can show the panel.
 const panelShowers = new Map<HTMLElement, () => void>();
@@ -119,6 +101,3 @@ function arrive(): void {
 }
 
 arrive();
-
-// A module, so its functions stay out of the global scope the other page scripts share.
-export {};

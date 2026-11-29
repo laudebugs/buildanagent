@@ -8,10 +8,12 @@
 // The panel is resizable from a divider that a pointer drags and the arrow keys move; the width the reader chose is
 // kept in localStorage. Without JavaScript, or when the manifest cannot load, the page shows no playground at all.
 
+import { ICON_PATHS } from "../components/icons.js";
 import { type PlaygroundRun, runInFrame } from "../playground/host.js";
 import {
   availabilityOf,
   clampWidth,
+  dividerRange,
   docks,
   isManifest,
   KEY_STEP,
@@ -23,6 +25,7 @@ import {
   WIDTH_KEY,
   writeStored,
 } from "../playground/panel-state.js";
+import { nextTabIndex, selectTab } from "./tab-keys.js";
 
 const MANIFEST_URL = "/playground/manifest.json";
 
@@ -64,10 +67,6 @@ function icon(path: string): SVGSVGElement {
   return svg;
 }
 
-const PLAY = "M7 4l12 8-12 8z";
-const CLOSE = "M6 6l12 12M18 6L6 18";
-const WIDEN = "M15 6l-6 6 6 6M9 6l-6 6 6 6";
-
 /** A listing figure the build marked with its file and harness. */
 interface Listing {
   readonly figure: HTMLElement;
@@ -81,13 +80,17 @@ function listingOf(figure: HTMLElement): Listing | undefined {
   return file && harness ? { figure, file, harness } : undefined;
 }
 
+/** The marked listings inside `root`, in page order. */
+function listingsIn(root: ParentNode): Listing[] {
+  return [...root.querySelectorAll<HTMLElement>("figure[data-playground-file]")]
+    .map(listingOf)
+    .filter((found): found is Listing => found !== undefined);
+}
+
 /** The listings shown together with `listing`: every tab of its tab block, or the listing alone. */
 function groupOf(listing: Listing): Listing[] {
   const tabs = listing.figure.closest<HTMLElement>(".tabs");
-  if (tabs === null) return [listing];
-  return [...tabs.querySelectorAll<HTMLElement>("figure[data-playground-file]")]
-    .map(listingOf)
-    .filter((found): found is Listing => found !== undefined);
+  return tabs === null ? [listing] : listingsIn(tabs);
 }
 
 /** A listing's name in the panel: its tab's heading, or its caption's number and title. */
@@ -161,16 +164,17 @@ function renderRun(target: HTMLElement, run: PlaygroundRun): void {
 /** One tab's content: a runnable example's code, pin and Run button, or a Node-only example's code, run and command. */
 function tabContent(listing: Listing, manifest: PanelManifest, label: string): HTMLElement {
   const content = element("div", "playground__tab-content");
-  const pin = textOf(listing.figure, ".listing__pin");
+  const entry = manifest.examples[listing.file];
+  // A runnable tab shows the pin its bundle was built from, which the build checked against the caption's.
+  const pin = entry?.pin ?? textOf(listing.figure, ".listing__pin");
   const meta = element("p", "playground__meta");
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
   content.append(meta, codeOf(listing, label));
-  const entry = manifest.examples[listing.file];
   if (entry !== undefined) {
     const note = element("p", "playground__note", "Run starts the whole example file, with the scripted model.");
     const run = element("button", "control playground__run");
     run.type = "button";
-    run.append(icon(PLAY), element("span", undefined, "Run"));
+    run.append(icon(ICON_PATHS.play), element("span", undefined, "Run"));
     const results = element("div", "playground__results");
     results.setAttribute("aria-live", "polite");
     run.addEventListener("click", async () => {
@@ -219,16 +223,19 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string): H
 /** The panel and its divider, built once and reused for every listing the reader opens. */
 class Panel {
   readonly root = element("aside", "playground");
+  readonly manifest: PanelManifest;
   readonly #divider = element("div", "playground__divider");
+  readonly #inner = element("div", "playground__inner");
   readonly #title = element("h2", "playground__title", "Playground");
   readonly #subject = element("p", "playground__subject");
   readonly #tabs = element("div", "playground__tabs");
   readonly #body = element("div", "playground__body");
   readonly #widen = element("button", "control playground__widen");
+  readonly #fold = element("button", "control playground__fold");
+  readonly #unfold = element("button", "control playground__unfold");
+  readonly #openers = new Set<HTMLElement>();
   #opener: HTMLElement | null = null;
   #width: number;
-
-  readonly manifest: PanelManifest;
 
   constructor(manifest: PanelManifest) {
     this.manifest = manifest;
@@ -247,23 +254,33 @@ class Panel {
 
     this.#widen.type = "button";
     this.#widen.setAttribute("aria-pressed", "false");
-    this.#widen.append(icon(WIDEN), element("span", undefined, "Hide the chapter"));
+    this.#widen.append(icon(ICON_PATHS.widen), element("span", undefined, "Hide the chapter"));
+    this.#fold.type = "button";
+    this.#fold.setAttribute("aria-label", "Fold the playground to the side");
+    this.#fold.append(icon(ICON_PATHS.fold));
+    this.#unfold.type = "button";
+    this.#unfold.setAttribute("aria-label", "Show the playground");
+    this.#unfold.setAttribute("aria-expanded", "false");
+    this.#unfold.append(icon(ICON_PATHS.widen));
     const close = element("button", "control playground__close");
     close.type = "button";
     close.setAttribute("aria-label", "Close the playground");
-    close.append(icon(CLOSE));
+    close.append(icon(ICON_PATHS.close));
 
     const head = element("div", "playground__head");
     const titles = element("div", "playground__titles");
     titles.append(this.#title, this.#subject);
-    head.append(titles, this.#widen, close);
-    const inner = element("div", "playground__inner");
-    inner.append(head, this.#tabs, this.#body);
-    this.root.append(this.#divider, inner);
+    head.append(titles, this.#widen, this.#fold, close);
+    this.#inner.append(head, this.#tabs, this.#body);
+    const rail = element("div", "playground__rail");
+    rail.append(this.#unfold);
+    this.root.append(this.#divider, rail, this.#inner);
     document.body.append(this.root);
 
     close.addEventListener("click", () => this.close());
     this.#widen.addEventListener("click", () => this.#toggleWide());
+    this.#fold.addEventListener("click", () => this.#setFolded(true));
+    this.#unfold.addEventListener("click", () => this.#setFolded(false));
     this.root.addEventListener("keydown", (event) => {
       if (event.key === "Escape") this.close();
     });
@@ -272,9 +289,17 @@ class Panel {
     window.addEventListener("resize", () => this.#apply());
   }
 
+  /** A button that opens the panel: it names the panel it controls and says whether that panel is open from it. */
+  register(opener: HTMLElement): void {
+    opener.setAttribute("aria-controls", "playground");
+    opener.setAttribute("aria-expanded", "false");
+    this.#openers.add(opener);
+  }
+
   /** Opens the panel on `listing`, with every tab of its group, the listing's own tab selected. */
   open(listing: Listing, opener: HTMLElement): void {
     this.#opener = opener;
+    for (const each of this.#openers) each.setAttribute("aria-expanded", String(each === opener));
     const group = groupOf(listing);
     this.#subject.textContent = group.length > 1 ? nameOf(listing) : `${nameOf(listing)} · ${listing.file}`;
     this.#tabs.replaceChildren();
@@ -288,7 +313,7 @@ class Panel {
     else this.#body.append(tabContent(listing, this.manifest, nameOf(listing)));
     this.root.hidden = false;
     document.documentElement.dataset.playgroundOpen = "";
-    this.#apply();
+    this.#setFolded(false, false);
     this.#title.focus();
   }
 
@@ -296,15 +321,20 @@ class Panel {
     this.root.hidden = true;
     delete document.documentElement.dataset.playgroundOpen;
     delete document.documentElement.dataset.playgroundWide;
+    delete document.documentElement.dataset.playgroundFolded;
     this.#widen.setAttribute("aria-pressed", "false");
+    for (const each of this.#openers) each.setAttribute("aria-expanded", "false");
+    this.#apply();
     this.#opener?.focus();
   }
 
-  /** The tabs pattern the chapter's own tabs follow: arrow keys move between tabs, and selection follows focus. */
+  /** The tabs pattern the chapter's own tabs follow (tab-keys.ts): arrow keys move, and selection follows focus. */
   #renderTabs(group: Listing[], selected: number): void {
     this.#tabs.setAttribute("role", "tablist");
     this.#tabs.setAttribute("aria-label", "SDK");
-    const buttons = group.map((listing, i) => {
+    const tabs: HTMLElement[] = [];
+    const panels: HTMLElement[] = [];
+    group.forEach((listing, i) => {
       const tab = element("button", "playground__tab");
       tab.type = "button";
       tab.id = `playground-tab-${i}`;
@@ -312,7 +342,7 @@ class Panel {
       tab.setAttribute("aria-controls", `playground-panel-${i}`);
       const availability = availabilityOf(this.manifest, listing.file, listing.harness);
       const status = {
-        runnable: textOf(listing.figure, ".listing__pin"),
+        runnable: this.manifest.examples[listing.file]?.pin ?? "",
         "not-yet": "Not here yet",
         "node-only": "Node only",
       };
@@ -322,40 +352,22 @@ class Panel {
       );
       const panel = tabContent(listing, this.manifest, nameOf(listing));
       panel.id = `playground-panel-${i}`;
+      panel.dataset.availability = availability;
       panel.setAttribute("role", "tabpanel");
       panel.setAttribute("aria-labelledby", tab.id);
       this.#body.append(panel);
-      return { tab, panel };
-    });
-    const select = (index: number, focus: boolean) => {
-      buttons.forEach(({ tab, panel }, i) => {
-        tab.setAttribute("aria-selected", String(i === index));
-        tab.tabIndex = i === index ? 0 : -1;
-        panel.hidden = i !== index;
-      });
-      if (focus) buttons[index]?.tab.focus();
-    };
-    buttons.forEach(({ tab }, i) => {
-      tab.addEventListener("click", () => select(i, false));
+      tab.addEventListener("click", () => selectTab(tabs, panels, i, false));
       tab.addEventListener("keydown", (event) => {
-        const count = buttons.length;
-        const next =
-          event.key === "ArrowRight"
-            ? (i + 1) % count
-            : event.key === "ArrowLeft"
-              ? (i - 1 + count) % count
-              : event.key === "Home"
-                ? 0
-                : event.key === "End"
-                  ? count - 1
-                  : undefined;
+        const next = nextTabIndex(event.key, i, tabs.length);
         if (next === undefined) return;
         event.preventDefault();
-        select(next, true);
+        selectTab(tabs, panels, next, true);
       });
       this.#tabs.append(tab);
+      tabs.push(tab);
+      panels.push(panel);
     });
-    select(selected, false);
+    selectTab(tabs, panels, selected, false);
   }
 
   #toggleWide(): void {
@@ -365,24 +377,48 @@ class Panel {
     if (label) label.textContent = wide ? "Show the chapter" : "Hide the chapter";
     if (wide) document.documentElement.dataset.playgroundWide = "";
     else delete document.documentElement.dataset.playgroundWide;
-  }
-
-  #setWidth(width: number): void {
-    this.#width = clampWidth(width, window.innerWidth);
-    writeStored(storage(), WIDTH_KEY, String(this.#width));
     this.#apply();
   }
 
-  /** Puts the width on the page, where the stylesheet reads it, and on the divider for assistive technology. */
+  /** Folds the panel to a narrow rail beside the chapter, or brings it back; focus follows the button that remains. */
+  #setFolded(folded: boolean, focus = true): void {
+    if (folded) document.documentElement.dataset.playgroundFolded = "";
+    else delete document.documentElement.dataset.playgroundFolded;
+    this.#inner.hidden = folded;
+    this.#unfold.setAttribute("aria-expanded", String(!folded));
+    this.#apply();
+    if (focus) (folded ? this.#unfold : this.#title).focus();
+  }
+
+  /** Remembers the width; `store` is false while a drag is under way, so storage is written once, when it ends. */
+  #setWidth(width: number, store = true): void {
+    this.#width = clampWidth(width, window.innerWidth);
+    if (store) writeStored(storage(), WIDTH_KEY, String(this.#width));
+    this.#apply();
+  }
+
+  /**
+   * Puts the width on the page, where the stylesheet reads it, and on the divider for assistive technology. While the
+   * open panel covers the page (a narrow window, or the chapter hidden), the rest of the page is inert, so the
+   * keyboard and screen readers stay in the panel.
+   */
   #apply(): void {
     const viewport = window.innerWidth;
     const width = clampWidth(this.#width, viewport);
-    document.documentElement.style.setProperty("--playground-width", `${width}px`);
-    document.documentElement.dataset.playgroundDocked = docks(viewport) ? "true" : "false";
-    this.#divider.setAttribute("aria-valuemin", "0");
-    this.#divider.setAttribute("aria-valuemax", "100");
+    const root = document.documentElement;
+    root.style.setProperty("--playground-width", `${width}px`);
+    root.dataset.playgroundDocked = docks(viewport) ? "true" : "false";
+    const range = dividerRange(viewport);
+    this.#divider.setAttribute("aria-valuemin", String(range.min));
+    this.#divider.setAttribute("aria-valuemax", String(range.max));
     this.#divider.setAttribute("aria-valuenow", String(Math.round((width / viewport) * 100)));
     this.#divider.setAttribute("aria-valuetext", `Playground ${width} pixels wide`);
+    const open = !this.root.hidden;
+    const folded = root.dataset.playgroundFolded !== undefined;
+    const covers = open && !folded && (root.dataset.playgroundWide !== undefined || !docks(viewport));
+    for (const child of document.body.children) {
+      if (child !== this.root) (child as HTMLElement).inert = covers;
+    }
   }
 
   /** Arrow keys move the divider: left widens the playground, right narrows it; Home and End go to the limits. */
@@ -399,15 +435,17 @@ class Panel {
     this.#setWidth(next);
   }
 
-  /** A pointer (a mouse, a pen or a finger) drags the divider; the panel's width follows its distance from the right. */
+  /** The main button of a pointer (a mouse, a pen or a finger) drags the divider; the width is stored when it ends. */
   #drag(event: PointerEvent): void {
+    if (event.button !== 0) return;
     event.preventDefault();
     this.#divider.setPointerCapture(event.pointerId);
-    const move = (moving: PointerEvent) => this.#setWidth(window.innerWidth - moving.clientX);
+    const move = (moving: PointerEvent) => this.#setWidth(window.innerWidth - moving.clientX, false);
     const stop = () => {
       this.#divider.removeEventListener("pointermove", move);
       this.#divider.removeEventListener("pointerup", stop);
       this.#divider.removeEventListener("pointercancel", stop);
+      this.#setWidth(this.#width);
     };
     this.#divider.addEventListener("pointermove", move);
     this.#divider.addEventListener("pointerup", stop);
@@ -415,17 +453,18 @@ class Panel {
   }
 }
 
-/** A "Try it" button for a runnable listing's caption. */
+/** A "Try it" button for a runnable listing's caption; its accessible name starts with the words it shows. */
 function tryButton(listing: Listing, panel: Panel): HTMLButtonElement {
   const button = element("button", "control playground-try");
   button.type = "button";
-  button.setAttribute("aria-label", `Try ${nameOf(listing)} in the playground`);
-  button.append(icon(PLAY), element("span", undefined, "Try it"));
+  button.setAttribute("aria-label", `Try it: ${nameOf(listing)}`);
+  button.append(icon(ICON_PATHS.play), element("span", undefined, "Try it"));
+  panel.register(button);
   button.addEventListener("click", () => panel.open(listing, button));
   return button;
 }
 
-/** The note that explains the new buttons, beside the first runnable listing, until the reader dismisses it. */
+/** The note that explains the playground's two ways in, before the first runnable listing, until the reader dismisses it. */
 function addNote(first: Listing): void {
   if (readStored(storage(), NOTE_KEY) === "true") return;
   const note = element("aside", "playground-note");
@@ -433,12 +472,12 @@ function addNote(first: Listing): void {
   const text = element(
     "p",
     undefined,
-    "Try it runs a listing's example in your browser, in a playground beside the chapter. Each recorded run stays beside its listing.",
+    "Try it, in a listing's caption, runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top opens it on this chapter's first runnable listing. Each recorded run stays beside its listing.",
   );
   const dismiss = element("button", "control playground-note__dismiss");
   dismiss.type = "button";
   dismiss.setAttribute("aria-label", "Dismiss this note");
-  dismiss.append(icon(CLOSE));
+  dismiss.append(icon(ICON_PATHS.close));
   dismiss.addEventListener("click", () => {
     writeStored(storage(), NOTE_KEY, "true");
     note.remove();
@@ -449,9 +488,7 @@ function addNote(first: Listing): void {
 }
 
 async function start(): Promise<void> {
-  const listings = [...document.querySelectorAll<HTMLElement>("figure[data-playground-file]")]
-    .map(listingOf)
-    .filter((found): found is Listing => found !== undefined);
+  const listings = listingsIn(document);
   if (listings.length === 0) return;
   let manifest: unknown;
   try {
@@ -463,18 +500,19 @@ async function start(): Promise<void> {
   }
   if (!isManifest(manifest)) return;
   const runnable = listings.filter((listing) => manifest.examples[listing.file] !== undefined);
-  if (runnable.length === 0) return;
+  const first = runnable[0];
+  if (first === undefined) return;
   const panel = new Panel(manifest);
   for (const listing of runnable) {
     listing.figure.querySelector(".listing__caption")?.append(tryButton(listing, panel));
   }
-  const header = document.querySelector<HTMLButtonElement>("[data-playground-open]");
-  const first = runnable[0];
-  if (header && first) {
+  const header = document.querySelector<HTMLButtonElement>("[data-playground-button]");
+  if (header) {
     header.hidden = false;
+    panel.register(header);
     header.addEventListener("click", () => panel.open(first, header));
   }
-  if (first) addNote(first);
+  addNote(first);
 }
 
 void start();
