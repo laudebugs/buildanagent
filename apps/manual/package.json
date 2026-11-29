@@ -34,6 +34,7 @@
     "check:note-sheet": "node scripts/note-sheet-check.mjs",
     "check:note-editor": "node scripts/note-editor-flow-check.mjs",
     "check:note-popover": "node scripts/note-popover-check.mjs",
+    "check:note-move": "node scripts/note-move-check.mjs",
     "check:notes-panel": "node scripts/notes-panel-check.mjs",
     "check:marks": "node scripts/marks-check.mjs",
     "book:switch-report": "tsx scripts/switch-report.ts",

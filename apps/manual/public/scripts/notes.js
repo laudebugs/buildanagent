@@ -6,13 +6,15 @@
 // changed. Everything stays in this browser's localStorage: the script makes no request, and it writes stored text into
 // the page only as text. Each highlight has one of seven colours. Add note on a selection opens a popover under the
 // passage to write the note, and a click on a mark or its note marker opens the same popover with the mark's kind,
-// colour and style, Share and Remove. A reader can also underline a passage: a line in one of four styles and eight
-// colours instead of a background. A mark with a note gets a marker, because Firefox 140 to 145 draws no underline from
-// a CSS highlight: a speech bubble in the margin where the window leaves room beside the article, and a numbered dot
-// after the passage's last word where it does not. The Notes button opens the notes panel on the window's right, below
-// the sticky header: one card per highlight, which goes to its passage, and one menu per card with Edit, Share, the
-// colours and Delete. Without JavaScript, without CSS.highlights or with storage blocked, nothing appears. The file is
-// served as-is from public/, not bundled, like reading.js; the tests import its exported functions.
+// colour and style, Share and Remove. On a desktop the popover's grip moves it aside, where it stays while the reader
+// scrolls and reads elsewhere, until Escape or one of its buttons closes it. A reader can also underline a passage: a
+// line in one of four styles and eight colours instead of a background. A mark with a note gets a marker, because
+// Firefox 140 to 145 draws no underline from a CSS highlight: a speech bubble in the margin where the window leaves
+// room beside the article, and a numbered dot after the passage's last word where it does not. The Notes button opens
+// the notes panel on the window's right, below the sticky header: one card per highlight, which goes to its passage,
+// and one menu per card with Edit, Share, the colours and Delete. Without JavaScript, without CSS.highlights or with
+// storage blocked, nothing appears. The file is served as-is from public/, not bundled, like reading.js; the tests
+// import its exported functions.
 
 /** The localStorage key that holds every chapter's highlights. */
 export const KEY = "manual-notes";
@@ -903,6 +905,11 @@ class Notes {
     /** The highlights as drawn, each with its range and its paint order, for the click test and the note dots. */
     this.drawn = [];
     this.canPop = typeof win.HTMLElement?.prototype?.showPopover === "function";
+    /** Whether the reader has moved the note box aside, and the drag in progress, if any. */
+    this.popFree = false;
+    this.move = undefined;
+    /** True while the popover's attribute changes between auto and manual, which hides and shows it at once. */
+    this.switching = false;
     this.reload();
     // The chapter's text model is built once and rebuilt only after the article's text or the attributes that decide
     // which text counts have changed.
@@ -1111,6 +1118,18 @@ class Notes {
       },
       [cross(doc)],
     );
+    // On a desktop the grip across the top moves the box aside, so the reader can read elsewhere while writing.
+    this.popGrip = element(
+      doc,
+      "button",
+      {
+        type: "button",
+        className: "notes-pop__grip",
+        "aria-label": "Move note",
+        title: "Drag to move the note. Arrow keys move it, Home puts it back.",
+      },
+      [gripIcon(doc)],
+    );
     this.popGrab = element(doc, "div", { className: "notes-pop__grab" }, [
       element(doc, "span", { "aria-hidden": "true" }),
       this.popClose,
@@ -1164,6 +1183,7 @@ class Notes {
       "div",
       { ...ui, className: "notes-pop notes-ui", popover: "auto", role: "dialog", "aria-label": "Highlight" },
       [
+        this.popGrip,
         this.popGrab,
         this.popHead,
         this.popQuote,
@@ -1358,8 +1378,10 @@ class Notes {
     // popover's state, an unsaved new highlight included, is cleared before the click that follows can open it again;
     // the toggle event, which comes later, then finishes the close through closeEditor. A popover opened again in the
     // meantime is left alone.
+    // Freeing the box or putting it back changes its popover attribute, which hides it for a moment; `switching` keeps
+    // that from counting as a close.
     this.pop.addEventListener("beforetoggle", (event) => {
-      if (event.newState === "closed") this.endPop();
+      if (event.newState === "closed" && !this.switching) this.endPop();
     });
     this.pop.addEventListener("toggle", (event) => {
       if (event.newState === "closed" && !this.popOpen && this.closedPop) this.closeEditor("outside");
@@ -1419,6 +1441,17 @@ class Notes {
       if (!event.target?.closest?.(".notes-pop__close")) this.startSwipe(event);
     });
     this.popClose.addEventListener("click", () => this.closeEditor("close"));
+    this.popGrip.addEventListener("pointerdown", (event) => this.startMove(event));
+    this.popGrip.addEventListener("pointermove", (event) => this.onMove(event));
+    this.popGrip.addEventListener("pointerup", (event) => this.endMove(event));
+    this.popGrip.addEventListener("pointercancel", (event) => this.endMove(event));
+    // Losing the capture ends the drag, unless the grip took it again, as it does when freeing the box shows the
+    // popover again.
+    this.popGrip.addEventListener("lostpointercapture", (event) => {
+      if (!this.popGrip.hasPointerCapture?.(event.pointerId)) this.endMove(event);
+    });
+    this.popGrip.addEventListener("dblclick", () => this.dockPop());
+    this.popGrip.addEventListener("keydown", (event) => this.onGripKey(event));
     this.toolbar.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -1516,7 +1549,15 @@ class Notes {
     // Escape on an open popover, wherever focus is, closes it through closeEditor before the browser's own light
     // dismiss can, so a new highlight that was never saved is dropped and focus goes back to the passage.
     // An Escape that ends an input method's composition belongs to the field, not to the popover.
-    if (event.key === "Escape" && this.popOpen && !event.isComposing && event.keyCode !== 229) {
+    // A moved box stays open while the reader uses the page, so an Escape meant for something else closes only that:
+    // the notes panel, the reading panel, the theme list, the header's menu or search panel, or the header's search box,
+    // which the header's own script answers. The box closes only when the Escape comes from inside it or nothing else
+    // is open.
+    const forOther =
+      this.popFree &&
+      !this.pop.contains(event.target) &&
+      (this.otherLayerOpen() || this.headerOverlayOpen() || Boolean(event.target?.closest?.(HEADER)));
+    if (event.key === "Escape" && this.popOpen && !forOther && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       this.closeEditor("escape");
       return;
@@ -1528,6 +1569,13 @@ class Notes {
   onSelection() {
     const { win, article } = this;
     if (this.toolbar.contains(this.doc.activeElement) || this.dialog.open) return;
+    // While a moved note box is open the reader may select text to read or copy it, but the toolbar stays away: its
+    // Add note would replace the draft being written, so a new mark waits until the box is closed.
+    if (this.popFree) {
+      this.pending = undefined;
+      this.hideToolbar();
+      return;
+    }
     const selection = win.getSelection();
     const range = selection && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : undefined;
     if (!range || !article.contains(range.commonAncestorContainer)) {
@@ -2034,6 +2082,8 @@ class Notes {
     const { win } = this;
     const target = event.target;
     if (!this.canPop || this.dialog.open || event.defaultPrevented || event.button > 0) return;
+    // A moved box stays open with its draft while the reader clicks around the page, so a click opens no other mark.
+    if (this.popFree) return;
     if (typeof target?.closest !== "function") return;
     const marker = target.closest(".notes-dot, .notes-marker");
     if (!marker && target.closest("[data-notes-ui]")) return;
@@ -2060,7 +2110,7 @@ class Notes {
     if (typeof target?.closest !== "function") return;
     const dot = target.closest(".notes-dot");
     const down = event.type === "keydown";
-    if (!dot || !this.canPop || this.dialog.open) return;
+    if (!dot || !this.canPop || this.dialog.open || this.popFree) return;
     if (event.key === " " && down) event.preventDefault();
     if (!(down ? event.key === "Enter" : event.key === " ")) return;
     const entry = this.drawn.find((drawn) => drawn.item.id === dot.getAttribute("data-id"));
@@ -2106,6 +2156,13 @@ class Notes {
   openPop(target, editing = false) {
     const { win } = this;
     let entry = target;
+    // A moved box gives way, as Cancel would, to a highlight opened from the notes panel. Dropping its draft redraws
+    // the highlights, so the entry is found again among the new ones.
+    if (this.popFree) {
+      this.closePop();
+      entry = target && this.drawn.find((drawn) => drawn.item.id === target.item.id);
+      if (target && !entry) return;
+    }
     // A highlight opened while a new note is being written replaces the new note, which is dropped as Cancel drops it.
     if (entry && this.draft) {
       this.draft = undefined;
@@ -2129,6 +2186,7 @@ class Notes {
     this.pop.toggleAttribute("data-sheet", sheet);
     this.pop.style.transform = "";
     this.renderPop();
+    if (!this.popOpen) this.resetPopoverMode();
     try {
       if (!this.popOpen) this.pop.showPopover();
     } catch {
@@ -2147,15 +2205,7 @@ class Notes {
         if (this.popOpen && this.popRange === range) this.revealPassage();
       });
     } else {
-      // A passage the reader cannot see, such as one selected and then scrolled away, is brought into view first, so
-      // the popover opens beside it rather than hidden. The passage itself is scrolled to, not its block, which can be
-      // taller than the window, and it lands just below the sticky header.
-      const lines = [...range.getClientRects()];
-      const clear = this.headerClear();
-      const away = lines.length > 0 && (lines[lines.length - 1].bottom < clear || lines[0].top > win.innerHeight);
-      // A phone header slid away comes back on any upward scroll, so a scroll up makes room for its full height.
-      const up = away && lines[0].top - clear - 16 < 0;
-      if (away) win.scrollBy?.(0, Math.round(lines[0].top - (up ? this.headerHeight() : clear) - 16));
+      this.bringPassageIntoView();
       this.placePop();
     }
     // iOS Safari opens the keyboard only for a focus() made inside the tap that asked for it, so the field takes focus
@@ -2166,8 +2216,25 @@ class Notes {
     else this.focusPick();
   }
 
+  /**
+   * Scrolls a passage the reader cannot see, such as one selected and then scrolled away, into view, so the popover
+   * opens or goes back beside it rather than hidden. The passage itself is scrolled to, not its block, which can be
+   * taller than the window, and it lands just below the sticky header.
+   */
+  bringPassageIntoView() {
+    const { win } = this;
+    const lines = [...(this.popRange?.getClientRects?.() ?? [])];
+    const clear = this.headerClear();
+    const away = lines.length > 0 && (lines[lines.length - 1].bottom < clear || lines[0].top > win.innerHeight);
+    // A phone header slid away comes back on any upward scroll, so a scroll up makes room for its full height.
+    const up = away && lines[0].top - clear - 16 < 0;
+    if (away) win.scrollBy?.(0, Math.round(lines[0].top - (up ? this.headerHeight() : clear) - 16));
+  }
+
   /** Switches an open popover between the sheet and the popover under the passage, leaving its content alone. */
   relayoutPop(sheet) {
+    // A sheet is never free: it sits on the bottom edge and closes on a tap outside, as on a phone.
+    if (sheet && this.popFree) this.unfree();
     this.pop.toggleAttribute("data-sheet", sheet);
     this.pop.style.transform = "";
     this.sheetKey = undefined;
@@ -2193,6 +2260,12 @@ class Notes {
    */
   placePop() {
     if (!this.popOpen || this.pop.hasAttribute("data-sheet")) return;
+    // A free box stays where the reader put it, whatever the page does; only a smaller window moves it, to stay inside.
+    if (this.popFree) {
+      const box = this.pop.getBoundingClientRect();
+      this.placeFree(box.left, box.top);
+      return;
+    }
     const { win, doc } = this;
     const rects = [...(this.popRange?.getClientRects?.() ?? [])];
     const first = rects[0];
@@ -2224,6 +2297,179 @@ class Notes {
     // Set through the CSSOM, which the content security policy allows; a style attribute in markup it would block.
     this.pop.style.top = `${Math.round(top)}px`;
     this.pop.style.left = `${Math.round(left)}px`;
+  }
+
+  /**
+   * A press on the grip starts a drag with a mouse or a pen; a finger never moves the box, since a touch screen shows
+   * the sheet. The press is cancelled, so focus stays where it was, in the field for a draft, and no text is selected.
+   * The box moves once the pointer has travelled a few pixels, so a click or a double-click on the grip moves nothing.
+   */
+  startMove(event) {
+    if (event.button !== 0 || event.pointerType === "touch" || !this.popOpen || this.pop.hasAttribute("data-sheet"))
+      return;
+    event.preventDefault();
+    const box = this.pop.getBoundingClientRect();
+    this.move = { id: event.pointerId, x: event.clientX, y: event.clientY, left: box.left, top: box.top, moved: false };
+    try {
+      this.popGrip.setPointerCapture?.(event.pointerId);
+    } catch {
+      // A pointer the browser no longer tracks cannot be captured; its moves still reach the grip while over it.
+    }
+  }
+
+  /** Moves the box with the pointer, freeing it on the first move past the threshold. */
+  onMove(event) {
+    const move = this.move;
+    if (!move || event.pointerId !== move.id) return;
+    // A button let go where the grip never heard it, such as outside the window, ends the drag.
+    if (event.buttons === 0) {
+      this.endMove();
+      return;
+    }
+    const dx = event.clientX - move.x;
+    const dy = event.clientY - move.y;
+    if (!move.moved) {
+      if (Math.hypot(dx, dy) < DRAG_START) return;
+      move.moved = true;
+      this.freePop();
+      this.pop.toggleAttribute("data-dragging", true);
+      try {
+        // Freeing the box shows it again as a manual popover, which can drop the capture; it is taken again here.
+        this.popGrip.setPointerCapture?.(event.pointerId);
+      } catch {
+        // As in startMove.
+      }
+    }
+    this.placeFree(move.left + dx, move.top + dy);
+  }
+
+  /** Ends a drag, wherever the pointer is let go. */
+  endMove(event) {
+    if (!this.move || (event && event.pointerId !== this.move.id)) return;
+    this.move = undefined;
+    this.pop.removeAttribute("data-dragging");
+  }
+
+  /** The arrow keys on the grip move the box 16px at a time, and Home puts it back under its passage. */
+  onGripKey(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || this.pop.hasAttribute("data-sheet")) return;
+    if (event.key === "Home") {
+      event.preventDefault();
+      this.dockPop();
+      return;
+    }
+    const step = GRIP_STEP;
+    const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    const box = this.pop.getBoundingClientRect();
+    this.freePop();
+    this.placeFree(box.left + by[0], box.top + by[1]);
+  }
+
+  /**
+   * Frees the box: it stays where the reader puts it while the page scrolls, never hides with its passage, and closes
+   * only through closeEditor, on Escape, Cancel, Save note or Remove. A popover="auto" closes on any click outside and
+   * no event can stop that, so a free box becomes popover="manual"; the browser hides a popover whose attribute changes,
+   * so it is shown again at once, keeping its content, and focus goes back where it was. The live region says so once.
+   */
+  freePop() {
+    if (this.popFree || !this.popOpen) return;
+    this.popFree = true;
+    this.pop.toggleAttribute("data-free", true);
+    this.pop.removeAttribute("data-side");
+    this.setOffscreen(false);
+    this.setPopoverMode("manual");
+    this.say("Note moved. It stays here until you close it. Home puts it back under its passage.");
+  }
+
+  /**
+   * Puts a free box back under its passage, as a popover that closes on a click outside again. A passage scrolled
+   * away meanwhile is brought back into view first, so the box shows beside it rather than hiding with it.
+   */
+  dockPop() {
+    if (!this.popFree) return;
+    this.unfree();
+    this.bringPassageIntoView();
+    this.placePop();
+    this.say("Note back under its passage.");
+  }
+
+  /**
+   * Ends a free box's freedom, without placing it: the caller puts it under its passage or lays out the sheet. The box
+   * becomes popover="auto" again, so a click outside closes it, unless another popover or the notes panel is open:
+   * showing an auto popover closes every other auto popover, such as the reading panel the reader is using. Then it
+   * stays manual, closing only on Escape and its buttons, until it closes, when resetPopoverMode makes it auto.
+   */
+  unfree() {
+    this.clearFree();
+    if (!this.otherLayerOpen()) this.setPopoverMode("auto");
+  }
+
+  /** Clears what makes a box free and any drag in progress, leaving its popover attribute to the caller. */
+  clearFree() {
+    this.popFree = false;
+    this.move = undefined;
+    this.pop.removeAttribute("data-free");
+    this.pop.removeAttribute("data-dragging");
+  }
+
+  /** Whether another popover, such as the reading panel or the theme list, or the notes panel is open on the page. */
+  otherLayerOpen() {
+    if (this.dialog.open) return true;
+    try {
+      return [...this.doc.querySelectorAll(":popover-open")].some((other) => other !== this.pop);
+    } catch {
+      // A browser that cannot match :popover-open has no popover open but this one's.
+      return false;
+    }
+  }
+
+  /**
+   * Whether the sticky header's menu or search panel is open. Neither is a popover: src/scripts/header.ts opens each
+   * from its button and marks it open with the button's aria-expanded, which it also reads to answer Escape, so this
+   * reads the same state.
+   */
+  headerOverlayOpen() {
+    return this.doc.querySelector(HEADER_OVERLAY_OPEN) !== null;
+  }
+
+  /** A closed popover is always `popover="auto"` again, so the next one opens light-dismissable, as before. */
+  resetPopoverMode() {
+    if (!this.popOpen && this.pop.getAttribute("popover") !== "auto") this.pop.setAttribute("popover", "auto");
+  }
+
+  /**
+   * Changes the popover's kind while it is open. The browser hides it as the attribute changes, firing beforetoggle,
+   * which `switching` tells the listeners to ignore, and the popover is shown again in the same task, so nothing is
+   * painted in between and nothing in it is cleared.
+   */
+  setPopoverMode(mode) {
+    if (this.pop.getAttribute("popover") === mode) return;
+    const active = this.doc.activeElement;
+    const inside = active && this.pop.contains(active) ? active : undefined;
+    this.switching = true;
+    try {
+      this.pop.setAttribute("popover", mode);
+      if (this.popOpen && !this.pop.matches?.(":popover-open")) this.pop.showPopover();
+    } catch {
+      // A browser that cannot show it again leaves it as it is; closeEditor still closes it.
+    } finally {
+      this.switching = false;
+    }
+    if (inside?.isConnected && this.doc.activeElement !== inside) inside.focus({ preventScroll: true });
+  }
+
+  /** Sets a free box's place, kept 8px inside the window, so its grip can always be reached. */
+  placeFree(left, top) {
+    const { win, doc } = this;
+    const box = this.pop.getBoundingClientRect();
+    const gap = 8;
+    const width = doc.documentElement.clientWidth || win.innerWidth;
+    const x = Math.max(gap, Math.min(left, width - box.width - gap));
+    const y = Math.max(gap, Math.min(top, win.innerHeight - box.height - gap));
+    this.pop.style.left = `${Math.round(x)}px`;
+    this.pop.style.top = `${Math.round(y)}px`;
   }
 
   /**
@@ -2696,6 +2942,7 @@ class Notes {
         // A popover that is already closed has nothing to do here.
       }
       this.endPop();
+      this.resetPopoverMode();
     }
     const closed = this.closedPop;
     this.closedPop = undefined;
@@ -2740,6 +2987,7 @@ class Notes {
     this.popEditing = false;
     this.popRange = undefined;
     this.popBlock = undefined;
+    this.clearFree();
     // The sheet attributes are cleared as the popover closes, so a closed popover keeps no sheet or compact layout
     // and nothing of it can cover the page; opening it sets them again.
     this.pop.removeAttribute("data-sheet");
@@ -2760,6 +3008,7 @@ class Notes {
       // A popover that is already closed has nothing to do here.
     }
     this.endPop();
+    this.resetPopoverMode();
     this.closedPop = undefined;
   }
 
@@ -2867,7 +3116,9 @@ class Notes {
 
   open(opener) {
     this.opener = opener && opener !== this.doc.body ? opener : this.openButton;
-    this.closePop();
+    // A box the reader moved aside is a manual popover, so it can stay open under the panel with its draft; any other
+    // popover closes, as the panel covers its passage.
+    if (!this.popFree) this.closePop();
     this.hideToolbar();
     this.status.textContent = "";
     this.shareField.hidden = true;
@@ -3514,6 +3765,12 @@ const SHEET_QUERY = "(max-width: 40rem)";
 /** A visual viewport shorter than this, in pixels, is a phone with its keyboard open. */
 const COMPACT_HEIGHT = 520;
 const SWIPE_CLOSE = 80;
+// A drag on the note's grip starts once the pointer has moved this many pixels, and an arrow key moves the box this far.
+const DRAG_START = 4;
+// The sticky header, and its menu or search panel while open: the selectors and the state src/scripts/header.ts uses.
+const HEADER = "[data-site-header]";
+const HEADER_OVERLAY_OPEN = `${HEADER} :is([data-menu-button], [data-search-toggle])[aria-expanded="true"]`;
+const GRIP_STEP = 16;
 
 // A margin marker is 28 pixels across and sits 8 pixels from the text column, so it needs this much free room beside the
 // column; a narrower window gets the inline dot instead.
@@ -3541,6 +3798,24 @@ function cross(doc) {
   const path = doc.createElementNS(SVG_NS, "path");
   path.setAttribute("d", "M4 4l8 8M12 4l-8 8");
   svg.append(path);
+  return svg;
+}
+
+/** The grip's two rows of dots, built as DOM nodes so the script writes no markup. */
+function gripIcon(doc) {
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 22 6");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  for (const y of [1, 5]) {
+    for (const x of [3, 7, 11, 15, 19]) {
+      const dot = doc.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", String(x));
+      dot.setAttribute("cy", String(y));
+      dot.setAttribute("r", "1");
+      svg.append(dot);
+    }
+  }
   return svg;
 }
 
