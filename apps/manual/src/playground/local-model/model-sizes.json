@@ -1,0 +1,474 @@
+{
+  "measured": "2026-11-29",
+  "libraryCommit": "146ed9cd4b4062e967b017fd2291f7106b50599f",
+  "models": [
+    {
+      "key": "1.7b",
+      "repository": "mlc-ai/Qwen3-1.7B-q4f16_1-MLC",
+      "revision": "80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc",
+      "source": "https://huggingface.co/api/models/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/tree/80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc",
+      "files": [
+        {
+          "path": "mlc-chat-config.json",
+          "bytes": 2075
+        },
+        {
+          "path": "params_shard_0.bin",
+          "bytes": 155582464
+        },
+        {
+          "path": "params_shard_1.bin",
+          "bytes": 26529792
+        },
+        {
+          "path": "params_shard_2.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_3.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_4.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_5.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_6.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_7.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_8.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_9.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_10.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_11.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_12.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_13.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_14.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_15.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_16.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_17.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_18.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_19.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_20.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_21.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_22.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_23.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_24.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_25.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_26.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_27.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_28.bin",
+          "bytes": 28320256
+        },
+        {
+          "path": "params_shard_29.bin",
+          "bytes": 21242368
+        },
+        {
+          "path": "tensor-cache.json",
+          "bytes": 134335
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 11422654
+        }
+      ],
+      "repositoryBytes": 984156278,
+      "library": {
+        "path": "v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm",
+        "bytes": 6589747,
+        "source": "https://api.github.com/repos/mlc-ai/binary-mlc-llm-libs/contents/web-llm-models/v0_2_87/base/Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm?ref=146ed9cd4b4062e967b017fd2291f7106b50599f"
+      }
+    },
+    {
+      "key": "4b",
+      "repository": "mlc-ai/Qwen3-4B-q4f16_1-MLC",
+      "revision": "a5c9fab855e3ccbdfed2e7e69683d75f30332161",
+      "source": "https://huggingface.co/api/models/mlc-ai/Qwen3-4B-q4f16_1-MLC/tree/a5c9fab855e3ccbdfed2e7e69683d75f30332161",
+      "files": [
+        {
+          "path": "mlc-chat-config.json",
+          "bytes": 2075
+        },
+        {
+          "path": "params_shard_0.bin",
+          "bytes": 194478080
+        },
+        {
+          "path": "params_shard_1.bin",
+          "bytes": 24314880
+        },
+        {
+          "path": "params_shard_2.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_3.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_4.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_5.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_6.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_7.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_8.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_9.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_10.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_11.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_12.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_13.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_14.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_15.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_16.bin",
+          "bytes": 31872512
+        },
+        {
+          "path": "params_shard_17.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_18.bin",
+          "bytes": 31872512
+        },
+        {
+          "path": "params_shard_19.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_20.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_21.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_22.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_23.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_24.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_25.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_26.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_27.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_28.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_29.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_30.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_31.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_32.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_33.bin",
+          "bytes": 31887872
+        },
+        {
+          "path": "params_shard_34.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_35.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_36.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_37.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_38.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_39.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_40.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_41.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_42.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_43.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_44.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_45.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_46.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_47.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_48.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_49.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_50.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_51.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_52.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_53.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_54.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_55.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_56.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_57.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_58.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_59.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_60.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_61.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_62.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_63.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_64.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_65.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_66.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_67.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_68.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_69.bin",
+          "bytes": 31877632
+        },
+        {
+          "path": "params_shard_70.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_71.bin",
+          "bytes": 24903680
+        },
+        {
+          "path": "params_shard_72.bin",
+          "bytes": 31872512
+        },
+        {
+          "path": "params_shard_73.bin",
+          "bytes": 31882752
+        },
+        {
+          "path": "tensor-cache.json",
+          "bytes": 180452
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 11422654
+        }
+      ],
+      "repositoryBytes": 2279167154,
+      "library": {
+        "path": "v0_2_87/base/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm",
+        "bytes": 6874869,
+        "source": "https://api.github.com/repos/mlc-ai/binary-mlc-llm-libs/contents/web-llm-models/v0_2_87/base/Qwen3-4B-q4f16_1_cs1k-webgpu.wasm?ref=146ed9cd4b4062e967b017fd2291f7106b50599f"
+      }
+    }
+  ]
+}

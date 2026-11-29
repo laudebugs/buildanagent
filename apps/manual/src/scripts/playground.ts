@@ -2,7 +2,7 @@
 // manifest and adds a "Try it" button to each listing whose example can run in the browser, and shows the header's
 // Playground button when the page has one. Either button opens a panel docked beside the chapter: it shows the
 // listing's code, its pin and, for a listing in tabs, every tab, and runs a runnable tab's example in the sandboxed
-// frame of src/playground/host.ts against the scripted model. A tab whose SDK runs only in Node shows its code, its
+// frame of src/playground/host.ts against the model the reader picks (playground-model.ts). A tab whose SDK runs only in Node shows its code, its
 // recorded run and the command that runs it locally, and no Run button.
 //
 // The panel is resizable from a divider that a pointer drags and the arrow keys move; the width the reader chose is
@@ -28,7 +28,7 @@ import {
 } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
-import { LOCAL_HARNESS, type LocalModelSession, runListing, sessionFor } from "./playground-model.js";
+import { controllerFor, LOCAL_HARNESS, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
 
 const MANIFEST_URL = "/playground/manifest.json";
@@ -114,12 +114,7 @@ function replayOf(listing: Listing): HTMLElement | undefined {
 }
 
 /** One tab's content: a runnable example's code, pin and Run button, or a Node-only example's code, run and command. */
-function tabContent(
-  listing: Listing,
-  manifest: PanelManifest,
-  label: string,
-  session: LocalModelSession | undefined,
-): HTMLElement {
+function tabContent(listing: Listing, manifest: PanelManifest, label: string, models: ModelController): HTMLElement {
   const content = element("div", "playground__tab-content");
   const entry = manifest.examples[listing.file];
   // A runnable tab shows the pin its bundle was built from, which the build checked against the caption's.
@@ -128,9 +123,18 @@ function tabContent(
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
   const code = codeOf(listing, label);
   content.append(meta);
-  // A chosen local model answers only our own SDK's listings; its status line says where it stands.
-  if (entry !== undefined && session !== undefined && listing.harness === LOCAL_HARNESS) {
-    content.append(session.statusLine());
+  // Only our own SDK's listings run on a local model so far, so only their tabs offer the picker; the other runnable
+  // tabs say which model they run on, rather than show a picker the reader cannot use.
+  const local = entry !== undefined && models.offersLocal && listing.harness === LOCAL_HARNESS;
+  if (local) content.append(models.picker(), models.statusLine());
+  else if (entry !== undefined) {
+    content.append(
+      element(
+        "p",
+        "playground__model",
+        "Model: the scripted model. Only our SDK's listings can use a browser model so far.",
+      ),
+    );
   }
   content.append(code);
   const files = editorFiles(manifest, listing.file, listing.harness);
@@ -146,33 +150,39 @@ function tabContent(
       frame: manifest.frame,
       files,
       harness: listing.harness,
-      session,
+      models,
     });
     return content;
   }
   if (entry !== undefined) {
-    const local = session !== undefined && listing.harness === LOCAL_HARNESS;
     const note = element(
       "p",
       "playground__note",
-      `Run starts the whole example file, with ${local ? session.spec.label : "the scripted model"}.`,
+      `Run starts the whole example file, with ${local ? "the model chosen above" : "the scripted model"}.`,
     );
     const run = element("button", "control playground__run");
     run.type = "button";
     run.append(icon(ICON_PATHS.play), element("span", undefined, "Run"));
     const results = element("div", "playground__results");
     results.setAttribute("aria-live", "polite");
+    // A run marks Run aria-disabled rather than disabled, so it keeps focus: the setup dialog returns focus to it.
     run.addEventListener("click", async () => {
-      run.disabled = true;
-      results.replaceChildren(element("p", "playground__status", "Running…"));
-      const outcome = await runListing(entry.bundle, {
-        frameUrl: manifest.frame,
-        container: content,
-        harness: listing.harness,
-        session,
-      });
-      renderRun(results, outcome);
-      run.disabled = false;
+      if (run.getAttribute("aria-disabled") === "true") return;
+      run.setAttribute("aria-disabled", "true");
+      try {
+        results.replaceChildren(element("p", "playground__status", "Running…"));
+        const outcome = await runListing(entry.bundle, {
+          frameUrl: manifest.frame,
+          container: content,
+          harness: listing.harness,
+          models,
+          opener: run,
+        });
+        if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
+        else renderRun(results, outcome);
+      } finally {
+        run.removeAttribute("aria-disabled");
+      }
     });
     content.append(note, run, results);
     return content;
@@ -214,8 +224,8 @@ function tabContent(
 class Panel {
   readonly root = element("aside", "playground");
   readonly manifest: PanelManifest;
-  /** The local model the page's address chose, if any; one per page, shared by every tab. */
-  readonly session: LocalModelSession | undefined;
+  /** The page's model choice, shared by every tab. */
+  readonly models: ModelController;
   readonly #divider = element("div", "playground__divider");
   readonly #inner = element("div", "playground__inner");
   readonly #title = element("h2", "playground__title", "Playground");
@@ -231,7 +241,12 @@ class Panel {
 
   constructor(manifest: PanelManifest) {
     this.manifest = manifest;
-    this.session = sessionFor(manifest, location.search);
+    this.models = controllerFor(manifest, {
+      storage: storage(),
+      search: location.search,
+      host: this.root,
+      events: window,
+    });
     this.root.id = "playground";
     this.root.setAttribute("aria-labelledby", "playground-title");
     this.root.hidden = true;
@@ -303,7 +318,7 @@ class Panel {
       group.findIndex((member) => member.figure === listing.figure),
     );
     if (group.length > 1) this.#renderTabs(group, selected);
-    else this.#body.append(tabContent(listing, this.manifest, nameOf(listing), this.session));
+    else this.#body.append(tabContent(listing, this.manifest, nameOf(listing), this.models));
     this.root.hidden = false;
     document.documentElement.dataset.playgroundOpen = "";
     this.#setFolded(false, false);
@@ -343,7 +358,7 @@ class Panel {
         element("span", undefined, nameOf(listing)),
         element("span", "playground__tab-pin", status[availability]),
       );
-      const panel = tabContent(listing, this.manifest, nameOf(listing), this.session);
+      const panel = tabContent(listing, this.manifest, nameOf(listing), this.models);
       panel.id = `playground-panel-${i}`;
       panel.dataset.availability = availability;
       panel.setAttribute("role", "tabpanel");

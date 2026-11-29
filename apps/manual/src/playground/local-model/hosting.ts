@@ -77,8 +77,10 @@ export interface LocalModelSpec {
   readonly library: string;
   /** The hashes of the files at `revision` and of `library` at LIBRARY_COMMIT, computed on 2026-11-29. */
   readonly integrity: ModelIntegrity;
-  /** The weights' size, the `ParamBytes` of the revision's tensor-cache.json, in bytes. */
-  readonly bytes: number;
+  /** The original model's card on Hugging Face, which states its licence. */
+  readonly card: string;
+  /** The licence that card states, as its SPDX id. */
+  readonly licence: string;
 }
 
 /**
@@ -98,7 +100,8 @@ export const LOCAL_MODELS: readonly LocalModelSpec[] = [
       model_lib: "sha384-HYefZvkREfflCquVaivHxf5fs3k3OYE6Zs8texL5vI6FP3g+HWIx8B5/rQu2IvO+",
       tokenizer: { "tokenizer.json": "sha384-bBcp1iraOY8O3lJXFKDjSlRbqFZ2wbSX1HMscuq4lbj4bO+YyBt2tRf6Kj8+hxFw" },
     },
-    bytes: 968_001_536,
+    card: "https://huggingface.co/Qwen/Qwen3-1.7B",
+    licence: "Apache-2.0",
   },
   {
     key: "4b",
@@ -111,7 +114,8 @@ export const LOCAL_MODELS: readonly LocalModelSpec[] = [
       model_lib: "sha384-cwAPeZ0xlwml4GreBfWz6rgWtDDJX94WJKQozkQMBK9DNE3aPvYeYOWKlHhrMbry",
       tokenizer: { "tokenizer.json": "sha384-bBcp1iraOY8O3lJXFKDjSlRbqFZ2wbSX1HMscuq4lbj4bO+YyBt2tRf6Kj8+hxFw" },
     },
-    bytes: 2_262_920_192,
+    card: "https://huggingface.co/Qwen/Qwen3-4B",
+    licence: "Apache-2.0",
   },
 ];
 

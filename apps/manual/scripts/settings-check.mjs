@@ -33,11 +33,10 @@
 //   node scripts/settings-check.mjs [--shots <folder>] [--no-offline]
 //   (or: pnpm --filter @buildanagent/manual check:settings)
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatSize } from "../public/scripts/save-offline.js";
-import { browserEnv, loadPlaywright, serveDist } from "./lib/browser-check.mjs";
+import { axeViolations, browserEnv, loadPlaywright, serveDist } from "./lib/browser-check.mjs";
 import { buildTestBook, offlineEnv, serveBook } from "./lib/offline-site.mjs";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
@@ -70,7 +69,6 @@ const CHAPTER = "/the-model-gateway/";
 const SAMPLE = [CHAPTER, "/tools-at-scale/", "/approvals-guardrails-and-injection/"];
 
 const { chromium, devices } = loadPlaywright();
-const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 14"];
 const desktop = { viewport: { width: 1280, height: 900 } };
 const failures = [];
@@ -146,11 +144,7 @@ const focused = (page) =>
   });
 
 async function axe(page, name) {
-  await page.addScriptTag({ content: axeSource });
-  const result = await page.evaluate(() =>
-    axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] }),
-  );
-  const bad = result.violations.map((v) => `${v.id} (${v.nodes.map((node) => node.target.join(" ")).join("; ")})`);
+  const bad = await axeViolations(page);
   check(bad.length === 0, `${name}: axe-core finds no violation${bad.length ? `: ${bad.join(", ")}` : ""}`);
 }
 

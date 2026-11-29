@@ -564,3 +564,250 @@ p.playground__problem {
 .playground__answer {
   overflow-wrap: anywhere;
 }
+
+/* The model picker and the setup dialog (book plan BK25, src/scripts/playground-model.ts). Every text colour here is a
+   panel token whose pair on the panel's background the tokens record at 4.5:1 or more, in every theme; the badges are
+   monograms drawn in those colours with a border of the same colour, and the chosen model is marked by the accent,
+   which nonText records at 3:1 on each panel. No vendor's own mark is shown. */
+.playground-models {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.playground-models__toggle {
+  justify-self: start;
+  max-width: 100%;
+  color: var(--panel-text);
+}
+
+.playground-models__toggle::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-start: 0.15rem;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+.playground-models__toggle[aria-expanded="true"]::after {
+  transform: translateY(0.1rem) rotate(-135deg);
+}
+
+.playground-models__state {
+  color: var(--panel-comment);
+}
+
+.playground-models__list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+.playground-models__list[hidden] {
+  display: none;
+}
+
+.playground-models__group {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.playground-models__provider {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.15rem;
+  padding: 0;
+  color: var(--panel-comment);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.playground-models__badge,
+.playground-models__mark {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.25rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  color: var(--panel-type);
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+}
+
+.playground-models__mark {
+  border-radius: 4px;
+}
+
+.playground-models__option[data-model="scripted"] .playground-models__mark,
+.playground-models__badge[data-provider="Scripted"] {
+  color: var(--panel-olive);
+}
+
+.playground-models__option {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.playground-models__option:has(:checked) {
+  border-color: var(--color-accent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.playground-models__option:has(:disabled) {
+  cursor: default;
+}
+
+.playground-models__radio {
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.playground-models__name {
+  font-weight: 600;
+}
+
+.playground-models__tag {
+  padding: 0 0.35rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  color: var(--panel-olive);
+  font-family: var(--font-code);
+  font-size: 0.7rem;
+}
+
+.playground-models__detail {
+  grid-column: 3 / -1;
+  color: var(--panel-comment);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+}
+
+.playground-models__option[data-state="Ready"] .playground-models__detail {
+  color: var(--panel-olive);
+}
+
+.playground-models__about {
+  justify-self: start;
+  color: var(--panel-function);
+}
+
+.playground-models__about[hidden] {
+  display: none;
+}
+
+.playground-setup {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem 1.25rem 1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background-color: var(--panel-background);
+  color: var(--panel-text);
+  font-size: 0.95rem;
+  container: playground-setup / inline-size;
+}
+
+.playground-setup::backdrop {
+  background-color: rgb(0 0 0 / 45%);
+}
+
+.playground-setup__title {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.playground-setup__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.playground-setup__facts dt {
+  color: var(--panel-comment);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+}
+
+.playground-setup__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.playground-setup__facts a {
+  color: var(--panel-function);
+}
+
+.playground-setup__notice {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--panel-amber);
+  border-radius: 6px;
+}
+
+.playground-setup__status {
+  margin: 0 0 0.5rem;
+  color: var(--panel-comment);
+}
+
+.playground-setup__status:empty {
+  display: none;
+}
+
+.playground-setup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.playground-setup__actions .control {
+  color: var(--panel-text);
+}
+
+.playground-setup__download,
+.playground-setup__remove {
+  border-width: 2px;
+}
+
+.playground-setup__actions .playground-setup__remove {
+  color: var(--panel-terracotta);
+}
+
+@container playground-setup (width <= 28rem) {
+  .playground-setup__facts {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  .playground-setup__facts dd {
+    margin-bottom: 0.4rem;
+  }
+}

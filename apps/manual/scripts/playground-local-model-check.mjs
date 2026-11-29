@@ -1,11 +1,12 @@
 // Drives the playground's local model on a built chapter in Chrome, with a stub engine in place of WebLLM (book plan
 // BK25). It serves the built book with public/_headers' rules, opens the chapter that lists our SDK's
-// 03-tool-loop.ts with the switch `?local-model=1.7b`, and runs that listing through the panel. The engine worker is the build's own code, bundled again with
+// 03-tool-loop.ts with the override `?local-model=1.7b`, and runs that listing through the panel, confirming the setup
+// dialog that asks before the first download (check:playground-picker covers the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
 // scripts/lib/stub-webllm.mjs in WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
 // manual JSON bridge all run, and nothing downloads. It fails unless:
-// - a page that never runs the local model, with or without the switch, requests no engine worker, no WebLLM code and
-//   nothing from the model's hosts;
-// - with the switch, Run loads the model with progress, runs the listing to the model's final answer and says so;
+// - a page that never runs the local model, with the override or with the scripted model chosen, requests no engine
+//   worker, no WebLLM code and nothing from the model's hosts;
+// - with the override, Run loads the model with progress, runs the listing to the model's final answer and says so;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
 //   words, and the next Run after the interruption finishes;
@@ -34,12 +35,14 @@ const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_header
 
 // A WebGPU that offers an adapter with 16-bit floats, which is all the page asks before it starts the worker; the stub
 // engine needs no GPU. And a browser with no WebGPU at all.
-const WITH_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => ({
+export const WITH_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => ({
   requestAdapter: async () => ({ features: new Set(["shader-f16"]) }) }) });`;
+// The reader's stored choice of the scripted model.
+const SCRIPTED_CHOICE = `localStorage.setItem("manual-playground-model", "scripted");`;
 const WITHOUT_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => undefined });`;
 
 /** The engine worker with the stub in WebLLM's place, as one ES module. */
-async function stubWorker() {
+export async function stubWorker() {
   const stub = fileURLToPath(new URL("./lib/stub-webllm.mjs", import.meta.url));
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../src/playground/local-model/engine-worker.ts", import.meta.url))],
@@ -62,9 +65,10 @@ async function stubWorker() {
 }
 
 /** A fresh context on the chapter, with every request recorded and any that leaves the local server blocked. */
-async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, search = "?local-model=1.7b" }) {
+async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, search = "?local-model=1.7b", init }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript(gpu);
+  if (init !== undefined) await context.addInitScript(init);
   const requests = [];
   const outside = [];
   const framePolicies = [];
@@ -106,11 +110,13 @@ async function openPanel(page) {
     .first();
 }
 
-/** Presses Run in the open tab and waits for its result to replace "Running…". */
+/** Presses Run in the open tab, confirms the setup dialog if it asks, and waits for the result to replace "Running…". */
 async function run(tab) {
   await tab.locator(".playground__run").first().click();
-  const status = tab.locator(".playground__results .playground__status").first();
-  await status.waitFor({ timeout: 60_000 });
+  const dialog = tab.page().locator("dialog.playground-setup[open]");
+  const status = tab.locator(".playground__results .playground__status:not(:text-matches('^Running'))").first();
+  await Promise.race([dialog.waitFor({ timeout: 60_000 }), status.waitFor({ timeout: 60_000 })]);
+  if ((await dialog.count()) > 0) await dialog.locator(".playground-setup__download").click();
   await tab
     .locator(".playground__results .playground__status:not(:text-matches('^Running'))")
     .first()
@@ -143,33 +149,35 @@ export async function checkLocalModel(playwright, { channel } = {}) {
     await session.context.close();
   };
   try {
-    // 1. A page that never runs the local model downloads none of it: not with the switch and the panel closed, and
-    // not without the switch and a scripted Run.
+    // 1. A page that never runs the local model downloads none of it: not with the override and the panel closed, and
+    // not with the scripted model chosen and a Run.
     {
       const session = await openPage(browser, origin, { worker, scenario: "ok" });
       await session.page.waitForLoadState("networkidle");
       assert.deepEqual(workerRequests(session.requests, worker), [], "the closed panel started the engine worker");
       assert.deepEqual(modelHostRequests(session.requests), [], "the closed panel fetched WebLLM or weights");
-      results.push("switch on, no Run: no engine, no weights");
+      results.push("override on, no Run: no engine, no weights");
       await finish(session);
     }
     {
-      const session = await openPage(browser, origin, { worker, scenario: "ok", search: "" });
+      const session = await openPage(browser, origin, { worker, scenario: "ok", search: "", init: SCRIPTED_CHOICE });
       const tab = await openPanel(session.page);
-      assert.equal(await tab.locator(".playground__model").count(), 0, "no model line without the switch");
+      assert.equal(await tab.locator(".playground__model").getAttribute("data-state"), "scripted-choice");
       const outcome = await run(tab);
       assert.match(outcome.status, /^Finished: \d+ checks held/, outcome.status);
       assert.deepEqual(workerRequests(session.requests, worker), [], "a scripted run started the engine worker");
       assert.deepEqual(modelHostRequests(session.requests), [], "a scripted run fetched WebLLM or weights");
-      results.push("no switch: no engine, no weights, scripted run finishes");
+      results.push("scripted chosen: no engine, no weights, scripted run finishes");
       await finish(session);
     }
 
-    // 2. The switch and a GPU: Run loads the stub model and runs the listing to the model's final answer.
+    // 2. The override and a GPU: Run asks, then loads the stub model and runs the listing to the model's final answer.
     {
       const session = await openPage(browser, origin, { worker, scenario: "ok" });
       const tab = await openPanel(session.page);
-      assert.match((await tab.locator(".playground__model").textContent()) ?? "", /Qwen3 1\.7B.*968\.0 MB/);
+      const size = `${Math.round(manifest.localModel.models["1.7b"].bytes / 1_000_000)} MB`;
+      const line = (await tab.locator(".playground__model").textContent()) ?? "";
+      assert.ok(line.includes(`Qwen3 1.7B. Run asks before it downloads ${size}`), line);
       const outcome = await run(tab);
       assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in \d+ model calls/, outcome.report);
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
@@ -248,6 +256,8 @@ export async function checkLocalModel(playwright, { channel } = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({
+    // pnpm passes the `--` of `pnpm check:… -- --channel chrome` through; it separates nothing here.
+    args: process.argv.slice(2).filter((arg) => arg !== "--"),
     options: {
       playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE },
       channel: { type: "string" },

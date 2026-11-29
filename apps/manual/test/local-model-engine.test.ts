@@ -56,7 +56,7 @@ import {
   type WorkerEvent,
 } from "../src/playground/local-model/protocol.js";
 import type { BridgeResult, ChatRequest, EngineRequest, EngineResponse } from "../src/playground/local-model/types.js";
-import { chosenModel } from "../src/scripts/playground-model.js";
+import { overrideOf } from "../src/playground/model-choice.js";
 
 const RESULTS = fileURLToPath(
   new URL("../../../docs/research/book/tool-calling-spike-run/results.jsonl", import.meta.url),
@@ -160,6 +160,13 @@ describe("the messages each hop accepts", () => {
     expect(isWorkerCommand({ type: "load", model: "1.7b" })).toBe(true);
     expect(isWorkerCommand({ type: "complete", id: 1, request: weatherRequest })).toBe(true);
     expect(isWorkerCommand({ type: "abort", id: 1 })).toBe(true);
+    expect(isWorkerCommand({ type: "has", model: "4b" })).toBe(true);
+    expect(isWorkerCommand({ type: "remove", model: "4b" })).toBe(true);
+    expect(isWorkerEvent({ type: "cached", model: "4b", cached: false })).toBe(true);
+    expect(isWorkerEvent({ type: "removed", model: "4b" })).toBe(true);
+    expect(isWorkerEvent({ type: "remove-failed", model: "4b", failure: { kind: "engine", detail: "x" } })).toBe(true);
+    expect(isWorkerEvent({ type: "cached", model: "4b", cached: "yes" })).toBe(false);
+    expect(isWorkerCommand({ type: "remove", model: "../4b" })).toBe(false);
     for (const value of [
       { type: "load", model: "../x" },
       { type: "complete", id: 1 },
@@ -258,10 +265,10 @@ describe("the hosting setting", () => {
 
   it("offers only the models that passed the tool-calling measurement, and reads the reader's switch", () => {
     expect(LOCAL_MODELS.map((model) => model.key)).toEqual(["1.7b", "4b"]);
-    expect(chosenModel("")).toBeUndefined();
-    expect(chosenModel("?local-model")?.key).toBe("1.7b");
-    expect(chosenModel("?local-model=4b")?.key).toBe("4b");
-    expect(chosenModel("?local-model=0.6b")).toBeUndefined();
+    expect(overrideOf("")).toBeUndefined();
+    expect(overrideOf("?local-model")).toBe("1.7b");
+    expect(overrideOf("?local-model=4b")).toBe("4b");
+    expect(overrideOf("?local-model=0.6b")).toBeUndefined();
   });
 });
 
@@ -358,8 +365,12 @@ function replayEngine(raws: readonly string[]) {
   const requests: EngineRequest[] = [];
   let next = 0;
   let interrupted = 0;
+  let unloads = 0;
   const engine: Engine = {
     async resetChat() {},
+    async unload() {
+      unloads += 1;
+    },
     interruptGenerate() {
       interrupted += 1;
     },
@@ -377,23 +388,34 @@ function replayEngine(raws: readonly string[]) {
       },
     },
   };
-  return { engine, requests, interrupted: () => interrupted };
+  return { engine, requests, interrupted: () => interrupted, unloads: () => unloads };
 }
 
 /** A factory whose loads follow `plan`: each entry is the progress to report and, when set, the error to throw. */
 function plannedFactory(engine: Engine, plan: { progress: number[]; error?: Error }[]) {
   const loads: { modelId: string; urls: string[] }[] = [];
+  // The stand-in's cache: the models whose load finished, by their pinned base URL, as WebLLM keys them.
+  const cached = new Set<string>();
+  const removed: string[] = [];
   const factory: EngineFactory = {
+    async has(record) {
+      return cached.has(record.model);
+    },
+    async remove(record) {
+      removed.push(record.model);
+      cached.delete(record.model);
+    },
     records: prebuiltAppConfig.model_list as unknown as PrebuiltRecord[],
     async create(modelId, { appConfig, onProgress }) {
       const step = plan[loads.length] ?? { progress: [1] };
       loads.push({ modelId, urls: appConfig.model_list.flatMap((record) => [record.model, record.model_lib]) });
       for (const progress of step.progress) onProgress({ progress, text: `Fetching ${Math.round(progress * 100)}%` });
       if (step.error) throw step.error;
+      for (const record of appConfig.model_list) cached.add(record.model);
       return engine;
     },
   };
-  return { factory, loads };
+  return { factory, loads, cached, removed };
 }
 
 /** A worker stand-in that runs the service in this process, passing every message through structuredClone. */
@@ -421,6 +443,45 @@ function inProcessWorker(factory: EngineFactory) {
 }
 
 describe("the client and the engine worker's service", () => {
+  it("answers whether a model is cached, and removes it, unloading it first", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const { factory, removed } = plannedFactory(replay.engine, [{ progress: [1] }]);
+    const { worker } = inProcessWorker(factory);
+    const client = new LocalModelClient("1.7b", () => worker);
+    expect(await client.cached()).toBe(false);
+    await client.load();
+    expect(await client.cached()).toBe(true);
+    await client.remove();
+    expect(client.ready).toBe(false);
+    expect(replay.unloads()).toBe(1);
+    expect(removed).toEqual([
+      "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc/",
+    ]);
+    expect(await client.cached()).toBe(false);
+    // A removal of a model that is not loaded unloads nothing, and the next load downloads it again.
+    await client.remove();
+    expect(replay.unloads()).toBe(1);
+    await client.load();
+    expect(client.ready).toBe(true);
+  });
+
+  it("fails what waits on a worker that the page disposes", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const { factory } = plannedFactory(replay.engine, [{ progress: [1] }]);
+    let ended = 0;
+    const client = new LocalModelClient("1.7b", () => ({
+      ...inProcessWorker(factory).worker,
+      terminate: () => {
+        ended += 1;
+      },
+    }));
+    const loading = client.load();
+    client.dispose();
+    await expect(loading).rejects.toThrow(/switched to another model/);
+    expect(ended).toBe(1);
+    expect(client.ready).toBe(false);
+  });
+
   it("runs our SDK's tool loop to its final answer over Qwen3 1.7B's recorded output", async () => {
     const replay = replayEngine(TOOL_LOOP);
     const { factory, loads } = plannedFactory(replay.engine, [{ progress: [0.25, 1] }]);
@@ -520,6 +581,7 @@ describe("the client and the engine worker's service", () => {
     let release: () => void = () => {};
     const slow: Engine = {
       async resetChat() {},
+      async unload() {},
       interruptGenerate() {
         release();
       },

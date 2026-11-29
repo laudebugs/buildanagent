@@ -25,10 +25,17 @@
 // tested. --shots <folder> also saves screenshots at 2x, with the file name prefix --prefix (before or after).
 //
 //   node scripts/header-check.mjs [--shots <folder>] [--prefix <name>]   (or: pnpm --filter @buildanagent/manual check:header)
-import { mkdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
+import {
+  axeViolations,
+  browserEnv,
+  loadPlaywright,
+  markSelection,
+  selectIn,
+  serveDist,
+  waitForOffer,
+} from "./lib/browser-check.mjs";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const shots = arg("--shots");
@@ -36,7 +43,6 @@ const prefix = arg("--prefix") ?? "after";
 if (shots) mkdirSync(shots, { recursive: true });
 
 const { chromium, webkit, devices } = loadPlaywright();
-const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const { server, origin } = await serveDist();
 const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 14"];
 const failures = [];
@@ -224,11 +230,7 @@ async function glossaryCard(page, bottom) {
 }
 
 async function axe(page, name) {
-  await page.addScriptTag({ content: axeSource });
-  const result = await page.evaluate(() =>
-    axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] }),
-  );
-  const bad = result.violations.map((v) => `${v.id} (${v.nodes.length})`);
+  const bad = await axeViolations(page);
   check(bad.length === 0, `${name}: axe-core finds no violation${bad.length ? `: ${bad.join(", ")}` : ""}`);
 }
 

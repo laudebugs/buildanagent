@@ -8,7 +8,14 @@
 // and constrains the reply with WebLLM's JSON mode. The service caps each answer at MAX_OUTPUT_TOKENS, whatever the
 // frame asked for, so a request cannot keep the GPU busy for long.
 import { classifyFailure } from "./failures.js";
-import { localModelOf, MODEL_HOSTING, type ModelHosting, type PrebuiltRecord, pinnedRecord } from "./hosting.js";
+import {
+  type LocalModelSpec,
+  localModelOf,
+  MODEL_HOSTING,
+  type ModelHosting,
+  type PrebuiltRecord,
+  pinnedRecord,
+} from "./hosting.js";
 import { manualBridge } from "./manual-bridge.js";
 import { isWorkerCommand, type WorkerEvent } from "./protocol.js";
 import type { EngineRequest, EngineResponse } from "./types.js";
@@ -28,17 +35,25 @@ export interface LoadProgress {
 /** The parts of WebLLM's MLCEngine the service uses. */
 export interface Engine {
   resetChat(): Promise<void>;
+  /** Frees the model's memory on the GPU, before its files leave the cache. */
+  unload(): Promise<void>;
   interruptGenerate(): void;
   readonly chat: { readonly completions: { create(request: EngineRequest): Promise<EngineResponse> } };
 }
 
-/** What the service needs from WebLLM: its prebuilt records, and a way to make an engine for one model. */
+/**
+ * What the service needs from WebLLM: its prebuilt records, a way to make an engine for one model, and its cache: a
+ * test of whether a model's weights are all cached, and a removal of every cached file of a model. Each gets the
+ * record already pinned to the hosting and revision, so it reads the same cache keys the load wrote.
+ */
 export interface EngineFactory {
   readonly records: readonly PrebuiltRecord[];
   create(
     modelId: string,
     options: { appConfig: { model_list: PrebuiltRecord[] }; onProgress: (report: LoadProgress) => void },
   ): Promise<Engine>;
+  has(record: PrebuiltRecord): Promise<boolean>;
+  remove(record: PrebuiltRecord): Promise<void>;
 }
 
 /** The service: hand it each message the worker receives. */
@@ -58,20 +73,59 @@ export function createEngineService(
   const controllers = new Map<number, AbortController>();
   let current: number | undefined;
 
+  /** The pinned record for a model key, or undefined when the key names no model WebLLM lists. */
+  function recordOf(key: string): { spec: LocalModelSpec; record: PrebuiltRecord } | undefined {
+    const spec = localModelOf(key);
+    const record = factory.records.find((entry) => entry.model_id === spec?.id);
+    return spec === undefined || record === undefined
+      ? undefined
+      : { spec, record: pinnedRecord(record, spec, hosting) };
+  }
+
+  async function has(key: string): Promise<void> {
+    const found = recordOf(key);
+    let cached = false;
+    try {
+      cached = found !== undefined && (await factory.has(found.record));
+    } catch {
+      // A cache that cannot be read holds nothing the page can count on, so the model needs a download.
+    }
+    post({ type: "cached", model: key, cached });
+  }
+
+  async function remove(key: string): Promise<void> {
+    const found = recordOf(key);
+    if (found === undefined) {
+      post({ type: "remove-failed", model: key, failure: { kind: "engine", detail: `no local model ${key}` } });
+      return;
+    }
+    try {
+      if (loaded?.key === key) {
+        const { engine } = loaded;
+        loaded = undefined;
+        await engine.unload();
+      }
+      await factory.remove(found.record);
+      post({ type: "removed", model: key });
+    } catch (error) {
+      post({ type: "remove-failed", model: key, failure: classifyFailure(error) });
+    }
+  }
+
   async function load(key: string): Promise<void> {
     if (loaded?.key === key) {
       post({ type: "ready", model: key });
       return;
     }
-    const spec = localModelOf(key);
-    const record = factory.records.find((entry) => entry.model_id === spec?.id);
-    if (spec === undefined || record === undefined) {
+    const found = recordOf(key);
+    if (found === undefined) {
       post({ type: "load-failed", failure: { kind: "engine", detail: `no local model ${key}` } });
       return;
     }
+    const { spec, record } = found;
     let progress = 0;
     try {
-      const appConfig = { model_list: [pinnedRecord(record, spec, hosting)] };
+      const appConfig = { model_list: [record] };
       const engine = await factory.create(spec.id, {
         appConfig,
         onProgress: (report) => {
@@ -125,8 +179,14 @@ export function createEngineService(
         if (controllers.has(data.id)) return;
         controllers.set(data.id, new AbortController());
       }
-      // Loads and requests share one queue, so a request sent while its model loads waits for the load.
-      const step = queue.then(() => (data.type === "load" ? load(data.model) : complete(data.id, data.request)));
+      // Loads, cache commands and requests share one queue, so a request sent while its model loads waits for the
+      // load, and a removal waits for the request before it.
+      const step = queue.then(() => {
+        if (data.type === "load") return load(data.model);
+        if (data.type === "has") return has(data.model);
+        if (data.type === "remove") return remove(data.model);
+        return complete(data.id, data.request);
+      });
       queue = step.catch(() => undefined);
       await step;
     },

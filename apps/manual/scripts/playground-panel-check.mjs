@@ -28,6 +28,9 @@ async function openChapter(page, origin) {
 
 async function checkTheme(browser, origin, colorScheme) {
   const context = await browser.newContext({ colorScheme, viewport: { width: 1280, height: 900 } });
+  // These runs check the scripted model; the reader's choice says so, so a browser with WebGPU never asks to download
+  // the default local model (check:playground-picker covers that).
+  await context.addInitScript(() => localStorage.setItem("manual-playground-model", "scripted"));
   const page = await context.newPage();
   const outside = [];
   await page.route("**/*", (route) => {

@@ -51,7 +51,8 @@
   display: inline;
 }
 
-.control:disabled {
+.control:disabled,
+.control[aria-disabled="true"] {
   cursor: default;
   opacity: 1;
   border-style: dashed;

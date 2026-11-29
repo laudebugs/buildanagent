@@ -47,6 +47,9 @@ export class LocalModelClient {
     | { resolve: () => void; reject: (error: LocalModelError) => void; progress: (p: number, t: string) => void }
     | undefined;
   readonly #pending = new Map<number, { resolve: (result: BridgeResult) => void; reject: (error: Error) => void }>();
+  // The cache questions in flight, answered in the order they were sent, since the worker runs one command at a time.
+  readonly #asks: { resolve: (cached: boolean) => void; reject: (error: LocalModelError) => void }[] = [];
+  readonly #removals: { resolve: () => void; reject: (error: LocalModelError) => void }[] = [];
   #nextId = 0;
 
   constructor(model: string, makeWorker: () => WorkerLike) {
@@ -107,6 +110,15 @@ export class LocalModelClient {
         this.#pending.get(event.id)?.reject(new LocalModelError(event.failure));
         this.#pending.delete(event.id);
         return;
+      case "cached":
+        if (event.model === this.model) this.#asks.shift()?.resolve(event.cached);
+        return;
+      case "removed":
+        if (event.model === this.model) this.#removals.shift()?.resolve();
+        return;
+      case "remove-failed":
+        if (event.model === this.model) this.#removals.shift()?.reject(new LocalModelError(event.failure));
+        return;
     }
   }
 
@@ -115,6 +127,39 @@ export class LocalModelClient {
     this.#load = undefined;
     for (const waiting of this.#pending.values()) waiting.reject(new LocalModelError(failure));
     this.#pending.clear();
+    for (const waiting of this.#asks.splice(0)) waiting.reject(new LocalModelError(failure));
+    for (const waiting of this.#removals.splice(0)) waiting.reject(new LocalModelError(failure));
+  }
+
+  /** Whether the browser's cache holds all of the model's weights; asking fetches nothing. */
+  cached(): Promise<boolean> {
+    const worker = this.#connect();
+    return new Promise((resolve, reject) => {
+      this.#asks.push({ resolve, reject });
+      worker.postMessage({ type: "has", model: this.model });
+    });
+  }
+
+  /** Deletes every file of the model from the browser's cache, unloading it first, so the next load downloads it. */
+  remove(): Promise<void> {
+    const worker = this.#connect();
+    this.#ready = false;
+    this.#loaded = false;
+    return new Promise((resolve, reject) => {
+      this.#removals.push({ resolve, reject });
+      worker.postMessage({ type: "remove", model: this.model });
+    });
+  }
+
+  /** Ends the worker and fails whatever waits on it, so another model can have the GPU. */
+  dispose(): void {
+    const worker = this.#worker;
+    if (worker === undefined) return;
+    this.#worker = undefined;
+    this.#ready = false;
+    this.#loaded = false;
+    worker.terminate();
+    this.#failAll({ kind: "engine", detail: "the playground switched to another model" });
   }
 
   /** Loads the model, reporting progress from 0 to 1; resolves at once when it has loaded. */

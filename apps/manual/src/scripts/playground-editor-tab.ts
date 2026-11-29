@@ -14,7 +14,7 @@ import { checkLine } from "../playground/editor/region.js";
 import { VIRTUAL_ROOT } from "../playground/pack-types.js";
 import { type EditorFiles, megabytes } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
-import { type LocalModelSession, runListing } from "./playground-model.js";
+import { type ModelController, runListing } from "./playground-model.js";
 
 /** What a runnable tab's editor area needs from the panel. */
 export interface EditorTab {
@@ -30,8 +30,8 @@ export interface EditorTab {
   readonly files: EditorFiles;
   /** The listing's harness, which decides whether a chosen local model answers its runs. */
   readonly harness: string;
-  /** The page's local model, when the reader chose one (playground-model.ts). */
-  readonly session?: LocalModelSession | undefined;
+  /** The page's model choice (playground-model.ts). */
+  readonly models?: ModelController | undefined;
 }
 
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
@@ -144,13 +144,15 @@ export function addEditorTab(tab: EditorTab): void {
   const runPrebuilt = async () => {
     results.replaceChildren(element("p", "playground__status", "Running…"));
     // The prebuilt bundle is the book's own code, so its checks sit at the book's lines, whatever the reader edited.
-    const run = await runListing(tab.bundle, {
+    const outcome = await runListing(tab.bundle, {
       frameUrl: tab.frame,
       container: tab.content,
       harness: tab.harness,
-      session: tab.session,
+      models: tab.models,
+      opener: run,
     });
-    renderRun(results, run, bookText === undefined ? undefined : where(bookText));
+    if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
+    else renderRun(results, outcome, bookText === undefined ? undefined : where(bookText));
   };
 
   /** A download or compile that failed: the edit is kept, and the reader may try again or run the printed listing. */
@@ -229,23 +231,23 @@ export function addEditorTab(tab: EditorTab): void {
       return;
     }
     results.replaceChildren(element("p", "playground__status", "Running your edit…"));
-    renderRun(
-      results,
-      await runListing(
-        { code: compiled.code },
-        { frameUrl: tab.frame, container: tab.content, harness: tab.harness, session: tab.session },
-      ),
-      where(code),
+    const outcome = await runListing(
+      { code: compiled.code },
+      { frameUrl: tab.frame, container: tab.content, harness: tab.harness, models: tab.models, opener: run },
     );
+    if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
+    else renderRun(results, outcome, where(code));
   };
 
+  // A run marks Run aria-disabled rather than disabled, so it keeps focus: the setup dialog returns focus to it.
   run.addEventListener("click", async () => {
-    run.disabled = true;
+    if (run.getAttribute("aria-disabled") === "true") return;
+    run.setAttribute("aria-disabled", "true");
     try {
       if (edited) await runEdit();
       else await runPrebuilt();
     } finally {
-      run.disabled = false;
+      run.removeAttribute("aria-disabled");
       if (focusRun) run.focus();
       focusRun = false;
     }

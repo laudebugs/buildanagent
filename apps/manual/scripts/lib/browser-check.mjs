@@ -1,7 +1,7 @@
 // What the book's Playwright checks and the T81a tool-calling runner share: loading Playwright, the allowlisted
 // environment a browser runs with, a static server, the nearest installed tool and text selection helpers.
 import { execFileSync } from "node:child_process";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -219,4 +219,22 @@ export async function markSelection(page, color, { kind, style, note } = {}) {
   if (note) await page.fill(".notes-pop__field", note);
   await page.click(".notes-pop__act[data-action='save']");
   await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
+}
+
+/**
+ * axe-core's WCAG 2.1 A and AA and best-practice violations, as "rule: target" lines: across the whole document when no
+ * `selector` is given, else inside it. axe runs its page-level rules (`bypass`) and the rules on `html` and `head`
+ * (`html-has-lang`, `document-title`, `meta-viewport`) only on the whole document, so a check of a page passes none.
+ * The script is evaluated through the debugging protocol, so a page's content security policy does not block it.
+ */
+export async function axeViolations(page, selector) {
+  await page.evaluate(`${readFileSync(require.resolve("axe-core/axe.min.js"), "utf8")};0`);
+  const violations = await page.evaluate(
+    (include) =>
+      window.axe.run(include === null ? document : { include: [include] }, {
+        runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+      }),
+    selector ?? null,
+  );
+  return violations.violations.flatMap((rule) => rule.nodes.map((node) => `${rule.id}: ${node.target.join(" ")}`));
 }
