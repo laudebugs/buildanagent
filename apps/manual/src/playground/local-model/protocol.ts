@@ -27,6 +27,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isString = (value: unknown): value is string => typeof value === "string";
 
+// A string no longer than a whole request may be. Each text field is held to it as the walk reaches it, so a request
+// with one huge field fails at that field, before the walk goes on or JSON.stringify copies the whole request.
+const isText = (value: unknown): value is string => typeof value === "string" && value.length <= MAX_REQUEST_CHARS;
+
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
 
 const isCount = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0;
@@ -38,15 +42,14 @@ export const isRequestId = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
 function isToolCall(value: unknown): value is ChatToolCall {
-  if (!isRecord(value) || !isString(value.id) || value.type !== "function" || !isRecord(value.function)) return false;
-  return isString(value.function.name) && isString(value.function.arguments);
+  if (!isRecord(value) || !isText(value.id) || value.type !== "function" || !isRecord(value.function)) return false;
+  return isText(value.function.name) && isText(value.function.arguments);
 }
 
 function isContent(value: unknown): boolean {
-  if (isString(value)) return true;
+  if (isText(value)) return true;
   return (
-    Array.isArray(value) &&
-    value.every((part) => isRecord(part) && isString(part.type) && optional(part.text, isString))
+    Array.isArray(value) && value.every((part) => isRecord(part) && isText(part.type) && optional(part.text, isText))
   );
 }
 
@@ -59,11 +62,11 @@ function isMessage(value: unknown): value is ChatMessage {
       return isContent(value.content);
     case "assistant":
       return (
-        (value.content === null || isString(value.content)) &&
+        (value.content === null || isText(value.content)) &&
         optional(value.tool_calls, (calls) => Array.isArray(calls) && calls.every(isToolCall))
       );
     case "tool":
-      return isString(value.tool_call_id) && isString(value.content);
+      return isText(value.tool_call_id) && isText(value.content);
     default:
       return false;
   }
@@ -73,9 +76,9 @@ function isTool(value: unknown): value is ChatTool {
   if (!isRecord(value) || value.type !== "function" || !isRecord(value.function)) return false;
   const fn = value.function;
   return (
-    isString(fn.name) &&
+    isText(fn.name) &&
     /^[A-Za-z0-9_-]{1,64}$/.test(fn.name) &&
-    optional(fn.description, isString) &&
+    optional(fn.description, isText) &&
     optional(fn.parameters, isRecord) &&
     optional(fn.strict, (strict) => typeof strict === "boolean")
   );
@@ -86,7 +89,7 @@ function isTool(value: unknown): value is ChatTool {
  * of the right type, within the limits above. Unknown fields are allowed, because the bridge reads only these.
  */
 export function isChatRequest(value: unknown): value is ChatRequest {
-  if (!isRecord(value) || !isString(value.model) || !Array.isArray(value.messages)) return false;
+  if (!isRecord(value) || !isText(value.model) || !Array.isArray(value.messages)) return false;
   if (value.messages.length === 0 || value.messages.length > MAX_MESSAGES || !value.messages.every(isMessage)) {
     return false;
   }

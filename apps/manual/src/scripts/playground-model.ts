@@ -1,7 +1,7 @@
-// The playground's local model on the page (book plan BK25). Until the picker arrives (T81c), the reader chooses a
-// local model with one switch, the query parameter `local-model` on the chapter's address: `?local-model=1.7b` for
-// Qwen3 1.7B, `?local-model=4b` for Qwen3 4B, and a bare `?local-model` for the default, 1.7B. Without it, the
-// playground runs every example against its scripted model, as before.
+// The playground's local model on the page (book plan BK25). Until the playground has a model picker, the reader
+// chooses a local model with one switch, the query parameter `local-model` on the chapter's address:
+// `?local-model=1.7b` for Qwen3 1.7B, `?local-model=4b` for Qwen3 4B, and a bare `?local-model` for the default,
+// 1.7B. Without it, the playground runs every example against its scripted model, as before.
 //
 // With it, only our own SDK's listings (packages/sdk) run against the local model; the other harnesses keep their
 // scripted models. The first Run checks for WebGPU, starts the engine worker from the playground's manifest and loads

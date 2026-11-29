@@ -1,13 +1,16 @@
 // The local model's engine path (book plan BK25): the messages each hop accepts, the hosting setting, the failure
 // states in words, and the page's client driving the engine worker's service over a stand-in for WebLLM that replays
-// Qwen3 1.7B's recorded output from T81a's measurement. No engine runs and nothing leaves the process.
+// Qwen3 1.7B's recorded output from the tool-calling measurement (docs/research/book/tool-calling-on-small-browser-
+// models.md). No engine runs and nothing leaves the process.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createModel } from "@buildanagent/gateway";
 import { openaiChat } from "@buildanagent/gateway/openai-chat";
 import { defineTool, run } from "@buildanagent/sdk";
 import { prebuiltAppConfig } from "@mlc-ai/web-llm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// A relative import, not `@buildanagent/gateway/testing`: that entry brings in the gateway's mock-server.ts, which
+// fails this app's typecheck under its DOM lib (TS2379 on the RequestInit body at mock-server.ts:82).
 import { markMockTransport } from "../../../packages/gateway/src/request-policy.js";
 import {
   LocalModelClient,
@@ -21,11 +24,18 @@ import {
   type EngineFactory,
   MAX_OUTPUT_TOKENS,
 } from "../src/playground/local-model/engine-service.js";
-import { classifyFailure, failureMessage, loopWatch, midLoopStop } from "../src/playground/local-model/failures.js";
+import {
+  classifyFailure,
+  failureMessage,
+  loopWatch,
+  midLoopStop,
+  workerFailure,
+} from "../src/playground/local-model/failures.js";
 import { createLocalFetch } from "../src/playground/local-model/fetch-shim.js";
 import {
   connectSources,
   HostingMismatchError,
+  LIBRARY_COMMIT,
   LOCAL_MODELS,
   localModelOf,
   MODEL_HOSTING,
@@ -58,7 +68,7 @@ interface RecordedRun {
   readonly exchanges: readonly { readonly raw?: string; readonly finishReason?: string }[];
 }
 
-/** One run's raw outputs from T81a's results file, in the order the model wrote them. */
+/** One run's raw outputs from the measurement's results file, in the order the model wrote them. */
 function recordedRaws(model: string, listing: string, runIndex = 0): string[] {
   for (const line of readFileSync(RESULTS, "utf8").split("\n")) {
     if (line.trim() === "") continue;
@@ -114,6 +124,28 @@ describe("the messages each hop accepts", () => {
     for (const value of bad) expect(isChatRequest(value), JSON.stringify(value)?.slice(0, 80)).toBe(false);
   });
 
+  it("refuses a request at its first overlong text field, before it reads further or copies the request", () => {
+    const later = vi.fn(() => "x");
+    const overlong = {
+      ...weatherRequest,
+      messages: [
+        { role: "user", content: "x".repeat(MAX_REQUEST_CHARS + 1) },
+        Object.defineProperty({ role: "user" }, "content", { enumerable: true, get: later }),
+      ],
+    };
+    const stringify = vi.spyOn(JSON, "stringify");
+    try {
+      expect(isChatRequest(overlong)).toBe(false);
+      expect(later).not.toHaveBeenCalled();
+      expect(stringify).not.toHaveBeenCalled();
+      const longName = { ...weatherRequest, model: "m".repeat(MAX_REQUEST_CHARS + 1) };
+      expect(isChatRequest(longName)).toBe(false);
+      expect(stringify).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
   it("reads a frame's model request only with a whole-number id and a valid request", () => {
     expect(modelRequestOf({ type: "model-request", id: 1, request: weatherRequest })?.id).toBe(1);
     for (const id of [0, -1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) {
@@ -151,7 +183,7 @@ describe("the messages each hop accepts", () => {
 });
 
 describe("the hosting setting", () => {
-  it("pins each offered model's WebLLM record to T81a's revision, on the hosts the policy allows", () => {
+  it("pins each offered model's WebLLM record to its measured revision, on the hosts the policy allows", () => {
     for (const spec of LOCAL_MODELS) {
       const record = prebuiltAppConfig.model_list.find(
         (entry) => entry.model_id === spec.id,
@@ -159,10 +191,32 @@ describe("the hosting setting", () => {
       expect(record, spec.id).toBeDefined();
       const pinned = pinnedRecord(record, spec, MODEL_HOSTING);
       expect(pinned.model).toBe(`https://huggingface.co/mlc-ai/${spec.id}/resolve/${spec.revision}/`);
-      expect(pinned.model_lib).toBe(record.model_lib);
-      for (const url of [pinned.model, pinned.model_lib]) {
-        expect(connectSources(MODEL_HOSTING)).toContain(new URL(url).origin);
-      }
+      expect(new URL(pinned.model).hostname).toBe("huggingface.co");
+      expect(new URL(pinned.model_lib).origin).toBe("https://raw.githubusercontent.com");
+      expect(connectSources(MODEL_HOSTING)).toContain(new URL(pinned.model).origin);
+      expect(connectSources(MODEL_HOSTING)).toContain(new URL(pinned.model_lib).origin);
+    }
+  });
+
+  it("loads every library from one commit, and gives every record the hashes WebLLM checks", () => {
+    expect(LIBRARY_COMMIT).toMatch(/^[0-9a-f]{40}$/);
+    const sri = /^sha384-[A-Za-z0-9+/]{64}$/;
+    for (const spec of LOCAL_MODELS) {
+      const record = prebuiltAppConfig.model_list.find(
+        (entry) => entry.model_id === spec.id,
+      ) as unknown as PrebuiltRecord;
+      const pinned = pinnedRecord(record, spec, MODEL_HOSTING);
+      expect(pinned.model_lib).toBe(
+        `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/${LIBRARY_COMMIT}/web-llm-models/${spec.library}`,
+      );
+      expect(pinned.model_lib, spec.id).not.toMatch(/\/main\//);
+      expect(spec.revision).toMatch(/^[0-9a-f]{40}$/);
+      const integrity = pinned.integrity as { config: string; model_lib: string; tokenizer: Record<string, string> };
+      expect(integrity.config, spec.id).toMatch(sri);
+      expect(integrity.model_lib, spec.id).toMatch(sri);
+      expect(Object.keys(integrity.tokenizer)).toEqual(["tokenizer.json"]);
+      expect(integrity.tokenizer["tokenizer.json"], spec.id).toMatch(sri);
+      expect(pinned.integrity).toMatchObject({ onFailure: "error" });
     }
   });
 
@@ -179,7 +233,8 @@ describe("the hosting setting", () => {
     ) as unknown as PrebuiltRecord;
     const pinned = pinnedRecord(record, spec, r2);
     expect(pinned.model).toBe(`https://models.example.org/mlc-ai/${spec.id}/resolve/${spec.revision}/`);
-    expect(pinned.model_lib).toMatch(/^https:\/\/models\.example\.org\/libs\/v0_2_\d+\/base\/Qwen3-1\.7B/);
+    expect(pinned.model_lib).toBe(`https://models.example.org/libs/${spec.library}`);
+    expect(pinned.integrity).toMatchObject(spec.integrity);
     expect(connectSources(r2)).toEqual(["https://models.example.org"]);
   });
 
@@ -192,9 +247,15 @@ describe("the hosting setting", () => {
       model_lib: "https://x.example/a.wasm",
     };
     expect(() => pinnedRecord(moved, spec, MODEL_HOSTING)).toThrow(HostingMismatchError);
+    // A newer WebLLM that names another library would load a file the hashes are not for.
+    const record = prebuiltAppConfig.model_list.find(
+      (entry) => entry.model_id === spec.id,
+    ) as unknown as PrebuiltRecord;
+    const upgraded = { ...record, model_lib: record.model_lib.replace("v0_2_87", "v0_2_99") };
+    expect(() => pinnedRecord(upgraded, spec, MODEL_HOSTING)).toThrow(HostingMismatchError);
   });
 
-  it("offers only the models T81a passed, and reads the reader's switch from the address", () => {
+  it("offers only the models that passed the tool-calling measurement, and reads the reader's switch", () => {
     expect(LOCAL_MODELS.map((model) => model.key)).toEqual(["1.7b", "4b"]);
     expect(chosenModel("")).toBeUndefined();
     expect(chosenModel("?local-model")?.key).toBe("1.7b");
@@ -218,6 +279,12 @@ describe("the failure states in words", () => {
     });
     expect(classifyFailure(new Error("Cannot fetch https://huggingface.co/x")).kind).toBe("download");
     expect(classifyFailure(new Error("something else")).kind).toBe("engine");
+    // A TypeError is a download failure only when its message says so; otherwise it is a bug in the engine.
+    expect(classifyFailure(new TypeError("Cannot read properties of undefined (reading 'x')")).kind).toBe("engine");
+    expect(workerFailure("the script did not load")).toEqual({
+      kind: "engine",
+      detail: "its engine stopped (the script did not load). Press Run to start it again.",
+    });
   });
 
   it("says each one plainly, and that an interrupted download keeps what it fetched", () => {
@@ -325,6 +392,8 @@ function inProcessWorker(factory: EngineFactory) {
     addEventListener(type: string, listener: (event: never) => void) {
       if (type === "message") listeners.push(listener as (event: MessageEvent) => void);
     },
+    removeEventListener() {},
+    terminate() {},
   };
   return { worker, posted };
 }
@@ -477,9 +546,74 @@ describe("the client and the engine worker's service", () => {
       addEventListener(type: string, listener: (event: never) => void) {
         if (type === "message") listeners.push(listener as (event: MessageEvent) => void);
       },
+      removeEventListener() {},
+      terminate() {},
     };
     const client = new LocalModelClient("1.7b", () => fake);
     await client.load();
+    expect(client.ready).toBe(true);
+  });
+
+  it("ends a worker that fails after the model loaded, and the next request starts a new one and loads again", async () => {
+    const replay = replayEngine(TOOL_LOOP);
+    const { factory, loads } = plannedFactory(replay.engine, []);
+    const workers: {
+      worker: WorkerLike;
+      fail: (message: string) => void;
+      terminated: () => boolean;
+      listening: () => number;
+    }[] = [];
+    // Each stand-in runs its own service, and passes its events on only while the client listens.
+    const makeWorker = (): WorkerLike => {
+      const inner = inProcessWorker(factory).worker;
+      const listeners = new Map<string, Set<(event: never) => void>>();
+      let terminated = false;
+      const worker: WorkerLike = {
+        postMessage: (command) => inner.postMessage(command),
+        addEventListener(type: string, listener: (event: never) => void) {
+          if (!listeners.has(type)) listeners.set(type, new Set());
+          listeners.get(type)?.add(listener);
+          if (type === "message") {
+            inner.addEventListener("message", (event: MessageEvent) => {
+              if (listeners.get("message")?.has(listener)) (listener as (event: MessageEvent) => void)(event);
+            });
+          }
+        },
+        removeEventListener(type: string, listener: (event: never) => void) {
+          listeners.get(type)?.delete(listener);
+        },
+        terminate() {
+          terminated = true;
+        },
+      };
+      workers.push({
+        worker,
+        fail: (message) => {
+          for (const listener of listeners.get("error") ?? [])
+            (listener as (event: Event) => void)({ message } as never);
+        },
+        terminated: () => terminated,
+        listening: () => [...listeners.values()].reduce((count, set) => count + set.size, 0),
+      });
+      return worker;
+    };
+    const client = new LocalModelClient("1.7b", makeWorker);
+    await client.load();
+    expect(client.ready).toBe(true);
+
+    const waiting = client.complete(weatherRequest);
+    workers[0]?.fail("the worker crashed");
+    const failed = (await waiting.catch((error: unknown) => error)) as LocalModelError;
+    expect(failed).toBeInstanceOf(LocalModelError);
+    expect(failed.failure).toEqual(workerFailure("the worker crashed"));
+    expect(workers[0]?.terminated()).toBe(true);
+    expect(workers[0]?.listening()).toBe(0);
+    expect(client.ready).toBe(false);
+
+    const result = await client.complete(weatherRequest);
+    expect(isBridgeResult(result)).toBe(true);
+    expect(workers).toHaveLength(2);
+    expect(loads).toHaveLength(2);
     expect(client.ready).toBe(true);
   });
 });

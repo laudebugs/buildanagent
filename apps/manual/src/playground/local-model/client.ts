@@ -5,8 +5,9 @@
 //
 // The worker lives as long as the page, so the model loads once per page. A load that fails leaves the worker running
 // and the next load tries again: WebLLM keeps every weight shard it finished downloading in the browser's cache, so a
-// second try fetches only the shards the first one did not finish.
-import { classifyFailure } from "./failures.js";
+// second try fetches only the shards the first one did not finish. A worker that fails outright, by an error event,
+// is ended and forgotten, and the next load or request starts a new one, which loads the model again from that cache.
+import { workerFailure } from "./failures.js";
 import { type Failure, isWorkerEvent, type WorkerCommand, type WorkerEvent } from "./protocol.js";
 import type { BridgeResult, ChatRequest } from "./types.js";
 
@@ -15,6 +16,9 @@ export interface WorkerLike {
   postMessage(command: WorkerCommand): void;
   addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
   addEventListener(type: "error", listener: (event: Event) => void): void;
+  removeEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  removeEventListener(type: "error", listener: (event: Event) => void): void;
+  terminate(): void;
 }
 
 /** Thrown, or rejected with, when the model cannot load or a request fails. */
@@ -35,6 +39,9 @@ export class LocalModelClient {
   readonly #makeWorker: () => WorkerLike;
   #worker: WorkerLike | undefined;
   #ready = false;
+  // Whether the model ever loaded, so a request after a failed worker loads it again instead of failing as unloaded.
+  #loaded = false;
+  #reloading: Promise<void> | undefined;
   #load:
     | { resolve: () => void; reject: (error: LocalModelError) => void; progress: (p: number, t: string) => void }
     | undefined;
@@ -54,15 +61,23 @@ export class LocalModelClient {
   #connect(): WorkerLike {
     if (this.#worker !== undefined) return this.#worker;
     const worker = this.#makeWorker();
-    worker.addEventListener("message", (event: MessageEvent) => {
-      if (isWorkerEvent(event.data)) this.#receive(event.data);
-    });
-    // A worker that fails to start, such as one whose script could not load, fails what is waiting on it.
-    worker.addEventListener("error", (event: Event) => {
-      const message = "message" in event && typeof event.message === "string" ? event.message : "the worker failed";
-      this.#failAll(classifyFailure(new TypeError(`the model's engine did not start: ${message}`)));
+    const onMessage = (event: MessageEvent) => {
+      if (this.#worker === worker && isWorkerEvent(event.data)) this.#receive(event.data);
+    };
+    // A worker that fails, such as one whose script could not load or one that threw outside a request, holds no
+    // model the client can trust. The client ends it, forgets the model, and fails what is waiting on it, so the next
+    // load or request starts a new worker.
+    const onError = (event: Event) => {
+      const message = "message" in event && typeof event.message === "string" ? event.message : "no reason given";
+      worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
+      worker.terminate();
       this.#worker = undefined;
-    });
+      this.#ready = false;
+      this.#failAll(workerFailure(message));
+    };
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError);
     this.#worker = worker;
     return worker;
   }
@@ -75,6 +90,7 @@ export class LocalModelClient {
       case "ready":
         if (event.model !== this.model) return;
         this.#ready = true;
+        this.#loaded = true;
         this.#load?.resolve();
         this.#load = undefined;
         return;
@@ -111,9 +127,19 @@ export class LocalModelClient {
     });
   }
 
-  /** Answers one request from the loaded model; an aborted signal rejects with an AbortError, as fetch does. */
-  complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> {
-    if (signal?.aborted) return Promise.reject(abortError());
+  /**
+   * Answers one request from the model, loading it first when a failed worker took it away; an aborted signal rejects
+   * with an AbortError, as fetch does.
+   */
+  async complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> {
+    if (signal?.aborted) throw abortError();
+    if (!this.#ready && this.#loaded) {
+      this.#reloading ??= this.load().finally(() => {
+        this.#reloading = undefined;
+      });
+      await this.#reloading;
+    }
+    if (signal?.aborted) throw abortError();
     const worker = this.#connect();
     this.#nextId += 1;
     const id = this.#nextId;

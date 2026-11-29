@@ -2,17 +2,21 @@
 // engine-worker.ts gives it WebLLM's CreateMLCEngine and the worker's postMessage.
 //
 // The service loads one model at a time and answers one request at a time, because WebLLM's engine holds a single
-// conversation: each request resets the chat and sends the whole conversation again, as the T81a spike did. Every
-// request goes through the manual JSON bridge (manual-bridge.ts), which writes the tools into the system prompt and
-// constrains the reply with WebLLM's JSON mode. The service caps each answer at MAX_OUTPUT_TOKENS, whatever the frame
-// asked for, so a request cannot keep the GPU busy for long.
+// conversation: each request resets the chat and sends the whole conversation again. The tool-calling measurement's
+// runner did the same (spikes/tool-calling/engines.ts; docs/research/book/tool-calling-on-small-browser-models.md).
+// Every request goes through the manual JSON bridge (manual-bridge.ts), which writes the tools into the system prompt
+// and constrains the reply with WebLLM's JSON mode. The service caps each answer at MAX_OUTPUT_TOKENS, whatever the
+// frame asked for, so a request cannot keep the GPU busy for long.
 import { classifyFailure } from "./failures.js";
 import { localModelOf, MODEL_HOSTING, type ModelHosting, type PrebuiltRecord, pinnedRecord } from "./hosting.js";
 import { manualBridge } from "./manual-bridge.js";
 import { isWorkerCommand, type WorkerEvent } from "./protocol.js";
 import type { EngineRequest, EngineResponse } from "./types.js";
 
-/** The most output tokens one answer may use: T81a's setting, which every measured loop fitted in. */
+/**
+ * The most output tokens one answer may use: the limit every run of the tool-calling measurement had, under which
+ * Qwen3 1.7B and 4B passed (docs/research/book/tool-calling-on-small-browser-models.md).
+ */
 export const MAX_OUTPUT_TOKENS = 1024;
 
 /** WebLLM's progress report while it loads a model. */

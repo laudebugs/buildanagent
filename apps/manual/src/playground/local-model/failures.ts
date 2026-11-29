@@ -33,9 +33,19 @@ export function classifyFailure(error: unknown, progress?: number): Failure {
   if (NO_WEBGPU.has(name)) kind = "no-webgpu";
   else if (name === "DeviceLostError" || OUT_OF_MEMORY.test(detail)) kind = "memory";
   else if (name === "QuotaExceededError" || /quota/i.test(detail)) kind = "storage";
-  else if (name === "TypeError" || name === "NetworkError" || NETWORK.test(detail)) kind = "download";
+  // The message, not the class, says a download failed: a TypeError is also what a bug in the engine throws.
+  else if (name === "NetworkError" || NETWORK.test(detail)) kind = "download";
   return { kind, detail, ...at };
 }
+
+/**
+ * The failure of an engine worker that reported an error event, such as one whose script could not load. Nothing
+ * downloaded is lost, so the wording says that the next Run starts the engine again.
+ */
+export const workerFailure = (message: string): Failure => ({
+  kind: "engine",
+  detail: `its engine stopped (${message}). Press Run to start it again.`,
+});
 
 /** A share from 0 to 1 as a whole percentage, such as "40%". */
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -80,7 +90,8 @@ export interface LoopSummary {
 /**
  * Watches one run's model calls and says how the loop went. Besides midLoopStop()'s cases, a run whose requests
  * offered tools but whose model never called one stopped too: its answer guesses what a tool would have returned,
- * which is how Qwen3 0.6B failed T81a's measurement.
+ * which is how Qwen3 0.6B failed the tool-calling measurement
+ * (docs/research/book/tool-calling-on-small-browser-models.md).
  */
 export function loopWatch() {
   let calls = 0;

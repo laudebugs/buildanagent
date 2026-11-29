@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, test } from "vitest";
 import { inExcludedFolder } from "../scripts/offline-build.mjs";
-import { connectSources, MODEL_HOSTING } from "../src/playground/local-model/hosting.js";
 import { builtBook } from "./built.js";
 
 // Reads the pages test/built-book.ts built once for the whole run: the gallery renders every component in both themes
@@ -560,7 +559,7 @@ test("every page ends with a footer whose links to the repository and the author
   }
 });
 
-test("the content security policy allows the book's own origin and the local model's hosts, with no inline code", () => {
+test("the content security policy allows only the book's own origin, with no inline code", () => {
   const csp = policy();
   assert.deepEqual(csp.get("default-src"), ["'none'"]);
   assert.deepEqual(csp.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
@@ -569,17 +568,15 @@ test("the content security policy allows the book's own origin and the local mod
   for (const name of ["style-src", "font-src", "worker-src", "manifest-src", "form-action"]) {
     assert.deepEqual(csp.get(name), ["'self'"], name);
   }
-  // The playground's local model fetches its weights and library from these hosts (test/playground.test.ts).
-  assert.deepEqual(csp.get("connect-src"), ["'self'", ...connectSources(MODEL_HOSTING)]);
+  // Only the engine worker reaches the local model's hosts, under its own policy (test/playground.test.ts).
+  assert.deepEqual(csp.get("connect-src"), ["'self'"]);
   assert.deepEqual(csp.get("base-uri"), ["'none'"]);
   assert.deepEqual(csp.get("frame-ancestors"), ["'none'"]);
   for (const [name, sources] of csp) {
     for (const source of sources) {
       assert.doesNotMatch(source, /^'(unsafe-inline|unsafe-eval|unsafe-hashes|strict-dynamic)'$|^'(sha|nonce)/, source);
-      // A scheme or host would let another origin in. The exceptions are img-src's data: and connect-src's model hosts,
-      // which the assertion above pins exactly.
-      const allowed = (name === "img-src" && source === "data:") || (name === "connect-src" && source !== "'self'");
-      if (!allowed) assert.doesNotMatch(source, /:/, `${name} ${source}`);
+      // A scheme or host would let another origin in. The one exception is img-src's data:.
+      if (!(name === "img-src" && source === "data:")) assert.doesNotMatch(source, /:/, `${name} ${source}`);
     }
   }
 });

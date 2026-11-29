@@ -75,6 +75,16 @@ Vitest for the adapter, the bridge and the failure states; the service-worker te
 - **Network:** `127.0.0.1:47181` (38 requests), `huggingface.co` (5), `us.aws.cdn.hf.co` (1, the tokenizer's redirect) and `raw.githubusercontent.com` (1, the model library). Chrome logged no content security policy violation.
 - **Memory:** 75% free and 8,045 MB of swap before the run, 41% free and 7,989 MB of swap after it, so the guard (abort under 30% free or at 4 GB of swap growth) never fired.
 
+**The high code review's fixes (2026-11-29).** The library now loads from commit `146ed9cd4b4062e967b017fd2291f7106b50599f` of `mlc-ai/binary-mlc-llm-libs`, and each model's record carries sha384 hashes of its library, chat config and tokenizer. Every page is back to `connect-src 'self'`. The engine worker gets its own policy under `/playground/local-model/*`, which adds `https://huggingface.co`, `https://*.hf.co` and `https://raw.githubusercontent.com`. A probe in headless Chrome 143 on the built book confirmed that Chrome applies the worker's own policy: the worker fetched the 1.7B model's config, tokenizer and library, and the page's same fetches were blocked.
+
+The review also raised three notes on the spec, recorded here:
+
+- **The "replay unchanged" criterion holds only vacuously.** `03-tool-loop.ts` has no replay beside it in its chapter, so the real run could not show a replay staying the same. What holds is that the playground changes no replay on any page.
+- **Resume is tested with stubs only.** The interrupted download that resumes runs in `test/local-model-engine.test.ts` and `check:playground-local-model` against stand-ins for WebLLM. No real download was interrupted, so WebLLM's own shard cache is trusted, not tested.
+- **`check()` reports without throwing in a local run.** The examples' checks assert the scripted model's exact exchange, which a real model is not meant to reproduce. A throw would end the run at the first difference, before the reader sees what the model did, so a local run lists each check as held or not held and goes on.
+
+Two limits are known. The reply reaches the example whole: the fetch shim sends its server-sent events only after the model finishes, because the bridge must parse the complete JSON before it knows whether the reply is a tool call or an answer. And the two examples that price their calls show `claude-sonnet-5-5`'s illustrative prices in a local run; the run's console says so, and the model on the device costs nothing.
+
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)

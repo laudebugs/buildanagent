@@ -10,7 +10,8 @@
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
 //   words, and the next Run after the interruption finishes;
 // - a model that writes prose instead of the protocol's JSON is reported as stopping mid-loop;
-// - the frame keeps its own policy, connect-src 'none', and no request leaves the local server.
+// - the frame keeps its own policy, connect-src 'none', the stub worker runs under the policy _headers gives the
+//   engine worker, and no request leaves the local server.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground-local-model`. `--playwright <path>` (or PLAYWRIGHT_CORE) names a playwright-core folder where the
@@ -22,13 +23,14 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
-import { directives } from "./lib/headers.mjs";
+import { directives, headersFor, parseHeaders } from "./lib/headers.mjs";
 import { serveBook } from "./lib/offline-site.mjs";
 
 // The chapter that lists our SDK's first tool loop, whose recorded Qwen3 1.7B output the stub replays.
 const CHAPTER = "/call-workflow-loop/";
 const LISTING = "packages/sdk/examples/03-tool-loop.ts";
 const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
+const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_headers", import.meta.url)), "utf8"));
 
 // A WebGPU that offers an adapter with 16-bit floats, which is all the page asks before it starts the worker; the stub
 // engine needs no GPU. And a browser with no WebGPU at all.
@@ -76,8 +78,10 @@ async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, 
   });
   await context.route(`${origin}${worker.url}`, (route) => {
     requests.push(route.request().url());
+    // The stub goes out with the headers public/_headers gives the real worker's path, its own policy included.
     return route.fulfill({
       status: 200,
+      headers: Object.fromEntries(headersFor(RULES, worker.url)),
       contentType: "text/javascript",
       body: `globalThis.__stubScenario = ${JSON.stringify(scenario)};\n${worker.text}`,
     });

@@ -7,9 +7,13 @@
 // script and return our gateway's OpenAI-compatible adapter, whose every call goes through the local fetch shim to
 // that model. The adapter records each call's request in `calls`, in the shape ScriptedModel records it, so an example
 // that reads what the model was sent still can; its assertComplete() does nothing, because a real model follows no
-// script. A check then reports
-// without throwing, because the examples check the scripted model's exact exchange, which a real model is not meant
-// to reproduce, and a throw would end the run before the reader sees what the model did.
+// script. A check then reports without throwing, because the examples check the scripted model's exact exchange,
+// which a real model is not meant to reproduce, and a throw would end the run before the reader sees what the model
+// did.
+//
+// pricedScripted() keeps its catalog id and the anthropic provider in a local run, so createModel() still prices each
+// call and the example's budget code still has costs to read. Those costs are the catalog model's illustrative prices,
+// not the local model's, which costs nothing, so the run's console says so before the example's first line of output.
 import { createModel, type Model, type ModelAdapter } from "@buildanagent/gateway";
 import { openaiChat } from "@buildanagent/gateway/openai-chat";
 import { type RecordedRequest, ScriptedModel, type ScriptStep } from "@buildanagent/sdk/testing";
@@ -84,7 +88,13 @@ export function pricedScripted(
   id = "claude-sonnet-5-5",
 ): { adapter: ScriptedModel; model: Model } {
   const local = frameModel();
-  if (local !== undefined) return localModel(local, id, "anthropic");
+  if (local !== undefined) {
+    console.log(
+      `note - the costs below are ${id}'s catalog prices, which this example's scripted model uses to illustrate; ` +
+        `${local.id} runs on this device and costs nothing`,
+    );
+    return localModel(local, id, "anthropic");
+  }
   const adapter = new ScriptedModel(steps, { ref: { api: "anthropic-messages", provider: "anthropic" } });
   return { adapter, model: createModel({ adapter, id }) };
 }

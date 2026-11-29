@@ -60,33 +60,44 @@ test("the runner frame gets one policy of its own: sandboxed, no network, framed
   assert.deepEqual(policy.get("default-src"), ["'none'"]);
 });
 
-test("every other page keeps the book's policy, which lets it frame the runner and reach the model's hosts", () => {
-  // /playground/frame.html only redirects to FRAME_URL; it is listed to pin that a stray path fails closed. The
-  // engine worker gets the book's policy too, so its connect-src is the one that lets WebLLM fetch the weights.
-  const paths = [
-    "/",
-    "/talking-to-a-model/",
-    "/playground/frame.html",
-    "/playground/packages-sdk/01.ABC.js",
-    "/playground/local-model/engine.ABC.js",
-  ];
+test("every other page and file keeps the book's policy, which lets a page frame the runner and connect to itself", () => {
+  // /playground/frame.html only redirects to FRAME_URL; it is listed to pin that a stray path fails closed.
+  const paths = ["/", "/talking-to-a-model/", "/playground/frame.html", "/playground/packages-sdk/01.ABC.js"];
   for (const path of paths) {
     const policy = policyAt(path);
     assert.deepEqual(policy.get("frame-src"), ["'self'"], path);
     assert.deepEqual(policy.get("frame-ancestors"), ["'none'"], path);
-    assert.deepEqual(policy.get("connect-src"), ["'self'", ...connectSources(MODEL_HOSTING)], path);
+    assert.deepEqual(policy.get("connect-src"), ["'self'"], path);
     assert.deepEqual(policy.get("worker-src"), ["'self'"], path);
   }
 });
 
-test("connect-src names exactly the weights' host, its CDN and the model libraries' host", () => {
+test("the engine worker gets a policy of its own, which alone reaches the local model's hosts", () => {
+  const served = headersFor(rules, "/playground/local-model/engine.ABC.js");
+  // One policy, not the book's joined to it: a joined pair would have to satisfy both, and the book's blocks the hosts.
+  assert.equal(served.get("content-security-policy")?.match(/default-src/g)?.length, 1);
+  assert.equal(served.get("access-control-allow-origin"), "*");
+  const policy = policyAt("/playground/local-model/engine.ABC.js");
+  assert.deepEqual(policy.get("connect-src"), ["'self'", ...connectSources(MODEL_HOSTING)]);
+  assert.deepEqual(policy.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
+  assert.deepEqual(policy.get("worker-src"), ["'self'"]);
+  assert.deepEqual(policy.get("default-src"), ["'none'"]);
+  assert.deepEqual(policy.get("frame-ancestors"), ["'none'"]);
+  // Exactly one /* rule, which stage-dist.mjs needs to add a preview's noindex header.
+  assert.equal(rules.filter((rule) => rule.pattern === "/*").length, 1);
+});
+
+test("connect-src names exactly the weights' host, every host under hf.co and the libraries' host", () => {
   assert.deepEqual(connectSources(MODEL_HOSTING), [
     "https://huggingface.co",
-    "https://us.aws.cdn.hf.co",
+    "https://*.hf.co",
     "https://raw.githubusercontent.com",
   ]);
-  // Every source is an https origin with no path or wildcard, so the policy allows those hosts and nothing near them.
-  for (const source of connectSources(MODEL_HOSTING)) assert.equal(new URL(source).origin, source);
+  // Each source is an https origin, or a wildcard for the hosts under one domain, never a path or a bare scheme.
+  for (const source of connectSources(MODEL_HOSTING)) {
+    const host = source.replace(/^https:\/\/\*\./, "https://");
+    assert.equal(new URL(host).origin, host, source);
+  }
 });
 
 test("the bundles allow the frame's cross-origin module imports, and nothing else of the book does", () => {
