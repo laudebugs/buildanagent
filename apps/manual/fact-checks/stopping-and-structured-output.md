@@ -224,11 +224,24 @@ A summary of the chapter's key points restates claims the sections above already
 | 130 | A schema fixes the shape of the answer, never its truth, and even constrained decoding lets a refusal or a cut-off answer through. | § A schema fixes the shape of the answer | ✅ | § A schema fixes the shape of the answer; rows 40, 56, 57, 62 and 70. Row 40 for shape without truth, rows 56 and 57 for the refusal and the cut-off answer, rows 62 and 70 for the conclusion |
 | 131 | We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out. | § A schema fixes the shape of the answer | ✅ | § A schema fixes the shape of the answer; row 63 (⚠️) for the recommendation. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 63 (⚠️) records |
 
+## Plain-language rewrite (docs/chapter-4-plain-language, 2026-11-28)
+
+The chapter's prose was shortened and its three section headings reworded; no claim was added. Each row below rechecks a sentence whose wording changed, against the same evidence its earlier rows cite.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 132 | The three headings now read "A cap stops a run after a set count, and each SDK counts in its own unit", "Every run has two stop reasons: one from the model and one from the loop" and "A schema checks the shape of an answer, not whether it is true". | Section headings | ✅ | Each says what the section concludes, as rows 29 and 40 record. No other file links to the old anchors (`grep` over `apps/manual/src`) |
+| 133 | The capped AI SDK run's answer, `"tool-calls"`, is true but also misleading: the model's last response ended by asking for a tool, but the loop stopped because the cap ran out, and the result has no field that says so. | § Every run has two stop reasons | ✅ | Rows 29 and 105; `verify/vercel-ai-sdk/results/transcripts/07-agent-stop-conditions.json`. Wording follows the owner's reader note |
+| 134 | Both done-tool replays take two steps: `ping` returns "pong", then `finalAnswer` carries "42"; the AI SDK's `hasToolCall` ends the loop, ours ends `done` with `result.output`, and neither script's spare response is reached. Merged from two paragraphs into one. | § Every run has two stop reasons | ✅ | `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts` (`pong`, `"never reached"`), `packages/sdk/examples/08-stop-done-tool.ts` (`pong`, tools `ping,finalAnswer`) and both transcripts, which show two requests |
+| 135 | A cap of five or six leaves room for a failed call or two on a three-call task. | § A cap stops a run | ⚠️ | Arithmetic on the three calls of Chapter 1's order-status request; the margin is our judgement, as row 26 says |
+| 136 | A bus counts every stop the same way, so a bus company's count is the contrast with SDKs' differing units; the analogy register's `breaks` text says the same. | § A cap stops a run; `analogies.json` | ✅ | Row 9 vetted the analogy; this edit changes only its wording. |
+| 137 | The `max_steps` result is a deliberate design that moves the check into the types. | § Every run has two stop reasons | ✅ | Row 104 for the type check; the choice is the SDK README's own stated design, and the sentence now says "We chose" for our SDK instead of "In our reading" |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 114 |
+| ✅ confirmed | 119 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
-| ⚠️ unverified, our recommendation, marked as ours in the text | 5 (rows 26, 63, 81, 93 and 116) |
-| Total | 131 |
+| ⚠️ unverified, our recommendation, marked as ours in the text | 6 (rows 26, 63, 81, 93, 116 and 135) |
+| Total | 137 |
