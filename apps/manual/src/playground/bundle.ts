@@ -13,7 +13,7 @@
 // Node built-ins stay external. A bundle that still imports one is not runnable in a browser, so it is never written:
 // the caller lists it as skipped, with the imports that kept it out.
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { build, type Metafile, type Plugin } from "esbuild";
 
 /** One example to bundle: its path from the repository root, and the harness it sits in. */
@@ -41,6 +41,9 @@ const SHIMS = resolve(import.meta.dirname, "shims");
 /** The harnesses the playground runs, by their directory from the repository root. */
 export const PLAYGROUND_HARNESSES: ReadonlyMap<string, PlaygroundHarness> = new Map([
   ["packages/sdk", { mainPackage: "@buildanagent/sdk", checkShim: join(SHIMS, "sdk-check.ts") }],
+  ["verify/vercel-ai-sdk", { mainPackage: "ai", checkShim: join(SHIMS, "ai-sdk-check.ts") }],
+  ["verify/openai-agents-sdk", { mainPackage: "@openai/agents", checkShim: join(SHIMS, "openai-agents-check.ts") }],
+  ["verify/langchain", { mainPackage: "langchain", checkShim: join(SHIMS, "langchain-check.ts") }],
 ]);
 
 const EMPTY_MODULE = "export {};\n";
@@ -102,18 +105,44 @@ function playgroundResolver(repoRoot: string, harnessDir: string, harness: Playg
   };
 }
 
-/** The version of `name` that the bundle's inputs came from: a workspace package's own, or the installed one's. */
-function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): string | undefined {
-  const inputs = Object.keys(metafile.inputs).map((input) => resolve(repoRoot, input));
+/**
+ * The folders that `name`'s code in a bundle came from: its workspace package's `src/`, or each installed copy's
+ * package folder.
+ */
+function packageRootsOf(repoRoot: string, name: string, inputs: readonly string[]): string[] {
+  const roots = new Set<string>();
   const workspace = workspaceDir(repoRoot, name);
-  if (workspace !== undefined) {
-    const src = join(workspace, "src");
-    return inputs.some((input) => input.startsWith(`${src}/`)) ? readManifest(workspace).version : undefined;
+  if (workspace !== undefined && inputs.some((input) => input.startsWith(`${join(workspace, "src")}/`))) {
+    roots.add(workspace);
   }
   const marker = `/node_modules/${name}/`;
-  const input = inputs.find((path) => path.includes(marker));
-  if (input === undefined) return undefined;
-  return readManifest(input.slice(0, input.indexOf(marker) + marker.length - 1)).version;
+  for (const input of inputs) {
+    const at = input.indexOf(marker);
+    if (at >= 0) roots.add(input.slice(0, at + marker.length - 1));
+  }
+  return [...roots].sort();
+}
+
+/** A bundle that holds its harness's main package from more than one folder, which fails the build. */
+export class MixedPackageError extends Error {
+  override readonly name = "MixedPackageError";
+}
+
+/**
+ * The version of `name` that the bundle's inputs came from: a workspace package's own, or the installed one's. Throws
+ * when the inputs hold `name` from more than one folder. A stand-in resolves its bare imports from its own folder
+ * upward before the harness's, so an example and a stand-in can pull in two copies. The bundle would then run two
+ * versions, and checking one against the caption would say nothing of the other.
+ */
+export function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): string | undefined {
+  const inputs = Object.keys(metafile.inputs).map((input) => resolve(repoRoot, input));
+  const roots = packageRootsOf(repoRoot, name, inputs);
+  if (roots.length > 1) {
+    const listed = roots.map((root) => relative(repoRoot, root)).join(", ");
+    throw new MixedPackageError(`the bundle holds ${name} from more than one folder: ${listed}`);
+  }
+  const [root] = roots;
+  return root === undefined ? undefined : readManifest(root).version;
 }
 
 /**

@@ -748,25 +748,26 @@ Nine test files cover the offline work:
 
 `pnpm --filter @buildanagent/manual check:save-offline` drives the save control in Chromium. It saves the book from the keyboard until the progress bar reaches 100%, then reads a random chapter, the glossary and a new search offline. It removes the copy and checks that an unsaved chapter then shows the offline page, and it makes the worker's `Cache.put` refuse the space to check the partial state. On an iPhone 14 touch context, 390 pixels wide, it checks the buttons' 44 pixel targets and that nothing scrolls sideways. The two offline checks share their test build and server in `scripts/lib/offline-site.mjs`.
 
-## The playground runs our SDK's examples in a sandboxed frame
+## The playground runs four harnesses' examples in a sandboxed frame
 
-A reader's browser can run the examples of `packages/sdk` that a listing shows, against the scripted model, with no key and no network ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). T79 built the runner: the build step, a frame that holds the example, the page's side of the protocol, and the headers that keep the frame isolated. T80a added the panel and buttons a reader sees ([the panel section](#the-panel-docks-beside-the-chapter)); its script is the one page-side caller of `src/playground/host.ts`.
+A reader's browser can run the examples that a listing shows from four harnesses, `packages/sdk`, `verify/vercel-ai-sdk`, `verify/openai-agents-sdk` and `verify/langchain`, against a scripted model, with no key and no network ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). T79 built the runner: the build step, a frame that holds the example, the page's side of the protocol, and the headers that keep the frame isolated. T80a added the panel and buttons a reader sees ([the panel section](#the-panel-docks-beside-the-chapter)); its script is the one page-side caller of `src/playground/host.ts`. T82 added the AI SDK, OpenAI Agents and LangChain ([the section on them](#the-ai-sdk-openai-agents-and-langchain-run-through-their-own-scripted-models)).
 
 ### The build bundles each runnable example once
 
-`scripts/playground-build.ts` runs after Pagefind and before the offline step, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` (today only `packages/sdk`), and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-28 it bundles 26 examples and skips 3, each with its reason in the manifest.
+`scripts/playground-build.ts` runs after Pagefind and before the offline step, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` in `src/playground/bundle.ts`, and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-29 it bundles 58 examples and skips 10, and it prints each skipped one with its reason, which the manifest also records.
 
-An example is runnable when it passes three tests.
+An example is runnable when it passes four tests.
 
 - **It is a program.** Its file name starts with digits, as in `05-order-status-tool.ts`. The build skips a helper that examples import, such as `charge-tool.ts` or `lib/check.ts`, as "a helper module that examples import, not a program of its own".
 - **Its bundle needs no Node built-in.** esbuild builds for `platform: "browser"` with `node:*` external. `bundleHarness()` refuses to write a bundle that still imports one, and a test proves the refusal. A skipped example does not fail the build: the manifest records why it was skipped. `11-charge-crash-resume.ts` imports `node:http`, so the build skips it and names that import.
-- **Its bundle runs the version its caption shows.** Each `@buildanagent/*` package resolves to its `src/`, and the build fails when the resolved version of the harness's main package differs from the pin in the listing's caption.
+- **It is not replay-only.** `REPLAY_ONLY` in `src/playground/build.ts` lists the examples that bundle cleanly but fail in a browser for a reason no bundle shows, each with that reason. The build skips them before bundling, and a test fails when an entry is no longer a playground listing or no longer bundles.
+- **Its bundle runs the version its caption shows.** Each `@buildanagent/*` package resolves to its `src/`, and every other package resolves from the harness's own `node_modules`, at the harness's exact pin. The build fails when the resolved version of the harness's main package differs from the pin in the listing's caption, which comes from `src/data/harnesses.json` and the harness's `package.json`.
 
-Two more resolution rules let the examples run unchanged. The harness's `lib/check` resolves to a browser stand-in, `src/playground/shims/sdk-check.ts`. The gateway's Node-side test guard, which blocks real requests, resolves to an empty module, because the frame's own policy blocks every request. The examples share chunks of the SDK and zod, so `dist/playground/` is about 712 KB, where bundles without sharing would take about 15 MB. A content hash in each file name lets the files cache for good.
+Two more resolution rules let the examples run unchanged. Each harness's `lib/check` resolves to that harness's browser stand-in in `src/playground/shims/`, which `PLAYGROUND_HARNESSES` names. The gateway's Node-side test guard, which blocks real requests, resolves to an empty module, because the frame's own policy blocks every request. Each harness's examples share chunks of their SDK and zod. Our SDK's bundles take about 650 KB, where bundles without sharing would take about 15 MB. A content hash in each file name lets the files cache for good.
 
 ### The manifest maps each example to its bundle
 
-`dist/playground/manifest.json` has four fields: `format`, `frame` (the frame page's URL), `examples` and `skipped`. Each entry in `examples` is keyed by the example's path from the repository root and holds the bundle's URL, the pin from its caption and, when the example's Node run recorded one, the path of its transcript. `16-cost-per-solved-task.ts` makes no model call, so it has no transcript. `skipped` maps each skipped path to its reason.
+`dist/playground/manifest.json` has six fields: `format`, `frame` (the frame page's URL), `examples`, `skipped`, `harnesses` (each harness's source packs for the editor) and `compiler` (esbuild's WebAssembly binary). Each entry in `examples` is keyed by the example's path from the repository root and holds the bundle's URL, the pin from its caption, the `version` of the harness's main package that the bundle holds and, when the example's Node run recorded one, the path of its transcript. The build fails before it writes a `version` that differs from the pin. `16-cost-per-solved-task.ts` makes no model call, so it has no transcript. `skipped` maps each skipped path to its reason.
 
 ### The frame runs one bundle and the host listens
 
@@ -801,21 +802,23 @@ The frame's policy replaces the book's because Cloudflare applies every policy a
 
 ### The stand-in's `check()` reports every check, then throws on a failure, as the Node one does
 
-`check(cond, msg)` in the stand-in reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, and T81b still decides how a real model's failures read.
+The four stand-ins share one `check()`, from `src/playground/shims/frame-check.ts`. `check(cond, msg)` reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, and T81b still decides how a real model's failures read.
 
 ### How to run `check:playground`
 
-`check:playground` runs every bundle in Chromium on a real book page, under the book's own headers and the Worker's `html_handling`, which `serveBook()` in `scripts/lib/offline-site.mjs` imitates: a request for `/playground/frame.html` redirects to `/playground/frame`. That redirect keeps the query string and leaves a name with no file behind it alone, as Cloudflare does. The check therefore reaches the frame at its served path. Build the book first. The check needs Playwright's Chromium, like the other `check:*` scripts, and loads Playwright through `scripts/lib/browser-check.mjs`.
+`check:playground` runs every bundle in Chromium on a real book page, under the book's own headers and the Worker's `html_handling`, which `serveBook()` in `scripts/lib/offline-site.mjs` imitates: a request for `/playground/frame.html` redirects to `/playground/frame`. That redirect keeps the query string and leaves a name with no file behind it alone, as Cloudflare does. The check therefore reaches the frame at its served path. Build the book first. The check needs Playwright's Chromium, like the other `check:*` scripts, and loads Playwright through `scripts/lib/browser-check.mjs`. Two flags help on a machine whose workspace has no Playwright: `--playwright <path>` (or `PLAYWRIGHT_CORE`) names a `playwright-core` folder, and `--channel chrome` launches the installed Chrome in place of Playwright's Chromium.
 
 ```sh
 pnpm --filter @buildanagent/manual build
 pnpm --filter @buildanagent/manual check:playground
+pnpm --filter @buildanagent/manual check:playground -- --channel chrome
 ```
 
 The check fails unless:
 
 - each example finishes, and at least one of its checks holds;
 - for each example with a Node transcript, the checks that held match the transcript's checks in order;
+- every harness in the manifest runs at least one example, and each entry's `version` matches its pin;
 - every message from the frame comes from the origin `"null"`;
 - the page's attempt to read the frame's `localStorage` throws a `SecurityError`;
 - the frame's response carries its own policy with `connect-src 'none'`;
@@ -823,7 +826,25 @@ The check fails unless:
 - a reload probe, a second such bundle, reloads its own frame and never finishes, and the run must end as an error, not run the bundle twice;
 - no request leaves the local server, which blocks any that tries and records it.
 
-As of 2026-11-28, all 26 examples pass, and 25 have a transcript to match. `test/playground.test.ts` covers the rest without a browser: the header rules over the real `_headers` and `previewHeaders` from `stage-dist.mjs`, the stand-in's exports against the real module's, the Node-import and pin checks, the shared chunks and the offline exclusion. `typecheck` also runs `src/playground/shims/tsconfig.json`, because the stand-in imports packages whose gateway code needs Node's types, not the manual's DOM library.
+As of 2026-11-29, all 58 examples pass in headless Chrome, and 56 have a transcript to match. `test/playground.test.ts` covers the rest without a browser: the header rules over the real `_headers` and `previewHeaders` from `stage-dist.mjs`, each stand-in's exports against the real module's, the Node-import and pin checks for one example of each harness, the replay-only list, the shared chunks and the offline exclusion. `typecheck` also runs `src/playground/shims/tsconfig.json`, because our SDK's stand-in imports packages whose gateway code needs Node's types, not the manual's DOM library. It then runs one `tsconfig.<harness>.json` for each third-party stand-in, which resolves that SDK from its harness's `node_modules`, as the bundler does.
+
+### The AI SDK, OpenAI Agents and LangChain run through their own scripted models
+
+T82 made three more harnesses runnable, and each example still runs against the scripted model its Node run uses. Each SDK's own test model enters through the seam that SDK already offers for a model object. The AI SDK's stand-in, `ai-sdk-check.ts`, builds the same `MockLanguageModelV4` from `ai/test` that `lib/check.ts` builds. The OpenAI Agents examples build their own `ScriptedModel` from `@openai/agents/testing`, and the LangChain examples build theirs with `fakeModel()` from `langchain`. Their stand-ins, `openai-agents-check.ts` and `langchain-check.ts`, therefore keep only `check()`, the tracing-off `runner` and the message helpers. Every stand-in drops the live mode and the transcript recorder, which only a Node run needs.
+
+esbuild builds for `platform: "browser"`, which turns on the `browser` export condition. The bundles therefore take `agents-core`'s `dist/shims/shims-browser.mjs`, `langchain`'s `dist/browser.js` and `@langchain/langgraph`'s `dist/web.js`, and none of them keeps a `node:` import. As of 2026-11-29 the build resolves these versions, and each matches its caption's pin:
+
+| Harness | Main package | Runs in the playground | Replay-only, and why |
+| --- | --- | --- | --- |
+| `verify/vercel-ai-sdk` | `ai` 7.0.173 | 15 examples, `01` to `14` and `16`, the MCP example `08` included, because its transport is in-process | `15-write-crash-idempotency.ts` imports `node:child_process`, `node:fs`, `node:http`, `node:os`, `node:path` and `node:url`; `17-keyword-retrieval.ts` imports `node:fs` |
+| `verify/openai-agents-sdk` | `@openai/agents` 0.22.0 | 10 examples: `02` to `06`, `09` to `12` and the realtime session `14` | `13-computer-use-approval.ts` encodes its screenshots with Node's global `Buffer` |
+| `verify/langchain` | `langchain` 1.6.6 | 7 examples: `05` to `09`, `11` and `12` | `03-human-in-the-loop.ts` and `10-triage-agent.ts` pause with `humanInTheLoopMiddleware`, whose `interrupt()` reads the run from an `AsyncLocalStorage` that only LangGraph's Node entry installs |
+
+The book lists only these examples of the three harnesses, so the others, such as OpenAI Agents' `01-hello-agent.ts`, get no bundle. The bundler skips the two AI SDK examples, because their bundles keep a `node:` import. `REPLAY_ONLY` holds the other three, because those examples bundle cleanly and fail only when they run.
+
+A tab of these harnesses becomes runnable the same way a tab of our SDK does. The build marks each listing with its file and harness, and the page shows Try it for each listing whose file is a key of the manifest's `examples`. The three harnesses cost more to download than ours. Their shared chunks hold about 0.8 MB for the AI SDK, 1.9 MB for OpenAI Agents and 1.5 MB for LangChain, against 0.6 MB for our SDK, before compression. Their editor packs are larger too: with Brotli, the types packs take 0.67 MB, 0.90 MB and 1.31 MB, against 0.62 MB for ours.
+
+None of these harnesses' runs goes through a `fetch`, because each SDK's test model answers in process. The local model of [T81b](../../docs/todos/ready/T81b-playground-local-model-engine.md) therefore needs two follow-ups before it can serve them, each a local `fetch` over the chat-completions wire format. [T81d](../../docs/todos/ready/T81d-playground-local-model-for-more-sdks.md) covers the AI SDK through `createOpenAI({ baseURL, fetch }).chat(id)`, because the bare call uses the Responses API. [T81e](../../docs/todos/ready/T81e-playground-local-model-for-agents-and-langchain.md) covers OpenAI Agents through `OpenAIChatCompletionsModel` (the default is Responses) and LangChain through `ChatOpenAI`'s `configuration.fetch`.
 
 ### The panel docks beside the chapter
 
@@ -952,7 +973,7 @@ The build writes two packs beside each harness's bundles, each hashed into its f
 - **The types pack** holds every file TypeScript 6 reads to check the harness's examples: the examples, the sources and declarations they import, the `package.json` files that resolve them, the lib files, how each link resolved and the harness's compiler options. The build checks the examples with TypeScript 6 and fails on an error, so the editor never shows a squiggle that the repository's check does not. The TypeScript worker builds its file system from this pack when the reader opens the playground.
 - **The runtime pack** holds every file esbuild reads to bundle those examples, and how each import resolved, taken from esbuild's metafile. The compiler rebuilds an edited example from these files with the options and stand-ins of `bundle.ts`, so an unedited example compiles to the program its prebuilt bundle runs. It loads at the first run of an edit, with the compiler. An import the pack lacks shows as a compile error in the strip.
 
-Paths inside a pack are virtual: the repository root becomes `/repo`, and no path of the machine that built the book ships. `test/playground-editor.test.ts` compiles every example from its pack alone and compares the result with the prebuilt bundle.
+Paths inside a pack are virtual: the repository root becomes `/repo`, and no path of the machine that built the book ships. `test/playground-editor.test.ts` compiles every example of our SDK, and one example of each other harness, from its pack alone and compares the result with the prebuilt bundle. One difference stays for the other harnesses, which ship CommonJS modules. esbuild gives `__toESM()` its Node-mode flag for a `.js` importer in a `"type": "module"` package only when it reads that file from disk, so a compiled edit lacks the flag where the prebuilt bundle has it. The flag changes only a default import of a CommonJS module that sets `__esModule`. In these bundles that means `p-queue`, and `@langchain/core` and `langsmith` both check for its `.default` themselves.
 
 #### The problems strip lists what the squiggles mark
 

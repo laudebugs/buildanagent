@@ -10,7 +10,14 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { Book } from "../book/load.js";
 import { transcriptPathOf } from "../book/transcripts.js";
-import { analyseExample, bundleHarness, harnessOf, PLAYGROUND_HARNESSES, pinMismatch } from "./bundle.js";
+import {
+  analyseExample,
+  bundleHarness,
+  harnessOf,
+  MixedPackageError,
+  PLAYGROUND_HARNESSES,
+  pinMismatch,
+} from "./bundle.js";
 import { FRAME_URL } from "./paths.js";
 import { type TransferSizes, transferSizes } from "./sizes.js";
 import { runtimePack, typesPack } from "./source-pack.js";
@@ -18,10 +25,19 @@ import { runtimePack, typesPack } from "./source-pack.js";
 /** The manifest's format, raised when a field changes meaning. */
 export const PLAYGROUND_FORMAT = 2;
 
-/** One runnable example: its bundle's URL, the pin its listing's caption shows and its Node run's transcript. */
+/**
+ * One runnable example: its bundle's URL, the pin its listing's caption shows, the version the bundle was built from
+ * and its Node run's transcript.
+ */
 export interface PlaygroundEntry {
   readonly bundle: string;
   readonly pin: string;
+  /**
+   * The version of the harness's main package that the bundle holds, resolved from the harness's own `node_modules`
+   * (or a workspace package's `package.json`). It equals the pin's version, or the build fails; an example that never
+   * imports the main package has none.
+   */
+  readonly version?: string;
   /** The example's text as the book ships it, which the editor opens: a plain-text file beside the bundle. */
   readonly source: string;
   /**
@@ -67,6 +83,27 @@ export function playgroundSources(book: Book): { path: string; harness: string; 
   return [...sources.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
+// The interrupt() of LangGraph's browser entry finds no run to pause: it reads the run's config from an
+// AsyncLocalStorage that only the Node entry installs, from node:async_hooks.
+const LANGGRAPH_INTERRUPT =
+  "pauses with humanInTheLoopMiddleware, whose interrupt() reads the run from Node's AsyncLocalStorage, which " +
+  "LangGraph's browser entry lacks";
+
+/**
+ * Examples that bundle for the browser but cannot run there, for a reason no bundle shows, each with that reason.
+ * They stay replay-only. check:playground runs every other bundle, so a new example that fails in the browser fails
+ * that check until it is added here. CI has no Playwright and does not run the check, so run it against a build
+ * before merging a change to the playground.
+ */
+export const REPLAY_ONLY: ReadonlyMap<string, string> = new Map([
+  ["verify/langchain/examples/03-human-in-the-loop.ts", LANGGRAPH_INTERRUPT],
+  ["verify/langchain/examples/10-triage-agent.ts", LANGGRAPH_INTERRUPT],
+  [
+    "verify/openai-agents-sdk/examples/13-computer-use-approval.ts",
+    "encodes its screenshots with Node's global Buffer, which a browser does not have",
+  ],
+]);
+
 // A book example is a numbered program, such as 05-order-status-tool.ts. A listing may also show a helper module that
 // examples import, such as a tool's definition, which does nothing when run on its own.
 const EXAMPLE_NAME = /^\d+-[^/]*\.ts$/;
@@ -78,12 +115,12 @@ const urlOf = (dist: string, file: string) => `/${relative(dist, file).split(sep
 const shortHash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase();
 
 /** Writes `text` into `dir` as `<name>.<hash>.json` and returns it as a download. */
-function writeHashed(dist: string, dir: string, name: string, value: unknown): PlaygroundDownload {
+async function writeHashed(dist: string, dir: string, name: string, value: unknown): Promise<PlaygroundDownload> {
   const text = JSON.stringify(value);
   const hash = shortHash(text);
   const path = join(dir, `${name}.${hash}.json`);
   writeFileSync(path, text);
-  return { url: urlOf(dist, path), ...transferSizes(Buffer.from(text)) };
+  return { url: urlOf(dist, path), ...(await transferSizes(Buffer.from(text))) };
 }
 
 /** Writes an example's text into `dir` as `<name>.<hash>.txt` and returns its URL. */
@@ -97,14 +134,82 @@ function writeSource(dist: string, dir: string, repoRoot: string, path: string):
 }
 
 /** Copies esbuild's WebAssembly binary into the playground folder, named for its version. */
-function writeCompiler(dist: string, out: string): PlaygroundDownload {
+async function writeCompiler(dist: string, out: string): Promise<PlaygroundDownload> {
   const require = createRequire(import.meta.url);
   const manifestPath = require.resolve("esbuild-wasm/package.json");
   const version = (JSON.parse(readFileSync(manifestPath, "utf8")) as { version: string }).version;
   const target = join(out, "compiler", `esbuild-${version}.wasm`);
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(join(dirname(manifestPath), "esbuild.wasm"), target);
-  return { url: urlOf(dist, target), ...transferSizes(readFileSync(target)) };
+  return { url: urlOf(dist, target), ...(await transferSizes(readFileSync(target))) };
+}
+
+/**
+ * Maps `items` through `fn`, at most `limit` at a time, and returns the results in the items' order, so the build's
+ * output does not depend on which call finishes first. After the first rejection, no worker starts another item.
+ */
+export async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      const index = next++;
+      try {
+        results[index] = await fn(items[index] as T);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+// How many analyses, or harness builds, run at once. Most of a harness build's time is the Brotli measure of its two
+// packs (sizes.ts), which runs on libuv's thread pool of four threads by default, so four harnesses keep it full.
+const CONCURRENT_BUILDS = 4;
+
+type Analysis =
+  | { readonly kind: "skipped"; readonly reason: string }
+  | { readonly kind: "ok"; readonly value: Awaited<ReturnType<typeof analyseExample>> }
+  | { readonly kind: "failed"; readonly message: string };
+
+/** An analysis step's result, before `analyseAll` throws on `"mixed"`, so callers never see that kind. */
+type Step = Analysis | { readonly kind: "mixed"; readonly message: string };
+
+/** Why `source` is not analysed, or undefined when it is. */
+function skipReason(source: { readonly path: string }): string | undefined {
+  if (!EXAMPLE_NAME.test(basename(source.path))) {
+    return "a helper module that examples import, not a program of its own";
+  }
+  return REPLAY_ONLY.get(source.path);
+}
+
+/**
+ * Analyses `sources` concurrently and returns the results in their order. Every analysis finishes before the first
+ * `MixedPackageError`, in the sources' order, is thrown, so the error does not depend on which analysis ends first.
+ */
+export async function analyseAll<S extends { readonly path: string }>(
+  sources: readonly S[],
+  analyse: (source: S) => Promise<Awaited<ReturnType<typeof analyseExample>>>,
+): Promise<Analysis[]> {
+  const analyses = await mapLimited(sources, CONCURRENT_BUILDS, async (source): Promise<Step> => {
+    const reason = skipReason(source);
+    if (reason !== undefined) return { kind: "skipped", reason };
+    try {
+      return { kind: "ok", value: await analyse(source) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Two copies of the main package fail the build, as a pin mismatch does; any other error only skips the example.
+      if (error instanceof MixedPackageError) return { kind: "mixed", message: `${source.path}: ${message}` };
+      return { kind: "failed", message };
+    }
+  });
+  const mixed = analyses.find((analysis) => analysis.kind === "mixed");
+  if (mixed !== undefined) throw new Error(mixed.message);
+  return analyses.filter((analysis): analysis is Analysis => analysis.kind !== "mixed");
 }
 
 /** Bundles every playground example of `book` into `dist`, and writes and returns the manifest. */
@@ -113,30 +218,30 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
   const out = join(dist, "playground");
   const examples: Record<string, PlaygroundEntry> = {};
   const skipped: Record<string, string> = {};
-  const runnable = new Map<string, { path: string; pin: string }[]>();
-  for (const source of playgroundSources(book)) {
-    if (!EXAMPLE_NAME.test(basename(source.path))) {
-      skipped[source.path] = "a helper module that examples import, not a program of its own";
+  const runnable = new Map<string, { path: string; pin: string; version: string | undefined }[]>();
+  const sources = playgroundSources(book);
+  // The analyses run concurrently, and their results are read in the sources' order, as a loop would read them.
+  const analyses = await analyseAll(sources, (source) => analyseExample(repoRoot, source));
+  for (const [index, source] of sources.entries()) {
+    const analysis = analyses[index] as Analysis;
+    if (analysis.kind === "skipped") {
+      skipped[source.path] = analysis.reason;
       continue;
     }
-    let analysis: Awaited<ReturnType<typeof analyseExample>>;
-    try {
-      analysis = await analyseExample(repoRoot, source);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      skipped[source.path] = `does not bundle for the browser: ${message.split("\n")[0]}`;
+    if (analysis.kind === "failed") {
+      skipped[source.path] = `does not bundle for the browser: ${analysis.message.split("\n")[0]}`;
       continue;
     }
-    if (analysis.nodeImports.length > 0) {
-      skipped[source.path] = `imports ${analysis.nodeImports.join(", ")}, which a browser does not have`;
+    if (analysis.value.nodeImports.length > 0) {
+      skipped[source.path] = `imports ${analysis.value.nodeImports.join(", ")}, which a browser does not have`;
       continue;
     }
-    const mismatch = pinMismatch(source.pin, harnessOf(source.harness).mainPackage, analysis.resolvedVersion);
+    const mismatch = pinMismatch(source.pin, harnessOf(source.harness).mainPackage, analysis.value.resolvedVersion);
     if (mismatch !== undefined) throw new Error(`${source.path}: ${mismatch}`);
-    runnable.set(source.harness, [...(runnable.get(source.harness) ?? []), source]);
+    const example = { ...source, version: analysis.value.resolvedVersion };
+    runnable.set(source.harness, [...(runnable.get(source.harness) ?? []), example]);
   }
-  const harnesses: Record<string, PlaygroundHarnessPacks> = {};
-  for (const [harnessDir, sources] of runnable) {
+  const built = await mapLimited([...runnable], CONCURRENT_BUILDS, async ([harnessDir, sources]) => {
     const outdir = join(out, harnessDir.replaceAll("/", "-"));
     // The frame page and its script come from public/; only the bundles and the manifest are this step's.
     rmSync(outdir, { recursive: true, force: true });
@@ -151,21 +256,28 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
       writeFileSync(file.path, file.text);
     }
     const paths = sources.map((source) => source.path);
-    harnesses[harnessDir] = {
-      types: writeHashed(dist, outdir, "types", typesPack(repoRoot, harnessDir, paths)),
-      runtime: writeHashed(dist, outdir, "runtime", await runtimePack(repoRoot, harnessDir, paths)),
+    const packs: PlaygroundHarnessPacks = {
+      types: await writeHashed(dist, outdir, "types", typesPack(repoRoot, harnessDir, paths)),
+      runtime: await writeHashed(dist, outdir, "runtime", await runtimePack(repoRoot, harnessDir, paths)),
     };
-    for (const source of sources) {
+    const entries: [string, PlaygroundEntry][] = sources.map((source) => {
       const entry = bundles.entries.get(source.path);
       if (entry === undefined) throw new Error(`esbuild wrote no bundle for ${source.path}`);
       const transcript = transcriptPathOf(harnessDir, source.path);
       const base = {
         bundle: urlOf(dist, entry),
         pin: source.pin,
+        ...(source.version === undefined ? {} : { version: source.version }),
         source: writeSource(dist, outdir, repoRoot, source.path),
       };
-      examples[source.path] = existsSync(join(repoRoot, transcript)) ? { ...base, transcript } : base;
-    }
+      return [source.path, existsSync(join(repoRoot, transcript)) ? { ...base, transcript } : base];
+    });
+    return { harnessDir, packs, entries };
+  });
+  const harnesses: Record<string, PlaygroundHarnessPacks> = {};
+  for (const { harnessDir, packs, entries } of built) {
+    harnesses[harnessDir] = packs;
+    for (const [path, entry] of entries) examples[path] = entry;
   }
   mkdirSync(out, { recursive: true });
   const manifest: PlaygroundManifest = {
@@ -174,7 +286,7 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
     examples,
     skipped,
     harnesses,
-    compiler: writeCompiler(dist, out),
+    compiler: await writeCompiler(dist, out),
   };
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
