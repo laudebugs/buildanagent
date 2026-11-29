@@ -1,0 +1,110 @@
+// The playground panel's state that needs no page (book plan BK25): its width, what the reader stored, and which listings
+// can run. src/scripts/playground.ts uses it, and test/playground-panel.test.ts tests it.
+
+/** Where the reader's panel width is kept, in pixels. */
+export const WIDTH_KEY = "manual-playground-width";
+
+/** Where the reader's dismissal of the playground note is kept. */
+export const NOTE_KEY = "manual-playground-note-dismissed";
+
+/** The narrowest panel that still shows a line of code and the Run button. */
+export const MIN_PANEL = 320;
+
+/** The narrowest chapter column the panel leaves beside it. */
+export const MIN_CHAPTER = 360;
+
+/** The panel's width before the reader moves the divider. */
+export const DEFAULT_PANEL = 560;
+
+/** How far one arrow key moves the divider. */
+export const KEY_STEP = 32;
+
+/**
+ * The panel width to use: `wanted`, or the default when none is stored, kept between MIN_PANEL and the width that
+ * leaves the chapter MIN_CHAPTER. A viewport too narrow for both gives the panel all of it, as an overlay.
+ */
+export function clampWidth(wanted: number | undefined, viewport: number): number {
+  const widest = viewport - MIN_CHAPTER;
+  if (widest < MIN_PANEL) return viewport;
+  const width = Number.isFinite(wanted) ? (wanted as number) : DEFAULT_PANEL;
+  return Math.round(Math.min(widest, Math.max(MIN_PANEL, width)));
+}
+
+/** Whether the viewport has room for the chapter beside the panel; if not, the panel covers the page. */
+export function docks(viewport: number): boolean {
+  return viewport - MIN_CHAPTER >= MIN_PANEL;
+}
+
+/** The part of storage the panel uses, so a test can pass a fake one. */
+export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;
+
+/** A stored value, or null when there is none or the browser refuses storage (a private window, a quota, a policy). */
+export function readStored(storage: KeyValueStore | undefined, key: string): string | null {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stores a value; returns false when the browser refuses, and the panel then keeps the value for this page only. */
+export function writeStored(storage: KeyValueStore | undefined, key: string, value: string): boolean {
+  try {
+    storage?.setItem(key, value);
+    return storage !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The stored panel width in pixels, or undefined when none is stored or it is not a number. */
+export function storedWidth(storage: KeyValueStore | undefined): number | undefined {
+  const value = Number.parseInt(readStored(storage, WIDTH_KEY) ?? "", 10);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** The parts of dist/playground/manifest.json the panel reads. */
+export interface PanelManifest {
+  readonly frame: string;
+  readonly examples: Readonly<Record<string, { readonly bundle: string; readonly pin: string }>>;
+}
+
+/** Whether a fetched value is a playground manifest the panel can use; anything else turns the playground off. */
+export function isManifest(value: unknown): value is PanelManifest {
+  if (typeof value !== "object" || value === null) return false;
+  const { frame, examples } = value as Record<string, unknown>;
+  if (typeof frame !== "string" || typeof examples !== "object" || examples === null) return false;
+  return Object.values(examples).every(
+    (entry) =>
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof (entry as Record<string, unknown>).bundle === "string" &&
+      typeof (entry as Record<string, unknown>).pin === "string",
+  );
+}
+
+/**
+ * The harnesses whose SDK cannot run in a browser: the Claude Agent SDK and the Copilot SDK start a command-line
+ * process, Cloudflare Agents need the Workers runtime, and Pi's coding agent reads files and starts processes (the
+ * research report, docs/research/book/browser-playground.md). Any other harness that has no bundle yet is waiting for
+ * one.
+ */
+export const NODE_ONLY = new Set([
+  "verify/claude-agent-sdk",
+  "verify/copilot-sdk",
+  "verify/cloudflare-agents",
+  "verify/pi",
+]);
+
+/** How the panel offers a listing: run it, wait for its bundle, or run it in Node only. */
+export type Availability = "runnable" | "not-yet" | "node-only";
+
+export function availabilityOf(manifest: PanelManifest, file: string, harness: string): Availability {
+  if (manifest.examples[file] !== undefined) return "runnable";
+  return NODE_ONLY.has(harness) ? "node-only" : "not-yet";
+}
+
+/** The command that runs a harness's examples on the reader's machine, from a clone of the repository. */
+export function localCommand(harness: string): string {
+  return `pnpm --filter ./${harness} test`;
+}
