@@ -114,13 +114,16 @@ export function summarise(records) {
 }
 
 /** A row's place in the table: T81a's Qwen3 sizes in order, then every other model in the file's order. */
-const sizeRank = (size) => (SIZES.includes(size) ? SIZES.indexOf(size) : SIZES.length);
+const sizeRank = (size) => {
+  const index = SIZES.indexOf(size);
+  return index === -1 ? SIZES.length : index;
+};
 
 /** Whether a row ran on WebLLM, whose bridges the rule judges; Transformers.js rows are reported only. */
 const onWebllm = (row) => row.bridge.startsWith("webllm-");
 
 /** Whether a row holds every run its listings call for. */
-const complete = (row) => row.runs >= row.listings * RUNS_PER_LISTING;
+const hasAllRuns = (row) => row.runs >= row.listings * RUNS_PER_LISTING;
 
 /** The rule's verdict for each size and the picker's outcome, from the WebLLM rows only. */
 export function verdict(rows) {
@@ -151,7 +154,7 @@ export function otherVerdicts(rows) {
       model: row.model,
       bridge: row.bridge,
       passes: row.share >= THRESHOLD,
-      complete: complete(row),
+      complete: hasAllRuns(row),
     }));
 }
 
@@ -192,6 +195,39 @@ function print(rows) {
   }
 }
 
+/**
+ * The verdict lines under the table: one for each model outside the Qwen3 sizes, one for each model that did not
+ * load, then, only when the file holds a Qwen3 size, the Qwen3 verdicts and the picker's outcome.
+ */
+export function verdictLines(records, rows) {
+  const lines = [];
+  for (const other of otherVerdicts(rows)) {
+    const state = other.passes ? "passes" : "fails";
+    const note = other.complete ? "" : " (incomplete, so provisional)";
+    lines.push(
+      `${other.model}: ${state} with ${other.bridge}${note} (the rule: at least ${THRESHOLD * 100}% of runs finish)`,
+    );
+  }
+  for (const record of records.filter((r) => r.outcome === "load-error")) {
+    lines.push(`A model did not load: ${record.key}: ${record.detail}`);
+  }
+  // A file of T81f's models alone, even one whose every model failed to load, has no Qwen3 verdict to print.
+  if (!records.some((record) => SIZES.includes(record.cell?.size))) return lines;
+  const result = verdict(rows);
+  for (const size of SIZES) {
+    const state = !result.measured.includes(size) ? "not measured" : result.passes[size] ? "passes" : "fails";
+    lines.push(
+      `Qwen3 ${size.toUpperCase()}: ${state} (at least ${THRESHOLD * 100}% of runs finished with a WebLLM bridge)`,
+    );
+  }
+  const short = rows.filter((row) => onWebllm(row) && !hasAllRuns(row));
+  if (short.length > 0 || result.measured.length < SIZES.length) {
+    lines.push("Warning: the measurement is incomplete, so the outcome below is provisional.");
+  }
+  lines.push(`Outcome for the picker: ${result.outcome}.`);
+  return lines;
+}
+
 function main() {
   const file = process.argv[2] ?? DEFAULT_RESULTS;
   if (!existsSync(file)) throw new Error(`no results file at ${file}`);
@@ -199,31 +235,7 @@ function main() {
   const rows = summarise(records);
   print(rows);
   console.log("");
-  const others = otherVerdicts(rows);
-  for (const other of others) {
-    const state = other.passes ? "passes" : "fails";
-    const note = other.complete ? "" : " (incomplete, so provisional)";
-    console.log(
-      `${other.model}: ${state} with ${other.bridge}${note} (the rule: at least ${THRESHOLD * 100}% of runs finish)`,
-    );
-  }
-  for (const record of records.filter((r) => r.outcome === "load-error")) {
-    console.log(`A model did not load: ${record.key}: ${record.detail}`);
-  }
-  // A file of T81f's models alone, even one whose every model failed to load, has no Qwen3 verdict to print.
-  if (!records.some((record) => SIZES.includes(record.cell?.size))) return;
-  const result = verdict(rows);
-  for (const size of SIZES) {
-    const state = !result.measured.includes(size) ? "not measured" : result.passes[size] ? "passes" : "fails";
-    console.log(
-      `Qwen3 ${size.toUpperCase()}: ${state} (at least ${THRESHOLD * 100}% of runs finished with a WebLLM bridge)`,
-    );
-  }
-  const short = rows.filter((row) => onWebllm(row) && !complete(row));
-  if (short.length > 0 || result.measured.length < SIZES.length) {
-    console.log("Warning: the measurement is incomplete, so the outcome below is provisional.");
-  }
-  console.log(`Outcome for the picker: ${result.outcome}.`);
+  for (const line of verdictLines(records, rows)) console.log(line);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

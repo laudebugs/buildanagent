@@ -500,9 +500,8 @@ async function main() {
           Array.from({ length: opts.runs }, (_, run) => `${cell.name}|${l.name}|${run}`),
         );
         const left = keys.filter((key) => !done.has(key)).length;
-        console.log(
-          `${cell.name}: ${left} of ${keys.length} runs pending, ${LOADED_GB[cell.size]} GB to load, ${JSON.stringify(cell.spec)}`,
-        );
+        const load = `${LOADED_GB[cell.size]} GB to load`;
+        console.log(`${cell.name}: ${left} of ${keys.length} runs pending, ${load}, ${JSON.stringify(cell.spec)}`);
       }
       console.log(`dry run: ${cells.length} cells, ${listings.length} listings, results in ${shown}; nothing launched`);
       return;

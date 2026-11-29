@@ -87,7 +87,7 @@ Each licence comes from the original model's card on Hugging Face, read through 
 - **Granite 4.1 3B** ([ibm-granite/granite-4.1-3b](https://huggingface.co/ibm-granite/granite-4.1-3b), Apache-2.0). WebLLM 0.2.89 has no prebuilt entry for it, and `binary-mlc-llm-libs` has no library, so the playground could not load it without a build of our own.
 - **Salesforce xLAM** (`xLAM-2-1b-fc-r`, `xLAM-2-3b-fc-r` and `Llama-xLAM-2-8b-fc-r`). Their cards state CC-BY-NC-4.0, which forbids commercial use, so the book could not offer them to every reader.
 
-The owner's first table also named LFM2.5 1.2B Thinking, but no MLC build of it exists as of 2026-11-29: Hugging Face lists GGUF, MLX and ONNX builds, and mlc-ai publishes only the Instruct and 350M variants of LFM2.5. The measurement therefore used LFM2.5 1.2B Instruct.
+The owner's first table also named LFM2.5 1.2B Thinking, but we found no MLC build of it as of 2026-11-29: Hugging Face lists GGUF, MLX and ONNX builds, and mlc-ai publishes only the Instruct and 350M variants of LFM2.5. The measurement therefore used LFM2.5 1.2B Instruct.
 
 ## The picker adds none of the six, and a follow-up should test each model's own tool format
 

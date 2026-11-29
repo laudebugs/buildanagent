@@ -62,7 +62,8 @@ async function measure(spec: MeasuredSpec, libraryCommit: string): Promise<Measu
     .sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }));
   if (!files.some((file) => file.path === "tensor-cache.json"))
     throw new Error(`${repository} has no tensor-cache.json`);
-  const librarySource = `https://api.github.com/repos/${LIBRARIES}/contents/web-llm-models/${spec.library}?ref=${libraryCommit}`;
+  const libraryPath = `web-llm-models/${spec.library}?ref=${libraryCommit}`;
+  const librarySource = `https://api.github.com/repos/${LIBRARIES}/contents/${libraryPath}`;
   const library = (await json(librarySource)) as { size?: unknown };
   if (typeof library.size !== "number") throw new Error(`${librarySource} gave no size`);
   return {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { serveDir } from "./lib/browser-check.mjs";
-import { notMeasured, otherVerdicts, summarise } from "./tool-calling-summary.mjs";
+import { notMeasured, otherVerdicts, summarise, verdictLines } from "./tool-calling-summary.mjs";
 
 const cell = { runtime: "webllm", bridge: "chat", model: "m", size: "small" };
 const row = (extra) => ({ cell, listing: "a", ...extra });
@@ -96,4 +96,33 @@ test("summarise lists the Qwen3 sizes first, then the other models in the file's
     rows.map((r) => r.model),
     ["q", "m", "l"],
   );
+});
+
+test("verdictLines prints no Qwen3 verdict for a file of other models, even when none loaded", () => {
+  const failed = {
+    key: "webllm-manual/x|load",
+    cell: { runtime: "webllm", bridge: "manual", model: "x", size: "lfm2.5-1.2b" },
+    outcome: "load-error",
+    detail: "out of memory",
+  };
+  assert.deepEqual(verdictLines([failed], summarise([failed])), [
+    "A model did not load: webllm-manual/x|load: out of memory",
+  ]);
+});
+
+test("verdictLines marks an incomplete model provisional and keeps the Qwen3 verdicts when the file has them", () => {
+  const run = (key, size, outcome) => ({
+    key,
+    cell: { runtime: "webllm", bridge: "manual", model: key, size },
+    listing: "a",
+    outcome,
+  });
+  const records = [run("lfm", "lfm2.5-1.2b", "finished"), run("q", "1.7b", "finished")];
+  const lines = verdictLines(records, summarise(records));
+  assert.equal(
+    lines[0],
+    "lfm: passes with webllm-manual (incomplete, so provisional) (the rule: at least 80% of runs finish)",
+  );
+  assert.ok(lines.some((line) => line.startsWith("Qwen3 1.7B: passes")));
+  assert.equal(lines.at(-1), "Outcome for the picker: the larger ones only: Qwen3 1.7B.");
 });

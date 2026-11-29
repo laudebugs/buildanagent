@@ -24,7 +24,7 @@ The six models, all in WebLLM 0.2.89's `prebuiltAppConfig`, in run order (smalle
 | `qwen3.5-2b` | `Qwen3.5-2B-q4f16_1-MLC` | 2,245 |
 | `ministral3-3b` | `Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC` | 2,864 |
 
-Qwen3.5 0.8B matters most for T84: Qwen3 0.6B failed T81a, so the phone sheet has no local model yet, and Qwen3.5 0.8B is the smallest model in the list that WebLLM marks `low_resource_required`.
+Qwen3.5 0.8B matters most for T84: Qwen3 0.6B failed T81a, so the phone sheet has no local model yet, and Qwen3.5 0.8B has the fewest parameters of the four models in the list that WebLLM marks `low_resource_required`, though LFM2.5 asks for less VRAM.
 
 ## Context
 
