@@ -809,6 +809,23 @@
                           },
                           "required": ["type", "count"],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "answer_refused"
+                            },
+                            "requestId": {
+                              "type": "string"
+                            },
+                            "error": {
+                              "$ref": "#/$defs/RpcError"
+                            }
+                          },
+                          "required": ["type", "requestId", "error"],
+                          "additionalProperties": false
                         }
                       ]
                     },
