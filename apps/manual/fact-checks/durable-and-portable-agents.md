@@ -65,15 +65,29 @@ The claims log for [`durable-and-portable-agents.md`](../src/content/chapters/du
 | 39 | A mailroom stamps each letter's number and bins duplicates, and invents no numbers, so a repeat would slip through if the mailroom numbered letters itself | § Every trigger | ⚠️ | The analogy's own claim and its "where it breaks" entry |
 | 40 | The example's `accept` runs both statements with no `await` between them, so the stamp and the task are written in one turn of the Durable Object | § Every trigger | ✅ | `verify/cloudflare-agents/examples/12-trigger-dedup.ts`, the `accept` region is a synchronous method; `packages/agent-safety/README.md` says of its Durable Object stores that they "run their statements with no `await` between them, so no other event in the object runs between two of them" |
 | 41 | Without one atomic step, a crash between the stamp and the task leaves a stamped id whose task never began, and a redelivery of that id is dropped | § Every trigger | ⚠️ | Our reasoning about a stamp-then-task design, found in the first code review; not tested on DynamoDB or Postgres |
-| 42 | After the writing review: the summary says only the effect store is built on all three targets, and the chapter says only the local parts of the seams are built as of November 2026 | Summary; § Seven seams | ✅ | Re-check of rows 18, 21 and 22: the three effect stores in `agent-safety`; the local `memoryStore`, `jsonlStore`, `fileLock` and `fileKeyStore` in `packages/harness/src/session/`; N41 to N48b in `docs/todos/ready/` |
+| 42 | After the writing review: the summary says only the effect store is built on Cloudflare, AWS and Vercel, and the chapter says only the local parts of the seams are built as of November 2026 | Summary; § Seven seams | ✅ | Re-check of rows 18, 21 and 22: the three effect stores in `agent-safety`; the local `memoryStore`, `jsonlStore`, `fileLock` and `fileKeyStore` in `packages/harness/src/session/`; N41 to N48b in `docs/todos/ready/` |
 | 43 | After the rewording: the 12-factor report found no "webhook", "cron" or "idempot" in the agent plan on 2026-11-18, and a receiver that reads the sender's id sees a repeat | § Every trigger | ✅ | Re-check of rows 32 and 29: same sources; the sentence dropped its todos clause and the search terms stay |
 | 44 | The figure caption now says the effect store row is built and the sandbox row is decided and not built | Figure `seams` | ✅ | Re-check of rows 15, 17 and 18 |
+
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 45 | An agent that runs for minutes, waits for a person for hours and wakes on a timer cannot live in one process. | Opening (thesis) | ✅ | Opening and rows 2, 13, 29 and 35. The chapter's own opening sentence, restated; the three sections carry the rules that follow. The ✅ covers a faithful restatement, not proof |
+| 46 | An agent's state and schedule survive an eviction because they live in storage, and a field in memory does not. The alarm then wakes a new instance, which reads the state. | § State and a schedule | ✅ | § State and a schedule survive an eviction; rows 2, 3, 5 and 6 |
+| 47 | Cloudflare's alarms run at least once, so a wake that arrives twice must find the work either not started or already done. | § State and a schedule | ✅ | § State and a schedule survive an eviction; rows 10 and 12. Row 10 for the alarm's at-least-once execution, row 12 (⚠️) for a second wake needing to be harmless; the clause "not started or already done" is our reasoning from row 10. The ✅ covers a faithful restatement, not proof of row 12 |
+| 48 | Our harness aims to run the same loop, tools and permission pipeline on Cloudflare, AWS and Vercel, with each host-specific part behind a seam. The seams are a session store, a session lock, a scheduler, a key store, a sandbox client, an egress policy, a transport and an effect store. | § Seven seams | ✅ | § Seven seams plus one; rows 13 and 14, and the section's own sentence "Our harness aims for the same split". Row 13 for the seven seams and the targets, row 14 for the effect store as the eighth. The ✅ covers a faithful restatement, including "aims", not proof that the harness runs unchanged on each target |
+| 49 | As of November 2026, only the effect store is built on Cloudflare, AWS and Vercel, and Cloudflare is the only target our harnesses run. The cells other than the effect store and sandbox rows are our inference from the platforms' documentation, and none has been run. | § Seven seams | ✅ | § Seven seams plus one; rows 15, 17, 18, 22, 23, 42 and 44. Row 17 (⚠️) for the cells being our inference and untested, rows 15 and 44 for the sandbox row being decided and not inferred, row 18 for the three effect stores, row 23 for Cloudflare as the only target run, rows 22 and 42 for "as of November 2026". The ✅ covers a faithful restatement, including the inference marking and its two exceptions, not proof of the cells |
+| 50 | Every trigger carries an id from its sender, and the agent writes that id before starting work, so a repeated delivery starts nothing. This is our own pattern, not an SDK feature, and the control plane is a ready todo, not code, as of November 2026. | § Every trigger | ✅ | § Every trigger carries an id; rows 29, 34, 35, 36 and 38. Row 29 for the sender's id, row 35 for writing the id before starting a task, row 36 for a repeat starting nothing, row 38 (⚠️) for "our own pattern, not an SDK feature", row 34 for the control plane as a ready todo as of November 2026. The ✅ covers a faithful restatement, including the marking, not proof of row 38 |
+| 51 | The stamp and the task must be written in one atomic step. Without that, a crash between them leaves a stamped id whose task never began, and a redelivery of that id is dropped for good. | § Every trigger | ✅ | § Every trigger, the closing paragraph; rows 40 and 41. Row 40 for the atomic step in the Durable Object, row 41 (⚠️) for the crash between stamp and task. The ✅ covers a faithful restatement, not proof: row 41 is our reasoning, untested on DynamoDB or Postgres |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 37 |
+| ✅ confirmed | 44 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our inference or an absence, marked as ours in the text | 7 |
-| Total | 44 |
+| Total | 51 |

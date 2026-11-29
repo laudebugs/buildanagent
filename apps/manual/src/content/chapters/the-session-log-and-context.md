@@ -122,6 +122,16 @@ Files beat summaries for this job because a file is exact. A summary is a model'
 
 Our plan carries the idea into the harness: a plan and progress file convention for long tasks, with a hook that reads the files again when a session resumes [@buildanagent-harness-plan]. The evidence is thin. Anthropic's post reports no success rates or measured comparisons, calls its result "one possible set of solutions", and says it is "still unclear whether a single, general-purpose coding agent performs best across contexts" [@anthropic-effective-harnesses]. Use the pattern for the failures it names, and measure it on your own tasks.
 
+## Key points
+
+- A session log that keeps every entry in one append-only tree lets a harness fork, resume and shorten what the model sees without losing anything.
+- Typed entries keep every path, so going back erases nothing, and the model receives only the active branch.
+- HEAD, a fork and a writer lock make the tree something any process can resume. Our harness lets a new process go on from the file alone.
+- Context policy runs five layers, cheapest first, and none of them deletes an entry. As of November 2026 our harness builds all five.
+- A compaction is an entry, so its summary stands in for the older messages while they stay in the file, and a path that skips it reverses it.
+- A task too big for one window keeps its state in files, such as a progress file and a feature list, because, in our reading, a file is exact where a summary is a model's memory of the work.
+- The evidence for the progress-file pattern is thin: Anthropic's post reports no success rates or measured comparisons.
+
 ## Exercises
 
 1. **Fork a session, compact one branch, and show the other is unchanged.** Make a scratch file, `verify/pi/examples/zz-fork-compact.ts`, and copy the setup of `06-compaction.ts` into it, down to the `try`. Script five answers: one capital each for France, Japan and Italy, then two summaries, because the example's tiny `keepRecentTokens`{checked=row-45} makes Pi send two summary requests. Ask about France and save `sm.getLeafId()` as `firstAnswerId`, as [[lst:session-tree-pi]] does. Ask about Japan and save that leaf too. Call `sm.branch(firstAnswerId)`, ask about Italy and save its leaf. Now go back to the Japan leaf, record `JSON.stringify(sm.getBranch())` and the entry count, return to the Italy leaf and call `session.compact()`. Check that the count rose by one, that the recorded Japan branch is identical, and that after you branch back to the Japan leaf, the messages of `sm.buildSessionContext()`{checked=row-62} contain "Tokyo" and no summary, while the Italy branch's contain the summary. Predict each check, then run `pnpm --filter ./verify/pi exec tsx examples/zz-fork-compact.ts`, which needs no network, and delete the file. Which of the checks would fail if compaction rewrote entries instead of appending one?
