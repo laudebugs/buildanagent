@@ -11,7 +11,7 @@
 
 ## Goal
 
-T81e gives the OpenAI Agents and LangChain listings a local model, and their checks then mix the same two kinds of claim as our SDK's. This todo switches both harnesses' stand-ins to the `check()` that skips marked checks in a local run, then judges every check in `verify/openai-agents-sdk/examples/` (76 check calls in 14 files) and `verify/langchain/examples/` (62 in 12) and marks or rewrites the ones that depend on the script, with [T90a](T90a-playground-script-only-check-mark.md)'s mark unchanged.
+T81e gives the OpenAI Agents and LangChain listings a local model, and their checks then mix the same two kinds of claim as our SDK's. This todo switches both harnesses' stand-ins to the `check()` that skips marked checks in a local run, then judges every check in `verify/openai-agents-sdk/examples/` (76 check calls in 14 example files) and `verify/langchain/examples/` (62 in 12), not counting `lib/` and marks or rewrites the ones that depend on the script, with [T90a](T90a-playground-script-only-check-mark.md)'s mark unchanged.
 
 ## Context
 
@@ -61,7 +61,8 @@ The book plan's todo table, and the chapter notes on any changed check.
 
 ## Risks and open questions
 
-None beyond T90c's.
+- T90c and T90d may be open at the same time. All three edit the book plan's todo table and may edit the testing chapter, so expect merge conflicts there.
+- If T81e has already pointed both stand-ins at `local-frame.ts`, the first task shrinks to its test.
 
 ## Definition of done
 

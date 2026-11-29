@@ -27,7 +27,7 @@ A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees 
 
 **In scope**
 
-- A mark for a script-only check in the four harnesses' `lib/check.ts`, `frame-check.ts` and `local-frame.ts`. The two candidate forms are a sibling function, `checkScript(cond, msg)`, and an option, `check(cond, msg, { script: true })`.
+- A mark for a script-only check in the four harnesses' `lib/check.ts`, `frame-check.ts` and `local-frame.ts`, so the parity test keeps them identical. Only `local-frame.ts` skips a marked check; `frame-check.ts` runs only on the scripted model and judges it like any check. T90e later points the OpenAI Agents and LangChain stand-ins at `local-frame.ts`. The two candidate forms are a sibling function, `checkScript(cond, msg)`, and an option, `check(cond, msg, { script: true })`.
 - In Node, in the live run and in a playground run on the scripted model, a marked check behaves exactly like `check()`: it prints `ok - <msg>` and throws when it fails.
 - In a local run, `local-frame.ts` does not judge a marked check. It prints `ok - <msg> # SKIP script only`, TAP's skip form, and reports the check to the page as skipped.
 - The kind carried through `PlaygroundSink`, `frame.js`, `host.ts` and `PlaygroundCheck`. `renderRun()` shows a fourth label, "Script only", in muted text, and its summary counts skipped checks apart: "4 checks held, 3 script only".
@@ -47,7 +47,7 @@ A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees 
 
 - [ ] Pick the marking form and record the choice and the reason in this file's Outcome. Weigh how the `check` region reads in the book, and whether the formatter wraps the option form onto several lines.
 - [ ] Add the mark to the four `lib/check.ts` files, `frame-check.ts` and `local-frame.ts`. Update `COPIES` to compare the new code, and add a test of `local-frame.ts`'s skip branch, which `COPIES` does not cover.
-- [ ] Carry the kind through `PlaygroundSink`, `frame.js` and `host.ts` to `PlaygroundCheck`, and render "Script only" and the separate count in `renderRun()`.
+- [ ] Carry the kind through `PlaygroundSink`, `frame.js` and `host.ts` to `PlaygroundCheck`, and render "Script only" and the separate count in `renderRun()`. `05-order-status-tool.ts` reaches the local model through `scripted()`, which `sdk-check.ts` turns into the local adapter in a local run.
 - [ ] Mark `05-order-status-tool.ts`'s script-only checks, rewriting any that can hold on any model without losing the lesson, and re-record its transcript.
 - [ ] Update the testing chapter's `check` regions, their `book:note` anchors and the text on `check()`, with fact-check rows in the chapter's log.
 - [ ] Run `05-order-status-tool.ts` on Qwen3 1.7B by hand five times, and record what the reader sees.

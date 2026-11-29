@@ -11,7 +11,7 @@
 
 ## Goal
 
-Since T81d, the AI SDK's listings also run on a local model, and their checks mix the same two kinds of claim as our SDK's. This todo judges every check in `verify/vercel-ai-sdk/examples/`, 161 check calls in 17 files, and marks or rewrites the ones that depend on the script, with [T90a](T90a-playground-script-only-check-mark.md)'s mark unchanged. Its size is L for the same reason as T90c's.
+Since T81d, the AI SDK's listings also run on a local model, and their checks mix the same two kinds of claim as our SDK's. This todo judges every check in `verify/vercel-ai-sdk/examples/`, 161 check calls in 17 example files, not counting `lib/`, and marks or rewrites the ones that depend on the script, with [T90a](T90a-playground-script-only-check-mark.md)'s mark unchanged. Its size is L for the same reason as T90c's.
 
 ## Context
 
