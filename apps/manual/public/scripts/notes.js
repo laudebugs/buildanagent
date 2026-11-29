@@ -918,12 +918,20 @@ class Notes {
     this.drawn = [];
     this.canPop = typeof win.HTMLElement?.prototype?.showPopover === "function";
     /**
-     * The popover's phase on a selection: offered (opened by the selection, focus and selection untouched) and held
-     * (taken up by a choice, the field or the shortcut). A press waits for its release before a selection is offered.
+     * Whether a selection opened the popover (offered), and whether the popover has taken the selection over (held):
+     * the selection is cleared and the mark previews in the text. A selection's popover is held as it opens, with focus
+     * in it. A press waits for its release, and a selection extended with Shift and an arrow key for Shift's release.
      */
     this.popOffered = false;
     this.popHeld = false;
     this.pointerDown = false;
+    this.shiftDown = false;
+    /** How the reader last pressed: a pointer's type ("mouse", "pen", "touch") or "key". */
+    this.lastInput = undefined;
+    /** The selection the popover opened on, as positions in the chapter's text, so Escape and Cancel can give it back. */
+    this.popSelection = undefined;
+    /** The passage of a selection given back that way, which opens no popover again until the selection changes. */
+    this.restored = undefined;
     /** Whether the reader has moved the note box aside, and the drag in progress, if any. */
     this.popFree = false;
     this.move = undefined;
@@ -1311,13 +1319,36 @@ class Notes {
     doc.addEventListener(
       "pointerdown",
       (event) => {
+        this.lastInput = event.pointerType || "mouse";
+        // A press starts a new selection, even one of the same passage that Escape or Cancel gave back.
+        if (!event.target?.closest?.(".notes-pop")) this.restored = undefined;
         if (event.isPrimary !== false && (event.button ?? 0) === 0) this.pointerDown = true;
       },
       { capture: true },
     );
     win.addEventListener("blur", () => {
       this.pointerDown = false;
+      this.shiftDown = false;
     });
+    // A selection extended from the keyboard, Shift with an arrow key, Home or End, opens the popover once Shift is
+    // let go, as a drag does once the pointer is up: focus moves into the popover, which would end the extending.
+    doc.addEventListener(
+      "keydown",
+      (event) => {
+        this.lastInput = "key";
+        if (event.key === "Shift") this.shiftDown = true;
+      },
+      { capture: true },
+    );
+    doc.addEventListener(
+      "keyup",
+      (event) => {
+        if (event.key !== "Shift" || !this.shiftDown) return;
+        this.shiftDown = false;
+        later();
+      },
+      { capture: true },
+    );
     for (const type of ["pointerup", "pointercancel"]) {
       win.addEventListener(
         type,
@@ -1369,18 +1400,8 @@ class Notes {
     this.pop.addEventListener("toggle", (event) => {
       if (event.newState === "closed" && !this.popOpen && this.closedPop) this.closeEditor("outside");
     });
-    // A press on the popover's controls keeps the selection the reader made, so a popover that is only offered leaves
-    // the selection to extend or copy until the reader chooses something. The field still takes focus on a press.
-    // A finger's pointerdown is left alone: WebKit drops the tap's click when a touch pointerdown is cancelled.
-    const keepSelection = (event) => {
-      if (this.popOffered && !this.popHeld && !event.target?.closest?.("textarea")) event.preventDefault();
-    };
-    this.pop.addEventListener("pointerdown", (event) => {
-      if (event.pointerType !== "touch") keepSelection(event);
-    });
-    this.pop.addEventListener("mousedown", keepSelection);
-    // Writing a note takes up the popover the selection offered.
-    this.popField.addEventListener("focus", () => this.hold());
+    // The sheet takes focus only when a finger's selection opens it, and gives up the tabindex with that focus.
+    this.pop.addEventListener("blur", () => this.pop.removeAttribute("tabindex"));
     // Ctrl+Enter, or Cmd+Enter on a Mac, saves from inside the field; an input method's Enter stays with the field.
     this.popField.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
@@ -1503,11 +1524,12 @@ class Notes {
       const active = doc.activeElement;
       if (active && active !== doc.body && active.matches("textarea, input, select, [contenteditable]")) return;
       event.preventDefault();
-      this.onSelection();
+      this.onSelection(true);
       // A box the reader moved aside keeps its draft, so the shortcut opens the panel over it instead.
       if (this.popOpen && this.popOffered && !this.popFree) {
-        // The shortcut takes up the popover the selection offered and moves focus into it: to the field, where
-        // Ctrl+Enter saves the mark as shown, or to Cancel when the selection cannot be marked.
+        // The shortcut opens the popover on the selection as a released drag does, or takes up one a finger's
+        // selection offered, and puts focus in the field, where Ctrl+Enter saves the mark as shown, or on Cancel when
+        // the selection cannot be marked. A selection given back by Escape opens again this way.
         this.popFromKey = true;
         this.hold();
         if (!this.pop.hasAttribute("data-sheet") && this.popRange) {
@@ -1540,10 +1562,12 @@ class Notes {
 
   /**
    * Reads the current selection and offers the popover on prose in the article: a draft of a new mark, or the stored
-   * mark drawn over exactly that passage. While a pointer is down the popover waits for its release. A selection that
-   * collapses or leaves the article closes a popover that was only offered; one the reader has taken up (`hold`) stays.
+   * mark drawn over exactly that passage. While a pointer or Shift is down the popover waits for its release. A
+   * selection that collapses or leaves the article closes a popover that was only offered; one the reader has taken up
+   * (`hold`) stays. A selection that Escape or Cancel gave back opens nothing until it changes, unless `now`, which the
+   * shortcut passes.
    */
-  onSelection() {
+  onSelection(now = false) {
     const { win, article } = this;
     if (this.dialog.open) return;
     if (this.popOpen && this.pop.contains(this.doc.activeElement)) return;
@@ -1557,10 +1581,10 @@ class Notes {
     const range = selection && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : undefined;
     const offered = this.popOpen && this.popOffered;
     if (!range || !article.contains(range.commonAncestorContainer)) {
+      this.restored = undefined;
       // A selection that collapses as focus moves, such as on the way to the Notes button, stays pending; a pointer
       // press elsewhere or a selection outside the article replaces it.
       if (range) this.pending = undefined;
-      if (offered && !this.popHeld) this.closePop();
       return;
     }
     const chapter = this.chapter();
@@ -1573,12 +1597,15 @@ class Notes {
       return;
     }
     this.pending = "anchor" in built ? built : undefined;
-    if (this.pointerDown || !this.canPop) return;
+    const given = this.restored;
+    if (given && (given.start !== start || given.end !== end)) this.restored = undefined;
+    if (!now && (this.pointerDown || this.shiftDown || this.restored)) return;
+    if (!this.canPop) return;
     // At the cap a passage already marked can still take a note; only a new mark is refused.
     const existing = this.pending === undefined ? undefined : this.existing(this.pending);
     const full = this.pending !== undefined && existing === undefined && this.items.length >= MAX_HIGHLIGHTS;
     const problem = "reason" in built ? MESSAGES.long : full ? MESSAGES.full : "";
-    this.offer(range.cloneRange(), existing, problem);
+    this.offer(range.cloneRange(), existing, problem, { start, end });
   }
 
   /** The stored highlight drawn over exactly the pending passage, if any. */
@@ -2050,24 +2077,25 @@ class Notes {
   }
 
   /**
-   * Offers the popover on a selection, without moving focus or clearing the selection, so the reader can still extend
-   * or copy it. A passage already marked offers its own mark, whose choices change it at once, as a click on it does.
+   * Opens the popover on a selection and moves focus into it (`focusOffer`). A passage already marked offers its own
+   * mark, whose choices change it at once, as a click on it does.
    * A new passage gets a draft: a mark in the kind, colour and style the reader picked last, which is never stored
    * until Save. Save stores it with the note, or as a plain mark when the field is empty, and every other way of
    * closing drops it. Storing nothing until Save means Cancel, Escape and a click outside have nothing to undo, and
    * another tab never sees a mark the reader has not kept. `problem` says why the passage cannot be marked, such as a
    * selection past the length limit, and the popover then offers only Cancel.
    */
-  offer(range, existing, problem) {
+  offer(range, existing, problem, at) {
     const pending = this.pending;
     const entry = existing ? this.drawn.find((drawn) => drawn.item.id === existing.id) : undefined;
     if (entry) {
       if (this.popOpen && this.popOffered && this.popId === entry.item.id) {
         this.popRange = range;
+        this.popSelection = at;
         this.placePop();
         return;
       }
-      this.openPop(entry, false, { offer: true, range });
+      this.openPop(entry, false, { offer: true, range, at });
       return;
     }
     // A draft the popover already offers follows the selection as it grows or shrinks, keeping its mark.
@@ -2076,12 +2104,11 @@ class Notes {
     this.draft = { anchor: pending?.anchor, ...mark, picked: before?.picked === true, problem };
     // A draft drawn before, which a new selection replaces, is taken off the page.
     if (before?.held) this.paint();
-    this.openPop(undefined, false, { offer: true, range });
+    this.openPop(undefined, false, { offer: true, range, at });
   }
 
   /**
-   * Takes up the popover the selection offered: the reader chose a mark, moved into the field or pressed the
-   * shortcut. The selection is cleared, so the draft shows in the text in its own colour and style and follows every
+   * Takes up the popover a selection opened, as it opens. The selection is cleared, so the draft shows in the text in its own colour and style and follows every
    * choice from then on, and the popover stays open while the reader works in it. Calling it again does nothing.
    * `popHeld` means the reader has taken over the popover, whatever it is open on. `draft.held` means a draft is drawn
    * on the page; `paint`, `offer` and `endPop` read it before the popover's own state resets.
@@ -2103,7 +2130,7 @@ class Notes {
    * Opens the popover for a highlight, or for the draft when `entry` is undefined: under the passage on a wide window,
    * as a bottom sheet on a narrow one. Focus goes to the note field when the popover is for writing, and otherwise to
    * the checked colour. `editing` opens a saved note's field at once, as Edit in the panel does. With `offer` the
-   * selection opened it on `range`: the page does not scroll and focus stays where it is.
+   * selection opened it on `range`: the page does not scroll, and `focusOffer` decides where focus goes.
    */
   openPop(target, editing = false, options = {}) {
     const { win } = this;
@@ -2129,25 +2156,21 @@ class Notes {
     const item = entry?.item;
     const range = options.range ?? (entry ? entry.range : this.draftRange);
     if ((!item && !this.draft) || !range) return;
-    // An offer that the popover already shows is updated in place, keeping its layout and anything the reader set.
-    const again = offer && this.popOpen && this.popOffered && !this.popHeld && this.popId === item?.id;
     this.closedPop = undefined;
     this.popId = item?.id;
     this.popReturnId = item?.id;
     this.popOffered = offer;
-    if (!again) this.popHeld = false;
+    this.popHeld = false;
     // A copy of the highlight as it was when the popover opened, so a Save after another tab deleted it can add it back.
     this.popItem = item ? { ...item } : undefined;
     this.popMessage.textContent = "";
     this.popCopy.hidden = true;
     this.popEditing = editing && item !== undefined && item.note !== "";
-    if (!again) this.popField.value = item?.note ?? "";
+    this.popField.value = item?.note ?? "";
     const sheet = this.isSheet();
-    if (!again) {
-      this.pop.toggleAttribute("data-sheet", sheet);
-      this.arrangePop(sheet);
-      this.pop.style.transform = "";
-    }
+    this.pop.toggleAttribute("data-sheet", sheet);
+    this.arrangePop(sheet);
+    this.pop.style.transform = "";
     this.renderPop();
     if (!this.popOpen) this.resetPopoverMode();
     try {
@@ -2158,11 +2181,7 @@ class Notes {
     this.popOpen = true;
     this.popRange = range;
     this.popBlock = blockAround(range.startContainer);
-    if (again) {
-      if (sheet) this.layoutSheet();
-      else this.placePop();
-      return;
-    }
+    this.popSelection = offer ? options.at : undefined;
     this.sheetKey = undefined;
     if (sheet) {
       this.pop.style.top = "";
@@ -2179,7 +2198,10 @@ class Notes {
       if (!offer) this.showPassage(range, true);
       this.placePop();
     }
-    if (offer) return;
+    if (offer) {
+      this.focusOffer();
+      return;
+    }
     // iOS Safari opens the keyboard only for a focus() made inside the tap that asked for it, so the field takes focus
     // here, synchronously, and never after a timer or a transition. A keyboard reader who opened a plain highlight from
     // its marker starts on the colours, as before; Edit always starts in the field.
@@ -2482,6 +2504,34 @@ class Notes {
       ? this.popHead.querySelector(`[data-pick="${pick}"]`)
       : this.popColors.querySelector("[aria-checked='true']");
     (target ?? this.popColors.querySelector("button"))?.focus({ preventScroll: true });
+  }
+
+  /**
+   * Takes up a popover a selection just opened and moves focus into it, so the passage shows its draft mark in place
+   * of the selection. After a mouse, pen or keyboard selection focus goes to the field, so the reader can type the
+   * note at once; to Cancel when the passage cannot be marked, or to the checked colour on a mark whose note shows.
+   * After a finger's selection focus goes to the sheet itself: the field would raise the on-screen keyboard over half
+   * the screen for a reader who may want only a highlight, and a tap in the field raises it when they want to write.
+   */
+  focusOffer() {
+    this.popFromKey = this.lastInput === "key";
+    this.hold();
+    const touch = this.lastInput === "touch";
+    // The sheet takes focus only for this, so a later click on its padding cannot take focus from the field.
+    if (touch) this.pop.setAttribute("tabindex", "-1");
+    const blocked = this.popSave.hidden && !this.popCancel.hidden;
+    const field = !this.popField.hidden && !this.popField.disabled;
+    const target = touch
+      ? this.pop
+      : field
+        ? this.popField
+        : blocked
+          ? this.popCancel
+          : (this.popColors.querySelector("[aria-checked='true']") ?? this.popColors.querySelector("button"));
+    // A popover hidden with a passage out of the window takes focus when the passage comes back (setOffscreen).
+    if (this.pop.hasAttribute("data-offscreen")) this.hiddenFocus = target ?? undefined;
+    else if (target === this.popField) this.focusField();
+    else target?.focus({ preventScroll: true });
   }
 
   /** Puts focus in the note field with the caret after its text, without scrolling the page. */
@@ -2922,8 +2972,9 @@ class Notes {
    * goes to the note's marker when the popover was opened from the keyboard, is a sheet or was closed with Escape. When
    * no marker is left, after Remove or a new note dropped, a keyboard reader's focus goes to the passage's block. After
    * a mouse close it stays on the page, since a focused margin marker would keep its passage brightened, and after a
-   * click outside it stays where the reader clicked. A popover the selection offered and the reader never used moves
-   * no focus. It never scrolls.
+   * click outside it stays where the reader clicked. Escape and Cancel on a popover a selection opened give that
+   * selection back instead (`giveBack`). A sheet a finger's selection offered and the reader never used moves no focus.
+   * It never scrolls.
    */
   closeEditor(how = "close") {
     if (this.popOpen) {
@@ -2944,8 +2995,7 @@ class Notes {
     // Focus never stays in the closed popover, a light dismiss included.
     const inside = this.doc.activeElement;
     if (inside && this.pop.contains(inside)) inside.blur?.();
-    // A popover the selection offered and the reader never took up leaves focus and the selection as they were.
-    if (closed.untouched) return;
+    if ((how === "escape" || how === "cancel") && this.giveBack(closed, how)) return;
     const active = this.doc.activeElement;
     const onPage = !active || active === this.doc.body || active === this.doc.documentElement;
     const keyboard = closed.fromKey || how === "escape";
@@ -2963,6 +3013,32 @@ class Notes {
   }
 
   /**
+   * Gives back the selection a popover opened on, after Escape or Cancel, so the reader can extend or copy it as if the
+   * popover had never opened. Focus goes back to the page: to the passage's block after a keyboard close, so the
+   * keyboard continues from there, and nowhere after a click. The selection given back opens no popover again until it
+   * changes, or until the reader presses Alt+Shift+N. Gives false when the passage is no longer in the page.
+   */
+  giveBack(closed, how) {
+    const at = closed.selection;
+    // The positions survive a redraw, which splits and joins the article's text nodes around a note's dot.
+    const range = at && rangeIn(this.doc, this.chapter(), { status: "found", start: at.start, end: at.end });
+    if (!range) return false;
+    this.restored = { start: at.start, end: at.end };
+    // Focus moves first: giving focus to the block after the selection could move the selection.
+    if ((closed.fromKey || how === "escape") && closed.block?.isConnected) this.focusBlock(closed.block);
+    try {
+      const selection = this.win.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    } catch {
+      // A browser that refuses the range leaves the page without a selection, as a close without one would.
+    }
+    this.hoverSources.focus = undefined;
+    this.hover(this.hoverSources.pointer);
+    return true;
+  }
+
+  /**
    * Clears the popover's state as it closes, however it closes: the browser's light dismiss reaches it through
    * beforetoggle, and closeEditor and closePop call it. What closeEditor needs to move focus is kept in `closedPop`.
    * A draft that was never saved goes with it, so cancelling a new note leaves no highlight. Calling it twice is safe.
@@ -2974,7 +3050,7 @@ class Notes {
         fromKey: this.popFromKey,
         sheet: this.pop.hasAttribute("data-sheet"),
         block: this.popBlock,
-        untouched: this.popOffered && !this.popHeld,
+        selection: this.popOffered ? this.popSelection : undefined,
       };
     }
     this.popOpen = false;
@@ -2986,6 +3062,8 @@ class Notes {
     this.popHeld = false;
     this.popRange = undefined;
     this.popBlock = undefined;
+    this.popSelection = undefined;
+    this.pop.removeAttribute("tabindex");
     this.clearFree();
     // The sheet attributes are cleared as the popover closes, so a closed popover keeps no sheet or compact layout
     // and nothing of it can cover the page; opening it sets them again.

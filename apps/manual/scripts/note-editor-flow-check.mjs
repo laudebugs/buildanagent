@@ -118,14 +118,29 @@ async function run(label, context, mobile) {
   await fresh(page);
   let s;
 
-  // 1. A selection opens the note editor itself (a popover, or a sheet on a phone), never the notes panel. A tap on
-  //    its field puts focus there inside the tap; Escape drops the new note and leaves no highlight.
+  // 1. A selection opens the note editor itself (a popover, or a sheet on a phone), never the notes panel, and the
+  //    draft marks the passage. After a mouse selection focus is in the field; after a finger's, it is on the sheet,
+  //    so no on-screen keyboard rises. A tap on the field puts focus there inside the tap; Escape drops the new note
+  //    and leaves no highlight.
+  // On a phone a tap on the title first makes the finger the last thing the page heard, as a long press would.
+  if (mobile) await page.locator("h1").tap();
   await selectIn(page, 2, 10, 70);
   await waitForOffer(page);
   s = await state(page);
   check(s.sheet === mobile, `${label}: a selection opens the ${mobile ? "sheet" : "popover"}`);
   check(!(await page.evaluate(() => document.querySelector(".notes-dialog").open)), `${label}: the panel stays closed`);
-  check(s.highlights === 0, `${label}: until the reader uses it, the browser's selection shows the passage`);
+  check(s.highlights === 1, `${label}: the draft marks the passage at once`);
+  if (mobile) {
+    check(
+      s.activeTag.startsWith("div.notes-pop"),
+      `${label}: a finger's selection puts focus on the sheet (${s.activeTag})`,
+    );
+  } else {
+    check(
+      s.activeTag === "textarea.notes-pop__field",
+      `${label}: a mouse selection puts focus in the field (${s.activeTag})`,
+    );
+  }
   const field = page.locator(".notes-pop__field");
   if (mobile) await field.tap();
   else await field.click();
