@@ -109,20 +109,19 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 72 | A person who watches an agent needs to see what it did, steer it and take over when it is about to act. | Opening (thesis) | ✅ | Opening and closing paragraph; rows 13, 37 and 43. The chapter's own thesis, restated |
 | 73 | An agent UI is a set of views over one event log, and a chat is only one of them. | § An agent UI | ✅ | § An agent UI; rows 1, 2, 5, 7 and 40. Row 7 is the harness plan's design, so the ✅ covers a faithful restatement of the section's claim, not proof of that design |
-| 74 | Undo covers the edits an agent made. It does not reach saves, sends, deletes and deployments, which sit outside every undo layer the report surveyed, so the click on Pay has to wait for a person. | § Undo | ✅ | § Undo; rows 11 and 13. Row 11 is ⚠️ (the report's survey, kept as "the report surveyed"), so the ✅ covers a faithful restatement, not proof |
-| 75 | A browser agent sees a page as labelled elements, the accessibility snapshot, which by November 2026 is the default page representation. A screenshot is the fallback, which the report judges a canvas, a video or a cross-origin frame still needs. | § A browser agent | ✅ | § A browser agent; rows 14, 15 and 16. Row 16 is ⚠️ (the report's judgement, kept as the report's), so the ✅ covers a faithful restatement, not proof |
+| 74 | Undo covers the edits an agent made. It does not reach saves, sends, deletes and deployments, which sit outside every undo layer our agent-UI report surveyed, so the click on Pay has to wait for a person. | § Undo | ✅ | § Undo; rows 11 and 13. Row 11 is ⚠️ (the report's survey, kept as "the report surveyed"), so the ✅ covers a faithful restatement, not proof |
+| 75 | A browser agent sees a page as labelled elements, the accessibility snapshot, which by November 2026 is the default page representation. A screenshot is the fallback: the browser-use report judges that a canvas, a video or a cross-origin frame still needs one. | § A browser agent | ✅ | § A browser agent; rows 14, 15 and 16. Row 16 is ⚠️ (the report's judgement, kept as the report's), so the ✅ covers a faithful restatement, not proof |
 | 76 | A person can watch an agent's browser and take over, if the agent pauses when they do. | § A person can watch | ✅ | § A person can watch; rows 20 to 22, 25 and 26. The takeover requirements are row 80, so the ✅ covers a faithful restatement, not proof |
-| 77 | A voice agent runs as a session of events and keeps the tool loop. It must guess when a turn ends and keep only the words the person heard; we would also never leave dead air while a tool runs. | § A voice agent | ✅ | § A voice agent; rows 44, 49, 52, 60 and 67. Row 60 is ⚠️ (our synthesis, hence "we would"), so the ✅ covers a faithful restatement, not proof |
+| 77 | A voice agent runs as a session of events and keeps the tool loop; it must guess when a turn ends and keep only the words the person heard. We would also never leave dead air while a tool runs. | § A voice agent | ✅ | § A voice agent; rows 44, 49, 51, 52 and 60. Row 60 is ⚠️ (our synthesis, hence "we would"), so the ✅ covers a faithful restatement, not proof |
 | 78 | We recommend that a voice agent read a consequential call back before it runs; no source states the rule. | § A voice agent | ✅ | § A voice agent; rows 59 and 68. Row 59 is ⚠️ and a recommendation; the ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is proven |
 | 79 | Because a page can carry instructions, the browser's boundary is the network it can reach and the credentials it can use, not the model's refusal. | § The network and the credential | ✅ | § The network and the credential; rows 30 to 37. Rows 35 and 37 are ⚠️, so the ✅ covers a faithful restatement, not proof |
 | 80 | A takeover needs the agent to stop sending input, the harness to record it and the next turn to start from the page the person left. | § A person can watch | ✅ | § A person can watch; rows 23, 29 and 43. All three are ⚠️ (design, not code), so the ✅ covers a faithful restatement, not proof. Split from row 76 after the first code review |
-| 81 | Three rules hold: a deterministic gate outside the model decides each consequential action, the host adds the credential outside the sandbox, and the egress allowlist refuses the metadata address and every private range. | § The network and the credential | ✅ | § The network and the credential; rows 34 to 36. Row 35 is ⚠️ (Google's check, not re-read), and row 36 rests on the sandboxes chapter, so the ✅ covers a faithful restatement, not proof. Added after the first code review |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 63 |
+| ✅ confirmed | 62 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our design or a claim not re-checked here, marked as ours or as the report's in the text | 18 |
-| Total | 81 |
+| Total | 80 |
