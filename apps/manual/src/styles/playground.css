@@ -400,6 +400,16 @@ html[data-playground-folded] .playground__divider {
   font-size: 0.85rem;
 }
 
+/* The same bar as the editable lines', so the note points at them. */
+.playground__locked-mark {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.8rem;
+  margin-inline-end: 0.4rem;
+  border-inline-start: 2px solid var(--panel-terracotta);
+  vertical-align: -0.1rem;
+}
+
 .playground__locked-note[hidden],
 .playground__reset[hidden] {
   display: none;

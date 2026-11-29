@@ -80,16 +80,13 @@ export function addEditorTab(tab: EditorTab): void {
   const editState = element("div", "playground__edit-state");
   editState.append(editedChip, toolStatus);
   states.append(runState, editState);
-  // Why the rest of the file is locked, the owner's wording request of 2026-11-29.
+  // The bar beside the editable lines, explained in one line (design D, the owner's choice of 2026-11-29). It names no
+  // line numbers, so it stays true when the reader adds or removes lines.
   const lockedNote = element("p", "playground__locked-note");
-  // The listing's lines as they stand, then, once an edit has moved them, the book's numbers too.
-  const describeLocked = (now: { first: number; last: number }) => {
-    const book = tab.lines;
-    const moved = now.first !== book.first || now.last !== book.last;
-    const lines = `lines ${now.first}–${now.last}${moved ? ` (the book's ${book.first}–${book.last})` : ""}`;
-    lockedNote.textContent = `You can edit ${lines}, the listing. The code around them is the book's own example, kept as the book ran it, so the checks after the listing still test what the chapter teaches. Reset puts your lines back.`;
-  };
-  describeLocked(tab.lines);
+  lockedNote.append(
+    element("span", "playground__locked-mark"),
+    "Edit the marked lines. The rest is the book's example, locked so its checks still hold.",
+  );
   // It shows once the editor has loaded; until then the tab shows the book's code, which nobody can edit.
   lockedNote.hidden = true;
   const results = element("div", "playground__results");
@@ -280,7 +277,6 @@ export function addEditorTab(tab: EditorTab): void {
         onDiagnostics: renderStrip,
         onEdit: (now) => {
           edited = now;
-          if (editor !== undefined) describeLocked(editor.listingLines());
           editedChip.hidden = !now;
           reset.disabled = !now;
           showNotice();

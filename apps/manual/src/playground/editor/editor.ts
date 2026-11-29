@@ -16,6 +16,8 @@ import {
   Decoration,
   type DecorationSet,
   EditorView,
+  GutterMarker,
+  gutterLineClass,
   highlightActiveLine,
   keymap,
   lineNumbers,
@@ -62,7 +64,29 @@ export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
   return worker;
 }
 
-/** Dims the read-only lines and marks them for assistive technology through the strip's description. */
+/** A gutter class on each line the reader may edit, which never scrolls sideways out of view. */
+const editableMark = new (class extends GutterMarker {
+  override elementClass = "cm-playground-editable-gutter";
+})();
+
+function editableGutter(field: StateField<Span>): Extension {
+  return gutterLineClass.compute([field], (state) => {
+    const span = state.field(field);
+    const builder = new RangeSetBuilder<GutterMarker>();
+    for (let pos = span.from; pos <= span.to; ) {
+      const line = state.doc.lineAt(pos);
+      builder.add(line.from, line.from, editableMark);
+      pos = line.to + 1;
+    }
+    return builder.finish();
+  });
+}
+
+/**
+ * Marks each line by whether the reader may edit it: a bar in the gutter beside the listing's lines (design D, the
+ * owner's choice of 2026-11-29), and the rest dimmed. The marks follow the span, so they move as the reader adds or
+ * removes lines.
+ */
 function readOnlyLines(field: StateField<Span>): Extension {
   const dim = Decoration.line({ class: "cm-playground-readonly" });
   const build = (state: EditorState): DecorationSet => {
@@ -75,11 +99,14 @@ function readOnlyLines(field: StateField<Span>): Extension {
     }
     return builder.finish();
   };
-  return StateField.define<DecorationSet>({
-    create: build,
-    update: (set, transaction) => (transaction.docChanged ? build(transaction.state) : set),
-    provide: (f) => EditorView.decorations.from(f),
-  });
+  return [
+    editableGutter(field),
+    StateField.define<DecorationSet>({
+      create: build,
+      update: (set, transaction) => (transaction.docChanged ? build(transaction.state) : set),
+      provide: (f) => EditorView.decorations.from(f),
+    }),
+  ];
 }
 
 /** The error under the cursor as a hint, so a keyboard reader gets what a pointer gets on hover. */
@@ -133,8 +160,6 @@ export interface PlaygroundEditor {
   text(): string;
   /** Whether the reader has changed the listing. */
   edited(): boolean;
-  /** The lines the reader may edit now, which grow and shrink as the reader adds or removes lines. */
-  listingLines(): LineRange;
   /** Puts the listing's original lines back. */
   reset(): void;
   /** Wraps long lines, or unwraps them; returns whether lines now wrap. */
@@ -322,10 +347,6 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     format: () => format(),
     text: () => view.state.doc.toString(),
     edited: () => view.state.doc.toString() !== original,
-    listingLines() {
-      const span = view.state.field(editable);
-      return { first: view.state.doc.lineAt(span.from).number, last: view.state.doc.lineAt(span.to).number };
-    },
     reset() {
       // A fresh state, not a change: a change would also move the editable span's edges. The compile errors belonged to
       // the discarded edit.
