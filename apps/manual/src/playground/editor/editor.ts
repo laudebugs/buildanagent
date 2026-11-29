@@ -9,7 +9,6 @@
 // none of it. Tab is left to the browser, so focus can always leave the editor; the editor indents with Mod-].
 import { autocompletion, closeBrackets, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
-import { javascript } from "@codemirror/lang-javascript";
 import { codeFolding, foldEffect, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic, forEachDiagnostic, lintKeymap, setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
@@ -23,7 +22,6 @@ import {
   showTooltip,
   type Tooltip,
 } from "@codemirror/view";
-import { tagHighlighter, tags } from "@lezer/highlight";
 import {
   tsAutocompleteWorker,
   tsFacetWorker,
@@ -34,29 +32,11 @@ import {
 import type { WorkerShape } from "@valtown/codemirror-ts/worker";
 import * as Comlink from "comlink";
 import { VIRTUAL_ROOT } from "../pack-types.js";
+import { capitalsAsConstants } from "./capitals.js";
 import editorCss from "./editor.css?inline";
+import { editorTypescript, kindHighlighter } from "./kinds.js";
 import { changeAllowed, type LineRange, regionOf, type Span } from "./region.js";
 import { panelTheme } from "./theme.js";
-
-/** The book's token classes (components/listing-html.ts) for CodeMirror's highlight tags. */
-const bookHighlighter = tagHighlighter([
-  {
-    tag: [
-      tags.keyword,
-      tags.controlKeyword,
-      tags.definitionKeyword,
-      tags.moduleKeyword,
-      tags.operatorKeyword,
-      tags.modifier,
-      tags.bool,
-      tags.null,
-      tags.self,
-    ],
-    class: "tok-keyword",
-  },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp], class: "tok-string" },
-  { tag: [tags.comment, tags.lineComment, tags.blockComment], class: "tok-comment" },
-]);
 
 const workers = new Map<string, Promise<WorkerShape>>();
 
@@ -204,10 +184,11 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
         return `Lines ${first}–${last}, read-only: show them`;
       },
     }),
-    javascript({ typescript: true }),
+    editorTypescript(),
     panelTheme,
     wrapping.of([]),
-    syntaxHighlighting(bookHighlighter),
+    syntaxHighlighting(kindHighlighter),
+    capitalsAsConstants,
     editable,
     readOnlyLines(editable),
     EditorState.changeFilter.of((transaction) => {

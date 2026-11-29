@@ -1481,7 +1481,7 @@
         {
           "text": "text",
           "on": "highlightTeal",
-          "ratio": 8.0
+          "ratio": 8
         },
         {
           "text": "text",
@@ -2289,7 +2289,7 @@
       ]
     },
     "panelLight": {
-      "$comment": "Code and figure panels in light mode (owner, 2026-11-19): one shade darker than the page, framed by the light rule as a border, with deeper syntax colours. comment also serves labels and line numbers; amber is keywords, olive strings, terracotta highlights.",
+      "$comment": "Code and figure panels in light mode (owner, 2026-11-19): one shade darker than the page, framed by the light rule as a border, with deeper syntax colours. comment also serves labels and line numbers; amber is keywords, olive strings, terracotta highlights. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#F3EADB",
         "text": "#2A1E16",
@@ -2298,7 +2298,12 @@
         "olive": "#4B5E1F",
         "terracotta": "#A3401C",
         "grid": "#EADFCC",
-        "border": "#E4D6C2"
+        "border": "#E4D6C2",
+        "function": "#235A8C",
+        "type": "#6A3F8F",
+        "number": "#A02D5E",
+        "constant": "#0C625D",
+        "property": "#8C4A24"
       },
       "contrast": [
         {
@@ -2325,11 +2330,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.32
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 6.04
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 6.47
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 5.81
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 6.03
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 5.64
         }
       ]
     },
     "panelDark": {
-      "$comment": "Code and figure panels in dark mode: C1 Ember (owner, 2026-11-19). border is the dark rule, as the light panel uses the light rule (proposed by T2 and accepted by the owner on 2026-11-19).",
+      "$comment": "Code and figure panels in dark mode: C1 Ember (owner, 2026-11-19). border is the dark rule, as the light panel uses the light rule (proposed by T2 and accepted by the owner on 2026-11-19). Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#17110D",
         "text": "#F2E8DC",
@@ -2338,7 +2368,12 @@
         "terracotta": "#E2704B",
         "olive": "#C9D68E",
         "grid": "#251B14",
-        "border": "#45352A"
+        "border": "#45352A",
+        "function": "#8CC4E0",
+        "type": "#C6A6EC",
+        "number": "#F09ABB",
+        "constant": "#7FD1C6",
+        "property": "#E8B08A"
       },
       "contrast": [
         {
@@ -2365,11 +2400,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.93
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 9.88
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 8.97
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 8.95
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 10.55
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 9.81
         }
       ]
     },
     "panelPlumLight": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#EFE4EA",
         "text": "#33202C",
@@ -2378,7 +2438,12 @@
         "olive": "#4B5E1F",
         "terracotta": "#A3401C",
         "grid": "#E6DAE0",
-        "border": "#E4CFDA"
+        "border": "#E4CFDA",
+        "function": "#235A8C",
+        "type": "#6A3F8F",
+        "number": "#A02D5E",
+        "constant": "#0C625D",
+        "property": "#8C4A24"
       },
       "contrast": [
         {
@@ -2405,11 +2470,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.13
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 5.82
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 6.23
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 5.59
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 5.81
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 5.43
         }
       ]
     },
     "panelPlumDark": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#160B12",
         "text": "#F3E4EC",
@@ -2418,7 +2508,12 @@
         "olive": "#C9D68E",
         "terracotta": "#E2704B",
         "grid": "#23181F",
-        "border": "#422837"
+        "border": "#422837",
+        "function": "#8CC4E0",
+        "type": "#C6A6EC",
+        "number": "#F09ABB",
+        "constant": "#7FD1C6",
+        "property": "#E8B08A"
       },
       "contrast": [
         {
@@ -2445,11 +2540,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 6.1
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 10.17
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 9.23
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 9.21
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 10.85
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 10.09
         }
       ]
     },
     "panelAmethystLight": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more, except terracotta, which moved one step darker to #A23F1C to reach 5:1.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more, except terracotta, which moved one step darker to #A23F1C to reach 5:1. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#EBDFF6",
         "text": "#2A1240",
@@ -2458,7 +2578,12 @@
         "olive": "#4B5E1F",
         "terracotta": "#A23F1C",
         "grid": "#E1D5ED",
-        "border": "#E0CCF2"
+        "border": "#E0CCF2",
+        "function": "#235A8C",
+        "type": "#6A3F8F",
+        "number": "#A02D5E",
+        "constant": "#0C625D",
+        "property": "#8C4A24"
       },
       "contrast": [
         {
@@ -2485,11 +2610,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.03
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 5.64
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 6.04
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 5.42
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 5.62
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 5.26
         }
       ]
     },
     "panelAmethystDark": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#10081A",
         "text": "#F0E3FB",
@@ -2498,7 +2648,12 @@
         "olive": "#C9D68E",
         "terracotta": "#E2704B",
         "grid": "#1D1528",
-        "border": "#3A2552"
+        "border": "#3A2552",
+        "function": "#8CC4E0",
+        "type": "#C6A6EC",
+        "number": "#F09ABB",
+        "constant": "#7FD1C6",
+        "property": "#E8B08A"
       },
       "contrast": [
         {
@@ -2525,11 +2680,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 6.21
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 10.35
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 9.39
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 9.37
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 11.05
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 10.27
         }
       ]
     },
     "panelOceanLight": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#E0EAF5",
         "text": "#0A2236",
@@ -2538,7 +2718,12 @@
         "olive": "#4B5E1F",
         "terracotta": "#A3401C",
         "grid": "#D5E0EB",
-        "border": "#CCDDF0"
+        "border": "#CCDDF0",
+        "function": "#235A8C",
+        "type": "#6A3F8F",
+        "number": "#A02D5E",
+        "constant": "#0C625D",
+        "property": "#8C4A24"
       },
       "contrast": [
         {
@@ -2565,11 +2750,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.22
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 5.92
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 6.34
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 5.69
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 5.91
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 5.53
         }
       ]
     },
     "panelOceanDark": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more. Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#04101C",
         "text": "#DCEBFA",
@@ -2578,7 +2788,12 @@
         "olive": "#C9D68E",
         "terracotta": "#E2704B",
         "grid": "#111D29",
-        "border": "#183450"
+        "border": "#183450",
+        "function": "#8CC4E0",
+        "type": "#C6A6EC",
+        "number": "#F09ABB",
+        "constant": "#7FD1C6",
+        "property": "#E8B08A"
       },
       "contrast": [
         {
@@ -2605,11 +2820,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 6.07
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 10.12
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 9.18
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 9.16
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 10.8
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 10.04
         }
       ]
     },
     "panelForestLight": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast). Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#E5EBE4",
         "text": "#16241B",
@@ -2618,7 +2858,12 @@
         "olive": "#4B5E1F",
         "terracotta": "#A3401C",
         "grid": "#DBE1DA",
-        "border": "#CFDCCB"
+        "border": "#CFDCCB",
+        "function": "#235A8C",
+        "type": "#6A3F8F",
+        "number": "#A02D5E",
+        "constant": "#0C625D",
+        "property": "#8C4A24"
       },
       "contrast": [
         {
@@ -2645,11 +2890,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.24
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 5.95
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 6.37
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 5.72
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 5.94
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 5.56
         }
       ]
     },
     "panelForestDark": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast). Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#0C130F",
         "text": "#E3EBE1",
@@ -2658,7 +2928,12 @@
         "olive": "#C9D68E",
         "terracotta": "#E2704B",
         "grid": "#19201C",
-        "border": "#2A3B31"
+        "border": "#2A3B31",
+        "function": "#8CC4E0",
+        "type": "#C6A6EC",
+        "number": "#F09ABB",
+        "constant": "#7FD1C6",
+        "property": "#E8B08A"
       },
       "contrast": [
         {
@@ -2685,11 +2960,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 5.96
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 9.94
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 9.02
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 9
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 10.61
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 9.87
         }
       ]
     },
     "panelContrastLight": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast). Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#F2F2F2",
         "text": "#000000",
@@ -2698,7 +2998,12 @@
         "olive": "#46571D",
         "terracotta": "#8C3718",
         "grid": "#E6E6E6",
-        "border": "#6B6B6B"
+        "border": "#6B6B6B",
+        "function": "#174A63",
+        "type": "#4F2C72",
+        "number": "#7E1F47",
+        "constant": "#0A514D",
+        "property": "#6B3618"
       },
       "contrast": [
         {
@@ -2725,11 +3030,36 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 7.01
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 8.54
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 9.69
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 8.63
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 8.17
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 8.66
         }
       ]
     },
     "panelContrastDark": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast). Syntax (owner, 2026-11-29): eight kinds, after Lamina PDF's editor. amber is keywords, olive strings and comment comments and punctuation, as before; function, type, number, constant (true, null and names in capitals) and property each have their own colour.",
       "values": {
         "background": "#0D0D0D",
         "text": "#FFFFFF",
@@ -2738,7 +3068,12 @@
         "olive": "#C9D68E",
         "terracotta": "#E5805F",
         "grid": "#1C1C1C",
-        "border": "#8F8F8F"
+        "border": "#8F8F8F",
+        "function": "#A9D6EE",
+        "type": "#D6BDF3",
+        "number": "#F7B3CD",
+        "constant": "#9EE0D6",
+        "property": "#F0C4A4"
       },
       "contrast": [
         {
@@ -2765,6 +3100,31 @@
           "text": "terracotta",
           "on": "background",
           "ratio": 7.02
+        },
+        {
+          "text": "function",
+          "on": "background",
+          "ratio": 12.53
+        },
+        {
+          "text": "type",
+          "on": "background",
+          "ratio": 11.51
+        },
+        {
+          "text": "number",
+          "on": "background",
+          "ratio": 11.37
+        },
+        {
+          "text": "constant",
+          "on": "background",
+          "ratio": 13.04
+        },
+        {
+          "text": "property",
+          "on": "background",
+          "ratio": 12.16
         }
       ]
     },
@@ -6666,7 +7026,13 @@
           ]
         }
       },
-      "sizes": [90, 100, 115, 130, 150],
+      "sizes": [
+        90,
+        100,
+        115,
+        130,
+        150
+      ],
       "defaultSize": 100
     },
     "selfHosted": true

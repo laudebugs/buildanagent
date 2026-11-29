@@ -132,7 +132,9 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.keyboard.press("End");
   for (let i = 0; i < '"not a number";'.length; i += 1) await page.keyboard.press("Backspace");
   await page.keyboard.type("42;");
-  await panel.locator(".playground__problem", { hasText: "not assignable" }).waitFor({ state: "detached", timeout: 30_000 });
+  await panel
+    .locator(".playground__problem", { hasText: "not assignable" })
+    .waitFor({ state: "detached", timeout: 30_000 });
 
   // Completion: the arrow keys move through the list and Enter inserts the choice.
   await page.keyboard.type("\nbroken.toFi");
@@ -178,7 +180,10 @@ async function checkTheme(browser, origin, colorScheme) {
 
   // Rename the tool: the scripted model then asks for a tool the run no longer offers, so a check fails.
   await content.click();
-  const nameLine = panel.locator(".cm-line").filter({ hasText: /name: "get_order_status"/ }).first();
+  const nameLine = panel
+    .locator(".cm-line")
+    .filter({ hasText: /name: "get_order_status"/ })
+    .first();
   await nameLine.click();
   await page.keyboard.press("End");
   for (let i = 0; i < 'get_order_status",'.length; i += 1) await page.keyboard.press("Backspace");

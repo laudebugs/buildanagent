@@ -21,6 +21,30 @@
   font-style: italic;
 }
 
+.tok-function {
+  color: var(--panel-function);
+}
+
+.tok-type {
+  color: var(--panel-type);
+}
+
+.tok-number {
+  color: var(--panel-number);
+}
+
+.tok-constant {
+  color: var(--panel-constant);
+}
+
+.tok-property {
+  color: var(--panel-property);
+}
+
+.tok-punctuation {
+  color: var(--panel-comment);
+}
+
 .cm-playground-readonly {
   color: var(--panel-comment);
 }
