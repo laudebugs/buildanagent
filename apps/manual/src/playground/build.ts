@@ -19,6 +19,8 @@ import {
   PLAYGROUND_HARNESSES,
   pinMismatch,
 } from "./bundle.js";
+import { LOCAL_MODELS } from "./local-model/hosting.js";
+import { type ModelDownload, modelDownloads } from "./local-model/model-sizes.js";
 import { FRAME_URL } from "./paths.js";
 import { type TransferSizes, transferSizes } from "./sizes.js";
 import { runtimePack, typesPack } from "./source-pack.js";
@@ -71,8 +73,14 @@ export interface PlaygroundManifest {
   readonly harnesses: Readonly<Record<string, PlaygroundHarnessPacks>>;
   /** esbuild's WebAssembly binary, which compiles a reader's edit; its version is in the URL. */
   readonly compiler: PlaygroundDownload;
-  /** The local model's engine worker, with WebLLM inside (local-model/engine-worker.ts). */
-  readonly localModel: { readonly worker: PlaygroundDownload };
+  /**
+   * The local model's engine worker, with WebLLM inside (local-model/engine-worker.ts), and what each model downloads,
+   * by its key, from the committed measurement (local-model/model-sizes.json).
+   */
+  readonly localModel: {
+    readonly worker: PlaygroundDownload;
+    readonly models: Readonly<Record<string, ModelDownload>>;
+  };
 }
 
 /** The example files that listings of a playground harness show, each once, with its harness and caption pin. */
@@ -145,6 +153,17 @@ async function writeCompiler(dist: string, out: string): Promise<PlaygroundDownl
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(join(dirname(manifestPath), "esbuild.wasm"), target);
   return { url: urlOf(dist, target), ...(await transferSizes(readFileSync(target))) };
+}
+
+/**
+ * What each local model downloads, from the committed measurement. Throws when the measurement no longer matches the
+ * pinned revisions, so the build fails rather than ship a stale size.
+ */
+function localModelSizes(): Record<string, ModelDownload> {
+  const measured: unknown = JSON.parse(
+    readFileSync(join(import.meta.dirname, "local-model", "model-sizes.json"), "utf8"),
+  );
+  return modelDownloads(measured, LOCAL_MODELS);
 }
 
 /**
@@ -316,7 +335,7 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
     skipped,
     harnesses,
     compiler: await writeCompiler(dist, out),
-    localModel: { worker: await writeLocalModel(dist, out) },
+    localModel: { worker: await writeLocalModel(dist, out), models: localModelSizes() },
   };
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;

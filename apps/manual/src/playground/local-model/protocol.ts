@@ -173,9 +173,14 @@ export interface Failure {
   readonly progress?: number;
 }
 
-/** Page to worker. */
+/**
+ * Page to worker. `has` asks whether a model's weights are all in the browser's cache, without fetching anything;
+ * `remove` deletes everything of a model the cache holds, unloading it first when it is loaded.
+ */
 export type WorkerCommand =
   | { readonly type: "load"; readonly model: string }
+  | { readonly type: "has"; readonly model: string }
+  | { readonly type: "remove"; readonly model: string }
   | { readonly type: "complete"; readonly id: number; readonly request: ChatRequest }
   | { readonly type: "abort"; readonly id: number };
 
@@ -184,6 +189,9 @@ export type WorkerEvent =
   | { readonly type: "progress"; readonly progress: number; readonly text: string }
   | { readonly type: "ready"; readonly model: string }
   | { readonly type: "load-failed"; readonly failure: Failure }
+  | { readonly type: "cached"; readonly model: string; readonly cached: boolean }
+  | { readonly type: "removed"; readonly model: string }
+  | { readonly type: "remove-failed"; readonly model: string; readonly failure: Failure }
   | { readonly type: "reply"; readonly id: number; readonly result: BridgeResult }
   | { readonly type: "failed"; readonly id: number; readonly failure: Failure };
 
@@ -201,7 +209,7 @@ const isModelKey = (value: unknown): value is string => isString(value) && /^[a-
 /** Whether `value` is a command the worker obeys. */
 export function isWorkerCommand(value: unknown): value is WorkerCommand {
   if (!isRecord(value)) return false;
-  if (value.type === "load") return isModelKey(value.model);
+  if (value.type === "load" || value.type === "has" || value.type === "remove") return isModelKey(value.model);
   if (value.type === "complete") return isRequestId(value.id) && isChatRequest(value.request);
   if (value.type === "abort") return isRequestId(value.id);
   return false;
@@ -217,6 +225,12 @@ export function isWorkerEvent(value: unknown): value is WorkerEvent {
       return isModelKey(value.model);
     case "load-failed":
       return isFailure(value.failure);
+    case "cached":
+      return isModelKey(value.model) && typeof value.cached === "boolean";
+    case "removed":
+      return isModelKey(value.model);
+    case "remove-failed":
+      return isModelKey(value.model) && isFailure(value.failure);
     case "reply":
       return isRequestId(value.id) && isBridgeResult(value.result);
     case "failed":

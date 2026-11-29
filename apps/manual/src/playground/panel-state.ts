@@ -1,5 +1,6 @@
 // The playground panel's state that needs no page (book plan BK25): its width, what the reader stored, and which
 // listings can run. src/scripts/playground.ts uses it, and test/playground-panel.test.ts tests it.
+import type { ModelDownload } from "./local-model/model-sizes.js";
 
 /** Where the reader's panel width is kept, in pixels. */
 export const WIDTH_KEY = "manual-playground-width";
@@ -90,8 +91,14 @@ export interface PanelManifest {
   readonly harnesses?: Readonly<Record<string, { readonly types: PanelDownload; readonly runtime: PanelDownload }>>;
   /** esbuild's binary, which compiles an edit. */
   readonly compiler?: PanelDownload;
-  /** The local model's engine worker, which loads only when the reader chooses a local model and runs an example. */
-  readonly localModel?: { readonly worker: PanelDownload };
+  /**
+   * The local model's engine worker, which loads only when the reader runs an example on a local model, and what each
+   * model downloads, by its key, as the build measured it (local-model/model-sizes.ts).
+   */
+  readonly localModel?: {
+    readonly worker: PanelDownload;
+    readonly models?: Readonly<Record<string, ModelDownload>>;
+  };
 }
 
 /** The files a listing's editor needs, or undefined when the manifest cannot give it an editor. */

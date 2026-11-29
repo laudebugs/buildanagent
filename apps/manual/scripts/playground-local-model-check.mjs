@@ -34,12 +34,12 @@ const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_header
 
 // A WebGPU that offers an adapter with 16-bit floats, which is all the page asks before it starts the worker; the stub
 // engine needs no GPU. And a browser with no WebGPU at all.
-const WITH_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => ({
+export const WITH_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => ({
   requestAdapter: async () => ({ features: new Set(["shader-f16"]) }) }) });`;
 const WITHOUT_WEBGPU = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => undefined });`;
 
 /** The engine worker with the stub in WebLLM's place, as one ES module. */
-async function stubWorker() {
+export async function stubWorker() {
   const stub = fileURLToPath(new URL("./lib/stub-webllm.mjs", import.meta.url));
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../src/playground/local-model/engine-worker.ts", import.meta.url))],
