@@ -607,13 +607,14 @@ body {
     transform: translateY(100%);
   }
 
-  /* While the note's bottom sheet is open the sheet sits where the toolbar is, so the toolbar steps aside, without a
-     transition, and is out of the tab order until the sheet closes. */
+  /* A slid-away toolbar, or one stepped aside for the sheet (below), leaves fixed elements no room to clear. */
   :root[data-header-hidden],
   :root:has(.notes-pop[data-sheet]:popover-open) {
     --toolbar-offset: 0px;
   }
 
+  /* While the note's bottom sheet is open the sheet sits where the toolbar is, so the toolbar steps aside, without a
+     transition, and is out of the tab order until the sheet closes. */
   :root:has(.notes-pop[data-sheet]:popover-open) .tool-bar {
     visibility: hidden;
     transform: translateY(100%);
@@ -649,8 +650,9 @@ body {
 }
 
 /* On a touch screen a focused text field usually raises the on-screen keyboard, so the toolbar would ride on the
-   keyboard or hide under it; the toolbar steps aside the same way until the field loses focus. A narrow window with a mouse has no such
-   keyboard and keeps its toolbar. */
+   keyboard or hide under it; the toolbar steps aside the same way until the field loses focus. A narrow window with a
+   mouse has no such keyboard and keeps its toolbar. The two rules below name the same fields: keep their selectors
+   equal, or the update notice and the toolbar disagree (test/header-static.test.ts checks it). */
 @media (pointer: coarse) {
   :root:has(
     :is(

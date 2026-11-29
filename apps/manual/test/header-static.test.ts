@@ -86,6 +86,13 @@ test("the toolbar slides with the header, steps aside for a field or the note sh
   assert.match(headerCss, /\.notes-pop\[data-sheet\]:popover-open/);
   // The compact row keeps its buttons, so it keeps the kind label for screen readers only.
   assert.match(headerCss, /:root\[data-header-compact\] \.site-header__kind\s*\{\s*position: absolute;/);
+  // The touch screen's two field rules, the offset and the toolbar's, name the same fields.
+  const coarse = headerCss.slice(headerCss.indexOf("@media (pointer: coarse) {"));
+  const fields = [...coarse.matchAll(/:root:has\(([\s\S]*?)\)\s*(?:\{|\.tool-bar)/g)].map((m) =>
+    m[1]?.replace(/\s+/g, ""),
+  );
+  assert.equal(fields.length, 2);
+  assert.equal(fields[0], fields[1]);
   // A focused field hides the toolbar only on a touch screen, where it likely raised the on-screen keyboard.
   assert.match(headerCss, /@media \(pointer: coarse\) \{\s*:root:has\(\s*:is\(/);
   assert.match(
