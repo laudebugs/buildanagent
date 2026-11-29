@@ -90,9 +90,9 @@ But the stamp and the task must be written in one atomic step, such as a DynamoD
 - An agent that runs for minutes, waits for a person for hours and wakes on a timer cannot live in one process.
 - An agent's state and schedule survive an eviction because they live in storage, and a field in memory does not. The alarm then wakes a new instance, which reads the state.
 - Cloudflare's alarms run at least once, so a wake that arrives twice must find the work either not started or already done.
-- Our harness aims to run the same loop, tools and permission pipeline on Cloudflare, AWS and Vercel, by putting each host-specific part behind a seam. The seams are a session store, a session lock, a scheduler, a key store, a sandbox client, an egress policy, a transport and an effect store.
-- As of November 2026, only the effect store is built on all three targets, and Cloudflare is the only target our harnesses run. The cells other than the effect store and sandbox rows are our inference from the platforms' documentation, and none has been run.
-- Every trigger carries an id from its sender, and the agent writes that id before it starts work, so a repeated delivery starts nothing. This is our own pattern, not an SDK feature, and the control plane is a ready todo, not code, as of November 2026.
+- Our harness aims to run the same loop, tools and permission pipeline on Cloudflare, AWS and Vercel, with each host-specific part behind a seam. The seams are a session store, a session lock, a scheduler, a key store, a sandbox client, an egress policy, a transport and an effect store.
+- As of November 2026, only the effect store is built on Cloudflare, AWS and Vercel, and Cloudflare is the only target our harnesses run. The cells other than the effect store and sandbox rows are our inference from the platforms' documentation, and none has been run.
+- Every trigger carries an id from its sender, and the agent writes that id before starting work, so a repeated delivery starts nothing. This is our own pattern, not an SDK feature, and the control plane is a ready todo, not code, as of November 2026.
 - The stamp and the task must be written in one atomic step. Without that, a crash between them leaves a stamped id whose task never began, and a redelivery of that id is dropped for good.
 
 ## Exercises
