@@ -4,7 +4,7 @@
   "decided": "2026-11-19",
   "color": {
     "themes": {
-      "$comment": "The themes a reader can pick in the header (T77; the owner's choices on 2026-11-28). A theme is a palette in a scheme: Clay and Cream, Paper, Slate, Forest and High contrast, each in light and dark. Each entry names its data-theme id, its palette, its scheme and its page and panel sets. Clay and Cream's light and dark keep the ids light and dark, and the page follows prefers-color-scheme between them until the reader picks; the other palettes apply once picked. src/design/tokens.ts writes light and dark into src/styles/tokens.css and the other eight into src/styles/themes.css.",
+      "$comment": "The themes a reader can pick in the header (T77; the owner's choices on 2026-11-28, revised on 2026-11-29). A theme is a palette in a scheme: Clay and Cream, Plum, Amethyst, Ocean, Forest and High contrast, each in light and dark. On 2026-11-29 the owner replaced Paper with Plum and Slate with Ocean, and added Amethyst. Each entry names its data-theme id, its palette, its scheme and its page and panel sets. Clay and Cream's light and dark keep the ids light and dark, and the page follows prefers-color-scheme between them until the reader picks; the other palettes apply once picked. src/design/tokens.ts writes light and dark into src/styles/tokens.css and the other ten into src/styles/themes.css.",
       "list": [
         {
           "id": "light",
@@ -23,36 +23,52 @@
           "panel": "panelDark"
         },
         {
-          "id": "paper-light",
-          "label": "Paper",
-          "palette": "paper",
+          "id": "plum-light",
+          "label": "Plum",
+          "palette": "plum",
           "scheme": "light",
-          "page": "paperLight",
-          "panel": "panelPaperLight"
+          "page": "plumLight",
+          "panel": "panelPlumLight"
         },
         {
-          "id": "paper-dark",
-          "label": "Paper",
-          "palette": "paper",
+          "id": "plum-dark",
+          "label": "Plum",
+          "palette": "plum",
           "scheme": "dark",
-          "page": "paperDark",
-          "panel": "panelPaperDark"
+          "page": "plumDark",
+          "panel": "panelPlumDark"
         },
         {
-          "id": "slate-light",
-          "label": "Slate",
-          "palette": "slate",
+          "id": "amethyst-light",
+          "label": "Amethyst",
+          "palette": "amethyst",
           "scheme": "light",
-          "page": "slateLight",
-          "panel": "panelSlateLight"
+          "page": "amethystLight",
+          "panel": "panelAmethystLight"
         },
         {
-          "id": "slate-dark",
-          "label": "Slate",
-          "palette": "slate",
+          "id": "amethyst-dark",
+          "label": "Amethyst",
+          "palette": "amethyst",
           "scheme": "dark",
-          "page": "slateDark",
-          "panel": "panelSlateDark"
+          "page": "amethystDark",
+          "panel": "panelAmethystDark"
+        },
+        {
+          "id": "ocean-light",
+          "label": "Ocean",
+          "palette": "ocean",
+          "scheme": "light",
+          "page": "oceanLight",
+          "panel": "panelOceanLight"
+        },
+        {
+          "id": "ocean-dark",
+          "label": "Ocean",
+          "palette": "ocean",
+          "scheme": "dark",
+          "page": "oceanDark",
+          "panel": "panelOceanDark"
         },
         {
           "id": "forest-light",
@@ -452,37 +468,401 @@
         }
       ]
     },
-    "paperLight": {
-      "$comment": "Paper, light: a warm page. The background, text, rule, accent, link and four first highlight colours are the owner's design review values of 2026-11-28; T77 derived the rest from them and from Clay and Cream's light values, and measured every pair below.",
+    "plumLight": {
+      "$comment": "Plum, light: a dusky mauve page, which replaced Paper on 2026-11-29. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Paper's, and coral, violet, teal, the edges and the underlines are the colours every light set shares. The amber underline and edge are #A87805, the lightest of the light sets' ambers that keeps 3:1 on the page, the chip, the band and underlineHover. Each hover shade mixes its highlight with its edge until it reaches 1.9:1 on the page, as T77's light sets do, and underlineHover is the page with 7% of the text. Every pair below is measured.",
       "values": {
-        "background": "#F4ECD8",
-        "text": "#3B2F1E",
-        "textSoft": "#5C513F",
-        "textMuted": "#675C4A",
-        "rule": "#DCCFAF",
-        "accent": "#8B5A2B",
-        "link": "#6B4423",
-        "highlight": "#EBD28A",
+        "background": "#F6EEF2",
+        "text": "#33202C",
+        "textSoft": "#55404D",
+        "textMuted": "#67525F",
+        "rule": "#E4CFDA",
+        "accent": "#8A2F6B",
+        "link": "#6E2455",
+        "highlight": "#EBD58A",
         "highlightGreen": "#C5D8A4",
         "highlightBlue": "#B3D0E4",
         "highlightPink": "#EBBFC4",
         "highlightCoral": "#F8CDB5",
         "highlightViolet": "#DACFF0",
         "highlightTeal": "#BCE3DF",
-        "highlightEdge": "#A37405",
-        "highlightHover": "#CEAC55",
+        "highlightEdge": "#A87805",
+        "highlightHover": "#CEAD50",
         "highlightEdgeGreen": "#4E7D22",
-        "highlightHoverGreen": "#9DB978",
+        "highlightHoverGreen": "#9DBA78",
         "highlightEdgeBlue": "#2475B0",
-        "highlightHoverBlue": "#88B5D4",
+        "highlightHoverBlue": "#89B6D5",
         "highlightEdgePink": "#C9304F",
-        "highlightHoverPink": "#E39DA8",
+        "highlightHoverPink": "#E39EA9",
         "highlightEdgeCoral": "#D2561F",
-        "highlightHoverCoral": "#E99D79",
+        "highlightHoverCoral": "#E99F7A",
         "highlightEdgeViolet": "#6A4BB5",
-        "highlightHoverViolet": "#B8A7DE",
+        "highlightHoverViolet": "#B9A8DE",
         "highlightEdgeTeal": "#17837C",
-        "highlightHoverTeal": "#78BCB6",
+        "highlightHoverTeal": "#7ABCB7",
+        "underlineAmber": "#A87805",
+        "underlineGreen": "#4E7D22",
+        "underlineBlue": "#2475B0",
+        "underlinePink": "#C9304F",
+        "underlineViolet": "#6A4BB5",
+        "underlineCoral": "#D2561F",
+        "underlineTeal": "#17837C",
+        "underlineStone": "#6B655C",
+        "underlineHover": "#E8E0E4",
+        "danger": "#A3401C",
+        "codeChip": "#EEDFE7",
+        "tableBand": "#F1E6EC"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 13.32
+        },
+        {
+          "text": "textSoft",
+          "on": "background",
+          "ratio": 8.28
+        },
+        {
+          "text": "textMuted",
+          "on": "background",
+          "ratio": 6.25
+        },
+        {
+          "text": "accent",
+          "on": "background",
+          "ratio": 6.83
+        },
+        {
+          "text": "link",
+          "on": "background",
+          "ratio": 9.01
+        },
+        {
+          "text": "text",
+          "on": "highlight",
+          "ratio": 10.42
+        },
+        {
+          "text": "text",
+          "on": "highlightGreen",
+          "ratio": 9.92
+        },
+        {
+          "text": "text",
+          "on": "highlightBlue",
+          "ratio": 9.44
+        },
+        {
+          "text": "text",
+          "on": "highlightPink",
+          "ratio": 9.24
+        },
+        {
+          "text": "text",
+          "on": "highlightCoral",
+          "ratio": 10.4
+        },
+        {
+          "text": "text",
+          "on": "highlightViolet",
+          "ratio": 10.24
+        },
+        {
+          "text": "text",
+          "on": "highlightTeal",
+          "ratio": 10.98
+        },
+        {
+          "text": "text",
+          "on": "highlightHover",
+          "ratio": 7.02
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverGreen",
+          "ratio": 7.03
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverBlue",
+          "ratio": 7.02
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverPink",
+          "ratio": 7.03
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverCoral",
+          "ratio": 7.01
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverViolet",
+          "ratio": 7.02
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverTeal",
+          "ratio": 7.01
+        },
+        {
+          "text": "text",
+          "on": "underlineHover",
+          "ratio": 11.72
+        },
+        {
+          "text": "danger",
+          "on": "background",
+          "ratio": 5.57
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 11.81
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 7.34
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 5.54
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 7.99
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 12.48
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 8.44
+        }
+      ]
+    },
+    "plumDark": {
+      "$comment": "Plum, dark: an aubergine page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-29. The green, blue and pink highlights are Paper's dark ones, the other highlight, edge and underline colours are the ones every dark set shares, each hover shade reaches 2.13:1 on the page, and underlineHover is the page with 9% of the text. Every pair below is measured.",
+      "values": {
+        "background": "#24141F",
+        "text": "#F3E4EC",
+        "textSoft": "#D3BFCA",
+        "textMuted": "#AE97A4",
+        "rule": "#422837",
+        "accent": "#E59AC8",
+        "link": "#F2BFDD",
+        "highlight": "#503E1C",
+        "highlightGreen": "#34452A",
+        "highlightBlue": "#2B4152",
+        "highlightPink": "#573341",
+        "highlightCoral": "#5E3A28",
+        "highlightViolet": "#43365E",
+        "highlightTeal": "#1F4B4A",
+        "highlightEdge": "#D9A441",
+        "highlightHover": "#624B21",
+        "highlightEdgeGreen": "#8DBB6B",
+        "highlightHoverGreen": "#405433",
+        "highlightEdgeBlue": "#6FA8D6",
+        "highlightHoverBlue": "#365267",
+        "highlightEdgePink": "#E07A92",
+        "highlightHoverPink": "#714050",
+        "highlightEdgeCoral": "#EE8F62",
+        "highlightHoverCoral": "#6F442F",
+        "highlightEdgeViolet": "#A794E0",
+        "highlightHoverViolet": "#554775",
+        "highlightEdgeTeal": "#5CBDB5",
+        "highlightHoverTeal": "#255655",
+        "underlineAmber": "#D9A441",
+        "underlineGreen": "#8DBB6B",
+        "underlineBlue": "#6FA8D6",
+        "underlinePink": "#E07A92",
+        "underlineViolet": "#A794E0",
+        "underlineCoral": "#EE8F62",
+        "underlineTeal": "#5CBDB5",
+        "underlineStone": "#A59E92",
+        "underlineHover": "#372731",
+        "danger": "#E2704B",
+        "codeChip": "#311C2A",
+        "tableBand": "#2A1824"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 14.33
+        },
+        {
+          "text": "textSoft",
+          "on": "background",
+          "ratio": 10.11
+        },
+        {
+          "text": "textMuted",
+          "on": "background",
+          "ratio": 6.5
+        },
+        {
+          "text": "accent",
+          "on": "background",
+          "ratio": 8.19
+        },
+        {
+          "text": "link",
+          "on": "background",
+          "ratio": 11.11
+        },
+        {
+          "text": "text",
+          "on": "highlight",
+          "ratio": 8.36
+        },
+        {
+          "text": "text",
+          "on": "highlightGreen",
+          "ratio": 8.43
+        },
+        {
+          "text": "text",
+          "on": "highlightBlue",
+          "ratio": 8.64
+        },
+        {
+          "text": "text",
+          "on": "highlightPink",
+          "ratio": 8.76
+        },
+        {
+          "text": "text",
+          "on": "highlightCoral",
+          "ratio": 8.11
+        },
+        {
+          "text": "text",
+          "on": "highlightViolet",
+          "ratio": 8.88
+        },
+        {
+          "text": "text",
+          "on": "highlightTeal",
+          "ratio": 7.91
+        },
+        {
+          "text": "text",
+          "on": "highlightHover",
+          "ratio": 6.72
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverGreen",
+          "ratio": 6.76
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverBlue",
+          "ratio": 6.69
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverPink",
+          "ratio": 6.71
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverCoral",
+          "ratio": 6.73
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverViolet",
+          "ratio": 6.73
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverTeal",
+          "ratio": 6.74
+        },
+        {
+          "text": "text",
+          "on": "underlineHover",
+          "ratio": 11.44
+        },
+        {
+          "text": "danger",
+          "on": "background",
+          "ratio": 5.57
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 12.87
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 9.08
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 5.84
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 9.98
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.65
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 10.58
+        }
+      ]
+    },
+    "amethystLight": {
+      "$comment": "Amethyst, light: a saturated violet page, added on 2026-11-29. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Slate's, the amber underline and edge are #A37405, and the rest are derived as for Plum, light. Every pair below is measured.",
+      "values": {
+        "background": "#F4EBFB",
+        "text": "#2A1240",
+        "textSoft": "#4B355E",
+        "textMuted": "#5E4872",
+        "rule": "#E0CCF2",
+        "accent": "#7A1FC2",
+        "link": "#5F15A0",
+        "highlight": "#F0D98A",
+        "highlightGreen": "#BEDDB8",
+        "highlightBlue": "#B7D5F0",
+        "highlightPink": "#F0C3D0",
+        "highlightCoral": "#F8CDB5",
+        "highlightViolet": "#DACFF0",
+        "highlightTeal": "#BCE3DF",
+        "highlightEdge": "#A37405",
+        "highlightHover": "#CDAB4E",
+        "highlightEdgeGreen": "#4E7D22",
+        "highlightHoverGreen": "#95B980",
+        "highlightEdgeBlue": "#2475B0",
+        "highlightHoverBlue": "#85B4DA",
+        "highlightEdgePink": "#C9304F",
+        "highlightHoverPink": "#E59AAC",
+        "highlightEdgeCoral": "#D2561F",
+        "highlightHoverCoral": "#E99D78",
+        "highlightEdgeViolet": "#6A4BB5",
+        "highlightHoverViolet": "#B8A6DE",
+        "highlightEdgeTeal": "#17837C",
+        "highlightHoverTeal": "#77BBB5",
         "underlineAmber": "#A37405",
         "underlineGreen": "#4E7D22",
         "underlineBlue": "#2475B0",
@@ -491,657 +871,111 @@
         "underlineCoral": "#D2561F",
         "underlineTeal": "#17837C",
         "underlineStone": "#6B655C",
-        "underlineHover": "#E7DFCB",
+        "underlineHover": "#E6DCEE",
         "danger": "#A3401C",
-        "codeChip": "#E8DEC4",
-        "tableBand": "#EFE6CF"
+        "codeChip": "#E9DBF5",
+        "tableBand": "#EFE3F8"
       },
       "contrast": [
         {
           "text": "text",
           "on": "background",
-          "ratio": 11.07
+          "ratio": 14.39
         },
         {
           "text": "textSoft",
           "on": "background",
-          "ratio": 6.6
+          "ratio": 9.2
         },
         {
           "text": "textMuted",
           "on": "background",
-          "ratio": 5.56
+          "ratio": 6.85
         },
         {
           "text": "accent",
           "on": "background",
-          "ratio": 4.96
+          "ratio": 6.47
         },
         {
           "text": "link",
           "on": "background",
-          "ratio": 7.2
+          "ratio": 8.62
         },
         {
           "text": "text",
           "on": "highlight",
-          "ratio": 8.76
+          "ratio": 11.91
         },
         {
           "text": "text",
           "on": "highlightGreen",
-          "ratio": 8.52
+          "ratio": 11.3
         },
         {
           "text": "text",
           "on": "highlightBlue",
-          "ratio": 8.1
+          "ratio": 10.95
         },
         {
           "text": "text",
           "on": "highlightPink",
-          "ratio": 7.93
+          "ratio": 10.66
         },
         {
           "text": "text",
           "on": "highlightCoral",
-          "ratio": 8.93
+          "ratio": 11.43
         },
         {
           "text": "text",
           "on": "highlightViolet",
-          "ratio": 8.79
+          "ratio": 11.25
         },
         {
           "text": "text",
           "on": "highlightTeal",
-          "ratio": 9.43
+          "ratio": 12.07
         },
         {
           "text": "text",
           "on": "highlightHover",
-          "ratio": 5.99
+          "ratio": 7.57
         },
         {
           "text": "text",
           "on": "highlightHoverGreen",
-          "ratio": 5.99
+          "ratio": 7.57
         },
         {
           "text": "text",
           "on": "highlightHoverBlue",
-          "ratio": 5.96
+          "ratio": 7.58
         },
         {
           "text": "text",
           "on": "highlightHoverPink",
-          "ratio": 5.99
+          "ratio": 7.59
         },
         {
           "text": "text",
           "on": "highlightHoverCoral",
-          "ratio": 5.94
+          "ratio": 7.59
         },
         {
           "text": "text",
           "on": "highlightHoverViolet",
-          "ratio": 5.97
+          "ratio": 7.58
         },
         {
           "text": "text",
           "on": "highlightHoverTeal",
-          "ratio": 6
+          "ratio": 7.59
         },
         {
           "text": "text",
           "on": "underlineHover",
-          "ratio": 9.82
-        },
-        {
-          "text": "danger",
-          "on": "background",
-          "ratio": 5.39
-        },
-        {
-          "text": "text",
-          "on": "codeChip",
-          "ratio": 9.73
-        },
-        {
-          "text": "textSoft",
-          "on": "codeChip",
-          "ratio": 5.8
-        },
-        {
-          "text": "textMuted",
-          "on": "codeChip",
-          "ratio": 4.89
-        },
-        {
-          "text": "link",
-          "on": "codeChip",
-          "ratio": 6.33
-        },
-        {
-          "text": "text",
-          "on": "tableBand",
-          "ratio": 10.48
-        },
-        {
-          "text": "link",
-          "on": "tableBand",
-          "ratio": 6.82
-        }
-      ]
-    },
-    "paperDark": {
-      "$comment": "Paper, dark: proposed by T77 after the owner asked on 2026-11-28 for every palette in light and dark. The page, text, rule, accent, link and four first highlight colours are T77's; the rest are derived as for the other dark sets, and every pair below is measured.",
-      "values": {
-        "background": "#231C12",
-        "text": "#EFE4CC",
-        "textSoft": "#CAC0AB",
-        "textMuted": "#9C9380",
-        "rule": "#3E3324",
-        "accent": "#D9A36A",
-        "link": "#E8C39A",
-        "highlight": "#4F3F1E",
-        "highlightGreen": "#34452A",
-        "highlightBlue": "#2B4152",
-        "highlightPink": "#573341",
-        "highlightCoral": "#5E3A28",
-        "highlightViolet": "#43365E",
-        "highlightTeal": "#1F4B4A",
-        "highlightEdge": "#D9A441",
-        "highlightHover": "#644E23",
-        "highlightEdgeGreen": "#8DBB6B",
-        "highlightHoverGreen": "#415734",
-        "highlightEdgeBlue": "#6FA8D6",
-        "highlightHoverBlue": "#37546A",
-        "highlightEdgePink": "#E07A92",
-        "highlightHoverPink": "#744252",
-        "highlightEdgeCoral": "#EE8F62",
-        "highlightHoverCoral": "#724630",
-        "highlightEdgeViolet": "#A794E0",
-        "highlightHoverViolet": "#574978",
-        "highlightEdgeTeal": "#5CBDB5",
-        "highlightHoverTeal": "#275A58",
-        "underlineAmber": "#D9A441",
-        "underlineGreen": "#8DBB6B",
-        "underlineBlue": "#6FA8D6",
-        "underlinePink": "#E07A92",
-        "underlineViolet": "#A794E0",
-        "underlineCoral": "#EE8F62",
-        "underlineTeal": "#5CBDB5",
-        "underlineStone": "#A59E92",
-        "underlineHover": "#352E23",
-        "danger": "#E2704B",
-        "codeChip": "#31281B",
-        "tableBand": "#292116"
-      },
-      "contrast": [
-        {
-          "text": "text",
-          "on": "background",
-          "ratio": 13.35
-        },
-        {
-          "text": "textSoft",
-          "on": "background",
-          "ratio": 9.34
-        },
-        {
-          "text": "textMuted",
-          "on": "background",
-          "ratio": 5.54
-        },
-        {
-          "text": "accent",
-          "on": "background",
-          "ratio": 7.54
-        },
-        {
-          "text": "link",
-          "on": "background",
-          "ratio": 10.19
-        },
-        {
-          "text": "text",
-          "on": "highlight",
-          "ratio": 8.07
-        },
-        {
-          "text": "text",
-          "on": "highlightGreen",
-          "ratio": 8.19
-        },
-        {
-          "text": "text",
-          "on": "highlightBlue",
-          "ratio": 8.4
-        },
-        {
-          "text": "text",
-          "on": "highlightPink",
-          "ratio": 8.51
-        },
-        {
-          "text": "text",
-          "on": "highlightCoral",
-          "ratio": 7.88
-        },
-        {
-          "text": "text",
-          "on": "highlightViolet",
-          "ratio": 8.63
-        },
-        {
-          "text": "text",
-          "on": "highlightTeal",
-          "ratio": 7.69
-        },
-        {
-          "text": "text",
-          "on": "highlightHover",
-          "ratio": 6.27
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverGreen",
-          "ratio": 6.31
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverBlue",
-          "ratio": 6.31
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverPink",
-          "ratio": 6.29
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverCoral",
-          "ratio": 6.32
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverViolet",
-          "ratio": 6.33
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverTeal",
-          "ratio": 6.19
-        },
-        {
-          "text": "text",
-          "on": "underlineHover",
-          "ratio": 10.62
-        },
-        {
-          "text": "danger",
-          "on": "background",
-          "ratio": 5.34
-        },
-        {
-          "text": "text",
-          "on": "codeChip",
-          "ratio": 11.48
-        },
-        {
-          "text": "textSoft",
-          "on": "codeChip",
-          "ratio": 8.03
-        },
-        {
-          "text": "textMuted",
-          "on": "codeChip",
-          "ratio": 4.76
-        },
-        {
-          "text": "link",
-          "on": "codeChip",
-          "ratio": 8.76
-        },
-        {
-          "text": "text",
-          "on": "tableBand",
-          "ratio": 12.57
-        },
-        {
-          "text": "link",
-          "on": "tableBand",
-          "ratio": 9.6
-        }
-      ]
-    },
-    "slateLight": {
-      "$comment": "Slate, light: a cool grey-blue page. The background, text, rule, accent, link and four first highlight colours are the owner's design review values of 2026-11-28; T77 derived the rest and measured every pair below.",
-      "values": {
-        "background": "#EEF1F5",
-        "text": "#1B2430",
-        "textSoft": "#414953",
-        "textMuted": "#5A616B",
-        "rule": "#D3DAE4",
-        "accent": "#2F5D9E",
-        "link": "#1F4A86",
-        "highlight": "#F2DD8C",
-        "highlightGreen": "#BEDDB8",
-        "highlightBlue": "#B7D5F0",
-        "highlightPink": "#F0C3D0",
-        "highlightCoral": "#F8CDB5",
-        "highlightViolet": "#DACFF0",
-        "highlightTeal": "#BCE3DF",
-        "highlightEdge": "#A77705",
-        "highlightHover": "#CFAD4D",
-        "highlightEdgeGreen": "#4E7D22",
-        "highlightHoverGreen": "#96BA82",
-        "highlightEdgeBlue": "#2475B0",
-        "highlightHoverBlue": "#86B5DB",
-        "highlightEdgePink": "#C9304F",
-        "highlightHoverPink": "#E59BAD",
-        "highlightEdgeCoral": "#D2561F",
-        "highlightHoverCoral": "#E99F7B",
-        "highlightEdgeViolet": "#6A4BB5",
-        "highlightHoverViolet": "#B8A7DE",
-        "highlightEdgeTeal": "#17837C",
-        "highlightHoverTeal": "#78BCB6",
-        "underlineAmber": "#A77705",
-        "underlineGreen": "#4E7D22",
-        "underlineBlue": "#2475B0",
-        "underlinePink": "#C9304F",
-        "underlineViolet": "#6A4BB5",
-        "underlineCoral": "#D2561F",
-        "underlineTeal": "#17837C",
-        "underlineStone": "#6B655C",
-        "underlineHover": "#DFE3E7",
-        "danger": "#A3401C",
-        "codeChip": "#E1E6ED",
-        "tableBand": "#E8ECF1"
-      },
-      "contrast": [
-        {
-          "text": "text",
-          "on": "background",
-          "ratio": 13.82
-        },
-        {
-          "text": "textSoft",
-          "on": "background",
-          "ratio": 8.05
-        },
-        {
-          "text": "textMuted",
-          "on": "background",
-          "ratio": 5.52
-        },
-        {
-          "text": "accent",
-          "on": "background",
-          "ratio": 5.83
-        },
-        {
-          "text": "link",
-          "on": "background",
-          "ratio": 7.78
-        },
-        {
-          "text": "text",
-          "on": "highlight",
-          "ratio": 11.55
-        },
-        {
-          "text": "text",
-          "on": "highlightGreen",
-          "ratio": 10.6
-        },
-        {
-          "text": "text",
-          "on": "highlightBlue",
-          "ratio": 10.28
-        },
-        {
-          "text": "text",
-          "on": "highlightPink",
-          "ratio": 10
-        },
-        {
-          "text": "text",
-          "on": "highlightCoral",
-          "ratio": 10.73
-        },
-        {
-          "text": "text",
-          "on": "highlightViolet",
-          "ratio": 10.56
-        },
-        {
-          "text": "text",
-          "on": "highlightTeal",
-          "ratio": 11.32
-        },
-        {
-          "text": "text",
-          "on": "highlightHover",
-          "ratio": 7.26
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverGreen",
-          "ratio": 7.19
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverBlue",
-          "ratio": 7.19
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverPink",
-          "ratio": 7.17
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverCoral",
-          "ratio": 7.24
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverViolet",
-          "ratio": 7.17
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverTeal",
-          "ratio": 7.21
-        },
-        {
-          "text": "text",
-          "on": "underlineHover",
-          "ratio": 12.13
-        },
-        {
-          "text": "danger",
-          "on": "background",
-          "ratio": 5.6
-        },
-        {
-          "text": "text",
-          "on": "codeChip",
-          "ratio": 12.48
-        },
-        {
-          "text": "textSoft",
-          "on": "codeChip",
-          "ratio": 7.27
-        },
-        {
-          "text": "textMuted",
-          "on": "codeChip",
-          "ratio": 4.99
-        },
-        {
-          "text": "link",
-          "on": "codeChip",
-          "ratio": 7.03
-        },
-        {
-          "text": "text",
-          "on": "tableBand",
-          "ratio": 13.19
-        },
-        {
-          "text": "link",
-          "on": "tableBand",
-          "ratio": 7.43
-        }
-      ]
-    },
-    "slateDark": {
-      "$comment": "Slate, dark: proposed by T77 after the owner asked on 2026-11-28 for every palette in light and dark; derived and measured as for Paper, dark.",
-      "values": {
-        "background": "#151B24",
-        "text": "#E4E9F0",
-        "textSoft": "#BFC4CB",
-        "textMuted": "#8D929A",
-        "rule": "#2A3442",
-        "accent": "#8DB4EA",
-        "link": "#A9C8F2",
-        "highlight": "#4A421C",
-        "highlightGreen": "#2C4632",
-        "highlightBlue": "#22405A",
-        "highlightPink": "#4F2F3F",
-        "highlightCoral": "#5E3A28",
-        "highlightViolet": "#43365E",
-        "highlightTeal": "#1F4B4A",
-        "highlightEdge": "#D9A441",
-        "highlightHover": "#5D4F21",
-        "highlightEdgeGreen": "#8DBB6B",
-        "highlightHoverGreen": "#3A563A",
-        "highlightEdgeBlue": "#6FA8D6",
-        "highlightHoverBlue": "#2F526F",
-        "highlightEdgePink": "#E07A92",
-        "highlightHoverPink": "#724153",
-        "highlightEdgeCoral": "#EE8F62",
-        "highlightHoverCoral": "#724630",
-        "highlightEdgeViolet": "#A794E0",
-        "highlightHoverViolet": "#564877",
-        "highlightEdgeTeal": "#5CBDB5",
-        "highlightHoverTeal": "#275A58",
-        "underlineAmber": "#D9A441",
-        "underlineGreen": "#8DBB6B",
-        "underlineBlue": "#6FA8D6",
-        "underlinePink": "#E07A92",
-        "underlineViolet": "#A794E0",
-        "underlineCoral": "#EE8F62",
-        "underlineTeal": "#5CBDB5",
-        "underlineStone": "#A59E92",
-        "underlineHover": "#282E36",
-        "danger": "#E2704B",
-        "codeChip": "#202833",
-        "tableBand": "#1A212B"
-      },
-      "contrast": [
-        {
-          "text": "text",
-          "on": "background",
-          "ratio": 14.18
-        },
-        {
-          "text": "textSoft",
-          "on": "background",
-          "ratio": 9.86
-        },
-        {
-          "text": "textMuted",
-          "on": "background",
-          "ratio": 5.53
-        },
-        {
-          "text": "accent",
-          "on": "background",
-          "ratio": 8.11
-        },
-        {
-          "text": "link",
-          "on": "background",
-          "ratio": 10.07
-        },
-        {
-          "text": "text",
-          "on": "highlight",
-          "ratio": 8.25
-        },
-        {
-          "text": "text",
-          "on": "highlightGreen",
-          "ratio": 8.48
-        },
-        {
-          "text": "text",
-          "on": "highlightBlue",
-          "ratio": 8.83
-        },
-        {
-          "text": "text",
-          "on": "highlightPink",
-          "ratio": 9.51
-        },
-        {
-          "text": "text",
-          "on": "highlightCoral",
-          "ratio": 8.15
-        },
-        {
-          "text": "text",
-          "on": "highlightViolet",
-          "ratio": 8.93
-        },
-        {
-          "text": "text",
-          "on": "highlightTeal",
-          "ratio": 7.96
-        },
-        {
-          "text": "text",
-          "on": "highlightHover",
-          "ratio": 6.61
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverGreen",
-          "ratio": 6.69
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverBlue",
-          "ratio": 6.73
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverPink",
-          "ratio": 6.63
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverCoral",
-          "ratio": 6.53
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverViolet",
-          "ratio": 6.65
-        },
-        {
-          "text": "text",
-          "on": "highlightHoverTeal",
-          "ratio": 6.4
-        },
-        {
-          "text": "text",
-          "on": "underlineHover",
-          "ratio": 11.22
+          "ratio": 12.58
         },
         {
           "text": "danger",
@@ -1151,32 +985,578 @@
         {
           "text": "text",
           "on": "codeChip",
-          "ratio": 12.18
+          "ratio": 12.64
         },
         {
           "text": "textSoft",
           "on": "codeChip",
-          "ratio": 8.48
+          "ratio": 8.08
         },
         {
           "text": "textMuted",
           "on": "codeChip",
-          "ratio": 4.75
+          "ratio": 6.02
         },
         {
           "text": "link",
           "on": "codeChip",
-          "ratio": 8.66
+          "ratio": 7.57
         },
         {
           "text": "text",
           "on": "tableBand",
-          "ratio": 13.28
+          "ratio": 13.51
         },
         {
           "text": "link",
           "on": "tableBand",
-          "ratio": 9.43
+          "ratio": 8.1
+        }
+      ]
+    },
+    "amethystDark": {
+      "$comment": "Amethyst, dark: a deep purple page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-29. The green, blue and pink highlights are Slate's dark ones, and the rest are derived as for Plum, dark. Every pair below is measured.",
+      "values": {
+        "background": "#1C0F2B",
+        "text": "#F0E3FB",
+        "textSoft": "#CDBBDD",
+        "textMuted": "#A68EBD",
+        "rule": "#3A2552",
+        "accent": "#CC94FF",
+        "link": "#DEB8FF",
+        "highlight": "#4C401C",
+        "highlightGreen": "#2C4632",
+        "highlightBlue": "#22405A",
+        "highlightPink": "#4F2F3F",
+        "highlightCoral": "#5E3A28",
+        "highlightViolet": "#43365E",
+        "highlightTeal": "#1F4B4A",
+        "highlightEdge": "#D9A441",
+        "highlightHover": "#5B4A20",
+        "highlightEdgeGreen": "#8DBB6B",
+        "highlightHoverGreen": "#375338",
+        "highlightEdgeBlue": "#6FA8D6",
+        "highlightHoverBlue": "#2D4F6C",
+        "highlightEdgePink": "#E07A92",
+        "highlightHoverPink": "#6D3E50",
+        "highlightEdgeCoral": "#EE8F62",
+        "highlightHoverCoral": "#6C422D",
+        "highlightEdgeViolet": "#A794E0",
+        "highlightHoverViolet": "#524572",
+        "highlightEdgeTeal": "#5CBDB5",
+        "highlightHoverTeal": "#245452",
+        "underlineAmber": "#D9A441",
+        "underlineGreen": "#8DBB6B",
+        "underlineBlue": "#6FA8D6",
+        "underlinePink": "#E07A92",
+        "underlineViolet": "#A794E0",
+        "underlineCoral": "#EE8F62",
+        "underlineTeal": "#5CBDB5",
+        "underlineStone": "#A59E92",
+        "underlineHover": "#2F223E",
+        "danger": "#E2704B",
+        "codeChip": "#28173B",
+        "tableBand": "#221433"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 14.82
+        },
+        {
+          "text": "textSoft",
+          "on": "background",
+          "ratio": 10.19
+        },
+        {
+          "text": "textMuted",
+          "on": "background",
+          "ratio": 6.27
+        },
+        {
+          "text": "accent",
+          "on": "background",
+          "ratio": 8.02
+        },
+        {
+          "text": "link",
+          "on": "background",
+          "ratio": 10.76
+        },
+        {
+          "text": "text",
+          "on": "highlight",
+          "ratio": 8.3
+        },
+        {
+          "text": "text",
+          "on": "highlightGreen",
+          "ratio": 8.42
+        },
+        {
+          "text": "text",
+          "on": "highlightBlue",
+          "ratio": 8.77
+        },
+        {
+          "text": "text",
+          "on": "highlightPink",
+          "ratio": 9.44
+        },
+        {
+          "text": "text",
+          "on": "highlightCoral",
+          "ratio": 8.09
+        },
+        {
+          "text": "text",
+          "on": "highlightViolet",
+          "ratio": 8.86
+        },
+        {
+          "text": "text",
+          "on": "highlightTeal",
+          "ratio": 7.9
+        },
+        {
+          "text": "text",
+          "on": "highlightHover",
+          "ratio": 6.99
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverGreen",
+          "ratio": 6.95
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverBlue",
+          "ratio": 6.98
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverPink",
+          "ratio": 6.96
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverCoral",
+          "ratio": 6.96
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverViolet",
+          "ratio": 6.97
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverTeal",
+          "ratio": 6.93
+        },
+        {
+          "text": "text",
+          "on": "underlineHover",
+          "ratio": 12.04
+        },
+        {
+          "text": "danger",
+          "on": "background",
+          "ratio": 5.77
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 13.39
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 9.21
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 5.66
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 9.72
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 14.05
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 10.2
+        }
+      ]
+    },
+    "oceanLight": {
+      "$comment": "Ocean, light: a cerulean page, which replaced Slate on 2026-11-29. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Slate's, the amber underline and edge are #A87805, and the rest are derived as for Plum, light. Every pair below is measured.",
+      "values": {
+        "background": "#EDF4FC",
+        "text": "#0A2236",
+        "textSoft": "#2E465C",
+        "textMuted": "#435B71",
+        "rule": "#CCDDF0",
+        "accent": "#0A63A8",
+        "link": "#084F87",
+        "highlight": "#F2DD8C",
+        "highlightGreen": "#BEDDB8",
+        "highlightBlue": "#B7D5F0",
+        "highlightPink": "#F0C3D0",
+        "highlightCoral": "#F8CDB5",
+        "highlightViolet": "#DACFF0",
+        "highlightTeal": "#BCE3DF",
+        "highlightEdge": "#A87805",
+        "highlightHover": "#D1AF4F",
+        "highlightEdgeGreen": "#4E7D22",
+        "highlightHoverGreen": "#99BD86",
+        "highlightEdgeBlue": "#2475B0",
+        "highlightHoverBlue": "#8AB8DC",
+        "highlightEdgePink": "#C9304F",
+        "highlightHoverPink": "#E69FB1",
+        "highlightEdgeCoral": "#D2561F",
+        "highlightHoverCoral": "#EAA27F",
+        "highlightEdgeViolet": "#6A4BB5",
+        "highlightHoverViolet": "#BBAAE0",
+        "highlightEdgeTeal": "#17837C",
+        "highlightHoverTeal": "#7DBEB9",
+        "underlineAmber": "#A87805",
+        "underlineGreen": "#4E7D22",
+        "underlineBlue": "#2475B0",
+        "underlinePink": "#C9304F",
+        "underlineViolet": "#6A4BB5",
+        "underlineCoral": "#D2561F",
+        "underlineTeal": "#17837C",
+        "underlineStone": "#6B655C",
+        "underlineHover": "#DDE5EE",
+        "danger": "#A3401C",
+        "codeChip": "#DCE8F6",
+        "tableBand": "#E4EEF9"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 14.63
+        },
+        {
+          "text": "textSoft",
+          "on": "background",
+          "ratio": 8.83
+        },
+        {
+          "text": "textMuted",
+          "on": "background",
+          "ratio": 6.37
+        },
+        {
+          "text": "accent",
+          "on": "background",
+          "ratio": 5.63
+        },
+        {
+          "text": "link",
+          "on": "background",
+          "ratio": 7.64
+        },
+        {
+          "text": "text",
+          "on": "highlight",
+          "ratio": 11.97
+        },
+        {
+          "text": "text",
+          "on": "highlightGreen",
+          "ratio": 10.98
+        },
+        {
+          "text": "text",
+          "on": "highlightBlue",
+          "ratio": 10.65
+        },
+        {
+          "text": "text",
+          "on": "highlightPink",
+          "ratio": 10.36
+        },
+        {
+          "text": "text",
+          "on": "highlightCoral",
+          "ratio": 11.11
+        },
+        {
+          "text": "text",
+          "on": "highlightViolet",
+          "ratio": 10.94
+        },
+        {
+          "text": "text",
+          "on": "highlightTeal",
+          "ratio": 11.73
+        },
+        {
+          "text": "text",
+          "on": "highlightHover",
+          "ratio": 7.69
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverGreen",
+          "ratio": 7.7
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverBlue",
+          "ratio": 7.7
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverPink",
+          "ratio": 7.69
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverCoral",
+          "ratio": 7.7
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverViolet",
+          "ratio": 7.68
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverTeal",
+          "ratio": 7.67
+        },
+        {
+          "text": "text",
+          "on": "underlineHover",
+          "ratio": 12.75
+        },
+        {
+          "text": "danger",
+          "on": "background",
+          "ratio": 5.73
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 13.06
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 7.88
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 5.69
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 6.83
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.82
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 7.22
+        }
+      ]
+    },
+    "oceanDark": {
+      "$comment": "Ocean, dark: a deep-sea page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-29. The green, blue and pink highlights are Slate's dark ones, and the rest are derived as for Plum, dark. Every pair below is measured.",
+      "values": {
+        "background": "#081B2E",
+        "text": "#DCEBFA",
+        "textSoft": "#B3C9DF",
+        "textMuted": "#8AA3BC",
+        "rule": "#183450",
+        "accent": "#4FB3FF",
+        "link": "#8CCDFF",
+        "highlight": "#4A421C",
+        "highlightGreen": "#2C4632",
+        "highlightBlue": "#22405A",
+        "highlightPink": "#4F2F3F",
+        "highlightCoral": "#5E3A28",
+        "highlightViolet": "#43365E",
+        "highlightTeal": "#1F4B4A",
+        "highlightEdge": "#D9A441",
+        "highlightHover": "#5C4E21",
+        "highlightEdgeGreen": "#8DBB6B",
+        "highlightHoverGreen": "#3A563A",
+        "highlightEdgeBlue": "#6FA8D6",
+        "highlightHoverBlue": "#305270",
+        "highlightEdgePink": "#E07A92",
+        "highlightHoverPink": "#714152",
+        "highlightEdgeCoral": "#EE8F62",
+        "highlightHoverCoral": "#70452F",
+        "highlightEdgeViolet": "#A794E0",
+        "highlightHoverViolet": "#564776",
+        "highlightEdgeTeal": "#5CBDB5",
+        "highlightHoverTeal": "#255755",
+        "underlineAmber": "#D9A441",
+        "underlineGreen": "#8DBB6B",
+        "underlineBlue": "#6FA8D6",
+        "underlinePink": "#E07A92",
+        "underlineViolet": "#A794E0",
+        "underlineCoral": "#EE8F62",
+        "underlineTeal": "#5CBDB5",
+        "underlineStone": "#A59E92",
+        "underlineHover": "#1B2E40",
+        "danger": "#E2704B",
+        "codeChip": "#0F2840",
+        "tableBand": "#0C2136"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 14.34
+        },
+        {
+          "text": "textSoft",
+          "on": "background",
+          "ratio": 10.22
+        },
+        {
+          "text": "textMuted",
+          "on": "background",
+          "ratio": 6.67
+        },
+        {
+          "text": "accent",
+          "on": "background",
+          "ratio": 7.65
+        },
+        {
+          "text": "link",
+          "on": "background",
+          "ratio": 10.19
+        },
+        {
+          "text": "text",
+          "on": "highlight",
+          "ratio": 8.29
+        },
+        {
+          "text": "text",
+          "on": "highlightGreen",
+          "ratio": 8.53
+        },
+        {
+          "text": "text",
+          "on": "highlightBlue",
+          "ratio": 8.88
+        },
+        {
+          "text": "text",
+          "on": "highlightPink",
+          "ratio": 9.56
+        },
+        {
+          "text": "text",
+          "on": "highlightCoral",
+          "ratio": 8.2
+        },
+        {
+          "text": "text",
+          "on": "highlightViolet",
+          "ratio": 8.98
+        },
+        {
+          "text": "text",
+          "on": "highlightTeal",
+          "ratio": 8.0
+        },
+        {
+          "text": "text",
+          "on": "highlightHover",
+          "ratio": 6.74
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverGreen",
+          "ratio": 6.73
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverBlue",
+          "ratio": 6.74
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverPink",
+          "ratio": 6.71
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverCoral",
+          "ratio": 6.7
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverViolet",
+          "ratio": 6.76
+        },
+        {
+          "text": "text",
+          "on": "highlightHoverTeal",
+          "ratio": 6.73
+        },
+        {
+          "text": "text",
+          "on": "underlineHover",
+          "ratio": 11.45
+        },
+        {
+          "text": "danger",
+          "on": "background",
+          "ratio": 5.51
+        },
+        {
+          "text": "text",
+          "on": "codeChip",
+          "ratio": 12.38
+        },
+        {
+          "text": "textSoft",
+          "on": "codeChip",
+          "ratio": 8.83
+        },
+        {
+          "text": "textMuted",
+          "on": "codeChip",
+          "ratio": 5.76
+        },
+        {
+          "text": "link",
+          "on": "codeChip",
+          "ratio": 8.79
+        },
+        {
+          "text": "text",
+          "on": "tableBand",
+          "ratio": 13.45
+        },
+        {
+          "text": "link",
+          "on": "tableBand",
+          "ratio": 9.55
         }
       ]
     },
@@ -1988,108 +2368,188 @@
         }
       ]
     },
-    "panelPaperLight": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+    "panelPlumLight": {
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
       "values": {
-        "background": "#EDE4D1",
-        "text": "#3B2F1E",
-        "comment": "#665B49",
+        "background": "#EFE4EA",
+        "text": "#33202C",
+        "comment": "#66515E",
         "amber": "#8A4F00",
         "olive": "#4B5E1F",
         "terracotta": "#A3401C",
-        "grid": "#E4DBC8",
-        "border": "#DCCFAF"
+        "grid": "#E6DAE0",
+        "border": "#E4CFDA"
       },
       "contrast": [
         {
           "text": "text",
           "on": "background",
-          "ratio": 10.31
+          "ratio": 12.25
         },
         {
           "text": "comment",
           "on": "background",
-          "ratio": 5.26
+          "ratio": 5.84
         },
         {
           "text": "amber",
           "on": "background",
-          "ratio": 5.19
+          "ratio": 5.3
         },
         {
           "text": "olive",
           "on": "background",
-          "ratio": 5.69
+          "ratio": 5.81
         },
         {
           "text": "terracotta",
           "on": "background",
-          "ratio": 5.02
+          "ratio": 5.13
         }
       ]
     },
-    "panelPaperDark": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+    "panelPlumDark": {
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
       "values": {
-        "background": "#14100A",
-        "text": "#EFE4CC",
-        "comment": "#9C9380",
+        "background": "#160B12",
+        "text": "#F3E4EC",
+        "comment": "#AE97A4",
         "amber": "#F2A541",
         "olive": "#C9D68E",
         "terracotta": "#E2704B",
-        "grid": "#211D16",
-        "border": "#3E3324"
+        "grid": "#23181F",
+        "border": "#422837"
       },
       "contrast": [
         {
           "text": "text",
           "on": "background",
-          "ratio": 15.01
+          "ratio": 15.7
         },
         {
           "text": "comment",
           "on": "background",
-          "ratio": 6.22
+          "ratio": 7.12
         },
         {
           "text": "amber",
           "on": "background",
-          "ratio": 9.23
+          "ratio": 9.38
         },
         {
           "text": "olive",
           "on": "background",
-          "ratio": 12.17
+          "ratio": 12.37
         },
         {
           "text": "terracotta",
           "on": "background",
-          "ratio": 6
+          "ratio": 6.1
         }
       ]
     },
-    "panelSlateLight": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+    "panelAmethystLight": {
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more, except terracotta, which moved one step darker to #A23F1C to reach 5:1.",
       "values": {
-        "background": "#E6E9ED",
-        "text": "#1B2430",
-        "comment": "#59606A",
+        "background": "#EBDFF6",
+        "text": "#2A1240",
+        "comment": "#5D4771",
         "amber": "#8A4F00",
         "olive": "#4B5E1F",
-        "terracotta": "#A3401C",
-        "grid": "#DCDFE4",
-        "border": "#D3DAE4"
+        "terracotta": "#A23F1C",
+        "grid": "#E1D5ED",
+        "border": "#E0CCF2"
       },
       "contrast": [
         {
           "text": "text",
           "on": "background",
-          "ratio": 12.85
+          "ratio": 13.04
         },
         {
           "text": "comment",
           "on": "background",
-          "ratio": 5.22
+          "ratio": 6.3
+        },
+        {
+          "text": "amber",
+          "on": "background",
+          "ratio": 5.13
+        },
+        {
+          "text": "olive",
+          "on": "background",
+          "ratio": 5.62
+        },
+        {
+          "text": "terracotta",
+          "on": "background",
+          "ratio": 5.03
+        }
+      ]
+    },
+    "panelAmethystDark": {
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "values": {
+        "background": "#10081A",
+        "text": "#F0E3FB",
+        "comment": "#A68EBD",
+        "amber": "#F2A541",
+        "olive": "#C9D68E",
+        "terracotta": "#E2704B",
+        "grid": "#1D1528",
+        "border": "#3A2552"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 15.94
+        },
+        {
+          "text": "comment",
+          "on": "background",
+          "ratio": 6.74
+        },
+        {
+          "text": "amber",
+          "on": "background",
+          "ratio": 9.55
+        },
+        {
+          "text": "olive",
+          "on": "background",
+          "ratio": 12.59
+        },
+        {
+          "text": "terracotta",
+          "on": "background",
+          "ratio": 6.21
+        }
+      ]
+    },
+    "panelOceanLight": {
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
+      "values": {
+        "background": "#E0EAF5",
+        "text": "#0A2236",
+        "comment": "#425A70",
+        "amber": "#8A4F00",
+        "olive": "#4B5E1F",
+        "terracotta": "#A3401C",
+        "grid": "#D5E0EB",
+        "border": "#CCDDF0"
+      },
+      "contrast": [
+        {
+          "text": "text",
+          "on": "background",
+          "ratio": 13.33
+        },
+        {
+          "text": "comment",
+          "on": "background",
+          "ratio": 5.89
         },
         {
           "text": "amber",
@@ -2104,47 +2564,47 @@
         {
           "text": "terracotta",
           "on": "background",
-          "ratio": 5.21
+          "ratio": 5.22
         }
       ]
     },
-    "panelSlateDark": {
-      "$comment": "The code and figure panel of the theme with the same name, derived by T77 as Clay and Cream's panels are built: one shade off the page, framed by its rule, with syntax colours at 5:1 or more (7:1 in High contrast).",
+    "panelOceanDark": {
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
       "values": {
-        "background": "#0C1015",
-        "text": "#E4E9F0",
-        "comment": "#8D929A",
+        "background": "#04101C",
+        "text": "#DCEBFA",
+        "comment": "#8AA3BC",
         "amber": "#F2A541",
         "olive": "#C9D68E",
         "terracotta": "#E2704B",
-        "grid": "#191D22",
-        "border": "#2A3442"
+        "grid": "#111D29",
+        "border": "#183450"
       },
       "contrast": [
         {
           "text": "text",
           "on": "background",
-          "ratio": 15.64
+          "ratio": 15.79
         },
         {
           "text": "comment",
           "on": "background",
-          "ratio": 6.1
+          "ratio": 7.34
         },
         {
           "text": "amber",
           "on": "background",
-          "ratio": 9.3
+          "ratio": 9.34
         },
         {
           "text": "olive",
           "on": "background",
-          "ratio": 12.26
+          "ratio": 12.31
         },
         {
           "text": "terracotta",
           "on": "background",
-          "ratio": 6.05
+          "ratio": 6.07
         }
       ]
     },
@@ -2642,664 +3102,994 @@
           "ratio": 4.8
         },
         {
-          "color": "paperLight.accent",
-          "on": "paperLight.background",
-          "ratio": 4.96
+          "color": "plumLight.accent",
+          "on": "plumLight.background",
+          "ratio": 6.83
         },
         {
-          "color": "paperLight.accent",
-          "on": "panelPaperLight.background",
-          "ratio": 4.62
+          "color": "plumLight.accent",
+          "on": "panelPlumLight.background",
+          "ratio": 6.28
         },
         {
-          "color": "paperLight.textMuted",
-          "on": "paperLight.background",
-          "ratio": 5.56
+          "color": "plumLight.textMuted",
+          "on": "plumLight.background",
+          "ratio": 6.25
         },
         {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlight",
-          "ratio": 3.93
+          "color": "plumLight.accent",
+          "on": "plumLight.highlight",
+          "ratio": 5.34
         },
         {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlightGreen",
-          "ratio": 3.82
-        },
-        {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlightBlue",
-          "ratio": 3.63
-        },
-        {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlightPink",
-          "ratio": 3.56
-        },
-        {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlightCoral",
-          "ratio": 4
-        },
-        {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlightViolet",
-          "ratio": 3.94
-        },
-        {
-          "color": "paperLight.accent",
-          "on": "paperLight.highlightTeal",
-          "ratio": 4.23
-        },
-        {
-          "color": "paperLight.highlightEdge",
-          "on": "paperLight.background",
-          "ratio": 3.53
-        },
-        {
-          "color": "paperLight.highlightEdgeGreen",
-          "on": "paperLight.background",
-          "ratio": 4.17
-        },
-        {
-          "color": "paperLight.highlightEdgeBlue",
-          "on": "paperLight.background",
-          "ratio": 4.2
-        },
-        {
-          "color": "paperLight.highlightEdgePink",
-          "on": "paperLight.background",
-          "ratio": 4.44
-        },
-        {
-          "color": "paperLight.highlightEdgeCoral",
-          "on": "paperLight.background",
-          "ratio": 3.5
-        },
-        {
-          "color": "paperLight.highlightEdgeViolet",
-          "on": "paperLight.background",
-          "ratio": 5.43
-        },
-        {
-          "color": "paperLight.highlightEdgeTeal",
-          "on": "paperLight.background",
-          "ratio": 3.9
-        },
-        {
-          "color": "paperLight.underlineAmber",
-          "on": "paperLight.background",
-          "ratio": 3.53
-        },
-        {
-          "color": "paperLight.underlineGreen",
-          "on": "paperLight.background",
-          "ratio": 4.17
-        },
-        {
-          "color": "paperLight.underlineBlue",
-          "on": "paperLight.background",
-          "ratio": 4.2
-        },
-        {
-          "color": "paperLight.underlinePink",
-          "on": "paperLight.background",
-          "ratio": 4.44
-        },
-        {
-          "color": "paperLight.underlineViolet",
-          "on": "paperLight.background",
-          "ratio": 5.43
-        },
-        {
-          "color": "paperLight.underlineCoral",
-          "on": "paperLight.background",
-          "ratio": 3.5
-        },
-        {
-          "color": "paperLight.underlineTeal",
-          "on": "paperLight.background",
-          "ratio": 3.9
-        },
-        {
-          "color": "paperLight.underlineStone",
-          "on": "paperLight.background",
-          "ratio": 4.9
-        },
-        {
-          "color": "paperLight.underlineAmber",
-          "on": "paperLight.underlineHover",
-          "ratio": 3.13
-        },
-        {
-          "color": "paperLight.underlineGreen",
-          "on": "paperLight.underlineHover",
-          "ratio": 3.69
-        },
-        {
-          "color": "paperLight.underlineBlue",
-          "on": "paperLight.underlineHover",
-          "ratio": 3.72
-        },
-        {
-          "color": "paperLight.underlinePink",
-          "on": "paperLight.underlineHover",
-          "ratio": 3.93
-        },
-        {
-          "color": "paperLight.underlineViolet",
-          "on": "paperLight.underlineHover",
-          "ratio": 4.81
-        },
-        {
-          "color": "paperLight.underlineCoral",
-          "on": "paperLight.underlineHover",
-          "ratio": 3.11
-        },
-        {
-          "color": "paperLight.underlineTeal",
-          "on": "paperLight.underlineHover",
-          "ratio": 3.46
-        },
-        {
-          "color": "paperLight.underlineStone",
-          "on": "paperLight.underlineHover",
-          "ratio": 4.34
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.background",
-          "ratio": 7.54
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "panelPaperDark.background",
-          "ratio": 8.48
-        },
-        {
-          "color": "paperDark.textMuted",
-          "on": "paperDark.background",
-          "ratio": 5.54
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlight",
-          "ratio": 4.56
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlightGreen",
-          "ratio": 4.63
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlightBlue",
-          "ratio": 4.74
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlightPink",
-          "ratio": 4.81
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlightCoral",
-          "ratio": 4.45
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlightViolet",
-          "ratio": 4.87
-        },
-        {
-          "color": "paperDark.accent",
-          "on": "paperDark.highlightTeal",
-          "ratio": 4.34
-        },
-        {
-          "color": "paperDark.highlightEdge",
-          "on": "paperDark.background",
-          "ratio": 7.49
-        },
-        {
-          "color": "paperDark.highlightEdgeGreen",
-          "on": "paperDark.background",
-          "ratio": 7.58
-        },
-        {
-          "color": "paperDark.highlightEdgeBlue",
-          "on": "paperDark.background",
-          "ratio": 6.62
-        },
-        {
-          "color": "paperDark.highlightEdgePink",
-          "on": "paperDark.background",
-          "ratio": 5.91
-        },
-        {
-          "color": "paperDark.highlightEdgeCoral",
-          "on": "paperDark.background",
-          "ratio": 7.01
-        },
-        {
-          "color": "paperDark.highlightEdgeViolet",
-          "on": "paperDark.background",
-          "ratio": 6.38
-        },
-        {
-          "color": "paperDark.highlightEdgeTeal",
-          "on": "paperDark.background",
-          "ratio": 7.54
-        },
-        {
-          "color": "paperDark.underlineAmber",
-          "on": "paperDark.background",
-          "ratio": 7.49
-        },
-        {
-          "color": "paperDark.underlineGreen",
-          "on": "paperDark.background",
-          "ratio": 7.58
-        },
-        {
-          "color": "paperDark.underlineBlue",
-          "on": "paperDark.background",
-          "ratio": 6.62
-        },
-        {
-          "color": "paperDark.underlinePink",
-          "on": "paperDark.background",
-          "ratio": 5.91
-        },
-        {
-          "color": "paperDark.underlineViolet",
-          "on": "paperDark.background",
-          "ratio": 6.38
-        },
-        {
-          "color": "paperDark.underlineCoral",
-          "on": "paperDark.background",
-          "ratio": 7.01
-        },
-        {
-          "color": "paperDark.underlineTeal",
-          "on": "paperDark.background",
-          "ratio": 7.54
-        },
-        {
-          "color": "paperDark.underlineStone",
-          "on": "paperDark.background",
-          "ratio": 6.34
-        },
-        {
-          "color": "paperDark.underlineAmber",
-          "on": "paperDark.underlineHover",
-          "ratio": 5.96
-        },
-        {
-          "color": "paperDark.underlineGreen",
-          "on": "paperDark.underlineHover",
-          "ratio": 6.03
-        },
-        {
-          "color": "paperDark.underlineBlue",
-          "on": "paperDark.underlineHover",
-          "ratio": 5.27
-        },
-        {
-          "color": "paperDark.underlinePink",
-          "on": "paperDark.underlineHover",
-          "ratio": 4.7
-        },
-        {
-          "color": "paperDark.underlineViolet",
-          "on": "paperDark.underlineHover",
-          "ratio": 5.08
-        },
-        {
-          "color": "paperDark.underlineCoral",
-          "on": "paperDark.underlineHover",
-          "ratio": 5.58
-        },
-        {
-          "color": "paperDark.underlineTeal",
-          "on": "paperDark.underlineHover",
-          "ratio": 6
-        },
-        {
-          "color": "paperDark.underlineStone",
-          "on": "paperDark.underlineHover",
-          "ratio": 5.05
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.background",
-          "ratio": 5.83
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "panelSlateLight.background",
-          "ratio": 5.42
-        },
-        {
-          "color": "slateLight.textMuted",
-          "on": "slateLight.background",
-          "ratio": 5.52
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlight",
-          "ratio": 4.87
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlightGreen",
-          "ratio": 4.47
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlightBlue",
-          "ratio": 4.34
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlightPink",
-          "ratio": 4.22
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlightCoral",
-          "ratio": 4.53
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlightViolet",
-          "ratio": 4.45
-        },
-        {
-          "color": "slateLight.accent",
-          "on": "slateLight.highlightTeal",
-          "ratio": 4.78
-        },
-        {
-          "color": "slateLight.highlightEdge",
-          "on": "slateLight.background",
-          "ratio": 3.51
-        },
-        {
-          "color": "slateLight.highlightEdgeGreen",
-          "on": "slateLight.background",
-          "ratio": 4.33
-        },
-        {
-          "color": "slateLight.highlightEdgeBlue",
-          "on": "slateLight.background",
-          "ratio": 4.37
-        },
-        {
-          "color": "slateLight.highlightEdgePink",
-          "on": "slateLight.background",
-          "ratio": 4.61
-        },
-        {
-          "color": "slateLight.highlightEdgeCoral",
-          "on": "slateLight.background",
-          "ratio": 3.64
-        },
-        {
-          "color": "slateLight.highlightEdgeViolet",
-          "on": "slateLight.background",
-          "ratio": 5.64
-        },
-        {
-          "color": "slateLight.highlightEdgeTeal",
-          "on": "slateLight.background",
-          "ratio": 4.05
-        },
-        {
-          "color": "slateLight.underlineAmber",
-          "on": "slateLight.background",
-          "ratio": 3.51
-        },
-        {
-          "color": "slateLight.underlineGreen",
-          "on": "slateLight.background",
-          "ratio": 4.33
-        },
-        {
-          "color": "slateLight.underlineBlue",
-          "on": "slateLight.background",
-          "ratio": 4.37
-        },
-        {
-          "color": "slateLight.underlinePink",
-          "on": "slateLight.background",
-          "ratio": 4.61
-        },
-        {
-          "color": "slateLight.underlineViolet",
-          "on": "slateLight.background",
-          "ratio": 5.64
-        },
-        {
-          "color": "slateLight.underlineCoral",
-          "on": "slateLight.background",
-          "ratio": 3.64
-        },
-        {
-          "color": "slateLight.underlineTeal",
-          "on": "slateLight.background",
-          "ratio": 4.05
-        },
-        {
-          "color": "slateLight.underlineStone",
-          "on": "slateLight.background",
+          "color": "plumLight.accent",
+          "on": "plumLight.highlightGreen",
           "ratio": 5.09
         },
         {
-          "color": "slateLight.underlineAmber",
-          "on": "slateLight.underlineHover",
-          "ratio": 3.08
+          "color": "plumLight.accent",
+          "on": "plumLight.highlightBlue",
+          "ratio": 4.84
         },
         {
-          "color": "slateLight.underlineGreen",
-          "on": "slateLight.underlineHover",
-          "ratio": 3.8
+          "color": "plumLight.accent",
+          "on": "plumLight.highlightPink",
+          "ratio": 4.73
         },
         {
-          "color": "slateLight.underlineBlue",
-          "on": "slateLight.underlineHover",
-          "ratio": 3.83
+          "color": "plumLight.accent",
+          "on": "plumLight.highlightCoral",
+          "ratio": 5.33
         },
         {
-          "color": "slateLight.underlinePink",
-          "on": "slateLight.underlineHover",
-          "ratio": 4.05
+          "color": "plumLight.accent",
+          "on": "plumLight.highlightViolet",
+          "ratio": 5.25
         },
         {
-          "color": "slateLight.underlineViolet",
-          "on": "slateLight.underlineHover",
-          "ratio": 4.95
+          "color": "plumLight.accent",
+          "on": "plumLight.highlightTeal",
+          "ratio": 5.63
         },
         {
-          "color": "slateLight.underlineCoral",
-          "on": "slateLight.underlineHover",
-          "ratio": 3.2
+          "color": "plumLight.highlightEdge",
+          "on": "plumLight.background",
+          "ratio": 3.44
         },
         {
-          "color": "slateLight.underlineTeal",
-          "on": "slateLight.underlineHover",
-          "ratio": 3.56
+          "color": "plumLight.highlightEdgeGreen",
+          "on": "plumLight.background",
+          "ratio": 4.31
         },
         {
-          "color": "slateLight.underlineStone",
-          "on": "slateLight.underlineHover",
-          "ratio": 4.47
+          "color": "plumLight.highlightEdgeBlue",
+          "on": "plumLight.background",
+          "ratio": 4.34
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.background",
-          "ratio": 8.11
+          "color": "plumLight.highlightEdgePink",
+          "on": "plumLight.background",
+          "ratio": 4.59
         },
         {
-          "color": "slateDark.accent",
-          "on": "panelSlateDark.background",
-          "ratio": 8.95
+          "color": "plumLight.highlightEdgeCoral",
+          "on": "plumLight.background",
+          "ratio": 3.62
         },
         {
-          "color": "slateDark.textMuted",
-          "on": "slateDark.background",
-          "ratio": 5.53
+          "color": "plumLight.highlightEdgeViolet",
+          "on": "plumLight.background",
+          "ratio": 5.61
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlight",
-          "ratio": 4.72
+          "color": "plumLight.highlightEdgeTeal",
+          "on": "plumLight.background",
+          "ratio": 4.03
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlightGreen",
-          "ratio": 4.85
+          "color": "plumLight.underlineAmber",
+          "on": "plumLight.background",
+          "ratio": 3.44
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlightBlue",
+          "color": "plumLight.underlineGreen",
+          "on": "plumLight.background",
+          "ratio": 4.31
+        },
+        {
+          "color": "plumLight.underlineBlue",
+          "on": "plumLight.background",
+          "ratio": 4.34
+        },
+        {
+          "color": "plumLight.underlinePink",
+          "on": "plumLight.background",
+          "ratio": 4.59
+        },
+        {
+          "color": "plumLight.underlineViolet",
+          "on": "plumLight.background",
+          "ratio": 5.61
+        },
+        {
+          "color": "plumLight.underlineCoral",
+          "on": "plumLight.background",
+          "ratio": 3.62
+        },
+        {
+          "color": "plumLight.underlineTeal",
+          "on": "plumLight.background",
+          "ratio": 4.03
+        },
+        {
+          "color": "plumLight.underlineStone",
+          "on": "plumLight.background",
+          "ratio": 5.06
+        },
+        {
+          "color": "plumLight.underlineAmber",
+          "on": "plumLight.underlineHover",
+          "ratio": 3.03
+        },
+        {
+          "color": "plumLight.underlineGreen",
+          "on": "plumLight.underlineHover",
+          "ratio": 3.79
+        },
+        {
+          "color": "plumLight.underlineBlue",
+          "on": "plumLight.underlineHover",
+          "ratio": 3.82
+        },
+        {
+          "color": "plumLight.underlinePink",
+          "on": "plumLight.underlineHover",
+          "ratio": 4.03
+        },
+        {
+          "color": "plumLight.underlineViolet",
+          "on": "plumLight.underlineHover",
+          "ratio": 4.93
+        },
+        {
+          "color": "plumLight.underlineCoral",
+          "on": "plumLight.underlineHover",
+          "ratio": 3.18
+        },
+        {
+          "color": "plumLight.underlineTeal",
+          "on": "plumLight.underlineHover",
+          "ratio": 3.54
+        },
+        {
+          "color": "plumLight.underlineStone",
+          "on": "plumLight.underlineHover",
+          "ratio": 4.45
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.background",
+          "ratio": 8.19
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "panelPlumDark.background",
+          "ratio": 8.97
+        },
+        {
+          "color": "plumDark.textMuted",
+          "on": "plumDark.background",
+          "ratio": 6.5
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlight",
+          "ratio": 4.78
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlightGreen",
+          "ratio": 4.82
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlightBlue",
+          "ratio": 4.94
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlightPink",
+          "ratio": 5.01
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlightCoral",
+          "ratio": 4.63
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlightViolet",
+          "ratio": 5.08
+        },
+        {
+          "color": "plumDark.accent",
+          "on": "plumDark.highlightTeal",
+          "ratio": 4.52
+        },
+        {
+          "color": "plumDark.highlightEdge",
+          "on": "plumDark.background",
+          "ratio": 7.81
+        },
+        {
+          "color": "plumDark.highlightEdgeGreen",
+          "on": "plumDark.background",
+          "ratio": 7.91
+        },
+        {
+          "color": "plumDark.highlightEdgeBlue",
+          "on": "plumDark.background",
+          "ratio": 6.9
+        },
+        {
+          "color": "plumDark.highlightEdgePink",
+          "on": "plumDark.background",
+          "ratio": 6.17
+        },
+        {
+          "color": "plumDark.highlightEdgeCoral",
+          "on": "plumDark.background",
+          "ratio": 7.32
+        },
+        {
+          "color": "plumDark.highlightEdgeViolet",
+          "on": "plumDark.background",
+          "ratio": 6.66
+        },
+        {
+          "color": "plumDark.highlightEdgeTeal",
+          "on": "plumDark.background",
+          "ratio": 7.87
+        },
+        {
+          "color": "plumDark.underlineAmber",
+          "on": "plumDark.background",
+          "ratio": 7.81
+        },
+        {
+          "color": "plumDark.underlineGreen",
+          "on": "plumDark.background",
+          "ratio": 7.91
+        },
+        {
+          "color": "plumDark.underlineBlue",
+          "on": "plumDark.background",
+          "ratio": 6.9
+        },
+        {
+          "color": "plumDark.underlinePink",
+          "on": "plumDark.background",
+          "ratio": 6.17
+        },
+        {
+          "color": "plumDark.underlineViolet",
+          "on": "plumDark.background",
+          "ratio": 6.66
+        },
+        {
+          "color": "plumDark.underlineCoral",
+          "on": "plumDark.background",
+          "ratio": 7.32
+        },
+        {
+          "color": "plumDark.underlineTeal",
+          "on": "plumDark.background",
+          "ratio": 7.87
+        },
+        {
+          "color": "plumDark.underlineStone",
+          "on": "plumDark.background",
+          "ratio": 6.62
+        },
+        {
+          "color": "plumDark.underlineAmber",
+          "on": "plumDark.underlineHover",
+          "ratio": 6.24
+        },
+        {
+          "color": "plumDark.underlineGreen",
+          "on": "plumDark.underlineHover",
+          "ratio": 6.31
+        },
+        {
+          "color": "plumDark.underlineBlue",
+          "on": "plumDark.underlineHover",
+          "ratio": 5.51
+        },
+        {
+          "color": "plumDark.underlinePink",
+          "on": "plumDark.underlineHover",
+          "ratio": 4.92
+        },
+        {
+          "color": "plumDark.underlineViolet",
+          "on": "plumDark.underlineHover",
+          "ratio": 5.31
+        },
+        {
+          "color": "plumDark.underlineCoral",
+          "on": "plumDark.underlineHover",
+          "ratio": 5.84
+        },
+        {
+          "color": "plumDark.underlineTeal",
+          "on": "plumDark.underlineHover",
+          "ratio": 6.28
+        },
+        {
+          "color": "plumDark.underlineStone",
+          "on": "plumDark.underlineHover",
+          "ratio": 5.28
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.background",
+          "ratio": 6.47
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "panelAmethystLight.background",
+          "ratio": 5.86
+        },
+        {
+          "color": "amethystLight.textMuted",
+          "on": "amethystLight.background",
+          "ratio": 6.85
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlight",
+          "ratio": 5.35
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlightGreen",
+          "ratio": 5.08
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlightBlue",
+          "ratio": 4.92
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlightPink",
+          "ratio": 4.79
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlightCoral",
+          "ratio": 5.14
+        },
+        {
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlightViolet",
           "ratio": 5.05
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlightPink",
-          "ratio": 5.44
+          "color": "amethystLight.accent",
+          "on": "amethystLight.highlightTeal",
+          "ratio": 5.42
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlightCoral",
-          "ratio": 4.66
+          "color": "amethystLight.highlightEdge",
+          "on": "amethystLight.background",
+          "ratio": 3.58
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlightViolet",
+          "color": "amethystLight.highlightEdgeGreen",
+          "on": "amethystLight.background",
+          "ratio": 4.23
+        },
+        {
+          "color": "amethystLight.highlightEdgeBlue",
+          "on": "amethystLight.background",
+          "ratio": 4.27
+        },
+        {
+          "color": "amethystLight.highlightEdgePink",
+          "on": "amethystLight.background",
+          "ratio": 4.51
+        },
+        {
+          "color": "amethystLight.highlightEdgeCoral",
+          "on": "amethystLight.background",
+          "ratio": 3.56
+        },
+        {
+          "color": "amethystLight.highlightEdgeViolet",
+          "on": "amethystLight.background",
+          "ratio": 5.51
+        },
+        {
+          "color": "amethystLight.highlightEdgeTeal",
+          "on": "amethystLight.background",
+          "ratio": 3.96
+        },
+        {
+          "color": "amethystLight.underlineAmber",
+          "on": "amethystLight.background",
+          "ratio": 3.58
+        },
+        {
+          "color": "amethystLight.underlineGreen",
+          "on": "amethystLight.background",
+          "ratio": 4.23
+        },
+        {
+          "color": "amethystLight.underlineBlue",
+          "on": "amethystLight.background",
+          "ratio": 4.27
+        },
+        {
+          "color": "amethystLight.underlinePink",
+          "on": "amethystLight.background",
+          "ratio": 4.51
+        },
+        {
+          "color": "amethystLight.underlineViolet",
+          "on": "amethystLight.background",
+          "ratio": 5.51
+        },
+        {
+          "color": "amethystLight.underlineCoral",
+          "on": "amethystLight.background",
+          "ratio": 3.56
+        },
+        {
+          "color": "amethystLight.underlineTeal",
+          "on": "amethystLight.background",
+          "ratio": 3.96
+        },
+        {
+          "color": "amethystLight.underlineStone",
+          "on": "amethystLight.background",
+          "ratio": 4.98
+        },
+        {
+          "color": "amethystLight.underlineAmber",
+          "on": "amethystLight.underlineHover",
+          "ratio": 3.13
+        },
+        {
+          "color": "amethystLight.underlineGreen",
+          "on": "amethystLight.underlineHover",
+          "ratio": 3.7
+        },
+        {
+          "color": "amethystLight.underlineBlue",
+          "on": "amethystLight.underlineHover",
+          "ratio": 3.73
+        },
+        {
+          "color": "amethystLight.underlinePink",
+          "on": "amethystLight.underlineHover",
+          "ratio": 3.94
+        },
+        {
+          "color": "amethystLight.underlineViolet",
+          "on": "amethystLight.underlineHover",
+          "ratio": 4.82
+        },
+        {
+          "color": "amethystLight.underlineCoral",
+          "on": "amethystLight.underlineHover",
+          "ratio": 3.11
+        },
+        {
+          "color": "amethystLight.underlineTeal",
+          "on": "amethystLight.underlineHover",
+          "ratio": 3.46
+        },
+        {
+          "color": "amethystLight.underlineStone",
+          "on": "amethystLight.underlineHover",
+          "ratio": 4.35
+        },
+        {
+          "color": "amethystDark.accent",
+          "on": "amethystDark.background",
+          "ratio": 8.02
+        },
+        {
+          "color": "amethystDark.accent",
+          "on": "panelAmethystDark.background",
+          "ratio": 8.63
+        },
+        {
+          "color": "amethystDark.textMuted",
+          "on": "amethystDark.background",
+          "ratio": 6.27
+        },
+        {
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlight",
+          "ratio": 4.49
+        },
+        {
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlightGreen",
+          "ratio": 4.56
+        },
+        {
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlightBlue",
+          "ratio": 4.74
+        },
+        {
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlightPink",
           "ratio": 5.11
         },
         {
-          "color": "slateDark.accent",
-          "on": "slateDark.highlightTeal",
-          "ratio": 4.55
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlightCoral",
+          "ratio": 4.38
         },
         {
-          "color": "slateDark.highlightEdge",
-          "on": "slateDark.background",
-          "ratio": 7.69
-        },
-        {
-          "color": "slateDark.highlightEdgeGreen",
-          "on": "slateDark.background",
-          "ratio": 7.79
-        },
-        {
-          "color": "slateDark.highlightEdgeBlue",
-          "on": "slateDark.background",
-          "ratio": 6.79
-        },
-        {
-          "color": "slateDark.highlightEdgePink",
-          "on": "slateDark.background",
-          "ratio": 6.07
-        },
-        {
-          "color": "slateDark.highlightEdgeCoral",
-          "on": "slateDark.background",
-          "ratio": 7.2
-        },
-        {
-          "color": "slateDark.highlightEdgeViolet",
-          "on": "slateDark.background",
-          "ratio": 6.55
-        },
-        {
-          "color": "slateDark.highlightEdgeTeal",
-          "on": "slateDark.background",
-          "ratio": 7.74
-        },
-        {
-          "color": "slateDark.underlineAmber",
-          "on": "slateDark.background",
-          "ratio": 7.69
-        },
-        {
-          "color": "slateDark.underlineGreen",
-          "on": "slateDark.background",
-          "ratio": 7.79
-        },
-        {
-          "color": "slateDark.underlineBlue",
-          "on": "slateDark.background",
-          "ratio": 6.79
-        },
-        {
-          "color": "slateDark.underlinePink",
-          "on": "slateDark.background",
-          "ratio": 6.07
-        },
-        {
-          "color": "slateDark.underlineViolet",
-          "on": "slateDark.background",
-          "ratio": 6.55
-        },
-        {
-          "color": "slateDark.underlineCoral",
-          "on": "slateDark.background",
-          "ratio": 7.2
-        },
-        {
-          "color": "slateDark.underlineTeal",
-          "on": "slateDark.background",
-          "ratio": 7.74
-        },
-        {
-          "color": "slateDark.underlineStone",
-          "on": "slateDark.background",
-          "ratio": 6.51
-        },
-        {
-          "color": "slateDark.underlineAmber",
-          "on": "slateDark.underlineHover",
-          "ratio": 6.09
-        },
-        {
-          "color": "slateDark.underlineGreen",
-          "on": "slateDark.underlineHover",
-          "ratio": 6.16
-        },
-        {
-          "color": "slateDark.underlineBlue",
-          "on": "slateDark.underlineHover",
-          "ratio": 5.38
-        },
-        {
-          "color": "slateDark.underlinePink",
-          "on": "slateDark.underlineHover",
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlightViolet",
           "ratio": 4.8
         },
         {
-          "color": "slateDark.underlineViolet",
-          "on": "slateDark.underlineHover",
+          "color": "amethystDark.accent",
+          "on": "amethystDark.highlightTeal",
+          "ratio": 4.27
+        },
+        {
+          "color": "amethystDark.highlightEdge",
+          "on": "amethystDark.background",
+          "ratio": 8.1
+        },
+        {
+          "color": "amethystDark.highlightEdgeGreen",
+          "on": "amethystDark.background",
+          "ratio": 8.2
+        },
+        {
+          "color": "amethystDark.highlightEdgeBlue",
+          "on": "amethystDark.background",
+          "ratio": 7.16
+        },
+        {
+          "color": "amethystDark.highlightEdgePink",
+          "on": "amethystDark.background",
+          "ratio": 6.39
+        },
+        {
+          "color": "amethystDark.highlightEdgeCoral",
+          "on": "amethystDark.background",
+          "ratio": 7.58
+        },
+        {
+          "color": "amethystDark.highlightEdgeViolet",
+          "on": "amethystDark.background",
+          "ratio": 6.9
+        },
+        {
+          "color": "amethystDark.highlightEdgeTeal",
+          "on": "amethystDark.background",
+          "ratio": 8.16
+        },
+        {
+          "color": "amethystDark.underlineAmber",
+          "on": "amethystDark.background",
+          "ratio": 8.1
+        },
+        {
+          "color": "amethystDark.underlineGreen",
+          "on": "amethystDark.background",
+          "ratio": 8.2
+        },
+        {
+          "color": "amethystDark.underlineBlue",
+          "on": "amethystDark.background",
+          "ratio": 7.16
+        },
+        {
+          "color": "amethystDark.underlinePink",
+          "on": "amethystDark.background",
+          "ratio": 6.39
+        },
+        {
+          "color": "amethystDark.underlineViolet",
+          "on": "amethystDark.background",
+          "ratio": 6.9
+        },
+        {
+          "color": "amethystDark.underlineCoral",
+          "on": "amethystDark.background",
+          "ratio": 7.58
+        },
+        {
+          "color": "amethystDark.underlineTeal",
+          "on": "amethystDark.background",
+          "ratio": 8.16
+        },
+        {
+          "color": "amethystDark.underlineStone",
+          "on": "amethystDark.background",
+          "ratio": 6.86
+        },
+        {
+          "color": "amethystDark.underlineAmber",
+          "on": "amethystDark.underlineHover",
+          "ratio": 6.58
+        },
+        {
+          "color": "amethystDark.underlineGreen",
+          "on": "amethystDark.underlineHover",
+          "ratio": 6.66
+        },
+        {
+          "color": "amethystDark.underlineBlue",
+          "on": "amethystDark.underlineHover",
+          "ratio": 5.81
+        },
+        {
+          "color": "amethystDark.underlinePink",
+          "on": "amethystDark.underlineHover",
           "ratio": 5.19
         },
         {
-          "color": "slateDark.underlineCoral",
-          "on": "slateDark.underlineHover",
-          "ratio": 5.7
+          "color": "amethystDark.underlineViolet",
+          "on": "amethystDark.underlineHover",
+          "ratio": 5.61
         },
         {
-          "color": "slateDark.underlineTeal",
-          "on": "slateDark.underlineHover",
-          "ratio": 6.13
+          "color": "amethystDark.underlineCoral",
+          "on": "amethystDark.underlineHover",
+          "ratio": 6.16
         },
         {
-          "color": "slateDark.underlineStone",
-          "on": "slateDark.underlineHover",
-          "ratio": 5.15
+          "color": "amethystDark.underlineTeal",
+          "on": "amethystDark.underlineHover",
+          "ratio": 6.62
+        },
+        {
+          "color": "amethystDark.underlineStone",
+          "on": "amethystDark.underlineHover",
+          "ratio": 5.57
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.background",
+          "ratio": 5.63
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "panelOceanLight.background",
+          "ratio": 5.13
+        },
+        {
+          "color": "oceanLight.textMuted",
+          "on": "oceanLight.background",
+          "ratio": 6.37
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlight",
+          "ratio": 4.61
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlightGreen",
+          "ratio": 4.23
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlightBlue",
+          "ratio": 4.1
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlightPink",
+          "ratio": 3.99
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlightCoral",
+          "ratio": 4.28
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlightViolet",
+          "ratio": 4.21
+        },
+        {
+          "color": "oceanLight.accent",
+          "on": "oceanLight.highlightTeal",
+          "ratio": 4.52
+        },
+        {
+          "color": "oceanLight.highlightEdge",
+          "on": "oceanLight.background",
+          "ratio": 3.54
+        },
+        {
+          "color": "oceanLight.highlightEdgeGreen",
+          "on": "oceanLight.background",
+          "ratio": 4.43
+        },
+        {
+          "color": "oceanLight.highlightEdgeBlue",
+          "on": "oceanLight.background",
+          "ratio": 4.46
+        },
+        {
+          "color": "oceanLight.highlightEdgePink",
+          "on": "oceanLight.background",
+          "ratio": 4.71
+        },
+        {
+          "color": "oceanLight.highlightEdgeCoral",
+          "on": "oceanLight.background",
+          "ratio": 3.72
+        },
+        {
+          "color": "oceanLight.highlightEdgeViolet",
+          "on": "oceanLight.background",
+          "ratio": 5.77
+        },
+        {
+          "color": "oceanLight.highlightEdgeTeal",
+          "on": "oceanLight.background",
+          "ratio": 4.14
+        },
+        {
+          "color": "oceanLight.underlineAmber",
+          "on": "oceanLight.background",
+          "ratio": 3.54
+        },
+        {
+          "color": "oceanLight.underlineGreen",
+          "on": "oceanLight.background",
+          "ratio": 4.43
+        },
+        {
+          "color": "oceanLight.underlineBlue",
+          "on": "oceanLight.background",
+          "ratio": 4.46
+        },
+        {
+          "color": "oceanLight.underlinePink",
+          "on": "oceanLight.background",
+          "ratio": 4.71
+        },
+        {
+          "color": "oceanLight.underlineViolet",
+          "on": "oceanLight.background",
+          "ratio": 5.77
+        },
+        {
+          "color": "oceanLight.underlineCoral",
+          "on": "oceanLight.background",
+          "ratio": 3.72
+        },
+        {
+          "color": "oceanLight.underlineTeal",
+          "on": "oceanLight.background",
+          "ratio": 4.14
+        },
+        {
+          "color": "oceanLight.underlineStone",
+          "on": "oceanLight.background",
+          "ratio": 5.2
+        },
+        {
+          "color": "oceanLight.underlineAmber",
+          "on": "oceanLight.underlineHover",
+          "ratio": 3.09
+        },
+        {
+          "color": "oceanLight.underlineGreen",
+          "on": "oceanLight.underlineHover",
+          "ratio": 3.86
+        },
+        {
+          "color": "oceanLight.underlineBlue",
+          "on": "oceanLight.underlineHover",
+          "ratio": 3.89
+        },
+        {
+          "color": "oceanLight.underlinePink",
+          "on": "oceanLight.underlineHover",
+          "ratio": 4.11
+        },
+        {
+          "color": "oceanLight.underlineViolet",
+          "on": "oceanLight.underlineHover",
+          "ratio": 5.03
+        },
+        {
+          "color": "oceanLight.underlineCoral",
+          "on": "oceanLight.underlineHover",
+          "ratio": 3.24
+        },
+        {
+          "color": "oceanLight.underlineTeal",
+          "on": "oceanLight.underlineHover",
+          "ratio": 3.61
+        },
+        {
+          "color": "oceanLight.underlineStone",
+          "on": "oceanLight.underlineHover",
+          "ratio": 4.54
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.background",
+          "ratio": 7.65
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "panelOceanDark.background",
+          "ratio": 8.42
+        },
+        {
+          "color": "oceanDark.textMuted",
+          "on": "oceanDark.background",
+          "ratio": 6.67
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlight",
+          "ratio": 4.42
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlightGreen",
+          "ratio": 4.55
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlightBlue",
+          "ratio": 4.73
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlightPink",
+          "ratio": 5.09
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlightCoral",
+          "ratio": 4.37
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlightViolet",
+          "ratio": 4.78
+        },
+        {
+          "color": "oceanDark.accent",
+          "on": "oceanDark.highlightTeal",
+          "ratio": 4.26
+        },
+        {
+          "color": "oceanDark.highlightEdge",
+          "on": "oceanDark.background",
+          "ratio": 7.74
+        },
+        {
+          "color": "oceanDark.highlightEdgeGreen",
+          "on": "oceanDark.background",
+          "ratio": 7.83
+        },
+        {
+          "color": "oceanDark.highlightEdgeBlue",
+          "on": "oceanDark.background",
+          "ratio": 6.84
+        },
+        {
+          "color": "oceanDark.highlightEdgePink",
+          "on": "oceanDark.background",
+          "ratio": 6.11
+        },
+        {
+          "color": "oceanDark.highlightEdgeCoral",
+          "on": "oceanDark.background",
+          "ratio": 7.24
+        },
+        {
+          "color": "oceanDark.highlightEdgeViolet",
+          "on": "oceanDark.background",
+          "ratio": 6.59
+        },
+        {
+          "color": "oceanDark.highlightEdgeTeal",
+          "on": "oceanDark.background",
+          "ratio": 7.79
+        },
+        {
+          "color": "oceanDark.underlineAmber",
+          "on": "oceanDark.background",
+          "ratio": 7.74
+        },
+        {
+          "color": "oceanDark.underlineGreen",
+          "on": "oceanDark.background",
+          "ratio": 7.83
+        },
+        {
+          "color": "oceanDark.underlineBlue",
+          "on": "oceanDark.background",
+          "ratio": 6.84
+        },
+        {
+          "color": "oceanDark.underlinePink",
+          "on": "oceanDark.background",
+          "ratio": 6.11
+        },
+        {
+          "color": "oceanDark.underlineViolet",
+          "on": "oceanDark.background",
+          "ratio": 6.59
+        },
+        {
+          "color": "oceanDark.underlineCoral",
+          "on": "oceanDark.background",
+          "ratio": 7.24
+        },
+        {
+          "color": "oceanDark.underlineTeal",
+          "on": "oceanDark.background",
+          "ratio": 7.79
+        },
+        {
+          "color": "oceanDark.underlineStone",
+          "on": "oceanDark.background",
+          "ratio": 6.55
+        },
+        {
+          "color": "oceanDark.underlineAmber",
+          "on": "oceanDark.underlineHover",
+          "ratio": 6.18
+        },
+        {
+          "color": "oceanDark.underlineGreen",
+          "on": "oceanDark.underlineHover",
+          "ratio": 6.25
+        },
+        {
+          "color": "oceanDark.underlineBlue",
+          "on": "oceanDark.underlineHover",
+          "ratio": 5.46
+        },
+        {
+          "color": "oceanDark.underlinePink",
+          "on": "oceanDark.underlineHover",
+          "ratio": 4.88
+        },
+        {
+          "color": "oceanDark.underlineViolet",
+          "on": "oceanDark.underlineHover",
+          "ratio": 5.26
+        },
+        {
+          "color": "oceanDark.underlineCoral",
+          "on": "oceanDark.underlineHover",
+          "ratio": 5.78
+        },
+        {
+          "color": "oceanDark.underlineTeal",
+          "on": "oceanDark.underlineHover",
+          "ratio": 6.22
+        },
+        {
+          "color": "oceanDark.underlineStone",
+          "on": "oceanDark.underlineHover",
+          "ratio": 5.23
         },
         {
           "color": "forestLight.accent",
@@ -4062,164 +4852,244 @@
           "ratio": 5.2
         },
         {
-          "color": "paperLight.underlineAmber",
-          "on": "paperLight.codeChip",
-          "ratio": 3.1
+          "color": "plumLight.underlineAmber",
+          "on": "plumLight.codeChip",
+          "ratio": 3.05
         },
         {
-          "color": "paperLight.underlineGreen",
-          "on": "paperLight.codeChip",
-          "ratio": 3.66
+          "color": "plumLight.underlineGreen",
+          "on": "plumLight.codeChip",
+          "ratio": 3.82
         },
         {
-          "color": "paperLight.underlineBlue",
-          "on": "paperLight.codeChip",
-          "ratio": 3.69
+          "color": "plumLight.underlineBlue",
+          "on": "plumLight.codeChip",
+          "ratio": 3.85
         },
         {
-          "color": "paperLight.underlinePink",
-          "on": "paperLight.codeChip",
-          "ratio": 3.9
+          "color": "plumLight.underlinePink",
+          "on": "plumLight.codeChip",
+          "ratio": 4.07
         },
         {
-          "color": "paperLight.underlineCoral",
-          "on": "paperLight.codeChip",
-          "ratio": 3.08
+          "color": "plumLight.underlineCoral",
+          "on": "plumLight.codeChip",
+          "ratio": 3.21
         },
         {
-          "color": "paperLight.underlineViolet",
-          "on": "paperLight.codeChip",
-          "ratio": 4.77
+          "color": "plumLight.underlineViolet",
+          "on": "plumLight.codeChip",
+          "ratio": 4.97
         },
         {
-          "color": "paperLight.underlineTeal",
-          "on": "paperLight.codeChip",
-          "ratio": 3.43
+          "color": "plumLight.underlineTeal",
+          "on": "plumLight.codeChip",
+          "ratio": 3.57
         },
         {
-          "color": "paperLight.underlineStone",
-          "on": "paperLight.codeChip",
-          "ratio": 4.31
+          "color": "plumLight.underlineStone",
+          "on": "plumLight.codeChip",
+          "ratio": 4.49
         },
         {
-          "color": "paperDark.underlineAmber",
-          "on": "paperDark.codeChip",
-          "ratio": 6.44
+          "color": "plumDark.underlineAmber",
+          "on": "plumDark.codeChip",
+          "ratio": 7.02
         },
         {
-          "color": "paperDark.underlineGreen",
-          "on": "paperDark.codeChip",
-          "ratio": 6.52
+          "color": "plumDark.underlineGreen",
+          "on": "plumDark.codeChip",
+          "ratio": 7.11
         },
         {
-          "color": "paperDark.underlineBlue",
-          "on": "paperDark.codeChip",
+          "color": "plumDark.underlineBlue",
+          "on": "plumDark.codeChip",
+          "ratio": 6.2
+        },
+        {
+          "color": "plumDark.underlinePink",
+          "on": "plumDark.codeChip",
+          "ratio": 5.54
+        },
+        {
+          "color": "plumDark.underlineCoral",
+          "on": "plumDark.codeChip",
+          "ratio": 6.57
+        },
+        {
+          "color": "plumDark.underlineViolet",
+          "on": "plumDark.codeChip",
+          "ratio": 5.98
+        },
+        {
+          "color": "plumDark.underlineTeal",
+          "on": "plumDark.codeChip",
+          "ratio": 7.07
+        },
+        {
+          "color": "plumDark.underlineStone",
+          "on": "plumDark.codeChip",
+          "ratio": 5.94
+        },
+        {
+          "color": "amethystLight.underlineAmber",
+          "on": "amethystLight.codeChip",
+          "ratio": 3.15
+        },
+        {
+          "color": "amethystLight.underlineGreen",
+          "on": "amethystLight.codeChip",
+          "ratio": 3.72
+        },
+        {
+          "color": "amethystLight.underlineBlue",
+          "on": "amethystLight.codeChip",
+          "ratio": 3.75
+        },
+        {
+          "color": "amethystLight.underlinePink",
+          "on": "amethystLight.codeChip",
+          "ratio": 3.96
+        },
+        {
+          "color": "amethystLight.underlineCoral",
+          "on": "amethystLight.codeChip",
+          "ratio": 3.13
+        },
+        {
+          "color": "amethystLight.underlineViolet",
+          "on": "amethystLight.codeChip",
+          "ratio": 4.84
+        },
+        {
+          "color": "amethystLight.underlineTeal",
+          "on": "amethystLight.codeChip",
+          "ratio": 3.48
+        },
+        {
+          "color": "amethystLight.underlineStone",
+          "on": "amethystLight.codeChip",
+          "ratio": 4.37
+        },
+        {
+          "color": "amethystDark.underlineAmber",
+          "on": "amethystDark.codeChip",
+          "ratio": 7.32
+        },
+        {
+          "color": "amethystDark.underlineGreen",
+          "on": "amethystDark.codeChip",
+          "ratio": 7.41
+        },
+        {
+          "color": "amethystDark.underlineBlue",
+          "on": "amethystDark.codeChip",
+          "ratio": 6.46
+        },
+        {
+          "color": "amethystDark.underlinePink",
+          "on": "amethystDark.codeChip",
+          "ratio": 5.77
+        },
+        {
+          "color": "amethystDark.underlineCoral",
+          "on": "amethystDark.codeChip",
+          "ratio": 6.85
+        },
+        {
+          "color": "amethystDark.underlineViolet",
+          "on": "amethystDark.codeChip",
+          "ratio": 6.23
+        },
+        {
+          "color": "amethystDark.underlineTeal",
+          "on": "amethystDark.codeChip",
+          "ratio": 7.37
+        },
+        {
+          "color": "amethystDark.underlineStone",
+          "on": "amethystDark.codeChip",
+          "ratio": 6.2
+        },
+        {
+          "color": "oceanLight.underlineAmber",
+          "on": "oceanLight.codeChip",
+          "ratio": 3.16
+        },
+        {
+          "color": "oceanLight.underlineGreen",
+          "on": "oceanLight.codeChip",
+          "ratio": 3.95
+        },
+        {
+          "color": "oceanLight.underlineBlue",
+          "on": "oceanLight.codeChip",
+          "ratio": 3.98
+        },
+        {
+          "color": "oceanLight.underlinePink",
+          "on": "oceanLight.codeChip",
+          "ratio": 4.21
+        },
+        {
+          "color": "oceanLight.underlineCoral",
+          "on": "oceanLight.codeChip",
+          "ratio": 3.32
+        },
+        {
+          "color": "oceanLight.underlineViolet",
+          "on": "oceanLight.codeChip",
+          "ratio": 5.15
+        },
+        {
+          "color": "oceanLight.underlineTeal",
+          "on": "oceanLight.codeChip",
+          "ratio": 3.7
+        },
+        {
+          "color": "oceanLight.underlineStone",
+          "on": "oceanLight.codeChip",
+          "ratio": 4.65
+        },
+        {
+          "color": "oceanDark.underlineAmber",
+          "on": "oceanDark.codeChip",
+          "ratio": 6.68
+        },
+        {
+          "color": "oceanDark.underlineGreen",
+          "on": "oceanDark.codeChip",
+          "ratio": 6.76
+        },
+        {
+          "color": "oceanDark.underlineBlue",
+          "on": "oceanDark.codeChip",
+          "ratio": 5.9
+        },
+        {
+          "color": "oceanDark.underlinePink",
+          "on": "oceanDark.codeChip",
+          "ratio": 5.27
+        },
+        {
+          "color": "oceanDark.underlineCoral",
+          "on": "oceanDark.codeChip",
+          "ratio": 6.25
+        },
+        {
+          "color": "oceanDark.underlineViolet",
+          "on": "oceanDark.codeChip",
           "ratio": 5.69
         },
         {
-          "color": "paperDark.underlinePink",
-          "on": "paperDark.codeChip",
-          "ratio": 5.08
+          "color": "oceanDark.underlineTeal",
+          "on": "oceanDark.codeChip",
+          "ratio": 6.73
         },
         {
-          "color": "paperDark.underlineCoral",
-          "on": "paperDark.codeChip",
-          "ratio": 6.03
-        },
-        {
-          "color": "paperDark.underlineViolet",
-          "on": "paperDark.codeChip",
-          "ratio": 5.49
-        },
-        {
-          "color": "paperDark.underlineTeal",
-          "on": "paperDark.codeChip",
-          "ratio": 6.48
-        },
-        {
-          "color": "paperDark.underlineStone",
-          "on": "paperDark.codeChip",
-          "ratio": 5.45
-        },
-        {
-          "color": "slateLight.underlineAmber",
-          "on": "slateLight.codeChip",
-          "ratio": 3.17
-        },
-        {
-          "color": "slateLight.underlineGreen",
-          "on": "slateLight.codeChip",
-          "ratio": 3.91
-        },
-        {
-          "color": "slateLight.underlineBlue",
-          "on": "slateLight.codeChip",
-          "ratio": 3.94
-        },
-        {
-          "color": "slateLight.underlinePink",
-          "on": "slateLight.codeChip",
-          "ratio": 4.17
-        },
-        {
-          "color": "slateLight.underlineCoral",
-          "on": "slateLight.codeChip",
-          "ratio": 3.29
-        },
-        {
-          "color": "slateLight.underlineViolet",
-          "on": "slateLight.codeChip",
-          "ratio": 5.09
-        },
-        {
-          "color": "slateLight.underlineTeal",
-          "on": "slateLight.codeChip",
-          "ratio": 3.66
-        },
-        {
-          "color": "slateLight.underlineStone",
-          "on": "slateLight.codeChip",
-          "ratio": 4.6
-        },
-        {
-          "color": "slateDark.underlineAmber",
-          "on": "slateDark.codeChip",
-          "ratio": 6.61
-        },
-        {
-          "color": "slateDark.underlineGreen",
-          "on": "slateDark.codeChip",
-          "ratio": 6.69
-        },
-        {
-          "color": "slateDark.underlineBlue",
-          "on": "slateDark.codeChip",
-          "ratio": 5.84
-        },
-        {
-          "color": "slateDark.underlinePink",
-          "on": "slateDark.codeChip",
-          "ratio": 5.22
-        },
-        {
-          "color": "slateDark.underlineCoral",
-          "on": "slateDark.codeChip",
-          "ratio": 6.19
-        },
-        {
-          "color": "slateDark.underlineViolet",
-          "on": "slateDark.codeChip",
-          "ratio": 5.63
-        },
-        {
-          "color": "slateDark.underlineTeal",
-          "on": "slateDark.codeChip",
-          "ratio": 6.65
-        },
-        {
-          "color": "slateDark.underlineStone",
-          "on": "slateDark.codeChip",
-          "ratio": 5.6
+          "color": "oceanDark.underlineStone",
+          "on": "oceanDark.codeChip",
+          "ratio": 5.66
         },
         {
           "color": "forestLight.underlineAmber",
@@ -4577,384 +5447,574 @@
           "ratio": 1.27
         },
         {
-          "color": "paperLight.rule",
-          "on": "paperLight.background",
-          "ratio": 1.31
-        },
-        {
-          "color": "panelPaperLight.background",
-          "on": "paperLight.background",
-          "ratio": 1.07
-        },
-        {
-          "color": "panelPaperLight.grid",
-          "on": "panelPaperLight.background",
-          "ratio": 1.09
-        },
-        {
-          "color": "panelPaperLight.border",
-          "on": "panelPaperLight.background",
-          "ratio": 1.22
-        },
-        {
-          "color": "paperLight.highlight",
-          "on": "paperLight.background",
-          "ratio": 1.26
-        },
-        {
-          "color": "paperLight.highlightGreen",
-          "on": "paperLight.background",
-          "ratio": 1.3
-        },
-        {
-          "color": "paperLight.highlightBlue",
-          "on": "paperLight.background",
-          "ratio": 1.37
-        },
-        {
-          "color": "paperLight.highlightPink",
-          "on": "paperLight.background",
-          "ratio": 1.4
-        },
-        {
-          "color": "paperLight.highlightCoral",
-          "on": "paperLight.background",
-          "ratio": 1.24
-        },
-        {
-          "color": "paperLight.highlightViolet",
-          "on": "paperLight.background",
-          "ratio": 1.26
-        },
-        {
-          "color": "paperLight.highlightTeal",
-          "on": "paperLight.background",
-          "ratio": 1.17
-        },
-        {
-          "color": "paperLight.highlightHover",
-          "on": "paperLight.background",
-          "ratio": 1.85
-        },
-        {
-          "color": "paperLight.highlightHoverGreen",
-          "on": "paperLight.background",
-          "ratio": 1.85
-        },
-        {
-          "color": "paperLight.highlightHoverBlue",
-          "on": "paperLight.background",
-          "ratio": 1.86
-        },
-        {
-          "color": "paperLight.highlightHoverPink",
-          "on": "paperLight.background",
-          "ratio": 1.85
-        },
-        {
-          "color": "paperLight.highlightHoverCoral",
-          "on": "paperLight.background",
-          "ratio": 1.87
-        },
-        {
-          "color": "paperLight.highlightHoverViolet",
-          "on": "paperLight.background",
-          "ratio": 1.85
-        },
-        {
-          "color": "paperLight.highlightHoverTeal",
-          "on": "paperLight.background",
-          "ratio": 1.85
-        },
-        {
-          "color": "paperLight.underlineHover",
-          "on": "paperLight.background",
-          "ratio": 1.13
-        },
-        {
-          "color": "paperDark.rule",
-          "on": "paperDark.background",
-          "ratio": 1.37
-        },
-        {
-          "color": "panelPaperDark.background",
-          "on": "paperDark.background",
-          "ratio": 1.12
-        },
-        {
-          "color": "panelPaperDark.grid",
-          "on": "panelPaperDark.background",
-          "ratio": 1.13
-        },
-        {
-          "color": "panelPaperDark.border",
-          "on": "panelPaperDark.background",
-          "ratio": 1.54
-        },
-        {
-          "color": "paperDark.highlight",
-          "on": "paperDark.background",
-          "ratio": 1.65
-        },
-        {
-          "color": "paperDark.highlightGreen",
-          "on": "paperDark.background",
-          "ratio": 1.63
-        },
-        {
-          "color": "paperDark.highlightBlue",
-          "on": "paperDark.background",
-          "ratio": 1.59
-        },
-        {
-          "color": "paperDark.highlightPink",
-          "on": "paperDark.background",
-          "ratio": 1.57
-        },
-        {
-          "color": "paperDark.highlightCoral",
-          "on": "paperDark.background",
-          "ratio": 1.69
-        },
-        {
-          "color": "paperDark.highlightViolet",
-          "on": "paperDark.background",
-          "ratio": 1.55
-        },
-        {
-          "color": "paperDark.highlightTeal",
-          "on": "paperDark.background",
-          "ratio": 1.74
-        },
-        {
-          "color": "paperDark.highlightHover",
-          "on": "paperDark.background",
-          "ratio": 2.13
-        },
-        {
-          "color": "paperDark.highlightHoverGreen",
-          "on": "paperDark.background",
-          "ratio": 2.12
-        },
-        {
-          "color": "paperDark.highlightHoverBlue",
-          "on": "paperDark.background",
-          "ratio": 2.12
-        },
-        {
-          "color": "paperDark.highlightHoverPink",
-          "on": "paperDark.background",
-          "ratio": 2.12
-        },
-        {
-          "color": "paperDark.highlightHoverCoral",
-          "on": "paperDark.background",
-          "ratio": 2.11
-        },
-        {
-          "color": "paperDark.highlightHoverViolet",
-          "on": "paperDark.background",
-          "ratio": 2.11
-        },
-        {
-          "color": "paperDark.highlightHoverTeal",
-          "on": "paperDark.background",
-          "ratio": 2.16
-        },
-        {
-          "color": "paperDark.underlineHover",
-          "on": "paperDark.background",
-          "ratio": 1.26
-        },
-        {
-          "color": "slateLight.rule",
-          "on": "slateLight.background",
-          "ratio": 1.24
-        },
-        {
-          "color": "panelSlateLight.background",
-          "on": "slateLight.background",
-          "ratio": 1.07
-        },
-        {
-          "color": "panelSlateLight.grid",
-          "on": "panelSlateLight.background",
-          "ratio": 1.1
-        },
-        {
-          "color": "panelSlateLight.border",
-          "on": "panelSlateLight.background",
-          "ratio": 1.16
-        },
-        {
-          "color": "slateLight.highlight",
-          "on": "slateLight.background",
-          "ratio": 1.2
-        },
-        {
-          "color": "slateLight.highlightGreen",
-          "on": "slateLight.background",
-          "ratio": 1.3
-        },
-        {
-          "color": "slateLight.highlightBlue",
-          "on": "slateLight.background",
-          "ratio": 1.34
-        },
-        {
-          "color": "slateLight.highlightPink",
-          "on": "slateLight.background",
-          "ratio": 1.38
-        },
-        {
-          "color": "slateLight.highlightCoral",
-          "on": "slateLight.background",
+          "color": "plumLight.rule",
+          "on": "plumLight.background",
           "ratio": 1.29
         },
         {
-          "color": "slateLight.highlightViolet",
-          "on": "slateLight.background",
-          "ratio": 1.31
+          "color": "panelPlumLight.background",
+          "on": "plumLight.background",
+          "ratio": 1.09
         },
         {
-          "color": "slateLight.highlightTeal",
-          "on": "slateLight.background",
-          "ratio": 1.22
-        },
-        {
-          "color": "slateLight.highlightHover",
-          "on": "slateLight.background",
-          "ratio": 1.9
-        },
-        {
-          "color": "slateLight.highlightHoverGreen",
-          "on": "slateLight.background",
-          "ratio": 1.92
-        },
-        {
-          "color": "slateLight.highlightHoverBlue",
-          "on": "slateLight.background",
-          "ratio": 1.92
-        },
-        {
-          "color": "slateLight.highlightHoverPink",
-          "on": "slateLight.background",
-          "ratio": 1.93
-        },
-        {
-          "color": "slateLight.highlightHoverCoral",
-          "on": "slateLight.background",
-          "ratio": 1.91
-        },
-        {
-          "color": "slateLight.highlightHoverViolet",
-          "on": "slateLight.background",
-          "ratio": 1.93
-        },
-        {
-          "color": "slateLight.highlightHoverTeal",
-          "on": "slateLight.background",
-          "ratio": 1.92
-        },
-        {
-          "color": "slateLight.underlineHover",
-          "on": "slateLight.background",
-          "ratio": 1.14
-        },
-        {
-          "color": "slateDark.rule",
-          "on": "slateDark.background",
-          "ratio": 1.37
-        },
-        {
-          "color": "panelSlateDark.background",
-          "on": "slateDark.background",
+          "color": "panelPlumLight.grid",
+          "on": "panelPlumLight.background",
           "ratio": 1.1
         },
         {
-          "color": "panelSlateDark.grid",
-          "on": "panelSlateDark.background",
-          "ratio": 1.13
+          "color": "panelPlumLight.border",
+          "on": "panelPlumLight.background",
+          "ratio": 1.19
         },
         {
-          "color": "panelSlateDark.border",
-          "on": "panelSlateDark.background",
-          "ratio": 1.52
+          "color": "plumLight.highlight",
+          "on": "plumLight.background",
+          "ratio": 1.28
         },
         {
-          "color": "slateDark.highlight",
-          "on": "slateDark.background",
-          "ratio": 1.72
+          "color": "plumLight.highlightGreen",
+          "on": "plumLight.background",
+          "ratio": 1.34
         },
         {
-          "color": "slateDark.highlightGreen",
-          "on": "slateDark.background",
-          "ratio": 1.67
+          "color": "plumLight.highlightBlue",
+          "on": "plumLight.background",
+          "ratio": 1.41
         },
         {
-          "color": "slateDark.highlightBlue",
-          "on": "slateDark.background",
+          "color": "plumLight.highlightPink",
+          "on": "plumLight.background",
+          "ratio": 1.44
+        },
+        {
+          "color": "plumLight.highlightCoral",
+          "on": "plumLight.background",
+          "ratio": 1.28
+        },
+        {
+          "color": "plumLight.highlightViolet",
+          "on": "plumLight.background",
+          "ratio": 1.3
+        },
+        {
+          "color": "plumLight.highlightTeal",
+          "on": "plumLight.background",
+          "ratio": 1.21
+        },
+        {
+          "color": "plumLight.highlightHover",
+          "on": "plumLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "plumLight.highlightHoverGreen",
+          "on": "plumLight.background",
+          "ratio": 1.89
+        },
+        {
+          "color": "plumLight.highlightHoverBlue",
+          "on": "plumLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "plumLight.highlightHoverPink",
+          "on": "plumLight.background",
+          "ratio": 1.89
+        },
+        {
+          "color": "plumLight.highlightHoverCoral",
+          "on": "plumLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "plumLight.highlightHoverViolet",
+          "on": "plumLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "plumLight.highlightHoverTeal",
+          "on": "plumLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "plumLight.underlineHover",
+          "on": "plumLight.background",
+          "ratio": 1.14
+        },
+        {
+          "color": "plumDark.rule",
+          "on": "plumDark.background",
+          "ratio": 1.33
+        },
+        {
+          "color": "panelPlumDark.background",
+          "on": "plumDark.background",
+          "ratio": 1.1
+        },
+        {
+          "color": "panelPlumDark.grid",
+          "on": "panelPlumDark.background",
+          "ratio": 1.12
+        },
+        {
+          "color": "panelPlumDark.border",
+          "on": "panelPlumDark.background",
+          "ratio": 1.46
+        },
+        {
+          "color": "plumDark.highlight",
+          "on": "plumDark.background",
+          "ratio": 1.71
+        },
+        {
+          "color": "plumDark.highlightGreen",
+          "on": "plumDark.background",
+          "ratio": 1.7
+        },
+        {
+          "color": "plumDark.highlightBlue",
+          "on": "plumDark.background",
+          "ratio": 1.66
+        },
+        {
+          "color": "plumDark.highlightPink",
+          "on": "plumDark.background",
+          "ratio": 1.64
+        },
+        {
+          "color": "plumDark.highlightCoral",
+          "on": "plumDark.background",
+          "ratio": 1.77
+        },
+        {
+          "color": "plumDark.highlightViolet",
+          "on": "plumDark.background",
           "ratio": 1.61
         },
         {
-          "color": "slateDark.highlightPink",
-          "on": "slateDark.background",
-          "ratio": 1.49
+          "color": "plumDark.highlightTeal",
+          "on": "plumDark.background",
+          "ratio": 1.81
         },
         {
-          "color": "slateDark.highlightCoral",
-          "on": "slateDark.background",
-          "ratio": 1.74
-        },
-        {
-          "color": "slateDark.highlightViolet",
-          "on": "slateDark.background",
-          "ratio": 1.59
-        },
-        {
-          "color": "slateDark.highlightTeal",
-          "on": "slateDark.background",
-          "ratio": 1.78
-        },
-        {
-          "color": "slateDark.highlightHover",
-          "on": "slateDark.background",
-          "ratio": 2.15
-        },
-        {
-          "color": "slateDark.highlightHoverGreen",
-          "on": "slateDark.background",
-          "ratio": 2.12
-        },
-        {
-          "color": "slateDark.highlightHoverBlue",
-          "on": "slateDark.background",
-          "ratio": 2.11
-        },
-        {
-          "color": "slateDark.highlightHoverPink",
-          "on": "slateDark.background",
-          "ratio": 2.14
-        },
-        {
-          "color": "slateDark.highlightHoverCoral",
-          "on": "slateDark.background",
-          "ratio": 2.17
-        },
-        {
-          "color": "slateDark.highlightHoverViolet",
-          "on": "slateDark.background",
+          "color": "plumDark.highlightHover",
+          "on": "plumDark.background",
           "ratio": 2.13
         },
         {
-          "color": "slateDark.highlightHoverTeal",
-          "on": "slateDark.background",
-          "ratio": 2.22
+          "color": "plumDark.highlightHoverGreen",
+          "on": "plumDark.background",
+          "ratio": 2.12
         },
         {
-          "color": "slateDark.underlineHover",
-          "on": "slateDark.background",
+          "color": "plumDark.highlightHoverBlue",
+          "on": "plumDark.background",
+          "ratio": 2.14
+        },
+        {
+          "color": "plumDark.highlightHoverPink",
+          "on": "plumDark.background",
+          "ratio": 2.14
+        },
+        {
+          "color": "plumDark.highlightHoverCoral",
+          "on": "plumDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "plumDark.highlightHoverViolet",
+          "on": "plumDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "plumDark.highlightHoverTeal",
+          "on": "plumDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "plumDark.underlineHover",
+          "on": "plumDark.background",
+          "ratio": 1.25
+        },
+        {
+          "color": "amethystLight.rule",
+          "on": "amethystLight.background",
+          "ratio": 1.29
+        },
+        {
+          "color": "panelAmethystLight.background",
+          "on": "amethystLight.background",
+          "ratio": 1.1
+        },
+        {
+          "color": "panelAmethystLight.grid",
+          "on": "panelAmethystLight.background",
+          "ratio": 1.1
+        },
+        {
+          "color": "panelAmethystLight.border",
+          "on": "panelAmethystLight.background",
+          "ratio": 1.17
+        },
+        {
+          "color": "amethystLight.highlight",
+          "on": "amethystLight.background",
+          "ratio": 1.21
+        },
+        {
+          "color": "amethystLight.highlightGreen",
+          "on": "amethystLight.background",
+          "ratio": 1.27
+        },
+        {
+          "color": "amethystLight.highlightBlue",
+          "on": "amethystLight.background",
+          "ratio": 1.31
+        },
+        {
+          "color": "amethystLight.highlightPink",
+          "on": "amethystLight.background",
+          "ratio": 1.35
+        },
+        {
+          "color": "amethystLight.highlightCoral",
+          "on": "amethystLight.background",
           "ratio": 1.26
+        },
+        {
+          "color": "amethystLight.highlightViolet",
+          "on": "amethystLight.background",
+          "ratio": 1.28
+        },
+        {
+          "color": "amethystLight.highlightTeal",
+          "on": "amethystLight.background",
+          "ratio": 1.19
+        },
+        {
+          "color": "amethystLight.highlightHover",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.highlightHoverGreen",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.highlightHoverBlue",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.highlightHoverPink",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.highlightHoverCoral",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.highlightHoverViolet",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.highlightHoverTeal",
+          "on": "amethystLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "amethystLight.underlineHover",
+          "on": "amethystLight.background",
+          "ratio": 1.14
+        },
+        {
+          "color": "amethystDark.rule",
+          "on": "amethystDark.background",
+          "ratio": 1.36
+        },
+        {
+          "color": "panelAmethystDark.background",
+          "on": "amethystDark.background",
+          "ratio": 1.08
+        },
+        {
+          "color": "panelAmethystDark.grid",
+          "on": "panelAmethystDark.background",
+          "ratio": 1.11
+        },
+        {
+          "color": "panelAmethystDark.border",
+          "on": "panelAmethystDark.background",
+          "ratio": 1.46
+        },
+        {
+          "color": "amethystDark.highlight",
+          "on": "amethystDark.background",
+          "ratio": 1.79
+        },
+        {
+          "color": "amethystDark.highlightGreen",
+          "on": "amethystDark.background",
+          "ratio": 1.76
+        },
+        {
+          "color": "amethystDark.highlightBlue",
+          "on": "amethystDark.background",
+          "ratio": 1.69
+        },
+        {
+          "color": "amethystDark.highlightPink",
+          "on": "amethystDark.background",
+          "ratio": 1.57
+        },
+        {
+          "color": "amethystDark.highlightCoral",
+          "on": "amethystDark.background",
+          "ratio": 1.83
+        },
+        {
+          "color": "amethystDark.highlightViolet",
+          "on": "amethystDark.background",
+          "ratio": 1.67
+        },
+        {
+          "color": "amethystDark.highlightTeal",
+          "on": "amethystDark.background",
+          "ratio": 1.88
+        },
+        {
+          "color": "amethystDark.highlightHover",
+          "on": "amethystDark.background",
+          "ratio": 2.12
+        },
+        {
+          "color": "amethystDark.highlightHoverGreen",
+          "on": "amethystDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "amethystDark.highlightHoverBlue",
+          "on": "amethystDark.background",
+          "ratio": 2.12
+        },
+        {
+          "color": "amethystDark.highlightHoverPink",
+          "on": "amethystDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "amethystDark.highlightHoverCoral",
+          "on": "amethystDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "amethystDark.highlightHoverViolet",
+          "on": "amethystDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "amethystDark.highlightHoverTeal",
+          "on": "amethystDark.background",
+          "ratio": 2.14
+        },
+        {
+          "color": "amethystDark.underlineHover",
+          "on": "amethystDark.background",
+          "ratio": 1.23
+        },
+        {
+          "color": "oceanLight.rule",
+          "on": "oceanLight.background",
+          "ratio": 1.25
+        },
+        {
+          "color": "panelOceanLight.background",
+          "on": "oceanLight.background",
+          "ratio": 1.1
+        },
+        {
+          "color": "panelOceanLight.grid",
+          "on": "panelOceanLight.background",
+          "ratio": 1.1
+        },
+        {
+          "color": "panelOceanLight.border",
+          "on": "panelOceanLight.background",
+          "ratio": 1.14
+        },
+        {
+          "color": "oceanLight.highlight",
+          "on": "oceanLight.background",
+          "ratio": 1.22
+        },
+        {
+          "color": "oceanLight.highlightGreen",
+          "on": "oceanLight.background",
+          "ratio": 1.33
+        },
+        {
+          "color": "oceanLight.highlightBlue",
+          "on": "oceanLight.background",
+          "ratio": 1.37
+        },
+        {
+          "color": "oceanLight.highlightPink",
+          "on": "oceanLight.background",
+          "ratio": 1.41
+        },
+        {
+          "color": "oceanLight.highlightCoral",
+          "on": "oceanLight.background",
+          "ratio": 1.32
+        },
+        {
+          "color": "oceanLight.highlightViolet",
+          "on": "oceanLight.background",
+          "ratio": 1.34
+        },
+        {
+          "color": "oceanLight.highlightTeal",
+          "on": "oceanLight.background",
+          "ratio": 1.25
+        },
+        {
+          "color": "oceanLight.highlightHover",
+          "on": "oceanLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "oceanLight.highlightHoverGreen",
+          "on": "oceanLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "oceanLight.highlightHoverBlue",
+          "on": "oceanLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "oceanLight.highlightHoverPink",
+          "on": "oceanLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "oceanLight.highlightHoverCoral",
+          "on": "oceanLight.background",
+          "ratio": 1.9
+        },
+        {
+          "color": "oceanLight.highlightHoverViolet",
+          "on": "oceanLight.background",
+          "ratio": 1.91
+        },
+        {
+          "color": "oceanLight.highlightHoverTeal",
+          "on": "oceanLight.background",
+          "ratio": 1.91
+        },
+        {
+          "color": "oceanLight.underlineHover",
+          "on": "oceanLight.background",
+          "ratio": 1.15
+        },
+        {
+          "color": "oceanDark.rule",
+          "on": "oceanDark.background",
+          "ratio": 1.36
+        },
+        {
+          "color": "panelOceanDark.background",
+          "on": "oceanDark.background",
+          "ratio": 1.1
+        },
+        {
+          "color": "panelOceanDark.grid",
+          "on": "panelOceanDark.background",
+          "ratio": 1.12
+        },
+        {
+          "color": "panelOceanDark.border",
+          "on": "panelOceanDark.background",
+          "ratio": 1.5
+        },
+        {
+          "color": "oceanDark.highlight",
+          "on": "oceanDark.background",
+          "ratio": 1.73
+        },
+        {
+          "color": "oceanDark.highlightGreen",
+          "on": "oceanDark.background",
+          "ratio": 1.68
+        },
+        {
+          "color": "oceanDark.highlightBlue",
+          "on": "oceanDark.background",
+          "ratio": 1.62
+        },
+        {
+          "color": "oceanDark.highlightPink",
+          "on": "oceanDark.background",
+          "ratio": 1.5
+        },
+        {
+          "color": "oceanDark.highlightCoral",
+          "on": "oceanDark.background",
+          "ratio": 1.75
+        },
+        {
+          "color": "oceanDark.highlightViolet",
+          "on": "oceanDark.background",
+          "ratio": 1.6
+        },
+        {
+          "color": "oceanDark.highlightTeal",
+          "on": "oceanDark.background",
+          "ratio": 1.79
+        },
+        {
+          "color": "oceanDark.highlightHover",
+          "on": "oceanDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "oceanDark.highlightHoverGreen",
+          "on": "oceanDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "oceanDark.highlightHoverBlue",
+          "on": "oceanDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "oceanDark.highlightHoverPink",
+          "on": "oceanDark.background",
+          "ratio": 2.14
+        },
+        {
+          "color": "oceanDark.highlightHoverCoral",
+          "on": "oceanDark.background",
+          "ratio": 2.14
+        },
+        {
+          "color": "oceanDark.highlightHoverViolet",
+          "on": "oceanDark.background",
+          "ratio": 2.12
+        },
+        {
+          "color": "oceanDark.highlightHoverTeal",
+          "on": "oceanDark.background",
+          "ratio": 2.13
+        },
+        {
+          "color": "oceanDark.underlineHover",
+          "on": "oceanDark.background",
+          "ratio": 1.25
         },
         {
           "color": "forestLight.rule",
@@ -5337,43 +6397,63 @@
           "ratio": 1.07
         },
         {
-          "color": "paperLight.codeChip",
-          "on": "paperLight.background",
-          "ratio": 1.14
+          "color": "plumLight.codeChip",
+          "on": "plumLight.background",
+          "ratio": 1.13
         },
         {
-          "color": "paperLight.tableBand",
-          "on": "paperLight.background",
-          "ratio": 1.06
+          "color": "plumLight.tableBand",
+          "on": "plumLight.background",
+          "ratio": 1.07
         },
         {
-          "color": "paperDark.codeChip",
-          "on": "paperDark.background",
-          "ratio": 1.16
-        },
-        {
-          "color": "paperDark.tableBand",
-          "on": "paperDark.background",
-          "ratio": 1.06
-        },
-        {
-          "color": "slateLight.codeChip",
-          "on": "slateLight.background",
+          "color": "plumDark.codeChip",
+          "on": "plumDark.background",
           "ratio": 1.11
         },
         {
-          "color": "slateLight.tableBand",
-          "on": "slateLight.background",
+          "color": "plumDark.tableBand",
+          "on": "plumDark.background",
           "ratio": 1.05
         },
         {
-          "color": "slateDark.codeChip",
-          "on": "slateDark.background",
+          "color": "amethystLight.codeChip",
+          "on": "amethystLight.background",
+          "ratio": 1.14
+        },
+        {
+          "color": "amethystLight.tableBand",
+          "on": "amethystLight.background",
+          "ratio": 1.07
+        },
+        {
+          "color": "amethystDark.codeChip",
+          "on": "amethystDark.background",
+          "ratio": 1.11
+        },
+        {
+          "color": "amethystDark.tableBand",
+          "on": "amethystDark.background",
+          "ratio": 1.05
+        },
+        {
+          "color": "oceanLight.codeChip",
+          "on": "oceanLight.background",
+          "ratio": 1.12
+        },
+        {
+          "color": "oceanLight.tableBand",
+          "on": "oceanLight.background",
+          "ratio": 1.06
+        },
+        {
+          "color": "oceanDark.codeChip",
+          "on": "oceanDark.background",
           "ratio": 1.16
         },
         {
-          "color": "slateDark.tableBand",
-          "on": "slateDark.background",
+          "color": "oceanDark.tableBand",
+          "on": "oceanDark.background",
           "ratio": 1.07
         },
         {

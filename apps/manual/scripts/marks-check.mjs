@@ -199,7 +199,7 @@ async function stripUnder(page, name) {
   await button.click();
   await page.waitForSelector(".site-header .theme-panel:popover-open");
   const names = await page.locator(".site-header .theme-panel [data-theme-name]").allTextContents();
-  check(names.length === 8, `the list names three modes and five palettes (${names.join(", ")})`);
+  check(names.length === 9, `the list names three modes and six palettes (${names.join(", ")})`);
   if (shots) await page.locator(".site-header .theme-panel").screenshot({ path: join(shots, "theme-list.png") });
   await page.keyboard.press("Tab");
   check(
