@@ -23,10 +23,7 @@
 //
 //   node scripts/note-move-check.mjs   (or: pnpm --filter @buildanagent/manual check:note-move)
 import assert from "node:assert/strict";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
-
-// The Notes button the reader can see: the corner one, or on a phone the toolbar's (src/components/SiteHeader.astro).
-const NOTES_BUTTON = ":is(.notes-open, [data-tool-notes]):visible";
+import { browserEnv, clickNotes, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
 
 const playwright = loadPlaywright();
 const { server, origin } = await serveDist();
@@ -238,7 +235,7 @@ async function run(name, context) {
   await addNote(page);
   await page.fill(".notes-pop__field", DRAFT);
   await drag(page, -200, 150);
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.waitForSelector(".notes-dialog[open]");
   s = await read(page);
   check(s.open && s.free && s.field === DRAFT, `${name}: the Notes button leaves a free box open with its draft`);

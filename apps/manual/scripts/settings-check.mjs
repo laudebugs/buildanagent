@@ -197,7 +197,9 @@ async function desktopChecks(browser, origin) {
         inside: rect.left >= 0 && rect.right <= document.documentElement.clientWidth && rect.bottom <= innerHeight,
         sheet: panel.hasAttribute("data-sheet"),
         modal: panel.getAttribute("aria-modal"),
-        expanded: [...document.querySelectorAll(b)].find((e) => e.getClientRects().length > 0).getAttribute("aria-expanded"),
+        expanded: [...document.querySelectorAll(b)]
+          .find((e) => e.getClientRects().length > 0)
+          .getAttribute("aria-expanded"),
       };
     },
     [BUTTON_CSS, PANEL],
@@ -432,7 +434,9 @@ async function phoneChecks(browser, origin) {
         width: innerWidth,
         // The sheet rises from the toolbar's top edge (styles/header.css).
         height: document.querySelector("[data-tool-bar]").getBoundingClientRect().top,
-        expanded: [...document.querySelectorAll(b)].find((e) => e.getClientRects().length > 0).getAttribute("aria-expanded"),
+        expanded: [...document.querySelectorAll(b)]
+          .find((e) => e.getClientRects().length > 0)
+          .getAttribute("aria-expanded"),
       };
     },
     [BUTTON_CSS, PANEL],

@@ -590,18 +590,9 @@ body {
     transform: translateY(100%);
   }
 
-  /* While a text field has focus the on-screen keyboard is usually up, and the toolbar would ride on it or hide under it;
-     while the note's bottom sheet is open the sheet sits where the toolbar is. Either way the toolbar steps aside,
-     without a transition, and is out of the tab order until the field or the sheet lets go. */
-  :root:has(
-      :is(
-          input:not([type="radio"], [type="checkbox"], [type="range"], [type="button"]),
-          textarea,
-          [contenteditable]
-        ):focus,
-      .notes-pop[data-sheet]:popover-open
-    )
-    .tool-bar {
+  /* While the note's bottom sheet is open the sheet sits where the toolbar is, so the toolbar steps aside, without a
+     transition, and is out of the tab order until the sheet closes. */
+  :root:has(.notes-pop[data-sheet]:popover-open) .tool-bar {
     visibility: hidden;
     transform: translateY(100%);
     transition: none;
@@ -631,6 +622,24 @@ body {
 
   :root .reading-panel[data-sheet]::backdrop {
     bottom: var(--toolbar-space, 0px);
+  }
+}
+
+/* On a touch screen a focused text field usually raises the on-screen keyboard, and the toolbar would ride on it or
+   hide under it, so it steps aside the same way until the field lets go. A narrow window with a mouse has no such
+   keyboard and keeps its toolbar. */
+@media (pointer: coarse) {
+  :root:has(
+      :is(
+          input:not([type="radio"], [type="checkbox"], [type="range"], [type="button"]),
+          textarea,
+          [contenteditable]
+        ):focus
+    )
+    .tool-bar {
+    visibility: hidden;
+    transform: translateY(100%);
+    transition: none;
   }
 }
 

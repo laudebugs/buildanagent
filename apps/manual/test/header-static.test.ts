@@ -24,7 +24,9 @@ test("the script and the stylesheet name the same phone query, and every width m
   assert.ok(
     media.every(
       (text) =>
-        widthBased.includes(text) || /^(print|\(prefers-reduced-motion: reduce\)|\(scripting: none\))$/.test(text),
+        widthBased.includes(text) ||
+        // The pointer query alone holds the toolbar's rule for a focused field on a touch screen.
+        /^(print|\(prefers-reduced-motion: reduce\)|\(scripting: none\)|\(pointer: coarse\))$/.test(text),
     ),
     `an unexpected media query: ${media}`,
   );
@@ -82,6 +84,8 @@ test("the phone toolbar is a labelled toolbar of five tools, each named by its v
 test("the toolbar slides with the header, steps aside for a field or the note sheet, and is not drawn without a script or in print", () => {
   assert.match(headerCss, /:root\[data-header-hidden\] \.tool-bar\s*\{\s*transform: translateY\(100%\);/);
   assert.match(headerCss, /\.notes-pop\[data-sheet\]:popover-open/);
+  // A focused field hides the toolbar only on a touch screen, where it likely raised the on-screen keyboard.
+  assert.match(headerCss, /@media \(pointer: coarse\) \{\s*:root:has\(\s*:is\(/);
   assert.match(
     headerCss,
     /\(scripting: none\)\s*\{\s*:root\s*\{\s*--toolbar-height: 0px;\s*--toolbar-space: 0px;\s*\}\s*\.tool-bar\s*\{\s*display: none;/,

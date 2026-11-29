@@ -239,8 +239,15 @@ async function runTouch(name, browser, scheme, shot) {
     await openSheet(page, "A short note on this passage.");
     for (let round = 0; round < 2; round++) {
       if (how === "Escape") await page.keyboard.press("Escape");
-      else if (how === "tap outside") await page.touchscreen.tap(width / 2, 20);
-      else {
+      else if (how === "tap outside") {
+        // The header's empty space between the wordmark, a link that spans the row's middle, and the search button.
+        const spot = await page.evaluate(() => {
+          const title = document.querySelector(".site-header__title").getBoundingClientRect();
+          const search = document.querySelector("[data-search-toggle]").getBoundingClientRect();
+          return { x: (title.right + search.left) / 2, y: title.top + title.height / 2 };
+        });
+        await page.touchscreen.tap(spot.x, spot.y);
+      } else {
         const grab = await page.evaluate(() => {
           const r = document.querySelector(".notes-pop__grab").getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

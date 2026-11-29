@@ -29,10 +29,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist } from "./lib/browser-check.mjs";
-
-// The Notes button the reader can see: the corner one, or on a phone the toolbar's (src/components/SiteHeader.astro).
-const NOTES_BUTTON = ":is(.notes-open, [data-tool-notes]):visible";
+import { browserEnv, clickNotes, loadPlaywright, markSelection, selectIn, serveDist } from "./lib/browser-check.mjs";
 
 const playwright = loadPlaywright();
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -179,7 +176,7 @@ async function desktop(browser, name) {
   await seeded(page);
   const edges = await edgeColors(page);
   await page.evaluate(() => scrollTo(0, 600));
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.waitForSelector(".notes-dialog[open]");
   let p = await checkPlace(page, name, false);
 
@@ -386,7 +383,7 @@ async function desktop(browser, name) {
 
   // 8. A card goes to its passage, below the header.
   await page.evaluate(() => scrollTo(0, 0));
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.click(".notes-card:nth-child(3) .notes-card__go");
   await page.waitForTimeout(800);
   const went = await page.evaluate(() => {
@@ -408,7 +405,7 @@ async function desktop(browser, name) {
 
   // 9. Edit opens the note popover at the passage, ready to write.
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.click(".notes-card:first-child .notes-card__more");
   await page.click(".notes-card:first-child [data-action='edit']");
   await page.waitForSelector(".notes-pop:popover-open");
@@ -435,7 +432,7 @@ async function desktop(browser, name) {
   await page.keyboard.press("Escape");
 
   // 10. Delete deletes at once; with every note gone the panel says how to add one.
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.focus(".notes-card:first-child .notes-card__more");
   await page.keyboard.press("Enter");
   await page.keyboard.press("End");
@@ -470,7 +467,7 @@ async function desktop(browser, name) {
   const shortPage = await short.newPage();
   await seeded(shortPage);
   await shortPage.evaluate(() => scrollTo(0, 900));
-  await shortPage.click(NOTES_BUTTON);
+  await clickNotes(shortPage);
   await shortPage.waitForSelector(".notes-dialog[open]");
   await checkPlace(shortPage, `${name} 1280x420`, false);
   await shortPage.click(".notes-card:last-child .notes-card__more");
@@ -488,7 +485,7 @@ async function desktop(browser, name) {
   const tallPage = await tall.newPage();
   const long = "A long note that wraps onto several lines in the panel, so its card is far taller than its button. ";
   await seeded(tallPage, [long.repeat(3), long.repeat(3), "Short.", long]);
-  await tallPage.click(NOTES_BUTTON);
+  await clickNotes(tallPage);
   await tallPage.waitForSelector(".notes-dialog[open]");
   await tallPage.evaluate(() => {
     const body = document.querySelector(".notes-panel__body");
@@ -552,7 +549,7 @@ async function resized(browser, name) {
   const page = await context.newPage();
   const long = "A long note that wraps onto several lines in the panel, so its card is far taller than its button. ";
   await seeded(page, [long.repeat(3), long.repeat(3), "Short.", long]);
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.waitForSelector(".notes-dialog[open]");
   await page.evaluate(() => {
     const body = document.querySelector(".notes-panel__body");
@@ -600,7 +597,7 @@ async function phone(browser, name) {
   // A scroll down slides the phone header away; one back up brings it back. The panel follows either.
   await page.evaluate(() => scrollTo(0, 400));
   await page.waitForTimeout(300);
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.waitForSelector(".notes-dialog[open]");
   await page.waitForTimeout(300);
   await checkPlace(page, name, true);
@@ -639,7 +636,7 @@ async function phone(browser, name) {
   );
   await page.click(".notes-pop__close");
   // A tap on a card goes to its passage.
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.tap(".notes-card:nth-child(2) .notes-card__go");
   await page.waitForTimeout(600);
   check(
@@ -655,7 +652,7 @@ async function forced(browser, name) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, forcedColors: "active" });
   const page = await context.newPage();
   await seeded(page);
-  await page.click(NOTES_BUTTON);
+  await clickNotes(page);
   await page.click(".notes-card:first-child .notes-card__more");
   const ring = await page.evaluate(() => {
     const checked = document.querySelector(".notes-menu:not([hidden]) .notes-swatch[aria-checked='true']");

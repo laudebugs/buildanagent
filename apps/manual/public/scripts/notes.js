@@ -2857,6 +2857,9 @@ class Notes {
   startSwipe(event) {
     const { win } = this;
     if (!this.pop.hasAttribute("data-sheet")) return;
+    // A press on the handle is a swipe, never the start of a text selection or a drag of the text under the sheet,
+    // either of which makes the browser cancel the pointer before the sheet has moved.
+    event.preventDefault();
     const start = event.clientY;
     const pointer = event.pointerId;
     let distance = 0;
