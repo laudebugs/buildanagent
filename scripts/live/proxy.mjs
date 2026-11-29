@@ -363,8 +363,9 @@ export async function startLiveProxy({ allowTool, messagesOf, secrets, log }) {
         return answer(res, 502, `the provider did not answer (${error.name})`);
       }
       if (status < 200 || status >= 300) {
-        // A provider that bills a failed call reports no usage, so the guard records the call's projection.
-        guard.settle(undefined);
+        // A provider that bills a failed call reports no usage, so the guard records the call's projection; a status
+        // that refuses the key records it at no cost and stops the run.
+        guard.settle(undefined, status);
         res.writeHead(status, { "content-type": type });
         return res.end(redact(text, [live.apiKey]));
       }

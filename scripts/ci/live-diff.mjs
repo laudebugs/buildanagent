@@ -1,9 +1,11 @@
 // Compares the flow of each live transcript (<harness>/results/live/<provider>/<example>.json) with its mock transcript
 // (results/transcripts/<example>.json), for the examples in apps/manual/src/data/live-examples.json. A harness is a
 // verify/<sdk> directory or one of our packages, such as packages/sdk. A flow is three
-// things: the sequence of tool calls, each by name and argument keys; the stop reason, the finish of the last answer;
-// and the result of each check(). Text, argument values, ids and timing are ignored, because a real model words its
-// answers differently on every run.
+// things: the tool calls of the whole run, each by name and argument keys; the stop reason, the finish of the last
+// answer; and the result of each check(). Text, argument values, ids and timing are ignored, because a real model
+// words its answers differently on every run. The tool calls are compared as a set, counted, not as a sequence: a real
+// model may make two independent calls in either order, or both in one answer, and the order that matters, such as no
+// escalation before its approval, is what an example's checks assert.
 //
 //   node scripts/ci/live-diff.mjs [--config <file>] [--live-dir <dir>] [--report <live-report.json>] [--json <file>]
 //
@@ -23,18 +25,15 @@ const callOf = (part) => {
 };
 
 /**
- * A transcript's flow. Calls that one answer makes together have no order of their own, so they are sorted; answers
- * keep their order.
+ * A transcript's flow. Its tool calls are sorted across the whole run, so the comparison counts each call but ignores
+ * which answer made it and in what order: the examples' checks hold the order that matters.
  */
 export function flowOf(transcript) {
   const responses = transcript.events.filter((event) => event.kind === "response");
   return {
-    calls: responses.flatMap((event) =>
-      event.message.parts
-        .filter((part) => part.type === "tool-call")
-        .map(callOf)
-        .sort(),
-    ),
+    calls: responses
+      .flatMap((event) => event.message.parts.filter((part) => part.type === "tool-call").map(callOf))
+      .sort(),
     stop: responses.at(-1)?.finish ?? null,
     checks: transcript.events.filter((event) => event.kind === "check").map(({ message, pass }) => ({ message, pass })),
   };
@@ -75,18 +74,28 @@ export function compareFlows(mock, live) {
 /**
  * Compares every listed example; an example without a live transcript counts as one difference. When the run's
  * `report` gives the example an outcome, the difference says the run reached it but its transcript is not here, as
- * when the workflow's commit stages none of its harness's live transcripts, rather than that it never ran.
+ * when the workflow's commit stages none of its harness's live transcripts, rather than that it never ran. When the
+ * report records a null transcript, the run kept none or never reached the example. Any file at its path is then an
+ * earlier run's, left in the working tree, so it is not compared.
  */
 export function compareAll(config, { root = REPO_ROOT, liveDir, report } = {}) {
-  const outcomes = new Map((report?.examples ?? []).map((e) => [entryName(e), e.outcome]));
+  const entries = new Map((report?.examples ?? []).map((e) => [entryName(e), e]));
   return config.examples.map((example) => {
     const { harness, id, mock, live } = exampleOf(example.file, example.provider);
     const liveFile = liveDir === undefined ? join(root, live) : join(liveDir, harness, example.provider, `${id}.json`);
     const mockFile = join(root, mock);
     const base = { file: example.file, provider: example.provider, model: example.model };
     if (!existsSync(mockFile)) return { ...base, differences: [`No mock transcript at \`${mock}\`.`] };
+    const entry = entries.get(entryName(example));
+    // run.mjs records each example's transcript path, or null when it kept none or never reached the example.
+    if (entry !== undefined && entry.transcript === null) {
+      const written =
+        `The run wrote no live transcript of this example (outcome: ${entry.outcome}), so its flow was not ` +
+        "compared; any transcript at its path is from an earlier run.";
+      return { ...base, differences: [written] };
+    }
     if (!existsSync(liveFile)) {
-      const outcome = outcomes.get(entryName(example));
+      const outcome = entry?.outcome;
       const missing =
         outcome === undefined
           ? "No live transcript: the example recorded no live run."
@@ -107,12 +116,19 @@ export function compareAll(config, { root = REPO_ROOT, liveDir, report } = {}) {
 export function diffMarkdown(results, report) {
   const outcomes = new Map((report?.examples ?? []).map((e) => [entryName(e), e.outcome]));
   const differing = results.filter((r) => r.differences.length > 0);
-  const lines = [
+  const lines = [];
+  // A stopped run explains most of what follows, so it comes first. The reason is the live job's claim; the issue
+  // shows this text inside a code block.
+  if (report?.aborted) {
+    const { example, reason } = report.aborted;
+    lines.push(`The run stopped at \`${example}\`: ${reason}. Its job ran none of its later examples.`, "");
+  }
+  lines.push(
     differing.length === 0
       ? `All ${results.length} live examples kept the mock's flow: the same tool calls, stop reason and check results.`
       : `${differing.length} of ${results.length} live examples differ in flow from their mock transcripts. A ` +
-        "real model varies between runs, so a difference is a prompt to look, not proof that the mock is wrong.",
-  ];
+          "real model varies between runs, so a difference is a prompt to look, not proof that the mock is wrong.",
+  );
   for (const result of differing) {
     const outcome = outcomes.get(entryName(result));
     lines.push(

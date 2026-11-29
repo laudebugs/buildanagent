@@ -272,6 +272,7 @@ The owner asked whether the repository supports Bun. It didn't: `package.json`'s
 | [X13](../todos/done/X13-fact-check-log-string-raw-fixture.md) | Rewrite `fact-check-log.test.mjs`'s `String.raw` fixtures for Bun (§3h gap 8; done) | X6 |
 | [X14](../todos/ready/X14-harness-unresolved-bun-failures.md) | Root-cause `harness`'s remaining Bun failures (§3h) | X6, X7, X8 |
 | [X15](../todos/ready/X15-live-run-bun-failures.md) | Root-cause `live-run.test.mjs`'s confirmed Bun failures (§3h gap 9) | X6 |
+| [X16](../todos/done/X16-live-run-flow-differences.md) | Fix the live runs' flow differences, and stop a refused key from reading as a changed flow ([book plan BK18](build-book.md#bk18-an-occasional-live-run-compares-real-flows-with-the-mock-transcripts-accepted)) | T64, T65 |
 
 ## 5. Risks
 
