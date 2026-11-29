@@ -19,6 +19,9 @@ export const MAX_TOOLS = 32;
 /** The longest text the page accepts in one request, in characters of its JSON; a larger one is refused. */
 export const MAX_REQUEST_CHARS = 512_000;
 
+/** The longest `response_format` the page accepts, in characters of its JSON; the schema is most of it. */
+export const MAX_RESPONSE_FORMAT_CHARS = 32_000;
+
 /** The most model requests a frame may have waiting at once. */
 export const MAX_PENDING = 4;
 
@@ -85,7 +88,32 @@ function isTool(value: unknown): value is ChatTool {
 }
 
 /**
- * Whether `value` is a chat completion request the local model answers: the fields our gateway's adapter sends, each
+ * A reply format: `text`, `json_object`, or `json_schema` with an optional object schema, no longer than
+ * MAX_RESPONSE_FORMAT_CHARS, because the bridge hands the schema to the engine's grammar compiler.
+ */
+function isResponseFormat(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (value.type === "json_schema") {
+    const format = value.json_schema;
+    const holds =
+      isRecord(format) &&
+      optional(format.name, isText) &&
+      optional(format.description, isText) &&
+      optional(format.schema, isRecord) &&
+      optional(format.strict, (strict) => typeof strict === "boolean");
+    if (!holds) return false;
+  } else if (value.type !== "text" && value.type !== "json_object") {
+    return false;
+  }
+  try {
+    return JSON.stringify(value).length <= MAX_RESPONSE_FORMAT_CHARS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `value` is a chat completion request the local model answers: the fields our gateway's adapter and `@ai-sdk/openai` send, each
  * of the right type, within the limits above. Unknown fields are allowed, because the bridge reads only these.
  */
 export function isChatRequest(value: unknown): value is ChatRequest {
@@ -102,7 +130,8 @@ export function isChatRequest(value: unknown): value is ChatRequest {
     optional(value.max_completion_tokens, isCount) &&
     optional(value.max_tokens, isCount) &&
     optional(value.temperature, isUnit) &&
-    optional(value.top_p, isUnit);
+    optional(value.top_p, isUnit) &&
+    optional(value.response_format, isResponseFormat);
   if (!fieldsHold) return false;
   try {
     return JSON.stringify(value).length <= MAX_REQUEST_CHARS;
