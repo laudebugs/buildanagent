@@ -74,7 +74,7 @@ await page.keyboard.press("Escape");
 // The note editor in the Notes panel, which the panel offers for the selected text.
 await selectIn(page, 1, 20, 60);
 await waitForOffer(page);
-// The sheet covers the Notes button; Escape closes it and keeps the selection for the panel.
+// The sheet covers the Notes button; Escape closes it and gives the selection back for the panel.
 await page.keyboard.press("Escape");
 await page.click(".notes-open");
 await page.click(".notes-dialog__selection >> text=Add note");
