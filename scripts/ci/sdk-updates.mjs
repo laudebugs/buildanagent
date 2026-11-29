@@ -528,9 +528,9 @@ const RESOLVED_VALUE = /^ {8}version: [A-Za-z0-9@._/()+~^-]+$/;
 // peers pnpm resolved it against.
 const SNAPSHOT_DEPENDENCY = /^ {6}(?:'([^']+)'|([^\s:'"]+)): (\S+)$/;
 const DEPENDENCY_HEADINGS = new Set(["    dependencies:", "    optionalDependencies:"]);
-// Every other line pnpm writes in a snapshot: its headings, the names under `transitivePeerDependencies:` and
-// `optional: true`. None of them chooses what is installed, so an existing snapshot may change them, as when pnpm marks
-// one optional because only an optional dependency still reaches it.
+// Every other line pnpm writes in a snapshot: the heading lines themselves, the names under
+// `transitivePeerDependencies:` and `optional: true`. None of them chooses what is installed, so an existing snapshot
+// may change them, as when pnpm marks one optional because only an optional dependency still reaches it.
 const SNAPSHOT_REST =
   /^(?: {4}(?:dependencies|optionalDependencies|transitivePeerDependencies):| {4}optional: true| {6}- (?:'[^']+'|[^\s:'"]+)|)$/;
 
@@ -621,8 +621,8 @@ function memoized(graph, key, check) {
 }
 
 /**
- * Says what is wrong with the snapshot `to` that an importer, other than the updated harness's, now installs where main
- * installs `from`, a snapshot of the same package and version; or returns "". The two may differ in name, since a peer
+ * Returns a problem when the snapshot `to`, which an importer other than the updated harness's now installs, differs
+ * unacceptably from `from`, the snapshot of the same package and version that main installs; otherwise returns "". The two may differ in name, since a peer
  * suffix is only a name, and in body: each dependency either keeps its package and version, and its own snapshot is
  * compared the same way, or moves to another version of the same package as `policy` allows. A new dependency must be
  * a peer the package declares, listed under the heading pnpm uses for it, and pass `policy.enter`. No dependency is
@@ -653,7 +653,6 @@ function pairProblem(graph, policy, from, to) {
     if (was && was.heading !== now.heading) return `the snapshot ${to} moves ${name} to ${now.heading.trim()}`;
     const target = childKey(name, now.value);
     if (!target) return `the snapshot ${to} points ${name} at ${now.value}`;
-    // An alias would install another package under this name.
     if (packageOf(name, now.value) !== (was ? packageOf(name, was.value) : name)) {
       return `the snapshot ${to} points ${name} at another package, ${baseOf(target)}`;
     }

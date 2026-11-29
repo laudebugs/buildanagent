@@ -11,7 +11,7 @@
 
 ## Goal
 
-`sdk-updates.yml` opened no pull request for four of its six harness updates in run 46292612232 (2026-11-29). Each `open-pr` job failed in `sdk-updates.mjs check`, which refused the lockfile, though pnpm had written it honestly. pnpm rewrites peer suffixes of other importers, writes long suffixes as hashes, and moves plain dependencies of shared snapshots under the same key. The check compared suffix text and forbade any change to an existing snapshot, so it refused those rewrites. This todo makes the check compare what each importer installs and keeps the rule it exists for: an update may change only its harness's pins and what pnpm derives from them.
+`sdk-updates.yml` opened no pull request for four of its six harness updates in run 46292612232 (2026-11-29). Each `open-pr` job failed in `sdk-updates.mjs check`, which refused the lockfile, though pnpm had written it honestly. pnpm rewrites peer suffixes of other importers, writes long suffixes as hashes, and moves plain dependencies of shared snapshots under the same key. The old check read each suffix as a list of peers and refused any change to an existing snapshot. This todo makes the check compare what each importer installs and keeps the rule it exists for: an update may change only its harness's pins and what pnpm derives from them.
 
 ## Context
 
@@ -58,7 +58,9 @@ CI plan §3c, its todo table, and `docs/plans/reviews/fact-check-ci.md`.
 
 ## Risks and open questions
 
-A workspace tool's optional peer may now move to a newer release that no bump names, if the updated harness resolves it and the peer's declared range admits it. A tampered patch chooses that resolution, so the check asks the registry whether the release has the lockfile's integrity, isn't deprecated and is at least seven days old. Within those limits a tampered patch could still pick any release in the range, so a compromised release of a shared package such as `undici`, older than a week, would get in; it would get into a hand update the same way.
+A workspace tool's optional peer may now move to a newer release that no bump names, if the updated harness resolves it and the peer's declared range admits it. A tampered patch chooses that resolution, so the check asks the registry whether the release has the lockfile's integrity, isn't deprecated and is at least seven days old.
+
+Within those limits a tampered patch could still pick any release in the range. A compromised release of a shared package such as `undici`, older than a week, would therefore get in, as it would in a hand update.
 
 ## Definition of done
 
@@ -66,5 +68,5 @@ A workspace tool's optional peer may now move to a newer release that no bump na
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
