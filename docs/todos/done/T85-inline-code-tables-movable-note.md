@@ -1,8 +1,8 @@
-# T79: Set inline code apart, give tables open rules and banded rows, and let a note box move aside
+# T85: Set inline code apart, give tables open rules and banded rows, and let a note box move aside
 
 | Field | Value |
 | --- | --- |
-| ID | `T79` |
+| ID | `T85` |
 | Status | `done` |
 | Plan | [Book plan](../../plans/build-book.md) (Round T, the manual's reading experience; BK24) |
 | Round / milestone | Round T (the manual) |
