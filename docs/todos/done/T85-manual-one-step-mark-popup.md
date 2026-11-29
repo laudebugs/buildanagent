@@ -62,8 +62,8 @@ Selecting text in a chapter opens one popover that marks the passage and takes i
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and the manual's tests pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` to `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Outcome
 
@@ -72,3 +72,4 @@ A selection now opens the popover that a click on a mark opens, laid out with la
 - **Decisions.** The popover is offered without taking focus or clearing the selection, so a reader can still extend or copy the passage. The first choice, a press in the field or Alt+Shift+N takes it up, and the mark then previews in the text; drawing it earlier would change the article's nodes under the live selection. A drag opens the popover once the pointer is up, because the browser's light dismiss closes a popover shown between a press and its release ([fact-check row T85-2](../../plans/reviews/fact-check-build-book.md#t85-one-popover-marks-a-passage-and-takes-its-note)). A selection of a passage that already holds a mark offers that mark's own popover. Without the Popover API a selection offers nothing, and Alt+Shift+N and the Notes button open the panel with the selected text.
 - **Found on the way.** WebKit sized the popover to the window and stretched its rows, on `main` too; `align-content: start` fixes it (row T85-3). A popover flipped above its passage grew over it when Underline added the styles row, so the popover is placed again after every render.
 - **Not checked.** Firefox and a real iPhone were not run. The keyboard Tab checks of `check:notes-panel` and `check:note-popover` fail in WebKit on `main` as well (row T85-5), and `check:header` still fails at 761 and 800 pixels as T77 recorded.
+- **Reviews.** The high review confirmed 20 findings: 12 fixed, 8 left with a reason. The fixes removed the toolbar's leftovers, merged a duplicated scroll helper, stopped a right-click from holding the popover back and added a touch check of the offered sheet. The medium review confirmed 15: 6 fixed, 9 left. The low review confirmed none. The writing review raised its rubric from 3.2 to 3.6.
