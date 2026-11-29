@@ -86,7 +86,7 @@ export interface WebSocketOptions {
   readonly signal?: AbortSignal;
   /**
    * The user the host has decided holds the socket, once it has checked the caller. The transport binds the
-   * connection to it, and the dispatcher checks every message against it as `ConnectOptions.identity` describes.
+   * connection to it, and the dispatcher checks every command and every answer against it as `ConnectOptions.identity` describes.
    * Default: no identity, and whoever holds the socket acts as the dispatcher's user.
    */
   readonly identity?: ConnectionIdentity;

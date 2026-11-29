@@ -1,4 +1,4 @@
-# 0062. A host binds each protocol connection to a user id string, and the dispatcher checks every message against it
+# 0062. A host binds each protocol connection to a user id string, and the dispatcher checks every command and every answer against it
 
 - **Status:** Accepted (owner, 2026-11-28)
 - **Date:** 2026-11-28

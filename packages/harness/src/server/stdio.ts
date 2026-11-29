@@ -59,7 +59,7 @@ export interface StdioOptions {
   readonly writeTimeoutMs?: number;
   /**
    * The user the host has decided is on the other end of the streams. The transport binds the connection to it, and
-   * the dispatcher checks every message against it as `ConnectOptions.identity` describes. The transport
+   * the dispatcher checks every command and every answer against it as `ConnectOptions.identity` describes. The transport
    * authenticates nobody: the host decides who the user is. Default: no identity, and whoever holds the streams acts
    * as the dispatcher's user.
    */
