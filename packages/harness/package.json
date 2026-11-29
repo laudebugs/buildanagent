@@ -307,7 +307,7 @@
     "@buildanagent/gateway": "workspace:*",
     "@buildanagent/protocol": "workspace:*",
     "@buildanagent/sdk": "workspace:*",
-    "@earendil-works/pi-schema": "1.5.2",
+    "@earendil-works/pi-schema": "1.7.0",
     "@modelcontextprotocol/client": "2.4.0"
   },
   "peerDependencies": {

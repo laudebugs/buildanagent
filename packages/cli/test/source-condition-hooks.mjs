@@ -1,6 +1,6 @@
 // A resolve hook for the binary this package's tests spawn with `--conditions=source`.
 //
-// Why pi-schema needs special handling (the full explanation; other files point here): pi-schema 1.5.2 and 1.6.0
+// Why pi-schema needs special handling (the full explanation; other files point here): pi-schema 1.5.2 through 1.7.0
 // list a `source` condition (`./src/index.ts`, `./src/formats/index.ts`) ahead of `types` and `import`, but publish
 // only `dist/`. Under `--conditions=source`, `source` matches first and its target is missing. Node fails to load that
 // file, and Bun throws "Cannot find package" instead of falling through to `import`. When pi-schema stops shipping

@@ -324,7 +324,7 @@ packTest("every packed declaration file imports only its own dist/ files or othe
   }
 });
 
-// The entries that fail to import under `--conditions=source`, because they reach pi-schema 1.5.2, whose `source`
+// The entries that fail to import under `--conditions=source`, because they reach pi-schema 1.7.0, whose `source`
 // condition names a file its tarball lacks. The harness's `session`, `tools`, `permissions`, `sandbox`, `extensions`,
 // `extensions/node`, `memory` and `server` entries reach it through the SDK, and so does the CLI's, which runs the harness; the
 // protocol's entries don't. (The `sandbox` entry imports the SDK in its escalation machine.) The harness's `mcp` entry fails for a second reason as well: `@modelcontextprotocol/client` reaches
