@@ -16,7 +16,7 @@ Give the reader the owner's model switcher: a scripted model with no download, a
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md), "The owner reviewed one design on 2026-11-28" (the picker) and "WebLLM is the closest runtime" (the storage notice and the sizes).
-- [T81a](../ongoing/T81a-playground-tool-calling-spike.md): which models the picker may offer.
+- [T81a](../done/T81a-playground-tool-calling-spike.md): which models the picker may offer.
 - The owner's open questions 1 and 2: where the weights live and which model is the desktop default (Qwen3 1.7B is proposed).
 - MDN's page on storage quotas and eviction: a browser may evict a whole origin under pressure, and Safari deletes script-written data after seven days of browser use without a visit when tracking prevention is on.
 

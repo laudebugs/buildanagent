@@ -16,7 +16,7 @@ Show the playground on a phone as the owner asked: "let's show it on mobile but 
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md): WebGPU ships in Chrome on Android 12 and later with ARM, Qualcomm or Intel GPUs from 121 and in Safari 26 on iOS and iPadOS, as of November 2026. WebLLM's estimate of 1.4 GB for Qwen3 0.6B says nothing about what a phone's browser grants.
-- [T81a](../ongoing/T81a-playground-tool-calling-spike.md): whether 0.6B can call tools at all. If it cannot, the sheet offers the scripted model only.
+- [T81a](../done/T81a-playground-tool-calling-spike.md): whether 0.6B can call tools at all. If it cannot, the sheet offers the scripted model only.
 - The book's existing sheets, such as the note sheet (`scripts/note-sheet-check.mjs`) and the reading settings, for the pattern.
 
 ## Scope

@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T81a](../ongoing/T81a-playground-tool-calling-spike.md), [T80a](../done/T80a-playground-panel.md) |
+| Depends on | [T81a](../done/T81a-playground-tool-calling-spike.md), [T80a](../done/T80a-playground-panel.md) |
 | Size | M |
 
 ## Goal
@@ -16,7 +16,7 @@ Put the winning model and bridge from T81a behind the playground, so a listing's
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md), "WebLLM is the closest runtime" and "The offline worker needs no change".
-- [T81a](../ongoing/T81a-playground-tool-calling-spike.md): its report names the bridge, the models and the outcome this todo builds on. If the outcome is "the scripted model only", this todo builds nothing and the owner decides what follows.
+- [T81a](../done/T81a-playground-tool-calling-spike.md): its report names the bridge, the models and the outcome this todo builds on. If the outcome is "the scripted model only", this todo builds nothing and the owner decides what follows.
 - [ADR 0059](../../decisions/0059-offline-manual-service-worker.md) and `apps/manual/src/offline/`: the worker deletes only caches whose names start with `manual-` and never stores or serves a request that is cross-origin, not a GET, ranged or outside the build's list.
 - `apps/manual/public/_headers`: `connect-src` must name the weights' host.
 

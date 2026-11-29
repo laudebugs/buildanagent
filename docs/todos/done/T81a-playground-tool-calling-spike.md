@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T79](../done/T79-playground-runner.md) |
@@ -45,19 +45,19 @@ Find out whether Qwen3 0.6B, 1.7B and 4B can finish the chapters' multi-step too
 ## Tasks
 
 - [x] Write the go/no-go rule, including its numeric threshold (the share of runnable listings whose loop must finish, per model) and the number of runs per cell, before measuring; send it to the owner.
-- [ ] Build the harness over T79's bundles and a `fetch` shim that answers `POST {baseURL}/chat/completions` from the engine.
-- [ ] Run Qwen3 0.6B, 1.7B and 4B through every runnable listing with each bridge, and record the counts.
-- [ ] Try Transformers.js on the same listings.
-- [ ] Check each model's licence and record it (the report checked only Qwen3 1.7B's, Apache-2.0).
-- [ ] Draft the report with `/anthropic-skills:writing`, with a fact-check row for each number.
+- [x] Build the harness over T79's bundles and a `fetch` shim that answers `POST {baseURL}/chat/completions` from the engine. Evidence: `apps/manual/spikes/tool-calling/` and `apps/manual/src/playground/local-model/fetch-shim.ts`.
+- [x] Run Qwen3 0.6B, 1.7B and 4B through every runnable listing with each bridge, and record the counts. Evidence: all six WebLLM cells ran 95 runs each, in `docs/research/book/tool-calling-spike-run/results.jsonl` and `summary.txt`.
+- [x] Try Transformers.js on the same listings. Tried on Qwen3 0.6B only: 70 runs ran to an outcome (12 finished) before the pass stalled twice and was stopped by hand, so 1.7B and 4B were not measured on it; the stalls are in `run-notes.txt` and [the report](../../research/book/tool-calling-on-small-browser-models.md).
+- [x] Check each model's licence and record it (the report checked only Qwen3 1.7B's, Apache-2.0). All three Qwen3 cards state Apache-2.0; the mlc-ai and onnx-community builds state none (fact-check rows T81a-49 to T81a-51).
+- [x] Draft the report with `/anthropic-skills:writing`, with a fact-check row for each number. Evidence: [the report](../../research/book/tool-calling-on-small-browser-models.md) and its log.
 
 ## Acceptance criteria
 
-- [ ] The report gives, for each model and bridge, the listings run, the loops finished and the failure modes, and names the hardware and browser.
-- [ ] It applies the go/no-go rule as written beforehand, and states one of three outcomes for the picker: all three models, only the larger ones, or the scripted model only.
-- [ ] Every figure has a row in its fact-check log, and `pnpm fact-check-logs` passes.
-- [ ] The three model licences are recorded.
-- [ ] The spike's code runs offline in CI or stays out of CI by design, and the report says which.
+- [x] The report gives, for each model and bridge, the listings run, the loops finished and the failure modes, and names the hardware and browser. Evidence: its results table and its section on the machine.
+- [x] It applies the go/no-go rule as written beforehand, and states one of three outcomes for the picker: all three models, only the larger ones, or the scripted model only. Evidence: the larger ones only, Qwen3 1.7B and 4B.
+- [x] Every figure has a row in its fact-check log, and `pnpm fact-check-logs` passes. Evidence: `docs/research/book/fact-check-tool-calling-on-small-browser-models.md`, 51 rows.
+- [x] The three model licences are recorded. Evidence: the report's licence section.
+- [x] The spike's code runs offline in CI or stays out of CI by design, and the report says which. Evidence: the measurement stays out of CI, and `apps/manual/test/local-model.test.ts` runs offline.
 
 ## Tests
 
@@ -76,8 +76,12 @@ The harness's own unit tests for the `fetch` shim and the tool-call parsing run 
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+Qwen3 1.7B passes the owner's rule (94 of 95 runs finished, median 2.4 s) and Qwen3 4B passes (81 of 95, median 5.3 s), both through the manual JSON bridge, while Qwen3 0.6B fails (2 of 95, with 93 runs that called no tool). WebLLM's `tools` bridge failed 95 of 95 for every size, because web-llm 0.2.89 refuses models outside `functionCallingModelIds`. The picker's outcome is the larger models only, Qwen3 1.7B and 4B. T81b builds on the manual bridge with 1.7B as the default, T81c's picker lists 1.7B and 4B, and T84's phone sheet keeps the scripted model. Transformers.js finished 12 of 70 completed runs of Qwen3 0.6B and stalled twice, so it stays outside the verdict. The measurement ran on one M1 Pro with 16 GB, after an out-of-memory crash that added a memory guard to the runner. The details are in [the report](../../research/book/tool-calling-on-small-browser-models.md).
