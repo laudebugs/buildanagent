@@ -10,7 +10,7 @@
 import { autocompletion, closeBrackets, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { codeFolding, foldEffect, syntaxHighlighting } from "@codemirror/language";
-import { type Diagnostic, forEachDiagnostic, lintKeymap, setDiagnostics } from "@codemirror/lint";
+import { type Diagnostic, forEachDiagnostic, lintKeymap } from "@codemirror/lint";
 import { Compartment, EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
 import {
   Decoration,
@@ -132,7 +132,7 @@ export interface PlaygroundEditor {
   toggleWrap(): boolean;
   /** Formats the listing with Prettier, which loads on the first call; returns what happened, for the status line. */
   format(): Promise<string>;
-  /** Shows compile errors in the strip and as squiggles, beside TypeScript's. */
+  /** Shows compile errors as rows of the strip, beside TypeScript's, until the next edit. */
   showCompileErrors(errors: readonly { readonly line?: number; readonly message: string }[]): void;
   destroy(): void;
 }
@@ -163,6 +163,22 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const worker = await typescriptWorker(options.typesUrl);
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.
   const wrapping = new Compartment();
+  // Compile errors stay out of CodeMirror's lint state, which the TypeScript linter replaces on each pass; they are
+  // rows of the strip until the next edit.
+  let compileErrors: readonly { readonly line?: number; readonly message: string }[] = [];
+  const compileRows = (target: EditorView): StripRow[] =>
+    compileErrors.map((error) => {
+      const line = target.state.doc.line(Math.min(Math.max(error.line ?? 1, 1), target.state.doc.lines));
+      return {
+        line: line.number,
+        message: `Compile error: ${error.message}`,
+        severity: "error",
+        go: () => {
+          target.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
+          target.focus();
+        },
+      };
+    });
   let format: () => Promise<string> = async () => "";
   const extensions: Extension[] = [
     lineNumbers(),
@@ -224,9 +240,11 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     EditorView.contentAttributes.of({ "aria-label": `Editor for ${options.label}` }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
+        // A compile error belongs to the code that was compiled; the next edit clears it.
+        compileErrors = [];
         options.onEdit(update.state.doc.toString() !== original);
       }
-      const rows: StripRow[] = [];
+      const rows: StripRow[] = compileRows(update.view);
       forEachDiagnostic(update.state, (diagnostic, from) => {
         rows.push({
           line: update.state.doc.lineAt(from).number,
@@ -286,11 +304,9 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       options.onEdit(false);
     },
     showCompileErrors(errors) {
-      const diagnostics: Diagnostic[] = errors.map((error) => {
-        const line = view.state.doc.line(Math.min(Math.max(error.line ?? 1, 1), view.state.doc.lines));
-        return { from: line.from, to: line.to, severity: "error", message: error.message, source: "esbuild" };
-      });
-      view.dispatch(setDiagnostics(view.state, diagnostics));
+      compileErrors = errors;
+      // An empty transaction runs the update listener, which redraws the strip with the errors.
+      view.dispatch({});
     },
     destroy: () => view.destroy(),
   };

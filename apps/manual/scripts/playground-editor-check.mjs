@@ -139,16 +139,25 @@ async function checkTheme(browser, origin, colorScheme) {
   // Completion: the arrow keys move through the list and Enter inserts the choice.
   await page.keyboard.type("\nbroken.toFi");
   const list = panel.locator(".cm-tooltip-autocomplete");
+  // The list opens as the reader types; Ctrl+Space, CodeMirror's shortcut, asks for it outright, which keeps the check
+  // from racing the worker's answers.
+  await page.keyboard.press("Control+Space");
   await list.waitFor({ timeout: 10_000 });
   const options = await list.locator("li").allTextContents();
   assert.ok(
     options.some((option) => option.startsWith("toFixed")),
     `the list offers toFixed: ${options}`,
   );
-  const selected = () => list.locator("li[aria-selected]").textContent();
+  // The worker's answers can replace the list as they arrive, so the check waits for a selected item each time.
+  const chosen = list.locator("li[aria-selected]");
+  await chosen.waitFor({ timeout: 10_000 });
+  // CodeMirror ignores the list's keys for a moment after the list opens or changes, so a key pressed at once would
+  // move the cursor and close the list; a reader never presses that fast, and the check waits as long.
+  await page.waitForTimeout(500);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
-  assert.match(await selected(), /^toFixed/, "the arrow keys keep a choice selected");
+  await chosen.waitFor({ timeout: 10_000 });
+  assert.match(await chosen.textContent(), /^toFixed/, "the arrow keys keep a choice selected");
   // CodeMirror ignores Enter for a moment after the list changes, so a fast typist's Enter is a new line; the worker's
   // answers arrive after each keystroke, so the check lets the list settle first.
   await page.waitForTimeout(1000);
@@ -180,11 +189,13 @@ async function checkTheme(browser, origin, colorScheme) {
 
   // Rename the tool: the scripted model then asks for a tool the run no longer offers, so a check fails.
   await content.click();
-  const nameLine = panel
-    .locator(".cm-line")
-    .filter({ hasText: /name: "get_order_status"/ })
-    .first();
-  await nameLine.click();
+  // The tool's name is two lines below the listing's first line, `const executed`.
+  const toName = async () => {
+    await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+  };
+  await toName();
   await page.keyboard.press("End");
   for (let i = 0; i < 'get_order_status",'.length; i += 1) await page.keyboard.press("Backspace");
   await page.keyboard.type('get_status",');
@@ -205,20 +216,33 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.equal(await panel.locator(".playground__run-notice").textContent(), "esbuild ready");
 
   // An import the playground lacks is a compile error in the strip.
-  await nameLine.click();
+  // At the top level, after the listing's first line, so the line itself parses.
+  await panel.locator(".cm-line", { hasText: "const executed" }).first().click();
   await page.keyboard.press("End");
   await page.keyboard.type('\nawait import("left-pad");');
   await run.click();
   await panel.locator(".playground__status--error").waitFor({ timeout: 30_000 });
-  await panel.locator(".playground__problem", { hasText: 'cannot import "left-pad"' }).waitFor({ timeout: 10_000 });
+  await panel
+    .locator(".playground__problem", { hasText: "Compile error" })
+    .filter({ hasText: "left-pad" })
+    .waitFor({ timeout: 10_000 });
 
-  // Tab leaves the editor.
+  // Tab leaves the editor, which never traps focus: it binds no Tab key, so focus moves through the fold buttons in
+  // the editor and then on to the controls after it.
   await content.click();
-  await page.keyboard.press("Tab");
-  assert.ok(
-    await page.evaluate(() => !document.activeElement?.classList.contains("playground__editor")),
-    "Tab moves focus out of the editor",
-  );
+  const inEditor = () => page.evaluate(() => document.activeElement?.classList.contains("playground__editor") ?? false);
+  const stops = [];
+  for (let presses = 0; presses < 4 && (await inEditor()); presses += 1) {
+    await page.keyboard.press("Tab");
+    stops.push(
+      await page.evaluate(() => {
+        const host = document.activeElement;
+        const inner = host?.shadowRoot?.activeElement;
+        return inner ? `editor: ${inner.className}` : `${host?.tagName} ${host?.className ?? ""}`;
+      }),
+    );
+  }
+  assert.ok(!(await inEditor()), `Tab moves focus out of the editor: ${stops.join(" → ")}`);
   assert.deepEqual(
     consoleErrors.filter((text) => /Content Security Policy|Refused/.test(text)),
     [],
