@@ -319,12 +319,16 @@ html[data-playground-wide] .playground__divider {
   display: none;
 }
 
+html {
+  --playground-rail: 3rem;
+}
+
 html[data-playground-open][data-playground-folded] body {
-  padding-inline-end: 3rem;
+  padding-inline-end: var(--playground-rail);
 }
 
 html[data-playground-folded] .playground {
-  width: 3rem;
+  width: var(--playground-rail);
 }
 
 html[data-playground-folded] .playground__rail {

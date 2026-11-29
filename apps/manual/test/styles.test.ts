@@ -205,3 +205,42 @@ test("the note grip shows only to a fine pointer outside the sheet, and a free b
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.notes-pop \{\s*transition: box-shadow/);
   assert.doesNotMatch(css, /\n\.notes-pop \{[^}]*transition/, "no transition outside the motion query");
 });
+
+// A docked playground covers the window's right edge, and a folded one keeps a rail there. In either state the Notes
+// button, the notes panel and the update notice move in by that width. Closed, wide or undocked, they keep the edge.
+test("a docked or folded playground moves the Notes button, the notes panel and the update notice into the chapter's column", () => {
+  const css = readFileSync(new URL("styles/components.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const docked = escapeRegExp(
+    'html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded])',
+  );
+  const folded = escapeRegExp("html[data-playground-open][data-playground-folded]");
+  // Biome wraps a long selector onto a new line, so any whitespace may sit between the condition and the class.
+  const rule = (condition: string, selector: string): string => {
+    const match = new RegExp(`${condition}\\s+${escapeRegExp(selector)}\\s*\\{([^}]*)\\}`).exec(css);
+    assert.ok(match, `no ${condition === docked ? "docked" : "folded"} rule for ${selector}`);
+    return match[1] ?? "";
+  };
+  assert.match(rule(docked, ".notes-open"), /right: calc\(0\.5rem \+ var\(--playground-width\)\);/);
+  assert.match(rule(folded, ".notes-open"), /right: calc\(0\.5rem \+ var\(--playground-rail\)\);/);
+  for (const [condition, width] of [
+    [docked, "--playground-width"],
+    [folded, "--playground-rail"],
+  ] as const) {
+    const panel = rule(condition, ".notes-dialog");
+    assert.match(panel, new RegExp(`inset-inline-end: var\\(${width}\\);`));
+    assert.match(panel, new RegExp(`inline-size: min\\(25rem, calc\\(100% - var\\(${width}\\)\\)\\);`));
+    assert.match(panel, new RegExp(`max-inline-size: calc\\(100% - var\\(${width}\\)\\);`));
+    assert.match(
+      rule(condition, ".update-notice"),
+      new RegExp(`inset-inline-end: calc\\(1rem \\+ var\\(${width}\\)\\);`),
+    );
+  }
+  // The rail is the one width the folded playground and these rules share.
+  const playground = readFileSync(new URL("styles/playground.css", src), "utf8");
+  assert.match(playground, /html \{\s*--playground-rail: 3rem;/);
+  assert.match(playground, /html\[data-playground-folded\] \.playground \{\s*width: var\(--playground-rail\);/);
+  // The base rules stay on the window's edge.
+  assert.match(css, /\.notes-open \{[^}]*right: max\(0\.5rem, env\(safe-area-inset-right\)\);/);
+  assert.match(css, /\.notes-dialog \{[^}]*inset: var\(--notes-panel-top, 0px\) 0 0 auto;/);
+});
