@@ -2,7 +2,7 @@
 
 TypeScript reference for [Pi](https://github.com/earendil-works/pi), pinned to **1.5.2** (`@earendil-works/pi-coding-agent`, `pi-agent-core`, `pi-ai`). Docs mirrored from git tag `v1.5.2` on 2026-11-18.
 
-> **As of November 2026**, `verify/pi` runs 1.7.0 against this 1.5.2 mirror, and two settings differ: the package added `notices` (1.6.1 replaced `showCacheMissNotices` with it) and removed `enableInstallTelemetry` (1.7.0, Breaking Changes), per its CHANGELOG. [X20](../../todos/ready/X20-pi-docs-mirror-1-7-0.md) re-mirrors the docs at `v1.7.0`.
+> **As of November 2026**, `verify/pi` runs 1.7.0 against this 1.5.2 mirror, and two settings differ: the package added `notices` and removed `enableInstallTelemetry`. Its CHANGELOG records both: 1.6.1 replaced `showCacheMissNotices` with `notices`, and 1.7.0's Breaking Changes removed `enableInstallTelemetry`. [X20](../../todos/ready/X20-pi-docs-mirror-1-7-0.md) re-mirrors the docs at `v1.7.0`.
 
 | File | What it is |
 |---|---|

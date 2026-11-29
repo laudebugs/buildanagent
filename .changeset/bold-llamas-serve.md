@@ -3,4 +3,4 @@
 "@buildanagent/harness": patch
 ---
 
-pi-schema is now 1.7.0
+Update the validator, `@earendil-works/pi-schema`, from 1.5.2 to 1.7.0.
