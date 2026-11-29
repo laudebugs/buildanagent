@@ -9,10 +9,11 @@ import { afterAll, beforeAll, test } from "vitest";
 // loads pi-schema, the SDK's validator, inside workerd and checks a schema with it.
 const COMPATIBILITY_DATE = "2026-11-03"; // the pinned workerd's release date
 
-// The entry may resolve through pi-schema's `source` condition to a src/ file it doesn't ship, so the built files
-// are found beside it, in the package's own dist/.
+// pi-schema's `source` condition names a src/ file its tarball lacks, and the workspace's test conditions put `source`
+// first. Node's `import.meta.resolve` returns that missing file's URL, but Bun's fails, so the built files are read
+// from the package's own dist/ in this package's node_modules (pnpm links it there) instead of being resolved.
 function piSchemaDist(): string {
-  return fileURLToPath(new URL("../dist/", import.meta.resolve("@earendil-works/pi-schema")));
+  return fileURLToPath(new URL("../node_modules/@earendil-works/pi-schema/dist/", import.meta.url));
 }
 
 function jsFiles(dir: string): string[] {
