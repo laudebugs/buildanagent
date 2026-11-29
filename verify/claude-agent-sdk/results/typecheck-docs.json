@@ -895,7 +895,7 @@
   {
     "id": "hosting__04",
     "page": "hosting.md",
-    "line": 284,
+    "line": 285,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 20,
@@ -1493,7 +1493,7 @@
     "line": 206,
     "lang": "typescript",
     "title": "TypeScript",
-    "lines": 26,
+    "lines": 33,
     "importsSdk": true,
     "complete": true,
     "errors": [
@@ -3062,7 +3062,7 @@
     "line": 1128,
     "lang": "typescript",
     "title": null,
-    "lines": 6,
+    "lines": 7,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -3071,7 +3071,7 @@
   {
     "id": "typescript__31",
     "page": "typescript.md",
-    "line": 1152,
+    "line": 1155,
     "lang": "typescript",
     "title": null,
     "lines": 18,
@@ -3102,7 +3102,7 @@
   {
     "id": "typescript__32",
     "page": "typescript.md",
-    "line": 1195,
+    "line": 1198,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3127,7 +3127,7 @@
   {
     "id": "typescript__33",
     "page": "typescript.md",
-    "line": 1226,
+    "line": 1229,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -3146,7 +3146,7 @@
   {
     "id": "typescript__34",
     "page": "typescript.md",
-    "line": 1238,
+    "line": 1241,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -3158,7 +3158,7 @@
   {
     "id": "typescript__35",
     "page": "typescript.md",
-    "line": 1250,
+    "line": 1253,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -3170,7 +3170,7 @@
   {
     "id": "typescript__36",
     "page": "typescript.md",
-    "line": 1272,
+    "line": 1275,
     "lang": "typescript",
     "title": null,
     "lines": 18,
@@ -3195,7 +3195,7 @@
   {
     "id": "typescript__37",
     "page": "typescript.md",
-    "line": 1316,
+    "line": 1319,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -3214,7 +3214,7 @@
   {
     "id": "typescript__38",
     "page": "typescript.md",
-    "line": 1326,
+    "line": 1329,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -3226,7 +3226,7 @@
   {
     "id": "typescript__39",
     "page": "typescript.md",
-    "line": 1344,
+    "line": 1347,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -3238,7 +3238,7 @@
   {
     "id": "typescript__40",
     "page": "typescript.md",
-    "line": 1356,
+    "line": 1359,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -3250,7 +3250,7 @@
   {
     "id": "typescript__41",
     "page": "typescript.md",
-    "line": 1382,
+    "line": 1385,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -3262,7 +3262,7 @@
   {
     "id": "typescript__42",
     "page": "typescript.md",
-    "line": 1405,
+    "line": 1408,
     "lang": "typescript",
     "title": null,
     "lines": 16,
@@ -3287,7 +3287,7 @@
   {
     "id": "typescript__43",
     "page": "typescript.md",
-    "line": 1445,
+    "line": 1448,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -3306,7 +3306,7 @@
   {
     "id": "typescript__44",
     "page": "typescript.md",
-    "line": 1467,
+    "line": 1470,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3318,7 +3318,7 @@
   {
     "id": "typescript__45",
     "page": "typescript.md",
-    "line": 1483,
+    "line": 1486,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3355,7 +3355,7 @@
   {
     "id": "typescript__46",
     "page": "typescript.md",
-    "line": 1493,
+    "line": 1496,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -3367,7 +3367,7 @@
   {
     "id": "typescript__47",
     "page": "typescript.md",
-    "line": 1504,
+    "line": 1507,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3379,7 +3379,7 @@
   {
     "id": "typescript__48",
     "page": "typescript.md",
-    "line": 1514,
+    "line": 1517,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3391,7 +3391,7 @@
   {
     "id": "typescript__49",
     "page": "typescript.md",
-    "line": 1526,
+    "line": 1529,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -3416,7 +3416,7 @@
   {
     "id": "typescript__50",
     "page": "typescript.md",
-    "line": 1540,
+    "line": 1543,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -3428,7 +3428,7 @@
   {
     "id": "typescript__51",
     "page": "typescript.md",
-    "line": 1591,
+    "line": 1594,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3440,7 +3440,7 @@
   {
     "id": "typescript__52",
     "page": "typescript.md",
-    "line": 1626,
+    "line": 1629,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3452,7 +3452,7 @@
   {
     "id": "typescript__53",
     "page": "typescript.md",
-    "line": 1638,
+    "line": 1641,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -3464,7 +3464,7 @@
   {
     "id": "typescript__54",
     "page": "typescript.md",
-    "line": 1654,
+    "line": 1657,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -3476,10 +3476,10 @@
   {
     "id": "typescript__55",
     "page": "typescript.md",
-    "line": 1669,
+    "line": 1672,
     "lang": "typescript",
     "title": null,
-    "lines": 40,
+    "lines": 41,
     "importsSdk": false,
     "complete": false,
     "errors": [
@@ -3715,6 +3715,12 @@
         "line": 40,
         "code": 2304,
         "kind": "context",
+        "message": "Cannot find name 'SDKSessionWritesLostMessage'."
+      },
+      {
+        "line": 41,
+        "code": 2304,
+        "kind": "context",
         "message": "Cannot find name 'SDKConversationResetMessage'."
       }
     ],
@@ -3723,7 +3729,7 @@
   {
     "id": "typescript__56",
     "page": "typescript.md",
-    "line": 1722,
+    "line": 1726,
     "lang": "typescript",
     "title": null,
     "lines": 17,
@@ -3772,7 +3778,7 @@
   {
     "id": "typescript__57",
     "page": "typescript.md",
-    "line": 1777,
+    "line": 1781,
     "lang": "typescript",
     "title": null,
     "lines": 16,
@@ -3809,7 +3815,7 @@
   {
     "id": "typescript__58",
     "page": "typescript.md",
-    "line": 1817,
+    "line": 1821,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -3828,7 +3834,7 @@
   {
     "id": "typescript__59",
     "page": "typescript.md",
-    "line": 1843,
+    "line": 1847,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -3859,7 +3865,7 @@
   {
     "id": "typescript__60",
     "page": "typescript.md",
-    "line": 1864,
+    "line": 1868,
     "lang": "typescript",
     "title": null,
     "lines": 76,
@@ -3974,10 +3980,10 @@
   {
     "id": "typescript__61",
     "page": "typescript.md",
-    "line": 2071,
+    "line": 2075,
     "lang": "typescript",
     "title": null,
-    "lines": 23,
+    "lines": 24,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -3986,7 +3992,7 @@
   {
     "id": "typescript__62",
     "page": "typescript.md",
-    "line": 2128,
+    "line": 2134,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -4029,7 +4035,7 @@
   {
     "id": "typescript__63",
     "page": "typescript.md",
-    "line": 2200,
+    "line": 2207,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -4054,7 +4060,7 @@
   {
     "id": "typescript__64",
     "page": "typescript.md",
-    "line": 2220,
+    "line": 2227,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -4073,7 +4079,7 @@
   {
     "id": "typescript__65",
     "page": "typescript.md",
-    "line": 2241,
+    "line": 2248,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -4092,7 +4098,7 @@
   {
     "id": "typescript__66",
     "page": "typescript.md",
-    "line": 2261,
+    "line": 2268,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4111,7 +4117,7 @@
   {
     "id": "typescript__67",
     "page": "typescript.md",
-    "line": 2275,
+    "line": 2282,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -4133,6 +4139,25 @@
     "line": 2298,
     "lang": "typescript",
     "title": null,
+    "lines": 9,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 7,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'UUID'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__69",
+    "page": "typescript.md",
+    "line": 2321,
+    "lang": "typescript",
+    "title": null,
     "lines": 12,
     "importsSdk": false,
     "complete": false,
@@ -4147,9 +4172,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__69",
+    "id": "typescript__70",
     "page": "typescript.md",
-    "line": 2326,
+    "line": 2349,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4159,9 +4184,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__70",
+    "id": "typescript__71",
     "page": "typescript.md",
-    "line": 2338,
+    "line": 2361,
     "lang": "typescript",
     "title": null,
     "lines": 32,
@@ -4178,9 +4203,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__71",
+    "id": "typescript__72",
     "page": "typescript.md",
-    "line": 2399,
+    "line": 2422,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4190,9 +4215,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__72",
+    "id": "typescript__73",
     "page": "typescript.md",
-    "line": 2426,
+    "line": 2449,
     "lang": "typescript",
     "title": null,
     "lines": 33,
@@ -4209,9 +4234,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__73",
+    "id": "typescript__74",
     "page": "typescript.md",
-    "line": 2497,
+    "line": 2520,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -4221,9 +4246,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__74",
+    "id": "typescript__75",
     "page": "typescript.md",
-    "line": 2579,
+    "line": 2602,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -4233,9 +4258,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__75",
+    "id": "typescript__76",
     "page": "typescript.md",
-    "line": 2620,
+    "line": 2643,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4258,9 +4283,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__76",
+    "id": "typescript__77",
     "page": "typescript.md",
-    "line": 2632,
+    "line": 2655,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4277,9 +4302,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__77",
+    "id": "typescript__78",
     "page": "typescript.md",
-    "line": 2647,
+    "line": 2670,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -4488,9 +4513,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__78",
+    "id": "typescript__79",
     "page": "typescript.md",
-    "line": 2688,
+    "line": 2711,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -4500,9 +4525,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__79",
+    "id": "typescript__80",
     "page": "typescript.md",
-    "line": 2705,
+    "line": 2728,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4525,9 +4550,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__80",
+    "id": "typescript__81",
     "page": "typescript.md",
-    "line": 2719,
+    "line": 2742,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -4550,9 +4575,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__81",
+    "id": "typescript__82",
     "page": "typescript.md",
-    "line": 2733,
+    "line": 2756,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -4575,9 +4600,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__82",
+    "id": "typescript__83",
     "page": "typescript.md",
-    "line": 2750,
+    "line": 2773,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -4594,9 +4619,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__83",
+    "id": "typescript__84",
     "page": "typescript.md",
-    "line": 2766,
+    "line": 2789,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -4619,9 +4644,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__84",
+    "id": "typescript__85",
     "page": "typescript.md",
-    "line": 2779,
+    "line": 2802,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4638,9 +4663,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__85",
+    "id": "typescript__86",
     "page": "typescript.md",
-    "line": 2790,
+    "line": 2813,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4657,9 +4682,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__86",
+    "id": "typescript__87",
     "page": "typescript.md",
-    "line": 2800,
+    "line": 2823,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -4676,9 +4701,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__87",
+    "id": "typescript__88",
     "page": "typescript.md",
-    "line": 2813,
+    "line": 2836,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4695,9 +4720,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__88",
+    "id": "typescript__89",
     "page": "typescript.md",
-    "line": 2825,
+    "line": 2848,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -4720,9 +4745,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__89",
+    "id": "typescript__90",
     "page": "typescript.md",
-    "line": 2834,
+    "line": 2857,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4751,9 +4776,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__90",
+    "id": "typescript__91",
     "page": "typescript.md",
-    "line": 2846,
+    "line": 2869,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4776,9 +4801,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__91",
+    "id": "typescript__92",
     "page": "typescript.md",
-    "line": 2857,
+    "line": 2880,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4795,9 +4820,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__92",
+    "id": "typescript__93",
     "page": "typescript.md",
-    "line": 2867,
+    "line": 2890,
     "lang": "typescript",
     "title": null,
     "lines": 29,
@@ -4814,28 +4839,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__93",
-    "page": "typescript.md",
-    "line": 2901,
-    "lang": "typescript",
-    "title": null,
-    "lines": 5,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 1,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'BaseHookInput'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
     "id": "typescript__94",
     "page": "typescript.md",
-    "line": 2911,
+    "line": 2924,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4854,10 +4860,10 @@
   {
     "id": "typescript__95",
     "page": "typescript.md",
-    "line": 2923,
+    "line": 2934,
     "lang": "typescript",
     "title": null,
-    "lines": 12,
+    "lines": 5,
     "importsSdk": false,
     "complete": false,
     "errors": [
@@ -4873,7 +4879,7 @@
   {
     "id": "typescript__96",
     "page": "typescript.md",
-    "line": 2942,
+    "line": 2946,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -4892,7 +4898,26 @@
   {
     "id": "typescript__97",
     "page": "typescript.md",
-    "line": 2959,
+    "line": 2965,
+    "lang": "typescript",
+    "title": null,
+    "lines": 12,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'BaseHookInput'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__98",
+    "page": "typescript.md",
+    "line": 2982,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4921,9 +4946,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__98",
+    "id": "typescript__99",
     "page": "typescript.md",
-    "line": 2971,
+    "line": 2994,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -4940,9 +4965,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__99",
+    "id": "typescript__100",
     "page": "typescript.md",
-    "line": 2980,
+    "line": 3003,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4959,28 +4984,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__100",
-    "page": "typescript.md",
-    "line": 2991,
-    "lang": "typescript",
-    "title": null,
-    "lines": 9,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 1,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'BaseHookInput'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
     "id": "typescript__101",
     "page": "typescript.md",
-    "line": 3005,
+    "line": 3014,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -4999,7 +5005,7 @@
   {
     "id": "typescript__102",
     "page": "typescript.md",
-    "line": 3019,
+    "line": 3028,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5018,7 +5024,26 @@
   {
     "id": "typescript__103",
     "page": "typescript.md",
-    "line": 3033,
+    "line": 3042,
+    "lang": "typescript",
+    "title": null,
+    "lines": 9,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'BaseHookInput'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__104",
+    "page": "typescript.md",
+    "line": 3056,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5035,9 +5060,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__104",
+    "id": "typescript__105",
     "page": "typescript.md",
-    "line": 3046,
+    "line": 3069,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -5054,9 +5079,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__105",
+    "id": "typescript__106",
     "page": "typescript.md",
-    "line": 3061,
+    "line": 3084,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -5073,9 +5098,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__106",
+    "id": "typescript__107",
     "page": "typescript.md",
-    "line": 3080,
+    "line": 3103,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5092,28 +5117,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__107",
-    "page": "typescript.md",
-    "line": 3092,
-    "lang": "typescript",
-    "title": null,
-    "lines": 4,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 1,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'BaseHookInput'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
     "id": "typescript__108",
     "page": "typescript.md",
-    "line": 3101,
+    "line": 3115,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5132,10 +5138,10 @@
   {
     "id": "typescript__109",
     "page": "typescript.md",
-    "line": 3110,
+    "line": 3124,
     "lang": "typescript",
     "title": null,
-    "lines": 5,
+    "lines": 4,
     "importsSdk": false,
     "complete": false,
     "errors": [
@@ -5151,7 +5157,7 @@
   {
     "id": "typescript__110",
     "page": "typescript.md",
-    "line": 3120,
+    "line": 3133,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5170,7 +5176,26 @@
   {
     "id": "typescript__111",
     "page": "typescript.md",
-    "line": 3130,
+    "line": 3143,
+    "lang": "typescript",
+    "title": null,
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'BaseHookInput'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__112",
+    "page": "typescript.md",
+    "line": 3153,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5187,9 +5212,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__112",
+    "id": "typescript__113",
     "page": "typescript.md",
-    "line": 3145,
+    "line": 3168,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5212,9 +5237,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__113",
+    "id": "typescript__114",
     "page": "typescript.md",
-    "line": 3151,
+    "line": 3174,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5224,9 +5249,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__114",
+    "id": "typescript__115",
     "page": "typescript.md",
-    "line": 3160,
+    "line": 3183,
     "lang": "typescript",
     "title": null,
     "lines": 151,
@@ -5243,9 +5268,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__115",
+    "id": "typescript__116",
     "page": "typescript.md",
-    "line": 3324,
+    "line": 3347,
     "lang": "typescript",
     "title": null,
     "lines": 39,
@@ -5484,9 +5509,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__116",
+    "id": "typescript__117",
     "page": "typescript.md",
-    "line": 3376,
+    "line": 3399,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -5496,9 +5521,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__117",
+    "id": "typescript__118",
     "page": "typescript.md",
-    "line": 3397,
+    "line": 3420,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -5508,9 +5533,28 @@
     "status": "pass"
   },
   {
-    "id": "typescript__118",
+    "id": "typescript__119",
     "page": "typescript.md",
-    "line": 3417,
+    "line": 3440,
+    "lang": "typescript",
+    "title": null,
+    "lines": 8,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 1108,
+        "kind": "syntax",
+        "message": "A 'return' statement can only be used within a function body."
+      }
+    ],
+    "status": "syntax"
+  },
+  {
+    "id": "typescript__120",
+    "page": "typescript.md",
+    "line": 3455,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5520,9 +5564,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__119",
+    "id": "typescript__121",
     "page": "typescript.md",
-    "line": 3433,
+    "line": 3471,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5532,9 +5576,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__120",
+    "id": "typescript__122",
     "page": "typescript.md",
-    "line": 3465,
+    "line": 3503,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -5544,9 +5588,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__121",
+    "id": "typescript__123",
     "page": "typescript.md",
-    "line": 3480,
+    "line": 3518,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5556,36 +5600,12 @@
     "status": "pass"
   },
   {
-    "id": "typescript__122",
-    "page": "typescript.md",
-    "line": 3501,
-    "lang": "typescript",
-    "title": null,
-    "lines": 4,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__123",
-    "page": "typescript.md",
-    "line": 3514,
-    "lang": "typescript",
-    "title": null,
-    "lines": 4,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "typescript__124",
     "page": "typescript.md",
-    "line": 3527,
+    "line": 3539,
     "lang": "typescript",
     "title": null,
-    "lines": 17,
+    "lines": 4,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -5594,7 +5614,7 @@
   {
     "id": "typescript__125",
     "page": "typescript.md",
-    "line": 3553,
+    "line": 3552,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5606,7 +5626,31 @@
   {
     "id": "typescript__126",
     "page": "typescript.md",
-    "line": 3566,
+    "line": 3565,
+    "lang": "typescript",
+    "title": null,
+    "lines": 17,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__127",
+    "page": "typescript.md",
+    "line": 3591,
+    "lang": "typescript",
+    "title": null,
+    "lines": 4,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__128",
+    "page": "typescript.md",
+    "line": 3604,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5616,33 +5660,33 @@
     "status": "pass"
   },
   {
-    "id": "typescript__127",
-    "page": "typescript.md",
-    "line": 3582,
-    "lang": "typescript",
-    "title": null,
-    "lines": 5,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__128",
-    "page": "typescript.md",
-    "line": 3598,
-    "lang": "typescript",
-    "title": null,
-    "lines": 5,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "typescript__129",
     "page": "typescript.md",
-    "line": 3612,
+    "line": 3620,
+    "lang": "typescript",
+    "title": null,
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__130",
+    "page": "typescript.md",
+    "line": 3636,
+    "lang": "typescript",
+    "title": null,
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__131",
+    "page": "typescript.md",
+    "line": 3650,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5652,9 +5696,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__130",
+    "id": "typescript__132",
     "page": "typescript.md",
-    "line": 3640,
+    "line": 3678,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5664,9 +5708,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__131",
+    "id": "typescript__133",
     "page": "typescript.md",
-    "line": 3672,
+    "line": 3710,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -5676,9 +5720,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__132",
+    "id": "typescript__134",
     "page": "typescript.md",
-    "line": 3687,
+    "line": 3725,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -5688,9 +5732,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__133",
+    "id": "typescript__135",
     "page": "typescript.md",
-    "line": 3707,
+    "line": 3745,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5700,9 +5744,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__134",
+    "id": "typescript__136",
     "page": "typescript.md",
-    "line": 3719,
+    "line": 3757,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5712,9 +5756,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__135",
+    "id": "typescript__137",
     "page": "typescript.md",
-    "line": 3729,
+    "line": 3767,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5724,9 +5768,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__136",
+    "id": "typescript__138",
     "page": "typescript.md",
-    "line": 3746,
+    "line": 3784,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5736,33 +5780,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__137",
-    "page": "typescript.md",
-    "line": 3758,
-    "lang": "typescript",
-    "title": null,
-    "lines": 4,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__138",
-    "page": "typescript.md",
-    "line": 3771,
-    "lang": "typescript",
-    "title": null,
-    "lines": 4,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "typescript__139",
     "page": "typescript.md",
-    "line": 3784,
+    "line": 3796,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5774,7 +5794,31 @@
   {
     "id": "typescript__140",
     "page": "typescript.md",
-    "line": 3797,
+    "line": 3809,
+    "lang": "typescript",
+    "title": null,
+    "lines": 4,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__141",
+    "page": "typescript.md",
+    "line": 3822,
+    "lang": "typescript",
+    "title": null,
+    "lines": 4,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__142",
+    "page": "typescript.md",
+    "line": 3835,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5784,9 +5828,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__141",
+    "id": "typescript__143",
     "page": "typescript.md",
-    "line": 3807,
+    "line": 3845,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -5796,9 +5840,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__142",
+    "id": "typescript__144",
     "page": "typescript.md",
-    "line": 3824,
+    "line": 3862,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5808,9 +5852,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__143",
+    "id": "typescript__145",
     "page": "typescript.md",
-    "line": 3836,
+    "line": 3874,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5820,9 +5864,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__144",
+    "id": "typescript__146",
     "page": "typescript.md",
-    "line": 3846,
+    "line": 3884,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5832,9 +5876,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__145",
+    "id": "typescript__147",
     "page": "typescript.md",
-    "line": 3862,
+    "line": 3900,
     "lang": "typescript",
     "title": null,
     "lines": 17,
@@ -5844,9 +5888,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__146",
+    "id": "typescript__148",
     "page": "typescript.md",
-    "line": 3895,
+    "line": 3933,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5856,9 +5900,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__147",
+    "id": "typescript__149",
     "page": "typescript.md",
-    "line": 3912,
+    "line": 3950,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -5868,9 +5912,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__148",
+    "id": "typescript__150",
     "page": "typescript.md",
-    "line": 3945,
+    "line": 3983,
     "lang": "typescript",
     "title": null,
     "lines": 15,
@@ -5880,9 +5924,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__149",
+    "id": "typescript__151",
     "page": "typescript.md",
-    "line": 3985,
+    "line": 4023,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -5892,9 +5936,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__150",
+    "id": "typescript__152",
     "page": "typescript.md",
-    "line": 4014,
+    "line": 4052,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5904,33 +5948,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__151",
-    "page": "typescript.md",
-    "line": 4027,
-    "lang": "typescript",
-    "title": null,
-    "lines": 3,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__152",
-    "page": "typescript.md",
-    "line": 4039,
-    "lang": "typescript",
-    "title": null,
-    "lines": 1,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "typescript__153",
     "page": "typescript.md",
-    "line": 4049,
+    "line": 4065,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5942,7 +5962,31 @@
   {
     "id": "typescript__154",
     "page": "typescript.md",
-    "line": 4065,
+    "line": 4077,
+    "lang": "typescript",
+    "title": null,
+    "lines": 1,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__155",
+    "page": "typescript.md",
+    "line": 4087,
+    "lang": "typescript",
+    "title": null,
+    "lines": 3,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__156",
+    "page": "typescript.md",
+    "line": 4103,
     "lang": "typescript",
     "title": null,
     "lines": 39,
@@ -6181,9 +6225,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__155",
+    "id": "typescript__157",
     "page": "typescript.md",
-    "line": 4111,
+    "line": 4149,
     "lang": "typescript",
     "title": null,
     "lines": 66,
@@ -6193,9 +6237,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__156",
+    "id": "typescript__158",
     "page": "typescript.md",
-    "line": 4198,
+    "line": 4236,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -6205,9 +6249,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__157",
+    "id": "typescript__159",
     "page": "typescript.md",
-    "line": 4219,
+    "line": 4259,
     "lang": "typescript",
     "title": null,
     "lines": 30,
@@ -6217,9 +6261,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__158",
+    "id": "typescript__160",
     "page": "typescript.md",
-    "line": 4270,
+    "line": 4310,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6229,9 +6273,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__159",
+    "id": "typescript__161",
     "page": "typescript.md",
-    "line": 4285,
+    "line": 4325,
     "lang": "typescript",
     "title": null,
     "lines": 24,
@@ -6241,21 +6285,33 @@
     "status": "pass"
   },
   {
-    "id": "typescript__160",
+    "id": "typescript__162",
     "page": "typescript.md",
-    "line": 4318,
+    "line": 4358,
     "lang": "typescript",
     "title": null,
-    "lines": 67,
+    "lines": 59,
     "importsSdk": false,
     "complete": false,
     "errors": [],
     "status": "pass"
   },
   {
-    "id": "typescript__161",
+    "id": "typescript__163",
     "page": "typescript.md",
-    "line": 4394,
+    "line": 4429,
+    "lang": "typescript",
+    "title": null,
+    "lines": 12,
+    "importsSdk": true,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__164",
+    "page": "typescript.md",
+    "line": 4448,
     "lang": "typescript",
     "title": null,
     "lines": 23,
@@ -6265,9 +6321,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__162",
+    "id": "typescript__165",
     "page": "typescript.md",
-    "line": 4430,
+    "line": 4484,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -6277,45 +6333,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__163",
-    "page": "typescript.md",
-    "line": 4449,
-    "lang": "typescript",
-    "title": null,
-    "lines": 13,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__164",
-    "page": "typescript.md",
-    "line": 4473,
-    "lang": "typescript",
-    "title": null,
-    "lines": 6,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__165",
-    "page": "typescript.md",
-    "line": 4488,
-    "lang": "typescript",
-    "title": null,
-    "lines": 12,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "typescript__166",
     "page": "typescript.md",
-    "line": 4509,
+    "line": 4503,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -6327,43 +6347,7 @@
   {
     "id": "typescript__167",
     "page": "typescript.md",
-    "line": 4533,
-    "lang": "typescript",
-    "title": null,
-    "lines": 12,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__168",
-    "page": "typescript.md",
-    "line": 4554,
-    "lang": "typescript",
-    "title": null,
-    "lines": 13,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__169",
-    "page": "typescript.md",
-    "line": 4590,
-    "lang": "typescript",
-    "title": null,
-    "lines": 12,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__170",
-    "page": "typescript.md",
-    "line": 4627,
+    "line": 4527,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6373,12 +6357,48 @@
     "status": "pass"
   },
   {
-    "id": "typescript__171",
+    "id": "typescript__168",
     "page": "typescript.md",
-    "line": 4642,
+    "line": 4542,
     "lang": "typescript",
     "title": null,
-    "lines": 10,
+    "lines": 12,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__169",
+    "page": "typescript.md",
+    "line": 4563,
+    "lang": "typescript",
+    "title": null,
+    "lines": 13,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__170",
+    "page": "typescript.md",
+    "line": 4587,
+    "lang": "typescript",
+    "title": null,
+    "lines": 12,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__171",
+    "page": "typescript.md",
+    "line": 4608,
+    "lang": "typescript",
+    "title": null,
+    "lines": 13,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -6387,7 +6407,31 @@
   {
     "id": "typescript__172",
     "page": "typescript.md",
-    "line": 4661,
+    "line": 4644,
+    "lang": "typescript",
+    "title": null,
+    "lines": 12,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__173",
+    "page": "typescript.md",
+    "line": 4681,
+    "lang": "typescript",
+    "title": null,
+    "lines": 6,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__174",
+    "page": "typescript.md",
+    "line": 4696,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -6397,36 +6441,12 @@
     "status": "pass"
   },
   {
-    "id": "typescript__173",
-    "page": "typescript.md",
-    "line": 4680,
-    "lang": "typescript",
-    "title": null,
-    "lines": 9,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__174",
-    "page": "typescript.md",
-    "line": 4698,
-    "lang": "typescript",
-    "title": null,
-    "lines": 9,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "typescript__175",
     "page": "typescript.md",
-    "line": 4716,
+    "line": 4715,
     "lang": "typescript",
     "title": null,
-    "lines": 7,
+    "lines": 10,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -6435,7 +6455,7 @@
   {
     "id": "typescript__176",
     "page": "typescript.md",
-    "line": 4732,
+    "line": 4734,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -6447,187 +6467,7 @@
   {
     "id": "typescript__177",
     "page": "typescript.md",
-    "line": 4750,
-    "lang": "typescript",
-    "title": null,
-    "lines": 5,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__178",
-    "page": "typescript.md",
-    "line": 4764,
-    "lang": "typescript",
-    "title": null,
-    "lines": 10,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__179",
-    "page": "typescript.md",
-    "line": 4783,
-    "lang": "typescript",
-    "title": null,
-    "lines": 3,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__180",
-    "page": "typescript.md",
-    "line": 4795,
-    "lang": "typescript",
-    "title": null,
-    "lines": 8,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__181",
-    "page": "typescript.md",
-    "line": 4812,
-    "lang": "typescript",
-    "title": null,
-    "lines": 3,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__182",
-    "page": "typescript.md",
-    "line": 4824,
-    "lang": "typescript",
-    "title": null,
-    "lines": 11,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__183",
-    "page": "typescript.md",
-    "line": 4846,
-    "lang": "typescript",
-    "title": null,
-    "lines": 7,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__184",
-    "page": "typescript.md",
-    "line": 4862,
-    "lang": "typescript",
-    "title": null,
-    "lines": 5,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__185",
-    "page": "typescript.md",
-    "line": 4876,
-    "lang": "typescript",
-    "title": null,
-    "lines": 7,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__186",
-    "page": "typescript.md",
-    "line": 4892,
-    "lang": "typescript",
-    "title": null,
-    "lines": 14,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__187",
-    "page": "typescript.md",
-    "line": 4915,
-    "lang": "typescript",
-    "title": null,
-    "lines": 28,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__188",
-    "page": "typescript.md",
-    "line": 4954,
-    "lang": "typescript",
-    "title": null,
-    "lines": 53,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__189",
-    "page": "typescript.md",
-    "line": 5016,
-    "lang": "typescript",
-    "title": null,
-    "lines": 8,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__190",
-    "page": "typescript.md",
-    "line": 5033,
-    "lang": "typescript",
-    "title": null,
-    "lines": 8,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__191",
-    "page": "typescript.md",
-    "line": 5050,
-    "lang": "typescript",
-    "title": null,
-    "lines": 4,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "typescript__192",
-    "page": "typescript.md",
-    "line": 5063,
+    "line": 4752,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -6637,9 +6477,225 @@
     "status": "pass"
   },
   {
+    "id": "typescript__178",
+    "page": "typescript.md",
+    "line": 4770,
+    "lang": "typescript",
+    "title": null,
+    "lines": 7,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__179",
+    "page": "typescript.md",
+    "line": 4786,
+    "lang": "typescript",
+    "title": null,
+    "lines": 9,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__180",
+    "page": "typescript.md",
+    "line": 4804,
+    "lang": "typescript",
+    "title": null,
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__181",
+    "page": "typescript.md",
+    "line": 4818,
+    "lang": "typescript",
+    "title": null,
+    "lines": 10,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__182",
+    "page": "typescript.md",
+    "line": 4837,
+    "lang": "typescript",
+    "title": null,
+    "lines": 3,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__183",
+    "page": "typescript.md",
+    "line": 4849,
+    "lang": "typescript",
+    "title": null,
+    "lines": 8,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__184",
+    "page": "typescript.md",
+    "line": 4866,
+    "lang": "typescript",
+    "title": null,
+    "lines": 3,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__185",
+    "page": "typescript.md",
+    "line": 4878,
+    "lang": "typescript",
+    "title": null,
+    "lines": 11,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__186",
+    "page": "typescript.md",
+    "line": 4900,
+    "lang": "typescript",
+    "title": null,
+    "lines": 7,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__187",
+    "page": "typescript.md",
+    "line": 4916,
+    "lang": "typescript",
+    "title": null,
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__188",
+    "page": "typescript.md",
+    "line": 4930,
+    "lang": "typescript",
+    "title": null,
+    "lines": 7,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__189",
+    "page": "typescript.md",
+    "line": 4946,
+    "lang": "typescript",
+    "title": null,
+    "lines": 14,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__190",
+    "page": "typescript.md",
+    "line": 4969,
+    "lang": "typescript",
+    "title": null,
+    "lines": 28,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__191",
+    "page": "typescript.md",
+    "line": 5008,
+    "lang": "typescript",
+    "title": null,
+    "lines": 53,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__192",
+    "page": "typescript.md",
+    "line": 5070,
+    "lang": "typescript",
+    "title": null,
+    "lines": 8,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
     "id": "typescript__193",
     "page": "typescript.md",
-    "line": 5083,
+    "line": 5087,
+    "lang": "typescript",
+    "title": null,
+    "lines": 8,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__194",
+    "page": "typescript.md",
+    "line": 5104,
+    "lang": "typescript",
+    "title": null,
+    "lines": 4,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__195",
+    "page": "typescript.md",
+    "line": 5117,
+    "lang": "typescript",
+    "title": null,
+    "lines": 9,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "typescript__196",
+    "page": "typescript.md",
+    "line": 5137,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -6728,9 +6784,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__194",
+    "id": "typescript__197",
     "page": "typescript.md",
-    "line": 5122,
+    "line": 5176,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -6740,9 +6796,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__195",
+    "id": "typescript__198",
     "page": "typescript.md",
-    "line": 5128,
+    "line": 5182,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6752,9 +6808,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__196",
+    "id": "typescript__199",
     "page": "typescript.md",
-    "line": 5139,
+    "line": 5193,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -6764,9 +6820,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__197",
+    "id": "typescript__200",
     "page": "typescript.md",
-    "line": 5152,
+    "line": 5206,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -6776,9 +6832,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__198",
+    "id": "typescript__201",
     "page": "typescript.md",
-    "line": 5180,
+    "line": 5234,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -6788,9 +6844,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__199",
+    "id": "typescript__202",
     "page": "typescript.md",
-    "line": 5192,
+    "line": 5246,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6800,9 +6856,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__200",
+    "id": "typescript__203",
     "page": "typescript.md",
-    "line": 5208,
+    "line": 5262,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -6812,9 +6868,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__201",
+    "id": "typescript__204",
     "page": "typescript.md",
-    "line": 5238,
+    "line": 5292,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -6824,9 +6880,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__202",
+    "id": "typescript__205",
     "page": "typescript.md",
-    "line": 5256,
+    "line": 5310,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -6836,9 +6892,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__203",
+    "id": "typescript__206",
     "page": "typescript.md",
-    "line": 5282,
+    "line": 5336,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -6855,9 +6911,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__204",
+    "id": "typescript__207",
     "page": "typescript.md",
-    "line": 5333,
+    "line": 5387,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6898,9 +6954,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__205",
+    "id": "typescript__208",
     "page": "typescript.md",
-    "line": 5348,
+    "line": 5402,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6910,21 +6966,21 @@
     "status": "pass"
   },
   {
-    "id": "typescript__206",
+    "id": "typescript__209",
     "page": "typescript.md",
-    "line": 5362,
+    "line": 5416,
     "lang": "typescript",
     "title": null,
-    "lines": 14,
+    "lines": 16,
     "importsSdk": false,
     "complete": false,
     "errors": [],
     "status": "pass"
   },
   {
-    "id": "typescript__207",
+    "id": "typescript__210",
     "page": "typescript.md",
-    "line": 5389,
+    "line": 5449,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -6934,9 +6990,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__208",
+    "id": "typescript__211",
     "page": "typescript.md",
-    "line": 5397,
+    "line": 5457,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -6965,9 +7021,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__209",
+    "id": "typescript__212",
     "page": "typescript.md",
-    "line": 5409,
+    "line": 5469,
     "lang": "typescript",
     "title": null,
     "lines": 17,
@@ -7002,9 +7058,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__210",
+    "id": "typescript__213",
     "page": "typescript.md",
-    "line": 5444,
+    "line": 5504,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7014,9 +7070,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__211",
+    "id": "typescript__214",
     "page": "typescript.md",
-    "line": 5459,
+    "line": 5519,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7026,9 +7082,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__212",
+    "id": "typescript__215",
     "page": "typescript.md",
-    "line": 5487,
+    "line": 5547,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -7038,9 +7094,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__213",
+    "id": "typescript__216",
     "page": "typescript.md",
-    "line": 5504,
+    "line": 5564,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -7063,9 +7119,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__214",
+    "id": "typescript__217",
     "page": "typescript.md",
-    "line": 5533,
+    "line": 5593,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7075,9 +7131,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__215",
+    "id": "typescript__218",
     "page": "typescript.md",
-    "line": 5553,
+    "line": 5613,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -7087,9 +7143,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__216",
+    "id": "typescript__219",
     "page": "typescript.md",
-    "line": 5583,
+    "line": 5643,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7099,9 +7155,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__217",
+    "id": "typescript__220",
     "page": "typescript.md",
-    "line": 5600,
+    "line": 5660,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7124,9 +7180,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__218",
+    "id": "typescript__221",
     "page": "typescript.md",
-    "line": 5615,
+    "line": 5675,
     "lang": "typescript",
     "title": null,
     "lines": 20,
@@ -7149,9 +7205,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__219",
+    "id": "typescript__222",
     "page": "typescript.md",
-    "line": 5650,
+    "line": 5710,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7168,9 +7224,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__220",
+    "id": "typescript__223",
     "page": "typescript.md",
-    "line": 5668,
+    "line": 5728,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7187,9 +7243,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__221",
+    "id": "typescript__224",
     "page": "typescript.md",
-    "line": 5684,
+    "line": 5744,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -7206,9 +7262,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__222",
+    "id": "typescript__225",
     "page": "typescript.md",
-    "line": 5703,
+    "line": 5763,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -7225,9 +7281,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__223",
+    "id": "typescript__226",
     "page": "typescript.md",
-    "line": 5724,
+    "line": 5784,
     "lang": "typescript",
     "title": null,
     "lines": 20,
@@ -7244,9 +7300,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__224",
+    "id": "typescript__227",
     "page": "typescript.md",
-    "line": 5763,
+    "line": 5823,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7263,66 +7319,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__225",
-    "page": "typescript.md",
-    "line": 5778,
-    "lang": "typescript",
-    "title": null,
-    "lines": 15,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 13,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'UUID'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
-    "id": "typescript__226",
-    "page": "typescript.md",
-    "line": 5835,
-    "lang": "typescript",
-    "title": null,
-    "lines": 18,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 16,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'UUID'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
-    "id": "typescript__227",
-    "page": "typescript.md",
-    "line": 5860,
-    "lang": "typescript",
-    "title": null,
-    "lines": 16,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 14,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'UUID'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
     "id": "typescript__228",
     "page": "typescript.md",
-    "line": 5893,
+    "line": 5838,
     "lang": "typescript",
     "title": null,
     "lines": 15,
@@ -7341,15 +7340,15 @@
   {
     "id": "typescript__229",
     "page": "typescript.md",
-    "line": 5921,
+    "line": 5895,
     "lang": "typescript",
     "title": null,
-    "lines": 9,
+    "lines": 18,
     "importsSdk": false,
     "complete": false,
     "errors": [
       {
-        "line": 7,
+        "line": 16,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'UUID'."
@@ -7360,15 +7359,15 @@
   {
     "id": "typescript__230",
     "page": "typescript.md",
-    "line": 5945,
+    "line": 5920,
     "lang": "typescript",
     "title": null,
-    "lines": 7,
+    "lines": 16,
     "importsSdk": false,
     "complete": false,
     "errors": [
       {
-        "line": 5,
+        "line": 14,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'UUID'."
@@ -7379,7 +7378,26 @@
   {
     "id": "typescript__231",
     "page": "typescript.md",
-    "line": 5959,
+    "line": 5953,
+    "lang": "typescript",
+    "title": null,
+    "lines": 15,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 13,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'UUID'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__232",
+    "page": "typescript.md",
+    "line": 5981,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7396,28 +7414,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__232",
-    "page": "typescript.md",
-    "line": 5975,
-    "lang": "typescript",
-    "title": null,
-    "lines": 14,
-    "importsSdk": false,
-    "complete": false,
-    "errors": [
-      {
-        "line": 12,
-        "code": 2304,
-        "kind": "context",
-        "message": "Cannot find name 'UUID'."
-      }
-    ],
-    "status": "fragment"
-  },
-  {
     "id": "typescript__233",
     "page": "typescript.md",
-    "line": 6000,
+    "line": 6005,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7436,7 +7435,64 @@
   {
     "id": "typescript__234",
     "page": "typescript.md",
-    "line": 6016,
+    "line": 6019,
+    "lang": "typescript",
+    "title": null,
+    "lines": 9,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 7,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'UUID'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__235",
+    "page": "typescript.md",
+    "line": 6035,
+    "lang": "typescript",
+    "title": null,
+    "lines": 14,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 12,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'UUID'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__236",
+    "page": "typescript.md",
+    "line": 6060,
+    "lang": "typescript",
+    "title": null,
+    "lines": 7,
+    "importsSdk": false,
+    "complete": false,
+    "errors": [
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'UUID'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "typescript__237",
+    "page": "typescript.md",
+    "line": 6076,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7459,9 +7515,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__235",
+    "id": "typescript__238",
     "page": "typescript.md",
-    "line": 6030,
+    "line": 6090,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -7478,9 +7534,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__236",
+    "id": "typescript__239",
     "page": "typescript.md",
-    "line": 6043,
+    "line": 6103,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7503,9 +7559,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__237",
+    "id": "typescript__240",
     "page": "typescript.md",
-    "line": 6071,
+    "line": 6131,
     "lang": "typescript",
     "title": null,
     "lines": 2,
@@ -7528,9 +7584,9 @@
     "status": "syntax"
   },
   {
-    "id": "typescript__238",
+    "id": "typescript__241",
     "page": "typescript.md",
-    "line": 6087,
+    "line": 6147,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -7540,9 +7596,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__239",
+    "id": "typescript__242",
     "page": "typescript.md",
-    "line": 6099,
+    "line": 6159,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -7565,9 +7621,9 @@
     "status": "fragment"
   },
   {
-    "id": "typescript__240",
+    "id": "typescript__243",
     "page": "typescript.md",
-    "line": 6137,
+    "line": 6197,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -7577,9 +7633,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__241",
+    "id": "typescript__244",
     "page": "typescript.md",
-    "line": 6170,
+    "line": 6230,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -7589,9 +7645,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__242",
+    "id": "typescript__245",
     "page": "typescript.md",
-    "line": 6204,
+    "line": 6264,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -7601,9 +7657,9 @@
     "status": "pass"
   },
   {
-    "id": "typescript__243",
+    "id": "typescript__246",
     "page": "typescript.md",
-    "line": 6226,
+    "line": 6286,
     "lang": "typescript",
     "title": null,
     "lines": 30,
