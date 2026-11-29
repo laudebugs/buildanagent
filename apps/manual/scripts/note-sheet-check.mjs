@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist } from "./lib/browser-check.mjs";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const shots = arg("--shots");
@@ -42,8 +42,7 @@ async function openSheet(page, note, at = 0.5, { touch = true, length = 70 } = {
   await page.reload();
   await page.waitForSelector(".notes-open");
   await selectIn(page, 2, 10, length);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar .notes-swatch--blue");
+  await markSelection(page, "blue");
   await reopen(page, at, touch);
   if (note) {
     await page.fill(".notes-pop__field", note);
@@ -167,15 +166,18 @@ async function runTouch(name, browser, scheme, shot) {
       m.overflowY === "auto" || m.overflowY === "scroll",
       `${label}: the sheet scrolls inside itself (${m.overflowY})`,
     );
-    check(m.swatch.w === 44 && m.swatch.h === 44, `${label}: a swatch is a 44x44 target (${m.swatch.w}x${m.swatch.h})`);
+    check(
+      m.swatch.h === 44 && m.swatch.w >= 44,
+      `${label}: a colour chip is a 44px tall target with its name (${m.swatch.w}x${m.swatch.h})`,
+    );
 
     await focusFirstSwatch(page);
     const ring = await focusRing(page);
     console.log(`  ${label}: focus ring ${JSON.stringify(ring)}`);
     check(ring.swatch, `${label}: the focused element is a swatch`);
     check(
-      ring.w <= 56 && ring.h <= 56,
-      `${label}: the focused swatch's outline box is at most 56x56 (${ring.w}x${ring.h})`,
+      ring.w <= m.swatch.w + 12 && ring.h <= 56,
+      `${label}: the focused chip's outline box hugs it (${ring.w}x${ring.h} round a ${m.swatch.w}x${m.swatch.h} chip)`,
     );
     if (state === "add-note") await snap("swatch-focus");
 
@@ -285,18 +287,21 @@ async function runTouch(name, browser, scheme, shot) {
   await context.close();
 }
 
-/** A desktop window with a mouse: the swatch is its small 24px target, and its focus ring hugs it, round. */
+/** A desktop window with a mouse: a colour chip is a small target that shows its name, and its focus ring hugs it. */
 async function runDesktop(name, browser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
   const page = await context.newPage();
   await openSheet(page, "", 0.5, { touch: false });
   const m = await measure(page);
-  check(m.swatch.w === 24 && m.swatch.h === 24, `${name} desktop: a swatch is 24x24 (${m.swatch.w}x${m.swatch.h})`);
+  check(
+    m.swatch.h >= 24 && m.swatch.h <= 40 && m.swatch.w >= 80,
+    `${name} desktop: a colour chip is 24 to 40px tall and wide enough for its name (${m.swatch.w}x${m.swatch.h})`,
+  );
   await focusFirstSwatch(page);
   const ring = await focusRing(page);
   check(
-    ring.swatch && ring.w === ring.h && ring.w <= 32,
-    `${name} desktop: the focus ring hugs the swatch, round (${ring.w}x${ring.h})`,
+    ring.swatch && ring.w <= m.swatch.w + 12 && ring.h <= m.swatch.h + 12,
+    `${name} desktop: the focus ring hugs the chip (${ring.w}x${ring.h})`,
   );
   await context.close();
 }
@@ -308,7 +313,8 @@ async function runForced(name, browser) {
   await openSheet(page, "");
   const rings = await page.evaluate(() => {
     const pressed = document.querySelector(".notes-pop .notes-swatch[aria-checked='true']");
-    const s = getComputedStyle(pressed, "::before");
+    // The checked chip carries the ring itself; its dot keeps its own fill.
+    const s = getComputedStyle(pressed);
     return { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor };
   });
   check(

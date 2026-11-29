@@ -10,7 +10,7 @@
 //
 //   node scripts/touch-fields-check.mjs   (or: pnpm --filter @buildanagent/manual check:touch-fields)
 import assert from "node:assert/strict";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
 
 const { chromium, webkit, devices } = loadPlaywright();
 // --webkit runs it in WebKit, Safari's engine, when `npx playwright install webkit` has installed it.
@@ -65,17 +65,17 @@ check(!/maximum-scale|user-scalable/.test(meta), `the viewport meta forbids no z
 await page.waitForSelector(".notes-open");
 await checkFields("chapter, nothing open");
 
-// The new-note sheet that the toolbar's Add note opens.
+// The sheet that a selection opens to mark the passage and take its note.
 await selectIn(page, 1, 20, 60);
-await page.waitForSelector(".notes-toolbar:not([hidden])");
-await page.click(".notes-toolbar >> text=Add note");
-await page.waitForSelector(".notes-pop:popover-open");
-await checkFields("new-note sheet", ["textarea.notes-pop__field"]);
+await waitForOffer(page);
+await checkFields("new-mark sheet", ["textarea.notes-pop__field"]);
 await page.keyboard.press("Escape");
 
 // The note editor in the Notes panel, which the panel offers for the selected text.
 await selectIn(page, 1, 20, 60);
-await page.waitForSelector(".notes-toolbar:not([hidden])");
+await waitForOffer(page);
+// The sheet covers the Notes button; Escape closes it and keeps the selection for the panel.
+await page.keyboard.press("Escape");
 await page.click(".notes-open");
 await page.click(".notes-dialog__selection >> text=Add note");
 await page.waitForSelector("#notes-field", { state: "visible" });
@@ -91,8 +91,7 @@ await page.click(".notes-dialog__head [aria-label='Close']");
 
 // The note editor in the popover or sheet: a plain highlight's Add a note field.
 await selectIn(page, 2, 10, 70);
-await page.waitForSelector(".notes-toolbar:not([hidden])");
-await page.click(".notes-toolbar .notes-swatch--blue");
+await markSelection(page, "blue");
 const point = await page.evaluate(() => {
   const [range] = CSS.highlights.get("manual-hl-blue");
   range.startContainer.parentElement.scrollIntoView({ block: "center", behavior: "instant" });

@@ -1,20 +1,20 @@
-// Checks how a reader writes a new note on a desktop (the A1 design in docs/design/notes/), in desktop Chromium and,
-// when a WebKit build is installed, desktop WebKit (the engine Safari uses):
-//  - Add note opens only the note popover at the passage: no notes panel, no "Your notes on this chapter" title, no
-//    Export button, no list, and the note field has focus, made inside the click;
+// Checks how a reader marks a passage and writes its note in one popover on a desktop (design E), in desktop Chromium
+// and, when a WebKit build is installed, desktop WebKit (the engine Safari uses):
+//  - a selection opens only the popover at the passage: no notes panel, no "Your notes on this chapter" title, no
+//    Export button, no list, and a click in the note field gives it focus inside the click;
 //  - the popover sits under the passage's last line, flips above it near the window's foot, stays inside the reading
 //    column and the window, and follows the passage when the page scrolls and the window resizes;
-//  - the four colour dots are a radio group: the arrow keys and a click recolour the new highlight at once, and nothing
-//    is stored until Save note;
-//  - Save note, Cancel, Escape and a click outside all close it, focus is never left inside it, a keyboard reader's
+//  - the colour chips are a radio group: the arrow keys and a click recolour the new highlight at once, and nothing
+//    is stored until Save;
+//  - Save, Cancel, Escape and a click outside all close it, focus is never left inside it, a keyboard reader's
 //    focus goes back to the note's marker or the passage, and only Save keeps anything ("Note saved.");
 //  - a resize across the sheet's width keeps the new note, its text and focus; the popover hides while its passage is
-//    scrolled away and returns with it; a marker opened meanwhile drops the new note; and an empty Save note keeps a
-//    note another tab put on the same passage;
-//  - in a 1280x420 window the toolbar and the popover stay below the sticky header, and a passage below the fold of a
-//    paragraph taller than the window is scrolled into view with its popover shown; on an iPhone 14 the sheet's reveal
+//    scrolled away and returns with it; a marker opened meanwhile drops the new note; and an empty Save keeps a note
+//    another tab put on the same passage;
+//  - in a 1280x420 window the popover stays below the sticky header, and Alt+Shift+N on a passage below the fold of a
+//    paragraph taller than the window scrolls it into view with its popover shown; on an iPhone 14 the sheet's reveal
 //    keeps the passage's first line below the header; in a 700x800 window, where the header slides away but the popover
-//    is not a sheet, Add note on a passage above the window brings the header back and ends below it;
+//    is not a sheet, Alt+Shift+N on a passage above the window brings the header back and ends below it;
 //  - a highlight's own popover is the same component, and every action is reachable from the keyboard alone;
 //  - the popover's roles, names and states, read from the browser's accessibility tree.
 // The repo has no axe-core, so the last item is a targeted check of roles, names, labels and states, not an axe run.
@@ -28,7 +28,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist } from "./lib/browser-check.mjs";
 
 const playwright = loadPlaywright();
 const shotsAt = process.argv.indexOf("--shots");
@@ -63,25 +63,27 @@ async function selectAt(page, index, at, from = 10, length = 40) {
     [index, at],
   );
   const text = await selectIn(page, index, from, length);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
+  // Attached, not visible: a popover hidden with its passage is a failure the checks name, not a timeout.
+  await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
   return text;
 }
 
-/** Selects the same passage again and presses Add note, which opens the popover of the highlight already on it. */
+/** Selects the same passage again, which offers the popover of the highlight already on it, and clicks its field. */
 async function addNoteOn(page) {
   await selectAt(page, 3, 0.3);
   await addNote(page);
 }
 
+/** Takes up the popover the selection offered: a click in its field, or Alt+Shift+N from the keyboard. */
 async function addNote(page, how = "click") {
-  if (how === "click") await page.click(".notes-toolbar >> text=Add note");
-  // Attached, not visible: a popover hidden with its passage is a failure the checks name, not a timeout.
   await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
+  if (how === "click") await page.click(".notes-pop__field");
+  else await page.keyboard.press("Alt+Shift+N");
 }
 
 /**
  * Selects 950 characters from the start of the n-th long paragraph into the next one, with the first paragraph's top at
- * `at` of the window's height: a passage taller than a short window, so the toolbar and the popover press against the
+ * `at` of the window's height: a passage taller than a short window, so the popover presses against the
  * top.
  */
 async function selectAcross(page, index, at) {
@@ -114,7 +116,7 @@ async function selectAcross(page, index, at) {
     },
     [index, at],
   );
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
+  await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
 }
 
 /** The open popover, the passage it is on, the reading column and what the page holds. */
@@ -210,11 +212,17 @@ async function run(name, context) {
   });
   await fresh(page);
 
-  // 1. Add note opens only the note popover, with focus in the field.
+  // 1. A selection opens only the popover; a click in its field gives the field focus and draws the new highlight.
   const quote = await selectAt(page, 2, 0.3);
-  await addNote(page);
   let s = await read(page);
-  check(s.open && s.label === "New note", `${name}: Add note opens the new-note popover`);
+  check(s.open && s.label === "Mark the selection", `${name}: a selection opens the popover`);
+  check(paintedCount(s) === 0, `${name}: until it is used, the browser's selection shows the passage`);
+  check(
+    (await page.evaluate(() => getSelection().toString().length)) === quote.length,
+    `${name}: and the selection is kept`,
+  );
+  await addNote(page);
+  s = await read(page);
   check(!s.panelOpen, `${name}: the notes panel stays closed`);
   check(!s.titleShown, `${name}: no element shows "Your notes on this chapter"`);
   check(!s.exportShown, `${name}: no Export button or text is shown`);
@@ -229,17 +237,18 @@ async function run(name, context) {
   );
   check(s.count === "0 / 500", `${name}: the count reads 0 / 500 (${s.count})`);
   check(
-    (await page.locator(".notes-pop__hint").textContent()) === "Esc to cancel" &&
+    (await page.locator(".notes-pop__hint").textContent()) === "Ctrl+Enter to save, Esc to cancel" &&
       (await page.locator(".notes-pop__hint").isVisible()),
-    `${name}: the popover says Esc cancels`,
+    `${name}: the popover names the keys that save and cancel`,
+  );
+  check(
+    (await page.locator(".notes-pop__mark").textContent()) === "Amber highlight",
+    `${name}: the popover names the mark in words`,
   );
   const visibleActions = await page.$$eval(".notes-pop__act", (all) =>
     all.filter((el) => el.getClientRects().length > 0).map((el) => el.textContent),
   );
-  check(
-    visibleActions.join("|") === "Save note|Cancel",
-    `${name}: the actions are Save note and Cancel (${visibleActions})`,
-  );
+  check(visibleActions.join("|") === "Save|Cancel", `${name}: the actions are Save and Cancel (${visibleActions})`);
   check(
     (s.painted["manual-hl-amber"] ?? []).includes(quote.trim()) && s.stored === null,
     `${name}: the new highlight is drawn in amber and nothing is stored`,
@@ -249,7 +258,7 @@ async function run(name, context) {
   // 2. The accessibility tree: a named dialog, the kinds and the seven named colour radios, a labelled field.
   const tree = await page.locator(".notes-pop").ariaSnapshot();
   for (const line of [
-    'dialog "New note"',
+    'dialog "Mark the selection"',
     'radiogroup "Highlight colour"',
     'radio "Amber" [checked]',
     'radio "Green"',
@@ -261,8 +270,8 @@ async function run(name, context) {
     'radiogroup "Mark"',
     'radio "Highlight" [checked]',
     'radio "Underline"',
-    'textbox "Note"',
-    'button "Save note"',
+    'textbox "Note (optional)"',
+    'button "Save"',
     'button "Cancel"',
   ]) {
     check(tree.includes(line), `${name}: the accessibility tree has ${line}`);
@@ -312,7 +321,7 @@ async function run(name, context) {
     `${name}: a click turns it blue, and only the one highlight is drawn`,
   );
   check(
-    (await page.getAttribute(".notes-pop [data-color='blue']", "aria-checked")) === "true",
+    (await page.getAttribute(".notes-pop [data-pick='color:blue']", "aria-checked")) === "true",
     `${name}: the blue dot is checked`,
   );
   await page.focus(".notes-pop__field");
@@ -466,14 +475,13 @@ async function run(name, context) {
     return null;
   });
   check(edge !== null, `${name}: found a passage near the column's right edge (${edge})`);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
   await addNote(page);
   s = await read(page);
   check(s.rect.left < s.last.left, `${name}: the popover is pulled left of a passage at the column's edge`);
   checkPlaced(s, `${name} at the column's edge`, "below");
   await page.keyboard.press("Escape");
 
-  // 10. Save note keeps it, in the colour left checked, and says so.
+  // 10. Save keeps it with its note, in the colour left checked, and says so.
   const saved = await selectAt(page, 2, 0.3);
   await addNote(page);
   await page.click(".notes-pop [role='radio'][data-color='green']");
@@ -524,7 +532,7 @@ async function run(name, context) {
   );
   await page.keyboard.press("Escape");
 
-  // 11c. Another tab notes the same passage while this one has a new note open with an empty field: Save note keeps the
+  // 11c. Another tab notes the same passage while this one has a new note open with an empty field: Save keeps the
   //      other tab's note and colour.
   const passage = await selectAt(page, 3, 0.3);
   await addNote(page);
@@ -532,7 +540,7 @@ async function run(name, context) {
   await other.goto(`${origin}/tools/`);
   await other.waitForSelector(".notes-open");
   await selectAt(other, 3, 0.3);
-  await other.click(".notes-toolbar .notes-swatch--pink");
+  await markSelection(other, "pink");
   await addNoteOn(other);
   await other.fill(".notes-pop__field", "important");
   await other.click(".notes-pop__act[data-action='save']");
@@ -543,25 +551,17 @@ async function run(name, context) {
   const both = storedNotes(s).filter((item) => item.quote === passage.trim());
   check(
     both.length === 1 && both[0].note === "important" && both[0].color === "pink",
-    `${name}: an empty Save note keeps the other tab's note and colour (${JSON.stringify(both.map((i) => [i.note, i.color]))})`,
+    `${name}: an empty Save keeps the other tab's note and colour (${JSON.stringify(both.map((i) => [i.note, i.color]))})`,
   );
 
-  // 12. From the keyboard alone: select, Alt+Shift+N, Tab to Add note, write, choose a colour, Tab to Save note.
+  // 12. From the keyboard alone: select, Alt+Shift+N, write, choose a colour, Tab to Save.
   await fresh(page);
   await selectAt(page, 2, 0.3);
   await page.keyboard.press("Alt+Shift+N");
-  const toolbarFocus = await page.evaluate(() => Boolean(document.activeElement?.closest(".notes-toolbar")));
-  check(toolbarFocus, `${name}: Alt+Shift+N moves focus into the toolbar`);
-  for (let i = 0; i < 16; i += 1) {
-    if ((await page.evaluate(() => document.activeElement?.textContent)) === "Add note") break;
-    await page.keyboard.press("Tab");
-  }
-  await page.keyboard.press("Enter");
-  await page.waitForSelector(".notes-pop:popover-open");
   s = await read(page);
   check(
     s.activeTag.startsWith("textarea#notes-pop-field"),
-    `${name} keyboard: Enter on Add note puts focus in the field`,
+    `${name} keyboard: Alt+Shift+N puts focus in the popover's field`,
   );
   await page.keyboard.type("From the keyboard.");
   await page.keyboard.press("Shift+Tab");
@@ -569,7 +569,7 @@ async function run(name, context) {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   s = await read(page);
-  check(s.activeText === "Save note", `${name} keyboard: Tab reaches Save note (${s.activeText})`);
+  check(s.activeText === "Save", `${name} keyboard: Tab reaches Save (${s.activeText})`);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(150);
   s = await read(page);
@@ -582,6 +582,19 @@ async function run(name, context) {
     s.activeTag.includes("notes-marker") || s.activeTag.includes("notes-dot"),
     `${name} keyboard: focus goes to the new note's marker (${s.activeTag})`,
   );
+
+  // 13. The quick case is one press: Alt+Shift+N, then Ctrl+Enter saves a plain highlight with no note.
+  await selectAt(page, 3, 0.3);
+  await page.keyboard.press("Alt+Shift+N");
+  await page.keyboard.press("Control+Enter");
+  await page.waitForTimeout(150);
+  s = await read(page);
+  checkClosed(s, `${name} Ctrl+Enter`);
+  check(
+    storedNotes(s).length === 2 && storedNotes(s).some((item) => item.note === "" && item.color === "teal"),
+    `${name} Ctrl+Enter: a plain highlight in the last colour is stored`,
+  );
+  check(/^Highlighted “/.test(s.live), `${name} Ctrl+Enter: the live region says so (${s.live})`);
   await page.close();
 }
 
@@ -594,9 +607,9 @@ const headerBottom = (page) =>
   );
 
 /**
- * A short desktop window (1280x420): the toolbar and the popover stay below the sticky header, near the header and near
- * the window's foot, and Add note on a passage below the fold of a paragraph taller than the window scrolls the passage,
- * not its paragraph, into view and opens a visible popover.
+ * A short desktop window (1280x420): the popover stays below the sticky header, near the header and near the window's
+ * foot, and Alt+Shift+N on a passage below the fold of a paragraph taller than the window scrolls the passage, not its
+ * paragraph, into view and shows its popover.
  */
 async function runShort(name, context) {
   const page = await context.newPage();
@@ -608,10 +621,10 @@ async function runShort(name, context) {
     ["near the window's foot", 0.85],
   ]) {
     await selectAt(page, 2, at, 10, 40);
-    const toolbar = await page.evaluate(() => document.querySelector(".notes-toolbar").getBoundingClientRect().top);
+    const offered = await page.evaluate(() => document.querySelector(".notes-pop").getBoundingClientRect().top);
     check(
-      toolbar >= header - 0.5,
-      `${name} short, ${label}: the toolbar is below the header (${toolbar} >= ${header})`,
+      offered >= header - 0.5,
+      `${name} short, ${label}: the offered popover is below the header (${offered} >= ${header})`,
     );
     await addNote(page);
     await page.waitForTimeout(100);
@@ -620,11 +633,9 @@ async function runShort(name, context) {
     check(s.rect.top >= header - 0.5, `${name} short, ${label}: the popover is below the header (${s.rect.top})`);
     await page.keyboard.press("Escape");
   }
-  // A passage taller than the window, starting just below the header: the toolbar and the popover flip above it and
-  // stop at the header's edge.
+  // A passage taller than the window, starting just below the header: the popover flips above it and stops at the
+  // header's edge.
   await selectAcross(page, 2, 0.15);
-  const flipped = await page.evaluate(() => document.querySelector(".notes-toolbar").getBoundingClientRect().top);
-  check(flipped >= header - 0.5, `${name} short, a tall passage: the toolbar stops below the header (${flipped})`);
   await addNote(page);
   await page.waitForTimeout(100);
   let tall = await read(page);
@@ -660,8 +671,7 @@ async function runShort(name, context) {
   });
   check(found !== null, `${name} short: found a passage below the fold of a paragraph taller than the window`);
   if (found) {
-    await page.waitForSelector(".notes-toolbar:not([hidden])");
-    await addNote(page);
+    await addNote(page, "key");
     await page.waitForTimeout(150);
     tall = await read(page);
     const s = tall;
@@ -703,7 +713,14 @@ async function runPhone(name, context) {
   await page.waitForTimeout(300);
   const header = await headerBottom(page);
   check(header > 0, `${name}: the phone header shows before the sheet opens (${header}px)`);
-  await page.locator(".notes-toolbar >> text=Add note").tap();
+  // The sheet opened on the selection, before that scroll; Escape closes it and keeps the selection, and the same
+  // selection made again opens the sheet now that the header shows.
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const range = getSelection().getRangeAt(0).cloneRange();
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
   await page.waitForSelector(".notes-pop:popover-open");
   await page.waitForTimeout(400);
   const reveals = await page.evaluate(() => window.__reveals);
@@ -721,7 +738,7 @@ async function runPhone(name, context) {
 
 /**
  * A 700x800 window: a phone header (it slides away) with the desktop popover. With the header slid away and the passage
- * scrolled above the window, Add note scrolls up, which brings the header back; the passage and the popover must end
+ * scrolled above the window, Alt+Shift+N scrolls up, which brings the header back; the passage and the popover must end
  * below it, visible, with focus in the field.
  */
 async function runMid(name, context) {
@@ -732,9 +749,7 @@ async function runMid(name, context) {
   await page.waitForTimeout(400);
   const hidden = await page.evaluate(() => document.documentElement.hasAttribute("data-header-hidden"));
   check(hidden, `${name} 700px: the header has slid away after a downward scroll`);
-  await page.waitForSelector(".notes-toolbar:not([hidden])");
-  await page.click(".notes-toolbar >> text=Add note");
-  await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
+  await addNote(page, "key");
   await page.waitForTimeout(500);
   const header = await headerBottom(page);
   const s = await read(page);

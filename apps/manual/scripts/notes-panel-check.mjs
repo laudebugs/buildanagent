@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist } from "./lib/browser-check.mjs";
 
 const playwright = loadPlaywright();
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -47,7 +47,7 @@ const check = (condition, message) => {
 
 const NOTES = ["Check this against the cost cap in chapter 4.", "", "Reuse in the approvals chapter."];
 
-/** Opens the chapter with no notes stored, then adds two notes and one plain highlight through the toolbar. */
+/** Opens the chapter with no notes stored, then adds two notes and one plain highlight through the popover. */
 async function seeded(page, notes = NOTES) {
   await page.goto(`${origin}/tools/`);
   await page.evaluate(() => localStorage.clear());
@@ -55,16 +55,7 @@ async function seeded(page, notes = NOTES) {
   await page.waitForSelector(".notes-open");
   for (const [i, note] of notes.entries()) {
     await selectIn(page, i, 0, 40);
-    await page.waitForSelector(".notes-toolbar:not([hidden])");
-    if (!note) {
-      await page.click(".notes-toolbar .notes-swatch--green");
-      continue;
-    }
-    await page.click(".notes-toolbar >> text=Add note");
-    await page.waitForSelector(".notes-pop:popover-open");
-    await page.fill(".notes-pop__field", note);
-    await page.click(".notes-pop__act[data-action='save']");
-    await page.waitForSelector(".notes-pop:not(:popover-open)", { state: "attached" });
+    await markSelection(page, note ? undefined : "green", { note });
   }
 }
 
@@ -464,7 +455,7 @@ async function desktop(browser, name) {
   p = await readPanel(page);
   check(
     p.cards.length === 0 &&
-      p.empty === "No notes yet. Select text in the chapter, then choose Add note." &&
+      p.empty === "No notes yet. Select text in the chapter to highlight or underline it and add a note." &&
       p.hint === null,
     `${name}: with no notes the panel says how to add one (${p.empty})`,
   );
