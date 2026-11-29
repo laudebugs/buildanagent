@@ -435,6 +435,13 @@ describe("the run classifier", () => {
   });
   const ok = { name: "weather", isError: false, text: "21C" };
 
+  it("fails a run in which the model answered without calling a tool", () => {
+    const answered = observe([loop({ stopReason: "done", finalText: "It is sunny." })], {
+      exchanges: [{ ms: 10, toolCalls: 0 }],
+    });
+    expect(classifyRun(answered)).toMatchObject({ outcome: "no-tool-call", modes: ["no-tool-call"] });
+  });
+
   it("finishes a run whose calls ran and whose model answered", () => {
     expect(classifyRun(observe([loop({ stopReason: "done", finalText: "21C", toolResults: [ok] })]))).toEqual({
       outcome: "finished",

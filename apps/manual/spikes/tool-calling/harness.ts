@@ -29,8 +29,7 @@ export interface ListingRunResult extends Classification {
   readonly completionTokens: number;
   readonly requests: number;
   /**
-   * The tool calls the model made. The rule counts a run that never calls a tool as finished when it answers, so the
-   * summary also reports the runs that finished without one.
+   * The tool calls the model made. A run with none fails as `no-tool-call`: every listing's scripted loop calls a tool.
    */
   readonly toolCalls: number;
   readonly loops: readonly LoopRecord[];

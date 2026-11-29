@@ -1,7 +1,8 @@
 // The T81a classifier: whether one run of a listing finished, under the go/no-go rule the owner confirmed on
-// 2026-11-29, and if not, why. A run finishes when every tool call the model makes parses and matches its tool's
-// schema, every tool runs, and the model gives a final answer within the example's step cap. The example's own checks
-// do not count.
+// 2026-11-29, and if not, why. A run finishes when the model calls at least one tool, every tool call parses and
+// matches its tool's schema, every tool runs, and the model gives a final answer within the example's step cap. The
+// example's own checks do not count. Every listing's scripted loop calls a tool, so an answer with no tool call is the
+// model guessing what a tool would return, and counts as `no-tool-call` (the owner's ruling, 2026-11-29).
 //
 // The rule is applied to the measured chain (example-shims/sdk.ts): the example's first loop, its continueRun()
 // resumptions and the loops started inside them. A run can fail in several ways at once, so the classifier names
@@ -22,6 +23,7 @@ export type FailureMode =
   | "schema-mismatch"
   | "tool-error"
   | "step-cap"
+  | "no-tool-call"
   | "no-final-answer";
 
 /** Every failure mode, the one reported as a run's outcome first. */
@@ -33,6 +35,7 @@ export const FAILURE_ORDER: readonly FailureMode[] = [
   "schema-mismatch",
   "tool-error",
   "step-cap",
+  "no-tool-call",
   "no-final-answer",
 ];
 
@@ -109,6 +112,12 @@ export function classifyRun(run: RunObservation): Classification {
       modes.add(mode);
       why.push(`${result.name}: ${result.text.split("\n")[0]}`);
     }
+  }
+  // A call that failed to parse was still an attempt to call a tool, so only a run with neither is a guess.
+  const neverCalled = run.exchanges.every((exchange) => exchange.toolCalls === 0 && exchange.parseError === undefined);
+  if (!run.timedOut && neverCalled) {
+    modes.add("no-tool-call");
+    why.push("the model never called a tool");
   }
   if (!run.timedOut) {
     const end = endMode(run.loops.findLast((loop) => !loop.nested));
