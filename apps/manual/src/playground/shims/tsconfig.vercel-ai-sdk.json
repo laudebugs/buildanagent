@@ -1,0 +1,11 @@
+{
+  // Checks ai-sdk-check.ts against the SDK that verify/vercel-ai-sdk pins: bare imports resolve from that harness's node_modules,
+  // as the playground's bundler resolves them (nodePaths in bundle.ts). Our packages' `source` condition is dropped,
+  // as the bundler drops it for third-party packages: some declare `source` files they never publish.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "customConditions": [],
+    "paths": { "*": ["../../../../../verify/vercel-ai-sdk/node_modules/*"] }
+  },
+  "include": ["ai-sdk-check.ts", "frame-check.ts"]
+}

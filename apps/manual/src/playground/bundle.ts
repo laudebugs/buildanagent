@@ -41,6 +41,9 @@ const SHIMS = resolve(import.meta.dirname, "shims");
 /** The harnesses the playground runs, by their directory from the repository root. */
 export const PLAYGROUND_HARNESSES: ReadonlyMap<string, PlaygroundHarness> = new Map([
   ["packages/sdk", { mainPackage: "@buildanagent/sdk", checkShim: join(SHIMS, "sdk-check.ts") }],
+  ["verify/vercel-ai-sdk", { mainPackage: "ai", checkShim: join(SHIMS, "ai-sdk-check.ts") }],
+  ["verify/openai-agents-sdk", { mainPackage: "@openai/agents", checkShim: join(SHIMS, "openai-agents-check.ts") }],
+  ["verify/langchain", { mainPackage: "langchain", checkShim: join(SHIMS, "langchain-check.ts") }],
 ]);
 
 const EMPTY_MODULE = "export {};\n";

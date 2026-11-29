@@ -2,17 +2,22 @@
 // built book with public/_headers' rules and the Worker's html_handling, opens the home page under the book's real
 // content security policy, and runs each bundle in the manifest through src/playground/host.ts. It fails unless:
 // - every example finishes, and the checks that held are the ones its Node run recorded, in order;
+// - every harness the playground bundles runs at least one example, and each bundle holds the version its caption
+//   shows;
 // - the frame's messages come from an opaque origin, and the page cannot reach the frame's storage;
 // - the frame's own policy is the one served, and it blocks a fetch made inside the frame;
 // - a frame that reloads itself ends as an error;
 // - no request leaves the local server, which blocks any that tries.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
-// check:playground`. It needs Chromium through Playwright, as the other check:* scripts do.
+// check:playground`. It needs Chromium through Playwright, as the other check:* scripts do. Two flags help where the
+// workspace has no Playwright of its own: `--playwright <path>` (or PLAYWRIGHT_CORE) names a playwright-core folder,
+// and `--channel chrome` runs the installed Chrome instead of Playwright's Chromium.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
 import { directives } from "./lib/headers.mjs";
@@ -85,14 +90,24 @@ function runOnPage(page, bundle) {
   }, bundle);
 }
 
-/** Runs the check with a Playwright module (`chromium` and the rest); returns what it found, or throws. */
-export async function checkPlayground(playwright) {
+/** The harness an example's path belongs to: `packages/<name>` or `verify/<name>`. */
+const harnessOf = (path) => path.split("/").slice(0, 2).join("/");
+
+/**
+ * Runs the check with a Playwright module (`chromium` and the rest); returns what it found, or throws. `channel`
+ * names an installed browser, such as `chrome`, for Playwright to launch instead of its own Chromium.
+ */
+export async function checkPlayground(playwright, { channel } = {}) {
   const manifest = JSON.parse(readFileSync(join(dist, "playground", "manifest.json"), "utf8"));
   const examples = Object.entries(manifest.examples);
   assert.ok(examples.length > 0, "the built book has no playground examples; build it first");
+  for (const [path, entry] of examples) {
+    if (entry.version === undefined) continue;
+    assert.equal(`${entry.pin.slice(0, entry.pin.lastIndexOf("@"))}@${entry.version}`, entry.pin, path);
+  }
   const { origin, close } = await serveBook(() => dist);
   const host = await hostScript();
-  const browser = await playwright.chromium.launch({ env: browserEnv });
+  const browser = await playwright.chromium.launch({ env: browserEnv, ...(channel === undefined ? {} : { channel }) });
   try {
     const page = await browser.newPage();
     const outside = [];
@@ -151,6 +166,8 @@ export async function checkPlayground(playwright) {
       assert.deepEqual(rules.get("sandbox"), ["allow-scripts"], policy);
     }
     assert.deepEqual(outside, [], "a request tried to leave the local server");
+    const ran = new Set(results.map((run) => harnessOf(run.path)));
+    assert.deepEqual([...ran].sort(), Object.keys(manifest.harnesses).sort(), "a bundled harness ran no example");
     return results;
   } finally {
     await browser.close();
@@ -159,9 +176,18 @@ export async function checkPlayground(playwright) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const results = await checkPlayground(loadPlaywright());
+  const { values } = parseArgs({
+    options: {
+      playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE },
+      channel: { type: "string" },
+    },
+  });
+  const playwright = loadPlaywright(values.playwright === undefined ? undefined : resolve(values.playwright));
+  const results = await checkPlayground(playwright, { channel: values.channel });
   for (const run of results) console.log(`ok - ${run.path}: ${run.checks.length} checks`);
+  const harnesses = new Set(results.map((run) => harnessOf(run.path)));
   console.log(
-    `check:playground: ${results.length} examples ran in a sandboxed frame, and a fetch inside it was blocked`,
+    `check:playground: ${results.length} examples of ${harnesses.size} harnesses ran in a sandboxed frame, ` +
+      "and a fetch inside it was blocked",
   );
 }

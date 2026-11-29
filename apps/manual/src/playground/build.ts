@@ -18,10 +18,19 @@ import { runtimePack, typesPack } from "./source-pack.js";
 /** The manifest's format, raised when a field changes meaning. */
 export const PLAYGROUND_FORMAT = 2;
 
-/** One runnable example: its bundle's URL, the pin its listing's caption shows and its Node run's transcript. */
+/**
+ * One runnable example: its bundle's URL, the pin its listing's caption shows, the version the bundle was built from
+ * and its Node run's transcript.
+ */
 export interface PlaygroundEntry {
   readonly bundle: string;
   readonly pin: string;
+  /**
+   * The version of the harness's main package that the bundle holds, resolved from the harness's own `node_modules`
+   * (or a workspace package's `package.json`). It equals the pin's version, or the build fails; an example that never
+   * imports the main package has none.
+   */
+  readonly version?: string;
   /** The example's text as the book ships it, which the editor opens: a plain-text file beside the bundle. */
   readonly source: string;
   /**
@@ -66,6 +75,26 @@ export function playgroundSources(book: Book): { path: string; harness: string; 
   }
   return [...sources.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
+
+// The interrupt() of LangGraph's browser entry finds no run to pause: it reads the run's config from an
+// AsyncLocalStorage that only the Node entry installs, from node:async_hooks.
+const LANGGRAPH_INTERRUPT =
+  "pauses with humanInTheLoopMiddleware, whose interrupt() reads the run from Node's AsyncLocalStorage, which " +
+  "LangGraph's browser entry lacks";
+
+/**
+ * Examples that bundle for the browser but cannot run there, for a reason no bundle shows, each with that reason.
+ * They stay replay-only. check:playground runs every other bundle, so a new example that fails in the browser fails
+ * the check until it is added here.
+ */
+export const REPLAY_ONLY: ReadonlyMap<string, string> = new Map([
+  ["verify/langchain/examples/03-human-in-the-loop.ts", LANGGRAPH_INTERRUPT],
+  ["verify/langchain/examples/10-triage-agent.ts", LANGGRAPH_INTERRUPT],
+  [
+    "verify/openai-agents-sdk/examples/13-computer-use-approval.ts",
+    "encodes its screenshots with Node's global Buffer, which a browser does not have",
+  ],
+]);
 
 // A book example is a numbered program, such as 05-order-status-tool.ts. A listing may also show a helper module that
 // examples import, such as a tool's definition, which does nothing when run on its own.
@@ -113,10 +142,15 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
   const out = join(dist, "playground");
   const examples: Record<string, PlaygroundEntry> = {};
   const skipped: Record<string, string> = {};
-  const runnable = new Map<string, { path: string; pin: string }[]>();
+  const runnable = new Map<string, { path: string; pin: string; version: string | undefined }[]>();
   for (const source of playgroundSources(book)) {
     if (!EXAMPLE_NAME.test(basename(source.path))) {
       skipped[source.path] = "a helper module that examples import, not a program of its own";
+      continue;
+    }
+    const replayOnly = REPLAY_ONLY.get(source.path);
+    if (replayOnly !== undefined) {
+      skipped[source.path] = replayOnly;
       continue;
     }
     let analysis: Awaited<ReturnType<typeof analyseExample>>;
@@ -133,7 +167,8 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
     }
     const mismatch = pinMismatch(source.pin, harnessOf(source.harness).mainPackage, analysis.resolvedVersion);
     if (mismatch !== undefined) throw new Error(`${source.path}: ${mismatch}`);
-    runnable.set(source.harness, [...(runnable.get(source.harness) ?? []), source]);
+    const example = { ...source, version: analysis.resolvedVersion };
+    runnable.set(source.harness, [...(runnable.get(source.harness) ?? []), example]);
   }
   const harnesses: Record<string, PlaygroundHarnessPacks> = {};
   for (const [harnessDir, sources] of runnable) {
@@ -162,6 +197,7 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
       const base = {
         bundle: urlOf(dist, entry),
         pin: source.pin,
+        ...(source.version === undefined ? {} : { version: source.version }),
         source: writeSource(dist, outdir, repoRoot, source.path),
       };
       examples[source.path] = existsSync(join(repoRoot, transcript)) ? { ...base, transcript } : base;

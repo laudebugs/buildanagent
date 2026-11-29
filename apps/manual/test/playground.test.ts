@@ -11,10 +11,10 @@ import { directives, headersFor, parseHeaders } from "../scripts/lib/headers.mjs
 import { serveBook } from "../scripts/lib/offline-site.mjs";
 import { EXCLUDED_FOLDERS, isExcluded, listFiles } from "../scripts/offline-build.mjs";
 import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
-import type { Book } from "../src/book/load.js";
+import { type Book, loadBook } from "../src/book/load.js";
 import { PASSED_THROUGH } from "../src/offline/worker.js";
-import { buildPlayground } from "../src/playground/build.js";
-import { analyseExample, bundleHarness, pinMismatch } from "../src/playground/bundle.js";
+import { buildPlayground, playgroundSources, REPLAY_ONLY } from "../src/playground/build.js";
+import { analyseExample, bundleHarness, PLAYGROUND_HARNESSES, pinMismatch } from "../src/playground/bundle.js";
 import { FRAME_URL } from "../src/playground/paths.js";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -99,18 +99,38 @@ test("the frame is served without .html, as the Worker's auto-trailing-slash ser
   }
 });
 
-test("the stand-in for lib/check.ts exports what the real module exports", async () => {
-  const exportsOf = async (file: string) => {
-    const result = await build({ entryPoints: [file], bundle: false, write: false, metafile: true, format: "esm" });
-    return Object.values(result.metafile.outputs)
-      .flatMap((output) => output.exports)
-      .sort();
-  };
+// Each playground harness's stand-in, beside the lib/check.ts it replaces.
+const STAND_INS = [
+  ["sdk-check.ts", "packages/sdk"],
+  ["ai-sdk-check.ts", "verify/vercel-ai-sdk"],
+  ["openai-agents-check.ts", "verify/openai-agents-sdk"],
+  ["langchain-check.ts", "verify/langchain"],
+] as const;
+
+test("every playground harness has a stand-in, and each is listed here", () => {
   assert.deepEqual(
-    await exportsOf(join(app, "src", "playground", "shims", "sdk-check.ts")),
-    await exportsOf(join(repoRoot, "packages", "sdk", "examples", "lib", "check.ts")),
+    [...PLAYGROUND_HARNESSES].map(([dir, harness]) => [
+      relative(join(app, "src", "playground", "shims"), harness.checkShim),
+      dir,
+    ]),
+    STAND_INS.map(([shim, dir]) => [shim, dir]),
   );
 });
+
+for (const [shim, harness] of STAND_INS) {
+  test(`the stand-in for ${harness}'s lib/check.ts exports what the real module exports`, async () => {
+    const exportsOf = async (file: string) => {
+      const result = await build({ entryPoints: [file], bundle: false, write: false, metafile: true, format: "esm" });
+      return Object.values(result.metafile.outputs)
+        .flatMap((output) => output.exports)
+        .sort();
+    };
+    assert.deepEqual(
+      await exportsOf(join(app, "src", "playground", "shims", shim)),
+      await exportsOf(join(repoRoot, harness, "examples", "lib", "check.ts")),
+    );
+  });
+}
 
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
   const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
@@ -127,6 +147,29 @@ test("an example bundles with no Node built-in and with the SDK version its capt
   assert.equal(analysis.resolvedVersion, sdkVersion);
 });
 
+/** The version a harness's package.json pins for `name`, which the listing's caption shows. */
+const pinnedVersion = (harness: string, name: string) =>
+  (
+    JSON.parse(readFileSync(join(repoRoot, harness, "package.json"), "utf8")) as {
+      dependencies: Record<string, string>;
+    }
+  ).dependencies[name];
+
+// One example of each third-party harness, bundled with the browser export condition from the harness's own
+// node_modules: no Node built-in survives, and the main package is the version the harness pins.
+for (const [path, harness] of [
+  ["verify/vercel-ai-sdk/examples/02-tool-loop.ts", "verify/vercel-ai-sdk"],
+  ["verify/openai-agents-sdk/examples/02-function-tool.ts", "verify/openai-agents-sdk"],
+  ["verify/langchain/examples/05-thread-memory.ts", "verify/langchain"],
+] as const) {
+  test(`${path} bundles with no Node built-in and with the version ${harness} pins`, async () => {
+    const analysis = await analyseExample(repoRoot, { path, harness });
+    assert.deepEqual(analysis.nodeImports, []);
+    const main = PLAYGROUND_HARNESSES.get(harness)?.mainPackage ?? "";
+    assert.equal(analysis.resolvedVersion, pinnedVersion(harness, main));
+  });
+}
+
 test("an example that needs a Node built-in is found out", async () => {
   const example = { path: "packages/sdk/examples/11-charge-crash-resume.ts", harness: "packages/sdk" };
   const analysis = await analyseExample(repoRoot, example);
@@ -139,6 +182,16 @@ test("a bundle that keeps a node: import is never written", async () => {
     bundleHarness(repoRoot, "packages/sdk", [fixture], join(work, "needs-node")),
     /still imports node:fs/,
   );
+});
+
+test("each replay-only example is a listed playground example that bundles, so only its reason keeps it out", async () => {
+  const listed = new Map(playgroundSources(loadBook()).map((source) => [source.path, source]));
+  for (const [path, reason] of REPLAY_ONLY) {
+    const source = listed.get(path);
+    assert.ok(source, `${path} is not a playground listing`);
+    assert.ok(reason.length > 0);
+    assert.deepEqual((await analyseExample(repoRoot, source)).nodeImports, [], `${path} already fails to bundle`);
+  }
 });
 
 test("a bundle of another version than the caption shows is a mismatch", () => {
@@ -154,6 +207,18 @@ test("the build fails when a listing's caption shows another version than the bu
   const source = { path, harness: "packages/sdk", pin: "@buildanagent/sdk@0.0.1" };
   const book = { inputs: { repoRoot }, index: { blocks: new Map([["listing", { source }]]) } } as unknown as Book;
   await assert.rejects(buildPlayground(book, join(work, "pinned")), /caption shows @buildanagent\/sdk@0\.0\.1/);
+});
+
+test("the build fails when a third-party listing's caption shows another version than the bundle runs", async () => {
+  const path = "verify/vercel-ai-sdk/examples/01-generate-text.ts";
+  const source = { path, harness: "verify/vercel-ai-sdk", pin: "ai@7.0.0" };
+  const book = { inputs: { repoRoot }, index: { blocks: new Map([["listing", { source }]]) } } as unknown as Book;
+  await assert.rejects(
+    buildPlayground(book, join(work, "pinned-ai")),
+    new RegExp(
+      `bundled ai@${pinnedVersion("verify/vercel-ai-sdk", "ai")}, but the listing's caption shows ai@7\\.0\\.0`,
+    ),
+  );
 });
 
 test("examples built together share one copy of the SDK, and each keeps a small entry", async () => {
