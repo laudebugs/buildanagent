@@ -206,3 +206,44 @@ test("each unedited example compiles from its pack alone to the program the buil
     assert.equal(fromPack.outputFiles[0]?.text, fromDisk.outputFiles[0]?.text, example);
   }
 }, 120_000);
+
+// One listed example of each third-party harness: its runtime pack names no path of this machine, and the example
+// compiles from that pack alone to the program the build bundles from the harness's own node_modules.
+for (const example of [
+  "verify/vercel-ai-sdk/examples/02-tool-loop.ts",
+  "verify/openai-agents-sdk/examples/02-function-tool.ts",
+  "verify/langchain/examples/05-thread-memory.ts",
+]) {
+  test(`${example} compiles from its harness's runtime pack to the program the build bundles`, async () => {
+    const harnessDir = example.split("/").slice(0, 2).join("/");
+    const pack = await runtimePack(repoRoot, harnessDir, [example]);
+    for (const root of [repoRoot, realpathSync(repoRoot)]) {
+      assert.ok(!Object.keys(pack.files).some((path) => path.includes(root)), "the runtime pack's paths");
+      assert.ok(!JSON.stringify(pack.resolve).includes(root), "the runtime pack's resolutions");
+    }
+    const sameNames = { minify: false, minifySyntax: true, minifyWhitespace: true } as const;
+    const entry = `${VIRTUAL_ROOT}/${example}`;
+    const fromPack = await build({
+      ...PACK_BUILD_OPTIONS,
+      ...sameNames,
+      entryPoints: [entry],
+      plugins: [packPlugin(pack, entry, pack.files[entry] ?? "")],
+    });
+    const fromDisk = await build({
+      ...buildOptions(repoRoot, harnessDir, harnessOf(harnessDir)),
+      entryPoints: [join(repoRoot, example)],
+      ...sameNames,
+      outfile: join(repoRoot, ".playground-compare.js"),
+      metafile: false,
+    });
+    // These SDKs ship CommonJS modules too, and two things about them differ between the builds. First, esbuild names
+    // each module's wrapper by its path, which in the pack starts with the pack's namespace and virtual root. Second,
+    // esbuild passes __toESM() its Node-mode flag for an importer that is ESM by its `.mjs` name or by the "type":
+    // "module" of the package.json above it, and a plugin's `.js` file has no package.json. The flag changes only a
+    // default import of a CommonJS module that sets __esModule, and every such import in these bundles (p-queue, in
+    // @langchain/core and in langsmith) checks for `.default` itself, so the comparison drops the flag on both sides.
+    const withoutFlag = (text: string) => text.replace(/__toESM\((require_\w+\(\)),1\)/g, "__toESM($1)");
+    const packText = withoutFlag(fromPack.outputFiles[0]?.text ?? "").replaceAll(`"pack:${VIRTUAL_ROOT}/`, '"');
+    assert.equal(packText, withoutFlag(fromDisk.outputFiles[0]?.text ?? ""), example);
+  }, 120_000);
+}
