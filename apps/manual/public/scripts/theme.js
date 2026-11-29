@@ -100,7 +100,7 @@
       for (const button of buttons) {
         // The phone toolbar's button shows the word "Theme", so its name starts with that word (WCAG 2.5.3), and it
         // takes no tooltip, which a long press would show.
-        const tool = button.classList.contains("tool-bar__tool");
+        const tool = button.closest("[data-tool-bar]") !== null;
         const label = popover
           ? `Theme: ${nameOf(state.palette)}, ${how}`
           : tool

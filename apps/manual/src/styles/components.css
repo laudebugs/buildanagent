@@ -2941,8 +2941,8 @@ button.notes-card__go:hover .notes-card__quote {
 .update-notice {
   position: fixed;
   inset-inline: 1rem;
-  /* Above the phone toolbar while it is drawn (header.css). */
-  inset-block-end: calc(1rem + var(--toolbar-space, 0px));
+  /* Above the phone toolbar while it shows, and down with it when it slides away (header.css). */
+  inset-block-end: calc(1rem + var(--toolbar-offset, 0px));
   z-index: 50;
   box-sizing: border-box;
   display: flex;

@@ -3246,7 +3246,12 @@ class Notes {
 
   /** The Notes button the reader can see: the toolbar's on a phone, the corner one elsewhere. */
   launcher() {
-    return this.toolButton && this.toolButton.getClientRects().length > 0 ? this.toolButton : this.openButton;
+    // The toolbar's button counts only while it can take focus: drawn, and not stepped aside (visibility: hidden) for a
+    // focused field or the selection's sheet.
+    const tool = this.toolButton;
+    const usable =
+      tool && tool.getClientRects().length > 0 && this.win.getComputedStyle?.(tool).visibility !== "hidden";
+    return usable ? tool : this.openButton;
   }
 
   ordered() {

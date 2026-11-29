@@ -159,7 +159,7 @@ export function start(win) {
   )
     return null;
   /** The button the reader can see, which the panel hangs from and gives focus back to. */
-  const shown = () => buttons.find((each) => each.getClientRects().length > 0) ?? buttons[0];
+  const visibleButton = () => buttons.find((each) => each.getClientRects().length > 0) ?? buttons[0];
   const root = doc.documentElement;
   const storage = storageOf(win);
   const fonts = [...panel.querySelectorAll("input[name='reading-font']")];
@@ -264,7 +264,7 @@ export function start(win) {
       panel.style.top = "";
       return;
     }
-    panel.style.top = `${Math.round(shown().getBoundingClientRect().bottom + GAP)}px`;
+    panel.style.top = `${Math.round(visibleButton().getBoundingClientRect().bottom + GAP)}px`;
   };
 
   panel.addEventListener("beforetoggle", (event) => {
@@ -289,7 +289,7 @@ export function start(win) {
     } else if (returnFocus) {
       // Escape and Close give focus back to the button; a click outside leaves it where the reader clicked.
       returnFocus = false;
-      shown().focus();
+      visibleButton().focus();
     }
   });
 
