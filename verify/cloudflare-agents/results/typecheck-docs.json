@@ -48652,7 +48652,7 @@
         "line": 5,
         "code": 2740,
         "kind": "api",
-        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 294 more."
+        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 298 more."
       },
       {
         "line": 5,
@@ -48805,7 +48805,7 @@
         "line": 15,
         "code": 2740,
         "kind": "context",
-        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 293 more."
+        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 297 more."
       },
       {
         "line": 16,

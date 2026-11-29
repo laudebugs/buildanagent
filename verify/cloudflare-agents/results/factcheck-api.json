@@ -1,9 +1,9 @@
 {
   "baseMembers": {
-    "Agent": 161,
-    "AIChatAgent": 216,
-    "Think": 312,
-    "McpAgent": 184
+    "Agent": 164,
+    "AIChatAgent": 219,
+    "Think": 315,
+    "McpAgent": 187
   },
   "members": {
     "usedNames": 149,
@@ -47,12 +47,16 @@
     },
     "undocumentedPublicMembers": {
       "Agent": [
-        "onAgentToolStart"
+        "onAgentToolStart",
+        "onFetchError",
+        "reconnectMcpServer"
       ],
       "AIChatAgent": [
         "cancelAgentToolRun",
         "hasPendingClientInteraction",
         "onAgentToolStart",
+        "onFetchError",
+        "reconnectMcpServer",
         "startAgentToolRun",
         "tailAgentToolRun"
       ],
@@ -69,6 +73,8 @@
         "getOnStartDegradations",
         "hookTimeout",
         "onAgentToolStart",
+        "onFetchError",
+        "reconnectMcpServer",
         "startAgentToolRun",
         "submissionRecoveryStaleMs",
         "syncMessagesFromStorage",
@@ -86,7 +92,9 @@
         "getWebSocket",
         "handleMcpMessage",
         "onAgentToolStart",
+        "onFetchError",
         "onSSEMcpMessage",
+        "reconnectMcpServer",
         "reinitializeServer",
         "serveSSE",
         "setInitializeRequest",

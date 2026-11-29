@@ -3,8 +3,8 @@
   "example": "05-structured-output",
   "file": "verify/claude-agent-sdk/examples/05-structured-output.ts",
   "harness": "verify/claude-agent-sdk",
-  "pin": "@anthropic-ai/claude-agent-sdk@0.3.327",
-  "mock": "@anthropic-ai/claude-agent-sdk@0.3.327",
+  "pin": "@anthropic-ai/claude-agent-sdk@0.3.330",
+  "mock": "@anthropic-ai/claude-agent-sdk@0.3.330",
   "events": [
     {
       "kind": "request",
