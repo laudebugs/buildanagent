@@ -1,5 +1,16 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.50
+
+### Patch Changes
+
+- 6d9d1c2: Update the validator, `@earendil-works/pi-schema`, from 1.5.2 to 1.7.0.
+- Updated dependencies [6d9d1c2]
+  - @buildanagent/sdk@0.1.0-alpha.50
+  - @buildanagent/protocol@0.1.0-alpha.50
+  - @buildanagent/agent-safety@0.1.0-alpha.50
+  - @buildanagent/gateway@0.1.0-alpha.50
+
 ## 0.1.0-alpha.49
 
 ### Minor Changes

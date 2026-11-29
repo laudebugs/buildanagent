@@ -1,5 +1,12 @@
 # @buildanagent/sdk
 
+## 0.1.0-alpha.50
+
+### Patch Changes
+
+- 6d9d1c2: Update the validator, `@earendil-works/pi-schema`, from 1.5.2 to 1.7.0.
+- @buildanagent/gateway@0.1.0-alpha.50
+
 ## 0.1.0-alpha.49
 
 ### Patch Changes
