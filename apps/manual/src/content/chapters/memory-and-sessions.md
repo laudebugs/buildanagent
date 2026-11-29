@@ -201,6 +201,17 @@ Long-term memory raises questions that a session never does. Which facts are wor
 
 Until then, treat the session as the chart for the task in hand. Your server keeps it where it survives the restarts you expect, looks it up by the user who owns it, and expects a resume to bring back only what was saved. The next chapter writes a pause into that chart: a tool call that waits, inside a saved session, until a person approves it.
 
+## Key points
+
+- A model keeps nothing between calls, so an agent's memory is a session that your SDK or your code stores and sends back.
+- A session is the stored history that outlives a run: the SDK puts its items in front of each new message and appends what the run added.
+- As of November 2026, a resume brings back the saved state, and your code supplies the rest. The Claude Agent SDK restores the conversation but not the new call's tools, permissions or changed files. The OpenAI Agents SDK also restores a paused run's pending calls, approval decisions and app context.
+- As of November 2026, each SDK keeps a session in a different place by default. The OpenAI Agents SDK, LangChain and Google ADK use process memory; the Claude Agent SDK, Pi and the GitHub Copilot SDK use the host's disk. Cloudflare Agents uses the agent's own database, and the Vercel AI SDK keeps nothing, so the messages you store are the state.
+- Only Google ADK's session lookup asks for the user id, though its session listing returns every user's sessions unless your code passes one. The other SDKs, including the Claude Agent SDK and LangChain, leave the check to you.
+- A session id finds a session and proves nothing about who may open it, so your server decides whose it is, using the signed-in user. We recommend generating each session id on the server and looking sessions up by owner and id together.
+- A resumed run trusts whatever was saved, because nothing in the state says who wrote it. We follow OpenAI's remedy: keep the snapshot in storage that only the server reads, and accept no serialized state from the client.
+- A session remembers one conversation, however many runs it spans, so a fact about a user that must outlive any one session needs a long-term store. [[ch:retrieval-and-long-term-memory]] covers what to keep, when to recall it and when to forget it.
+
 ## Exercises
 
 1. **Resume from a saved copy, as a fresh process would.** In `verify/openai-agents-sdk/examples/06-session.ts`, keep the first run as it is. Before the second run, save the session's items as a string with `const saved = JSON.stringify(await session.getItems());`{checked=row-81}, then give the second run a new session built from that string, `{ session: new MemorySession({ initialItems: JSON.parse(saved) }) }`{checked=row-81}. A new process that read `saved` from your database would start with exactly that and nothing else. Before you run anything, predict which of the file's four checks pass and which fails first; `check()` throws at its first failure, so the checks after it never run. Run `pnpm test` in `verify/openai-agents-sdk` and read the example's entry in `results/run-examples.json`. Then point the failing check at the session the second run used, run the tests again, and list what came back with the saved items and what your code had to build again. When you are done, run `git checkout -- examples results` in that folder to restore the file, its transcript and the results.
