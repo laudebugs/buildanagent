@@ -787,7 +787,7 @@ Two more resolution rules let the examples run unchanged. Each harness's `lib/ch
 
 ### The manifest maps each example to its bundle
 
-`dist/playground/manifest.json` has six fields: `format`, `frame` (the frame page's URL), `examples`, `skipped`, `harnesses` (each harness's source packs for the editor) and `compiler` (esbuild's WebAssembly binary). Each entry in `examples` is keyed by the example's path from the repository root and holds the bundle's URL, the pin from its caption, the `version` of the harness's main package that the bundle holds and, when the example's Node run recorded one, the path of its transcript. The build fails before it writes a `version` that differs from the pin. `16-cost-per-solved-task.ts` makes no model call, so it has no transcript. `skipped` maps each skipped path to its reason.
+`dist/playground/manifest.json` has seven fields: `format`, `frame` (the frame page's URL), `examples`, `skipped`, `harnesses` (each harness's source packs for the editor), `compiler` (esbuild's WebAssembly binary) and `localModel` (the local model's engine worker, [below](#a-local-model-answers-our-sdks-listings-on-the-readers-device)). Each entry in `examples` is keyed by the example's path from the repository root and holds the bundle's URL, the pin from its caption, the `version` of the harness's main package that the bundle holds and, when the example's Node run recorded one, the path of its transcript. The build fails before it writes a `version` that differs from the pin. `16-cost-per-solved-task.ts` makes no model call, so it has no transcript. `skipped` maps each skipped path to its reason.
 
 ### The frame runs one bundle and the host listens
 
@@ -822,7 +822,7 @@ The frame's policy replaces the book's because Cloudflare applies every policy a
 
 ### The stand-in's `check()` reports every check, then throws on a failure, as the Node one does
 
-The four stand-ins share one `check()`, from `src/playground/shims/frame-check.ts`. `check(cond, msg)` reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, and T81b still decides how a real model's failures read.
+The four stand-ins share one `check()`, from `src/playground/shims/frame-check.ts`. `check(cond, msg)` reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, so our SDK's stand-in does exactly that in a run against the local model ([below](#a-run-against-the-local-model-reports-what-the-model-did)).
 
 ### How to run `check:playground`
 
@@ -864,7 +864,7 @@ The book lists only these examples of the three harnesses, so the others, such a
 
 A tab of these harnesses becomes runnable the same way a tab of our SDK does. The build marks each listing with its file and harness, and the page shows Try it for each listing whose file is a key of the manifest's `examples`. The three harnesses cost more to download than ours. Their shared chunks hold about 0.8 MB for the AI SDK, 1.9 MB for OpenAI Agents and 1.5 MB for LangChain, against 0.6 MB for our SDK, before compression. Their editor packs are larger too: with Brotli, the types packs take 0.67 MB, 0.90 MB and 1.31 MB, against 0.62 MB for ours.
 
-None of these harnesses' runs goes through a `fetch`, because each SDK's test model answers in process. The local model of [T81b](../../docs/todos/ready/T81b-playground-local-model-engine.md) therefore needs two follow-ups before it can serve them, each a local `fetch` over the chat-completions wire format. [T81d](../../docs/todos/ready/T81d-playground-local-model-for-more-sdks.md) covers the AI SDK through `createOpenAI({ baseURL, fetch }).chat(id)`, because the bare call uses the Responses API. [T81e](../../docs/todos/ready/T81e-playground-local-model-for-agents-and-langchain.md) covers OpenAI Agents through `OpenAIChatCompletionsModel` (the default is Responses) and LangChain through `ChatOpenAI`'s `configuration.fetch`.
+None of these harnesses' runs goes through a `fetch`, because each SDK's test model answers in process. The local model of [T81b](../../docs/todos/done/T81b-playground-local-model-engine.md) therefore needs two follow-ups before it can serve them, each a local `fetch` over the chat-completions wire format. [T81d](../../docs/todos/ready/T81d-playground-local-model-for-more-sdks.md) covers the AI SDK through `createOpenAI({ baseURL, fetch }).chat(id)`, because the bare call uses the Responses API. [T81e](../../docs/todos/ready/T81e-playground-local-model-for-agents-and-langchain.md) covers OpenAI Agents through `OpenAIChatCompletionsModel` (the default is Responses) and LangChain through `ChatOpenAI`'s `configuration.fetch`.
 
 ### The panel docks beside the chapter
 
@@ -1042,6 +1042,72 @@ pnpm --filter @buildanagent/manual check:playground-editor
 ```
 
 In the light theme and in the dark, the check first proves the download rules: a page that never opens the playground downloads none of the editor, TypeScript or esbuild, and opening it loads the first two but not esbuild. It then checks the layout. The toolbar sits below the editor with Run, Reset, Format and Wrap lines in that order, the gutter bar marks exactly the listing's lines, the caption is present, and the editor's `aria-describedby` resolves inside its own shadow root. Next it types. Only the listing's lines accept keystrokes, and an added line joins the marked lines. Keywords, strings, comments and names show four different colours, and a type error draws a squiggle and a strip row that a fix clears. Completion works with the arrow keys and Enter, and both the hover hint and the cursor hint on an error appear. The check then reads the 7A notice and the progress bar, holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. It runs an edit whose result changes, with each check labelled by its line and "outside this listing" for the checks after it. Then a missing import must appear in the strip, Reset must restore the book's text and Tab must leave the editor. Last, with the editor's script blocked, the editor-only controls must stay hidden and Run must still run the listing as printed, every check holding.
+
+### A local model answers our SDK's listings on the reader's device
+
+T81b puts a model in the reader's browser behind the playground, so a listing of our own SDK (`packages/sdk`) can run its loop against Qwen3 1.7B instead of its scripted model ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). The engine is WebLLM 0.2.89 in a worker on the book's page, and every tool call goes through the manual JSON bridge that T81a measured ([its report](../../docs/research/book/tool-calling-on-small-browser-models.md)). The other three harnesses keep their scripted models until T81d and T81e. The default experience is unchanged: without the switch below, nothing of the local model loads.
+
+#### One query parameter chooses the model until the picker arrives
+
+T81c builds the picker. Until then, the chapter's address chooses the model: `?local-model=1.7b` loads Qwen3 1.7B, `?local-model=4b` loads Qwen3 4B, and a bare `?local-model` loads the default, 1.7B. Qwen3 0.6B failed T81a's measurement, so the switch does not offer it. `chosenModel()` in `src/scripts/playground-model.ts` reads the parameter, and `LOCAL_MODELS` in `src/playground/local-model/hosting.ts` lists the models with the Hugging Face revisions T81a pinned.
+
+#### A model call crosses two hops, and each side checks what it receives
+
+The frame still reaches no network. A model call travels from the frame to the page, and from the page to the engine worker:
+
+1. **In the frame**, our SDK's stand-in, `src/playground/shims/sdk-check.ts`, gives the example our gateway's `openaiChat()` adapter over `createLocalFetch()`, the fetch shim that answers `POST {baseURL}/chat/completions` with server-sent events. The shim's bridge is the frame's `__manualPlayground.model.complete()`, which `public/playground/frame.js` defines only when the run message names a model.
+2. **From the frame to the page**, `frame.js` posts `model-request` with an id and the chat request, and waits for `model-reply` or `model-error`; `model-abort` withdraws a request. `runInFrame()` in `src/playground/host.ts` accepts a request only from its own frame's window, only while the run lasts, at most four at a time, and only when `isChatRequest()` in `src/playground/local-model/protocol.ts` passes it: known roles, string content, tool names of letters, digits, `_` and `-`, at most 200 messages, 32 tools and 512,000 characters.
+3. **From the page to the worker**, `LocalModelClient` in `src/playground/local-model/client.ts` sends `load`, `complete` and `abort`, and accepts only the events `isWorkerEvent()` passes: `progress`, `ready`, `load-failed`, `reply` and `failed`.
+4. **In the worker**, `src/playground/local-model/engine-worker.ts`, the only module that imports WebLLM, hands each command to `createEngineService()` in `engine-service.ts`. The service loads one model, answers one request at a time through `manualBridge()`, and caps every answer at 1,024 output tokens, whatever the request asked.
+
+The bridge runs in the worker, so the frame never shapes the engine's own request: it cannot turn off JSON mode, raise the token cap or reach WebLLM's other options.
+
+#### The engine loads only when the reader runs a listing with the switch on
+
+The playground's build bundles the worker on its own, WebLLM included, into `dist/playground/local-model/engine.<hash>.js`, and the manifest's `localModel.worker` names it. The file sits under `playground/`, which the offline list leaves out. The page starts the worker at the first Run of an SDK listing with the switch on, after it finds WebGPU with `shader-f16`, which the q4f16 builds need. A page that never does so downloads no WebLLM code and no weights; `check:playground-local-model` proves it from the page's network log. WebLLM keeps the weights in the Cache API under its own names, `webllm/model`, `webllm/config` and `webllm/wasm`, which the offline worker leaves alone (`test/offline-model-cache.test.ts`).
+
+#### The weights load from Hugging Face behind one setting, and only the worker may fetch them
+
+`MODEL_HOSTING` in `src/playground/local-model/hosting.ts` names where the model loads from. It holds Hugging Face's `mlc-ai` repositories for the weights, every host under `hf.co` for the CDN that huggingface.co redirects their bytes to, and GitHub's `binary-mlc-llm-libs` for WebLLM's compiled model library. A copy on R2 would replace the setting alone, plus a CORS rule and a custom domain.
+
+Every file the model loads is pinned, but only three are hash-checked. `pinnedRecord()` moves WebLLM's prebuilt record onto the setting, pins the weights to the Hugging Face revision T81a measured, and loads the library from commit `146ed9cd` of `binary-mlc-llm-libs` (`LIBRARY_COMMIT`, the 2026-10-30 commit that added the v0_2_87 libraries) instead of its `main` branch. The record also carries sha384 hashes of each model's library, `mlc-chat-config.json` and `tokenizer.json`, computed on 2026-11-29 from those revisions. WebLLM checks each hash after the download and throws an `IntegrityError` on a mismatch, so a changed file stops the load instead of running. The weight shards and `tensor-cache.json` are pinned to the Hugging Face commit but not hash-checked, because WebLLM 0.2.89's record has no integrity field for them. `pinnedRecord()` refuses a record that names another library than the one hashed, which a WebLLM upgrade would bring.
+
+Only the engine worker can reach those hosts. Every page keeps `connect-src 'self'`. The rule for `/playground/local-model/*` in `_headers` drops the book's policy and gives the worker its own, whose `connect-src` is `'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com` and whose `worker-src` is `'none'`, because a browser checks a nested worker against `worker-src`, then `child-src`, then `script-src`, and never `default-src`. WebLLM starts no worker of its own. Chrome applies a dedicated worker's own response policy to the worker's requests: a probe on the built book on 2026-11-29 fetched the 1.7B model's `mlc-chat-config.json`, its tokenizer (through `us.aws.cdn.hf.co`) and its library from inside a worker under `/playground/local-model/`, while the same three fetches from the page were blocked. `test/playground.test.ts` fails when the worker's list and `connectSources(MODEL_HOSTING)` differ. The wildcard covers whichever CDN host Hugging Face picks for a reader: `us.aws.cdn.hf.co` for a request from the United States, and `cdn-lfs*.hf.co` or `cas-bridge.xethub.hf.co` elsewhere.
+
+#### Each failure is said in words
+
+The worker sorts WebLLM's errors into six kinds (`classifyFailure()` in `src/playground/local-model/failures.ts`), and the tab's status line, `.playground__model`, words each one (`failureMessage()`). A failed load ends the run as an error with the same words, without starting the frame.
+
+| State | What the reader sees | Next Run |
+| --- | --- | --- |
+| No WebGPU, no GPU or no `shader-f16` | "This browser cannot run Qwen3 1.7B: it has no WebGPU, or its GPU lacks what the model needs. The example runs against the scripted model instead." | Runs the scripted model |
+| A download that fails before it starts | "The download of Qwen3 1.7B failed before it started: check the connection, then press Run to try again." | Tries again |
+| An interrupted download | "The download of Qwen3 1.7B stopped at 40%. The parts already downloaded are kept, so Run downloads only the rest." | Fetches only the missing weight shards, which WebLLM caches one by one |
+| A downloaded file differs from its pinned hash (WebLLM's `IntegrityError`) | "Qwen3 1.7B did not start: a file it downloaded (…) does not match the hash the book pinned for it. The file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy." | Fails the same way, because WebLLM caches a file before it checks the hash |
+| No room to store the weights | "The browser has no room to keep Qwen3 1.7B. …" | Tries again |
+| Out of memory | "Qwen3 1.7B ran out of memory on this device. Close other tabs or programs, then press Run to try again." | Tries again |
+| The worker itself fails | "Qwen3 1.7B failed: its engine stopped (…). Press Run to start it again." | Starts a new worker, which loads the model from the browser's cache |
+
+A download failure is told apart by its message, such as "Failed to fetch" or a Chrome connection code such as `ERR_CONNECTION_RESET` or `ERR_INTERNET_DISCONNECTED`, not by its class. A `TypeError` with any other message is a bug in the engine, and so is any other `ERR_` code, such as `ERR_BLOCKED_BY_CSP`, so both read as engine failures.
+
+#### A run against the local model reports what the model did
+
+The examples' checks assert the scripted model's exact exchange, which a real model is not meant to reproduce. In a local run, our SDK's stand-in therefore reports each check without throwing, and the run goes on to the model's final answer. The results then read "Finished against Qwen3 1.7B on this device, in 3 model calls", followed by the model's last answer and a note that the checks were written for the scripted model. A check that fails reads "Not held". The stand-in's adapter records each call's request in `calls`, in the shape `ScriptedModel` records it, so an example that reads what the model was sent still runs. An example whose later code still throws, because it expects the scripted exchange, reads "The example stopped after 2 model calls to Qwen3 1.7B", with the error. `loopWatch()` reports a model that stops mid-loop: a reply that is neither a tool call nor an answer, a reply cut off at the output limit, or a run whose model never called a tool, which is how Qwen3 0.6B failed T81a. The two examples that build their own `ScriptedModel`, `04-scripted-model.ts` and `11-scripted-turns.ts`, still run scripted, and the results say the model was never asked. The recorded run beside each listing does not change.
+
+Two examples price their calls, `12-budget.ts` and `14-cascade-with-check.ts`, through `pricedScripted()`. In a local run the stand-in keeps the catalog id, `claude-sonnet-5-5`, so the budget code still has costs to read. Those costs are the scripted example's illustrative prices, and the model on the device costs nothing, so the run's console opens with a line that says so.
+
+The reply reaches the example whole, not token by token. The adapter asks for a stream, and the fetch shim answers with server-sent events, but the bridge must parse the model's complete JSON before it knows whether the reply is a tool call or an answer. The shim therefore sends every chunk at once after the model finishes, and a reader sees no text until then.
+
+#### How to run `check:playground-local-model`
+
+`check:playground-local-model` runs our SDK's `03-tool-loop.ts` from its chapter in Chrome, with a stub engine. The check bundles the real worker with `scripts/lib/stub-webllm.mjs` in WebLLM's place and serves it at the worker's URL, so the frame, the page, the protocol and the bridge all run, and nothing downloads. The stub replays Qwen3 1.7B's recorded output for `03-tool-loop.ts`. The check covers eight scenarios: a page without a Run, a scripted Run without the switch, a local run to its final answer, no WebGPU, a failed download, an interrupted download that resumes, out of memory, and a model that writes prose instead of the protocol. It serves the stub with the headers `_headers` gives the real worker's path, its own policy included, and confirms that the frame keeps `connect-src 'none'` and that no request leaves the local server.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-local-model -- --channel chrome
+```
+
+The real model needs a GPU, so it is run by hand: open a chapter with `?local-model=1.7b` in desktop Chrome and press Run on an SDK listing. The first run downloads 968 MB of weights from Hugging Face.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

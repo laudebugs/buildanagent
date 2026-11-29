@@ -10,6 +10,9 @@
 # would block (ADR 0059). frame-src 'self' lets a page frame the playground's runner, /playground/frame, the
 # only frame the book has (book plan BK25).
 #
+# connect-src stays 'self' on every page. Only the playground's engine worker, under /playground/local-model/, reaches
+# the hosts its local model loads from, and it gets a policy of its own below (book plan BK25).
+#
 # Strict-Transport-Security tells a browser to use HTTPS only, for a year. Its includeSubDomains covers the names
 # under the host that sends it, such as anything.manual.buildanagent.fyi, not the sibling sites. No preload: joining
 # the browsers' preload list is a separate, slow-to-undo choice for the whole zone.
@@ -57,3 +60,17 @@
 /playground/frame
   ! Content-Security-Policy
   Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
+
+# The engine worker replaces the book's policy, as the frame does, because a browser applies a dedicated worker's own
+# response policy to the worker's requests, not the page's: drop the /* policy, then set one whose connect-src adds the
+# local model's hosts. Those are Hugging Face for the weights, every host under hf.co, where huggingface.co redirects
+# their bytes (us.aws.cdn.hf.co, cdn-lfs*.hf.co or cas-bridge.xethub.hf.co, by where the reader is), and GitHub for
+# WebLLM's compiled model library. src/playground/local-model/hosting.ts holds them as one setting, MODEL_HOSTING, and
+# test/playground.test.ts fails when this list and that setting differ. 'wasm-unsafe-eval' lets WebLLM compile the
+# library. WebLLM starts no worker of its own (a real Qwen3 1.7B run on 2026-11-29 started none). A browser looks up a
+# worker's policy in worker-src, then child-src, then script-src, and default-src is never reached, so worker-src 'none'
+# is what blocks a nested worker. frame-ancestors is left out because a worker's policy ignores it. The rule follows
+# /playground/*, so the worker keeps its CORS header.
+/playground/local-model/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'none'; base-uri 'none'

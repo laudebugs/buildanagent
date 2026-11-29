@@ -565,15 +565,17 @@ test("the content security policy allows only the book's own origin, with no inl
   assert.deepEqual(csp.get("script-src"), ["'self'", "'wasm-unsafe-eval'"]);
   // Pagefind's stylesheet draws its search icon as a data: SVG.
   assert.deepEqual(csp.get("img-src"), ["'self'", "data:"]);
-  for (const name of ["style-src", "font-src", "connect-src", "worker-src", "manifest-src", "form-action"]) {
+  for (const name of ["style-src", "font-src", "worker-src", "manifest-src", "form-action"]) {
     assert.deepEqual(csp.get(name), ["'self'"], name);
   }
+  // Only the engine worker reaches the local model's hosts, under its own policy (test/playground.test.ts).
+  assert.deepEqual(csp.get("connect-src"), ["'self'"]);
   assert.deepEqual(csp.get("base-uri"), ["'none'"]);
   assert.deepEqual(csp.get("frame-ancestors"), ["'none'"]);
   for (const [name, sources] of csp) {
     for (const source of sources) {
       assert.doesNotMatch(source, /^'(unsafe-inline|unsafe-eval|unsafe-hashes|strict-dynamic)'$|^'(sha|nonce)/, source);
-      // A scheme or host would let another origin in; img-src's data: is the one exception.
+      // A scheme or host would let another origin in. The one exception is img-src's data:.
       if (!(name === "img-src" && source === "data:")) assert.doesNotMatch(source, /:/, `${name} ${source}`);
     }
   }

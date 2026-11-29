@@ -10,7 +10,6 @@
 
 import { ICON_PATHS } from "../components/icons.js";
 import { parseLines } from "../playground/editor/region.js";
-import { runInFrame } from "../playground/host.js";
 import {
   availabilityOf,
   clampWidth,
@@ -29,6 +28,7 @@ import {
 } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
+import { LOCAL_HARNESS, type LocalModelSession, runListing, sessionFor } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
 
 const MANIFEST_URL = "/playground/manifest.json";
@@ -114,7 +114,12 @@ function replayOf(listing: Listing): HTMLElement | undefined {
 }
 
 /** One tab's content: a runnable example's code, pin and Run button, or a Node-only example's code, run and command. */
-function tabContent(listing: Listing, manifest: PanelManifest, label: string): HTMLElement {
+function tabContent(
+  listing: Listing,
+  manifest: PanelManifest,
+  label: string,
+  session: LocalModelSession | undefined,
+): HTMLElement {
   const content = element("div", "playground__tab-content");
   const entry = manifest.examples[listing.file];
   // A runnable tab shows the pin its bundle was built from, which the build checked against the caption's.
@@ -122,7 +127,12 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string): H
   const meta = element("p", "playground__meta");
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
   const code = codeOf(listing, label);
-  content.append(meta, code);
+  content.append(meta);
+  // A chosen local model answers only our own SDK's listings; its status line says where it stands.
+  if (entry !== undefined && session !== undefined && listing.harness === LOCAL_HARNESS) {
+    content.append(session.statusLine());
+  }
+  content.append(code);
   const files = editorFiles(manifest, listing.file, listing.harness);
   const lines = parseLines(listing.figure.dataset.playgroundLines);
   if (entry !== undefined && files !== undefined && lines !== undefined) {
@@ -135,11 +145,18 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string): H
       bundle: entry.bundle,
       frame: manifest.frame,
       files,
+      harness: listing.harness,
+      session,
     });
     return content;
   }
   if (entry !== undefined) {
-    const note = element("p", "playground__note", "Run starts the whole example file, with the scripted model.");
+    const local = session !== undefined && listing.harness === LOCAL_HARNESS;
+    const note = element(
+      "p",
+      "playground__note",
+      `Run starts the whole example file, with ${local ? session.spec.label : "the scripted model"}.`,
+    );
     const run = element("button", "control playground__run");
     run.type = "button";
     run.append(icon(ICON_PATHS.play), element("span", undefined, "Run"));
@@ -148,7 +165,12 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string): H
     run.addEventListener("click", async () => {
       run.disabled = true;
       results.replaceChildren(element("p", "playground__status", "Running…"));
-      const outcome = await runInFrame(entry.bundle, { frameUrl: manifest.frame, container: content });
+      const outcome = await runListing(entry.bundle, {
+        frameUrl: manifest.frame,
+        container: content,
+        harness: listing.harness,
+        session,
+      });
       renderRun(results, outcome);
       run.disabled = false;
     });
@@ -192,6 +214,8 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string): H
 class Panel {
   readonly root = element("aside", "playground");
   readonly manifest: PanelManifest;
+  /** The local model the page's address chose, if any; one per page, shared by every tab. */
+  readonly session: LocalModelSession | undefined;
   readonly #divider = element("div", "playground__divider");
   readonly #inner = element("div", "playground__inner");
   readonly #title = element("h2", "playground__title", "Playground");
@@ -207,6 +231,7 @@ class Panel {
 
   constructor(manifest: PanelManifest) {
     this.manifest = manifest;
+    this.session = sessionFor(manifest, location.search);
     this.root.id = "playground";
     this.root.setAttribute("aria-labelledby", "playground-title");
     this.root.hidden = true;
@@ -278,7 +303,7 @@ class Panel {
       group.findIndex((member) => member.figure === listing.figure),
     );
     if (group.length > 1) this.#renderTabs(group, selected);
-    else this.#body.append(tabContent(listing, this.manifest, nameOf(listing)));
+    else this.#body.append(tabContent(listing, this.manifest, nameOf(listing), this.session));
     this.root.hidden = false;
     document.documentElement.dataset.playgroundOpen = "";
     this.#setFolded(false, false);
@@ -318,7 +343,7 @@ class Panel {
         element("span", undefined, nameOf(listing)),
         element("span", "playground__tab-pin", status[availability]),
       );
-      const panel = tabContent(listing, this.manifest, nameOf(listing));
+      const panel = tabContent(listing, this.manifest, nameOf(listing), this.session);
       panel.id = `playground-panel-${i}`;
       panel.dataset.availability = availability;
       panel.setAttribute("role", "tabpanel");

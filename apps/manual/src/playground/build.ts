@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, sep } from "node:path";
+import { build } from "esbuild";
 import type { Book } from "../book/load.js";
 import { transcriptPathOf } from "../book/transcripts.js";
 import {
@@ -70,6 +71,8 @@ export interface PlaygroundManifest {
   readonly harnesses: Readonly<Record<string, PlaygroundHarnessPacks>>;
   /** esbuild's WebAssembly binary, which compiles a reader's edit; its version is in the URL. */
   readonly compiler: PlaygroundDownload;
+  /** The local model's engine worker, with WebLLM inside (local-model/engine-worker.ts). */
+  readonly localModel: { readonly worker: PlaygroundDownload };
 }
 
 /** The example files that listings of a playground harness show, each once, with its harness and caption pin. */
@@ -142,6 +145,32 @@ async function writeCompiler(dist: string, out: string): Promise<PlaygroundDownl
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(join(dirname(manifestPath), "esbuild.wasm"), target);
   return { url: urlOf(dist, target), ...(await transferSizes(readFileSync(target))) };
+}
+
+/**
+ * Bundles the local model's engine worker, WebLLM and all, into one ES module under `out`/local-model/, named by a
+ * hash of its text. It sits under playground/, which the offline list leaves out, so saving the book for offline
+ * reading never downloads it either.
+ */
+async function writeLocalModel(dist: string, out: string): Promise<PlaygroundDownload> {
+  const result = await build({
+    entryPoints: [join(import.meta.dirname, "local-model", "engine-worker.ts")],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    minify: true,
+    legalComments: "none",
+    logLevel: "silent",
+  });
+  const text = result.outputFiles[0]?.text;
+  if (text === undefined) throw new Error("esbuild wrote no engine worker");
+  const target = join(out, "local-model", `engine.${shortHash(text)}.js`);
+  rmSync(dirname(target), { recursive: true, force: true });
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, text);
+  return { url: urlOf(dist, target), ...(await transferSizes(Buffer.from(text))) };
 }
 
 /**
@@ -287,6 +316,7 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
     skipped,
     harnesses,
     compiler: await writeCompiler(dist, out),
+    localModel: { worker: await writeLocalModel(dist, out) },
   };
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;

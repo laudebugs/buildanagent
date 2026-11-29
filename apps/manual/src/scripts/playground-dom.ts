@@ -1,6 +1,6 @@
 // The DOM helpers the playground's page scripts share (book plan BK25): elements built one by one, never from HTML
 // strings; the panel's stroke icons; and a run's results as text a screen reader reads in order.
-import type { PlaygroundRun } from "../playground/host.js";
+import type { ModelReport, PlaygroundRun } from "../playground/host.js";
 
 /** An element with its class and text, the one way this script builds markup: never from HTML strings. */
 export function element<K extends keyof HTMLElementTagNameMap>(
@@ -43,18 +43,26 @@ export function renderRun(
   target.replaceChildren();
   const held = run.checks.filter((check) => check.ok).length;
   const failed = run.checks.length - held;
+  const model = run.model;
+  const checks = `${held} ${held === 1 ? "check" : "checks"} held`;
   const summary =
     run.status === "done"
-      ? `Finished: ${held} ${held === 1 ? "check" : "checks"} held${failed ? `, ${failed} failed and caught` : ""}.`
-      : run.status === "timeout"
-        ? "Stopped: the example did not finish in time."
-        : `Stopped with an error: ${run.error ?? "unknown"}`;
+      ? model === undefined
+        ? `Finished: ${checks}${failed ? `, ${failed} failed and caught` : ""}.`
+        : `Finished against ${model.label} on this device, in ${model.calls} model ${model.calls === 1 ? "call" : "calls"}: ${checks}${failed ? `, ${failed} not held` : ""}.`
+      : model !== undefined && model.calls > 0 && run.status === "error"
+        ? `The example stopped after ${model.calls} model ${model.calls === 1 ? "call" : "calls"} to ${model.label}: ${run.error ?? "unknown"}. Its code expects the scripted model's exact replies, which a real model need not give.`
+        : run.status === "timeout"
+          ? "Stopped: the example did not finish in time."
+          : `Stopped with an error: ${run.error ?? "unknown"}`;
   target.append(element("p", `playground__status playground__status--${run.status}`, summary));
+  if (model !== undefined) renderModel(target, model);
   if (run.checks.length > 0) {
     const list = element("ol", "playground__checks");
     for (const check of run.checks) {
       const item = element("li", check.ok ? "playground__check" : "playground__check playground__check--failed");
-      item.append(element("span", "playground__verdict", check.ok ? "Held" : "Failed"), ` ${check.message}`);
+      const verdict = check.ok ? "Held" : model === undefined ? "Failed" : "Not held";
+      item.append(element("span", "playground__verdict", verdict), ` ${check.message}`);
       const line = where(check.message);
       if (line !== undefined) item.append(element("span", "playground__where", ` · ${line}`));
       list.append(item);
@@ -69,4 +77,42 @@ export function renderRun(
     details.append(pre);
     target.append(details);
   }
+}
+
+/**
+ * What the local model did: its last answer, where it stopped when it stopped early, and why the checks may not hold.
+ * The checks were written for the scripted model's exact exchange, which a real model is not meant to reproduce.
+ */
+function renderModel(target: HTMLElement, model: ModelReport): void {
+  const box = element("div", "playground__model-report");
+  if (model.calls === 0) {
+    box.append(
+      element(
+        "p",
+        undefined,
+        `The example never asked ${model.label}: it builds its own scripted model, which answered instead.`,
+      ),
+    );
+  }
+  if (model.lastAnswer !== undefined) {
+    const answer = element("p", "playground__answer");
+    answer.append(element("span", "playground__label", "The model's last answer: "), model.lastAnswer);
+    box.append(answer);
+  }
+  if (model.stopped !== undefined) {
+    box.append(element("p", "playground__status--error", `The model stopped mid-loop: ${model.stopped}.`));
+  }
+  if (model.error !== undefined) {
+    box.append(element("p", "playground__status--error", `A model call failed: ${model.error}`));
+  }
+  if (model.calls > 0) {
+    box.append(
+      element(
+        "p",
+        "playground__note",
+        "The checks below were written for the scripted model's exact replies, so a real model may not hold all of them.",
+      ),
+    );
+  }
+  target.append(box);
 }

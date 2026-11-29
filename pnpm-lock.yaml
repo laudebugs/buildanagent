@@ -153,6 +153,9 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
+      '@mlc-ai/web-llm':
+        specifier: 0.2.89
+        version: 0.2.89
       '@typescript/vfs':
         specifier: 1.6.6
         version: 1.6.6(typescript@7.0.2)
@@ -214,9 +217,6 @@ importers:
       '@huggingface/transformers':
         specifier: 4.3.2
         version: 4.3.2(@types/node@26.6.6)
-      '@mlc-ai/web-llm':
-        specifier: 0.2.89
-        version: 0.2.89
       '@types/hast':
         specifier: 3.0.5
         version: 3.0.5

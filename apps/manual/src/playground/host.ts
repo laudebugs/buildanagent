@@ -3,6 +3,14 @@
 // the frame reports until it finishes, fails or runs out of time. The frame gets `sandbox="allow-scripts"` and never
 // `allow-same-origin`, so the code it runs has an opaque origin and cannot reach the book's storage. Messages count
 // only when they come from that frame's window.
+//
+// A run may also name a local model (`options.model`). The frame's stand-in for the example's model then asks the page
+// for each model call by postMessage, and the page answers from the model: the frame itself can reach no network. The
+// page accepts a model request only from the run's own frame, only in the protocol's shape (local-model/protocol.ts),
+// at most MAX_PENDING at a time and only until the run ends, and it aborts whatever is still waiting when it ends.
+import { describeError, loopWatch } from "./local-model/failures.js";
+import { MAX_PENDING, modelRequestOf } from "./local-model/protocol.js";
+import type { BridgeResult, ChatRequest } from "./local-model/types.js";
 import { FRAME_URL } from "./paths.js";
 
 /** One check the example made: whether it held, and what it claimed. */
@@ -24,6 +32,30 @@ export interface PlaygroundRun {
   readonly logs: readonly PlaygroundLog[];
   /** Why the run failed, when it did. */
   readonly error?: string;
+  /** What the local model did, when the run used one. */
+  readonly model?: ModelReport;
+}
+
+/** A local model the run sends its model calls to. */
+export interface RunModel {
+  /** WebLLM's id for the model, which the frame's stand-in reports as the model's id. */
+  readonly id: string;
+  /** The model's name for the reader, such as "Qwen3 1.7B". */
+  readonly label: string;
+  complete(request: ChatRequest, signal: AbortSignal): Promise<BridgeResult>;
+}
+
+/** What the local model did in one run. */
+export interface ModelReport {
+  readonly label: string;
+  /** How many model calls the model answered. */
+  readonly calls: number;
+  /** The text of the last answer that was not a tool call, when there was one. */
+  readonly lastAnswer?: string;
+  /** Why the loop stopped early, when a reply was neither a tool call nor an answer or ran out of tokens. */
+  readonly stopped?: string;
+  /** Why a model call failed, when one did. */
+  readonly error?: string;
 }
 
 export interface RunOptions {
@@ -35,6 +67,8 @@ export interface RunOptions {
   readonly timeoutMs?: number;
   /** Called with each event as it arrives, for a page that shows a run as it happens. */
   readonly onEvent?: (event: PlaygroundCheck | PlaygroundLog) => void;
+  /** The local model to answer the example's model calls; without one, the example runs its scripted model. */
+  readonly model?: RunModel;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -44,12 +78,14 @@ export type PlaygroundProgram = { readonly bundle: string } | { readonly code: s
 
 /** Runs one program in a fresh sandboxed frame; a string is a prebuilt bundle's URL. */
 export function runInFrame(program: string | PlaygroundProgram, options: RunOptions = {}): Promise<PlaygroundRun> {
-  const message =
+  const base =
     typeof program === "string"
       ? { type: "run", bundle: program }
       : "bundle" in program
         ? { type: "run", bundle: program.bundle }
         : { type: "run-code", code: program.code };
+  const model = options.model;
+  const message = model === undefined ? base : { ...base, model: { id: model.id } };
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "Playground runner";
@@ -58,12 +94,52 @@ export function runInFrame(program: string | PlaygroundProgram, options: RunOpti
   const checks: PlaygroundCheck[] = [];
   const logs: PlaygroundLog[] = [];
   let sent = false;
+  let ended = false;
+  const pending = new Map<number, AbortController>();
+  const watch = loopWatch();
+  let modelError: string | undefined;
   return new Promise((resolveRun) => {
     const finish = (status: PlaygroundRun["status"], error?: string) => {
+      ended = true;
       clearTimeout(timer);
       removeEventListener("message", onMessage);
+      for (const controller of pending.values()) controller.abort();
+      pending.clear();
       frame.remove();
-      resolveRun(error === undefined ? { status, checks, logs } : { status, checks, logs, error });
+      const run = error === undefined ? { status, checks, logs } : { status, checks, logs, error };
+      const report = {
+        label: model?.label ?? "",
+        ...watch.summary(),
+        ...(modelError === undefined ? {} : { error: modelError }),
+      };
+      resolveRun(model === undefined ? run : { ...run, model: report });
+    };
+    const answer = (data: Record<string, unknown>) => frame.contentWindow?.postMessage(data, "*");
+    const onModelRequest = async (data: Record<string, unknown>) => {
+      const request = modelRequestOf(data);
+      if (request === undefined) {
+        if (typeof data.id === "number")
+          answer({ type: "model-error", id: data.id, message: "the request is malformed" });
+        return;
+      }
+      if (model === undefined || pending.has(request.id) || pending.size >= MAX_PENDING) {
+        answer({ type: "model-error", id: request.id, message: "the page refused the model request" });
+        return;
+      }
+      const controller = new AbortController();
+      pending.set(request.id, controller);
+      try {
+        const result = await model.complete(request.request, controller.signal);
+        if (ended || controller.signal.aborted) return;
+        watch.observe(request.request, result);
+        answer({ type: "model-reply", id: request.id, result });
+      } catch (error) {
+        if (ended || controller.signal.aborted) return;
+        modelError ??= describeError(error);
+        answer({ type: "model-error", id: request.id, message: describeError(error) });
+      } finally {
+        pending.delete(request.id);
+      }
     };
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow) return;
@@ -77,6 +153,10 @@ export function runInFrame(program: string | PlaygroundProgram, options: RunOpti
           sent = true;
           frame.contentWindow?.postMessage(message, "*");
         }
+      } else if (data.type === "model-request") {
+        void onModelRequest(data);
+      } else if (data.type === "model-abort") {
+        if (typeof data.id === "number") pending.get(data.id)?.abort();
       } else if (data.type === "check") {
         const check = { ok: data.ok === true, message: String(data.message) };
         checks.push(check);
