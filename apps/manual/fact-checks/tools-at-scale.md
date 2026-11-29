@@ -224,11 +224,27 @@ The specification pages were fetched on 2026-11-22 in their Markdown form (`.md`
 | --- | --- | --- | --- | --- |
 | 160 | `createToolRegistry` exists in `@buildanagent/harness`, which as of November 2026 is published on npm as an alpha release. This replaces the "private and not on npm" clause of row 8 | § One registry | ✏️ | `npm view @buildanagent/harness dist-tags --json` (2026-11-22): `{"latest":"0.0.0-bootstrap.0","alpha":"0.1.0-alpha.29"}`; `packages/harness/package.json` has version `0.1.0-alpha.29` and no `private` field; `packages/harness/src/tools/registry.ts` still defines `createToolRegistry`. The sentence no longer cites the harness README, whose pinned commit predates the release; the id `buildanagent-harness-readme` stays in the chapter's `sources`, because other sentences still cite it |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 178 | An agent with dozens of tools stays usable when one registry names and gates every tool and most definitions stay out of each request until the model asks for them. | Opening (thesis) | ✅ | Opening and § One registry, § Deferring; rows 1, 3, 13, 24, 35 and 102. The chapter's own thesis, as its summary states it |
+| 179 | One registry should name every tool once, set whether each request carries its definition and mark how far to trust its output, so the permission pipeline decides every call from that same description. | § One registry | ✅ | § One registry; rows 9, 10, 13, 14, 15, 16 and 17. Name (row 10), exposure (row 13), trust (row 14) and the pipeline deciding every call in one order (rows 16 and 17) |
+| 180 | Deferring a tool keeps its definition out of the request until the model searches for it and the SDK loads the match, and each search costs one extra round trip. | § Deferring | ✅ | § Deferring; rows 26, 27, 30, 31 and 166. Definition withheld until a search (rows 26, 30, 31); one extra round trip per search (row 27) |
+| 181 | MCP's 2026-07-28 revision makes every request stand alone: it removes the handshake and the session, and each request carries its protocol version and the client's capabilities. | § MCP | ✅ | § MCP's 2026-07-28 revision; rows 41, 43 and 101. No handshake, no session, version and capabilities in each request |
+| 182 | The same revision turns a server's questions into results: a call can return a result that asks for input, and the client retries the request with the answers. | § MCP | ✅ | § MCP's 2026-07-28 revision; rows 48, 49, 50 and 53. A result that asks for input, and the retry with the answers |
+| 183 | A2A hands a task to an agent whose plan someone else owns: the caller sends a goal and the remote agent decides how to reach it, whereas in MCP your model picks a named tool. | § A2A | ✅ | § A2A; rows 111, 115 and 116. Row 115 for the goal against the named tool; row 116 for the framing |
+| 184 | Our rule, which the specification does not state: a capability whose inputs you know is a tool, and a capability whose plan someone else owns is an agent. | § A2A | ✅ | § A2A; rows 118 and 153, both ⚠️. The text marks the rule as ours and not the specification's, and the bullet keeps that marking, as "Our rule, which the specification does not state". The ✅ covers a faithful restatement, including the marking, not proof of the rule |
+| 185 | A skill costs a name and a description until the model opens it, and its body then stays in the context for the rest of the run. | § Skills | ✅ | § Skills; rows 71, 75 and 76. Name and description at startup (row 71); body in every later request (row 76) |
+| 186 | Signing in to a remote MCP server is a credential problem, so it belongs after the credential boundary. | § Signing in | ✅ | § Signing in; rows 89, 90 and 107. The heading's claim, with the credential boundary in the permissions chapter (rows 91 and 98 are ✏️ corrections about that chapter's scope; the ✅ covers the restatement, not those rows) |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 145 |
+| ✅ confirmed | 154 |
 | ✏️ corrected | 21 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 177 |
+| Total | 186 |

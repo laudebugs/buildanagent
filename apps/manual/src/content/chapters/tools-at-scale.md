@@ -259,6 +259,18 @@ Everything above assumed the connection already worked. A remote server such as 
 
 That GitHub token now sits in a process's environment, so the questions that follow are credential questions. Where does the token live, and which process may read it? How does a client register itself with the authorization server now that dynamic client registration is deprecated? What may a hostile server's metadata make your client fetch? Each depends on the boundary between the model and its credentials, which [[ch:permissions-sandboxes-and-credentials]] builds, so this chapter stops at the door. One rule carries over from the first section: an MCP server's tools and output stay untrusted, whatever token signed you in.
 
+## Key points
+
+- An agent with dozens of tools stays usable when one registry names and gates every tool and most definitions stay out of each request until the model asks for them.
+- One registry should name every tool once, set whether each request carries its definition and mark how far to trust its output, so the permission pipeline decides every call from that same description.
+- Deferring a tool keeps its definition out of the request until the model searches for it and the SDK loads the match, and each search costs one extra round trip.
+- MCP's 2026-07-28 revision makes every request stand alone: it removes the handshake and the session, and each request carries its protocol version and the client's capabilities.
+- The same revision turns a server's questions into results: a call can return a result that asks for input, and the client retries the request with the answers.
+- A2A hands a task to an agent whose plan someone else owns: the caller sends a goal and the remote agent decides how to reach it, whereas in MCP your model picks a named tool.
+- Our rule, which the specification does not state: a capability whose inputs you know is a tool, and a capability whose plan someone else owns is an agent.
+- A skill costs a name and a description until the model opens it, and its body then stays in the context for the rest of the run.
+- Signing in to a remote MCP server is a credential problem, so it belongs after the credential boundary.
+
 ## Exercises
 
 1. **Defer half the tools and measure the first request before and after.** Work in `verify/claude-agent-sdk/examples/08-deferred-tools.ts`.
