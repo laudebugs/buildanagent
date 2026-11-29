@@ -105,11 +105,27 @@ Added when the six listings gained a tab on our packages (T63). The tabs' code i
 | --- | --- | --- | --- | --- |
 | 63 | As of November 2026 `@buildanagent/sdk` and `@buildanagent/agent-safety` are both `0.1.0` alpha releases on npm. This replaces row 45's "agent-safety is not on npm yet" | Our tabs, § intro | ✏️ | `npm view @buildanagent/sdk dist-tags --json` and `npm view @buildanagent/agent-safety dist-tags --json` (2026-11-22): `alpha` is `0.1.0-alpha.29` for both, `latest` is still the `0.0.0-bootstrap.0` placeholder; `npm view @buildanagent/agent-safety@0.1.0-alpha.29 dist.attestations` shows SLSA provenance |
 
+## Key points (2026-11-28)
+
+Each row restates one bullet of the chapter's Key points section and names the rows that back it.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 64 | A write to the outside world can end in more than success or failure, and an agent that cannot tell the endings apart will repeat a write or report one that never happened. | Opening | ✅ | the opening: rows 1 and 42 (✅) and row 3 (⚠️, the opening's reasoning about "it failed" and "it worked"); the ✅ covers a faithful restatement, not proof of row 3 |
+| 65 | A write reports one of five outcomes, and each carries its own retry rule. The five outcomes and their rules are our proposal from distributed-API practice, not a vendor vocabulary. | § A write reports | ✅ | § A write reports: rows 5, 6 and 40 (✅; rows 5 and 40 record that the taxonomy and its retry rules are our proposal, so the ✅ covers a faithful restatement, including that marking, not proof) |
+| 66 | A write that timed out is neither a success nor a failure. Stripe says not to retry with a new idempotency key until the original outcome is resolved, and a fresh key would count as a second payment. | § A write reports | ✅ | § A write reports: rows 7 and 9 (✅) |
+| 67 | The tool saves its key before it calls the server, so a crash leaves a trace: the first entry records intent, never success, and an intent with no result reads as unknown. | § The tool saves its key | ✅ | § The tool saves its key: rows 11, 20 and 44 (✅) |
+| 68 | The key comes from the business fact, one charge for one order, and the caller sends it with every attempt, so the server applies the write once and answers a repeat with the first result. | § The tool saves its key | ✅ | § The tool saves its key: rows 12, 13 and 14 (✅) |
+| 69 | After a crash between the write and the result, only the other side can settle the outcome: the tool asks the server for the key, and only a 404 lets it write again, under the same key. | § A crash between | ✅ | § A crash between: rows 22, 23 and 25 (✅) |
+| 70 | In Microsoft's saga pattern, a compensable step can be undone, the pivot is the point of no return, and the retryable steps after it are idempotent. In our refund example, the refund is the pivot. | § A plan of several writes | ✅ | § A plan of several writes: rows 27 and 29 (✅) and row 31 (⚠️, our step order); the ✅ covers a faithful restatement that the refund is the pivot, not proof |
+| 71 | Per-call approval can strand a plan: once the refund is approved and runs, a reviewer who rejects or edits the email leaves the plan past its pivot with a required step waiting on a person. | § A plan of several writes | ✅ | § A plan of several writes: rows 34 and 32 (⚠️, our reasoning); the ✅ covers a faithful restatement, marked as ours in the chapter, not proof |
+| 72 | We approve the whole plan up front, as one decision before the first compensable step whose hash covers every step's arguments. Only an eval with realistic approval delays can test this judgement. | § A plan of several writes | ✅ | § A plan of several writes: rows 34 and 36 (⚠️, our judgement, which only an eval can test) and row 35 (✅); the ✅ covers a faithful restatement, including that marking, not proof |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 45 |
+| ✅ confirmed | 54 |
 | ✏️ corrected | 6 (rows 8, 38, 46, 57, 58 and 63: the Amazon claim as first drafted, the retry key after `not_applied`, the key's scope, where `crash.test.ts` kills and what the example's stand-in does, which `businessKey` names the order, and the SDK and agent-safety alpha status) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 12 |
-| Total | 63 |
+| Total | 72 |
