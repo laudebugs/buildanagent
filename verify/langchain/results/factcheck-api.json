@@ -1,5 +1,5 @@
 {
-  "package": "langchain@1.6.6",
+  "package": "langchain@1.6.7",
   "checks": {
     "middlewareHooks": {
       "documented": 6,
