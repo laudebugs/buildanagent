@@ -19627,7 +19627,7 @@
         "line": 10,
         "code": 2740,
         "kind": "api",
-        "message": "Type '{ description: string; run: ({ command }: SandboxProcessOptions) => Promise<{ exitCode: number; stdout: string; stderr: string; }>; }' is missing the following properties from type 'SandboxSession': readFile, readBinaryFile, readTextFile, writeFile, and 6 more."
+        "message": "Type '{ description: string; run: ({ command }: SandboxRunOptions) => Promise<{ exitCode: number; stdout: string; stderr: string; }>; }' is missing the following properties from type 'SandboxSession': readFile, readBinaryFile, readTextFile, writeFile, and 6 more."
       }
     ],
     "status": "api-mismatch"
