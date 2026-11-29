@@ -50,7 +50,7 @@
 
 ## Tests
 
-`scripts/ci/sdk-updates.test.mjs`: the describe block "lockfileProblems on what pnpm rewrites across the workspace" holds the honest 2026-11-29 shape and twelve tampered variants. The earlier blocks keep every refusal they had, with messages updated for the walk.
+`scripts/ci/sdk-updates.test.mjs`: the describe block "lockfileProblems on what pnpm rewrites across the workspace" holds the honest 2026-11-29 shape, thirteen tampered variants and the registry check of a peer's release. The earlier blocks keep every refusal they had, with messages updated for the walk.
 
 ## Docs to update
 
@@ -58,7 +58,7 @@ CI plan §3c, its todo table, and `docs/plans/reviews/fact-check-ci.md`.
 
 ## Risks and open questions
 
-A workspace tool's optional peer may now move to a newer release that no bump names, if the updated harness resolves it and the peer's declared range admits it. The check can't see that release's age offline, so the age rule covers only the plan's bumps, as it did before for every transitive dependency. A tampered patch could choose any registry release in that range, so a compromised release of a shared package such as `undici` would get in; it would get into a hand update the same way.
+A workspace tool's optional peer may now move to a newer release that no bump names, if the updated harness resolves it and the peer's declared range admits it. A tampered patch chooses that resolution, so the check asks the registry whether the release has the lockfile's integrity, isn't deprecated and is at least seven days old. Within those limits a tampered patch could still pick any release in the range, so a compromised release of a shared package such as `undici`, older than a week, would get in; it would get into a hand update the same way.
 
 ## Definition of done
 

@@ -29,6 +29,7 @@ import {
   parseRange,
   planBumps,
   planMatrix,
+  releaseProblems,
   satisfies,
   updateProblems,
 } from "./sdk-updates.mjs";
@@ -634,7 +635,7 @@ describe("lockfileProblems", () => {
     [
       "points another harness's peer at a local path",
       (t) => t.replace("version: 3.0.0(peer@2.0.0)", "version: 3.0.0(peer@file:x)"),
-      /changes the verify\/other importer$/m,
+      /the verify\/other importer resolves a dependency to "version: 3\.0\.0\(peer@file:x\)"/,
     ],
     [
       "gives a new snapshot a local dependency",
@@ -891,11 +892,19 @@ snapshots:
     [
       "names an npm alias",
       "4.160.1(@cloudflare/workers-types@npm:evil@1.0.0)(@types/node@26.6.6)",
-      /changes the apps\/docs importer$/m,
+      /the apps\/docs importer resolves a dependency to "version: 4\.160\.1\(@cloudflare\/workers-types@npm:evil/,
     ],
     ["quotes the version", `'4.160.1(${WORKERS})(@types/node@26.6.6)'`, /changes the apps\/docs importer$/m],
-    ["uses a YAML anchor", `4.160.1(&a ${WORKERS})(@types/node@26.6.6)`, /changes the apps\/docs importer$/m],
-    ["uses a flow mapping", `4.160.1({${WORKERS}})(@types/node@26.6.6)`, /changes the apps\/docs importer$/m],
+    [
+      "uses a YAML anchor",
+      `4.160.1(&a ${WORKERS})(@types/node@26.6.6)`,
+      /the apps\/docs importer resolves a dependency to "version: 4\.160\.1\(&a/,
+    ],
+    [
+      "uses a flow mapping",
+      `4.160.1({${WORKERS}})(@types/node@26.6.6)`,
+      /the apps\/docs importer resolves a dependency to "version: 4\.160\.1\(\{/,
+    ],
     [
       "nests an unbalanced group, so it names no snapshot",
       `4.160.1(${WORKERS}(x@1.0.0)(@types/node@26.6.6)`,
@@ -1137,6 +1146,37 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
     assert.equal(problems(honest()), "");
   });
 
+  test("hands the registry check each workspace peer that moved to a release no bump names, with its integrity", () => {
+    const unbumped = new Map();
+    assert.deepEqual(lockfileProblems(MAIN, honest(), "pi", bumps, unbumped), []);
+    assert.deepEqual([...unbumped], [["undici@8.12.4", "sha512-dT6="]]);
+  });
+
+  test("releaseProblems passes a release old enough with the registry's integrity, and refuses anything else", async () => {
+    const now = Date.parse("2026-11-29T00:00:00Z");
+    const doc = (time, integrity = "sha512-dT6=", deprecated) => ({
+      time: { "8.12.4": time },
+      versions: { "8.12.4": { dist: { integrity }, ...(deprecated ? { deprecated } : {}) } },
+    });
+    const check = (registryDoc) =>
+      releaseProblems(new Map([["undici@8.12.4", "sha512-dT6="]]), async () => registryDoc, now);
+    assert.deepEqual(await check(doc("2026-11-05T08:55:59Z")), []);
+    assert.match(
+      (await check(doc("2026-11-25T00:00:00Z"))).join(),
+      /undici@8\.12\.4, which no bump names, and it is younger than 7 days/,
+    );
+    assert.match(
+      (await check(doc("2026-11-05T00:00:00Z", "sha512-ZXZpbA=="))).join(),
+      /its integrity isn't the registry's/,
+    );
+    assert.match((await check(doc("2026-11-05T00:00:00Z", "sha512-dT6=", "use 9"))).join(), /marks it deprecated/);
+    assert.match((await check({ time: {}, versions: {} })).join(), /the registry doesn't hold it/);
+    const failing = await releaseProblems(new Map([["undici@8.12.4", "x"]]), async () => {
+      throw new Error("npm registry: undici: HTTP 503");
+    });
+    assert.deepEqual(failing, ["undici@8.12.4: npm registry: undici: HTTP 503"]);
+  });
+
   for (const [name, edit, message] of [
     [
       "hides a version change of a workspace tool's dependency behind the new hash",
@@ -1240,6 +1280,21 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
           "  lc@1.6.5:\n    dependencies:\n",
         ),
       /the snapshot lc@1\.6\.5 drops @anthropic-ai\/sdk/,
+    ],
+    [
+      "adds a package to another harness's snapshot",
+      (t) =>
+        t
+          .replace(
+            "      '@anthropic-ai/sdk': 1.12.0\n      openai: 7.57.0",
+            "      '@anthropic-ai/sdk': 1.12.0\n      evil: 1.0.0\n      openai: 7.57.0",
+          )
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@1.0.0:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          )
+          .replace("  lc@1.6.5:\n    dependencies:", "  evil@1.0.0: {}\n\n  lc@1.6.5:\n    dependencies:"),
+      /verify\/langchain importer's lc: the snapshot lc@1\.6\.5 adds evil, which isn't a peer lc@1\.6\.5 declares/,
     ],
     [
       "gives an existing snapshot a line pnpm doesn't write in a snapshot",

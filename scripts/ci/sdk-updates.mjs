@@ -13,7 +13,8 @@
 //   node scripts/ci/sdk-updates.mjs check <harness> <base> <head> <bumps>
 //                                                   checks that the commit <head> on <base> changes only what an
 //                                                   update of <harness> to the plan's <bumps> may, and prints what is
-//                                                   wrong
+//                                                   wrong; it reads the registry only for a workspace peer that moved
+//                                                   to a release no bump names
 //
 // The script only reads the npm registry, edits package.json and reads git; it installs and runs nothing. It imports
 // only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
@@ -533,13 +534,11 @@ const DEPENDENCY_HEADINGS = new Set(["    dependencies:", "    optionalDependenc
 const SNAPSHOT_REST =
   /^(?: {4}(?:dependencies|optionalDependencies|transitivePeerDependencies):| {4}optional: true| {6}- (?:'[^']+'|[^\s:'"]+)|)$/;
 
-/** Splits a snapshot key or a resolved version, such as `a@1.0.0(b@2.0.0)`, at its first parenthesis. */
-const splitSuffix = (text) => {
-  const at = text.indexOf("(");
-  return at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at)];
+/** A snapshot key's package and version, such as `a@1.0.0` for `a@1.0.0(b@2.0.0)`: the text before its suffix. */
+const baseOf = (key) => {
+  const at = key.indexOf("(");
+  return at < 0 ? key : key.slice(0, at);
 };
-/** A snapshot key's package and version, such as `a@1.0.0` for `a@1.0.0(b@2.0.0)`. */
-const baseOf = (key) => splitSuffix(key)[0];
 const nameOf = (base) => base.slice(0, base.lastIndexOf("@"));
 const versionOf = (base) => base.slice(base.lastIndexOf("@") + 1);
 
@@ -636,7 +635,9 @@ function walkProblem(graph, policy, from, to) {
 function pairProblem(graph, policy, from, to) {
   const prior = graph.old.get(from);
   const entry = graph.now.get(to);
-  // A key neither side holds, such as a platform's optional binary pnpm leaves out, installs nothing either way.
+  // A key neither side holds, such as a platform's optional binary pnpm leaves out, installs nothing either way. An
+  // importer can't reach such a key with a new version, because importerShapeProblem keeps the version before the
+  // suffix, and a snapshot can't, because a changed dependency goes through the rest of this walk.
   if (!prior && !entry && from === to) return "";
   if (!prior) return `main has no snapshot ${from}`;
   if (!entry) return `the snapshot ${to} is missing`;
@@ -728,6 +729,7 @@ function workspacePolicy(graph, bumps, own) {
     const [was, now] = [parse(versionOf(baseOf(from ?? ""))), parse(versionOf(baseOf(to)))];
     return Boolean(
       own.bases.has(baseOf(to)) &&
+        graph.integrity(baseOf(to)) &&
         range &&
         was &&
         now &&
@@ -740,9 +742,13 @@ function workspacePolicy(graph, bumps, own) {
     enter: (key) => fresh(key, false),
     move(change) {
       if (!change.peer) return `${change.name} isn't a peer of ${change.parent}, so it keeps its version`;
-      if (!bump(baseOf(change.to)) && !isNewerPeerInRange(change)) {
-        return `${baseOf(change.to)} is neither a planned bump nor a newer release the updated harness resolves inside ${change.parent}'s peer range`;
+      const base = baseOf(change.to);
+      if (bump(base)) return fresh(change.to, true);
+      if (!isNewerPeerInRange(change)) {
+        return `${base} is neither a planned bump nor a newer release the updated harness resolves inside ${change.parent}'s peer range`;
       }
+      // No bump names this release, so checkUpdate asks the registry for its age and integrity before it passes.
+      graph.unbumped.set(base, graph.integrity(base));
       return fresh(change.to, true);
     },
   };
@@ -785,7 +791,7 @@ function importerShapeProblem(name, prior, entry) {
   if (entry.key !== prior.key || mask(entry.lines) !== mask(prior.lines)) return `changes the ${name} importer`;
   const old = new Set(prior.lines);
   const bad = entry.lines.find((line) => !old.has(line) && RESOLVED_VERSION.test(line) && !RESOLVED_VALUE.test(line));
-  return bad === undefined ? "" : `changes the ${name} importer`;
+  return bad === undefined ? "" : `the ${name} importer resolves a dependency to ${JSON.stringify(bad.trim())}`;
 }
 
 /**
@@ -801,8 +807,10 @@ function importerShapeProblem(name, prior, entry) {
  * - Every other section, such as `settings` and `overrides`, stays as it was.
  * - New and changed entries must be plain lines, so no YAML construct can make them read differently to pnpm than to
  *   this check.
+ * A workspace peer that moves to a release no bump names is added to `unbumped`, a Map from `name@version` to the
+ * integrity the lockfile gives it, for releaseProblems to check against the registry.
  */
-export function lockfileProblems(before, after, harness, bumps = []) {
+export function lockfileProblems(before, after, harness, bumps = [], unbumped = new Map()) {
   const file = "pnpm-lock.yaml";
   if (/[\t\r]/.test(after)) return [`${file}: holds a tab or a carriage return`];
   const top = (text) => splitAt(text.split("\n"), (line) => /^\S/.test(line));
@@ -832,6 +840,7 @@ export function lockfileProblems(before, after, harness, bumps = []) {
     if (section === "importers") continue;
     for (const [name, entry] of newEntries) {
       const prior = oldEntries.get(name);
+      let read;
       if (prior && entry.key === prior.key && entry.body === prior.body) continue;
       if (prior && section === "packages") problems.push(`${file}: changes packages ${name}`);
       else if (!plainEntry(entry.lines)) {
@@ -840,8 +849,8 @@ export function lockfileProblems(before, after, harness, bumps = []) {
         );
       } else if (section === "snapshots" && !entry.lines.every(snapshotLine)) {
         problems.push(`${file}: the snapshot ${name} depends on something other than a registry version`);
-      } else if (section === "snapshots" && typeof snapshotDependencies(entry.body) === "string") {
-        problems.push(`${file}: the snapshot ${name} ${snapshotDependencies(entry.body)}`);
+      } else if (section === "snapshots" && typeof (read = snapshotDependencies(entry.body)) === "string") {
+        problems.push(`${file}: the snapshot ${name} ${read}`);
       } else if (section === "packages" && !registryResolved(entry.lines)) {
         problems.push(`${file}: the new package ${name} doesn't resolve from the npm registry by its integrity alone`);
       }
@@ -864,6 +873,13 @@ export function lockfileProblems(before, after, harness, bumps = []) {
       return entry && snapshotDependencies(entry.body);
     },
     peer: (pkg, name) => declaredPeer(packages, pkg, name),
+    // The integrity a new packages entry resolves `pkg` by, or undefined.
+    integrity: (pkg) =>
+      packages.newEntries
+        .get(pkg)
+        ?.lines.map((line) => /^ {4}resolution: \{integrity: (\S+)\}$/.exec(line)?.[1])
+        .find(Boolean),
+    unbumped,
   };
   const own = `verify/${harness}`;
   const resolution = ownResolution(newEntries.get(own), graph);
@@ -899,8 +915,38 @@ export function lockfileProblems(before, after, harness, bumps = []) {
   return problems;
 }
 
+/**
+ * Says what is wrong with the releases a workspace peer moved to without a bump, given `unbumped` from
+ * lockfileProblems: each must be on the registry with the integrity the lockfile gives it, not deprecated, and at
+ * least MIN_AGE_DAYS old, the age rule the plan holds every bump to. `registry(name)` returns the package's registry
+ * document.
+ */
+export async function releaseProblems(unbumped, registry, now = Date.now()) {
+  const problems = [];
+  for (const [base, integrity] of unbumped) {
+    const [name, version] = [nameOf(base), versionOf(base)];
+    let doc;
+    try {
+      doc = await registry(name);
+    } catch (error) {
+      problems.push(`${base}: ${error?.message ?? error}`);
+      continue;
+    }
+    const published = Date.parse(doc?.time?.[version] ?? "");
+    const release = doc?.versions?.[version];
+    const where = `pnpm-lock.yaml: a workspace peer moves to ${base}, which no bump names, and`;
+    if (!release || Number.isNaN(published)) problems.push(`${where} the registry doesn't hold it`);
+    else if (release.dist?.integrity !== integrity) problems.push(`${where} its integrity isn't the registry's`);
+    else if (release.deprecated) problems.push(`${where} the registry marks it deprecated`);
+    else if (now - published < MIN_AGE_DAYS * 86_400_000) {
+      problems.push(`${where} it is younger than ${MIN_AGE_DAYS} days`);
+    }
+  }
+  return problems;
+}
+
 /** Reads the change from `base` to `head` in the git checkout at `root` and returns every problem with it. */
-function checkUpdate(root, harness, base, head, bumpsText) {
+async function checkUpdate(root, harness, base, head, bumpsText) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const entries = parseRawDiff(git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head));
   const problems = updateProblems(entries, harness);
@@ -917,7 +963,12 @@ function checkUpdate(root, harness, base, head, bumpsText) {
   const show = (rev, file) => git("show", `${rev}:${file}`);
   problems.push(...manifestProblems(show(base, manifest), show(head, manifest), bumps).map((p) => `${manifest}: ${p}`));
   if (changed.has("pnpm-lock.yaml")) {
-    problems.push(...lockfileProblems(show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml"), harness, bumps));
+    const unbumped = new Map();
+    problems.push(
+      ...lockfileProblems(show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml"), harness, bumps, unbumped),
+    );
+    // Only a lockfile that passes needs the registry, so a refused patch makes no request.
+    if (problems.length === 0) problems.push(...(await releaseProblems(unbumped, registryEntry)));
   }
   return problems;
 }
@@ -1039,7 +1090,7 @@ const [command, arg, ...rest] = process.argv.slice(2);
 if (command === "plan") await plan();
 else if (command === "apply" && arg && rest.length === 1) await apply(arg, rest[0]);
 else if (command === "check" && arg && rest.length === 3) {
-  const problems = checkUpdate(process.cwd(), arg, ...rest);
+  const problems = await checkUpdate(process.cwd(), arg, ...rest);
   for (const problem of problems) process.stderr.write(`${commandLine("error", `sdk-updates check: ${problem}`)}\n`);
   if (problems.length > 0) process.exit(1);
   process.stdout.write(`The ${arg} update changes only its pins, its results and the lockfile.\n`);
