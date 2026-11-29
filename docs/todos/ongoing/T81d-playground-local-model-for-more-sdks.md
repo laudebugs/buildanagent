@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81d` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T81b](../done/T81b-playground-local-model-engine.md), [T82](../done/T82-playground-more-sdks.md) |
@@ -11,7 +11,7 @@
 
 ## Goal
 
-Let a reader run the AI SDK listings against the model on their device, as T81b lets them run our SDK's listings. T82 bundles the AI SDK harness, but its scripted model answers in process, so no run sends the `fetch` that T81b's adapter answers. This todo wires the harness to the local model through the seam the pinned `@ai-sdk/openai` offers for a custom endpoint. [T81e](T81e-playground-local-model-for-agents-and-langchain.md) does the same for OpenAI Agents and LangChain.
+Let a reader run the AI SDK listings against the model on their device, as T81b lets them run our SDK's listings. T82 bundles the AI SDK harness, but its scripted model answers in process, so no run sends the `fetch` that T81b's adapter answers. This todo wires the harness to the local model through the seam the pinned `@ai-sdk/openai` offers for a custom endpoint. [T81e](../ready/T81e-playground-local-model-for-agents-and-langchain.md) does the same for OpenAI Agents and LangChain.
 
 ## Context
 
@@ -32,7 +32,7 @@ Let a reader run the AI SDK listings against the model on their device, as T81b 
 
 **Out of scope**
 
-- OpenAI Agents and LangChain ([T81e](T81e-playground-local-model-for-agents-and-langchain.md)).
+- OpenAI Agents and LangChain ([T81e](../ready/T81e-playground-local-model-for-agents-and-langchain.md)).
 - The picker (T81c), Google ADK (T83) and phones (T84).
 - Examples that stay replay-only in T82.
 
@@ -64,7 +64,7 @@ Vitest for the request path over recorded output; the Playwright check against t
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
