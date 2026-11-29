@@ -8,8 +8,9 @@
 //    back under its passage, where a click outside closes it again;
 //  - Escape and Save close a free box as they close any other, and the draft survives every move until then;
 //  - the Notes button opens the panel over a free box without closing it; an Escape meant for the notes panel or the
-//    reading panel closes only that panel; and Home with the reading panel open puts the box back without closing the
-//    panel, the box staying a manual popover until it closes;
+//    reading panel closes only that panel; focus moving from the reading panel to the grip closes the panel; and Home
+//    with the theme list open puts the box back without closing the list, the box staying a manual popover until it
+//    closes;
 //  - an Escape from the header's search box, or one for the header's search panel or menu in a 700px window, where
 //    those are panels and the box can still be free, closes only that and leaves the box with its draft;
 //  - a free box stays inside the window when the window shrinks, and turns into the bottom sheet when it narrows to a
@@ -253,25 +254,38 @@ async function run(name, context) {
   check(!readingOpen, `${name}: Escape closes the reading panel`);
   check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
 
-  // 8d. Home with the reading panel open puts the box back without closing the panel; the box stays manual until it
-  // closes, so nothing else closes, and it is auto again for the next note.
+  // 8d. Home with another popover open puts the box back without closing that popover; the box stays manual until it
+  // closes, so nothing else closes, and it is auto again for the next note. The reading panel can't be that popover:
+  // opening it puts focus inside it, and focus that leaves it for the page closes it (public/scripts/reading-panel.js),
+  // so the grip can't take focus while it is open. The theme list keeps focus on its button and stays open while focus
+  // moves on, so a keyboard reader can reach the grip with it open.
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
+  await page.focus(".notes-pop__grip");
+  const readingAfterFocus = await page.evaluate(() =>
+    document.querySelector("#reading-panel").matches(":popover-open"),
+  );
+  check(!readingAfterFocus, `${name}: focus moving to the grip closes the reading panel, as any focus leaving it does`);
+  check((await read(page)).free, `${name}: and leaves the box free`);
+  await page.click("[data-site-header] [data-theme-picker]");
+  await page.waitForSelector("[data-site-header] [data-theme-panel]:popover-open");
   await page.focus(".notes-pop__grip");
   await page.keyboard.press("Home");
   await page.waitForTimeout(150);
   s = await read(page);
-  const stillReading = await page.evaluate(() => document.querySelector("#reading-panel").matches(":popover-open"));
-  check(stillReading, `${name}: Home on the grip leaves the reading panel open`);
+  const themeOpen = await page.evaluate(() =>
+    document.querySelector("[data-site-header] [data-theme-panel]").matches(":popover-open"),
+  );
+  check(themeOpen, `${name}: Home on the grip leaves the theme list open`);
   check(s.open && !s.free && s.mode === "manual", `${name}: the box is back and stays manual meanwhile (${s.mode})`);
-  check(s.field === DRAFT, `${name}: the draft survives going back with the panel open`);
-  // The reading panel lies over the box, so Cancel is pressed from the keyboard.
+  check(s.field === DRAFT, `${name}: the draft survives going back with the theme list open`);
+  // The theme list may lie over the box, so Cancel is pressed from the keyboard.
   await page.focus('.notes-pop__act[data-action="cancel"]');
   await page.keyboard.press("Enter");
   await page.waitForTimeout(100);
   s = await read(page);
   check(!s.open && s.mode === "auto", `${name}: Cancel closes it and it is auto again (${s.mode})`);
-  await page.evaluate(() => document.querySelector("#reading-panel").hidePopover());
+  await page.evaluate(() => document.querySelector("[data-site-header] [data-theme-panel]").hidePopover());
 
   // 8e. An Escape from the header's search box, which sits in the header at this width, leaves the box open.
   await addNote(page);
