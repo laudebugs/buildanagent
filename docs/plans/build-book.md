@@ -674,7 +674,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T81a](../todos/done/T81a-playground-tool-calling-spike.md) | Playground tool-calling spike: Qwen3 0.6B, 1.7B and 4B through every runnable listing, with a go or no-go rule | T79 | M |
 | [T81b](../todos/ready/T81b-playground-local-model-engine.md) | Playground local model: the WebLLM worker, the tool-call bridge, the header rules and a service-worker test | T81a, T80a | M |
 | [T81c](../todos/ready/T81c-playground-model-picker.md) | Playground model picker, setup dialog and storage notice | T81b | M |
-| [T82](../todos/ready/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
+| [T82](../todos/ongoing/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
 | [T83](../todos/ready/T83-playground-google-adk.md) | Playground: Google ADK with browser shims and a hand-written model class | T82 | M |
 | [T84](../todos/ready/T84-playground-phone-sheet.md) | Playground phone sheet: the scripted model only | T81c | M |
 | [T85](../todos/done/T85-inline-code-tables-movable-note.md) | A soft chip behind inline code, open banded tables, and a note box a reader can drag aside on a desktop (owner's picks A1, B4 and C1, 2026-11-28) | T77 | M |

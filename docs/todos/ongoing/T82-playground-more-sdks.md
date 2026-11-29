@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T82` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T79](../done/T79-playground-runner.md) |
@@ -26,7 +26,7 @@ Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four h
 
 - A `check.ts` stand-in and a resolve step for each of the three harnesses, in the T79 bundler, with the `browser` export condition and the same `node:` check.
 - Bundling and running every example of the three harnesses that has a replay, against the scripted model first. The scripted model enters through each harness's own seam (a scripted `fetch` over the chat-completions wire format, or a `Model` object).
-- With [T81b](T81b-playground-local-model-engine.md) done, the same `fetch` shim serves the local model. T82 does not wait for T81b: the three harnesses run against the scripted model first, and the local model joins whenever T81b lands.
+- With [T81b](../ready/T81b-playground-local-model-engine.md) done, the same `fetch` shim serves the local model. T82 does not wait for T81b: the three harnesses run against the scripted model first, and the local model joins whenever T81b lands.
 - A list of the examples that stay replay-only in these harnesses and why (child processes, a filesystem or an MCP transport).
 
 **Out of scope**
@@ -65,7 +65,7 @@ The T79 bundler's tests extended per harness; the Playwright check extended with
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
