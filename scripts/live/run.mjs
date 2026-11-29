@@ -35,7 +35,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { CATALOG_FILE, newLedger, readCatalog, readLedger, writeLedger } from "./budget.ts";
+import { CATALOG_FILE, KEY_REFUSED_STATUSES, newLedger, readCatalog, readLedger, writeLedger } from "./budget.ts";
 import { exampleOf, KEY_NAMES, LIVE_EXAMPLES_FILE, liveConfigProblems, REPO_ROOT, readLiveConfig } from "./config.mjs";
 import { findSecret, redact } from "./redact.ts";
 
@@ -232,7 +232,8 @@ async function main() {
     if (child.aborted) aborted = { example: example.file, ...child.aborted };
     // A call the provider refused for its key says nothing about the example's flow, so the transcript an earlier run
     // left stays as it was, rather than one that records only the failure or none at all, and the report records none.
-    const refused = child.aborted?.status !== undefined && child.aborted.example === example.file;
+    // The example wrote the ledger, so only a status that refuses a key, at this example, discards its transcript.
+    const refused = KEY_REFUSED_STATUSES.has(child.aborted?.status) && child.aborted.example === example.file;
     if (refused) {
       if (before === null) rmSync(transcript, { force: true });
       else writeFileSync(transcript, before);

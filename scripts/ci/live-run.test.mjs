@@ -1647,7 +1647,10 @@ test("live-diff compares no earlier run's transcript when the run wrote none, an
   ]);
   // An example the job never reached after the stop has no transcript in the report either, so an earlier run's file
   // at its path is not compared, as run.mjs reports such an example.
-  const notRun = { aborted, examples: [{ file: SDK_TRIAGE, provider: "openai", outcome: "not run" }] };
+  const notRun = {
+    aborted,
+    examples: [{ file: SDK_TRIAGE, provider: "openai", outcome: "not run", transcript: null }],
+  };
   const skipped = compareAll(config, { liveDir: dir, report: notRun }).find(
     (r) => r.file === SDK_TRIAGE && r.provider === "openai",
   );
