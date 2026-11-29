@@ -17,7 +17,7 @@
 
 - T81g's Outcome: which models passed its offline test, and whether the test checks WebLLM's own wrapping or a copy.
 - [T81a's rule](../done/T81a-playground-tool-calling-spike.md#the-gono-go-rule-the-owner-confirmed-it-on-2026-11-29-before-any-measurement) and its runner, [`apps/manual/scripts/tool-calling-spike.mjs`](../../../apps/manual/scripts/tool-calling-spike.mjs), with its memory guard (`--min-free-gb`, `--max-swap-gb`).
-- [T81f's report](../../research/book/more-small-models-for-the-playground.md) and its run notes: the manual-bridge figures to compare against, 48 of 95 for Qwen3.5 2B and 49 for MiniCPM5 2B. On 2026-11-29 a separate sampler, kept outside the repository, stopped that run twice when free memory fell below 25%, and the owner closed other apps before the run finished. T81f's todo gives the sampler's thresholds: free memory under 25%, or swap grown by more than 4 GB, checked every 5 seconds.
+- [T81f's report](../../research/book/more-small-models-for-the-playground.md) and its run notes: the manual-bridge figures to compare against, 48 of 95 for Qwen3.5 2B and 49 for MiniCPM5 2B. On 2026-11-29 a separate sampler, kept outside the repository, stopped that run twice when free memory fell below 25%. The owner closed other apps before the run finished. T81f's todo gives the sampler's thresholds: free memory under 25%, or swap grown by more than 4 GB, checked every 5 seconds.
 
 ## Scope
 
@@ -35,8 +35,8 @@
 
 ## Tasks
 
-- [ ] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen, not a verdict: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
-- [ ] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time, and have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
+- [ ] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen only: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
+- [ ] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time. Have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
 - [ ] Run the short check, one model at a time, with `--bridges native`, `--runs 1`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
 - [ ] Run the full measurement for each model that meets the go rule, under the same guard, into `results-native-formats.jsonl` beside it.
 - [ ] Write the result with its fact-check rows: each model's finished runs against its manual-bridge figure, its failure modes, and whether the remaining four models deserve the same test.

@@ -11,7 +11,7 @@
 
 ## Goal
 
-T81f measured six more WebLLM models on the book's tool loops, and none passed. Its report reads the failures as a format mismatch, without having measured it ([report](../../research/book/more-small-models-for-the-playground.md#each-models-own-template-writes-a-different-tool-call-format-so-the-bridges-json-envelope-is-foreign-to-all-six-our-reading)). The manual JSON bridge asks every model for one JSON envelope, while each model's own chat template writes tool calls in a different format. This todo builds a bridge that prompts two models in their own formats, and proves offline that its prompt matches each official template, as text and as tokens. [T81h](T81h-playground-native-tool-formats-gpu-check.md) then runs the models on the GPU. The owner agreed on 2026-11-29 that no GPU run starts for a model until this offline test passes for it.
+T81f measured six more WebLLM models on the book's tool loops, and none passed. Its report reads the failures as a format mismatch but did not measure it ([report](../../research/book/more-small-models-for-the-playground.md#each-models-own-template-writes-a-different-tool-call-format-so-the-bridges-json-envelope-is-foreign-to-all-six-our-reading)). The manual JSON bridge asks every model for one JSON envelope, while each model's own chat template writes tool calls in a different format. This todo builds a bridge that prompts two models in their own formats, and proves offline that its prompt matches each official template, as text and as tokens. [T81h](T81h-playground-native-tool-formats-gpu-check.md) then runs the models on the GPU. The owner agreed on 2026-11-29 that no GPU run starts for a model until this offline test passes for it.
 
 The two models are Qwen3.5 2B, which finished 48 of 95 runs on the manual bridge, and MiniCPM5 2B, which finished 49. The report names them because most of their failures were answers where a tool call belonged, which is the failure the format reading explains. Ministral 3 3B finished more runs, 54, but it failed mostly by stopping at an approval pause, so it does not test the reading.
 
@@ -23,9 +23,9 @@ The two models are Qwen3.5 2B, which finished 48 of 95 runs on the manual bridge
   - Qwen3.5 writes `<tool_call><function=name><parameter=name>` with each value on its own lines, then `</parameter></function></tool_call>`.
   - MiniCPM5 writes `<function name="name"><param name="name">value</param></function>`. It wraps a value that holds `<`, `&` or a newline in `<![CDATA[...]]>`, and writes an empty `<think>` block into earlier assistant turns.
   - Both put tool results in a user turn inside `<tool_response>` tags.
-- Each mlc-ai build's `mlc-chat-config.json`: WebLLM wraps messages with this `conv_template`, not with the Jinja template. Qwen3.5 2B's sets `"use_function_calling": false`, and its `roles` holds only user and assistant, though `role_templates` has a `tool` entry.
+- Each mlc-ai build's `mlc-chat-config.json`: WebLLM wraps messages with this `conv_template`, not with the Jinja template. Qwen3.5 2B's file sets `"use_function_calling": false`, and its `roles` holds only user and assistant, though `role_templates` has a `tool` entry.
 - web-llm 0.2.89's `ResponseFormat` accepts `structural_tag` (`lib/openai_api_protocols/chat_completion.d.ts`). Its grammar engine, `@mlc-ai/web-xgrammar` 0.1.27, offers `triggered_tags`, `tag` and `qwen_xml_parameter` formats (`lib/structural_tag.d.ts`).
-- [`@huggingface/jinja`](https://www.npmjs.com/package/@huggingface/jinja) renders a Jinja chat template in JavaScript. Its latest version was 0.5.13, published 2026-11-12, as of November 2026.
+- [`@huggingface/jinja`](https://www.npmjs.com/package/@huggingface/jinja) renders a Jinja chat template in JavaScript. In November 2026, its latest version was 0.5.13, published 2026-11-12.
 
 ## Scope
 
@@ -33,7 +33,7 @@ The two models are Qwen3.5 2B, which finished 48 of 95 runs on the manual bridge
 
 - A native-format bridge for the two families, beside the manual bridge. The runner's `--bridges` option gains a value for it, `native`, and its existing `--out` option names the results file. The playground keeps the manual bridge.
 - Each family's tools block and tool results as its template writes them, a `structural_tag` constraint, and a parser for each call format, CDATA included.
-- An offline Vitest test that renders each official template with `@huggingface/jinja` and compares the result with what the bridge plus WebLLM's conversation template build. It compares them as text, and as token ids tokenized the way WebLLM tokenizes the prompt. The fixtures cover a system prompt, tools, one call, one result and two results in a row, and fix the template variables that change the render: `add_generation_prompt` and, for Qwen3.5, `enable_thinking`.
+- An offline Vitest test that renders each official template with `@huggingface/jinja` and compares the result with what the bridge plus WebLLM's conversation template build. It compares them as text, and as token ids made as WebLLM makes them from the prompt. The fixtures cover a system prompt, tools, one call, one result and two results in a row, and fix the template variables that change the render: `add_generation_prompt` and, for Qwen3.5, `enable_thinking`.
 
 **Out of scope** (and which todo covers it)
 
