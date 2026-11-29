@@ -3,8 +3,8 @@
   "example": "01-hello-session",
   "file": "verify/pi/examples/01-hello-session.ts",
   "harness": "verify/pi",
-  "pin": "@earendil-works/pi-coding-agent@1.6.0",
-  "mock": "@earendil-works/pi-ai@1.6.0",
+  "pin": "@earendil-works/pi-coding-agent@1.7.0",
+  "mock": "@earendil-works/pi-ai@1.7.0",
   "events": [
     {
       "kind": "request",
