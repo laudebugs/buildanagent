@@ -102,9 +102,9 @@ export const MORE_LIBRARY_COMMIT = "5b7251f3bdce957be2a7bf73a6f6c560d9874df4";
  * T81f's models, in the order they run: by `vram_required_MB` in WebLLM 0.2.89's prebuilt entry, smallest first. Each
  * pins its mlc-ai repository's commit, read from the Hugging Face API on 2026-11-29, and its library's path under
  * MORE_LIBRARY_COMMIT. `thinkingSwitch` says whether the model's chat template has Qwen3's `enable_thinking` switch,
- * read from its tokenizer_config.json or chat_template.jinja: the manual bridge turns thinking off only for those, as
- * it does for Qwen3 (manual-bridge.ts). None has a Transformers.js entry, and WebLLM's `tools` parameter refuses them
- * all, because none is in web-llm 0.2.89's `functionCallingModelIds`, so they run only through the manual bridge.
+ * read from its tokenizer_config.json or chat_template.jinja. The manual bridge turns thinking off only for those, as
+ * it does for Qwen3 (manual-bridge.ts). None has a Transformers.js entry, and none is in web-llm 0.2.89's
+ * `functionCallingModelIds`, so WebLLM's `tools` parameter refuses them all. They run only through the manual bridge.
  */
 export const MORE_MODELS = {
   "lfm2.5-1.2b": {
