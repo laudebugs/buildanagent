@@ -4,7 +4,8 @@
 // without calling a tool fails, as "no-tool-call".
 //
 // A run not measured is one recorded as a runtime error because the page, its context or the browser had already
-// closed: the model never got to answer it. Such a row says nothing about the model, so the share leaves it out and the
+// closed: the model never got to answer it. The runner marks such a row `unmeasured: true`; rows written before that
+// field existed are found by Playwright's error text instead. Such a row says nothing about the model, so the share leaves it out and the
 // table counts it apart. The runner reruns these runs on resume.
 //
 // The rule: a model passes with a bridge when at least 80% of its runs finish, and passes when it passes with either
@@ -26,8 +27,13 @@ const RUNS_PER_LISTING = 5;
 /** Playwright's message when the page, its context or the browser closed under a call. */
 const CLOSED = /Target page, context or browser has been closed|Target closed|Browser has been closed/;
 
-/** Whether a record is a run the model never got to answer, because the page or the browser had already closed. */
+/**
+ * Whether a record is a run the model never got to answer, because the page or the browser had already closed. The
+ * runner writes `unmeasured: true` on such rows; the rows committed before that field existed carry only Playwright's
+ * English error text, so the text match stays as a fallback for them.
+ */
 export function notMeasured(record) {
+  if (record.unmeasured === true) return true;
   return record.outcome === "runtime-error" && CLOSED.test(record.detail ?? "");
 }
 

@@ -5,7 +5,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The built book, `apps/manual/dist/`. */
@@ -16,6 +16,13 @@ export const browserEnv = { PATH: process.env.PATH ?? "", HOME: tmpdir(), LANG: 
 
 const require = createRequire(import.meta.url);
 
+/** Whether `error` says only that a module is not installed, as against a module that is there but fails to load. */
+const isMissing = (error) => error?.code === "MODULE_NOT_FOUND" || error?.code === "ERR_MODULE_NOT_FOUND";
+
+const NOT_INSTALLED =
+  "Playwright is not installed: add playwright or playwright-core to the workspace, install playwright globally, " +
+  "or name a playwright-core folder with --playwright <path> or PLAYWRIGHT_CORE";
+
 /**
  * Playwright: `playwright` or `playwright-core` from the workspace, else the package folder `explicit` names, else
  * `playwright` from npm's global folder, where the cloud sessions install it. Throws when none of them loads.
@@ -24,17 +31,29 @@ export function loadPlaywright(explicit) {
   for (const name of ["playwright", "playwright-core"]) {
     try {
       return require(name);
-    } catch {}
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+    }
   }
-  if (explicit !== undefined) return createRequire(join(explicit, "x.js"))(explicit);
+  if (explicit !== undefined) {
+    try {
+      return createRequire(join(explicit, "x.js"))(explicit);
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      throw new Error(`${NOT_INSTALLED}; ${explicit} holds no Playwright`, { cause: error });
+    }
+  }
+  let global;
   try {
-    const global = execFileSync("npm", ["root", "-g"], { encoding: "utf8", env: browserEnv }).trim();
+    global = execFileSync("npm", ["root", "-g"], { encoding: "utf8", env: browserEnv }).trim();
+  } catch (error) {
+    throw new Error(NOT_INSTALLED, { cause: error });
+  }
+  try {
     return createRequire(join(global, "x.js"))("playwright");
-  } catch {
-    throw new Error(
-      "Playwright is not installed: add playwright or playwright-core to the workspace, install playwright globally, " +
-        "or name a playwright-core folder with --playwright <path> or PLAYWRIGHT_CORE",
-    );
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+    throw new Error(NOT_INSTALLED, { cause: error });
   }
 }
 
@@ -65,10 +84,20 @@ const TYPES = {
  */
 export async function serveDir(root, { port = 0, fallback, noStore = false } = {}) {
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname));
+    let path;
+    try {
+      path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname));
+    } catch {
+      response.statusCode = 400;
+      response.end("bad request");
+      return;
+    }
+    // `root` may end in a separator (dist/ does) or not; either way a path must sit inside it, not beside it.
+    const base = root.endsWith(sep) ? root : root + sep;
+    const inside = (candidate) => candidate === base.slice(0, -1) || candidate.startsWith(base);
     let file = join(root, path);
-    if (file.startsWith(root) && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
-    if (!file.startsWith(root) || !existsSync(file)) {
+    if (inside(file) && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    if (!inside(file) || !existsSync(file)) {
       if (fallback === undefined) {
         response.statusCode = 404;
         response.end("not found");
@@ -78,7 +107,18 @@ export async function serveDir(root, { port = 0, fallback, noStore = false } = {
     }
     response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
     if (noStore) response.setHeader("cache-control", "no-store");
-    createReadStream(file).pipe(response);
+    const stream = createReadStream(file);
+    stream.on("error", () => {
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+      response.removeHeader("content-type");
+      response.removeHeader("cache-control");
+      response.statusCode = 404;
+      response.end("not found");
+    });
+    stream.pipe(response);
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);

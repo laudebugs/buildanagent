@@ -40,9 +40,11 @@
 // 2026-11-29 stalled for 20 minutes that way. So the runner also gives each run --timeout plus a minute: when no result
 // has come back by then, it closes this Chrome, records the run as a `timeout` that says the page stopped responding,
 // and opens a fresh Chrome with the model for the next run. A run whose page or browser closed under it for any other
-// reason is not recorded: the runner reopens Chrome and goes on, and a later resume runs it again.
+// reason is recorded with `unmeasured: true`, which the summary counts apart: the runner reopens Chrome and goes on,
+// and a later resume runs it again. A page that crashed under a run is a failure of that run: it is recorded as a
+// `runtime-error` that says the page crashed, and the runner reopens Chrome.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,13 +106,11 @@ const GRACE_MS = 60_000;
  * The only variables Chrome and the build inherit: no provider key or other secret passes through, and HOME is a
  * fresh temporary folder. The Chrome profile, which holds the model cache, is passed to Chrome explicitly.
  */
-const childEnv = (() => {
-  let env;
-  return () => {
-    env ??= { ...browserEnv, HOME: mkdtempSync(join(tmpdir(), "tool-spike-home-")), TMPDIR: tmpdir() };
-    return env;
-  };
-})();
+let childHome;
+const childEnv = () => {
+  childHome ??= mkdtempSync(join(tmpdir(), "tool-spike-home-"));
+  return { ...browserEnv, HOME: childHome, TMPDIR: tmpdir() };
+};
 
 function options() {
   const { values } = parseArgs({
@@ -200,7 +200,7 @@ function buildHarness(outdir) {
  * The keys of the runs the results file already holds. A run recorded while its page or browser had already closed
  * never reached the model, so it is left out and runs again.
  */
-function finishedKeys(out) {
+export function finishedKeys(out) {
   if (!existsSync(out)) return new Set();
   const keys = new Set();
   for (const line of readFileSync(out, "utf8").split("\n")) {
@@ -264,8 +264,17 @@ async function launch(playwright, opts) {
   });
 }
 
-async function openHarness(context, origin) {
-  const page = context.pages()[0] ?? (await context.newPage());
+/**
+ * A fresh page with the harness loaded; the context's other pages close, so a page that failed leaves nothing behind.
+ * Every page gets the same listeners, and `session.crashed` records a crash of the page.
+ */
+async function openHarness(context, origin, session) {
+  const old = context.pages();
+  const page = await context.newPage();
+  for (const other of old) await other.close().catch(() => {});
+  page.on("crash", () => {
+    session.crashed = true;
+  });
   page.on("console", (message) => {
     if (message.text().startsWith("[spike]")) process.stdout.write(`    ${message.text()}\n`);
   });
@@ -276,13 +285,13 @@ async function openHarness(context, origin) {
 }
 
 /** Thrown when a page's call returns nothing within `ms`: the page stopped responding. */
-class PageStalled extends Error {}
+export class PageStalled extends Error {}
 
 /** Thrown when Chrome has no WebGPU adapter, which no cell can run without, so the whole run stops. */
 class NoWebGPU extends Error {}
 
 /** `page.evaluate(fn, arg)`, raced against `ms`; a call still pending then rejects with `PageStalled`. */
-async function evaluateWithin(page, fn, arg, ms) {
+export async function evaluateWithin(page, fn, arg, ms) {
   let timer;
   const call = page.evaluate(fn, arg);
   // The call rejects once the context closes; that rejection is handled here when the timer has already won.
@@ -303,16 +312,17 @@ async function evaluateWithin(page, fn, arg, ms) {
 async function openSession(playwright, opts, origin, cell) {
   // A fresh Chrome for each session: closing it returns the model's GPU and WebAssembly memory to macOS.
   const context = await launch(playwright, opts);
-  const session = { context, closed: false };
+  const session = { context, closed: false, crashed: false };
+  // Only the context or the browser closing sets `closed`; a page crash is a failed run, not a closed browser.
   context.on("close", () => {
+    session.closed = true;
+  });
+  context.browser()?.on("disconnected", () => {
     session.closed = true;
   });
   try {
     session.browserVersion = context.browser()?.version() ?? "unknown";
-    session.page = await openHarness(context, origin);
-    session.page.on("crash", () => {
-      session.closed = true;
-    });
+    session.page = await openHarness(context, origin, session);
     session.gpu = await session.page.evaluate(() => globalThis.toolSpike.gpuInfo());
     if (!session.gpu.available) {
       throw new NoWebGPU("WebGPU has no adapter in this Chrome; run it headed (without --headless)");
@@ -394,7 +404,9 @@ async function main() {
             try {
               session = await openSession(playwright, opts, origin, cell);
             } catch (error) {
+              if (error instanceof NoWebGPU) throw error;
               console.log(`${cell.name}: stopped, because Chrome could not be reopened: ${error.message}`);
+              process.exitCode = 1;
               break;
             }
           }
@@ -433,12 +445,22 @@ async function main() {
               };
               await context.close().catch(() => {});
               session = undefined;
-            } else if (session.closed || notMeasured({ outcome: "runtime-error", detail: error.message })) {
-              // The page or the browser closed under the run, so the model never answered it: record nothing.
-              console.log(`  ${listing.name} #${run}: not measured, the page closed (${error.message}); reopening`);
+            } else if (session.crashed) {
+              // The page crashed under the run: the run failed, so record it, then open a fresh Chrome.
+              result = { outcome: "runtime-error", modes: ["runtime-error"], detail: "page crashed" };
               await context.close().catch(() => {});
               session = undefined;
-              continue;
+            } else if (session.closed || notMeasured({ outcome: "runtime-error", detail: error.message })) {
+              // The page or the browser closed under the run, so the model never answered it: record the run as
+              // unmeasured, which a resume runs again, and open a fresh Chrome.
+              result = {
+                outcome: "runtime-error",
+                modes: ["runtime-error"],
+                detail: `the page closed under the run: ${error.message}`,
+                unmeasured: true,
+              };
+              await context.close().catch(() => {});
+              session = undefined;
             } else {
               // The page itself failed, such as a lost GPU device: record the run, then reload the page and the model.
               result = {
@@ -446,8 +468,14 @@ async function main() {
                 modes: ["runtime-error"],
                 detail: `the page failed: ${error.message}`,
               };
-              session.page = await openHarness(context, origin).catch(() => page);
-              await session.page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec).catch(() => {});
+              try {
+                session.page = await openHarness(context, origin, session);
+                await session.page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec);
+              } catch {
+                // The page cannot be recovered: close this Chrome so the next run opens a fresh one.
+                await context.close().catch(() => {});
+                session = undefined;
+              }
             }
           }
           clearInterval(watchdog);
@@ -474,6 +502,7 @@ async function main() {
     }
   } finally {
     server.close();
+    if (childHome !== undefined) rmSync(childHome, { recursive: true, force: true });
   }
   console.log(`results: ${shown}`);
 }
