@@ -103,3 +103,15 @@
 .cm-gutterElement.cm-playground-editable-gutter {
   box-shadow: inset -2px 0 0 var(--panel-terracotta);
 }
+
+/* The editor's description, for assistive technology only: the gutter bar, in words. */
+.cm-playground-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

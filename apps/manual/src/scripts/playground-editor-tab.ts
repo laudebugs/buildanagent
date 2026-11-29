@@ -84,16 +84,10 @@ export function addEditorTab(tab: EditorTab): void {
   // The bar beside the editable lines, explained in one line (design D, the owner's choice of 2026-11-29). It names no
   // line numbers, so it stays true when the reader adds or removes lines.
   const lockedNote = element("p", "playground__locked-note");
-  lockedNote.id = `playground-locked-${tab.content.id || Math.random().toString(36).slice(2)}`;
   const mark = element("span", "playground__locked-mark");
   mark.setAttribute("aria-hidden", "true");
-  // A screen reader cannot see the bar, so it hears which lines those are.
-  lockedNote.append(
-    mark,
-    "Edit the marked lines",
-    element("span", "visually-hidden", ", the listing's own; the lines folded above and below it are locked"),
-    ". The rest is the book's example, locked so its checks still hold.",
-  );
+  // The editor describes the same lines in words for a reader who cannot see the bar (describeEditable in editor.ts).
+  lockedNote.append(mark, "Edit the marked lines. The rest is the book's example, locked so its checks still hold.");
   // These show once the editor has loaded; until then the tab shows the book's code, which nobody can edit, and Run
   // runs it as printed.
   for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = true;
@@ -280,7 +274,6 @@ export function addEditorTab(tab: EditorTab): void {
         lines: tab.lines,
         typesUrl: tab.files.types.url,
         label: tab.label,
-        describedBy: lockedNote.id,
         onDiagnostics: renderStrip,
         onEdit: (now) => {
           edited = now;

@@ -92,6 +92,11 @@ async function checkTheme(browser, origin, colorScheme) {
     return tab.querySelector(".playground__toolbar").getBoundingClientRect().top >= editor.bottom;
   });
   assert.ok(below, "the toolbar sits below the editor");
+  const sides = await panel.evaluate((tab) => ({
+    start: tab.querySelector(".playground__run-row").getBoundingClientRect().right,
+    end: tab.querySelector(".playground__editor-tools").getBoundingClientRect().left,
+  }));
+  assert.ok(sides.start <= sides.end, "Run and Reset sit left of Format and Wrap lines");
 
   // The bar in the gutter marks exactly the listing's lines, and the caption explains it to every reader.
   const marked = () =>
@@ -102,8 +107,13 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.deepEqual(await marked(), span, "the gutter bar marks the listing's lines");
   const caption = panel.locator(".playground__locked-note");
   assert.match(await caption.innerText(), /^Edit the marked lines/);
-  const describedBy = await panel.locator(".cm-content").getAttribute("aria-describedby");
-  assert.equal(describedBy, await caption.getAttribute("id"), "the editor points screen readers at the caption");
+  // The description must live in the editor's own shadow root: an id reference does not cross the boundary.
+  const description = await panel.evaluate((tab) => {
+    const root = tab.querySelector(".playground__editor").shadowRoot;
+    const id = root.querySelector(".cm-content").getAttribute("aria-describedby");
+    return root.getElementById(id)?.textContent ?? "";
+  });
+  assert.match(description, /^You can edit the listing's lines/, "the editor's description resolves in its root");
 
   // A keystroke in the read-only context changes nothing.
   await content.click();
@@ -289,6 +299,24 @@ async function checkTheme(browser, origin, colorScheme) {
     "the book's policy refuses nothing the editor does",
   );
   await context.close();
+
+  // When the editor cannot load, the tab keeps the book's code: the editor-only controls stay hidden, and Run still
+  // runs the listing as printed.
+  const broken = await browser.newContext({ colorScheme, viewport: { width: 1440, height: 900 } });
+  const without = await broken.newPage();
+  await without.route(/\/_astro\/editor\.[^/]*\.js$/, (route) => route.abort());
+  await without.goto(`${origin}${CHAPTER}`);
+  await without.waitForSelector(".playground-try");
+  await without.locator(".playground-try").first().click();
+  const tab = without.locator("#playground [role=tabpanel]:not([hidden])");
+  await tab.locator(".playground__run").waitFor();
+  await without.waitForTimeout(1500);
+  for (const hidden of [".playground__locked-note", ".playground__reset", ".playground__editor-tools"]) {
+    assert.ok(await tab.locator(hidden).isHidden(), `${hidden} stays hidden without the editor`);
+  }
+  await tab.locator(".playground__run").click();
+  await tab.locator(".playground__checks").waitFor({ timeout: 30_000 });
+  await broken.close();
 }
 
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */

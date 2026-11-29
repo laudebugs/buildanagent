@@ -74,3 +74,11 @@ export function checkLine(text: string, message: string, lines: LineRange): stri
   const line = sorted.find((at) => at >= lines.first && at <= lines.last) ?? first;
   return line >= lines.first && line <= lines.last ? `line ${line}` : `line ${line}, outside this listing`;
 }
+
+/** Which lines the reader may edit and which are locked, in words, for the editor's description. */
+export function describeEditable(region: { before?: Span; after?: Span }): string {
+  const sides = [region.before && "above", region.after && "below"].filter(Boolean).join(" and ");
+  return sides === ""
+    ? "You can edit every line: the whole file is the listing."
+    : `You can edit the listing's lines, marked in the gutter. The lines ${sides} it are the book's example, locked so its checks still hold.`;
+}

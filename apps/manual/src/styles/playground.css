@@ -412,8 +412,6 @@ html[data-playground-folded] .playground__divider {
 }
 
 .playground__editor-tools[hidden],
-.playground__locked-note[hidden],
-.playground__reset[hidden],
 .playground__editor[hidden],
 .playground__strip[hidden],
 .playground__progress[hidden],

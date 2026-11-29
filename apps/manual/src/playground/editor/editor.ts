@@ -38,7 +38,7 @@ import { capitalsAsConstants } from "./capitals.js";
 import { editableSpan } from "./editable.js";
 import editorCss from "./editor.css?inline";
 import { editorTypescript, kindHighlighter } from "./kinds.js";
-import { type LineRange, regionOf, type Span } from "./region.js";
+import { describeEditable, type LineRange, regionOf, type Span } from "./region.js";
 import { panelTheme } from "./theme.js";
 
 const workers = new Map<string, Promise<WorkerShape>>();
@@ -143,6 +143,9 @@ export interface CompileProblem {
   readonly line?: number;
 }
 
+/** The id of the editor's description, unique within its shadow root, which each editor has to itself. */
+const EDITABLE_ID = "playground-editable-lines";
+
 /** One row of the diagnostics strip: the line, then the message, as the owner's chosen design shows them. */
 export interface StripRow {
   /** Where the problem is: "Line 12" in the editor, or another file's path and line for a compile error there. */
@@ -186,8 +189,6 @@ export interface EditorOptions {
   readonly onEdit: (edited: boolean) => void;
   /** The listing's label, which names the editor for assistive technology. */
   readonly label: string;
-  /** The id of the text that says which lines the reader may edit, which the editor's content points at. */
-  readonly describedBy?: string;
 }
 
 /** Builds the editor in `parent`. The TypeScript features arrive when the worker has loaded the types pack. */
@@ -278,7 +279,8 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     ]),
     EditorView.contentAttributes.of({
       "aria-label": `Editor for ${options.label}`,
-      ...(options.describedBy === undefined ? {} : { "aria-describedby": options.describedBy }),
+      // The description sits in the editor's own shadow root: an id reference does not cross the shadow boundary.
+      "aria-describedby": EDITABLE_ID,
     }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
@@ -308,7 +310,12 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   sheet.replaceSync(editorCss);
   shadow.adoptedStyleSheets = [sheet];
   const mount = document.createElement("div");
-  shadow.append(mount);
+  // What the gutter bar shows, in words, for a reader who cannot see it, naming only the sides that are folded.
+  const description = document.createElement("p");
+  description.id = EDITABLE_ID;
+  description.className = "cm-playground-description";
+  description.textContent = describeEditable(region);
+  shadow.append(description, mount);
   const view = new EditorView({
     parent: mount,
     root: shadow,
