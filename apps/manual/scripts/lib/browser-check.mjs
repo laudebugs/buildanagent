@@ -170,19 +170,22 @@ export async function selectIn(page, paragraphIndex, from, length) {
 }
 
 /**
- * Clicks the Notes button the reader can see: the corner one, or on a phone the toolbar's at the window's foot
- * (src/components/SiteHeader.astro). The toolbar slides away with the header while the reader scrolls down, so on a
- * phone this first scrolls up a little, as a reader does, to bring it back.
+ * Clicks the button matching `selector` that the reader can see: a header button on a desktop, or on a phone the
+ * toolbar's tool at the window's foot (src/components/SiteHeader.astro). The toolbar slides away with the header while
+ * the reader scrolls down, so this first scrolls up a little, as a reader does, to bring both back.
  */
-export async function clickNotes(page) {
+export async function clickShown(page, selector) {
   if (await page.evaluate(() => document.documentElement.hasAttribute("data-header-hidden"))) {
     await page.evaluate(() => window.scrollBy(0, -40));
     await page.waitForFunction(() => !document.documentElement.hasAttribute("data-header-hidden"));
     // The toolbar slides back in 0.2s.
     await page.waitForTimeout(300);
   }
-  await page.click(":is(.notes-open, [data-tool-notes]):visible");
+  await page.click(`${selector}:visible`);
 }
+
+/** Clicks the Notes button the reader can see: the corner one, or on a phone the toolbar's (see clickShown). */
+export const clickNotes = (page) => clickShown(page, ":is(.notes-open, [data-tool-notes])");
 
 /** Waits for the popover that a selection in the article offers. */
 export async function waitForOffer(page) {

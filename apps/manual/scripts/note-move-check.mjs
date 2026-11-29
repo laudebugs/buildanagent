@@ -23,7 +23,7 @@
 //
 //   node scripts/note-move-check.mjs   (or: pnpm --filter @buildanagent/manual check:note-move)
 import assert from "node:assert/strict";
-import { browserEnv, clickNotes, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
+import { browserEnv, clickNotes, clickShown, loadPlaywright, selectIn, serveDist } from "./lib/browser-check.mjs";
 
 const playwright = loadPlaywright();
 const { server, origin } = await serveDist();
@@ -247,7 +247,7 @@ async function run(name, context) {
   check(s.open && s.free && s.field === DRAFT, `${name}: and leaves the free box open with its draft`);
 
   // 8c. Escape meant for the reading panel closes only the reading panel.
-  await page.click("[data-reading-button]:visible");
+  await clickShown(page, "[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
@@ -261,7 +261,7 @@ async function run(name, context) {
   // moves focus inside, and public/scripts/reading-panel.js closes the desktop panel when focus leaves for the page,
   // so it closes as soon as the grip takes focus. (runHeader covers the reading panel's sheet.) Opening the theme list
   // moves no focus, and the list has no focusout rule, so a keyboard reader can reach the grip with it open.
-  await page.click("[data-reading-button]:visible");
+  await clickShown(page, "[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
   await page.focus(".notes-pop__grip");
   const readingAfterFocus = await page.evaluate(() =>
@@ -269,7 +269,7 @@ async function run(name, context) {
   );
   check(!readingAfterFocus, `${name}: focus moving to the grip closes the reading panel, as any focus leaving it does`);
   check((await read(page)).free, `${name}: and leaves the box free`);
-  await page.click("[data-theme-picker]:visible");
+  await clickShown(page, "[data-theme-picker]");
   await page.waitForSelector(`${THEME_PANEL}:popover-open`);
   await page.focus(".notes-pop__grip");
   await page.keyboard.press("Home");
@@ -378,7 +378,7 @@ async function runHeader(name, context) {
   await addNote(page);
   await page.fill(".notes-pop__field", DRAFT);
   await drag(page, 40, 200);
-  await page.click("[data-reading-button]:visible");
+  await clickShown(page, "[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
   const sheet = await page.evaluate(() => document.querySelector("#reading-panel").hasAttribute("data-sheet"));
   check(sheet, `${name}: the reading panel is a sheet at this width`);
