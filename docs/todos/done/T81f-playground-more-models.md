@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81f` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T81a](../done/T81a-playground-tool-calling-spike.md) |
@@ -119,16 +119,16 @@ The five Apache-2.0 models need what Qwen3 has now: the licence's name and a lin
 - [x] Measure each build's download at a pinned revision, with its library.
 - [x] Add the six models to the harness with their revisions pinned and their own results file, and test it offline.
 - [x] Order the runs by `vram_required_MB`, smallest first.
-- [ ] Run the six models, one at a time, smallest first, with `--min-free-gb 3`, the `--max-swap-gb` the coordinator sets, and a separate sampler of `memory_pressure -Q` and `sysctl vm.swapusage` every 5 seconds that stops everything if free memory drops under 25% or swap grows by more than 4 GB.
-- [ ] Summarise the results with `tool-calling-summary.mjs`, and draft the report and its fact-check log with `/anthropic-skills:writing`.
-- [ ] Recommend which models, if any, the picker should add, and which one, if any, T84's phone sheet could offer.
+- [x] Run the six models, one at a time, smallest first, with `--min-free-gb 3`, the `--max-swap-gb` the coordinator sets, and a separate sampler of `memory_pressure -Q` and `sysctl vm.swapusage` every 5 seconds that stops everything if free memory drops under 25% or swap grows by more than 4 GB.
+- [x] Summarise the results with `tool-calling-summary.mjs`, and draft the report and its fact-check log with `/anthropic-skills:writing`.
+- [x] Recommend which models, if any, the picker should add, and which one, if any, T84's phone sheet could offer.
 
 ## Acceptance criteria
 
-- [ ] `results-more-models.jsonl` holds 95 measured runs for each model that loads, or a `load-error` row that says why it did not; T81a's `results.jsonl` is unchanged.
-- [ ] The report gives each model's finished runs, strict count, failure modes, median time per run, licence, download size and VRAM, and names the machine and browser.
-- [ ] Every figure has a row in the report's fact-check log, and `pnpm fact-check-logs` passes.
-- [ ] The recommendation names the picker's candidates, and the dialog's extra terms for each.
+- [x] `results-more-models.jsonl` holds 95 measured runs for each model that loads, or a `load-error` row that says why it did not; T81a's `results.jsonl` is unchanged.
+- [x] The report gives each model's finished runs, strict count, failure modes, median time per run, licence, download size and VRAM, and names the machine and browser.
+- [x] Every figure has a row in the report's fact-check log, and `pnpm fact-check-logs` passes.
+- [x] The recommendation names the picker's candidates, and the dialog's extra terms for each.
 
 ## Tests
 
@@ -143,11 +143,19 @@ The new report and its fact-check log in `docs/research/book/`, `AGENTS.md`'s `b
 - WebLLM's entry for LFM2.5 sets `max_history_size: 1`, and the engine resets the chat before each request anyway, so no run should depend on it.
 - The machine once rebooted from a model run; the runner's memory guard and the separate sampler both stop the run before memory runs out.
 
+## Outcome
+
+None of the six passes T81a's rule on the manual JSON bridge, so the picker adds none and keeps Qwen3 1.7B and 4B. Ministral 3 3B finished the most, 54 of 95 runs, then MiniCPM5 2B with 49, Qwen3.5 2B with 48, Qwen3.5 0.8B with 7, SmolLM2 1.7B with 2 and LFM2.5 1.2B with none; the rule needs 76. Five of the six failed mostly by answering where a tool call belonged. Ministral 3 called tools but stopped at an approval pause in 19 runs. Two runs, one on each Qwen3.5 model, failed inside WebLLM with `GrammarMatcherInitError` before the model wrote a token. Of the four that WebLLM marks `low_resource_required`, the three that ask for under 2 GB of VRAM finished 0, 7 and 2 runs, and Ministral 3 asks for 2,864 MB, so T84's phone sheet gets no local model from this set and stays on the scripted model.
+
+Our reading, not a measured finding: the bridge's JSON envelope is no model's trained tool format. Each original chat template writes a different one, and WebLLM runs MLC's simpler conversation template in place of it. The report proposes a follow-up that prompts each family in its own format through WebLLM's `structural_tag`, built in two layers: first an offline test that renders each official template and compares it with what the bridge and WebLLM build, then a short GPU check on MiniCPM5 2B and Qwen3.5 2B before any full run. Adding any model to the picker stays the owner's decision. Evidence: [the report](../../research/book/more-small-models-for-the-playground.md), its [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md) with 51 rows, and [`summary-more-models.txt`](../../research/book/tool-calling-spike-run/summary-more-models.txt).
+
+The memory sampler stopped the run twice, at 15:16 and 15:33 on 2026-11-29, when free memory fell below 25%. The first time, the runner ignored the sampler's SIGTERM, so the sampler now sends SIGKILL. The run finished after the owner closed other apps (`run-notes.txt`).
+
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
