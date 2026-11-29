@@ -50,9 +50,11 @@
 
 ## Outcome
 
-Run on 2026-11-29, X15 found 6 Bun-only failures, not 5, because X16 added a test that fails the same way as the others. None is a new gap. Five tests fail on `module.registerHooks` (gap 2, X8) when their child process preloads `scripts/transcripts/source-condition.mjs`. A sixth, "every listed example runs live against a stub...", fails on that and on Miniflare's `ECONNREFUSED` (gap 1, X7). With the hook skipped, the children also stop on `@buildanagent/sdk` and `@earendil-works/pi-schema` resolution (gap 3, X9), so X8 alone won't turn these green.
+Run on 2026-11-29, X15 found 6 Bun-only failures, not 5, because X16 added tests to the file. None is a new Bun gap. Each fails on `module.registerHooks` (gap 2), because its child process preloads `scripts/transcripts/source-condition.mjs`. Four tests fail on that alone. Two loop over every listed example, so they have more causes: the `registerHooks` failure, the 5-second limit below and, before X7, Miniflare's `ECONNREFUSED` on the Cloudflare example (gap 1, which X7 has since fixed in that run path, though nobody has measured it past the `registerHooks` failure).
 
-One cause was new and cheap: Bun's runner stops a test after 5 seconds, and three tests take 5 to 10 seconds under Node. A timed-out test's body kept running and failed an unrelated test, which made a seventh failure. The three tests now pass `{ timeout: 120_000 }`. Under Bun the file went from 45 passing and 9 failing to 46 and 8; under Node it still passes 52 and fails the 2 `unshare -rn` tests. CI plan §3h gap 9 records each cause. The Node-side hang stays out of scope.
+X8 changed only `scripts/transcripts/book-examples.ts`, so with X8 and X9 merged these tests still fail on `registerHooks`. The `Cannot find package '@earendil-works/pi-schema'` error X15 saw came from its own experiment, an extra global `--conditions source`, so X9 isn't involved. The tests need X8's tsconfig-paths approach applied to their own spawns. [X19](../ready/X19-live-run-bun-source-condition.md) owns that; the owner decided so on 2026-11-29.
+
+One cause was new and cheap: Bun's runner stops a test after 5 seconds, and three tests take about 5 to 12 seconds under Node. A timed-out test's body kept running and failed an unrelated test, which made a seventh failure. The three tests now pass `{ timeout: SLOW_TEST_TIMEOUT_MS }` (120 000 ms). Under Bun the file went from 45 passing and 9 failing to 46 and 8; under Node it still passes 52 and fails the 2 `unshare -rn` tests. CI plan §3h gap 9 records each cause. The Node-side hang stays out of scope.
 
 ## Tests
 
