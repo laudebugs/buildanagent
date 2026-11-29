@@ -9,7 +9,7 @@
 import type { AssistantMessage, FauxResponseStep, Model, Message as PiMessage } from "@earendil-works/pi-ai";
 import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { streamSimple as streamOpenAI } from "@earendil-works/pi-ai/api/openai-responses";
-import { denyHostTools, guardedCall, type LiveConfig, live } from "../../../../scripts/live/live.ts";
+import { denyHostTools, guardedCall, isKeyRefused, type LiveConfig, live } from "../../../../scripts/live/live.ts";
 
 export { live };
 
@@ -46,6 +46,17 @@ function providerModel(config: LiveConfig): Model<"anthropic-messages"> | Model<
 const toolNames = (messages: readonly PiMessage[]): string[] =>
   messages.flatMap((message) => (message.role === "system" ? (message.toolsAdded ?? []).map((tool) => tool.name) : []));
 
+/**
+ * The HTTP status of an answer that pi-ai turned into an error message, when the status refuses the key. pi-ai returns
+ * a failed call as a message with `stopReason: "error"` instead of throwing, and its `errorMessage` starts with the
+ * provider SDK's own message, which starts with the status, as in "401 {…}".
+ */
+function refusedStatus(answer: AssistantMessage): number | undefined {
+  if (answer.stopReason !== "error") return undefined;
+  const status = Number(/^(\d{3})\b/.exec(answer.errorMessage ?? "")?.[1]);
+  return isKeyRefused(status) ? status : undefined;
+}
+
 /** Faux steps that each answer with the live provider's message. */
 export function liveSteps(config: LiveConfig): FauxResponseStep[] {
   const model = providerModel(config);
@@ -55,10 +66,16 @@ export function liveSteps(config: LiveConfig): FauxResponseStep[] {
     const answer: AssistantMessage = await guardedCall(
       config,
       context.messages,
-      () =>
-        model.api === "anthropic-messages"
+      async () => {
+        const result = await (model.api === "anthropic-messages"
           ? streamAnthropic(model, context, sent).result()
-          : streamOpenAI(model as Model<"openai-responses">, context, sent).result(),
+          : streamOpenAI(model as Model<"openai-responses">, context, sent).result());
+        // A refused key goes to the guard as the status it is, so the guard stops the run (live.ts).
+        const status = refusedStatus(result);
+        if (status !== undefined)
+          throw Object.assign(new Error(`the provider refused the key (HTTP ${status})`), { status });
+        return result;
+      },
       (result) => ({
         uncachedInput: result.usage.input,
         output: result.usage.output,

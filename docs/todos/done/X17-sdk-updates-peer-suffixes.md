@@ -1,8 +1,8 @@
-# X16: Let the SDK update check follow what pnpm rewrites across the shared lockfile
+# X17: Let the SDK update check follow what pnpm rewrites across the shared lockfile
 
 | Field | Value |
 | --- | --- |
-| ID | `X16` |
+| ID | `X17` |
 | Status | `done` |
 | Plan | [CI §3c](../../plans/ci.md#3c-weekly-sdk-updates-added-2026-11-19) |
 | Round / milestone | Round X (CI) |

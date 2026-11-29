@@ -35,7 +35,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { CATALOG_FILE, newLedger, readCatalog, readLedger, writeLedger } from "./budget.ts";
+import { CATALOG_FILE, KEY_REFUSED_STATUSES, newLedger, readCatalog, readLedger, writeLedger } from "./budget.ts";
 import { exampleOf, KEY_NAMES, LIVE_EXAMPLES_FILE, liveConfigProblems, REPO_ROOT, readLiveConfig } from "./config.mjs";
 import { findSecret, redact } from "./redact.ts";
 
@@ -194,7 +194,8 @@ async function main() {
     const transcript = outDir === undefined ? join(REPO_ROOT, live) : join(outDir, `${id}.json`);
     const base = { file: example.file, provider: example.provider, model: example.model };
     if (aborted) {
-      examples.push({ ...base, outcome: "not run", calls: 0, spent: 0, checks: { passed: 0, total: 0 }, log: "" });
+      const skipped = { outcome: "not run", calls: 0, spent: 0, checks: { passed: 0, total: 0 }, transcript: null };
+      examples.push({ ...base, ...skipped, log: "" });
       continue;
     }
     const dir = mkdtempSync(join(work, "example-"));
@@ -222,20 +223,33 @@ async function main() {
       ...(outDir === undefined ? {} : { LIVE_OUT_DIR: outDir }),
       ...(baseURLs[example.provider] === undefined ? {} : { LIVE_BASE_URL: baseURLs[example.provider] }),
     };
+    // The transcript as it was before the example ran, which a refused key puts back (below).
+    const before = existsSync(transcript) ? readFileSync(transcript) : null;
     const result = await runExample({ example, harnessDir: join(REPO_ROOT, harness), env, secrets });
     rmSync(keyFile, { force: true });
     const child = childSpend(ledgerFile);
     spent += child.cost;
     if (child.aborted) aborted = { example: example.file, ...child.aborted };
-    const checks = checksOf(transcript);
-    if (existsSync(transcript)) written.push(transcript);
+    // A call the provider refused for its key says nothing about the example's flow, so the transcript an earlier run
+    // left stays as it was, rather than one that records only the failure or none at all, and the report records none.
+    // The ledger's stop comes from the example's own process, so the run puts the earlier transcript back only for a
+    // status that refuses a key and only when the stop names this example.
+    const refused = KEY_REFUSED_STATUSES.has(child.aborted?.status) && child.aborted.example === example.file;
+    if (refused) {
+      if (before === null) rmSync(transcript, { force: true });
+      else writeFileSync(transcript, before);
+    }
+    // A refused run's transcript is the earlier run's, so the report counts none.
+    const kept = !refused && existsSync(transcript);
+    const checks = kept ? checksOf(transcript) : [];
+    if (kept) written.push(transcript);
     examples.push({
       ...base,
       outcome: result.outcome,
       calls: child.calls.length,
       spent: child.cost,
       checks: { passed: checks.filter((check) => check.pass).length, total: checks.length },
-      transcript: existsSync(transcript)
+      transcript: kept
         ? relative(values.out ?? REPO_ROOT, transcript)
             .split("\\")
             .join("/")

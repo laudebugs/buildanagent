@@ -24,6 +24,7 @@ import {
   guardStream,
   type LiveConfig,
   live,
+  statusOf,
 } from "../../../../scripts/live/live.ts";
 
 export { live };
@@ -88,7 +89,7 @@ export function liveModel(config: LiveConfig, requests: LanguageModelV4CallOptio
       try {
         result = await real.doStream(sent);
       } catch (error) {
-        guard.settle(undefined);
+        guard.settle(undefined, statusOf(error));
         throw error;
       }
       // The metadata and raw chunks name the response and the request, so they go no further.

@@ -111,7 +111,7 @@
     },
     {
       "kind": "request",
-      "line": 62,
+      "line": 63,
       "model": "model-1",
       "repeated": 5,
       "messages": [
@@ -135,7 +135,7 @@
     },
     {
       "kind": "response",
-      "line": 62,
+      "line": 63,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -155,26 +155,26 @@
     },
     {
       "kind": "check",
-      "line": 63,
+      "line": 64,
       "message": "after approval the escalation runs exactly once",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 64,
+      "line": 65,
       "message": "the run returns a typed triage record",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 65,
+      "line": 66,
       "message": "the instructions arrive as the system prompt",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 66,
-      "message": "the run made exactly the three model calls the script holds",
+      "line": 71,
+      "message": "the model was called before the pause and after it, no more often than the script's three turns",
       "pass": true
     }
   ]

@@ -15,7 +15,16 @@
 // the key from memory, call the provider without the guard, or rewrite the ledger. The hard ceiling on spend is the
 // provider's own spend limit on the workspace or project the key belongs to (apps/manual/README.md).
 import { readFileSync, rmSync } from "node:fs";
-import { estimateTokens, type PlannedCall, readCatalog, reserveCall, settleCall, type TokenUsage } from "./budget.ts";
+import {
+  estimateTokens,
+  KEY_REFUSED_STATUSES,
+  type PlannedCall,
+  readCatalog,
+  refuseKey,
+  reserveCall,
+  settleCall,
+  type TokenUsage,
+} from "./budget.ts";
 
 export type LiveProvider = "anthropic" | "openai";
 
@@ -149,16 +158,37 @@ export function mergeAnthropicUsage(earlier: UsageFields, later: unknown): Usage
   return merged;
 }
 
-/** A live call the cost guard let through; `settle` records its cost once it has answered. */
+/**
+ * A live call the cost guard let through; `settle` records its cost once it has answered. `status` is the HTTP status
+ * of a failed answer: a status that refuses the key records the call at no cost and stops
+ * the run (budget.ts, `refuseKey`).
+ */
 export interface LiveCall {
-  settle(usage: TokenUsage | undefined): void;
+  settle(usage: TokenUsage | undefined, status?: number): void;
+}
+
+/** Whether a failed answer's HTTP status refuses the run's key, so that no later call of the job can succeed. */
+export function isKeyRefused(status: number | undefined): boolean {
+  return status !== undefined && KEY_REFUSED_STATUSES.has(status);
+}
+
+/**
+ * The HTTP status a provider SDK's error carries, if any: the OpenAI and Anthropic SDKs name it `status`, the AI SDK's
+ * APICallError `statusCode`.
+ */
+export function statusOf(error: unknown): number | undefined {
+  if (error === null || typeof error !== "object") return undefined;
+  const { status, statusCode } = error as { status?: unknown; statusCode?: unknown };
+  const value = typeof status === "number" ? status : statusCode;
+  return typeof value === "number" && Number.isInteger(value) ? value : undefined;
 }
 
 /**
  * Checks one live model call against the cost guard before it is sent. `request` is whatever the SDK is about to
  * send, used only for its size: its JSON length estimates the input, which errs high. Throws when the call could pass
  * the cap. Call `settle` with the provider's reported usage once the call answers, or with undefined when it reported
- * none or failed, which records the projection, because a provider may bill a request that failed part way.
+ * none or failed, which records the projection, because a provider may bill a request that failed part way. A failed
+ * call also passes its HTTP status when it is known, so a refused key stops the run at no cost.
  */
 export function beginCall(config: LiveConfig, request: unknown): LiveCall {
   const planned: PlannedCall = {
@@ -172,10 +202,12 @@ export function beginCall(config: LiveConfig, request: unknown): LiveCall {
   const projected = reserveCall(config.ledger, planned, catalog);
   let settled = false;
   return {
-    settle(usage) {
+    settle(usage, status) {
       if (settled) return;
       settled = true;
-      settleCall(config.ledger, planned, projected, usage, catalog);
+      if (usage === undefined && status !== undefined && isKeyRefused(status)) {
+        refuseKey(config.ledger, planned, projected, status);
+      } else settleCall(config.ledger, planned, projected, usage, catalog);
     },
   };
 }
@@ -192,7 +224,7 @@ export async function guardedCall<T>(
   try {
     result = await call();
   } catch (error) {
-    guard.settle(undefined);
+    guard.settle(undefined, statusOf(error));
     throw error;
   }
   guard.settle(usageOf(result));

@@ -278,8 +278,9 @@ export function liveTransport(config, send = fetchOutside) {
     }
     const headers = { "content-type": response.headers.get("content-type") ?? "application/json" };
     if (!response.ok || response.body === null) {
-      // A provider that bills a failed call reports no usage, so the guard records the call's projection.
-      guard.settle(undefined);
+      // A provider that bills a failed call reports no usage, so the guard records the call's projection; a status
+      // that refuses the key records it at no cost and stops the run.
+      guard.settle(undefined, response.status);
       return new Response(await response.text(), { status: response.status, headers: failureHeaders(response) });
     }
     const attempt = attemptOf.getStore();

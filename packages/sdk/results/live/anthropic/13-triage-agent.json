@@ -65,8 +65,8 @@
         "uncachedInput": 4,
         "cacheRead": 0,
         "cacheWrite": 734,
-        "output": 79,
-        "reasoning": 49
+        "output": 92,
+        "reasoning": 62
       }
     },
     {
@@ -109,7 +109,7 @@
             "id": "<id-2>",
             "name": "escalate",
             "input": {
-              "reason": "Reported bug: every Pro customer receives a 500 error at checkout. Customer lookup confirms a Pro plan account with 2 open tickets. This looks like a broad checkout outage affecting all Pro users, so it needs engineering investigation."
+              "reason": "Pro-plan customers are receiving HTTP 500 errors at checkout. Reported as affecting every pro customer, so this looks like a platform-wide checkout defect. Customer is on the pro plan with 2 open tickets. Needs engineering investigation."
             }
           }
         ]
@@ -118,9 +118,9 @@
       "usage": {
         "uncachedInput": 2,
         "cacheRead": 734,
-        "cacheWrite": 102,
-        "output": 236,
-        "reasoning": 107
+        "cacheWrite": 115,
+        "output": 207,
+        "reasoning": 74
       }
     },
     {
@@ -180,8 +180,8 @@
       "finish": "tool_calls",
       "usage": {
         "uncachedInput": 2,
-        "cacheRead": 836,
-        "cacheWrite": 244,
+        "cacheRead": 849,
+        "cacheWrite": 215,
         "output": 72,
         "reasoning": 0
       }
