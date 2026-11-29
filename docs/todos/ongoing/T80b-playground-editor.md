@@ -19,6 +19,13 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 - [T79](../done/T79-playground-runner.md): the bundler compiles at build time; here the page compiles the reader's edit.
 - The book's tokens, `docs/design/book-tokens.json`, and its contrast check.
 
+## Decisions
+
+- **2026-11-29: the editor shows the listing, not the whole file.** The editor opens on the listing's own lines with the book's line numbers, and only those lines are editable. The rest of the file sits above and below as folded, read-only context that a click opens for reading. Run runs the whole file with the reader's edit in place. The results mark checks outside the listing "outside this listing", as the recorded run does.
+- **2026-11-29: esbuild compiles an edit.** `esbuild-wasm` 0.28.2: 2.7 MB with Brotli and 3.7 MB with gzip (`esbuild.wasm`, 13,978,850 bytes unpacked), plus 15 KB of `browser.min.js`. It is served from the book's own site. It loads only when a reader first runs an edited listing; a listing run as printed keeps using its prebuilt T79 bundle. TypeScript type-stripping with rewritten imports is the fallback if the measured start-up proves too slow on a mid-range phone.
+- **2026-11-29: the reader is told at the Run button (design 7A).** Once the reader edits, Run reads "Run your edit", and a line beside it says "Downloads esbuild first · 2.7 MB, once". Pressing Run is the consent. The line becomes a progress bar with Cancel, then the run starts. After that the line reads "esbuild ready". Offline, the edit is kept and the panel offers Try again or Run the original. The first-open note also says that running an edit downloads esbuild. See board 7A in the playground designs.
+- **2026-11-29: the frame runs compiled code as a `blob:` module.** The frame's policy then needs `script-src 'self' blob:` rather than `'unsafe-eval'`.
+
 ## Scope
 
 **In scope**
@@ -27,7 +34,8 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 - TypeScript running in a worker that loads only when the reader opens a playground, with each SDK's pinned types in its virtual file system, so a squiggle reflects the version the reader is reading.
 - Diagnostics drawn as squiggles and listed in a strip below the editor, each with its line, and reachable by keyboard.
 - Syntax highlighting in both themes, autocomplete from each SDK's pinned types, and hints shown on hover or when the cursor sits on an error, because the owner asked for "autocomplete/editor hints, errors and syntax highlighting".
-- Compiling the reader's edit in the page (esbuild's WebAssembly build or an equivalent, pinned and measured) and running it in the T79 frame. The frame's policy has no `'unsafe-eval'`, because T79's prebuilt bundles need none, so this todo adds it for the compiled code.
+- Compiling the reader's edit in the page with `esbuild-wasm` (see Decisions) and running it in the T79 frame as a `blob:` module, which the frame's policy allows with `blob:` in `script-src` instead of `'unsafe-eval'`.
+- The editor's folded, read-only context around the listing's editable lines, and the 7A notice at the Run button.
 - A Reset button that restores the listing's original source.
 
 **Out of scope**
@@ -36,7 +44,8 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 
 ## Tasks
 
-- [ ] Choose and pin the in-page compiler, and measure its download size; record it in the README.
+- [x] Choose and pin the in-page compiler, and measure its download size; record it in the README. (Chosen and measured, see Decisions; the README entry comes with the code.)
+- [ ] Measure esbuild's start-up time on a desktop and with a throttled CPU, and record it in the README.
 - [ ] Add the editor, its theme and its keyboard behaviour (Tab must leave the editor, and Escape then Tab is the documented way out if Tab indents).
 - [ ] Load the TypeScript worker lazily with the pinned type files of the open tab's SDK.
 - [ ] Add syntax highlighting with token colours from the book's tokens in both themes, and test that the colours meet the contrast checks.
