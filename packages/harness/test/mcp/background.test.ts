@@ -21,9 +21,9 @@ const names = (tools: readonly { name: string }[] | undefined) => (tools ?? []).
 
 /**
  * A pin store that approves each server's tools and records which servers it has been read for. The manager reads a
- * server's pins as the last await of its connect, after it has hashed the tool list, so once a name is in `read` that
- * server is connected and waits for the next turn boundary. A server's request log can't show that: it records
- * tools/list as it arrives, before the manager has done any of the work.
+ * server's pins as the last await of its connect, after it hashes the tool list. Once a name is in the `read` set, that
+ * server is connected and waits for the next turn boundary. A server's request log can't show this: it records
+ * `tools/list` on arrival, before the manager has hashed the list or read the pins.
  */
 async function recordingPins(servers: Readonly<Record<string, readonly ReturnType<typeof rawTool>[]>>) {
   const seed: Record<string, Record<string, string>> = {};
@@ -117,7 +117,8 @@ describe("the first turn", () => {
     closers.push(() => manager.close());
     const session = await mcpSession(registry, manager, [doneStep, doneStep]);
     const turn = session.turn("first");
-    // `quick` must be connected before the clock passes ten seconds, or it misses the wait as well.
+    // `read.has("quick")` means `quick` is connected. Advance the clock only after that, or `quick` misses the
+    // ten-second wait as `direct` does.
     assert.ok(await eventually(() => direct.seen.length === 1 && read.has("quick")));
     await timers.advance(9999);
     assert.equal(session.adapter.calls.length, 0);
