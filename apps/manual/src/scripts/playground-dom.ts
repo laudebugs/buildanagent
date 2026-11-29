@@ -16,10 +16,10 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** A small stroke icon, hidden from screen readers, which read the button's text. */
-export function icon(path: string): SVGSVGElement {
+/** A small stroke icon, hidden from screen readers, which read the button's text; `extraClass` sizes it apart. */
+export function icon(path: string, extraClass?: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("class", "playground-icon");
+  svg.setAttribute("class", extraClass ? `playground-icon ${extraClass}` : "playground-icon");
   svg.setAttribute("width", "14");
   svg.setAttribute("height", "14");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -29,6 +29,20 @@ export function icon(path: string): SVGSVGElement {
   shape.setAttribute("d", path);
   svg.append(shape);
   return svg;
+}
+
+/**
+ * Closes a popover list when the reader leaves its picker: a press outside `root`, or focus moving out of it by Tab.
+ * Neither takes focus from where the reader went. The playground's listing and model pickers share it.
+ */
+export function closeWhenLeft(root: HTMLElement, isOpen: () => boolean, close: () => void): void {
+  document.addEventListener("pointerdown", (event) => {
+    if (isOpen() && event.target instanceof Node && !root.contains(event.target)) close();
+  });
+  root.addEventListener("focusout", (event) => {
+    const next = event.relatedTarget;
+    if (isOpen() && next instanceof Node && !root.contains(next)) close();
+  });
 }
 
 /**

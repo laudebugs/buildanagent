@@ -55,7 +55,7 @@ import {
   storedChoice,
 } from "../playground/model-choice.js";
 import type { KeyValueStore, PanelManifest } from "../playground/panel-state.js";
-import { element } from "./playground-dom.js";
+import { closeWhenLeft, element } from "./playground-dom.js";
 
 /** The harnesses whose listings can run on the local model: our SDK's and the AI SDK's. */
 export const LOCAL_HARNESSES: ReadonlySet<string> = new Set(["packages/sdk", "verify/vercel-ai-sdk"]);
@@ -367,9 +367,10 @@ export class ModelController {
   }
 
   /**
-   * The picker for one SDK tab: a button that shows the chosen model and its state, and opens a radio group of the
-   * models, grouped by provider. Arrow keys move between the models and choose one, as radio buttons do, and Escape
-   * closes the list and returns to its button.
+   * The model picker in the panel's row, made once per panel: a button that shows the chosen model and its state, and
+   * opens a radio group of the models, grouped by provider. Arrow keys move between the models and choose one, as
+   * radio buttons do, and Escape closes the list and returns to its button. Each call adds a document listener, so
+   * a panel calls it once.
    */
   picker(): HTMLElement {
     this.#pickers += 1;
@@ -463,10 +464,12 @@ export class ModelController {
       if (open) (radios.find((radio) => radio.checked) ?? radios[0])?.focus();
       else toggle.focus();
     };
-    // The list opens over the panel, so a press outside the picker closes it, as the theme picker's list closes.
-    document.addEventListener("pointerdown", (event) => {
-      if (!list.hidden && !root.contains(event.target as Node)) setOpen(false, false);
-    });
+    // The list opens over the panel, so a press outside the picker or a Tab out of it closes it.
+    closeWhenLeft(
+      root,
+      () => !list.hidden,
+      () => setOpen(false, false),
+    );
     toggle.addEventListener("click", () => {
       void this.#checkGpu();
       setOpen(toggle.getAttribute("aria-expanded") !== "true", true);

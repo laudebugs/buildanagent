@@ -3,7 +3,7 @@
 // popover like the model picker's: Enter, Space or an arrow key opens it on the open listing, the arrow keys, Home and
 // End move through it, Enter or a click chooses, and Escape closes it and returns to the button. A chapter with one
 // runnable listing shows the two lines with nothing to open.
-import { element } from "./playground-dom.js";
+import { closeWhenLeft, element } from "./playground-dom.js";
 
 /** One listing the picker offers: its number, such as "Listing 4.5", and its name. */
 export interface ListingChoice {
@@ -51,15 +51,11 @@ export class ListingPicker {
       event.stopPropagation();
       this.#setOpen(false, true);
     });
-    // Tab out of the list closes it, so a list the keyboard left never stays open over the panel.
-    this.root.addEventListener("focusout", (event) => {
-      const next = event.relatedTarget;
-      if (!this.#list.hidden && next instanceof Node && !this.root.contains(next)) this.#setOpen(false, false);
-    });
-    // A press outside the picker closes the list without taking focus from what the reader pressed.
-    document.addEventListener("pointerdown", (event) => {
-      if (!this.#list.hidden && !this.root.contains(event.target as Node)) this.#setOpen(false, false);
-    });
+    closeWhenLeft(
+      this.root,
+      () => !this.#list.hidden,
+      () => this.#setOpen(false, false),
+    );
   }
 
   /** Shows `choices` and marks the one at `selected` as the open listing. */

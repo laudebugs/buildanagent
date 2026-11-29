@@ -3,7 +3,9 @@
 // tool listing in tabs beside SDKs that have no bundle and SDKs that run only in Node, and checks, in the light theme
 // and the dark:
 // - each runnable listing gains "Try it", the header shows Playground, and the note sits before the first listing;
-// - "Try it" opens the panel on the listing's own tab, which shows the caption's pin, and moves focus into the panel;
+// - "Try it" opens the panel on the listing's own tab, whose tip gives the caption's pin, and moves focus into the panel;
+// - the tabs that run come first, one line sets the others apart, and Escape dismisses a tip shown by hover;
+// - the listing picker's list moves by Home and End and closes on Escape, a press outside it or a Tab out of it;
 // - a tab with no bundle and a Node-only tab show their code, their recorded run and a local command, and no Run;
 // - Run reports every check as "Held" or "Failed" in words, and the run finishes;
 // - the arrow keys and Home and End move the divider, which reports its value; "Hide the chapter" covers the page;
@@ -60,11 +62,33 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.waitForSelector("#playground:not([hidden])");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "playground-title", "focus moves to the panel");
   const tabs = await page.$$eval("#playground [role=tab]", (all) =>
-    all.map((tab) => ({ selected: tab.getAttribute("aria-selected"), text: tab.textContent })),
+    all.map((tab) => ({
+      selected: tab.getAttribute("aria-selected"),
+      text: tab.textContent,
+      tip: tab.querySelector(".playground__tab-tip")?.textContent ?? "",
+    })),
   );
   assert.ok(tabs.length > 1, "the tool listing's tabs show in the panel");
   const selected = tabs.find((tab) => tab.selected === "true");
-  assert.ok(selected?.text?.includes(caption), `the open tab shows the caption's pin, ${caption}`);
+  assert.ok(selected?.tip.includes(caption), `the open tab's tip gives the caption's pin, ${caption}`);
+  // The tabs that run come first, and one line sets the others apart after them.
+  const order = await page.$$eval("#playground [role=tab]", (all) =>
+    all.map((tab) => ({
+      runs: document.getElementById(tab.getAttribute("aria-controls"))?.dataset.availability === "runnable",
+      apart: tab.classList.contains("playground__tab--apart"),
+    })),
+  );
+  const firstApart = order.findIndex((tab) => !tab.runs);
+  assert.ok(firstApart > 0, "a runnable tab comes before the tabs that cannot run");
+  assert.ok(
+    order.slice(firstApart).every((tab) => !tab.runs),
+    "no runnable tab comes after one that cannot run",
+  );
+  assert.deepEqual(
+    order.map((tab, i) => tab.apart === (i === firstApart)),
+    order.map(() => true),
+    "one line, before the first tab that cannot run",
+  );
   assert.ok(
     tabs.some((tab) => tab.text.includes("Node only")),
     "a Node-only SDK's tab says so",
@@ -88,14 +112,18 @@ async function checkTheme(browser, origin, colorScheme) {
   const panels = await page.$$eval("#playground [role=tabpanel]", (all) =>
     all.map((panel) => ({
       availability: panel.dataset.availability,
+      file: panel.querySelector(".playground__path")?.textContent ?? "",
       run: panel.querySelector(".playground__run") !== null,
       code: panel.querySelector(".listing__code") !== null,
       replay: panel.querySelector(".playground__replay") !== null,
       command: panel.querySelector(".playground__command code")?.textContent ?? "",
     })),
   );
-  const replays = await page.$$eval(".tabs figure[data-playground-file]", (all) =>
-    all.map((figure) => figure.closest(".listing-replay") !== null),
+  // The panel puts the tabs that run first, so a tab's replay is found by its file, not by its place.
+  const replays = Object.fromEntries(
+    await page.$$eval(".tabs figure[data-playground-file]", (all) =>
+      all.map((figure) => [figure.dataset.playgroundFile, figure.closest(".listing-replay") !== null]),
+    ),
   );
   assert.ok(
     panels.some((panel) => panel.availability === "node-only"),
@@ -106,7 +134,11 @@ async function checkTheme(browser, origin, colorScheme) {
     assert.equal(panel.run, panel.availability === "runnable", `tab ${i} has Run only if it can run`);
     if (panel.availability === "runnable") continue;
     assert.match(panel.command, /^pnpm --filter \.\/verify\/[a-z-]+ test$/, `tab ${i}'s command`);
-    assert.equal(panel.replay, replays[i] ?? false, `tab ${i} shows its recorded run when its listing has one`);
+    assert.equal(
+      panel.replay,
+      replays[panel.file] ?? false,
+      `tab ${i} shows its recorded run when its listing has one`,
+    );
   }
 
   // Docked at the default width, the header lays itself out for the width beside the panel: at 1280 pixels less the
@@ -150,20 +182,47 @@ async function checkTheme(browser, origin, colorScheme) {
       document.querySelector(selector).getBoundingClientRect().top - inner.getBoundingClientRect().top;
     return { head: top("#playground .playground__head"), bar: top("#playground .playground__controls") };
   });
-  assert.equal(stuck.head, 0, "the header stays at the top of the panel");
-  assert.equal(stuck.bar, chrome.page, "the row stays under the header");
+  // Within a pixel, since a layout can place a box at a fraction of one.
+  assert.ok(Math.abs(stuck.head) < 1, `the header stays at the top of the panel, at ${stuck.head}`);
+  assert.ok(Math.abs(stuck.bar - chrome.page) < 1, `the row stays under the header, at ${stuck.bar}`);
   await page.evaluate(() => {
     document.querySelector("#playground .playground__inner").scrollTop = 0;
   });
   await page.setViewportSize({ width: 1280, height: 900 });
   const listingToggle = page.locator("#playground .playground-listings__toggle");
-  if (await listingToggle.isEnabled()) {
-    await listingToggle.click();
-    assert.ok((await page.locator("#playground .playground-listings__option").count()) > 0, "the list shows listings");
-    await page.keyboard.press("Escape");
-    assert.equal(await page.locator("#playground:not([hidden])").count(), 1, "Escape closes the list, not the panel");
-    assert.equal(await page.locator("#playground .playground-listings__list").isHidden(), true);
-  }
+  assert.ok(await listingToggle.isEnabled(), "Chapter 3 offers more than one group of listings");
+  await listingToggle.click();
+  assert.ok((await page.locator("#playground .playground-listings__option").count()) > 0, "the list shows listings");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#playground:not([hidden])").count(), 1, "Escape closes the list, not the panel");
+  const list = page.locator("#playground .playground-listings__list");
+  assert.equal(await list.isHidden(), true);
+  // The arrow keys move through the list; a press outside it, or a Tab out of it, closes it.
+  await listingToggle.press("ArrowDown");
+  const focusedOption = () =>
+    page.evaluate(() => [...document.querySelectorAll(".playground-listings__option")].indexOf(document.activeElement));
+  const opened = await focusedOption();
+  await page.keyboard.press("End");
+  const options = await page.locator("#playground .playground-listings__option").count();
+  assert.equal(await focusedOption(), options - 1, `End moves to the last listing, from ${opened}`);
+  await page.keyboard.press("Home");
+  assert.equal(await focusedOption(), 0, "Home moves to the first listing");
+  await page.locator("#playground .playground__body").click({ position: { x: 4, y: 4 } });
+  assert.equal(await list.isHidden(), true, "a press outside the list closes it");
+  await listingToggle.click();
+  await page.keyboard.press("Tab");
+  assert.equal(await list.isHidden(), true, "a Tab out of the list closes it");
+
+  // A tab's tip shows on hover, and Escape dismisses it while focus is elsewhere, leaving the panel open.
+  const hovered = page.locator("#playground [role=tab]").nth(1);
+  await page.focus("#playground-title");
+  await hovered.hover();
+  const tip = hovered.locator(".playground__tab-tip");
+  assert.equal(await tip.isVisible(), true, "hovering a tab shows its tip");
+  await page.keyboard.press("Escape");
+  assert.equal(await tip.isVisible(), false, "Escape dismisses a tip shown by hover");
+  assert.equal(await page.locator("#playground").isHidden(), false, "Escape on a tip leaves the panel open");
+  await page.mouse.move(0, 0);
 
   // The divider's grab area reaches over the chapter's edge, and a pointer over it tints it.
   const grab = await page.locator(".playground__divider").boundingBox();

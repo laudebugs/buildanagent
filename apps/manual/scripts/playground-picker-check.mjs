@@ -13,7 +13,8 @@
 //   requested before the reader confirms, Escape cancels and returns focus to Run, and confirming downloads and runs;
 // - the browser remembers the download, and Remove deletes the model's cache entries and returns the picker to
 //   "Download needed", after which Run asks again;
-// - Escape on the picker's button closes an open list and leaves the panel open;
+// - Escape on the picker's button closes an open list and leaves the panel open, and a press outside the picker or a
+//   Tab out of its list closes it;
 // - arrowing through Qwen3 4B while 1.7B downloads leaves the download going, and the Run finishes;
 // - cached files without the browser's mark show the manage dialog, a cache without the library reads as not
 //   downloaded, and neither check fetches anything;
@@ -360,6 +361,15 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     await page.keyboard.press("Escape");
     assert.equal(await toggle.getAttribute("aria-expanded"), "false", "Escape on the button closes the list");
     assert.equal(await page.locator("#playground").isHidden(), false, "Escape on the button leaves the panel open");
+    // A press outside the picker, or a Tab out of its list, closes the list.
+    await toggle.click();
+    await page.locator("#playground .playground__body").click({ position: { x: 4, y: 4 } });
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "a press outside the picker closes the list");
+    await toggle.click();
+    // Qwen3 1.7B is chosen, so the list ends with its download's button; Tab from it leaves the picker.
+    await bar(tab).locator(".playground-models__about").focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "a Tab out of the list closes it");
     results.push(`${colorScheme}: Enter opens on the chosen model, arrows choose and store, Escape returns`);
 
     // The dialog comes before any download, and nothing of the engine or the weights loads until the reader confirms.

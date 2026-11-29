@@ -68,10 +68,19 @@ function listingsIn(root: ParentNode): Listing[] {
     .filter((found): found is Listing => found !== undefined);
 }
 
+/** Listings shown together in the panel: never empty, so the group's first listing always exists. */
+type Group = readonly [Listing, ...Listing[]];
+
 /** The listings shown together with `listing`: every tab of its tab block, or the listing alone. */
-function groupOf(listing: Listing): Listing[] {
-  const tabs = listing.figure.closest<HTMLElement>(".tabs");
-  return tabs === null ? [listing] : listingsIn(tabs);
+function groupOf(listing: Listing): Group {
+  const tabs = tabsOf(listing);
+  const [head, ...rest] = tabs === null ? [] : listingsIn(tabs);
+  return head === undefined ? [listing] : [head, ...rest];
+}
+
+/** The tab block `listing` sits in, or null for a listing alone: what decides the listing's group. */
+function tabsOf(listing: Listing): HTMLElement | null {
+  return listing.figure.closest<HTMLElement>(".tabs");
 }
 
 /** A listing's name in the panel: its tab's heading, or its caption's number and title. */
@@ -81,8 +90,7 @@ function nameOf(listing: Listing): string {
   if (heading) return heading;
   const caption = listing.figure.querySelector(".listing__caption");
   const number = caption?.querySelector(".listing__number")?.textContent?.trim() ?? "";
-  const title = caption?.querySelector(".listing__title")?.textContent?.trim() ?? "";
-  return [number, title].filter(Boolean).join(" ") || listing.file;
+  return [number, titleOf(listing.figure)].filter(Boolean).join(" ") || listing.file;
 }
 
 const textOf = (root: Element, selector: string) => root.querySelector(selector)?.textContent?.trim() ?? "";
@@ -117,14 +125,13 @@ function headingBefore(node: Element): string | undefined {
  * numbers, above a name. A group of tabs takes the heading it sits under, because its tabs are named for their SDKs; a
  * listing alone takes its own title.
  */
-function choiceOf(group: Listing[]): ListingChoice {
-  const first = group[0];
+function choiceOf(group: Group): ListingChoice {
+  const [first] = group;
   const numbers = group.map((member) => textOf(member.figure, ".listing__number").replace(/^Listing\s+/, ""));
   const range = numbers.length > 1 ? `Listings ${numbers[0]}–${numbers.at(-1)}` : `Listing ${numbers[0]}`;
-  if (first === undefined) return { number: range, name: "" };
-  const anchor = first.figure.closest(".tabs") ?? first.figure.closest(".listing-replay") ?? first.figure;
   const title = titleOf(first.figure);
-  const name = group.length > 1 ? (headingBefore(anchor) ?? title) : title;
+  const tabs = tabsOf(first);
+  const name = tabs !== null ? (headingBefore(tabs) ?? title) : title;
   return { number: numbers[0] ? range : "Listing", name: name || first.file };
 }
 
@@ -295,14 +302,14 @@ class Panel {
   readonly #tabs = element("div", "playground__tabs");
   readonly #modelGroup = element("div", "playground__controls-group playground__controls-group--model");
   readonly #picker: HTMLElement;
-  readonly #scriptedOnly = element("p", "playground__model-fixed");
+  readonly #modelFixed = element("p", "playground__model-fixed", "Scripted model");
   readonly #body = element("div", "playground__body");
   readonly #widen = element("button", "control playground__widen");
   readonly #fold = element("button", "control playground__fold");
   readonly #unfold = element("button", "control playground__unfold");
   readonly #openers = new Set<HTMLElement>();
   /** Every group of the page's listings that has a runnable one, in page order: what the listing picker offers. */
-  #groups: Listing[][] = [];
+  #groups: Group[] = [];
   #opener: HTMLElement | null = null;
   #width: number;
 
@@ -345,7 +352,7 @@ class Panel {
 
     this.#listings = new ListingPicker((index) => {
       const group = this.#groups[index];
-      if (group !== undefined) this.#show(group, 0);
+      if (group !== undefined) this.#choose(group);
     });
     const head = element("div", "playground__head");
     head.append(this.#title, this.#listings.root, this.#widen, this.#fold, close);
@@ -358,10 +365,10 @@ class Panel {
     const modelLabel = element("p", "playground__controls-label", "Model to run");
     modelLabel.id = "playground-model-label";
     this.#picker = this.models.picker();
-    this.#scriptedOnly.hidden = true;
+    this.#modelFixed.hidden = true;
     this.#modelGroup.setAttribute("role", "group");
     this.#modelGroup.setAttribute("aria-labelledby", modelLabel.id);
-    this.#modelGroup.append(modelLabel, this.#picker, this.#scriptedOnly);
+    this.#modelGroup.append(modelLabel, this.#picker, this.#modelFixed);
     this.#controls.append(this.#sdkGroup, this.#modelGroup);
 
     this.#inner.append(head, this.#controls, this.#body);
@@ -375,7 +382,13 @@ class Panel {
     this.#fold.addEventListener("click", () => this.#setFolded(true));
     this.#unfold.addEventListener("click", () => this.#setFolded(false));
     this.root.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") this.close();
+      if (event.key !== "Escape") return;
+      // A tab's tip that shows, by hover or by focus, takes Escape before the panel does, wherever focus is.
+      const tipped = this.#tabs.querySelector<HTMLElement>(
+        '.playground__tab:is(:hover, :focus-visible):not([data-tip="off"])',
+      );
+      if (tipped !== null) tipped.dataset.tip = "off";
+      else this.close();
     });
     this.#divider.addEventListener("keydown", (event) => this.#onDividerKey(event));
     this.#divider.addEventListener("pointerdown", (event) => this.#drag(event));
@@ -383,7 +396,7 @@ class Panel {
   }
 
   /** The page's groups of listings with a runnable one, which the listing picker offers. */
-  setGroups(groups: Listing[][]): void {
+  setGroups(groups: Group[]): void {
     this.#groups = groups;
   }
 
@@ -402,7 +415,7 @@ class Panel {
     // The group holds its own copies of the listings, so the opened one is found by its figure.
     this.#show(
       group,
-      group.findIndex((member) => member.figure === listing.figure),
+      group.find((member) => member.figure === listing.figure),
     );
     this.root.hidden = false;
     document.documentElement.dataset.playgroundOpen = "";
@@ -410,18 +423,33 @@ class Panel {
     this.#title.focus();
   }
 
-  /** Shows `group` with its tab at `selected` open: the listing picker's name, the SDK tabs and the tabs' content. */
-  #show(group: Listing[], selected: number): void {
-    const first = group[0];
-    const at = this.#groups.findIndex((each) => each[0]?.figure === first?.figure);
-    this.#listings.set(this.#groups.length > 0 ? this.#groups.map(choiceOf) : [choiceOf(group)], Math.max(0, at));
+  /**
+   * Shows the group the listing picker chose. Its Try it button becomes the panel's opener, so Close returns focus to
+   * the listing the reader was working on, not to the one the panel first opened on.
+   */
+  #choose(group: Group): void {
+    const opener = [...this.#openers].find((each) => group.some((member) => member.figure.contains(each)));
+    if (opener !== undefined) {
+      this.#opener = opener;
+      for (const each of this.#openers) each.setAttribute("aria-expanded", String(each === opener));
+    }
+    this.#show(group, undefined);
+  }
+
+  /**
+   * Shows `group` with the tab of `open` open, or its first tab: the listing picker's name, the SDK tabs and the tabs'
+   * content.
+   */
+  #show(group: Group, open: Listing | undefined): void {
+    const [first] = group;
+    const at = this.#groups.findIndex((each) => each[0].figure === first.figure);
+    this.#listings.set(this.#groups.map(choiceOf), Math.max(0, at));
     this.#tabs.replaceChildren();
     this.#body.replaceChildren();
     this.#tabs.removeAttribute("role");
     this.#tabs.removeAttribute("aria-labelledby");
-    const index = Math.max(0, selected);
-    if (group.length > 1) this.#renderTabs(group, index);
-    else if (first !== undefined) {
+    if (group.length > 1) this.#renderTabs(group, open);
+    else {
       this.#body.append(tabContent(first, this.manifest, nameOf(first), this.models));
       this.#syncModel(first);
     }
@@ -437,8 +465,7 @@ class Panel {
     const local = listing !== undefined && usesLocalModel(this.manifest, listing, this.models);
     this.#modelGroup.hidden = !runnable;
     this.#picker.hidden = !local;
-    this.#scriptedOnly.hidden = local;
-    this.#scriptedOnly.textContent = "Scripted model";
+    this.#modelFixed.hidden = local;
   }
 
   close(): void {
@@ -452,18 +479,23 @@ class Panel {
     this.#opener?.focus();
   }
 
-  /** The tabs pattern the chapter's own tabs follow (tab-keys.ts): arrow keys move, and selection follows focus. */
-  #renderTabs(group: Listing[], selected: number): void {
+  /**
+   * The tabs pattern the chapter's own tabs follow (tab-keys.ts): arrow keys move, and selection follows focus. The
+   * tabs that run come first, in the chapter's order, and one line sets the tabs that cannot run apart after them.
+   */
+  #renderTabs(group: Group, open: Listing | undefined): void {
+    const runs = (listing: Listing) => availabilityOf(this.manifest, listing.file, listing.harness) === "runnable";
+    const ordered = [...group.filter(runs), ...group.filter((listing) => !runs(listing))];
+    const selected = Math.max(0, open === undefined ? 0 : ordered.indexOf(open));
     this.#tabs.setAttribute("role", "tablist");
     this.#tabs.setAttribute("aria-labelledby", "playground-sdk-label");
     const tabs: HTMLElement[] = [];
     const panels: HTMLElement[] = [];
     const choose = (index: number, focus: boolean) => {
       selectTab(tabs, panels, index, focus);
-      this.#syncModel(group[index]);
+      this.#syncModel(ordered[index]);
     };
-    let sawRunnable = false;
-    group.forEach((listing, i) => {
+    ordered.forEach((listing, i) => {
       const tab = element("button", "playground__tab");
       tab.type = "button";
       tab.id = `playground-tab-${i}`;
@@ -478,10 +510,11 @@ class Panel {
       const name = nameOf(listing);
       const mark = sdkMark(listing.harness, name);
       // A line sets the SDKs that cannot run in the browser apart from the ones that can.
-      if (availability === "runnable") sawRunnable = true;
-      else if (sawRunnable) tab.classList.add("playground__tab--apart");
-      tab.append(icon(mark.path), element("span", "playground__tab-name", mark.short));
-      tab.querySelector("svg")?.classList.add("playground__mark");
+      const previous = ordered[i - 1];
+      if (availability !== "runnable" && previous !== undefined && runs(previous)) {
+        tab.classList.add("playground__tab--apart");
+      }
+      tab.append(icon(mark.path, "playground__mark"), element("span", "playground__tab-name", mark.short));
       // The tab's name is the SDK's full name; its version, or why it does not run, is in a tip that shows on hover and
       // on keyboard focus and that Escape dismisses until the pointer or focus leaves.
       const tip = element("span", "playground__tab-tip");
@@ -499,11 +532,6 @@ class Panel {
       this.#body.append(panel);
       tab.addEventListener("click", () => choose(i, false));
       tab.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && tab.dataset.tip !== "off" && tab.matches(":hover, :focus-visible")) {
-          event.stopPropagation();
-          tab.dataset.tip = "off";
-          return;
-        }
         const next = nextTabIndex(event.key, i, tabs.length);
         if (next === undefined) return;
         event.preventDefault();
@@ -661,9 +689,9 @@ async function start(): Promise<void> {
   const panel = new Panel(manifest);
   // The listing picker offers each tab block once, and each listing outside one, in page order.
   const seen = new Set<Element>();
-  const groups: Listing[][] = [];
+  const groups: Group[] = [];
   for (const listing of runnable) {
-    const key = listing.figure.closest(".tabs") ?? listing.figure;
+    const key = tabsOf(listing) ?? listing.figure;
     if (seen.has(key)) continue;
     seen.add(key);
     groups.push(groupOf(listing));
