@@ -259,7 +259,7 @@ async function run(name, context) {
   // 8d. Home with another popover open puts the box back without closing that popover; the box stays manual until it
   // closes, and it is auto again for the next note. The reading panel can't be that popover at this width. Opening it
   // moves focus inside, and public/scripts/reading-panel.js closes the desktop panel when focus leaves for the page,
-  // so it closes as soon as the grip takes focus; runHeader covers the reading panel's sheet. Opening the theme list
+  // so it closes as soon as the grip takes focus. (runHeader covers the reading panel's sheet.) Opening the theme list
   // moves no focus, and the list has no focusout rule, so a keyboard reader can reach the grip with it open.
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
