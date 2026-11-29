@@ -523,7 +523,7 @@ The CSS Custom Highlight API draws the highlights, so no element wraps the chapt
 2. The desktop default model: Qwen3 1.7B is proposed, pending the T81a spike.
 3. Whether the inline scripted "Run" stays beside the replay. We propose yes, because it runs the reader's own tool code with no download.
 
-**Todos.** T79 builds the runner, T80a the docked panel and T80b the editor, T81a measures tool calling, T81b builds the local model's engine and T81c its picker, T82 the AI SDK, OpenAI Agents and LangChain, T83 Google ADK and T84 the phone sheet (§5). The report's first plan had one T80 and one T81; each was too large for one pull request, so they became T80a and T80b, and T81a to T81c. T79 can start at once, because it needs no download and none of the open answers.
+**Todos.** T79 builds the runner, T80a the docked panel and T80b the editor, T81a measures tool calling, T81b builds the local model's engine and T81c its picker, T82 the AI SDK, OpenAI Agents and LangChain, T83 Google ADK and T84 the phone sheet (§5). On 2026-11-28 the owner added T86a and T86b (§5): "we'll go through all the exercises in the book" and add an "Edit & Run" button beside each listing, so readers can "use the playground to do their exercises". The report's first plan had one T80 and one T81; each was too large for one pull request, so they became T80a and T80b, and T81a to T81c. T79 can start at once, because it needs no download and none of the open answers.
 
 ## 3. Every chapter is written section by section, each fact-checked before the next
 
@@ -670,6 +670,8 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T82](../todos/ready/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
 | [T83](../todos/ready/T83-playground-google-adk.md) | Playground: Google ADK with browser shims and a hand-written model class | T82 | M |
 | [T84](../todos/ready/T84-playground-phone-sheet.md) | Playground phone sheet: the scripted model and Qwen3 0.6B, measured on real devices | T81c | M |
+| [T86a](../todos/ready/T86a-exercise-buttons-and-the-card.md) | Exercises in the playground, part a: the inline "Edit & run" and "Run locally" buttons, labelled steps, the exercise card in the panel, and Chapter 3's exercises reworded | T80b, T82, T83 | M |
+| [T86b](../todos/ready/T86b-exercises-rewritten-for-the-playground.md) | Exercises in the playground, part b: the other 18 chapters' exercises reworded and split, each fact-checked section by section | T86a | L |
 | [U18](../todos/done/U18-research-retrieval-and-long-term-memory.md) | Research: retrieval and long-term memory, for the book | None | L |
 | [U19](../todos/done/U19-research-a2a.md) | Research: agent-to-agent protocols (a2a), for the book | None | L |
 | [U20](../todos/done/U20-research-voice-and-realtime.md) | Research: voice and realtime agents, for the book | None | L |
