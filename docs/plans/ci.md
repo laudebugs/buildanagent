@@ -239,7 +239,7 @@ The owner asked whether the repository supports Bun. It didn't: `package.json`'s
 
 **Nine real gaps, each confirmed absent under Node on the same run, several of them touching many tests at once:**
 
-1. **Miniflare's `dispatchFetch` can't reach workerd under Bun, because Bun's `fetch` ignores undici's `dispatcher` option. A Bun-only workaround now covers it.** This was the largest gap by test count. With it, `verify/cloudflare-agents` runs 13 of 13 examples and `agent-safety` passes 475 of 475, matching Node.
+1. **Miniflare's `dispatchFetch` can't reach workerd under Bun, because Bun's `fetch` ignores undici's `dispatcher` option. A Bun-only workaround now covers it.** This gap was the largest by test count. With it, `verify/cloudflare-agents` runs 13 of 13 examples and `agent-safety` passes 475 of 475, matching Node.
 
    **Cause.** [X7](../todos/done/X7-bun-miniflare-workerd.md) found it on 2026-11-29. `dispatchFetch` sends a request for `http://localhost/...` through `undici.fetch` with a custom `DispatchFetchDispatcher`, which rewrites the origin to workerd's real address. Bun replaces the `undici` package with a built-in shim whose `fetch` is Bun's native one and never calls the dispatcher. The request therefore goes to `localhost:80`, which refuses it, and Bun reports `ECONNREFUSED: Unable to connect. Is the computer able to access the url?`. workerd itself starts fine: `await mf.ready` resolves, and a plain `fetch` to the address it returns works. A standalone script shows the split. A `Dispatcher` subclass handed to `undici.fetch` is called once under Node and never under Bun.
 
