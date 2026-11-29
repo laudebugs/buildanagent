@@ -315,6 +315,10 @@ const SECRETS = [
   STUB_IDS.anthropicOrganization,
 ];
 
+// Bun's test runner stops a test after 5 s unless told otherwise; node:test sets no limit. These three run every listed
+// example or wait out a real back-off (about 5 to 12 s under Node), so each sets a timeout well above that, in ms.
+const SLOW_TEST_TIMEOUT_MS = 120_000;
+
 function writeConfig(dir, examples, extra = {}) {
   const file = join(dir, "live-examples.json");
   const list = { ...config, examples, ...extra };
@@ -323,7 +327,9 @@ function writeConfig(dir, examples, extra = {}) {
   return file;
 }
 
-test("every listed example runs live against a stub that answers as its mock did, and keeps the mock's flow", async () => {
+test("every listed example runs live against a stub that answers as its mock did, and keeps the mock's flow", {
+  timeout: SLOW_TEST_TIMEOUT_MS,
+}, async () => {
   const dir = mkdtempSync(join(tmpdir(), "live-run-"));
   const stub = await startStub(stubScript(config.examples));
   const out = join(dir, "out");
@@ -409,7 +415,9 @@ test("a provider error that repeats the key reaches no file or log", async () =>
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("a refused key stops its provider's job at no cost and leaves the earlier transcript as it was", async () => {
+test("a refused key stops its provider's job at no cost and leaves the earlier transcript as it was", {
+  timeout: SLOW_TEST_TIMEOUT_MS,
+}, async () => {
   // The stub refuses every call with 401, as a provider refuses an expired key. Each listed example runs first in its
   // own run, so every harness's live mode must pass the status on to the guard.
   const stub = await startStub(() => "unused", {
@@ -712,7 +720,9 @@ test("our SDK's triage agent runs live through our gateway's two adapters and ke
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("a call our gateway retries after a 429 counts once in our SDK's checks and transcript, and the guard charges both attempts", async () => {
+test("a call our gateway retries after a 429 counts once in our SDK's checks and transcript, and the guard charges both attempts", {
+  timeout: SLOW_TEST_TIMEOUT_MS,
+}, async () => {
   const dir = mkdtempSync(join(tmpdir(), "live-sdk-retry-"));
   const entries = sdkEntries();
   // Each API refuses its first request as a rate-limited provider does; the gateway waits and sends it again.
