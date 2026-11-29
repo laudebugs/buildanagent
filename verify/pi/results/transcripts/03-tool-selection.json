@@ -3,8 +3,8 @@
   "example": "03-tool-selection",
   "file": "verify/pi/examples/03-tool-selection.ts",
   "harness": "verify/pi",
-  "pin": "@earendil-works/pi-coding-agent@1.5.2",
-  "mock": "@earendil-works/pi-ai@1.5.2",
+  "pin": "@earendil-works/pi-coding-agent@1.6.0",
+  "mock": "@earendil-works/pi-ai@1.6.0",
   "events": [
     {
       "kind": "check",

@@ -216,8 +216,12 @@ function declarationsOf(text: string, names: readonly string[]): Map<string, str
 
 const readRepo = (path: string) => readFileSync(join(repoRoot, path), "utf8");
 const readShim = (name: string) => readFileSync(join(app, "src", "playground", "shims", name), "utf8");
-// The line of frame-check.ts's check() that reports to the frame, which only the browser has.
-const withoutSink = (text: string) => text.replace(/^.*globalThis\.__manualPlayground.*\n/m, "");
+// The line of frame-check.ts's check() that reports to the frame, which only the browser has, and the two lines of
+// ai-sdk-check.ts's scripted() that hand a local run to the frame's model, where the Node module hands a live run on.
+const withoutSink = (text: string) =>
+  text
+    .replace(/^.*globalThis\.__manualPlayground.*\n/m, "")
+    .replace(/^.*const local = frameModel\(\);\n.*if \(local !== undefined\) return.*\n/m, "");
 // The AI SDK's scripted() hands a live run to a real provider, and its default usage is marked as a placeholder for
 // the transcript recorder; the browser has neither.
 const withoutLive = (text: string) =>

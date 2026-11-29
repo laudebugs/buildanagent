@@ -134,7 +134,7 @@
       "cf__agent-class__run-workflows__23",
       "cf__model-context-protocol__apis__client-api__28"
     ],
-    "example": "cloudflare-docs/src/content/docs/agents/agent-class/run-workflows.mdx:625 Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 294 more."
+    "example": "cloudflare-docs/src/content/docs/agents/agent-class/run-workflows.mdx:625 Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 298 more."
   },
   "api-not-in-any-release": {
     "errors": 2,

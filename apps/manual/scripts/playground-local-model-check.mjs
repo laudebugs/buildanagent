@@ -1,12 +1,15 @@
 // Drives the playground's local model on a built chapter in Chrome, with a stub engine in place of WebLLM (book plan
 // BK25). It serves the built book with public/_headers' rules, opens the chapter that lists our SDK's
-// 03-tool-loop.ts with the override `?local-model=1.7b`, and runs that listing through the panel, confirming the setup
-// dialog that asks before the first download (check:playground-picker covers the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
+// 03-tool-loop.ts and the AI SDK's 02-tool-loop.ts with the override `?local-model=1.7b`, and runs those listings
+// through the panel, confirming the setup dialog that asks before the first download (check:playground-picker covers
+// the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
 // scripts/lib/stub-webllm.mjs in WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
 // manual JSON bridge all run, and nothing downloads. It fails unless:
 // - a page that never runs the local model, with the override or with the scripted model chosen, requests no engine
 //   worker, no WebLLM code and nothing from the model's hosts;
 // - with the override, Run loads the model with progress, runs the listing to the model's final answer and says so;
+// - the AI SDK's tool loop runs to the same answer through @ai-sdk/openai's chat-completions model, its checks
+//   reported without a throw, and every request it makes goes to 127.0.0.1;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
 //   words, and the next Run after the interruption finishes;
@@ -30,6 +33,8 @@ import { serveBook } from "./lib/offline-site.mjs";
 // The chapter that lists our SDK's first tool loop, whose recorded Qwen3 1.7B output the stub replays.
 const CHAPTER = "/call-workflow-loop/";
 const LISTING = "packages/sdk/examples/03-tool-loop.ts";
+// The AI SDK's tool loop, a tab of the same group, which asks the same question with the same tool.
+const AI_SDK_LISTING = "verify/vercel-ai-sdk/examples/02-tool-loop.ts";
 const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
 const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_headers", import.meta.url)), "utf8"));
 
@@ -101,10 +106,17 @@ async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, 
   return { context, page, requests, outside, framePolicies };
 }
 
-/** Opens the panel on our SDK's tool loop and returns its open tab. */
-async function openPanel(page) {
+/** Opens the panel on our SDK's tool loop, or on another tab of its group, and returns the open tab. */
+async function openPanel(page, tabFile = LISTING) {
   await page.locator(`figure[data-playground-file="${LISTING}"] .playground-try`).first().click();
   await page.waitForSelector("#playground:not([hidden])");
+  if (tabFile !== LISTING) {
+    const panel = page
+      .locator("#playground [role=tabpanel]", { has: page.locator(".playground__path", { hasText: tabFile }) })
+      .first();
+    await page.locator(`#playground [role=tab][aria-controls="${await panel.getAttribute("id")}"]`).click();
+    return panel;
+  }
   return page
     .locator("#playground [role=tabpanel]:not([hidden]), #playground .playground__body > .playground__tab-content")
     .first();
@@ -190,6 +202,28 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       assert.match(again.status, /^Finished against Qwen3 1\.7B/);
       assert.equal(workerRequests(session.requests, worker).length, 1, "the second run reuses the worker");
       results.push(`local model: ${outcome.status}`);
+      await finish(session);
+    }
+
+    // 2b. The AI SDK's tool loop on the same model, through createOpenAI({ baseURL, fetch }).chat(id).
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "ok" });
+      const tab = await openPanel(session.page, AI_SDK_LISTING);
+      assert.match(
+        (await tab.locator(".playground__path").textContent()) ?? "",
+        /vercel-ai-sdk\/examples\/02-tool-loop/,
+      );
+      assert.equal(await tab.locator(".playground-models").count(), 1, "the AI SDK tab offers the picker");
+      const outcome = await run(tab);
+      assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in 5 model calls/, outcome.report);
+      assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
+      assert.doesNotMatch(outcome.report, /stopped mid-loop/);
+      // The scripted model's exact words are not the real model's, so a check fails without ending the run.
+      assert.match(outcome.report, /the final step's text is the result/);
+      assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
+      const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];
+      assert.deepEqual(hosts, ["127.0.0.1"], "the AI SDK run reached only the local server");
+      results.push(`AI SDK on the local model: ${outcome.status}; hosts ${hosts.join(", ")}`);
       await finish(session);
     }
 
