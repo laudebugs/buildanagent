@@ -74,6 +74,15 @@ const MAX_CLIENTS = 200;
 // an old build alive. The build leaves both out of the file list too.
 const NEVER_CACHED = new Set(["/sw.js", "/offline-manifest.json"]);
 
+/**
+ * Folders the worker leaves to the browser entirely: the playground's runner and bundles (book plan BK25), which the
+ * build leaves off the list (EXCLUDED_FOLDERS in scripts/offline-build.mjs, which a test keeps in step). The runner is
+ * framed by a page, so its load reaches the worker as a navigation; answered from the cache, an offline reader would
+ * get the offline page inside the frame instead of a failed load. The folder is the runner's alone: a page of the book
+ * placed under it would never be saved or served offline.
+ */
+export const PASSED_THROUGH = ["/playground/"];
+
 // Files whose names carry a hash of their content: a name always means the same bytes, so a saved copy is used without
 // asking the network. Astro hashes everything under /_astro/, and Pagefind names its index chunks and fragments by hash.
 const CONTENT_ADDRESSED = [/^\/_astro\//, /^\/pagefind\/index\//, /^\/pagefind\/fragment\//];
@@ -781,7 +790,8 @@ export class OfflineWorker {
     const { request } = event;
     if (request.method !== "GET" || request.headers.has("range")) return null;
     const path = this.#path(request.url);
-    if (path === null || NEVER_CACHED.has(path)) return null;
+    if (path === null || NEVER_CACHED.has(path) || PASSED_THROUGH.some((folder) => path.startsWith(folder)))
+      return null;
     if (request.mode === "navigate") return this.#navigate(event, path);
     const key = this.keyFor(request.url);
     const client = event.clientId ?? "";

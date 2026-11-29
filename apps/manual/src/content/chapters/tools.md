@@ -203,6 +203,18 @@ One difference matters more than the likeness. A traveller carries the passport 
 
 The contract this chapter set out to write has four clauses. The model reads a name, a description and a schema, and you offer it few tools shaped like the work; the SDK checks every argument before your function runs; each failure comes back as a note that says what to try next; and whose data a tool touches is decided by the signed-in session, never by a sentence in a ticket.
 
+## Key points
+
+- A tool is a contract between your code and a model that cannot see your code, and a tool that asks the model whose data to read is a design mistake that no prompt fixes.
+- The model learns a tool from its name, description and schema, and the SDK checks every argument against the schema before your function runs. That check tests types, not truth, so your function still has to confirm that a value is real and belongs to the user.
+- By default, a failed call comes back to the model as a result it can read, with exceptions we found in the OpenAI Agents SDK: a tool that declares an output schema, and a failed asynchronous schema check.
+- We recommend writing each error to say what to try next and, where a wrong step is likely, what not to do.
+- The OpenAI Agents SDK's default error returns a fixed message that hides the cause on purpose. Pi, Google ADK, the Claude Agent SDK and our SDK pass the cause through by default, and ours lets a tool hide it.
+- Offer a few tools shaped like the work, not one tool per endpoint. We recommend splitting tools by what they change first, then consolidating within the reading tools and within the writing tools.
+- Give tools clear names, namespaced once they come from more than one place, and return results worth their tokens: the fields that inform the model's next action.
+- Identity comes from the signed-in session, never from the model: leave it out of the schema, and let the function read it from trusted context that your code builds for each request.
+- Where the model must name an id, such as an order id, keep it in the schema and check it against the session, with the same reply for "not yours" and "doesn't exist"; where you can, put that check in the downstream query.
+
 ## Exercises
 
 1. **Write an error that says what to try next, and watch the retry.** In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make the weather tool's `execute` throw for any city other than "Lisbon", and script the model to call `get_weather` with "Lisboa" first, then with "Lisbon", then to answer. Before you run anything, predict what the model reads after the first call, and write the prediction as a `check()` on the second request, as the file's own checks do. Run `pnpm test` in `verify/openai-agents-sdk` and read the first tool result in `results/transcripts/02-function-tool.json`, the file the replay of [[lst:weather-run]] plays. Then add an `errorFunction`{checked=row-31} that returns the error's message and the advice to use the city's English name, update your check, and run the tests again. What changed in the transcript, and what would a real model now have to go on? Restore the file and its results with `git checkout` when you are done.

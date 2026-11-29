@@ -27,6 +27,24 @@ export const EXCLUDED = new Map([
 ]);
 
 /**
+ * Folders the list leaves out whole, each with the reason. The playground's runner and bundles (book plan BK25) are
+ * optional and large next to the book: a reader who never opens the playground should not download them when they
+ * save the whole book. They load from the network when a reader runs an example, and the worker never serves them.
+ */
+export const EXCLUDED_FOLDERS = new Map([
+  ["playground/", "the optional playground, which loads from the network when a reader runs an example"],
+]);
+
+/** Whether a file of dist/, by its relative path with either separator, sits in an excluded folder. */
+export const inExcludedFolder = (path) => {
+  const posix = path.split(sep).join("/");
+  return [...EXCLUDED_FOLDERS.keys()].some((folder) => posix.startsWith(folder));
+};
+
+/** Whether a file of dist/, by its relative path, is left out of the list. */
+export const isExcluded = (path) => EXCLUDED.has(path.split(sep).join("/")) || inExcludedFolder(path);
+
+/**
  * Returns the font files only a non-default reading pairing uses: every file of every pairing's faces but the default
  * pairing's (the top-level display and body) and the code font. `tokens` is the parsed book-tokens.json.
  */
@@ -88,7 +106,7 @@ export function listFiles(dist) {
   return readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/"))
-    .filter((path) => !EXCLUDED.has(path))
+    .filter((path) => !isExcluded(path))
     .map((path) => {
       const bytes = readFileSync(join(root, path));
       return { url: urlFor(path), path, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
@@ -125,7 +143,9 @@ function stampPages(dist, value) {
   const root = resolve(dist);
   const pages = readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".html"))
-    .map((entry) => relative(root, join(entry.parentPath, entry.name)));
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)))
+    // The playground's frame page is no page of the book: the worker never serves it, so it carries no build mark.
+    .filter((page) => !inExcludedFolder(page));
   for (const page of pages) {
     const path = join(root, page);
     const html = readFileSync(path, "utf8");
@@ -205,7 +225,7 @@ export async function writeOffline(dist) {
     build: id,
     total: { files: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0) },
     shell,
-    excluded: [...EXCLUDED.keys()],
+    excluded: [...EXCLUDED.keys(), ...EXCLUDED_FOLDERS.keys()],
     files,
   };
   writeFileSync(join(dist, "offline-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
