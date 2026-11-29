@@ -36,7 +36,24 @@ export type ChatMessage =
   | { readonly role: "assistant"; readonly content: string | null; readonly tool_calls?: readonly ChatToolCall[] }
   | { readonly role: "tool"; readonly tool_call_id: string; readonly content: string };
 
-/** A Chat Completions request, as our gateway's adapter sends it. */
+/**
+ * The reply format a request asks for. Our gateway never sends one; `@ai-sdk/openai` sends `json_schema` when a call
+ * asks for structured output with a schema, and `json_object` when it asks for JSON without one.
+ */
+export type ChatResponseFormat =
+  | { readonly type: "text" }
+  | { readonly type: "json_object" }
+  | {
+      readonly type: "json_schema";
+      readonly json_schema: {
+        readonly name?: string;
+        readonly description?: string;
+        readonly schema?: JsonObject;
+        readonly strict?: boolean;
+      };
+    };
+
+/** A Chat Completions request, as our gateway's adapter or `@ai-sdk/openai` sends it. */
 export interface ChatRequest {
   readonly model: string;
   readonly messages: readonly ChatMessage[];
@@ -48,6 +65,7 @@ export interface ChatRequest {
   readonly max_tokens?: number;
   readonly temperature?: number;
   readonly top_p?: number;
+  readonly response_format?: ChatResponseFormat;
 }
 
 /** The token counts an engine reports for one answer. */

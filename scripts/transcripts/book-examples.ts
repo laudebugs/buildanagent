@@ -9,18 +9,55 @@
 // examples/lib/check.ts installs the gateway's offline setup before anything else runs.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
+// @ts-expect-error: package-docs.mjs is plain JavaScript and ships no types.
+import { entryPoints } from "../package-docs.mjs";
 // @ts-expect-error: the transcript writer is plain JavaScript and ships no types.
 import { transcriptRun } from "./write.mjs";
 
 const TSX = import.meta.resolve("tsx");
 const SOURCE_CONDITION = fileURLToPath(new URL("./source-condition.mjs", import.meta.url));
+const PACKAGES_DIR = fileURLToPath(new URL("../../packages/", import.meta.url));
 /** How long one example may run before it is killed, shorter than the test's own 60-second limit. */
 const EXAMPLE_TIMEOUT_MS = 45_000;
+
+/**
+ * A tsconfig whose `paths` send each `@buildanagent/*` export to the file its `source` condition names. Bun has no
+ * `module.registerHooks` for source-condition.mjs to call, and its runtime `onResolve` plugins never see a bare
+ * package specifier. Bun's `--conditions=source` flag would reach third-party packages too, and pi-schema 1.5.2 declares
+ * `source` for files its tarball omits. Bun does apply `paths` to bare specifiers, and only to the ones listed, so this
+ * gives the same resolution as the Node hook for our own packages alone.
+ */
+function sourcePathsTsconfig(): string {
+  const paths: Record<string, string[]> = {};
+  for (const dir of readdirSync(PACKAGES_DIR)) {
+    const packageDir = join(PACKAGES_DIR, dir);
+    let points: { specifier: string; source: string }[];
+    try {
+      points = entryPoints(packageDir);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // readdirSync lists entries that aren't packages (.DS_Store), and a package may declare no `source` condition,
+      // which makes entryPoints throw a TypeError. A malformed package.json (SyntaxError) still fails loudly.
+      if (code === "ENOENT" || code === "ENOTDIR" || error instanceof TypeError) continue;
+      throw error;
+    }
+    for (const { specifier, source } of points) paths[specifier] = [join(packageDir, source)];
+  }
+  return JSON.stringify({ compilerOptions: { paths } });
+}
+
+/** The flags that make an example resolve our workspace packages through their `source` condition, on either runtime. */
+function sourceConditionArgs(home: string): string[] {
+  if (process.versions.bun === undefined) return ["--import", SOURCE_CONDITION];
+  const tsconfig = join(home, "tsconfig.json");
+  writeFileSync(tsconfig, sourcePathsTsconfig());
+  return [`--tsconfig-override=${tsconfig}`];
+}
 
 /** What differs between packages. */
 export interface BookExamplesOptions {
@@ -54,8 +91,8 @@ async function runExample(
   };
   const args = ["--import", TSX];
   const transcript = transcriptRun(args, env);
-  args.push("--import", SOURCE_CONDITION, join(examplesDir, file));
   try {
+    args.push(...sourceConditionArgs(home), join(examplesDir, file));
     const result = await new Promise<{ exit: number | null; out: string }>((done) => {
       const child = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
       let out = "";
