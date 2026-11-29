@@ -6,10 +6,10 @@
    On a phone the header's row holds only the wordmark, Search and Menu, and the reading tools sit in a toolbar fixed to
    the window's foot: Contents, Text, Theme, Try it and Notes, each a 44px target with its one-word label. The toolbar
    slides down out of view with the header and comes back with it. --toolbar-height is its height above the safe area,
-   0px wherever it is not drawn, and --toolbar-space adds the safe area below it (env(safe-area-inset-bottom), which the
-   layout's viewport-fit=cover lets the page read). The page's bottom padding and scroll padding and the panels that open
+   and 0px wherever it is not drawn. --toolbar-space adds the safe area below it, env(safe-area-inset-bottom), which the
+   layout's viewport-fit=cover lets the page read. The page's bottom padding and scroll padding and the panels that open
    upward from the toolbar read --toolbar-space. --toolbar-offset is the same room while the toolbar shows and 0px while
-   it is slid away or steps aside, and the update notice reads it.
+   it is slid away or steps aside; the update notice reads --toolbar-offset.
 
    A phone here is a window up to 760px wide or a touch screen. The header is the one part of the page that answers to the
    window and not to a layout container, because its height sets the page's scroll padding, which no container can set. So

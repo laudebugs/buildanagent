@@ -40,7 +40,7 @@ export function initialHeaderState(scrollY = 0): HeaderState {
 /**
  * The header's state after a scroll to `scrollY`. It hides on a downward scroll and returns on the first upward one, and
  * it stays shown on a desktop, near the top of the page, while the menu, search, reading settings or theme list are open
- * and while focus is inside it or the toolbar.
+ * and while focus is inside the header or the toolbar.
  * A move shorter than the threshold changes nothing and keeps its starting point, so a slow scroll still adds up.
  * A rubber-band overscroll (a negative `scrollY`) counts as the top.
  */
