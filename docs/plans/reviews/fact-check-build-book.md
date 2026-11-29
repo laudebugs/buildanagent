@@ -1452,4 +1452,18 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T87-4 | The selection's popover works in a real browser: a mouse drag opens it after the release with the selection kept, Underline, Wavy and Coral preview a wavy coral underline, and Cmd+Enter saves the mark with its note and says "Note saved." | PR description | ✅ | Claude in Chrome against a local build on 2026-11-28; the stored value held `kind: "underline"`, `style: "wavy"`, `color: "coral"` and the note |
 | T87-5 | The keyboard Tab checks of `check:notes-panel` and the keyboard Tab to Save in `check:note-popover` fail in Playwright's WebKit on `main` as well as on this branch, so this branch did not cause them | PR description | ✅ | Both checks run in WebKit 26.0 against builds of `main` at `a23b480d` and of this branch on 2026-11-28 |
 
-**Totals:** 887 claims: 766 ✅, 107 ✏️, 14 ⚠️.
+## T88: the selection's popover takes focus as it opens
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T88-1 | On 2026-11-28 the owner decided that focus goes into the popover when a selection opens it, replacing T87's choice to leave focus and the selection alone | Todo, README, BK24 | ✅ | The owner's decision, relayed in the task for this todo |
+| T88-2 | WebKit clears the document's selection when a script gives focus to the popover's own element, a `div` with `tabindex="-1"`, so a finger's sheet cannot keep the selection while it holds focus | `notes.js` comment (focusOffer), todo, PR description | ✅ | Playwright 1.57.0's WebKit 26.0 with the iPhone 14 profile against a local build on 2026-11-28: the selection was 70 characters before the sheet's `focusin` and 0 at it, and the sheet then closed as an untouched offer |
+| T88-3 | Focus in the note field could raise a phone's on-screen keyboard as the sheet opens | README, todo | ⚠️ | A design reason, not measured: no real phone was run, and iOS Safari shows the keyboard only for a focus made inside the tap that asked for it, as the `openPop` comment already records |
+| T88-4 | After Escape the selection is back, focus is on the page, Ctrl+C or Cmd+C copies the passage, and the same selection opens no popover until it changes or Alt+Shift+N | README, PR description | ✅ | `check:note-popover` in Chromium 143 and WebKit 26.0 on 2026-11-28: the `copy` event read the passage as the selection's text, and no popover opened within 100 ms |
+| T88-5 | A selection extended with Shift held opens the popover only once Shift is let go, with focus in the field | README, PR description | ✅ | `check:note-popover` step 12 in Chromium 143 and WebKit 26.0 on 2026-11-28 |
+| T88-6 | The WebKit failures left in `check:note-popover` and `check:notes-panel` are the keyboard Tab checks that row T87-5 records on `main`, and the checks that fail after a missed Tab | PR description | ✅ | The same checks on this branch on 2026-11-28: every failure follows a Tab that never reached its target in WebKit, and Chromium passes them all |
+| T88-7 | With the field focused, the sheet stays inside a window as short as one with the on-screen keyboard open and the page does not jump, as before | Todo, README | ✅ | `check:touch-fields` in Chromium 143 on 2026-11-28 ("A short window stands in for the on-screen keyboard"); it cannot show a real keyboard |
+| T88-8 | A finger drags a selection's handles without sending the page pointer events, so a pause in the selection's changes stands in for a release | `notes.js` comment (TOUCH_SETTLE_MS), README, todo | ⚠️ | Not measured: Playwright cannot drag native handles and no real phone was run; the unit test drives the pause with selection changes alone |
+| T88-9 | After Cancel a phone shows the handles and Copy on the selection given back | README | ⚠️ | Not measured: the checks read `getSelection()` after Cancel, which a page script set with `addRange`, and no real phone was run |
+
+**Totals:** 896 claims: 772 ✅, 107 ✏️, 17 ⚠️.

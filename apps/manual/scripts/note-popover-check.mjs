@@ -68,13 +68,16 @@ async function selectAt(page, index, at, from = 10, length = 40) {
   return text;
 }
 
-/** Selects the same passage again, which offers the popover of the highlight already on it, and clicks its field. */
+/** Selects the same passage again, which opens the popover of the highlight already on it, and clicks its field. */
 async function addNoteOn(page) {
   await selectAt(page, 3, 0.3);
   await addNote(page);
 }
 
-/** Takes up the popover the selection offered: a click in its field, or Alt+Shift+N from the keyboard. */
+/**
+ * Works in the popover a selection opened: a click in its field, which already holds focus, or Alt+Shift+N, which
+ * reopens a popover Escape closed or scrolls a passage out of the window back into view.
+ */
 async function addNote(page, how = "click") {
   await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
   if (how === "click") await page.click(".notes-pop__field");
@@ -212,15 +215,39 @@ async function run(name, context) {
   });
   await fresh(page);
 
-  // 1. A selection opens only the popover; a click in its field gives the field focus and draws the new highlight.
+  // 1. A selection opens only the popover, with focus in its field and the draft marking the passage in place of the
+  //    browser's selection. Escape gives the selection back, with focus on the page, and copying it copies the
+  //    passage; Alt+Shift+N opens the popover on it again. A click in the field keeps it there.
+  await page.evaluate(() => {
+    document.addEventListener("copy", () => {
+      window.__copied = getSelection().toString();
+    });
+  });
   const quote = await selectAt(page, 2, 0.3);
   let s = await read(page);
   check(s.open && s.label === "Mark the selection", `${name}: a selection opens the popover`);
-  check(paintedCount(s) === 0, `${name}: until it is used, the browser's selection shows the passage`);
   check(
-    (await page.evaluate(() => getSelection().toString().length)) === quote.length,
-    `${name}: and the selection is kept`,
+    s.activeTag.startsWith("textarea#notes-pop-field"),
+    `${name}: focus moves into the note field (${s.activeTag})`,
   );
+  check(
+    (s.painted["manual-hl-amber"] ?? []).includes(quote.trim()) && s.stored === null,
+    `${name}: the draft marks the passage at once, and nothing is stored`,
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  s = await read(page);
+  check(!s.open && !s.activeInPop, `${name}: Escape closes the popover and focus is back on the page (${s.activeTag})`);
+  check(
+    (await page.evaluate(() => getSelection().toString())) === quote,
+    `${name}: Escape gives the selection back, to extend or copy`,
+  );
+  await page.keyboard.press("ControlOrMeta+C");
+  check((await page.evaluate(() => window.__copied)) === quote, `${name}: copying then copies the passage`);
+  await page.waitForTimeout(100);
+  check(!(await read(page)).open, `${name}: the selection given back opens no popover by itself`);
+  await page.keyboard.press("Alt+Shift+N");
+  await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
   await addNote(page);
   s = await read(page);
   check(!s.panelOpen, `${name}: the notes panel stays closed`);
@@ -558,14 +585,23 @@ async function run(name, context) {
     `${name}: an empty Save keeps the other tab's note and colour (${JSON.stringify(both.map((i) => [i.note, i.color]))})`,
   );
 
-  // 12. From the keyboard alone: select, Alt+Shift+N, write, choose a colour, Tab to Save.
+  // 12. From the keyboard alone: a selection extended with Shift held opens the popover once Shift is let go, with
+  //     focus in its field; write, choose a colour, Tab to Save.
   await fresh(page);
-  await selectAt(page, 2, 0.3);
-  await page.keyboard.press("Alt+Shift+N");
+  await page.evaluate(() => {
+    const p = [...document.querySelectorAll("article p")].filter((el) => el.textContent.trim().length > 200)[2];
+    scrollTo({ top: p.getBoundingClientRect().top + scrollY - innerHeight * 0.3, behavior: "instant" });
+  });
+  await page.keyboard.down("Shift");
+  await selectIn(page, 2, 10, 40);
+  await page.waitForTimeout(100);
+  check(!(await read(page)).open, `${name} keyboard: nothing opens while Shift is held`);
+  await page.keyboard.up("Shift");
+  await page.waitForSelector(".notes-pop:popover-open", { state: "attached" });
   s = await read(page);
   check(
     s.activeTag.startsWith("textarea#notes-pop-field"),
-    `${name} keyboard: Alt+Shift+N puts focus in the popover's field`,
+    `${name} keyboard: letting Shift go puts focus in the popover's field`,
   );
   await page.keyboard.type("From the keyboard.");
   await page.keyboard.press("Shift+Tab");
@@ -587,8 +623,11 @@ async function run(name, context) {
     `${name} keyboard: focus goes to the new note's marker (${s.activeTag})`,
   );
 
-  // 13. The quick case is one press: Alt+Shift+N, then Ctrl+Enter saves a plain highlight with no note.
+  // 13. The quick case is one press: Alt+Shift+N on a selection Escape gave back, then Ctrl+Enter, saves a plain
+  //     highlight. A popover step 12 left open is closed first, so the one failure is not reported again here.
+  if ((await read(page)).open) await page.keyboard.press("Escape");
   await selectAt(page, 3, 0.3);
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Alt+Shift+N");
   await page.keyboard.press("Control+Enter");
   await page.waitForTimeout(150);
@@ -713,16 +752,20 @@ async function runPhone(name, context) {
   // Two paragraphs, far more than fits above the sheet, so the reveal's limit on the first line is what binds. An
   // upward scroll after the selection brings the header back before the sheet opens.
   await selectAcross(page, 2, 0.4);
+  // The sheet reveals its passage a frame after it opens, so that scroll ends before the upward one.
+  await page.waitForTimeout(300);
   await page.evaluate(() => scrollBy({ top: -40, behavior: "instant" }));
   await page.waitForTimeout(300);
   const header = await headerBottom(page);
   check(header > 0, `${name}: the phone header shows before the sheet opens (${header}px)`);
-  // The sheet opened on the selection, before that scroll; Escape closes it and keeps the selection, and the same
-  // selection made again opens the sheet now that the header shows.
+  // The sheet opened on the selection, before that scroll; Escape closes it and gives the selection back, which opens
+  // nothing until it changes. The same selection made again, after it collapses as a new press would, opens the sheet
+  // now that the header shows.
   await page.keyboard.press("Escape");
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const range = getSelection().getRangeAt(0).cloneRange();
     getSelection().removeAllRanges();
+    await new Promise((resolve) => setTimeout(resolve, 100));
     getSelection().addRange(range);
   });
   await page.waitForSelector(".notes-pop:popover-open");

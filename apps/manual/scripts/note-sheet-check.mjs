@@ -307,8 +307,9 @@ async function runDesktop(name, browser) {
 }
 
 /**
- * A finger on the sheet a selection offers: taps on Underline, a style, a chip and Save mark the passage while the
- * selection is still live, and every control in the sheet is at least a 44 pixel target.
+ * A finger on the sheet a selection opens: focus goes to the sheet itself, not the field, so no on-screen keyboard
+ * rises, and the draft marks the passage; taps on Underline, a style, a chip and Save mark it, and every control in
+ * the sheet is at least a 44 pixel target.
  */
 async function runTapOffer(name, browser) {
   const context = await browser.newContext({ ...phone, colorScheme: "light" });
@@ -317,8 +318,16 @@ async function runTapOffer(name, browser) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector(".notes-open");
+  // A tap on the chapter's title makes the finger the last thing the page heard, as a long press would.
+  await page.locator("h1").tap();
   const quote = await selectIn(page, 2, 10, 40);
   await waitForOffer(page);
+  const offered = await page.evaluate(() => ({
+    sheet: document.activeElement === document.querySelector(".notes-pop[data-sheet]"),
+    drawn: [...CSS.highlights.values()].flatMap((set) => [...set]).map((range) => range.toString()),
+  }));
+  check(offered.sheet, `${name} tap: a finger's selection puts focus on the sheet, not in the field`);
+  check(offered.drawn.includes(quote.trim()), `${name} tap: and the draft marks the passage (${offered.drawn})`);
   await page.locator(".notes-pop [data-pick='kind:underline']").tap();
   const sizes = await page.evaluate(() =>
     [
