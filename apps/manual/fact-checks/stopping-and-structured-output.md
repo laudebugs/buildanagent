@@ -209,11 +209,26 @@ T54 turned the three listings `#cap-ai`, `#stop-on-done` and `#triage-output` in
 | --- | --- | --- | --- | --- |
 | 123 | Corrects row 5's package version: LangGraph's default recursion limit is 25 at `@langchain/langgraph@1.7.4`, the version the harness now pins, as it was at 1.6.0 | Opening | ✏️ | `dist/pregel/utils/config.js:36`: `const DEFAULT_RECURSION_LIMIT = 25;` at 1.7.4, read from the installed package, and the same line at 1.6.0, read from its tarball (`npm pack`) on 2026-11-22. `verify/langchain`'s `pnpm test` at 1.6.6 passes the checks "the default limit is 25" and "25 super-steps allow 13 model calls (got 13)", and its transcript differs from the 1.6.1 one only in its version fields. Rows 12, 17 and 21 rest on the same limit and the same example, and stand |
 
+## Key points (2026-11-28)
+
+A summary of the chapter's key points restates claims the sections above already back, each row naming the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 124 | An agent stops when the model finishes, when a condition you wrote holds, or when a cap runs out. | Opening and the closing paragraph | ✅ | Rows 8 and 64. Row 8 for the three endings; row 64 for the closing paragraph's version of them |
+| 125 | A cap ends the run wherever it is, and the SDKs that have one count in different units: model calls, steps, turns or graph super-steps. The same number means different things. | § A cap ends the run, [[tbl:default-caps]] | ✅ | § A cap ends the run; rows 7, 11, 15, 16, 17, 20, 69, 76 and 95. Row 69 for the same number meaning different things; the units are model calls (rows 95, 17 and 20), steps (row 11), turns (row 15) and graph super-steps (row 16); rows 7 and 76 for Pi, the Claude Agent SDK and the Copilot SDK having no cap |
+| 126 | We recommend setting your own cap from the longest run the task legitimately needs, in model calls or in the unit your SDK counts. | § A cap ends the run | ✅ | § A cap ends the run; row 26 (⚠️) for the recommendation. The chapter marks it as repeating [[ch:call-workflow-loop]]'s advice and calls the margin "our judgement"; the closing paragraph says "in the unit your SDK counts". The ✅ covers that the bullet restates the chapter faithfully, not that the recommendation is independently proven: it stays ours, as row 26 (⚠️) records |
+| 127 | A run has two stop reasons: one for each model response and one for the run as a whole. | § A run has two stop reasons | ✅ | § A run has two stop reasons; row 29 |
+| 128 | The SDKs report a cap differently: ours returns a stop reason in the result; the OpenAI Agents SDK, LangChain and ADK throw; the Claude Agent SDK yields a result, then throws; the AI SDK reports nothing for a cap you set. | § A run has two stop reasons | ✅ | § A run has two stop reasons, [[tbl:default-caps]]; rows 21, 32, 33, 34 and 97. Row 97 for our SDK's result, row 33 for OpenAI, LangChain and ADK throwing, rows 21 and 32 for the Claude Agent SDK's result and then the throw, row 34 for the AI SDK reporting nothing |
+| 129 | Our rule is to read why the run ended before you read what it said: a run a cap cut off is not finished, and a finished run may still not have succeeded. | § A run has two stop reasons | ✅ | § A run has two stop reasons; rows 81 and 93 (⚠️). Row 81 for the rule and which runs are finished, row 93 for what "finished" means. The ✅ covers that the bullet restates the chapter faithfully, including its "Our rule" marking, not that the rule is independently proven: it stays ours, as rows 81 and 93 (⚠️) records |
+| 130 | A schema fixes the shape of the answer, never its truth, and even constrained decoding lets a refusal or a cut-off answer through. | § A schema fixes the shape of the answer | ✅ | § A schema fixes the shape of the answer; rows 40, 56, 57, 62 and 70. Row 40 for shape without truth, rows 56 and 57 for the refusal and the cut-off answer, rows 62 and 70 for the conclusion |
+| 131 | We recommend using the object only when the run finished, checking what the schema could not, and giving the model an honest way out. | § A schema fixes the shape of the answer | ✅ | § A schema fixes the shape of the answer; row 63 (⚠️) for the recommendation. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 63 (⚠️) records |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 106 |
+| ✅ confirmed | 114 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 5 (rows 26, 63, 81, 93 and 116) |
-| Total | 123 |
+| Total | 131 |
