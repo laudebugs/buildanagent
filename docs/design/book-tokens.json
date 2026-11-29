@@ -4,7 +4,7 @@
   "decided": "2026-11-19",
   "color": {
     "themes": {
-      "$comment": "The themes a reader can pick in the header (T77; the owner's choices on 2026-11-28, revised on 2026-11-29). A theme is a palette in a scheme: Clay and Cream, Plum, Amethyst, Ocean, Forest and High contrast, each in light and dark. On 2026-11-29 the owner replaced Paper with Plum and Slate with Ocean, and added Amethyst. Each entry names its data-theme id, its palette, its scheme and its page and panel sets. Clay and Cream's light and dark keep the ids light and dark, and the page follows prefers-color-scheme between them until the reader picks; the other palettes apply once picked. src/design/tokens.ts writes light and dark into src/styles/tokens.css and the other ten into src/styles/themes.css.",
+      "$comment": "The themes a reader can pick in the header (T77; the owner's choices on 2026-11-28, revised later that day). A theme is a palette in a scheme: Clay and Cream, Plum, Amethyst, Ocean, Forest and High contrast, each in light and dark. Later that day the owner replaced Paper with Plum and Slate with Ocean, and added Amethyst. Each entry names its data-theme id, its palette, its scheme and its page and panel sets. Clay and Cream's light and dark keep the ids light and dark, and the page follows prefers-color-scheme between them until the reader picks; the other palettes apply once picked. src/design/tokens.ts writes light and dark into src/styles/tokens.css and the other ten into src/styles/themes.css.",
       "list": [
         {
           "id": "light",
@@ -469,7 +469,7 @@
       ]
     },
     "plumLight": {
-      "$comment": "Plum, light: a dusky mauve page, which replaced Paper on 2026-11-29. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Paper's, and coral, violet, teal, the edges and the underlines are the colours every light set shares. The amber underline and edge are #A87805, the lightest of the light sets' ambers that keeps 3:1 on the page, the chip, the band and underlineHover. Each hover shade mixes its highlight with its edge until it reaches 1.9:1 on the page, as T77's light sets do, and underlineHover is the page with 7% of the text. Every pair below is measured.",
+      "$comment": "Plum, light: a dusky mauve page, which replaced Paper on 2026-11-28. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Paper's, and coral, violet, teal, the edges and the underlines are the colours every light set shares. The amber underline and edge are #A87805, the lightest of the light sets' ambers that keeps 3:1 on the page, the chip, the band and underlineHover. Each hover shade mixes its highlight with its edge until it reaches about 1.9:1 on the page, as T77's light sets do, and underlineHover is the page with 7% of the text. Every pair below is measured.",
       "values": {
         "background": "#F6EEF2",
         "text": "#33202C",
@@ -651,7 +651,7 @@
       ]
     },
     "plumDark": {
-      "$comment": "Plum, dark: an aubergine page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-29. The green, blue and pink highlights are Paper's dark ones, the other highlight, edge and underline colours are the ones every dark set shares, each hover shade reaches 2.13:1 on the page, and underlineHover is the page with 9% of the text. Every pair below is measured.",
+      "$comment": "Plum, dark: an aubergine page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-28. The green, blue and pink highlights are Paper's dark ones, the other highlight, edge and underline colours are the ones every dark set shares, each hover shade reaches about 2.13:1 on the page, and underlineHover is the page with 9% of the text. Every pair below is measured.",
       "values": {
         "background": "#24141F",
         "text": "#F3E4EC",
@@ -833,7 +833,7 @@
       ]
     },
     "amethystLight": {
-      "$comment": "Amethyst, light: a saturated violet page, added on 2026-11-29. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Slate's, the amber underline and edge are #A37405, and the rest are derived as for Plum, light. Every pair below is measured.",
+      "$comment": "Amethyst, light: a saturated violet page, added on 2026-11-28. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Slate's, the amber underline and edge are #A37405, and the rest are derived as for Plum, light. Every pair below is measured.",
       "values": {
         "background": "#F4EBFB",
         "text": "#2A1240",
@@ -1015,7 +1015,7 @@
       ]
     },
     "amethystDark": {
-      "$comment": "Amethyst, dark: a deep purple page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-29. The green, blue and pink highlights are Slate's dark ones, and the rest are derived as for Plum, dark. Every pair below is measured.",
+      "$comment": "Amethyst, dark: a deep purple page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-28. The green, blue and pink highlights are Slate's dark ones, and the rest are derived as for Plum, dark. Every pair below is measured.",
       "values": {
         "background": "#1C0F2B",
         "text": "#F0E3FB",
@@ -1197,7 +1197,7 @@
       ]
     },
     "oceanLight": {
-      "$comment": "Ocean, light: a cerulean page, which replaced Slate on 2026-11-29. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Slate's, the amber underline and edge are #A87805, and the rest are derived as for Plum, light. Every pair below is measured.",
+      "$comment": "Ocean, light: a cerulean page, which replaced Slate on 2026-11-28. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of that day. The green, blue and pink highlights are Slate's, the amber underline and edge are #A87805, and the rest are derived as for Plum, light. Every pair below is measured.",
       "values": {
         "background": "#EDF4FC",
         "text": "#0A2236",
@@ -1379,7 +1379,7 @@
       ]
     },
     "oceanDark": {
-      "$comment": "Ocean, dark: a deep-sea page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-29. The green, blue and pink highlights are Slate's dark ones, and the rest are derived as for Plum, dark. Every pair below is measured.",
+      "$comment": "Ocean, dark: a deep-sea page. The background, text, soft and muted text, rule, accent, link, amber highlight, danger, code chip and table band are the owner's values of 2026-11-28. The green, blue and pink highlights are Slate's dark ones, and the rest are derived as for Plum, dark. Every pair below is measured.",
       "values": {
         "background": "#081B2E",
         "text": "#DCEBFA",
@@ -2369,7 +2369,7 @@
       ]
     },
     "panelPlumLight": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
       "values": {
         "background": "#EFE4EA",
         "text": "#33202C",
@@ -2409,7 +2409,7 @@
       ]
     },
     "panelPlumDark": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
       "values": {
         "background": "#160B12",
         "text": "#F3E4EC",
@@ -2449,7 +2449,7 @@
       ]
     },
     "panelAmethystLight": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more, except terracotta, which moved one step darker to #A23F1C to reach 5:1.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more, except terracotta, which moved one step darker to #A23F1C to reach 5:1.",
       "values": {
         "background": "#EBDFF6",
         "text": "#2A1240",
@@ -2489,7 +2489,7 @@
       ]
     },
     "panelAmethystDark": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
       "values": {
         "background": "#10081A",
         "text": "#F0E3FB",
@@ -2529,7 +2529,7 @@
       ]
     },
     "panelOceanLight": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 5% of the text, and its amber, olive and terracotta are Clay and Cream's light syntax colours, each at 5:1 or more.",
       "values": {
         "background": "#E0EAF5",
         "text": "#0A2236",
@@ -2569,7 +2569,7 @@
       ]
     },
     "panelOceanDark": {
-      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-29. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
+      "$comment": "The code and figure panel of the theme with the same name. Its background and comment colours are the owner's values of 2026-11-28. Its text and border are the page's text and rule, its grid is the panel with 6% of the text, and its amber, olive and terracotta are Clay and Cream's dark syntax colours, each at 5:1 or more.",
       "values": {
         "background": "#04101C",
         "text": "#DCEBFA",

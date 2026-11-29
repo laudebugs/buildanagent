@@ -15,8 +15,9 @@
   const DEVICE = "device";
   // The palettes book-tokens.json's themes list names, in its order; test/theme.test.ts keeps the two equal.
   const PALETTES = ["clay", "plum", "amethyst", "ocean", "forest", "contrast"];
-  // Palettes the book has replaced, and the palette each one's readers now get. A stored value keeps its old name,
-  // so an older copy of the page, such as one the offline worker kept, still reads it as the palette it knows.
+  // Palettes the book has replaced, and the palette each one's readers now get. Keep this map: a reader's browser
+  // still stores "paper" or "slate", and an offline or cached copy of an older page may keep writing those names.
+  // Without the map, such a reader would fall back to Clay and Cream.
   const RENAMED = new Map([
     ["paper", "plum"],
     ["slate", "ocean"],
@@ -25,7 +26,8 @@
   const read = (key, allowed) => {
     try {
       const stored = localStorage.getItem(key);
-      const value = RENAMED.get(stored) ?? stored;
+      // Only the palette key holds a renamed value; the mode key is "light" or "dark".
+      const value = key === PALETTE_KEY ? (RENAMED.get(stored) ?? stored) : stored;
       return allowed.includes(value) ? value : null;
     } catch {
       return null;
