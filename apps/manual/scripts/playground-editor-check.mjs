@@ -121,6 +121,35 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.keyboard.type("x");
   assert.equal(await docText(page), original, "the read-only context refuses a keystroke");
 
+  // The focus ring is drawn on the host, so it surrounds the gutter too.
+  const ring = await panel.evaluate((tab) => {
+    const host = tab.querySelector(".playground__editor");
+    const box = host.getBoundingClientRect();
+    const gutter = host.shadowRoot.querySelector(".cm-gutters").getBoundingClientRect();
+    const style = getComputedStyle(host);
+    return {
+      style: style.outlineStyle,
+      width: Number.parseFloat(style.outlineWidth),
+      contains: box.left <= gutter.left && box.top <= gutter.top && box.bottom >= gutter.bottom,
+    };
+  });
+  assert.equal(ring.style, "solid", "the focused editor has a solid ring");
+  assert.equal(ring.width, 2, "two pixels wide");
+  assert.ok(ring.contains, "the ring's box contains the gutter's left edge");
+  assert.equal(
+    await panel.evaluate(
+      (tab) =>
+        tab.querySelector(".playground__editor").shadowRoot.querySelector(".cm-editor.cm-focused") &&
+        getComputedStyle(tab.querySelector(".playground__editor").shadowRoot.querySelector(".cm-editor")).outlineStyle,
+    ),
+    "none",
+    "the editor draws no second ring inside its root",
+  );
+  if (process.env.EDFOCUS_SHOTS)
+    await panel
+      .locator(".playground__editor")
+      .screenshot({ path: `${process.env.EDFOCUS_SHOTS}/focused-${colorScheme}.png`, animations: "disabled" });
+
   // Four kinds of token, four colours: the book's own.
   const colours = await page.evaluate(() => {
     const root = document.querySelector("#playground [role=tabpanel]:not([hidden]) .playground__editor").shadowRoot;

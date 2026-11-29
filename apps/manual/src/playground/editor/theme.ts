@@ -13,7 +13,8 @@ export const panelTheme = EditorView.theme({
     maxHeight: "26rem",
     fontSize: "0.9rem",
   },
-  "&.cm-focused": { outline: `2px solid ${v("color-accent")}`, outlineOffset: "-2px" },
+  // CodeMirror's base theme draws a dotted outline on a focused editor; the host draws the ring (playground.css).
+  "&.cm-focused": { outline: "none" },
   ".cm-scroller": { overflow: "auto", fontFamily: v("font-code"), lineHeight: "1.6" },
   ".cm-content": { caretColor: v("panel-text") },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: v("panel-text") },
