@@ -259,7 +259,7 @@ async function run(name, context) {
   // 8d. Home with another popover open puts the box back without closing that popover; the box stays manual until it
   // closes, so nothing else closes, and it is auto again for the next note. At this width the reading panel can't be
   // that popover: opening it puts focus inside it, and focus that leaves the desktop panel for the page closes it
-  // (public/scripts/reading-panel.js), so the grip can't take focus while it is open. runHeader covers it as a sheet.
+  // (public/scripts/reading-panel.js), so the panel closes as soon as the grip takes focus. runHeader covers the sheet.
   // The theme list moves no focus and closes on no focusout, so a keyboard reader can reach the grip with it open.
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
@@ -379,6 +379,8 @@ async function runHeader(name, context) {
   await drag(page, 40, 200);
   await page.click("[data-reading-button]");
   await page.waitForSelector("#reading-panel:popover-open");
+  const sheet = await page.evaluate(() => document.querySelector("#reading-panel").hasAttribute("data-sheet"));
+  check(sheet, `${name}: the reading panel is a sheet at this width`);
   await page.focus(".notes-pop__grip");
   await page.keyboard.press("Home");
   await page.waitForTimeout(150);
