@@ -1,12 +1,13 @@
 {
   // The playground's stand-ins import our packages' testing entries, which reach the gateway's Node-side mock server.
   // That server type-checks against Node's fetch types, not the DOM's, so the stand-ins are checked here, without the
-  // manual's DOM library; the main tsconfig.json leaves them out.
+  // manual's DOM library; the main tsconfig.json leaves them out. The stand-ins for the verify/ harnesses each have a
+  // tsconfig of their own, which resolves their SDK from that harness's node_modules, as the bundler does.
   "extends": "../../../../../tsconfig.packages.json",
   "compilerOptions": {
     "lib": ["es2024"],
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["*.ts"]
+  "include": ["sdk-check.ts", "frame-check.ts"]
 }

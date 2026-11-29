@@ -5,16 +5,24 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, type Metafile } from "esbuild";
+import ts from "typescript-api";
 import { afterAll, test } from "vitest";
 import { directives, headersFor, parseHeaders } from "../scripts/lib/headers.mjs";
 import { serveBook } from "../scripts/lib/offline-site.mjs";
 import { EXCLUDED_FOLDERS, isExcluded, listFiles } from "../scripts/offline-build.mjs";
 import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
-import type { Book } from "../src/book/load.js";
+import { type Book, loadBook } from "../src/book/load.js";
 import { PASSED_THROUGH } from "../src/offline/worker.js";
-import { buildPlayground } from "../src/playground/build.js";
-import { analyseExample, bundleHarness, pinMismatch } from "../src/playground/bundle.js";
+import { analyseAll, buildPlayground, mapLimited, playgroundSources, REPLAY_ONLY } from "../src/playground/build.js";
+import {
+  analyseExample,
+  bundleHarness,
+  MixedPackageError,
+  PLAYGROUND_HARNESSES,
+  pinMismatch,
+  resolvedVersionOf,
+} from "../src/playground/bundle.js";
 import { FRAME_URL } from "../src/playground/paths.js";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -80,7 +88,7 @@ test("a preview keeps the frame's own policy and adds its noindex header", () =>
   );
 });
 
-test("the frame is served without .html, as the Worker's auto-trailing-slash serves it, under its own policy", async () => {
+test("the frame is served without .html, as the Worker's auto-trailing-slash serves it, under its policy", async () => {
   const root = join(work, "served");
   mkdirSync(join(root, "playground"), { recursive: true });
   writeFileSync(join(root, "playground", "frame.html"), "<p>frame</p>");
@@ -99,18 +107,114 @@ test("the frame is served without .html, as the Worker's auto-trailing-slash ser
   }
 });
 
-test("the stand-in for lib/check.ts exports what the real module exports", async () => {
-  const exportsOf = async (file: string) => {
-    const result = await build({ entryPoints: [file], bundle: false, write: false, metafile: true, format: "esm" });
-    return Object.values(result.metafile.outputs)
-      .flatMap((output) => output.exports)
-      .sort();
-  };
+// Each playground harness's stand-in, beside the lib/check.ts it replaces.
+const STAND_INS = [
+  ["sdk-check.ts", "packages/sdk"],
+  ["ai-sdk-check.ts", "verify/vercel-ai-sdk"],
+  ["openai-agents-check.ts", "verify/openai-agents-sdk"],
+  ["langchain-check.ts", "verify/langchain"],
+] as const;
+
+test("every playground harness has a stand-in, and each is listed here", () => {
   assert.deepEqual(
-    await exportsOf(join(app, "src", "playground", "shims", "sdk-check.ts")),
-    await exportsOf(join(repoRoot, "packages", "sdk", "examples", "lib", "check.ts")),
+    [...PLAYGROUND_HARNESSES].map(([dir, harness]) => [
+      relative(join(app, "src", "playground", "shims"), harness.checkShim),
+      dir,
+    ]),
+    STAND_INS.map(([shim, dir]) => [shim, dir]),
   );
 });
+
+for (const [shim, harness] of STAND_INS) {
+  test(`the stand-in for ${harness}'s lib/check.ts exports what the real module exports`, async () => {
+    const exportsOf = async (file: string) => {
+      const result = await build({ entryPoints: [file], bundle: false, write: false, metafile: true, format: "esm" });
+      return Object.values(result.metafile.outputs)
+        .flatMap((output) => output.exports)
+        .sort();
+    };
+    assert.deepEqual(
+      await exportsOf(join(app, "src", "playground", "shims", shim)),
+      await exportsOf(join(repoRoot, harness, "examples", "lib", "check.ts")),
+    );
+  });
+}
+
+/** A node's tokens as text, without comments, with string literals in one quoting and trailing commas dropped. */
+function tokensOf(node: ts.Node, file: ts.SourceFile): string {
+  const tokens: { kind: ts.SyntaxKind; text: string }[] = [];
+  const walk = (child: ts.Node) => {
+    if (ts.isJSDoc(child)) return;
+    if (child.getChildCount(file) > 0) {
+      for (const inner of child.getChildren(file)) walk(inner);
+    } else if (child.kind !== ts.SyntaxKind.EndOfFileToken) {
+      const text = ts.isStringLiteral(child) ? JSON.stringify(child.text) : child.getText(file);
+      tokens.push({ kind: child.kind, text });
+    }
+  };
+  walk(node);
+  const closers = [ts.SyntaxKind.CloseParenToken, ts.SyntaxKind.CloseBracketToken, ts.SyntaxKind.CloseBraceToken];
+  return tokens
+    .filter(
+      (token, i) =>
+        token.kind !== ts.SyntaxKind.CommaToken || !closers.includes(tokens[i + 1]?.kind ?? ts.SyntaxKind.Unknown),
+    )
+    .map((token) => token.text)
+    .join(" ");
+}
+
+/**
+ * The tokens of each top-level declaration in `text` named in `names`, so that a reflowed literal, a change of quotes
+ * or a comment does not count as a change, and a changed token does.
+ */
+function declarationsOf(text: string, names: readonly string[]): Map<string, string> {
+  const file = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true);
+  const found = new Map<string, string>();
+  for (const statement of file.statements) {
+    const declared = ts.isFunctionDeclaration(statement)
+      ? statement.name?.text
+      : ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.map((d) => (ts.isIdentifier(d.name) ? d.name.text : "")).join()
+        : undefined;
+    if (declared !== undefined && names.includes(declared)) found.set(declared, tokensOf(statement, file));
+  }
+  return found;
+}
+
+const readRepo = (path: string) => readFileSync(join(repoRoot, path), "utf8");
+const readShim = (name: string) => readFileSync(join(app, "src", "playground", "shims", name), "utf8");
+// The line of frame-check.ts's check() that reports to the frame, which only the browser has.
+const withoutSink = (text: string) => text.replace(/^.*globalThis\.__manualPlayground.*\n/m, "");
+// The AI SDK's scripted() hands a live run to a real provider, and its default usage is marked as a placeholder for
+// the transcript recorder; the browser has neither.
+const withoutLive = (text: string) =>
+  text.replace(/^.*if \(live\) return.*\n/m, "").replace(/= placeholder\((\{[\s\S]*?\n\})\);/, "= $1;");
+
+// Code each stand-in copies from the Node module it replaces, by name: the copies must not drift from their source.
+const COPIES = [
+  ["frame-check.ts", "packages/sdk/examples/lib/check.ts", ["check"]],
+  ["frame-check.ts", "verify/vercel-ai-sdk/examples/lib/check.ts", ["check"]],
+  ["frame-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["check"]],
+  ["frame-check.ts", "verify/langchain/examples/lib/check.ts", ["check"]],
+  [
+    "ai-sdk-check.ts",
+    "verify/vercel-ai-sdk/examples/lib/check.ts",
+    ["defaultUsage", "content", "scripted", "systemText", "toolNames"],
+  ],
+  ["openai-agents-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["runner"]],
+  ["langchain-check.ts", "verify/langchain/examples/lib/check.ts", ["kind", "text"]],
+] as const;
+
+for (const [shim, node, names] of COPIES) {
+  test(`${shim} copies ${names.join(", ")} from ${node} unchanged`, () => {
+    const copied = declarationsOf(withoutSink(readShim(shim)), names);
+    const original = declarationsOf(withoutLive(readRepo(node)), names);
+    for (const name of names) {
+      assert.ok(original.has(name), `${node} has no ${name}`);
+      assert.equal(copied.get(name), original.get(name), `${shim}'s ${name}`);
+    }
+  });
+}
 
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
   const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
@@ -127,6 +231,29 @@ test("an example bundles with no Node built-in and with the SDK version its capt
   assert.equal(analysis.resolvedVersion, sdkVersion);
 });
 
+/** The version a harness's package.json pins for `name`, which the listing's caption shows. */
+const pinnedVersion = (harness: string, name: string) =>
+  (
+    JSON.parse(readFileSync(join(repoRoot, harness, "package.json"), "utf8")) as {
+      dependencies: Record<string, string>;
+    }
+  ).dependencies[name];
+
+// One example of each third-party harness, bundled with the browser export condition from the harness's own
+// node_modules: no Node built-in survives, and the main package is the version the harness pins.
+for (const [path, harness] of [
+  ["verify/vercel-ai-sdk/examples/02-tool-loop.ts", "verify/vercel-ai-sdk"],
+  ["verify/openai-agents-sdk/examples/02-function-tool.ts", "verify/openai-agents-sdk"],
+  ["verify/langchain/examples/05-thread-memory.ts", "verify/langchain"],
+] as const) {
+  test(`${path} bundles with no Node built-in and with the version ${harness} pins`, async () => {
+    const analysis = await analyseExample(repoRoot, { path, harness });
+    assert.deepEqual(analysis.nodeImports, []);
+    const main = PLAYGROUND_HARNESSES.get(harness)?.mainPackage ?? "";
+    assert.equal(analysis.resolvedVersion, pinnedVersion(harness, main));
+  });
+}
+
 test("an example that needs a Node built-in is found out", async () => {
   const example = { path: "packages/sdk/examples/11-charge-crash-resume.ts", harness: "packages/sdk" };
   const analysis = await analyseExample(repoRoot, example);
@@ -141,6 +268,17 @@ test("a bundle that keeps a node: import is never written", async () => {
   );
 });
 
+test("each replay-only example is a listed example that bundles, so only its reason keeps it out", async () => {
+  const listed = new Map(playgroundSources(loadBook()).map((source) => [source.path, source]));
+  for (const [path, reason] of REPLAY_ONLY) {
+    const source = listed.get(path);
+    assert.ok(source, `${path} is not a playground listing`);
+    assert.ok(reason.length > 0);
+    assert.deepEqual((await analyseExample(repoRoot, source)).nodeImports, [], `${path} already fails to bundle`);
+  }
+  // loadBook() alone takes about 5 seconds, which Vitest's default of 5 seconds does not cover.
+}, 60_000);
+
 test("a bundle of another version than the caption shows is a mismatch", () => {
   assert.equal(pinMismatch(`@buildanagent/sdk@${sdkVersion}`, "@buildanagent/sdk", sdkVersion), undefined);
   assert.match(pinMismatch("@buildanagent/sdk@0.0.1", "@buildanagent/sdk", sdkVersion) ?? "", /caption shows/);
@@ -154,6 +292,33 @@ test("the build fails when a listing's caption shows another version than the bu
   const source = { path, harness: "packages/sdk", pin: "@buildanagent/sdk@0.0.1" };
   const book = { inputs: { repoRoot }, index: { blocks: new Map([["listing", { source }]]) } } as unknown as Book;
   await assert.rejects(buildPlayground(book, join(work, "pinned")), /caption shows @buildanagent\/sdk@0\.0\.1/);
+});
+
+test("the build fails when a third-party listing's caption shows another version than the bundle runs", async () => {
+  const path = "verify/vercel-ai-sdk/examples/01-generate-text.ts";
+  const source = { path, harness: "verify/vercel-ai-sdk", pin: "ai@7.0.0" };
+  const book = { inputs: { repoRoot }, index: { blocks: new Map([["listing", { source }]]) } } as unknown as Book;
+  await assert.rejects(
+    buildPlayground(book, join(work, "pinned-ai")),
+    new RegExp(
+      `bundled ai@${pinnedVersion("verify/vercel-ai-sdk", "ai")}, but the listing's caption shows ai@7\\.0\\.0`,
+    ),
+  );
+});
+
+test("a bundle that holds its main package from two folders fails, so no copy escapes the pin check", () => {
+  const metafileOf = (...inputs: string[]) =>
+    ({ inputs: Object.fromEntries(inputs.map((input) => [input, {}])), outputs: {} }) as unknown as Metafile;
+  const harnessCopy = "verify/vercel-ai-sdk/node_modules/ai/dist/index.mjs";
+  assert.equal(resolvedVersionOf(repoRoot, "ai", metafileOf(harnessCopy)), pinnedVersion("verify/vercel-ai-sdk", "ai"));
+  assert.throws(
+    () => resolvedVersionOf(repoRoot, "ai", metafileOf(harnessCopy, "apps/manual/node_modules/ai/dist/index.mjs")),
+    (error) =>
+      error instanceof MixedPackageError &&
+      /ai from more than one folder: apps\/manual\/node_modules\/ai, verify\/vercel-ai-sdk\/node_modules\/ai/.test(
+        error.message,
+      ),
+  );
 });
 
 test("examples built together share one copy of the SDK, and each keeps a small entry", async () => {
@@ -189,4 +354,72 @@ test("the offline list leaves the playground out, so saving the book never downl
     listFiles(dist).map((file) => file.url),
     ["/"],
   );
+});
+
+test("declarationsOf ignores layout, quotes and comments, and sees a changed token", () => {
+  const original = "function f(a: number) {\n  return g(a, 'x', [1, 2]); // note\n}\n";
+  const reflowed = 'function f(a: number) {\n  return g(\n    a,\n    "x",\n    [1, 2,],\n  );\n}\n';
+  const changed = 'function f(a: number) {\n  return g(a, "y", [1, 2]);\n}\n';
+  assert.equal(declarationsOf(original, ["f"]).get("f"), declarationsOf(reflowed, ["f"]).get("f"));
+  assert.notEqual(declarationsOf(original, ["f"]).get("f"), declarationsOf(changed, ["f"]).get("f"));
+});
+
+test("mapLimited returns results in order and starts no item after the first rejection", async () => {
+  // One deferred promise per item sets the order in which the items finish, with no timers.
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const gates = [deferred<number>(), deferred<number>(), deferred<number>()];
+  const ordered = mapLimited([0, 1, 2], 2, (n) => (gates[n] as ReturnType<typeof deferred<number>>).promise);
+  // The second item finishes first, then the first, and only then does the third start and finish.
+  (gates[1] as ReturnType<typeof deferred<number>>).resolve(2);
+  (gates[0] as ReturnType<typeof deferred<number>>).resolve(6);
+  (gates[2] as ReturnType<typeof deferred<number>>).resolve(4);
+  assert.deepEqual(await ordered, [6, 2, 4]);
+
+  const started: number[] = [];
+  const items = [0, 1, 2, 3, 4, 5].map(() => deferred<void>());
+  const failing = mapLimited([0, 1, 2, 3, 4, 5], 2, (n) => {
+    started.push(n);
+    return (items[n] as ReturnType<typeof deferred<void>>).promise;
+  });
+  const settled = assert.rejects(failing, /boom/);
+  // Item 0 finishes, so item 2 starts; item 1 then fails, and no worker takes item 3 or later.
+  (items[0] as ReturnType<typeof deferred<void>>).resolve();
+  await new Promise((done) => setImmediate(done));
+  (items[1] as ReturnType<typeof deferred<void>>).reject(new Error("boom"));
+  (items[2] as ReturnType<typeof deferred<void>>).resolve();
+  await settled;
+  assert.deepEqual(started, [0, 1, 2]);
+});
+
+test("analyseAll throws the first MixedPackageError in the sources' order, whichever analysis ends first", async () => {
+  const sources = ["lib.ts", "01-a.ts", "02-b.ts", "03-c.ts"].map((path) => ({ path: `examples/${path}` }));
+  const analysed: string[] = [];
+  const finished: string[] = [];
+  const analyse = async (source: { path: string }) => {
+    analysed.push(source.path);
+    try {
+      return await run(source);
+    } finally {
+      finished.push(source.path);
+    }
+  };
+  const run = async (source: { path: string }) => {
+    // The later source fails first.
+    await new Promise((done) => setTimeout(done, source.path.endsWith("02-b.ts") ? 20 : 1));
+    if (source.path.endsWith("02-b.ts") || source.path.endsWith("03-c.ts")) {
+      throw new MixedPackageError(`mixed in ${source.path}`);
+    }
+    return {} as never;
+  };
+  await assert.rejects(analyseAll(sources, analyse), /^Error: examples\/02-b\.ts: mixed in examples\/02-b\.ts$/);
+  assert.deepEqual([...finished].sort(), [...analysed].sort());
+  assert.ok(analysed.includes("examples/03-c.ts"));
 });

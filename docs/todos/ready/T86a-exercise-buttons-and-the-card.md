@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](T82-playground-more-sdks.md), [T83](T83-playground-google-adk.md), [T84](T84-playground-phone-sheet.md) |
+| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](T83-playground-google-adk.md), [T84](T84-playground-phone-sheet.md) |
 | Size | M |
 
 ## Goal

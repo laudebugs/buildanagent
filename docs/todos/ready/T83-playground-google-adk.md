@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T82](T82-playground-more-sdks.md) |
+| Depends on | [T82](../done/T82-playground-more-sdks.md) |
 | Size | M |
 
 ## Goal
@@ -17,7 +17,7 @@ Make Google ADK's twelve listings runnable, or record that they cannot be. ADK p
 
 - [`browser-playground.md`](../../research/book/browser-playground.md): ADK 2.5.0 has a `browser` entry (`dist/web/index_web.js`), but the shipped file is minified and whether it imports Node built-ins is unconfirmed. A custom model enters as a `BaseLlm` subclass, as the examples' `ScriptedLlm` already is.
 - `verify/google-adk/examples/`, and its `lib/check.ts`.
-- [T82](T82-playground-more-sdks.md): the pattern for a harness's stand-in and resolve step.
+- [T82](../done/T82-playground-more-sdks.md): the pattern for a harness's stand-in and resolve step.
 
 ## Scope
 

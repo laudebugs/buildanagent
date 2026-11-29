@@ -2,33 +2,16 @@
 // It keeps the three exports the examples import, check(), scripted() and pricedScripted(), and leaves out what only
 // a Node run needs: the live mode, the gateway's offline test setup and the transcript recorder.
 //
-// check() behaves as the Node one does: a check that fails throws, and some examples rely on it; 12-weak-check.ts catches
-// the throw to show that a strong check rejects an empty answer. Every check is reported first, a failed one too, so
-// the reader sees a failure that the example caught. A failure that nothing catches ends the run with an error, as it
-// ends the Node process.
+// check() comes from frame-check.ts, which every stand-in shares.
 import { createModel, type Model } from "@buildanagent/gateway";
 import { ScriptedModel, type ScriptStep } from "@buildanagent/sdk/testing";
 
-/** What the playground's frame offers the stand-in; absent outside the frame, where the stand-in only logs. */
-interface PlaygroundSink {
-  check(ok: boolean, message: string): void;
-}
-
-declare global {
-  // The frame script (public/playground/frame.js) defines it before the example's bundle loads.
-  var __manualPlayground: PlaygroundSink | undefined;
-}
+export { check } from "./frame-check.js";
 
 // The id the Node examples record their scripted model under (SCRIPTED_MODEL_ID in packages/sdk/examples/lib/
 // transcript.ts), so a run reads the same in both places. It is copied, not imported, because that module is the Node
 // transcript recorder, which the browser bundle must leave out; test/playground.test.ts checks that the two agree.
 const SCRIPTED_MODEL_ID = "scripted-model";
-
-export function check(cond: unknown, msg: string): asserts cond {
-  globalThis.__manualPlayground?.check(Boolean(cond), msg);
-  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
-  console.log(`ok - ${msg}`);
-}
 
 /** What the examples read of a scripted model: the requests it received, and the check that its script played out. */
 export type ScriptedRun = Pick<ScriptedModel, "calls" | "assertComplete">;

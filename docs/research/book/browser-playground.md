@@ -35,9 +35,9 @@ The book's chapters include 198 listings (counting `file=` attributes in `apps/m
 | SDK and pin | Runs in a browser? | Evidence | Where a custom model enters |
 | --- | --- | --- | --- |
 | Our SDK and gateway, 0.1.0-alpha.47 | Yes | No `node:` import or `process.env` in `src/` outside `testing/` | `createModel({ adapter: openaiChat({ baseURL, transport }) })`; `Transport` is `(request: Request) => Promise<Response>` |
-| AI SDK `ai` 7.0.173 | Yes | `dist/index.js` reaches `node:diagnostics_channel` and `node:async_hooks` only through a guarded `loadBuiltinModule` | `createOpenAI({ baseURL, fetch })`, the seam `examples/lib/live.ts` already uses |
-| OpenAI Agents 0.22.0 | Yes | `agents-core` maps its `browser` export condition to `shims-browser` | an OpenAI client with a custom `fetch`, or any `Model` object |
-| LangChain 1.6.6 | Yes | `langchain` and `@langchain/langgraph` each declare a `browser` export | `ChatOpenAI` with `configuration.fetch` |
+| AI SDK `ai` 7.0.173 | Yes | `dist/index.js` reaches `node:diagnostics_channel` and `node:async_hooks` only through a guarded `loadBuiltinModule`. T82 bundled 15 listed examples with no `node:` import, and all 15 pass in Chrome | `createOpenAI({ baseURL, fetch })`, the seam `examples/lib/live.ts` already uses; the playground passes the examples' own `MockLanguageModelV4` |
+| OpenAI Agents 0.22.0 | Yes | `agents-core` maps its `browser` export condition to `shims-browser`, and the T82 bundles use it. 10 of 11 listed examples pass in Chrome; `13-computer-use-approval.ts` calls Node's global `Buffer` itself | an OpenAI client with a custom `fetch`, or any `Model` object, such as the examples' `ScriptedModel` |
+| LangChain 1.6.6 | Yes, except interrupts | `langchain` and `@langchain/langgraph` each declare a `browser` export, and the T82 bundles use both. 7 of 9 listed examples pass in Chrome. The two that pause with `humanInTheLoopMiddleware` fail, because `interrupt()` reads the run from an `AsyncLocalStorage` that only LangGraph's Node entry installs | `ChatOpenAI` with `configuration.fetch`, or the examples' `fakeModel()` |
 | Google ADK 2.5.0 | Probably, with stubs | A `browser` entry exists (`dist/web/index_web.js`); whether it needs stubs for Node built-ins is unconfirmed | a `BaseLlm` subclass, as the examples' `ScriptedLlm` already is |
 | Our harness | Partly | `.`, `./session` and `./testing` are Node-free; `./tools` and `./mcp` are not | examples 01 to 03 run; 04 to 07 need shims |
 | Claude Agent SDK 0.3.327 | No | `sdk.mjs` imports `node:module`, `node:fs`, `node:path` and `node:process`; its browser export is only a client for a remote session | none in process |
@@ -45,9 +45,9 @@ The book's chapters include 198 listings (counting `file=` attributes in `apps/m
 | Cloudflare Agents 0.33.0 | No | the package imports `cloudflare:workers` | none without a Durable Object emulation |
 | Pi coding agent 1.5.2 | No | its examples start a coding session through the Node-bound `pi-coding-agent`; `pi-agent-core` has no `node:` imports | `pi-agent-core` takes a `streamFn`, but the examples would need rewriting |
 
-The OpenAI Agents and LangChain rows rest on declared export conditions, and no one has bundled and run them yet. Whether the Google ADK web bundle imports Node built-ins stays unconfirmed, because the shipped file is minified. A spike must bundle each one, as the todos below say.
+As of November 2026, T82 has bundled the AI SDK, OpenAI Agents and LangChain rows and run them in headless Chrome against the scripted model, so those rows no longer rest on declared export conditions alone. Whether the Google ADK web bundle imports Node built-ins stays unconfirmed, because the shipped file is minified, and T83 must bundle it.
 
-Four harnesses are therefore tab-complete in a browser: our SDK, the AI SDK, OpenAI Agents and LangChain. They cover the main chapters on the loop, tools, stopping, approvals, events, memory and testing. Claude, Copilot, Cloudflare and Pi tabs show the recorded replay and a command, as the owner's design says. A few listings in otherwise runnable harnesses also stay replay-only because they use child processes, a filesystem or an MCP transport.
+Four harnesses therefore run nearly every listing in a browser: our SDK, the AI SDK, OpenAI Agents and LangChain. They cover the main chapters on the loop, tools, stopping, approvals, events, memory and testing. Claude, Copilot, Cloudflare and Pi tabs show the recorded replay and a command, as the owner's design says. A few listings in otherwise runnable harnesses also stay replay-only. Two AI SDK examples import Node's child processes or filesystem, two LangChain examples pause on an interrupt, and one OpenAI Agents example uses Node's `Buffer`. The AI SDK's MCP example runs, because its transport is in-process.
 
 ## Examples run whole, and one module swap points them at the playground's model
 
