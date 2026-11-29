@@ -1,5 +1,5 @@
-// Tests for the runner's timeout and resume logic, for its extra models' entries and for the native bridge's option. No browser runs: a promise
-// that never settles stands in for a stalled page.
+// Tests for the runner's timeout and resume logic, for its extra models' entries and for the native bridge's option.
+// No browser runs: a promise that never settles stands in for a stalled page.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

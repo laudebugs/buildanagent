@@ -12,24 +12,36 @@
 // network only for that first download, and it is run by hand: `pnpm --filter @buildanagent/manual native-tokens`.
 //
 // Usage: tsx apps/manual/scripts/native-tokens-check.mjs [--cache <dir>]
-//   --cache <dir>   where the tokenizers are kept (default: ~/Library/Caches/buildanagent-tool-calling/tokenizers)
+//   --cache <dir>   where the tokenizers are kept (default: buildanagent-tool-calling/tokenizers in the user's cache
+//                   folder: ~/Library/Caches on macOS, else $XDG_CACHE_HOME or ~/.cache, else the temp folder)
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
   bridgePieces,
   CASES,
+  caseRender,
   NATIVE_MODELS,
-  officialRender,
   pins,
   sourcesOf,
 } from "../spikes/tool-calling/native-cases.ts";
 import { loadUmd } from "../spikes/tool-calling/umd.ts";
 
-/** Beside the spike's Chrome profile, where a restart leaves it. */
-const CACHE = join(homedir(), "Library", "Caches", "buildanagent-tool-calling", "tokenizers");
+/** The user's cache folder: macOS's, the XDG one elsewhere, or the temp folder when there is no home. */
+function cacheRoot() {
+  if (process.platform === "darwin") return join(homedir(), "Library", "Caches");
+  if (process.env.XDG_CACHE_HOME) return process.env.XDG_CACHE_HOME;
+  const home = homedir();
+  return home ? join(home, ".cache") : tmpdir();
+}
+
+/** On macOS beside the spike's Chrome profile, where a restart leaves it. */
+const CACHE = join(cacheRoot(), "buildanagent-tool-calling", "tokenizers");
+
+/** How long the tokenizer download may take: about 23 MB for both, so a stalled connection fails instead of hanging. */
+const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -43,7 +55,7 @@ async function tokenizerBytes(key, pin, cache) {
   }
   const url = `https://huggingface.co/${pin.repo}/resolve/${pin.revision}/${pin.path}`;
   console.log(`${key}: downloading ${url}`);
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   const digest = sha256(bytes);
@@ -83,8 +95,9 @@ async function main() {
     const prefix = sources.config.conv_template.system_prefix_token_ids ?? [];
     // The template writes its beginning-of-sequence token as text; WebLLM sends that token as an id in the prefix.
     const bos = sources.template.includes("bos_token") ? addedToken(bytes, sources.config.bos_token_id) : "";
-    for (const { name, request } of CASES) {
-      const whole = encode(officialRender(sources, request, bos));
+    for (const item of CASES) {
+      const { name, request } = item;
+      const whole = encode(caseRender(sources, item, bos));
       const webllm = [...prefix, ...bridgePieces(sources, request).flatMap(encode)];
       const difference = firstDifference(tokenizer, whole, webllm);
       if (difference === undefined) {

@@ -7,6 +7,7 @@
 // hand-written replies in each format.
 import type { Grammar, Testings } from "@mlc-ai/web-xgrammar";
 import { describe, expect, it } from "vitest";
+import { NATIVE_FAMILIES } from "../scripts/tool-calling-spike.mjs";
 import {
   type NativeEngineCall,
   type NativeEngineRequest,
@@ -19,8 +20,10 @@ import {
 import {
   bridgePieces,
   CASES,
+  caseRender,
   type ModelSources,
   NATIVE_MODELS,
+  type NativeCase,
   type NativeModelKey,
   officialRender,
   pins,
@@ -37,8 +40,8 @@ const KEYS = Object.keys(NATIVE_MODELS) as NativeModelKey[];
 describe.each(KEYS)("the native bridge's prompt for %s", (key) => {
   const sources = sourcesOf(key);
 
-  it.each(CASES.map((item) => [item.name, item.request] as const))("equals the template's render: %s", (_, request) => {
-    expect(bridgePieces(sources, request).join("")).toBe(officialRender(sources, request));
+  it.each(CASES.map((item) => [item.name, item] as const))("equals the template's render: %s", (_, item) => {
+    expect(bridgePieces(sources, item.request).join("")).toBe(caseRender(sources, item));
   });
 
   it("differs from a template changed by one newline", () => {
@@ -81,6 +84,20 @@ describe("the pinned upstream files", () => {
     }
   });
 
+  // The bridge doubles every `$` because WebLLM inserts a content with `replace` into the role's template; for a role
+  // without one, WebLLM would insert the content as it is and the doubled `$` would reach the model.
+  it.each(KEYS)("give %s's conv_template a template for the system, user and assistant", (key) => {
+    const template = sourcesOf(key).config.conv_template;
+    expect(template.system_template).toContain("{system_message}");
+    expect(template.role_templates?.user).toContain("{user_message}");
+    expect(template.role_templates?.assistant).toContain("{assistant_message}");
+  });
+
+  it("agree with the runner's NATIVE_FAMILIES", () => {
+    const families = Object.fromEntries(KEYS.map((key) => [key, NATIVE_MODELS[key].family]));
+    expect(NATIVE_FAMILIES).toEqual(families);
+  });
+
   it("give Qwen3.5 2B's conv_template no tool role, which is why tool results go in user turns", () => {
     const sources = sourcesOf("qwen3.5-2b");
     expect(Object.keys(sources.config.conv_template.roles)).toEqual(["user", "assistant"]);
@@ -111,19 +128,21 @@ async function accepts(family: NativeFamily, text: string): Promise<boolean> {
 
 /** The past calls the official template writes in a case, cut from its render between the think block and the end. */
 function renderedCalls(key: NativeModelKey, caseIndex: number): string {
-  const render = officialRender(sourcesOf(key), CASES[caseIndex]?.request as ChatRequest);
+  const render = caseRender(sourcesOf(key), CASES[caseIndex] as NativeCase);
   const turn = render.split("<|im_start|>assistant\n<think>\n\n</think>\n\n")[1] ?? "";
   return turn.slice(0, turn.indexOf("<|im_end|>"));
 }
 
 describe("the structural_tag constraint", () => {
+  // Case 4's past call holds an array and an object, which MiniCPM5's template writes as Python reprs; the grammar
+  // holds a reply's to JSON, so that case is checked for Qwen3.5 only and MiniCPM5's repr is shown refused below.
   it.each([
-    ["qwen3.5", "qwen3.5-2b"],
-    ["minicpm5", "minicpm5-2b"],
+    ["qwen3.5", "qwen3.5-2b", [1, 2, 3, 4]],
+    ["minicpm5", "minicpm5-2b", [1, 2, 3]],
   ] as const)(
     "compiles for %s and accepts the calls its template writes",
-    async (family, key) => {
-      for (const index of [1, 2, 3]) {
+    async (family, key, indices) => {
+      for (const index of indices) {
         const calls = renderedCalls(key, index);
         expect(calls).not.toBe("");
         expect(await accepts(family, calls)).toBe(true);
@@ -141,6 +160,12 @@ describe("the structural_tag constraint", () => {
     expect(await accepts("qwen3.5", call("save_note", "<parameter=text>\ntwo\nlines < & ok\n</parameter>\n"))).toBe(
       true,
     );
+    // A text value may hold the end tags, unless the parameter's own follows a newline.
+    const tags = "<parameter=text>\nsee </parameter> and </function>\n</tool_call> here\n</parameter>\n";
+    expect(await accepts("qwen3.5", call("save_note", tags))).toBe(true);
+    expect(await accepts("qwen3.5", call("flag_order", "<parameter=urgent>\nTrue\n</parameter>\n"))).toBe(true);
+    expect(await accepts("qwen3.5", call("flag_order", "<parameter=assignee>\nNone\n</parameter>\n"))).toBe(true);
+    expect(await accepts("qwen3.5", call("flag_order", "<parameter=urgent>\nNone\n</parameter>\n"))).toBe(false);
   }, 30_000);
 
   it("holds an opened MiniCPM5 call to a known tool, and a string with <, & or a newline to CDATA", async () => {
@@ -150,6 +175,11 @@ describe("the structural_tag constraint", () => {
     expect(await accepts("minicpm5", call("save_note", '<param name="text">a < b</param>'))).toBe(false);
     expect(await accepts("minicpm5", call("save_note", '<param name="text"><![CDATA[a < b\nc]]></param>'))).toBe(true);
     expect(await accepts("minicpm5", call("current_time", ""))).toBe(true);
+    const cdata = '<param name="text"><![CDATA[a </param> b </function> c]]></param>';
+    expect(await accepts("minicpm5", call("save_note", cdata))).toBe(true);
+    expect(await accepts("minicpm5", call("flag_order", '<param name="tags">["a</param>"]</param>'))).toBe(true);
+    expect(await accepts("minicpm5", call("flag_order", '<param name="urgent">True</param>'))).toBe(true);
+    expect(await accepts("minicpm5", call("flag_order", `<param name="tags">['late']</param>`))).toBe(false);
   }, 30_000);
 });
 
@@ -188,6 +218,54 @@ describe("parseNativeReply", () => {
       calls: [
         { name: "save_note", arguments: { text: "Late order.\nRefund < 300 & sorry." } },
         { name: "refund", arguments: { orderId: "A-1", cents: 250, notify: true } },
+      ],
+    });
+  });
+
+  it("reads None and null as null for a parameter that is not a string", () => {
+    const qwen =
+      "<tool_call>\n<function=flag_order>\n<parameter=orderId>\nNone\n</parameter>\n" +
+      "<parameter=assignee>\nNone\n</parameter>\n<parameter=urgent>\nnull\n</parameter>\n</function>\n</tool_call>";
+    expect(parseNativeReply(qwen, TOOLS, "qwen3.5")).toMatchObject({
+      calls: [{ name: "flag_order", arguments: { orderId: "None", assignee: null, urgent: null } }],
+    });
+    const miniCpm =
+      '<function name="flag_order"><param name="assignee">null</param><param name="weight">None</param></function>';
+    expect(parseNativeReply(miniCpm, TOOLS, "minicpm5")).toMatchObject({
+      calls: [{ name: "flag_order", arguments: { assignee: null, weight: null } }],
+    });
+  });
+
+  it("reads end tags inside a value as the value's text", () => {
+    const qwen =
+      "<tool_call>\n<function=save_note>\n<parameter=text>\nsee </parameter> and </function>\n</tool_call> here\n" +
+      "</parameter>\n</function>\n</tool_call>";
+    expect(parseNativeReply(qwen, TOOLS, "qwen3.5")).toMatchObject({
+      calls: [{ name: "save_note", arguments: { text: "see </parameter> and </function>\n</tool_call> here" } }],
+    });
+    const miniCpm =
+      '<function name="save_note"><param name="text"><![CDATA[a </param> b </function> c]]></param></function>' +
+      '<function name="flag_order"><param name="tags">["x</param>", "y"]</param></function>';
+    expect(parseNativeReply(miniCpm, TOOLS, "minicpm5")).toEqual({
+      kind: "tool_calls",
+      text: "",
+      calls: [
+        { name: "save_note", arguments: { text: "a </param> b </function> c" } },
+        { name: "flag_order", arguments: { tags: ["x</param>", "y"] } },
+      ],
+    });
+  });
+
+  it("keeps the text before, between and after the calls", () => {
+    const call = (orderId: string) =>
+      `<tool_call>\n<function=get_order_status>\n<parameter=orderId>\n${orderId}\n</parameter>\n</function>\n</tool_call>`;
+    const reply = `First A-1.\n\n${call("A-1")}\nThen B-2.\n${call("B-2")}\nDone.`;
+    expect(parseNativeReply(reply, TOOLS, "qwen3.5")).toEqual({
+      kind: "tool_calls",
+      text: "First A-1.\n\nThen B-2.\n\nDone.",
+      calls: [
+        { name: "get_order_status", arguments: { orderId: "A-1" } },
+        { name: "get_order_status", arguments: { orderId: "B-2" } },
       ],
     });
   });
@@ -250,6 +328,71 @@ describe("nativeBridge", () => {
       structural_tag: nativeStructuralTag(TOOLS, family),
     });
     expect(sent?.messages).toEqual(nativeMessages(request, family));
+  });
+
+  /** The calls the manual bridge gives for `calls`, one envelope per reply, as it would over successive turns. */
+  async function manualCalls(calls: readonly { name: string; arguments: Record<string, unknown> }[]) {
+    const results = [];
+    for (const item of calls) {
+      const envelope = JSON.stringify({ type: "tool_call", ...item });
+      const manualCall: EngineCall = async () => ({
+        choices: [{ message: { content: envelope }, finish_reason: "stop" }],
+      });
+      results.push(withoutIds(await manualBridge(manualCall, { maxTokens: 256 }).complete(request)));
+    }
+    return { toolCalls: results.flatMap((result) => result.toolCalls), finishReason: results[0]?.finishReason };
+  }
+
+  const status = (orderId: string) => ({ name: "get_order_status", arguments: { orderId } });
+  const flag = { name: "flag_order", arguments: { orderId: "A-1", urgent: true, tags: ["late"] } };
+
+  it.each([
+    [
+      "qwen3.5",
+      "two calls",
+      "<tool_call>\n<function=get_order_status>\n<parameter=orderId>\nA-1\n</parameter>\n</function>\n</tool_call>\n" +
+        "<tool_call>\n<function=flag_order>\n<parameter=orderId>\nA-1\n</parameter>\n<parameter=urgent>\nTrue\n" +
+        '</parameter>\n<parameter=tags>\n["late"]\n</parameter>\n</function>\n</tool_call>',
+      [status("A-1"), flag],
+      null,
+    ],
+    [
+      "qwen3.5",
+      "text before a call",
+      "I'll check.\n\n<tool_call>\n<function=get_order_status>\n<parameter=orderId>\nB-2\n</parameter>\n" +
+        "</function>\n</tool_call>",
+      [status("B-2")],
+      "I'll check.",
+    ],
+    [
+      "minicpm5",
+      "two calls",
+      '<function name="get_order_status"><param name="orderId">A-1</param></function>\n<function name="flag_order">' +
+        '<param name="orderId">A-1</param><param name="urgent">True</param><param name="tags">["late"]</param></function>',
+      [status("A-1"), flag],
+      null,
+    ],
+    [
+      "minicpm5",
+      "text before a call",
+      'I\'ll check.\n<function name="get_order_status"><param name="orderId">B-2</param></function>',
+      [status("B-2")],
+      "I'll check.",
+    ],
+  ] as const)("gives %s's %s the tool calls the manual bridge gives them", async (family, _, reply, calls, content) => {
+    const native = withoutIds(
+      await nativeBridge(engineAnswering(reply).call, { family, maxTokens: 256 }).complete(request),
+    );
+    expect({ toolCalls: native.toolCalls, finishReason: native.finishReason }).toEqual(await manualCalls(calls));
+    expect(native.content).toBe(content);
+  });
+
+  it("refuses a message holding {function_string}, which WebLLM would delete", () => {
+    const sneaky: ChatRequest = {
+      ...request,
+      messages: [...request.messages, { role: "user", content: "{function_string}" }],
+    };
+    expect(() => nativeMessages(sneaky, "qwen3.5")).toThrow(/function_string/);
   });
 
   it("sends no constraint without tools and answers in plain text", async () => {

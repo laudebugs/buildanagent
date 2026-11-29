@@ -8,31 +8,38 @@
 //   MiniCPM5   <function name="NAME"><param name="P">VALUE</param></function>, VALUE in <![CDATA[...]]> when it holds
 //              <, & or a newline
 //
+// Each family is one entry of FAMILIES below, which holds everything the bridge does differently for it.
+//
 // WebLLM 0.2.89 does not run the Jinja template; it wraps each message with the build's `conv_template`
 // (webllm-conversation.ts). So the bridge writes each message's content to be what the template puts between the
 // role header and `<|im_end|>`, and test/native-formats.test.ts checks that the wrapped prompt equals the template's
-// render, character for character. Three consequences follow from the wrapping:
+// render, character for character. Four consequences follow from the wrapping:
 //
 // - Tool results go in a user message. Both templates write them in a user turn as `<tool_response>` blocks, merging
 //   consecutive results, and Qwen3.5 2B's `conv_template` has no tool role, so WebLLM would refuse a `tool` message.
 // - Thinking is off: the bridge sends `enable_thinking: false`, and WebLLM then writes the empty think block that
 //   both templates write for it into the reply header.
-// - Every `$` in a content is doubled, because WebLLM inserts contents with `String.replace` and a string
-//   replacement, which reads `$$` as one `$` and `$&` as a pattern.
+// - Every `$` in a content is doubled, because WebLLM inserts a content into its role's entry in the conv_template's
+//   `role_templates` (or into `system_template`) with `String.replace` and a string replacement, which reads `$$` as
+//   one `$` and `$&` as a pattern. That holds only for a role with an entry: for a role without one WebLLM uses the
+//   content as it is, and the doubled `$` would reach the model doubled. Both pinned conv_templates have entries for
+//   user and assistant, which the test checks.
+// - A user or assistant content may not hold `{function_string}`: WebLLM deletes the first one after the insert, so
+//   the bridge refuses it rather than send the model a prompt the template never wrote.
 //
 // Past assistant turns carry what the template writes for them: Qwen3.5 an empty think block after the last user
-// query only, MiniCPM5 an empty think block on every assistant turn. An argument value is written as
-// @huggingface/jinja renders it: a string as itself, an object or array as Python-style JSON, a number or boolean as
-// JavaScript prints it (`true`). Python's Jinja, which transformers uses, writes `True` for a boolean, and for
-// MiniCPM5 a Python repr for an object; the parser accepts both spellings.
+// query only, MiniCPM5 an empty think block on every assistant turn. An argument value is written as Python's Jinja,
+// which transformers runs, prints it (python-values.ts): Qwen3.5's template applies `tojson` to an object or array and
+// `| string` to anything else (`True`, `None`, `1e-05`), and MiniCPM5's prints every value with `str()` (a repr such
+// as `['a', True]` for an array).
 //
 // The reply's arguments are typed by the tool's JSON schema the way the template serialised them: a string-typed
 // parameter keeps its text, anything else is read as JSON (with Python's True, False and None accepted).
 import type { StructuralTag, StructuralTagFormat, TagFormat } from "@mlc-ai/web-xgrammar";
 import {
   argumentsOf,
+  bridgeResultOf,
   conversationOf,
-  finishOf,
   idFactory,
   maxTokensOf,
   systemOf,
@@ -52,9 +59,7 @@ import type {
   EngineResponse,
   JsonObject,
 } from "../../src/playground/local-model/types.js";
-
-/** The model families whose own formats the bridge speaks. */
-export type NativeFamily = "qwen3.5" | "minicpm5";
+import { pythonJson, pythonStr } from "./python-values.js";
 
 /** What `nativeBridge()` takes besides the engine. */
 export interface NativeBridgeOptions {
@@ -77,127 +82,62 @@ export interface NativeCall {
   readonly arguments: JsonObject;
 }
 
-/** What the model's reply reads as. */
+/**
+ * What the model's reply reads as. `text` is the reply's text outside every call: before, between and after them,
+ * each stretch trimmed and the stretches joined by a blank line.
+ */
 export type NativeReply =
   | { readonly kind: "tool_calls"; readonly text: string; readonly calls: readonly NativeCall[] }
   | { readonly kind: "answer"; readonly text: string }
   | { readonly kind: "unparseable"; readonly text: string; readonly reason: string };
 
-// The text both templates write between the tools' JSON lines and the end of the system turn, verbatim.
-const QWEN_TOOLS_HEAD = "# Tools\n\nYou have access to the following functions:\n\n<tools>";
-const QWEN_TOOLS_TAIL =
-  "\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n" +
-  "<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n" +
-  "<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n" +
-  "</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified " +
-  "format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n" +
-  "- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural " +
-  "language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question " +
-  "like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>";
-const MINICPM_TOOLS_HEAD =
-  "# Tools\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>";
-const MINICPM_TOOLS_TAIL =
-  "\n</tools>\n\nTool usage guidelines:\n- You may call zero or more functions. If no function calls are needed, " +
-  "just answer normally and do not include any <function ... </function>.\n- When calling a function, return an XML " +
-  'object within <function ... </function> using:\n<function name="function-name"><param name="param-name">' +
-  "param-value</param></function>\n- param-value may be multi-line. If it contains <, & or newline characters, wrap " +
-  'it in a CDATA block: <param name="param-name"><![CDATA[...multi-line value...]]></param>';
+/** How a reply's calls are read: where a call opens, where each parameter opens, where its value ends, the close. */
+interface CallSyntax {
+  /** A call's opening, with the tool's name in group 1. Global. */
+  readonly open: RegExp;
+  /** A parameter's opening at the position, with its name in group 1. Sticky. */
+  readonly parameter: RegExp;
+  /** The call's close at the position. Sticky. */
+  readonly close: RegExp;
+  /** The value that starts at `from`, and the index just past the parameter's end tag; undefined when it is cut off. */
+  value(text: string, from: number, schema: JsonObject | undefined): { raw: string; end: number } | undefined;
+}
+
+/** Everything the bridge does differently for one family. */
+interface Family {
+  /** The template's text before and after the tools' JSON lines, verbatim. */
+  readonly toolsHead: string;
+  readonly toolsTail: string;
+  /** The system turn's content from the tools' block (undefined without tools), or undefined when it writes none. */
+  system(tools: string | undefined, system: string, hasSystem: boolean): string | undefined;
+  /** A user message's or tool result's text as the template writes it. */
+  userText(text: string): string;
+  /**
+   * Whether the template needs the last user query that is not only tool results: Qwen3.5's writes a think block
+   * only on the assistant turns after it, and refuses a conversation without one.
+   */
+  readonly needsLastQuery: boolean;
+  /** A past assistant turn's text before its calls, and the text the calls' writer reads. */
+  assistant(content: string, afterQuery: boolean): { head: string; text: string };
+  /** One past call as the template writes it, after the turn's `text`; `index` counts the turn's calls. */
+  writeCall(call: ChatToolCall, index: number, text: string): string;
+  /** The structural tag for one tool's call. */
+  tag(tool: ChatTool): TagFormat;
+  /** The text that opens a call, which triggers the tags. */
+  readonly trigger: string;
+  /** The shortest text that shows the reply began a call, so a reply without a complete one is unparseable. */
+  readonly opener: string;
+  readonly syntax: CallSyntax;
+}
+
 const EMPTY_THINK = "<think>\n\n</think>\n\n";
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A value as Jinja's `tojson` writes it: JSON with Python's `", "` and `": "` separators, non-ASCII kept. */
-function pythonJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(pythonJson).join(", ")}]`;
-  if (isObject(value)) {
-    return `{${Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .map(([key, item]) => `${JSON.stringify(key)}: ${pythonJson(item)}`)
-      .join(", ")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
-/** An argument value as the template prints it outside `tojson`: see the header for the spelling. */
-function printed(value: unknown, family: NativeFamily): string {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value) || isObject(value)) return pythonJson(value);
-  // @huggingface/jinja prints none as "" and refuses `none|string`, which Qwen3.5's template applies; Python prints
-  // "None" for both, so Qwen3.5 takes Python's spelling.
-  if (value === null || value === undefined) return family === "qwen3.5" ? "None" : "";
-  return String(value);
-}
-
 // Python's str.lstrip("\n") and rstrip("\n"), which the templates apply around a think block.
 const lstripNewlines = (text: string) => text.replace(/^\n+/, "");
 const rstripNewlines = (text: string) => text.replace(/\n+$/, "");
-
-/** WebLLM reads `$$` as `$` when it inserts a content, so each `$` is doubled to arrive as itself. */
-const escapedForWebLLM = (text: string) => text.replaceAll("$", "$$$$");
-
-/** The tools' block of the system turn, as the family's template writes it. */
-function toolsBlock(tools: readonly ChatTool[], family: NativeFamily): string {
-  const lines = tools.map((tool) => `\n${pythonJson(tool)}`).join("");
-  return family === "qwen3.5"
-    ? `${QWEN_TOOLS_HEAD}${lines}${QWEN_TOOLS_TAIL}`
-    : `${MINICPM_TOOLS_HEAD}${lines}${MINICPM_TOOLS_TAIL}`;
-}
-
-/**
- * The system turn's content, or undefined when the template writes none. With no tools and no system message,
- * Qwen3.5's template writes no system turn, but WebLLM then sends the build's default system message: the one case
- * the bridge cannot match, which the book's tool loops never send.
- */
-function systemContent(request: ChatRequest, family: NativeFamily): string | undefined {
-  const tools = request.tools ?? [];
-  const first = request.messages[0];
-  const hasSystem = first !== undefined && (first.role === "system" || first.role === "developer");
-  const system = systemOf(request);
-  if (family === "qwen3.5") {
-    const trimmed = system.trim();
-    if (tools.length > 0) return toolsBlock(tools, family) + (hasSystem && trimmed !== "" ? `\n\n${trimmed}` : "");
-    return hasSystem ? trimmed : undefined;
-  }
-  if (tools.length === 0) return hasSystem && system !== "" ? system : undefined;
-  const definitions = toolsBlock(tools, family);
-  if (!hasSystem) return definitions.trimStart();
-  return system.includes("<tool_def_sep>")
-    ? system.replaceAll("<tool_def_sep>", definitions)
-    : `${system}\n\n${definitions}`;
-}
-
-/** Qwen3.5's tool calls after an assistant's text: each a `<tool_call>` block, the first after a blank line. */
-function qwenCalls(text: string, calls: readonly ChatToolCall[]): string {
-  return calls
-    .map((call, index) => {
-      const lead = index > 0 ? "\n" : text.trim() !== "" ? "\n\n" : "";
-      const args = argumentsOf(call);
-      const parameters = Object.entries(isObject(args) ? args : {})
-        .map(([name, value]) => `<parameter=${name}>\n${printed(value, "qwen3.5")}\n</parameter>\n`)
-        .join("");
-      return `${lead}<tool_call>\n<function=${call.function.name}>\n${parameters}</function>\n</tool_call>`;
-    })
-    .join("");
-}
-
-/** MiniCPM5's tool calls: each a `<function>` element on its own line, CDATA around a string with <, & or newline. */
-function miniCpmCalls(text: string, calls: readonly ChatToolCall[]): string {
-  return calls
-    .map((call, index) => {
-      const lead = index > 0 || text !== "" ? "\n" : "";
-      const args = argumentsOf(call);
-      const parameters = Object.entries(isObject(args) ? args : {})
-        .map(([name, value]) => {
-          const raw =
-            typeof value === "string" && /[<&\n]/.test(value) ? `<![CDATA[${value}]]>` : printed(value, "minicpm5");
-          return `<param name="${name}">${raw}</param>`;
-        })
-        .join("");
-      return `${lead}<function name="${call.function.name}">${parameters}</function>`;
-    })
-    .join("");
-}
 
 /** A past assistant turn's text split from a think block it carries, as both templates split it. */
 function splitThink(content: string): { reasoning: string; text: string } {
@@ -209,63 +149,128 @@ function splitThink(content: string): { reasoning: string; text: string } {
   };
 }
 
-/** An assistant turn's content as the family's template writes it; `afterQuery`: it follows the last user query. */
-function assistantContent(
-  message: Extract<ChatMessage, { role: "assistant" }>,
-  family: NativeFamily,
-  afterQuery: boolean,
-): string {
-  const calls = message.tool_calls ?? [];
-  if (family === "qwen3.5") {
-    const { reasoning, text } = splitThink(textOf(message.content).trim());
-    const head = afterQuery ? `<think>\n${reasoning.trim()}\n</think>\n\n${text}` : text;
-    return head + qwenCalls(text, calls);
+/** A past call's arguments as the template iterates them. */
+const argumentEntries = (call: ChatToolCall) => {
+  const args = argumentsOf(call);
+  return Object.entries(isObject(args) ? args : {});
+};
+
+// ---- Reading a reply ----
+
+const NOT_LITERAL = Symbol("not a literal");
+
+/** A JSON text, or Python's spelling of a literal, as a value; NOT_LITERAL when it is neither. */
+function literalOf(text: string): unknown {
+  const trimmed = text.trim();
+  const python: Record<string, unknown> = { True: true, False: false, None: null };
+  if (trimmed in python) return python[trimmed];
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return NOT_LITERAL;
   }
-  const content = textOf(message.content);
-  const { reasoning, text } = splitThink(content);
-  let head: string;
-  if (reasoning !== "") head = `<think>\n${reasoning.replace(/^\n+|\n+$/g, "")}\n</think>\n\n${lstripNewlines(text)}`;
-  else if (!text.includes("<think>") && !text.includes("</think>")) head = EMPTY_THINK + lstripNewlines(text);
-  else head = text;
-  return head + miniCpmCalls(text, calls);
 }
 
-/** Whether a user turn's text is only tool results, which Qwen3.5's template does not count as a query. */
-const isToolResponses = (text: string) => text.startsWith("<tool_response>") && text.endsWith("</tool_response>");
+/** Whether the template writes the parameter's value as raw text: a string, or a schema that names no type. */
+function isTextSchema(schema: JsonObject): boolean {
+  const type = schema.type;
+  if (type === undefined) return !("anyOf" in schema || "oneOf" in schema || "enum" in schema || "const" in schema);
+  return type === "string" || (Array.isArray(type) && type.includes("string"));
+}
 
-/** The conversation as engine messages whose wrapped prompt is the family's template render. */
-export function nativeMessages(request: ChatRequest, family: NativeFamily): EngineMessage[] {
-  const plain: EngineMessage[] = [];
-  const system = systemContent(request, family);
-  if (system !== undefined) plain.push({ role: "system", content: system });
-  const conversation = conversationOf(request);
-  const userText = (content: string) => (family === "qwen3.5" ? content.trim() : content);
-  let lastQuery = -1;
-  conversation.forEach((message, index) => {
-    if (message.role === "user" && !isToolResponses(userText(textOf(message.content)))) lastQuery = index;
-  });
-  if (lastQuery < 0 && family === "qwen3.5") throw new Error("Qwen3.5's template needs a user query in messages");
-  let results: string[] = [];
-  const flush = () => {
-    if (results.length > 0) plain.push({ role: "user", content: results.join("\n") });
-    results = [];
-  };
-  conversation.forEach((message, index) => {
-    if (message.role === "tool") {
-      results.push(`<tool_response>\n${userText(message.content)}\n</tool_response>`);
-      return;
+/** A parameter's text as the value its schema asks for: text for a string, else JSON, else the text itself. */
+function typedValue(text: string, schema: JsonObject | undefined): unknown {
+  if (schema === undefined || isTextSchema(schema)) return text;
+  const value = literalOf(text);
+  return value === NOT_LITERAL ? text : value;
+}
+
+/** The value from `from` to the first `end`, and the index past `end`; undefined when `end` never comes. */
+function valueUntil(text: string, from: number, end: string) {
+  const at = text.indexOf(end, from);
+  return at < 0 ? undefined : { raw: text.slice(from, at), end: at + end.length };
+}
+
+// Qwen3.5's grammar ends a value at the first "\n</parameter>". A text value may hold any other text, `</parameter>`
+// and `</function>` included, and a JSON value cannot hold that newline, which JSON escapes inside a string.
+const QWEN_SYNTAX: CallSyntax = {
+  open: /<tool_call>\s*<function=([^>\n]+)>/g,
+  parameter: /\s*<parameter=([^>\n]+)>\n/y,
+  close: /\s*<\/function>\s*<\/tool_call>/y,
+  value: (text, from) => valueUntil(text, from, "\n</parameter>"),
+};
+
+const CDATA_OPEN = "<![CDATA[";
+const MINICPM_PARAM_END = "</param>";
+
+// MiniCPM5's grammar allows three values: a CDATA section, which ends only at `]]>` and may hold `</param>` or
+// `</function>`; plain text without `<`, which ends at the first `<`; and JSON, whose strings may hold `</param>`, so
+// a JSON value ends at the first `</param>` before which the text parses.
+const MINICPM_SYNTAX: CallSyntax = {
+  open: /<function name="([^"]+)">/g,
+  parameter: /\s*<param name="([^"]+)">/y,
+  close: /\s*<\/function>/y,
+  value(text, from, schema) {
+    if (text.startsWith(CDATA_OPEN, from)) {
+      const section = valueUntil(text, from + CDATA_OPEN.length, "]]>");
+      if (section === undefined || !text.startsWith(MINICPM_PARAM_END, section.end)) return undefined;
+      return { raw: section.raw, end: section.end + MINICPM_PARAM_END.length };
     }
-    flush();
-    if (message.role === "assistant") {
-      plain.push({ role: "assistant", content: assistantContent(message, family, index > lastQuery) });
-    } else if (message.role === "user") {
-      plain.push({ role: "user", content: userText(textOf(message.content)) });
-    } else {
-      throw new Error("a system message must come first");
+    const first = valueUntil(text, from, MINICPM_PARAM_END);
+    if (first === undefined || schema === undefined || isTextSchema(schema)) return first;
+    for (let next = valueUntil(text, from, MINICPM_PARAM_END); next !== undefined; ) {
+      const raw = text.slice(from, next.end - MINICPM_PARAM_END.length);
+      if (literalOf(raw) !== NOT_LITERAL) return { raw, end: next.end };
+      next = valueUntil(text, next.end, MINICPM_PARAM_END);
     }
-  });
-  flush();
-  return plain.map((message) => ({ ...message, content: escapedForWebLLM(message.content) }) as EngineMessage);
+    return first;
+  },
+};
+
+/** The call that opens with `opening`, read to its close, or undefined when it is cut off or malformed. */
+function readCall(
+  text: string,
+  opening: RegExpExecArray,
+  syntax: CallSyntax,
+  properties: ReadonlyMap<string, JsonObject> | undefined,
+): { call: NativeCall; end: number } | undefined {
+  const name = (opening[1] ?? "").trim();
+  const args: JsonObject = {};
+  let position = opening.index + opening[0].length;
+  for (;;) {
+    syntax.close.lastIndex = position;
+    const close = syntax.close.exec(text);
+    if (close !== null) return { call: { name, arguments: args }, end: position + close[0].length };
+    syntax.parameter.lastIndex = position;
+    const parameter = syntax.parameter.exec(text);
+    if (parameter === null) return undefined;
+    const key = (parameter[1] ?? "").trim();
+    const schema = properties?.get(key);
+    const value = syntax.value(text, position + parameter[0].length, schema);
+    if (value === undefined) return undefined;
+    args[key] = typedValue(value.raw, schema);
+    position = value.end;
+  }
+}
+
+/** The calls a reply makes, read with the family's syntax, and its text outside them. */
+function callsIn(text: string, tools: readonly ChatTool[], syntax: CallSyntax) {
+  const schemas = new Map(tools.map((tool) => [tool.function.name, new Map(propertiesOf(tool))]));
+  const calls: NativeCall[] = [];
+  const outside: string[] = [];
+  let last = 0;
+  const open = new RegExp(syntax.open);
+  for (let opening = open.exec(text); opening !== null; opening = open.exec(text)) {
+    const read = readCall(text, opening, syntax, schemas.get((opening[1] ?? "").trim()));
+    if (read === undefined) continue;
+    outside.push(text.slice(last, opening.index));
+    calls.push(read.call);
+    last = read.end;
+    open.lastIndex = read.end;
+  }
+  outside.push(text.slice(last));
+  const rest = outside.map((stretch) => stretch.trim()).filter((stretch) => stretch !== "");
+  return { calls, text: rest.join("\n\n") };
 }
 
 // ---- The constraint ----
@@ -283,16 +288,38 @@ function propertiesOf(tool: ChatTool): [string, JsonObject][] {
   return Object.entries(properties).map(([name, schema]) => [name, isObject(schema) ? schema : {}]);
 }
 
-/** Whether the template writes the parameter's value as raw text: a string, or a schema that names no type. */
-function isTextSchema(schema: JsonObject): boolean {
-  const type = schema.type;
-  if (type === undefined) return !("anyOf" in schema || "oneOf" in schema || "enum" in schema || "const" in schema);
-  return type === "string" || (Array.isArray(type) && type.includes("string"));
+// Qwen3.5's value: free text for a string, which ends at the parameter's end tag, and JSON for anything else. The
+// grammar is built from tags rather than xgrammar's `qwen_xml_parameter` format, because in 0.1.27 that format's
+// string (its `xml_string` rule, printed by Grammar.toString()) refuses a raw newline, `<`, `>` and `&`, which
+// Qwen3.5's template writes inside a value as they are, and it fixes the parameters to the schema's order.
+const qwenValue = (schema: JsonObject): StructuralTagFormat =>
+  isTextSchema(schema) ? { type: "any_text" } : jsonValue(schema);
+
+/** The Python spellings of the booleans and the null a schema allows, as both templates print them in past calls. */
+function pythonLiteralsOf(schema: JsonObject): string[] {
+  const types = [schema.type].flat();
+  const literals = [
+    ...(types.includes("boolean") ? ["True", "False"] : []),
+    ...(types.includes("null") ? ["None"] : []),
+    ...[schema.const, ...(Array.isArray(schema.enum) ? schema.enum : [])].flatMap((value) =>
+      value === true ? ["True"] : value === false ? ["False"] : value === null ? ["None"] : [],
+    ),
+  ];
+  const branches = [schema.anyOf, schema.oneOf].flatMap((list) => (Array.isArray(list) ? list : []));
+  return [...new Set([...literals, ...branches.filter(isObject).flatMap(pythonLiteralsOf)])];
 }
 
-/** A value's format: free text for a string, which ends at the parameter's end tag, and JSON for anything else. */
-function qwenValue(schema: JsonObject): StructuralTagFormat {
-  return isTextSchema(schema) ? { type: "any_text" } : { type: "json_schema", json_schema: schema };
+/**
+ * A value of a non-string schema: JSON, or the Python spelling of a boolean or null the schema allows, since the
+ * template writes `True` and `None` in past calls and the parser reads them back. MiniCPM5's template also writes an
+ * object or array as a Python repr (`['a', True]`), which this grammar does not allow: the reply's must be JSON.
+ */
+function jsonValue(schema: JsonObject): StructuralTagFormat {
+  const json: StructuralTagFormat = { type: "json_schema", json_schema: schema };
+  const literals = pythonLiteralsOf(schema);
+  return literals.length === 0
+    ? json
+    : { type: "or", elements: [json, { type: "regex", pattern: literals.join("|") }] };
 }
 
 // MiniCPM5's string value: plain text without <, & or a newline, or any text in a CDATA section.
@@ -300,7 +327,7 @@ const MINICPM_TEXT: StructuralTagFormat = {
   type: "or",
   elements: [
     { type: "regex", pattern: "[^<&\\n]*" },
-    { type: "tag", begin: "<![CDATA[", content: { type: "any_text" }, end: "]]>" },
+    { type: "tag", begin: CDATA_OPEN, content: { type: "any_text" }, end: "]]>" },
   ],
 };
 
@@ -360,7 +387,7 @@ function miniCpmTag(tool: ChatTool): TagFormat {
       tags: properties.map(([parameter, schema]) => ({
         type: "tag",
         begin: `<param name="${parameter}">`,
-        content: isTextSchema(schema) ? MINICPM_TEXT : { type: "json_schema", json_schema: schema },
+        content: isTextSchema(schema) ? MINICPM_TEXT : jsonValue(schema),
         end: "</param",
       })),
     },
@@ -368,76 +395,189 @@ function miniCpmTag(tool: ChatTool): TagFormat {
   };
 }
 
+// ---- The families ----
+
+/** The tools' JSON lines, as both templates write them with `tojson`. */
+const toolLines = (tools: readonly ChatTool[]) => tools.map((tool) => `\n${pythonJson(tool)}`).join("");
+
+const FAMILIES = {
+  "qwen3.5": {
+    toolsHead: "# Tools\n\nYou have access to the following functions:\n\n<tools>",
+    toolsTail:
+      "\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n" +
+      "<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n" +
+      "<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n" +
+      "</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified " +
+      "format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n" +
+      "- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in " +
+      "natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer " +
+      "the question like normal with your current knowledge and do not tell the user about function calls\n" +
+      "</IMPORTANT>",
+    system(tools, system, hasSystem) {
+      const trimmed = system.trim();
+      if (tools !== undefined) return tools + (hasSystem && trimmed !== "" ? `\n\n${trimmed}` : "");
+      return hasSystem ? trimmed : undefined;
+    },
+    userText: (text) => text.trim(),
+    needsLastQuery: true,
+    assistant(content, afterQuery) {
+      const { reasoning, text } = splitThink(content.trim());
+      return { head: afterQuery ? `<think>\n${reasoning.trim()}\n</think>\n\n${text}` : text, text };
+    },
+    writeCall(call, index, text) {
+      const lead = index > 0 ? "\n" : text.trim() !== "" ? "\n\n" : "";
+      const parameters = argumentEntries(call)
+        .map(([name, value]) => {
+          const printed = Array.isArray(value) || isObject(value) ? pythonJson(value) : pythonStr(value);
+          return `<parameter=${name}>\n${printed}\n</parameter>\n`;
+        })
+        .join("");
+      return `${lead}<tool_call>\n<function=${call.function.name}>\n${parameters}</function>\n</tool_call>`;
+    },
+    tag: qwenTag,
+    trigger: "<tool_call>",
+    opener: "<tool_call>",
+    syntax: QWEN_SYNTAX,
+  },
+  minicpm5: {
+    toolsHead: "# Tools\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>",
+    toolsTail:
+      "\n</tools>\n\nTool usage guidelines:\n- You may call zero or more functions. If no function calls are needed, " +
+      "just answer normally and do not include any <function ... </function>.\n- When calling a function, return an " +
+      'XML object within <function ... </function> using:\n<function name="function-name"><param name="param-name">' +
+      "param-value</param></function>\n- param-value may be multi-line. If it contains <, & or newline characters, " +
+      'wrap it in a CDATA block: <param name="param-name"><![CDATA[...multi-line value...]]></param>',
+    system(tools, system, hasSystem) {
+      if (tools === undefined) return hasSystem && system !== "" ? system : undefined;
+      if (!hasSystem) return tools.trimStart();
+      return system.includes("<tool_def_sep>") ? system.replaceAll("<tool_def_sep>", tools) : `${system}\n\n${tools}`;
+    },
+    userText: (text) => text,
+    needsLastQuery: false,
+    assistant(content) {
+      const { reasoning, text } = splitThink(content);
+      if (reasoning !== "") {
+        return { head: `<think>\n${reasoning.replace(/^\n+|\n+$/g, "")}\n</think>\n\n${lstripNewlines(text)}`, text };
+      }
+      if (!text.includes("<think>") && !text.includes("</think>"))
+        return { head: EMPTY_THINK + lstripNewlines(text), text };
+      return { head: text, text };
+    },
+    writeCall(call, index, text) {
+      const lead = index > 0 || text !== "" ? "\n" : "";
+      const parameters = argumentEntries(call)
+        .map(([name, value]) => {
+          // Only a string gets CDATA: the template tests `is string` before it looks for <, & or a newline.
+          const raw = typeof value === "string" && /[<&\n]/.test(value) ? `${CDATA_OPEN}${value}]]>` : pythonStr(value);
+          return `<param name="${name}">${raw}</param>`;
+        })
+        .join("");
+      return `${lead}<function name="${call.function.name}">${parameters}</function>`;
+    },
+    tag: miniCpmTag,
+    trigger: '<function name="',
+    opener: "<function name=",
+    syntax: MINICPM_SYNTAX,
+  },
+} satisfies Record<string, Family>;
+
+/** The model families whose own formats the bridge speaks. */
+export type NativeFamily = keyof typeof FAMILIES;
+
+// ---- Writing the prompt ----
+
+/**
+ * The system turn's content, or undefined when the template writes none. With no tools and no system message,
+ * Qwen3.5's template writes no system turn, but WebLLM then sends the build's default system message: the one case
+ * the bridge cannot match, which the book's tool loops never send.
+ */
+function systemContent(request: ChatRequest, family: Family): string | undefined {
+  const tools = request.tools ?? [];
+  const first = request.messages[0];
+  const hasSystem = first !== undefined && (first.role === "system" || first.role === "developer");
+  const block = tools.length > 0 ? `${family.toolsHead}${toolLines(tools)}${family.toolsTail}` : undefined;
+  return family.system(block, systemOf(request), hasSystem);
+}
+
+/** An assistant turn's content as the family's template writes it; `afterQuery`: it follows the last user query. */
+function assistantContent(message: Extract<ChatMessage, { role: "assistant" }>, family: Family, afterQuery: boolean) {
+  const { head, text } = family.assistant(textOf(message.content), afterQuery);
+  return head + (message.tool_calls ?? []).map((call, index) => family.writeCall(call, index, text)).join("");
+}
+
+/** Whether a user turn's text is only tool results, which Qwen3.5's template does not count as a query. */
+const isToolResponses = (text: string) => text.startsWith("<tool_response>") && text.endsWith("</tool_response>");
+
+/** The index of the last user message that is not only tool results, or -1 when there is none. */
+function lastQueryOf(conversation: readonly ChatMessage[], family: Family): number {
+  return conversation.findLastIndex(
+    (message) => message.role === "user" && !isToolResponses(family.userText(textOf(message.content))),
+  );
+}
+
+/** A content as WebLLM must receive it to insert it as itself: see the header for both rules. */
+function escapedForWebLLM(message: EngineMessage): EngineMessage {
+  if (message.role !== "system" && message.content.includes("{function_string}")) {
+    throw new Error(
+      "WebLLM deletes `{function_string}` from a user or assistant message, so the native bridge cannot send it",
+    );
+  }
+  return { ...message, content: message.content.replaceAll("$", "$$$$") } as EngineMessage;
+}
+
+/** The conversation as engine messages whose wrapped prompt is the family's template render. */
+export function nativeMessages(request: ChatRequest, familyName: NativeFamily): EngineMessage[] {
+  const family: Family = FAMILIES[familyName];
+  const plain: EngineMessage[] = [];
+  const system = systemContent(request, family);
+  if (system !== undefined) plain.push({ role: "system", content: system });
+  const conversation = conversationOf(request);
+  const lastQuery = family.needsLastQuery ? lastQueryOf(conversation, family) : -1;
+  if (family.needsLastQuery && lastQuery < 0) throw new Error(`${familyName}'s template needs a user query`);
+  let results: string[] = [];
+  const flush = () => {
+    if (results.length > 0) plain.push({ role: "user", content: results.join("\n") });
+    results = [];
+  };
+  conversation.forEach((message, index) => {
+    if (message.role === "tool") {
+      results.push(`<tool_response>\n${family.userText(message.content)}\n</tool_response>`);
+      return;
+    }
+    flush();
+    if (message.role === "assistant") {
+      plain.push({ role: "assistant", content: assistantContent(message, family, index > lastQuery) });
+    } else if (message.role === "user") {
+      plain.push({ role: "user", content: family.userText(textOf(message.content)) });
+    } else {
+      throw new Error("a system message must come first");
+    }
+  });
+  flush();
+  return plain.map(escapedForWebLLM);
+}
+
 /**
  * The structural_tag constraint for a request's tools: free text, until the model opens the family's call tag; from
  * there the call must name a known tool and give that tool's parameters, each value of its schema's type. A tool with
  * parameters must be given at least one, and a required parameter left out is left to the SDK's own check.
  */
-export function nativeStructuralTag(tools: readonly ChatTool[], family: NativeFamily): StructuralTag {
+export function nativeStructuralTag(tools: readonly ChatTool[], familyName: NativeFamily): StructuralTag {
+  const family: Family = FAMILIES[familyName];
   return {
     type: "structural_tag",
-    format: {
-      type: "triggered_tags",
-      triggers: [family === "qwen3.5" ? "<tool_call>" : '<function name="'],
-      tags: tools.map(family === "qwen3.5" ? qwenTag : miniCpmTag),
-    },
+    format: { type: "triggered_tags", triggers: [family.trigger], tags: tools.map(family.tag) },
   };
 }
 
-// ---- The parser ----
-
-const QWEN_CALL = /<tool_call>\s*<function=([^>\n]+)>\n?([\s\S]*?)<\/function>\s*<\/tool_call>/g;
-const QWEN_PARAMETER = /<parameter=([^>\n]+)>\n?([\s\S]*?)\n?<\/parameter>/g;
-const MINICPM_CALL = /<function name="([^"]+)">([\s\S]*?)<\/function>/g;
-const MINICPM_PARAMETER = /<param name="([^"]+)">([\s\S]*?)<\/param>/g;
-const CDATA = /^<!\[CDATA\[([\s\S]*)\]\]>$/;
-
-/** A JSON text, or Python's spelling of a literal, as a value; undefined when it is neither. */
-function literalOf(text: string): unknown {
-  const trimmed = text.trim();
-  const python: Record<string, unknown> = { True: true, False: false, None: null };
-  if (trimmed in python) return python[trimmed];
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return undefined;
-  }
-}
-
-/** A parameter's text as the value its schema asks for: text for a string, else JSON, else the text itself. */
-function typedValue(text: string, schema: JsonObject | undefined): unknown {
-  if (schema === undefined || isTextSchema(schema)) return text;
-  return literalOf(text) ?? text;
-}
-
-/** The calls a reply makes, read with the family's patterns, and the text before the first. */
-function callsIn(text: string, tools: readonly ChatTool[], family: NativeFamily) {
-  const schemas = new Map(tools.map((tool) => [tool.function.name, new Map(propertiesOf(tool))]));
-  const [call, parameter] = family === "qwen3.5" ? [QWEN_CALL, QWEN_PARAMETER] : [MINICPM_CALL, MINICPM_PARAMETER];
-  const calls: NativeCall[] = [];
-  let first: number | undefined;
-  for (const match of text.matchAll(call)) {
-    first ??= match.index;
-    const name = (match[1] ?? "").trim();
-    const properties = schemas.get(name);
-    const args: JsonObject = {};
-    for (const [, key = "", raw = ""] of (match[2] ?? "").matchAll(parameter)) {
-      const value = family === "minicpm5" ? (CDATA.exec(raw)?.[1] ?? raw) : raw;
-      args[key.trim()] = typedValue(value, properties?.get(key.trim()));
-    }
-    calls.push({ name, arguments: args });
-  }
-  return { calls, before: text.slice(0, first ?? text.length).trim() };
-}
-
 /** Reads a reply in the family's format as tool calls, an answer, or neither, with the reason. */
-export function parseNativeReply(output: string, tools: readonly ChatTool[], family: NativeFamily): NativeReply {
+export function parseNativeReply(output: string, tools: readonly ChatTool[], familyName: NativeFamily): NativeReply {
+  const family: Family = FAMILIES[familyName];
   const text = splitReasoning(output).text;
-  const { calls, before } = callsIn(text, tools, family);
-  if (calls.length > 0) return { kind: "tool_calls", text: before, calls };
-  const opener = family === "qwen3.5" ? "<tool_call>" : "<function name=";
-  if (tools.length > 0 && text.includes(opener)) {
-    return { kind: "unparseable", text, reason: `the reply opens ${opener} but holds no complete call` };
+  const read = callsIn(text, tools, family.syntax);
+  if (read.calls.length > 0) return { kind: "tool_calls", text: read.text, calls: read.calls };
+  if (tools.length > 0 && text.includes(family.opener)) {
+    return { kind: "unparseable", text, reason: `the reply opens ${family.opener} but holds no complete call` };
   }
   return { kind: "answer", text };
 }
@@ -453,18 +593,10 @@ function resultOf(
 ): BridgeResult {
   const reasoning = splitReasoning(raw).reasoning;
   const extra = { ...(usage ? { usage } : {}), ...(reasoning !== "" ? { reasoning } : {}) };
-  if (parsed.kind === "tool_calls") {
-    const toolCalls: ChatToolCall[] = parsed.calls.map((call) => ({
-      id: nextCallId(),
-      type: "function",
-      function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-    }));
-    const content = parsed.text === "" ? null : parsed.text;
-    return { reply: { content, toolCalls, finishReason: "tool_calls", ...extra }, diagnostics: { raw } };
-  }
-  const finishReason = finishOf(finish, false);
-  const diagnostics = parsed.kind === "unparseable" ? { raw, parseError: parsed.reason } : { raw };
-  return { reply: { content: parsed.text, toolCalls: [], finishReason, ...extra }, diagnostics };
+  const calls = parsed.kind === "tool_calls" ? parsed.calls : [];
+  const content = parsed.kind === "tool_calls" && parsed.text === "" ? null : parsed.text;
+  const parseError = parsed.kind === "unparseable" ? { parseError: parsed.reason } : {};
+  return bridgeResultOf({ calls, content, ...parseError }, raw, finish, extra, nextCallId);
 }
 
 /** Creates the native bridge for `options.family`. `call` is the engine's `chat.completions.create`, bound. */

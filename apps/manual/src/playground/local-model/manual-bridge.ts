@@ -29,9 +29,9 @@
 // envelope the model writes anyway, which it does after a conversation of envelopes.
 import {
   argumentsOf,
+  bridgeResultOf,
   callNames,
   conversationOf,
-  finishOf,
   idFactory,
   maxTokensOf,
   systemOf,
@@ -312,23 +312,12 @@ export function replyOf(
 ): BridgeResult {
   const extra = usage ? { usage } : {};
   if (parsed.kind === "tool_call") {
-    const toolCall: ChatToolCall = {
-      id: nextCallId(),
-      type: "function",
-      function: { name: parsed.name, arguments: JSON.stringify(parsed.arguments) },
-    };
-    return {
-      reply: { content: null, toolCalls: [toolCall], finishReason: "tool_calls", ...extra },
-      diagnostics: { raw },
-    };
+    const read = { calls: [{ name: parsed.name, arguments: parsed.arguments }], content: null };
+    return bridgeResultOf(read, raw, finish, extra, nextCallId);
   }
-  const finishReason = finishOf(finish, false);
-  if (parsed.kind === "answer") {
-    return { reply: { content: parsed.text, toolCalls: [], finishReason, ...extra }, diagnostics: { raw } };
-  }
+  if (parsed.kind === "answer")
+    return bridgeResultOf({ calls: [], content: parsed.text }, raw, finish, extra, nextCallId);
   // The text the model wrote, without a think block, goes on as the answer; the raw output stays in the diagnostics.
-  return {
-    reply: { content: splitReasoning(raw).text, toolCalls: [], finishReason, ...extra },
-    diagnostics: { raw, parseError: parsed.reason },
-  };
+  const read = { calls: [], content: splitReasoning(raw).text, parseError: parsed.reason };
+  return bridgeResultOf(read, raw, finish, extra, nextCallId);
 }

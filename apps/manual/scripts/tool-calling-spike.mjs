@@ -169,7 +169,8 @@ export const MORE_MODELS = {
 /**
  * The models the native bridge speaks to, with their tool-call family: the two whose official chat templates
  * test/native-formats.test.ts renders and compares with the bridge's prompt, at the revisions in
- * spikes/tool-calling/native-formats/pins.json.
+ * spikes/tool-calling/native-formats/pins.json. The runner runs under plain Node and cannot import native-cases.ts's
+ * NATIVE_MODELS, so test/native-formats.test.ts checks that the two agree.
  */
 export const NATIVE_FAMILIES = { "qwen3.5-2b": "qwen3.5", "minicpm5-2b": "minicpm5" };
 
