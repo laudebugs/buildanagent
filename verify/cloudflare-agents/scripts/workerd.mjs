@@ -113,14 +113,30 @@ function reviveError(json) {
   return error;
 }
 
+// The error header's text, or null when it is missing or malformed, as Miniflare reads it.
+function decodePayload(payload) {
+  if (payload === null) return null;
+  try {
+    return decodeURIComponent(payload);
+  } catch {
+    return null;
+  }
+}
+
 // Throws the Worker's uncaught exception, which workerd reports as a 500 with an error-stack header.
 async function throwWorkerError(response) {
   if (response.status !== 500 || response.headers.get("MF-Experimental-Error-Stack") === null) return;
   // workerd drops the body of a HEAD response, so the error also travels in a header.
   const payload = response.headers.get("MF-Experimental-Error-Stack-Payload");
-  const serialised = (await response.text()) || (payload === null ? null : decodeURIComponent(payload));
+  const serialised = (await response.text()) || decodePayload(payload);
   if (serialised === null) throw new Error("Worker threw an uncaught exception");
   throw reviveError(JSON.parse(serialised));
+}
+
+// Whether a redirect turns the request into a GET, as in undici.
+function becomesGet(status, method) {
+  if (status === 303) return method !== "GET" && method !== "HEAD";
+  return (status === 301 || status === 302) && method === "POST";
 }
 
 // Where a redirect response sends the next hop, or undefined when the request's `redirect` mode stops here.
@@ -129,8 +145,16 @@ function nextHop(request, response, url, method, hops) {
   if (request.redirect === "manual" || location === null || !REDIRECT_STATUSES.has(response.status)) return undefined;
   if (request.redirect === "error") throw new TypeError(`Unexpected redirect to ${location}`);
   if (hops >= 20) throw new TypeError("Too many redirects");
-  const toGet = response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST");
+  const toGet = becomesGet(response.status, method);
   return { url: new URL(location, url), method: toGet ? "GET" : method, dropBody: toGet };
+}
+
+// The URL of `url`'s path on workerd's address. Setting the parts keeps a path that starts with `//` on that host.
+function workerUrl(runtime, url) {
+  const target = new URL(runtime);
+  target.pathname = url.pathname;
+  target.search = url.search;
+  return target;
 }
 
 // The request's headers for one hop. A hop to the Worker carries the headers that `dispatchFetch`'s dispatcher adds.
@@ -143,6 +167,9 @@ function hopHeaders(request, url, hasBody, toWorker) {
   if (toWorker) {
     headers.set("MF-Original-URL", url.href);
     headers.set("MF-Disable-Pretty-Error", "true");
+  } else {
+    // Like undici, drop the credentials on a hop to another origin.
+    for (const name of ["Authorization", "Cookie", "Proxy-Authorization"]) headers.delete(name);
   }
   return headers;
 }
@@ -166,7 +193,7 @@ export async function dispatch(mf, input, init) {
   for (let hops = 0; ; hops++) {
     const toWorker = url.origin === origin;
     const headers = hopHeaders(request, url, body !== undefined, toWorker);
-    const target = toWorker ? new URL(url.pathname + url.search, runtime) : url;
+    const target = toWorker ? workerUrl(runtime, url) : url;
     const response = await fetch(target, { method, headers, body, redirect: "manual" });
     if (toWorker) await throwWorkerError(response);
     const next = nextHop(request, response, url, method, hops);
