@@ -44,7 +44,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:note-editor` | Build | The note editor takes focus, and each way of closing it leaves no stray state | 7 s |
 | `check:marks` | Build | Each underline style draws its line, Firefox 145 gets the fallback shade, the toolbar and popover make and change an underline, each theme paints the first frame, and the theme list works from the keyboard | 10 s |
 | `check:playground` | Build | Every bundle of the playground runs in the sandboxed frame on a real book page, under the book's own headers, and its checks match the example's transcript | 4 s |
-| `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin, runs each kind of tab, resizes, folds and restores, makes the page `inert` while it covers it, and still works when storage throws or the manifest fails, in both themes | 12 s |
+| `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin and runs the open tab. It resizes, folds and restores, makes the page `inert` under a covering panel, and survives storage that throws and a failing manifest, in both themes | 12 s |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
 | `check:save-offline` | Own book | The footer's save control saves the book and reads it offline | 14 s |
@@ -815,7 +815,11 @@ As of 2026-11-28, all 26 examples pass, and 25 have a transcript to match. `test
 
 ### The panel docks beside the chapter
 
-A reader opens a listing's example in a panel fixed to the right of the chapter, runs it there, and keeps the chapter in view. T80a built the panel (book plan BK25, layout A, which the owner chose on 2026-11-28). `src/scripts/playground.ts` holds it, `src/playground/panel-state.ts` holds the parts that need no page (the width rules, the stored values and which tabs can run), and `src/styles/playground.css` styles it. The tabs' keys live in `src/scripts/tab-keys.ts`, which the chapter's own tabs share, and the icons' paths live once in `src/components/icons.ts`, for the replay, the header and the panel. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The code in the panel is read-only; the editor comes in T80b.
+A reader opens a listing's example in a panel fixed to the right of the chapter, runs it there, and keeps the chapter in view. T80a built the panel (book plan BK25, layout A, which the owner chose on 2026-11-28).
+
+`src/scripts/playground.ts` holds it, `src/playground/panel-state.ts` holds the parts that need no page (the width rules, the stored values and which tabs can run), and `src/styles/playground.css` styles it.
+
+The tabs' keys live in `src/scripts/tab-keys.ts`, which the chapter's own tabs share, and the icons' paths live once in `src/components/icons.ts`, for the replay, the header and the panel. T79's `runInFrame` runs the example, so the panel adds no second way into the sandbox. The code in the panel is read-only; the editor comes in T80b.
 
 #### A listing becomes runnable in two steps
 
@@ -831,13 +835,23 @@ Both openers carry `aria-controls="playground"` and an `aria-expanded` that open
 
 #### The panel docks on a wide window and covers the page on a narrow one
 
-On a window at least 680 pixels wide, the page gives up the panel's width: the `body` takes padding equal to `--playground-width`, so the header and the chapter narrow beside the panel and nothing slides under it. Below 680 pixels, the panel covers the page and the divider disappears. The same covering layout applies when the reader presses Hide the chapter in the panel's head, which becomes Show the chapter and docks the panel again. While the panel covers the page, every other child of `<body>` is `inert`, so Tab stays in the panel and a screen reader finds nothing behind it.
+On a window at least 680 pixels wide, the page gives up the panel's width: the `body` takes padding equal to `--playground-width`, so the header and the chapter narrow beside the panel and nothing slides under it. Below 680 pixels, the panel covers the page and the divider disappears. The same covering layout applies when the reader presses Hide the chapter in the panel's head, which becomes Show the chapter and docks the panel again.
 
-A fold button in the head folds the panel to a narrow rail beside the chapter, and the rail holds one restore button, Show the playground, which brings the panel back and moves focus to its title. Folding moves focus to the restore button. A folded panel covers nothing, so the page is not `inert` then. Hide the chapter and Show the chapter collapse and restore one side; the fold and the rail collapse and restore the other. Close, or Escape inside the panel, hides it and returns focus to the button that opened it. When the panel opens, focus goes to its title.
+While the panel covers the page, every other child of `<body>` is `inert`, so Tab stays in the panel and a screen reader finds nothing behind it.
+
+A fold button in the head folds the panel to a narrow rail beside the chapter, and the rail holds one restore button, Show the playground, which brings the panel back and moves focus to its title. Folding moves focus to the restore button. A folded panel covers nothing, so the page is not `inert` then. Hide the chapter and Show the chapter collapse and restore one side; the fold and the rail collapse and restore the other.
+
+Close, or Escape inside the panel, hides it and returns focus to the button that opened it. When the panel opens, focus goes to its title.
 
 #### The divider moves by pointer and by keyboard
 
-The divider is a focusable `role="separator"` on the panel's left edge. A pointer drag (Pointer Events, so a mouse, a pen or a finger) starts only on the main button, and sets the width to the window's width minus the pointer's position. With the divider focused, Left widens the panel by 32 pixels, Right narrows it by 32, Home widens it as far as it goes and End narrows it as far as it goes. The limits come from `clampWidth()`: the panel is never narrower than 320 pixels, and never wide enough to leave the chapter under 360. The default is 560. `aria-valuenow` reports the width as a percentage of the window, `aria-valuemin` and `aria-valuemax` report the two limits in the same unit (from `dividerRange()`), and `aria-valuetext` says the width in pixels. A keyboard step stores the width at once, and a drag stores it once, when it ends, so a drag does not write on every move. The width goes into `localStorage` under `manual-playground-width`, and the next page the reader opens starts at that width, clamped to its own window. A browser that refuses storage keeps the width for the current page.
+The divider is a focusable `role="separator"` on the panel's left edge. A pointer drag (Pointer Events, so a mouse, a pen or a finger) starts only on the main button, and sets the width to the window's width minus the pointer's position.
+
+With the divider focused, Left widens the panel by 32 pixels, Right narrows it by 32, Home widens it as far as it goes and End narrows it as far as it goes. The limits come from `clampWidth()`: the panel is never narrower than 320 pixels, and never wide enough to leave the chapter under 360. The default is 560.
+
+`aria-valuenow` reports the width as a percentage of the window, `aria-valuemin` and `aria-valuemax` report the two limits in the same unit (from `dividerRange()`), and `aria-valuetext` says the width in pixels.
+
+A keyboard step stores the width at once, and a drag stores it once, when it ends, so a drag does not write on every move. The width goes into `localStorage` under `manual-playground-width`, and the next page the reader opens starts at that width, clamped to its own window. A browser that refuses storage keeps the width for the current page.
 
 #### A tab is runnable, not here yet or Node only
 
@@ -851,7 +865,9 @@ The command for both is `pnpm --filter ./<harness> test`, beside a Copy command 
 
 #### Results are written in words
 
-A finished run reports "Finished: N checks held", and adds ", M failed and caught" when a check failed. A run that outlasts its time says "Stopped: the example did not finish in time", and one that throws says "Stopped with an error:" and the message. Under the summary, an ordered list gives every check as "Held" or "Failed" followed by its message, so the colour (olive for held, terracotta for failed) is never the only sign. Anything the example wrote to the console sits in a collapsed "Console" section. The results area is an `aria-live="polite"` region, so a screen reader hears the summary when the run ends.
+A finished run reports "Finished: N checks held", and adds ", M failed and caught" when a check failed. A run that outlasts its time says "Stopped: the example did not finish in time", and one that throws says "Stopped with an error:" and the message.
+
+Under the summary, an ordered list gives every check as "Held" or "Failed" followed by its message, so the colour (olive for held, terracotta for failed) is never the only sign. Anything the example wrote to the console sits in a collapsed "Console" section. The results area is an `aria-live="polite"` region, so a screen reader hears the summary when the run ends.
 
 #### The replay's buttons carry icons
 
@@ -870,8 +886,8 @@ The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, a
 
 - each runnable listing gains Try it, the header shows Playground, and the note sits before the first listing;
 - the manifest's pin for the first listing's file equals the caption's pin, and Try it opens the panel on that tab with the same pin, sets `aria-expanded` to true and moves focus into the panel;
-- a not-here-yet tab and a Node-only tab show their code and their command, and no Run;
-- each tab's own Run ends in "Finished", every check reads Held or Failed, and the replay and the command show in the tab;
+- a Node-only tab shows its code and its command, and no Run;
+- the open tab's Run ends in "Finished", every check reads Held or Failed, and the tab shows its replay;
 - the keyboard resizes the divider, and `aria-valuemin` and `aria-valuemax` match the limits;
 - Hide the chapter covers the page and makes it `inert`, and Show the chapter docks the panel and lifts `inert`;
 - the fold button folds the panel to the rail, and the restore button brings it back;
