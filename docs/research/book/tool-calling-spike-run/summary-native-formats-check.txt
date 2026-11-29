@@ -1,0 +1,9 @@
+model                                         bridge               listings runs  finished share  median s unmeasured failures
+MiniCPM5-2B-q4f16_1-MLC                       webllm-native        19       19    13       68%    5.2      0          no-tool-call 5, tool-error 1
+Qwen3.5-2B-q4f16_1-MLC                        webllm-native        19       19    6        32%    5.7      0          no-tool-call 13
+* Transformers.js, the second runtime: reported, but outside the rule's verdict.
+runs: the runs measured. unmeasured: runs the page or the browser closed before the model answered.
+MiniCPM5-2B-q4f16_1-MLC webllm-native: strictly 12/19 (63%), counting as failures the finished run with a call the gate denied.
+
+MiniCPM5-2B-q4f16_1-MLC: fails with webllm-native (incomplete, so provisional) (the rule: at least 80% of runs finish)
+Qwen3.5-2B-q4f16_1-MLC: fails with webllm-native (incomplete, so provisional) (the rule: at least 80% of runs finish)
