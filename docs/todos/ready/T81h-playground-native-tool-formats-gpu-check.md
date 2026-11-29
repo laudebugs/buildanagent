@@ -6,12 +6,12 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T81g](T81g-playground-native-tool-formats.md) |
+| Depends on | [T81g](../ongoing/T81g-playground-native-tool-formats.md) |
 | Size | M |
 
 ## Goal
 
-[T81g](T81g-playground-native-tool-formats.md) builds a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, and proves offline that its prompt matches each official template. This todo tests whether that format helps. Each model whose offline test passed runs the 19 tool-using listings once on the native bridge. A model that meets the owner's go rule then gets the full measurement under T81a's rule, unchanged: 95 runs, and a pass at 76 finished. The result answers T81f's open reading: whether the manual bridge's JSON envelope, rather than the models, caused most of their failures.
+[T81g](../ongoing/T81g-playground-native-tool-formats.md) builds a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, and proves offline that its prompt matches each official template. This todo tests whether that format helps. Each model whose offline test passed runs the 19 tool-using listings once on the native bridge. A model that meets the owner's go rule then gets the full measurement under T81a's rule, unchanged: 95 runs, and a pass at 76 finished. The result answers T81f's open reading: whether the manual bridge's JSON envelope, rather than the models, caused most of their failures.
 
 ## Context
 

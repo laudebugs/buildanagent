@@ -689,7 +689,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T81d](../todos/done/T81d-playground-local-model-for-more-sdks.md) | Playground local model for the AI SDK, through `createOpenAI(...).chat(id)` | T81b, T82 | S |
 | [T81e](../todos/ready/T81e-playground-local-model-for-agents-and-langchain.md) | Playground local model for OpenAI Agents and LangChain, each through its own SDK's chat-completions seam | T81b, T82 | M |
 | [T81f](../todos/done/T81f-playground-more-models.md) | Playground: measure six more WebLLM models (LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B and 2B, SmolLM2 1.7B and Ministral 3 3B) on the book's tool loops under T81a's rule, with each one's licence and download size | T81a | M |
-| [T81g](../todos/ready/T81g-playground-native-tool-formats.md) | Playground: a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, proved offline against each official chat template, as text and as tokens | T81f | M |
+| [T81g](../todos/ongoing/T81g-playground-native-tool-formats.md) | Playground: a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, proved offline against each official chat template, as text and as tokens | T81f | M |
 | [T81h](../todos/ready/T81h-playground-native-tool-formats-gpu-check.md) | Playground: the native-format bridge on the GPU, a 19-run check under the owner's go rule before any full 95-run measurement | T81g | M |
 | [T82](../todos/done/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
 | [T83](../todos/ready/T83-playground-google-adk.md) | Playground: Google ADK with browser shims and a hand-written model class | T82 | M |
