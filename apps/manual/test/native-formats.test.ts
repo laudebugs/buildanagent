@@ -33,7 +33,7 @@ import {
 import { loadUmd } from "../spikes/tool-calling/umd.js";
 import { webllmPromptArray } from "../spikes/tool-calling/webllm-conversation.js";
 import { manualBridge } from "../src/playground/local-model/manual-bridge.js";
-import type { BridgeResult, ChatRequest, EngineCall } from "../src/playground/local-model/types.js";
+import type { BridgeResult, ChatRequest, ChatTool, EngineCall } from "../src/playground/local-model/types.js";
 
 const KEYS = Object.keys(NATIVE_MODELS) as NativeModelKey[];
 
@@ -233,6 +233,37 @@ describe("parseNativeReply", () => {
       '<function name="flag_order"><param name="assignee">null</param><param name="weight">None</param></function>';
     expect(parseNativeReply(miniCpm, TOOLS, "minicpm5")).toMatchObject({
       calls: [{ name: "flag_order", arguments: { assignee: null, weight: null } }],
+    });
+  });
+
+  it("keeps a name of Object's prototype, such as constructor, as text rather than a value", () => {
+    const reply =
+      "<tool_call>\n<function=flag_order>\n<parameter=assignee>\nconstructor\n</parameter>\n" +
+      "<parameter=urgent>\ntoString\n</parameter>\n</function>\n</tool_call>";
+    expect(parseNativeReply(reply, TOOLS, "qwen3.5")).toMatchObject({
+      calls: [{ name: "flag_order", arguments: { assignee: "constructor", urgent: "toString" } }],
+    });
+  });
+
+  it("reads an untyped enum or const of strings as text, and one of numbers as a number", () => {
+    const tools: readonly ChatTool[] = [
+      {
+        type: "function",
+        function: {
+          name: "pick",
+          description: "Pick.",
+          parameters: {
+            type: "object",
+            properties: { word: { enum: ["1", "null"] }, mode: { const: "fast" }, count: { enum: [1, 2] } },
+          },
+        },
+      },
+    ];
+    const reply =
+      '<function name="pick"><param name="word">1</param><param name="mode">fast</param>' +
+      '<param name="count">2</param></function>';
+    expect(parseNativeReply(reply, tools, "minicpm5")).toMatchObject({
+      calls: [{ name: "pick", arguments: { word: "1", mode: "fast", count: 2 } }],
     });
   });
 

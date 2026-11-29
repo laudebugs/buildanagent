@@ -163,7 +163,7 @@ const NOT_LITERAL = Symbol("not a literal");
 function literalOf(text: string): unknown {
   const trimmed = text.trim();
   const python: Record<string, unknown> = { True: true, False: false, None: null };
-  if (trimmed in python) return python[trimmed];
+  if (Object.hasOwn(python, trimmed)) return python[trimmed];
   try {
     return JSON.parse(trimmed);
   } catch {
@@ -171,10 +171,17 @@ function literalOf(text: string): unknown {
   }
 }
 
-/** Whether the template writes the parameter's value as raw text: a string, or a schema that names no type. */
+/**
+ * Whether the template writes the parameter's value as raw text: a string, a schema that names no type, or an untyped
+ * `enum` or `const` whose values are all strings.
+ */
 function isTextSchema(schema: JsonObject): boolean {
   const type = schema.type;
-  if (type === undefined) return !("anyOf" in schema || "oneOf" in schema || "enum" in schema || "const" in schema);
+  if (type === undefined) {
+    if (Array.isArray(schema.enum)) return schema.enum.every((value) => typeof value === "string");
+    if ("const" in schema) return typeof schema.const === "string";
+    return !("anyOf" in schema || "oneOf" in schema);
+  }
   return type === "string" || (Array.isArray(type) && type.includes("string"));
 }
 
@@ -218,7 +225,7 @@ const MINICPM_SYNTAX: CallSyntax = {
     }
     const first = valueUntil(text, from, MINICPM_PARAM_END);
     if (first === undefined || schema === undefined || isTextSchema(schema)) return first;
-    for (let next = valueUntil(text, from, MINICPM_PARAM_END); next !== undefined; ) {
+    for (let next: typeof first | undefined = first; next !== undefined; ) {
       const raw = text.slice(from, next.end - MINICPM_PARAM_END.length);
       if (literalOf(raw) !== NOT_LITERAL) return { raw, end: next.end };
       next = valueUntil(text, next.end, MINICPM_PARAM_END);
@@ -516,10 +523,11 @@ function lastQueryOf(conversation: readonly ChatMessage[], family: Family): numb
 }
 
 /** A content as WebLLM must receive it to insert it as itself: see the header for both rules. */
-function escapedForWebLLM(message: EngineMessage): EngineMessage {
+function escapedForWebLLM(message: EngineMessage, index: number): EngineMessage {
   if (message.role !== "system" && message.content.includes("{function_string}")) {
     throw new Error(
-      "WebLLM deletes `{function_string}` from a user or assistant message, so the native bridge cannot send it",
+      `message ${index} (${message.role}) holds \`{function_string}\`, which WebLLM deletes from a user or assistant ` +
+        "message, so the native bridge cannot send it; a tool result counts, since it goes as a user message",
     );
   }
   return { ...message, content: message.content.replaceAll("$", "$$$$") } as EngineMessage;

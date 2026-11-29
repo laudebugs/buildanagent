@@ -29,7 +29,7 @@ import {
 } from "../spikes/tool-calling/native-cases.ts";
 import { loadUmd } from "../spikes/tool-calling/umd.ts";
 
-/** The user's cache folder: macOS's, the XDG one elsewhere, or the temp folder when there is no home. */
+/** The user's cache folder: macOS's, else the XDG one, else ~/.cache, or the temp folder if Node reports no home. */
 function cacheRoot() {
   if (process.platform === "darwin") return join(homedir(), "Library", "Caches");
   if (process.env.XDG_CACHE_HOME) return process.env.XDG_CACHE_HOME;
@@ -37,7 +37,7 @@ function cacheRoot() {
   return home ? join(home, ".cache") : tmpdir();
 }
 
-/** On macOS beside the spike's Chrome profile, where a restart leaves it. */
+/** Outside the repository, where a restart leaves it; on macOS, beside the spike's Chrome profile. */
 const CACHE = join(cacheRoot(), "buildanagent-tool-calling", "tokenizers");
 
 /** How long the tokenizer download may take: about 23 MB for both, so a stalled connection fails instead of hanging. */
