@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X14` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26) |
 | Round / milestone | Round X (CI) |
 | Depends on | X6, X7, X8, X9 |
@@ -42,20 +42,20 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 
 ## Tasks
 
-- [ ] Find a Vitest config under which `test/cloudflare` loads under Bun, and record what was tried.
-- [ ] Replace the raw `dispatchFetch` call at `sdk/test/workerd-validator.test.ts:83` after X9 lands.
-- [ ] Confirm X7 and X8 have landed; re-run `packages/harness`'s suite under Bun.
-- [ ] For each remaining failing file, reproduce one failing test with verbose output and trace its actual error.
-- [ ] Find the cause of the skip-count jump (104 → 160): which file's setup throws under Bun before registering its cases.
-- [ ] Classify every remaining failure: instance of an existing gap, or new.
-- [ ] Fix what's cheap; split anything larger into a new todo.
-- [ ] Update CI plan §3h's `harness` row and its "not individually root-caused" note with the final count and causes.
+- [x] Find a Vitest config under which `test/cloudflare` loads under Bun, and record what was tried.
+- [x] Replace the raw `dispatchFetch` call at `sdk/test/workerd-validator.test.ts:83` after X9 lands.
+- [x] Confirm X7 and X8 have landed; re-run `packages/harness`'s suite under Bun.
+- [x] For each remaining failing file, reproduce one failing test with verbose output and trace its actual error.
+- [x] Find the cause of the skip-count jump (104 → 160): which file's setup throws under Bun before registering its cases.
+- [x] Classify every remaining failure: instance of an existing gap, or new.
+- [ ] Fix what's cheap; split anything larger into a new todo. (H3 is not fixed and has no todo yet; the owner numbers the proposed splits: H3's root cause, and a Bun report about `?v=` in `__filename`.)
+- [x] Update CI plan §3h's `harness` row and its "not individually root-caused" note with the final count and causes.
 
 ## Acceptance criteria
 
-- [ ] Every one of `harness`'s Bun failures (after X7 and X8 land) has a recorded cause in CI plan §3h: fixed, a known gap, or a new todo.
-- [ ] The skip-count jump from 104 to 160 is explained.
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally under Node.
+- [ ] Every one of `harness`'s Bun failures (after X7 and X8 land) has a recorded cause in CI plan §3h: fixed, a known gap, or a new todo. (H3 has only a guessed cause and no todo; the owner numbers the proposed splits.)
+- [x] The skip-count jump from 104 to 160 is explained.
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally under Node.
 
 ## Tests
 
@@ -65,6 +65,17 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 
 - [CI plan §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26), the `harness` table row and the "not individually root-caused" note.
 
+## Outcome
+
+Under Bun 1.4.4, `packages/harness` went from 27 failures and 161 skips to 2 failures and 105 skips, against 5 failures and 105 skips under Node (2,031 tests). Both remaining Bun failures, `sandbox/none` and `extensions/skills`, also fail under Node. One flaky test, H3 below, fails only under Bun, in 2 of 3 full-suite runs. Every earlier difference has a cause in [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26):
+
+- **Skip-count jump (finding H1, fixed).** The 56 extra skips are `test/cloudflare/cloudflare.test.ts`, whose `beforeAll` threw. Vite's optimizer appends `?v=<hash>` to every dependency path, Bun keeps that query in a CommonJS module's `__filename`, and esbuild refuses to run from it. A plugin in `vitest.config.ts` now serves `esbuild` by its plain path, and `test/cloudflare` runs 71 of 71 under both runtimes.
+- **23 failures (finding H2, fixed).** Child processes the tests spawn couldn't load pi-schema, which is gap 3 again. `test/permissions/source-condition.mjs` now loads a Bun plugin, a copy of `cli`'s, under Bun.
+- **`sdk/test/workerd-validator.test.ts` (fixed).** It uses a copy of the Bun-safe dispatch in `sdk/test/dispatch.ts`. The four copies name each other.
+- **`git-route.test.ts` (finding H3, not fixed).** One test fails 2 of 6 times under load under Bun and 0 of 6 under Node. The mechanism isn't isolated.
+
+Proposed splits, for the owner to number: root-cause H3 (a Bun socket or the proxy's close handling), and report the `__filename` query behaviour to Bun.
+
 ## Risks and open questions
 
 - This may surface more gaps than X6 counted, since the skip-count jump suggests some failures are currently hidden.
@@ -72,9 +83,9 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

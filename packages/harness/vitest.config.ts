@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 
 // Every test file runs after the offline setup in test/setup.ts: non-loopback fetch throws, a set provider key fails
@@ -7,7 +8,37 @@ import { defineConfig } from "vitest/config";
 // it, so `source` (our workspace packages' src/ entries, ADR 0050) comes first and Vite's `defaultServerConditions`
 // follow. `vitest/config` doesn't re-export them, so they are spelled out, and
 // packages/gateway/test/vite-conditions.test.ts fails if they drift from the Vite that Vitest runs on.
+//
+// Bun can't run esbuild when the optimizer is on, so test/cloudflare doesn't load. With `deps.optimizer.ssr` enabled,
+// Vite appends `?v=<hash>` to the path of every dependency it resolves. Bun keeps that query in a CommonJS module's
+// `__filename`, and esbuild checks that its file is named `main.js` in a `lib` folder. `main.js?v=<hash>` fails the
+// check ("The esbuild JavaScript API cannot be bundled"). Node drops the query, so the plugin is registered only
+// under Bun, and Node never requires esbuild when it loads this config. The plugin serves `esbuild` as a module that
+// requires the package by its plain path. `deps.optimizer.ssr.exclude`, `noDiscovery` and `server.deps.external`
+// don't help, and returning an external id from `resolveId` works on a cold cache only.
+const ESBUILD = "\0esbuild-unversioned";
+
+const esbuildUnversioned = {
+  name: "esbuild-unversioned",
+  enforce: "pre" as const,
+  resolveId: { filter: { id: /^esbuild$/ }, handler: () => ESBUILD },
+  load: {
+    filter: { id: new RegExp(`^${ESBUILD}$`) },
+    handler() {
+      const require = createRequire(import.meta.url);
+      const names = Object.keys(require("esbuild")).filter((name) => name !== "default");
+      return [
+        `import { createRequire } from "node:module";`,
+        `const esbuild = createRequire(${JSON.stringify(require.resolve("esbuild"))})("esbuild");`,
+        `export default esbuild;`,
+        ...names.map((name) => `export const ${name} = esbuild.${name};`),
+      ].join("\n");
+    },
+  },
+};
+
 export default defineConfig({
+  plugins: process.versions.bun ? [esbuildUnversioned] : [],
   ssr: {
     resolve: {
       conditions: ["source", "module", "node", "development|production"],

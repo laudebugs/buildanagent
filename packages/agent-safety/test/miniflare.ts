@@ -13,8 +13,9 @@ import { convertV4MiniflareOptions, Log, LogLevel, Miniflare } from "miniflare";
 const COMPAT_DATE = "2026-11-03";
 const BUILTINS = new Set(builtinModules.filter((name) => !name.startsWith("_")));
 
-// This is one of three copies of this workaround. The others are `scripts/workerd.mjs` in `verify/cloudflare-agents`
-// and `test/cloudflare/dispatch.ts` in `packages/harness`. Remove all three together once bun#39247 is fixed.
+// This is one of four copies of this workaround. The others are `scripts/workerd.mjs` in `verify/cloudflare-agents`,
+// `test/cloudflare/dispatch.ts` in `packages/harness` and `test/dispatch.ts` in `packages/sdk`. Remove all four
+// together once bun#39247 is fixed.
 const REVIVABLE_ERRORS = [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError];
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
