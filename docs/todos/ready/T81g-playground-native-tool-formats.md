@@ -61,7 +61,7 @@ The offline template test and the parser tests in `apps/manual/test/`, and the r
 
 ## Docs to update
 
-BK25's todo table, and `apps/manual/README.md` if the runner gains an option a reader runs.
+BK25's todo table, the usage list in `tool-calling-spike.mjs`'s header for the new `--bridges` value, and `apps/manual/README.md` if it lists the runner's options.
 
 ## Risks and open questions
 

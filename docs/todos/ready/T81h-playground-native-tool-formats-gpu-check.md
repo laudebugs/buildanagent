@@ -37,7 +37,7 @@
 
 - [ ] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen, not a verdict: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
 - [ ] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time, and have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
-- [ ] Run the short check, one model at a time, with `--bridges native`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
+- [ ] Run the short check, one model at a time, with `--bridges native`, `--runs 1`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
 - [ ] Run the full measurement for each model that meets the go rule, under the same guard, into `results-native-formats.jsonl` beside it.
 - [ ] Write the result with its fact-check rows: each model's finished runs against its manual-bridge figure, its failure modes, and whether the remaining four models deserve the same test.
 
