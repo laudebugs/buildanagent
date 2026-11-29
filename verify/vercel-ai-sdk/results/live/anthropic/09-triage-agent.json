@@ -66,8 +66,8 @@
         "uncachedInput": 901,
         "cacheRead": 0,
         "cacheWrite": 0,
-        "output": 142,
-        "reasoning": 87
+        "output": 150,
+        "reasoning": 95
       },
       "modelId": "claude-haiku-5-5"
     },
@@ -114,18 +114,18 @@
             "name": "issueRefund",
             "input": {
               "orderId": "A-1",
-              "reason": "Customer reports being charged twice for order A-1. Order status: delivered, amount 40. Refund requested pending human approval."
+              "reason": "Customer reports being charged twice for order A-1. Order status is delivered, amount 40. Refund requested pending human approval."
             }
           }
         ]
       },
       "finish": "tool-calls",
       "usage": {
-        "uncachedInput": 1062,
+        "uncachedInput": 1070,
         "cacheRead": 0,
         "cacheWrite": 0,
-        "output": 204,
-        "reasoning": 89
+        "output": 193,
+        "reasoning": 78
       },
       "modelId": "claude-haiku-5-5"
     },
@@ -193,16 +193,16 @@
         "parts": [
           {
             "type": "text",
-            "text": "{\"category\": \"billing\", \"action\": \"refunded\", \"summary\": \"Customer reported being charged twice for order A-1. Looked up the order (status delivered, amount 40) and submitted a full refund for A-1 with reason noting the duplicate charge and pending human approval. The refund tool returned A-1 as refunded, so a person should confirm the approval and that the duplicate charge is actually present on the account.\"}"
+            "text": "{\"category\":\"billing\",\"action\":\"refunded\",\"summary\":\"Customer reported being charged twice for order A-1. I looked up the order (status: delivered, amount: 40) and submitted a full refund for A-1 with the reason noted as a duplicate charge, pending human approval. The refund call returned A-1 as refunded, but a person still needs to confirm the approval before the funds are returned.\"}"
           }
         ]
       },
       "finish": "stop",
       "usage": {
-        "uncachedInput": 1283,
+        "uncachedInput": 1280,
         "cacheRead": 0,
         "cacheWrite": 0,
-        "output": 132,
+        "output": 127,
         "reasoning": 0
       },
       "modelId": "claude-haiku-5-5"
