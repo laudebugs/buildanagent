@@ -12,7 +12,8 @@
  */
 import { ErrorCodes, JsonlFramer, ProtocolError } from "@buildanagent/protocol";
 import { HarnessError } from "../errors.js";
-import type { ConnectionIdentity, Dispatcher } from "./dispatcher.js";
+import type { ConnectionIdentity } from "./connection.js";
+import type { Dispatcher } from "./dispatcher.js";
 import { checkWriteTimeout, RpcSession } from "./rpc-session.js";
 import { Stopper } from "./stdio-streams.js";
 
@@ -85,9 +86,8 @@ export interface WebSocketOptions {
   readonly signal?: AbortSignal;
   /**
    * The user the host has decided holds the socket, once it has checked the caller. The transport binds the
-   * connection to it, so the dispatcher refuses a command on another user's sessions and an approval whose `by` names
-   * someone else, with `IdentityMismatch`. Default: no identity, and whoever holds the socket acts as the
-   * dispatcher's user.
+   * connection to it, and the dispatcher checks every message against it as `ConnectOptions.identity` describes.
+   * Default: no identity, and whoever holds the socket acts as the dispatcher's user.
    */
   readonly identity?: ConnectionIdentity;
   /**
@@ -209,9 +209,18 @@ export async function webSocketTransport(
   if (socket.readyState !== OPEN) {
     throw new HarnessError("invalid_transport_options", "the socket must be open when the transport takes it");
   }
-  await new WebSocketSession(dispatcher, socket, options.log ?? (() => undefined), limits, options.identity).run(
-    options.signal,
-  );
+  await new WebSocketSession(dispatcher, socket, {
+    log: options.log ?? (() => undefined),
+    limits,
+    identity: options.identity,
+  }).run(options.signal);
+}
+
+/** What one socket's run takes besides the dispatcher and the socket. */
+interface SessionSettings {
+  readonly log: (line: string) => void;
+  readonly limits: Limits;
+  readonly identity: ConnectionIdentity | undefined;
 }
 
 interface Limits {
@@ -233,13 +242,8 @@ class WebSocketSession {
   /** The one wait for room while the send buffer is full, shared by every message sent meanwhile. */
   #full: Promise<void> | undefined;
 
-  constructor(
-    dispatcher: Dispatcher,
-    socket: WebSocketLike,
-    log: (line: string) => void,
-    limits: Limits,
-    identity: ConnectionIdentity | undefined,
-  ) {
+  constructor(dispatcher: Dispatcher, socket: WebSocketLike, settings: SessionSettings) {
+    const { log, limits, identity } = settings;
     this.#socket = socket;
     this.#log = log;
     this.#limits = limits;

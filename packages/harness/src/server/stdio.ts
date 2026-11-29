@@ -12,7 +12,8 @@
  * can serve it without a rewrite.
  */
 import { ErrorCodes, type FramedMessage, JsonlFramer } from "@buildanagent/protocol";
-import type { ConnectionIdentity, Dispatcher } from "./dispatcher.js";
+import type { ConnectionIdentity } from "./connection.js";
+import type { Dispatcher } from "./dispatcher.js";
 import { checkWriteTimeout, messageOf, RpcSession } from "./rpc-session.js";
 import {
   type ChunkReader,
@@ -57,10 +58,10 @@ export interface StdioOptions {
    */
   readonly writeTimeoutMs?: number;
   /**
-   * The user the host has decided is on the other end of the streams. The transport binds the connection to it, so
-   * the dispatcher refuses a command on another user's sessions and an approval whose `by` names someone else, with
-   * `IdentityMismatch`. The transport authenticates nobody: the host decides who the user is. Default: no identity,
-   * and whoever holds the streams acts as the dispatcher's user.
+   * The user the host has decided is on the other end of the streams. The transport binds the connection to it, and
+   * the dispatcher checks every message against it as `ConnectOptions.identity` describes. The transport
+   * authenticates nobody: the host decides who the user is. Default: no identity, and whoever holds the streams acts
+   * as the dispatcher's user.
    */
   readonly identity?: ConnectionIdentity;
 }

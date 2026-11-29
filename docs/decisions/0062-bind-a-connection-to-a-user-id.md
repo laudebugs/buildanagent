@@ -26,6 +26,8 @@ N53 offered three shapes for the identity: a user id string the host passes in, 
 ## Consequences
 
 - A host that serves several people authenticates each one itself, then binds the connection, and the dispatcher enforces the binding. The harness still authenticates nobody.
+- A checked `by` can name only one user per dispatcher. A bound connection must be bound to the dispatcher's own `userId`, so every resolution it writes names that user. A `quorumOf(n)` policy with `n` of two or more therefore can't be met by checked answers, which never name a second approver. Supporting several checked approvers on one dispatcher would need a follow-up todo and a record that amends this one.
+- The check protects only bound connections. An unbound connection on the same dispatcher can still write any `by`, so a quorum, or any record of who approved, is protected only when the host binds every connection.
 - `buildanagent rpc` binds no identity and takes no flag for one. The CLI stores every session under one local user, so a flag would name a user that nothing authenticates. A program that needs `by` checked serves the harness with `stdioTransport()` and an identity.
 - `HarnessEvent` gains a member, so the protocol change is a 0.x "Breaking Changes" minor bump for code that switches over the union exhaustively.
 - A signed token or a host callback would need a new record that supersedes this one. Either would sit on top of the same check: the host would still turn its proof into a user id for the dispatcher.

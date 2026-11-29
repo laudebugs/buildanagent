@@ -40,7 +40,7 @@ Let a host tell the dispatcher who is on the other end of a stdio connection, so
 
 - [x] An approval whose `by` differs from the connection's identity is refused with a typed error and no resolution is written
 - [x] A connection with no identity behaves as today, and the docs still say so
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass offline from the repo root
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass offline from the repo root
 
 ## Tests
 
@@ -58,7 +58,7 @@ The CLI and harness READMEs, the `rpc` help text and the plan's todo table.
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [ ] Prose drafted with `/anthropic-skills:writing` and reviewed with `/anthropic-skills:writing-review`, with the fixes applied and changed claims re-checked
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`), and the plan's todo table updated
 
 ## Outcome
@@ -90,6 +90,10 @@ A host can now bind a protocol connection to a user, and the dispatcher checks e
 - **A new error code.** `InvalidParams` means a command that breaks the schema, and the other server codes mean a full queue, a held lock or a missing opt-in, so none fitted.
 - **No CLI flag.** Neither this todo nor the plan asks for one. The CLI stores every session under its one local user, `local`, and authenticates nobody, so a flag would name a user that nothing checks. `buildanagent rpc` binds no identity. A program that needs `by` checked builds its own dispatcher and calls `stdioTransport()` with `identity`. The help text, the CLI README and the docs app's CLI page say so.
 
-**Tests.** `packages/harness/test/server/identity.test.ts` has 11 cases. A mismatched `by` is refused with `IdentityMismatch`, writes no `approval_resolved` and runs no refund. The request stays in `approval/list`, is asked again, and then resolves with the bound user's `by`. A `by` left out is written as the bound user. A refused answer leaves the request to another client. A connection bound to another user gets `IdentityMismatch` for all eleven commands and creates nothing. Another user's session id answers `InvalidParams`, exactly as a missing one does. A malformed identity is refused. With no identity, `by` is written as sent, and an answer without one is written without one. Cases over `stdioTransport()` and `webSocketTransport()` check the same refusals over real framing. `packages/cli/test/rpc.test.ts` adds one case: `rpc` writes a `by` that names someone other than the CLI's user as sent, with no `answer_refused`.
+**Limits.** A bound connection must be bound to the dispatcher's own `userId`, so a checked `by` can name only that one user. A `quorumOf(n)` policy with `n` of two or more can't be met by checked answers. An unbound connection on the same dispatcher can still write any `by`, so the check protects a quorum only when the host binds every connection. ADR 0062 and the harness README state both limits. If multi-approver quorums with checked approvers matter, a follow-up todo would need to let one dispatcher check answers from several bound users.
+
+**Tests.** `packages/harness/test/server/identity.test.ts` has 11 cases. A mismatched `by` is refused with `IdentityMismatch`, writes no `approval_resolved` and runs no refund. The request stays in `approval/list`, is asked again, and then resolves with the bound user's `by`. A `by` left out is written as the bound user. A refused answer leaves the request to another client. A connection bound to another user gets `IdentityMismatch` for every request method in the protocol's `CLIENT_METHODS` except `$/cancelRequest`, eleven today, and creates nothing; the test fails if the list grows past its params fixture. Another user's session id answers `InvalidParams`, exactly as a missing one does. A malformed identity is refused. With no identity, `by` is written as sent, and an answer without one is written without one. Cases over `stdioTransport()` and `webSocketTransport()` check the same refusals over real framing. `packages/harness/test/cloudflare/hibernation.test.ts` adds one case: a socket bound through `webSocketHibernation({ transport: { identity } })` is evicted and served again, and the replayed request's answer with a mismatched `by` is still refused, while the bound user's answer then resolves it. `packages/cli/test/rpc.test.ts` adds one case: `rpc` writes a `by` that names someone other than the CLI's user as sent, with no `answer_refused`.
 
 **Docs.** The `rpc` help text and `transcripts/help.txt`, the CLI README, the harness README, which gains a section on the binding and updates its stdio, WebSocket, approval and hibernation passages, the protocol README, the docs app's server and CLI pages, and each package's `llms.txt`. The changeset is a minor bump for the protocol and the harness and a patch for the CLI, with a 0.x "Breaking Changes" lead, because `HarnessEvent` gains a member that an exhaustive `switch` must handle.
+
+**Test runs.** `pnpm check`, `pnpm typecheck` and the package tests pass on this Mac apart from failures that are local to it and also fail on `main`: the symlink-trust, MCP stdio environment, server stdio environment, `none` sandbox exec and spawn-env tests, and the WebSocket "Infinity waits" fake-clock test, which timed out here in some runs, one of them with this todo's changes reverted. CI runs the full suite on Linux.

@@ -11,7 +11,8 @@ import type {
   ServerRequest,
   ServerResultMap,
 } from "@buildanagent/protocol";
-import type { Connection, ConnectionIdentity, Dispatcher } from "./dispatcher.js";
+import { type ConnectionIdentity, identityOption } from "./connection.js";
+import type { Connection, Dispatcher } from "./dispatcher.js";
 
 type Methods = ClientCommand["method"] & keyof ClientResultMap;
 type ParamsOf<M extends Methods> = ClientCommand extends infer C
@@ -84,25 +85,22 @@ export function inProcessTransport(dispatcher: Dispatcher, options: InProcessOpt
   const turns = new Map<string, () => void>();
   let nextId = 1;
   let closed = false;
-  const connection: Connection = dispatcher.connect(
-    (message) => {
-      if (!("method" in message)) {
-        if (message.id === null) return;
-        const pending = waiting.get(message.id);
-        waiting.delete(message.id);
-        if (pending === undefined) return;
-        if ("error" in message) pending.reject(new RpcFailure(message.error));
-        else pending.resolve(message.result as never);
-        return;
-      }
-      if (message.method === "turn/settled") {
-        turns.get(message.params.turn)?.();
-        turns.delete(message.params.turn);
-      }
-      for (const listener of listeners) listener(message);
-    },
-    options.identity === undefined ? {} : { identity: options.identity },
-  );
+  const connection: Connection = dispatcher.connect((message) => {
+    if (!("method" in message)) {
+      if (message.id === null) return;
+      const pending = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (pending === undefined) return;
+      if ("error" in message) pending.reject(new RpcFailure(message.error));
+      else pending.resolve(message.result as never);
+      return;
+    }
+    if (message.method === "turn/settled") {
+      turns.get(message.params.turn)?.();
+      turns.delete(message.params.turn);
+    }
+    for (const listener of listeners) listener(message);
+  }, identityOption(options.identity));
   const answer = (id: string, body: { result: unknown } | { error: RpcError }) => {
     if (!closed) void connection.receive({ jsonrpc: "2.0", id, ...body } as never);
   };

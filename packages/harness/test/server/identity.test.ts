@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 import { PassThrough, Writable } from "node:stream";
 import { isHarnessError } from "@buildanagent/harness";
 import { type InProcessClient, inProcessTransport, RpcFailure, stdioTransport } from "@buildanagent/harness/server";
-import { decode, ErrorCodes, type ServerMessage, type ServerRequest, type SessionEntry } from "@buildanagent/protocol";
+import {
+  CLIENT_METHODS,
+  decode,
+  ErrorCodes,
+  type ServerMessage,
+  type ServerRequest,
+  type SessionEntry,
+} from "@buildanagent/protocol";
 import { describe, test } from "vitest";
 import { memoryBackend } from "../session/memory-backend.js";
 import { approvalSetup, callTool, init, reply, requestsOf, settledCount, text, until } from "./server-helpers.js";
@@ -132,20 +139,26 @@ describe("commands on a bound connection", () => {
     const ada = bound(setup.dispatcher, "ada");
     const { session } = await paused(ada.client, ada.seen);
     const { client } = bound(setup.dispatcher, "eve");
-    const commands: [string, unknown][] = [
-      ["initialize", { clientInfo: { name: "t", version: "0" }, capabilities: [] }],
-      ["session/create", { session: "eves", cwd: "/work" }],
-      ["session/open", { session, cwd: "/work" }],
-      ["session/list", {}],
-      ["turn/start", { session, input: text("hi") }],
-      ["turn/steer", { session, input: text("hi") }],
-      ["turn/followUp", { session, input: text("hi") }],
-      ["turn/interrupt", { session }],
-      ["approval/list", { session }],
-      ["session/checkout", { session, entryId: "e1" }],
-      ["session/fork", { session, entryId: "e1" }],
-    ];
-    for (const [method, params] of commands) {
+    // Every request method of the protocol gets params that pass its schema, so a new command can't escape the check:
+    // the type demands a key per method, and the assertion below fails if the protocol's list grows past it.
+    const commands: Record<Exclude<(typeof CLIENT_METHODS)[number], "$/cancelRequest">, unknown> = {
+      initialize: { clientInfo: { name: "t", version: "0" }, capabilities: [] },
+      "session/create": { session: "eves", cwd: "/work" },
+      "session/open": { session, cwd: "/work" },
+      "session/list": {},
+      "turn/start": { session, input: text("hi") },
+      "turn/steer": { session, input: text("hi") },
+      "turn/followUp": { session, input: text("hi") },
+      "turn/interrupt": { session },
+      "approval/list": { session },
+      "session/checkout": { session, entryId: "e1" },
+      "session/fork": { session, entryId: "e1" },
+    };
+    assert.deepEqual(
+      Object.keys(commands).sort(),
+      CLIENT_METHODS.filter((method) => method !== "$/cancelRequest").sort(),
+    );
+    for (const [method, params] of Object.entries(commands)) {
       assert.equal(
         await refusedWith(client.request(method as never, params as never)),
         ErrorCodes.IdentityMismatch,

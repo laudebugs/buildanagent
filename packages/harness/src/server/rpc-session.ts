@@ -14,7 +14,8 @@ import {
   type ServerMessage,
 } from "@buildanagent/protocol";
 import { HarnessError } from "../errors.js";
-import type { Connection, ConnectionIdentity, Dispatcher } from "./dispatcher.js";
+import { type ConnectionIdentity, identityOption } from "./connection.js";
+import type { Connection, Dispatcher } from "./dispatcher.js";
 
 /** The default of each transport's `writeTimeoutMs`. */
 export const DEFAULT_WRITE_TIMEOUT_MS = 30_000;
@@ -87,7 +88,7 @@ export class RpcSession {
       onClose: () => {
         if (!this.#closing) peer.stop("the connection closed");
       },
-      ...(identity === undefined ? {} : { identity }),
+      ...identityOption(identity),
     });
   }
 

@@ -45,9 +45,18 @@ import { type ClientToolRunner, runTurn, type TurnOptions, type TurnResult } fro
 import { listSessions, openSession, type Session } from "../session/session.js";
 import type { SessionKey, SessionStore } from "../session/store.js";
 import { resolutionOf, toolError, toolResultOf } from "./answers.js";
-import { type ConnectionHost, type Dispatched, Failure, type ServerAnswer, ServerConnection } from "./connection.js";
+import {
+  type ConnectionHost,
+  type ConnectionIdentity,
+  type Dispatched,
+  Failure,
+  type ServerAnswer,
+  ServerConnection,
+} from "./connection.js";
 import type { Deliver } from "./outbox.js";
 import { paramsProblem } from "./params.js";
+
+export type { ConnectionIdentity } from "./connection.js";
 
 /** The methods a client must opt into, by listing each in the `capabilities` of its `initialize`. */
 export const EXPERIMENTAL_METHODS = ["session/checkout", "session/fork"] as const;
@@ -98,24 +107,21 @@ export interface Connection {
   close(): void;
 }
 
-/**
- * Who is on the other end of a connection, as the host decided before it connected. The dispatcher authenticates
- * nobody: it checks each message against this identity and trusts the host for the identity itself.
- */
-export interface ConnectionIdentity {
-  /** The user the connection acts for. A non-empty string, compared with `DispatcherOptions.userId` and `Resolution.by`. */
-  readonly userId: string;
-}
-
 /** What `Dispatcher.connect()` takes besides `send`. */
 export interface ConnectOptions {
   /**
-   * Binds the connection to one user. A command on a dispatcher that serves another user is then answered with
-   * `IdentityMismatch` and changes nothing. An answer to an approval or a clarification whose `by` names another user
-   * is refused with an `answer_refused` event that carries `IdentityMismatch`; nothing is written, and the request is
-   * asked again. An answer without `by` is written with `by` set to `userId`. Without an identity, the connection acts
-   * as the dispatcher's user and `by` is passed on as the client sent it. A `userId` that is not a non-empty string
-   * throws a `HarnessError`, code `invalid_transport_options`.
+   * Binds the connection to one user, whom the host has decided is on the other end. Four rules follow:
+   *
+   * - When `userId` differs from the dispatcher's `userId`, every command, `initialize` included, is answered with
+   *   `IdentityMismatch` before it runs, and changes nothing.
+   * - An answer to an approval or a clarification whose `by` names another user is not taken: nothing is written,
+   *   the connection alone gets an `answer_refused` event that carries `IdentityMismatch`, and it is asked again.
+   * - An answer without `by` is written with `by` set to `userId`.
+   * - A session id that belongs to another user is answered as a missing session, with `InvalidParams`, as on any
+   *   connection, so the answer never reveals that the session exists.
+   *
+   * Without an identity, the connection acts as the dispatcher's user and `by` is passed on as the client sent it. A
+   * `userId` that is not a non-empty string throws a `HarnessError`, code `invalid_transport_options`.
    */
   readonly identity?: ConnectionIdentity;
   /**
@@ -332,7 +338,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   connect(send: Deliver, options: ConnectOptions = {}): Connection {
     if (this.#closed) throw new Error("the dispatcher is closed");
     const identity = checkIdentity(options.identity);
-    const connection = new ServerConnection(this, send, this.#queueSize, options.onClose, identity);
+    const connection = new ServerConnection(this, send, this.#queueSize, { onClose: options.onClose, identity });
     this.#connections.add(connection);
     return connection;
   }
