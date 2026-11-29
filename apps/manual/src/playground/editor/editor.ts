@@ -1,4 +1,4 @@
-// The playground's editor (book plan BK25, T80b): CodeMirror 6 over one example file. The listing's own lines are
+// The playground's editor (book plan BK25): CodeMirror 6 over one example file. The listing's own lines are
 // editable and keep the book's line numbers; the rest of the file sits above and below, folded and read-only, so the
 // edit still runs inside the whole program (the owner's decision of 2026-11-29). A TypeScript worker
 // (ts-worker.ts) checks the file as the reader types: errors show as squiggles and as rows of a strip under the
@@ -33,9 +33,10 @@ import type { WorkerShape } from "@valtown/codemirror-ts/worker";
 import * as Comlink from "comlink";
 import { VIRTUAL_ROOT } from "../pack-types.js";
 import { capitalsAsConstants } from "./capitals.js";
+import { editableSpan } from "./editable.js";
 import editorCss from "./editor.css?inline";
 import { editorTypescript, kindHighlighter } from "./kinds.js";
-import { changeAllowed, type LineRange, regionOf, type Span } from "./region.js";
+import { type LineRange, regionOf, type Span } from "./region.js";
 import { panelTheme } from "./theme.js";
 
 const workers = new Map<string, Promise<WorkerShape>>();
@@ -50,17 +51,6 @@ export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
   const worker = remote.load(typesUrl).then(() => remote as WorkerShape);
   workers.set(typesUrl, worker);
   return worker;
-}
-
-/** Keeps the editable span in step with the document, so the edges move as the reader types at them. */
-function editableField(initial: Span): StateField<Span> {
-  return StateField.define<Span>({
-    create: () => initial,
-    update: (span, transaction) => ({
-      from: transaction.changes.mapPos(span.from, -1),
-      to: transaction.changes.mapPos(span.to, 1),
-    }),
-  });
 }
 
 /** Dims the read-only lines and marks them for assistive technology through the strip's description. */
@@ -157,7 +147,8 @@ export interface EditorOptions {
 /** Builds the editor in `parent`. The TypeScript features arrive when the worker has loaded the types pack. */
 export async function createEditor(options: EditorOptions): Promise<PlaygroundEditor> {
   const region = regionOf(options.text, options.lines);
-  const editable = editableField(region.editable);
+  const span = editableSpan(region.editable);
+  const editable = span.field;
   const original = options.text;
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   const worker = await typescriptWorker(options.typesUrl);
@@ -205,17 +196,8 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     wrapping.of([]),
     syntaxHighlighting(kindHighlighter),
     capitalsAsConstants,
-    editable,
+    span.extension,
     readOnlyLines(editable),
-    EditorState.changeFilter.of((transaction) => {
-      if (!transaction.docChanged) return true;
-      const span = transaction.startState.field(editable);
-      let allowed = true;
-      transaction.changes.iterChanges((from, to) => {
-        if (!changeAllowed(span, from, to)) allowed = false;
-      });
-      return allowed;
-    }),
     tsFacetWorker.of({ worker, path }),
     tsSyncWorker(),
     tsLinterWorker(),
@@ -274,8 +256,19 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   });
   // The context opens folded, so the reader sees the listing as the book prints it.
   const folds = [region.before, region.after].filter((span): span is Span => span !== undefined && span.to > span.from);
-  view.dispatch({ effects: folds.map((span) => foldEffect.of(span)) });
-  view.dispatch({ selection: { anchor: view.state.field(editable).from } });
+  // Folded context, the cursor at the listing's first line, and the reader's Wrap lines choice: on opening, and again
+  // on Reset, which starts a fresh state.
+  let wrapped = false;
+  const settle = () => {
+    view.dispatch({
+      effects: [
+        ...folds.map((fold) => foldEffect.of(fold)),
+        wrapping.reconfigure(wrapped ? EditorView.lineWrapping : []),
+      ],
+      selection: { anchor: view.state.field(editable).from },
+    });
+  };
+  settle();
 
   format = async () => {
     const span = view.state.field(editable);
@@ -290,17 +283,19 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   return {
     view,
     toggleWrap() {
-      const on = wrapping.get(view.state) !== EditorView.lineWrapping;
-      view.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []), scrollIntoView: true });
-      return on;
+      wrapped = !wrapped;
+      view.dispatch({ effects: wrapping.reconfigure(wrapped ? EditorView.lineWrapping : []), scrollIntoView: true });
+      return wrapped;
     },
     format: () => format(),
     text: () => view.state.doc.toString(),
     edited: () => view.state.doc.toString() !== original,
     reset() {
-      // A fresh state, not a change: a change would also move the editable span's edges.
+      // A fresh state, not a change: a change would also move the editable span's edges. The compile errors belonged to
+      // the discarded edit.
+      compileErrors = [];
       view.setState(EditorState.create({ doc: original, extensions }));
-      view.dispatch({ effects: folds.map((span) => foldEffect.of(span)) });
+      settle();
       options.onEdit(false);
     },
     showCompileErrors(errors) {

@@ -445,7 +445,7 @@ function addNote(first: Listing): void {
   const text = element(
     "p",
     undefined,
-    "Try it, in a listing's caption, runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top opens it on this chapter's first runnable listing. Each recorded run stays beside its listing.",
+    "Try it, in a listing's caption, runs that listing's example in your browser, in a playground beside the chapter. The Playground button at the top opens it on this chapter's first runnable listing. Each recorded run stays beside its listing. To run code you change, the playground first downloads esbuild, a compiler, once: about 3 MB.",
   );
   const dismiss = element("button", "control playground-note__dismiss");
   dismiss.type = "button";

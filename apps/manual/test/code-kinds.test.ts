@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { highlightTree } from "@lezer/highlight";
 import { test } from "vitest";
-import { isConstantName } from "../src/markdown/code-kinds.js";
 import { highlightInline } from "../src/markdown/highlight.js";
+import { isConstantNode } from "../src/playground/editor/capitals.js";
 import { editorLanguage, kindHighlighter } from "../src/playground/editor/kinds.js";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -26,7 +26,10 @@ async function listingKinds(code: string): Promise<(string | undefined)[]> {
   return kinds;
 }
 
-/** Each character's kind as the editor colours it: the highlighter's class, or constant for a name in capitals. */
+/**
+ * Each character's kind as the editor colours it: the highlighter's class, then the shipped capitals rule's mark, which
+ * editor.css lets win over a plain name and a property.
+ */
 function editorKinds(code: string): (string | undefined)[] {
   const kinds: (string | undefined)[] = Array.from(code, () => undefined);
   const tree = editorLanguage.parser.parse(code);
@@ -36,10 +39,7 @@ function editorKinds(code: string): (string | undefined)[] {
   });
   tree.iterate({
     enter: (node) => {
-      if (
-        ["VariableName", "VariableDefinition", "PropertyName", "PropertyDefinition"].includes(node.name) &&
-        isConstantName(code.slice(node.from, node.to))
-      ) {
+      if (isConstantNode(node.name, code.slice(node.from, node.to))) {
         for (let i = node.from; i < node.to; i += 1)
           if (kinds[i] === undefined || kinds[i] === "property") kinds[i] = "constant";
       }

@@ -4,8 +4,8 @@
 //
 // It accepts one message, from its parent only: "run", naming a bundle under /playground/ by the shape the playground's
 // build writes, or "run-code", carrying a module the page compiled from the reader's edit, which the frame imports from
-// a blob: URL of its own. Anything else is refused. The frame is sandboxed without allow-same-origin, so its origin is opaque:
-// the code it runs cannot read the book's storage or cookies, and its own content security policy blocks every
+// a blob: URL of its own. Anything else is refused. The frame is sandboxed without allow-same-origin, so its origin is
+// opaque: the code it runs cannot read the book's storage or cookies, and its own content security policy blocks every
 // request but the bundle's modules. The page frames a fresh copy for each run.
 (() => {
   const BUNDLE = /^\/playground\/[a-z0-9-]+\/[A-Za-z0-9_-]+\.[A-Z0-9]+\.js$/;

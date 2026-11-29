@@ -1,7 +1,8 @@
-// The page's side of the playground runner (book plan BK25). runInFrame() frames a fresh, sandboxed copy of
-// the runner frame (FRAME_URL), sends it one program to run (a prebuilt bundle or the reader's compiled edit), and collects what the frame reports until it finishes, fails or
-// runs out of time. The frame gets `sandbox="allow-scripts"` and never `allow-same-origin`, so the code it runs has an
-// opaque origin and cannot reach the book's storage. Messages count only when they come from that frame's window.
+// The page's side of the playground runner (book plan BK25). runInFrame() frames a fresh, sandboxed copy of the runner
+// frame (FRAME_URL), sends it one program to run (a prebuilt bundle or the reader's compiled edit), and collects what
+// the frame reports until it finishes, fails or runs out of time. The frame gets `sandbox="allow-scripts"` and never
+// `allow-same-origin`, so the code it runs has an opaque origin and cannot reach the book's storage. Messages count
+// only when they come from that frame's window.
 import { FRAME_URL } from "./paths.js";
 
 /** One check the example made: whether it held, and what it claimed. */

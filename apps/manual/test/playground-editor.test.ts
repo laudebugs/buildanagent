@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { EditorState } from "@codemirror/state";
 import { build } from "esbuild";
 import { beforeAll, test } from "vitest";
 import { buildOptions, harnessOf } from "../src/playground/bundle.js";
-import { changeAllowed, parseLines, regionOf } from "../src/playground/editor/region.js";
+import { editableSpan } from "../src/playground/editor/editable.js";
+import { changeAllowed, checkLine, parseLines, regionOf } from "../src/playground/editor/region.js";
 import { PACK_BUILD_OPTIONS, packPlugin } from "../src/playground/pack-plugin.js";
 import { editorFiles, megabytes, type PanelManifest } from "../src/playground/panel-state.js";
 import {
@@ -21,6 +23,7 @@ import {
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
 const HARNESS = "packages/sdk";
+// 11-charge-crash-resume.ts imports node:http, so the playground skips it (its manifest says so) and packs nothing of it.
 const examples = readdirSync(join(repoRoot, HARNESS, "examples"))
   .filter((name) => /^\d+-.*\.ts$/.test(name) && name !== "11-charge-crash-resume.ts")
   .map((name) => `${HARNESS}/examples/${name}`);
@@ -53,6 +56,51 @@ test("a change is allowed inside the span and at its edges, and refused once it 
   assert.ok(changeAllowed(span, 20, 20));
   assert.ok(!changeAllowed(span, 9, 12));
   assert.ok(!changeAllowed(span, 15, 21));
+});
+
+const FILE = "const a = 1;\nconst b = 2;\nconst c = 3;\n";
+
+/** A bare state over FILE whose editable span is its second line. */
+function editing() {
+  const span = editableSpan(regionOf(FILE, { first: 2, last: 2 }).editable);
+  return { span, state: EditorState.create({ doc: FILE, extensions: span.extension }) };
+}
+
+test("a change inside the listing goes through, and the span grows with what the reader types at its end", () => {
+  const { span, state } = editing();
+  const end = state.field(span.field).to;
+  const next = state.update({ changes: { from: end, insert: " // edited" } }).state;
+  assert.equal(next.doc.line(2).text, "const b = 2; // edited");
+  assert.equal(next.field(span.field).to, end + " // edited".length);
+});
+
+test("a change that reaches outside the listing is refused, so the rest of the file stays as the book ran it", () => {
+  const { span, state } = editing();
+  for (const change of [
+    { from: 0, insert: "x" },
+    { from: state.doc.length, insert: "x" },
+    { from: 10, to: 20, insert: "" },
+  ]) {
+    assert.equal(state.update({ changes: change }).state.doc.toString(), FILE, JSON.stringify(change));
+  }
+  assert.deepEqual(state.field(span.field), regionOf(FILE, { first: 2, last: 2 }).editable);
+});
+
+test("Reset's fresh state holds the book's text and the listing's own span again", () => {
+  const { span, state } = editing();
+  const edited = state.update({ changes: { from: state.field(span.field).from, insert: "let z = 0; " } }).state;
+  assert.notEqual(edited.doc.toString(), FILE);
+  const reset = EditorState.create({ doc: FILE, extensions: span.extension });
+  assert.equal(reset.doc.toString(), FILE);
+  assert.deepEqual(reset.field(span.field), regionOf(FILE, { first: 2, last: 2 }).editable);
+});
+
+test("a check is labelled with its line, and as outside the listing when it sits after it", () => {
+  const code = "run();\ncheck(a, \"inside\");\ncheck(b, 'after');\n";
+  const lines = { first: 1, last: 2 };
+  assert.equal(checkLine(code, "inside", lines), "line 2");
+  assert.equal(checkLine(code, "after", lines), "line 3, outside this listing");
+  assert.equal(checkLine(code, "built at run time", lines), undefined);
 });
 
 test("a listing gets an editor only when the manifest gives its source, its harness's packs and the compiler", () => {
@@ -98,6 +146,7 @@ test("the packs name no path of the machine that built them", () => {
     assert.ok(!Object.keys(types.files).some((path) => path.includes(root)), "the types pack's paths");
     assert.ok(!Object.keys(runtime.files).some((path) => path.includes(root)), "the runtime pack's paths");
     assert.ok(!JSON.stringify(runtime.resolve).includes(root), "the runtime pack's resolutions");
+    assert.ok(!JSON.stringify(types.realpaths).includes(root), "the links the types pack records");
   }
 });
 

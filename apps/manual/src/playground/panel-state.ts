@@ -1,5 +1,5 @@
-// The playground panel's state that needs no page (book plan BK25): its width, what the reader stored, and which listings
-// can run. src/scripts/playground.ts uses it, and test/playground-panel.test.ts tests it.
+// The playground panel's state that needs no page (book plan BK25): its width, what the reader stored, and which
+// listings can run. src/scripts/playground.ts uses it, and test/playground-panel.test.ts tests it.
 
 /** Where the reader's panel width is kept, in pixels. */
 export const WIDTH_KEY = "manual-playground-width";
@@ -93,11 +93,15 @@ export interface PanelManifest {
 }
 
 /** The files a listing's editor needs, or undefined when the manifest cannot give it an editor. */
-export function editorFiles(
-  manifest: PanelManifest,
-  file: string,
-  harness: string,
-): { source: string; types: PanelDownload; runtime: PanelDownload; compiler: PanelDownload } | undefined {
+/** The four files a listing's editor needs: its example's text, its harness's two packs and the compiler. */
+export interface EditorFiles {
+  readonly source: string;
+  readonly types: PanelDownload;
+  readonly runtime: PanelDownload;
+  readonly compiler: PanelDownload;
+}
+
+export function editorFiles(manifest: PanelManifest, file: string, harness: string): EditorFiles | undefined {
   const source = manifest.examples[file]?.source;
   const packs = manifest.harnesses?.[harness];
   if (source === undefined || packs === undefined || manifest.compiler === undefined) return undefined;

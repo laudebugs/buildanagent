@@ -7,7 +7,12 @@ import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewU
 import { isConstantName } from "../../markdown/code-kinds.js";
 
 const constant = Decoration.mark({ class: "tok-constant" });
-const NAMES = new Set(["VariableName", "VariableDefinition", "PropertyName", "PropertyDefinition"]);
+
+/** The syntax nodes that hold a name, which the rule may colour as a constant. */
+export const NAME_NODES = new Set(["VariableName", "VariableDefinition", "PropertyName", "PropertyDefinition"]);
+
+/** Whether a syntax node named `node` with text `text` is a constant: a name node whose name is a constant's. */
+export const isConstantNode = (node: string, text: string): boolean => NAME_NODES.has(node) && isConstantName(text);
 
 function marks(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
@@ -16,7 +21,7 @@ function marks(view: EditorView): DecorationSet {
       from,
       to,
       enter: (node) => {
-        if (NAMES.has(node.name) && isConstantName(view.state.doc.sliceString(node.from, node.to))) {
+        if (isConstantNode(node.name, view.state.doc.sliceString(node.from, node.to))) {
           builder.add(node.from, node.to, constant);
         }
       },

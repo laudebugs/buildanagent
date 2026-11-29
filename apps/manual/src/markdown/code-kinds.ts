@@ -1,4 +1,4 @@
-// The eight syntax kinds the book colours code with (the owner's decision of 2026-11-29, after Lamina PDF's editor):
+// The book's syntax kinds (the owner's decision of 2026-11-29, after Lamina PDF's editor), in eight colours:
 // keyword, string and comment as before, then function, type, number, constant and property, and punctuation in the
 // muted comment colour. A name that is none of these keeps the panel's text colour. This module sorts a listing's
 // tokens into kinds from the TextMate scopes Shiki gives them; the playground editor sorts CodeMirror's highlight tags
@@ -83,16 +83,17 @@ function functionKind(own: readonly string[], context: TokenContext): CodeKind |
   // `new Error()` names a class. TypeScript's grammar gives a method called on the new object, as in
   // `new Date(x).getUTCMonth()`, the same scopes, so only the name right after `new` counts.
   if (own.some((scope) => scope.startsWith("new.expr")) && context.previous === "new") return "type";
-  // A key of an object literal or an object type is a property, whatever its value: `execute() {}`,
-  // `beforeToolCall: async () => {}`, `a: number` in `type T = { a: number }`. A class's method and a call stay functions.
+  // A key of an object literal or an object type is a property, whatever its value: `execute() {}`, `beforeToolCall:
+  // async () => {}`, `a: number` in `type T = { a: number }`. A class's method and a call stay functions.
   if (own.some((scope) => scope.startsWith("meta.object-literal.key"))) return "property";
   const owner = nearest(own, ["meta.objectliteral", "meta.object.type", "meta.interface", "meta.class"]);
   return owner !== undefined && !owner.startsWith("meta.class") && !call ? "property" : "function";
 }
 
 /**
- * The kind of a token whose scopes, outermost first, are `scopes`, in `context`, the code around it. Inside a template's `${…}`, the scopes outside the expression do not count, so the
- * expression's code is coloured as code, not as the string around it.
+ * The kind of a token whose scopes, outermost first, are `scopes`, in `context`, the code around it. Inside a
+ * template's `${…}`, the scopes outside the expression do not count, so the expression's code is coloured as code, not
+ * as the string around it.
  */
 export function kindOfScopes(
   text: string,

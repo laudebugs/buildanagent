@@ -107,7 +107,7 @@ export default defineConfig({
     // libraries import plain `typescript`, which in this workspace is the native 7.0.2, so the page's bundles take the
     // aliased 6.0.3 instead. The book's own scripts and checks never import TypeScript into a page.
     resolve: {
-      alias: [{ find: /^typescript$/, replacement: createRequire(import.meta.url).resolve("typescript-browser") }],
+      alias: [{ find: /^typescript$/, replacement: createRequire(import.meta.url).resolve("typescript-api") }],
     },
   },
   markdown: {

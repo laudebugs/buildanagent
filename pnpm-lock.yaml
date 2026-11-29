@@ -192,9 +192,6 @@ importers:
       typescript-api:
         specifier: npm:typescript@6.0.3
         version: typescript@6.0.3
-      typescript-browser:
-        specifier: npm:typescript@6.0.3
-        version: typescript@6.0.3
       unified:
         specifier: 11.0.5
         version: 11.0.5

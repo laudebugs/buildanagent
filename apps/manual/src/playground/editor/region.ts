@@ -48,3 +48,18 @@ export function regionOf(text: string, lines: LineRange): { editable: Span; befo
 export function changeAllowed(editable: Span, from: number, to: number): boolean {
   return from >= editable.from && to <= editable.to;
 }
+
+/**
+ * Where a check's message sits in `text`, as the recorded run labels it: "line 39", or "line 41, outside this listing"
+ * for a check after the listing's lines. The message is found as a string literal in quotes of either kind; a message
+ * the code builds at run time has no line, and returns undefined.
+ */
+export function checkLine(text: string, message: string, lines: LineRange): string | undefined {
+  for (const quoted of [JSON.stringify(message), `'${message.replaceAll("'", "\\'")}'`]) {
+    const at = text.indexOf(quoted);
+    if (at < 0) continue;
+    const line = text.slice(0, at).split("\n").length;
+    return line >= lines.first && line <= lines.last ? `line ${line}` : `line ${line}, outside this listing`;
+  }
+  return undefined;
+}

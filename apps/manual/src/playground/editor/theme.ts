@@ -1,4 +1,4 @@
-// The editor's surfaces in the book's panel colours (book plan BK25, T80b), after Lamina PDF's runner theme: every
+// The editor's surfaces in the book's panel colours (book plan BK25), after Lamina PDF's runner theme: every
 // colour is a --panel-* or --color-* custom property, so the editor follows the reader's theme, light or dark, with no
 // code of its own. CodeMirror's own light theme would otherwise outrank a stylesheet and leave a light gutter and light
 // tooltips on a dark panel. Syntax colours are the book's token classes (editor.ts, editor.css).

@@ -90,3 +90,9 @@
 .cm-playground-hint {
   padding: 0.3rem 0.5rem;
 }
+
+/* A name in capitals is a constant (capitals.ts): its mark wins over a property's colour, whichever span is inside. */
+.tok-constant .tok-property,
+.tok-property .tok-constant {
+  color: var(--panel-constant);
+}

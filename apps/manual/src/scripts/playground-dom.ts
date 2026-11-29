@@ -31,8 +31,15 @@ export function icon(path: string): SVGSVGElement {
   return svg;
 }
 
-/** What a run reported, as a list a screen reader reads in order: every check says "held" or "failed" in words. */
-export function renderRun(target: HTMLElement, run: PlaygroundRun): void {
+/**
+ * What a run reported, as a list a screen reader reads in order: every check says "held" or "failed" in words, then,
+ * where `where` finds it, the line it sits on, as the recorded run labels it.
+ */
+export function renderRun(
+  target: HTMLElement,
+  run: PlaygroundRun,
+  where: (message: string) => string | undefined = () => undefined,
+): void {
   target.replaceChildren();
   const held = run.checks.filter((check) => check.ok).length;
   const failed = run.checks.length - held;
@@ -48,6 +55,8 @@ export function renderRun(target: HTMLElement, run: PlaygroundRun): void {
     for (const check of run.checks) {
       const item = element("li", check.ok ? "playground__check" : "playground__check playground__check--failed");
       item.append(element("span", "playground__verdict", check.ok ? "Held" : "Failed"), ` ${check.message}`);
+      const line = where(check.message);
+      if (line !== undefined) item.append(element("span", "playground__where", ` · ${line}`));
       list.append(item);
     }
     target.append(list);

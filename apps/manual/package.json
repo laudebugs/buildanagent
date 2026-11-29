@@ -71,7 +71,6 @@
     "remark-parse": "11.0.0",
     "shiki": "4.6.0",
     "typescript-api": "npm:typescript@6.0.3",
-    "typescript-browser": "npm:typescript@6.0.3",
     "unified": "11.0.5",
     "unist-util-visit": "5.2.0",
     "unist-util-visit-parents": "6.1.0",

@@ -199,9 +199,22 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.keyboard.press("End");
   for (let i = 0; i < 'get_order_status",'.length; i += 1) await page.keyboard.press("Backspace");
   await page.keyboard.type('get_status",');
+
+  // Cancel stops the download and settles the run: the binary is held back two seconds so Cancel acts mid-download.
+  let held = true;
+  await page.route("**/*.wasm", async (route) => {
+    if (held) await new Promise((resolve) => setTimeout(resolve, 2000));
+    await route.continue();
+  });
   await run.click();
   await panel.locator(".playground__progress-text").waitFor({ timeout: 5000 });
   assert.match(await panel.locator(".playground__progress-text").textContent(), /^Downloading esbuild · /);
+  await panel.locator(".playground__progress button", { hasText: "Cancel" }).click();
+  await panel.locator(".playground__status", { hasText: "Download cancelled" }).waitFor({ timeout: 5000 });
+  assert.equal(await run.isDisabled(), false, "after Cancel, Run is ready again");
+  held = false;
+
+  await run.click();
   await panel.locator(".playground__status:not(:empty)").first().waitFor();
   await panel.locator(".playground__checks, .playground__status--error").first().waitFor({ timeout: 60_000 });
   const statusText = await panel.locator(".playground__results").innerText();
@@ -209,6 +222,8 @@ async function checkTheme(browser, origin, colorScheme) {
     /Failed/.test(statusText) || /Stopped/.test(statusText),
     `the renamed tool changes the result: ${statusText}`,
   );
+  // Each check is labelled with its line; the tool listing's checks all sit after its lines.
+  assert.match(statusText, /line \d+, outside this listing/, "checks after the listing say so");
   assert.ok(
     requested.some((path) => /\.wasm$/.test(path)),
     "the first run of an edit downloads esbuild",

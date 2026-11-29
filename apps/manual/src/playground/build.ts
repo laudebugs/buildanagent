@@ -74,10 +74,13 @@ const EXAMPLE_NAME = /^\d+-[^/]*\.ts$/;
 /** The URL path a built file is served at. */
 const urlOf = (dist: string, file: string) => `/${relative(dist, file).split(sep).join("/")}`;
 
+/** The first eight hex digits of a text's SHA-256, in capitals, as the build names its files. */
+const shortHash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase();
+
 /** Writes `text` into `dir` as `<name>.<hash>.json` and returns it as a download. */
 function writeHashed(dist: string, dir: string, name: string, value: unknown): PlaygroundDownload {
   const text = JSON.stringify(value);
-  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase();
+  const hash = shortHash(text);
   const path = join(dir, `${name}.${hash}.json`);
   writeFileSync(path, text);
   return { url: urlOf(dist, path), ...transferSizes(Buffer.from(text)) };
@@ -86,7 +89,7 @@ function writeHashed(dist: string, dir: string, name: string, value: unknown): P
 /** Writes an example's text into `dir` as `<name>.<hash>.txt` and returns its URL. */
 function writeSource(dist: string, dir: string, repoRoot: string, path: string): string {
   const text = readFileSync(join(repoRoot, path), "utf8");
-  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase();
+  const hash = shortHash(text);
   const target = join(dir, "source", `${basename(path, ".ts")}.${hash}.txt`);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, text);

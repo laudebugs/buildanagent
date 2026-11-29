@@ -1,7 +1,7 @@
-// Format in the playground editor (T80b), after Lamina PDF's runner: Prettier, loaded on the first press and never
-// before (its TypeScript parser is about 300 KB gzipped), with the repository's Biome settings (biome.json: 2 spaces,
-// 120 columns, double quotes, semicolons, trailing commas). The editor formats the whole file, so the listing's code
-// is formatted in its real context, and keeps the result only when the lines outside the listing come back as they
+// Format in the playground editor (book plan BK25), after Lamina PDF's runner: Prettier, loaded on the first press and
+// never before (its TypeScript parser is about 300 KB gzipped), with the repository's Biome settings (biome.json: 2
+// spaces, 120 columns, double quotes, semicolons, trailing commas). The editor formats the whole file, so the listing's
+// code is formatted in its real context, and keeps the result only when the lines outside the listing come back as they
 // were: the reader may change the listing, never the rest.
 
 /** Prettier's options, matched to biome.json. */
@@ -19,8 +19,8 @@ const OPTIONS = {
 export type FormatResult = { readonly listing: string; readonly changed: boolean } | { readonly error: string };
 
 /**
- * Formats `file` and returns its new listing text, which is the part between `before` and `after`. Fails, with a
- * reason, when the code does not parse or when formatting would change a line outside the listing.
+ * Formats the file `before` + `listing` + `after` and returns its new listing text, the part between the two. Fails,
+ * with a reason, when the code does not parse or when formatting would change a line outside the listing.
  */
 export async function formatListing(before: string, listing: string, after: string): Promise<FormatResult> {
   const [prettier, typescript, estree] = await Promise.all([

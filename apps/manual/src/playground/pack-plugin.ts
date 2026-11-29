@@ -36,7 +36,9 @@ export function packPlugin(pack: RuntimePack, entry: string, edited: string): Pl
           return {
             errors: [
               {
-                text: `The playground cannot import "${args.path}": it has only the files this harness's examples already import.`,
+                text:
+                  `The playground cannot import "${args.path}": ` +
+                  "it has only the files this harness's examples already import.",
               },
             ],
           };

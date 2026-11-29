@@ -1,4 +1,4 @@
-// The playground editor's compiler (book plan BK25, T80b, design 7A). esbuild's WebAssembly build bundles the reader's
+// The playground editor's compiler (book plan BK25, design 7A). esbuild's WebAssembly build bundles the reader's
 // edit with the files of the harness's runtime pack (source-pack.ts): the same inputs, import by import, that the
 // build's own bundle read, so an unedited example compiles to the program its prebuilt bundle runs. The worker, the
 // binary and the pack load only when a reader first runs an edit.
@@ -28,6 +28,8 @@ function packAt(url: string): Promise<RuntimePack> {
       return (await response.json()) as RuntimePack;
     });
     packs.set(url, pack);
+    // A pack that failed to load is fetched again on the next try.
+    pack.catch(() => packs.delete(url));
   }
   return pack;
 }

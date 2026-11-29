@@ -1,6 +1,6 @@
-// The editor's syntax kinds: CodeMirror's highlight tags sorted into the book's eight kinds (src/markdown/code-kinds.ts),
-// each drawn by its .tok-* class, so the editor colours code as the listing it replaces. test/code-kinds.test.ts
-// tokenizes every runnable example both ways and fails where a character's kind differs.
+// The editor's syntax kinds: CodeMirror's highlight tags sorted into the book's eight kinds
+// (src/markdown/code-kinds.ts), each drawn by its .tok-* class, so the editor colours code as the listing it replaces.
+// test/code-kinds.test.ts tokenizes every runnable example both ways and fails where a character's kind differs.
 import { javascript, typescriptLanguage } from "@codemirror/lang-javascript";
 import { LanguageSupport } from "@codemirror/language";
 import { styleTags, type Tag, tags as t, tagHighlighter } from "@lezer/highlight";

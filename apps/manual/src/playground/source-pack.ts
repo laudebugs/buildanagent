@@ -1,4 +1,4 @@
-// The source packs the playground's editor reads (book plan BK25, T80b). A harness gets two, written beside its
+// The source packs the playground's editor reads (book plan BK25). A harness gets two, written beside its
 // bundles at build time:
 //
 // - The types pack holds every file TypeScript 6 reads to check the harness's runnable examples: the examples, the
@@ -14,7 +14,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { build, type Metafile } from "esbuild";
-import ts from "typescript-browser";
+import ts from "typescript-api";
 import { buildOptions, harnessOf } from "./bundle.js";
 import { type RuntimePack, type TypesPack, VIRTUAL_ROOT } from "./pack-types.js";
 
@@ -144,7 +144,7 @@ function sideEffectsOf(file: string, repoRoot: string): { dir: string; value: un
   return undefined;
 }
 
-/** Whether a package's `sideEffects` field lets esbuild drop `file`: `false`, or a list of patterns it matches none of. */
+/** Whether a package's `sideEffects` lets esbuild drop `file`: `false`, or a list of patterns that misses it. */
 export function freeOfSideEffects(file: string, packageDir: string, value: unknown): boolean {
   if (value === false) return true;
   if (!Array.isArray(value)) return false;

@@ -1,4 +1,4 @@
-// A runnable tab with the editor (book plan BK25, T80b). The tab shows the listing's code until the editor has
+// A runnable tab with the editor (book plan BK25). The tab shows the listing's code until the editor has
 // loaded, then the editor: the listing's lines are editable, the rest of the file folded and read-only. Under it sit
 // the problems strip, Run and the results.
 //
@@ -8,8 +8,10 @@
 // then the run. Offline, the edit is kept, and the reader may try again or run the listing as printed.
 
 import { ICON_PATHS } from "../components/icons.js";
+import { checkLine } from "../playground/editor/region.js";
 import { runInFrame } from "../playground/host.js";
-import { megabytes, type PanelDownload } from "../playground/panel-state.js";
+import { VIRTUAL_ROOT } from "../playground/pack-types.js";
+import { type EditorFiles, megabytes } from "../playground/panel-state.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 
 /** What a runnable tab's editor area needs from the panel. */
@@ -23,12 +25,7 @@ export interface EditorTab {
   readonly label: string;
   readonly bundle: string;
   readonly frame: string;
-  readonly files: {
-    readonly source: string;
-    readonly types: PanelDownload;
-    readonly runtime: PanelDownload;
-    readonly compiler: PanelDownload;
-  };
+  readonly files: EditorFiles;
 }
 
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
@@ -106,14 +103,20 @@ export function addEditorTab(tab: EditorTab): void {
     strip.replaceChildren(heading, list);
   };
 
+  // Each check is labelled with its line in the code that ran, as the recorded run labels it.
+  const where = (code: string) => (message: string) => checkLine(code, message, tab.lines);
+
   const runPrebuilt = async () => {
     results.replaceChildren(element("p", "playground__status", "Running…"));
-    renderRun(results, await runInFrame(tab.bundle, { frameUrl: tab.frame, container: tab.content }));
+    const code = editor?.text();
+    const run = await runInFrame(tab.bundle, { frameUrl: tab.frame, container: tab.content });
+    renderRun(results, run, code === undefined ? undefined : where(code));
   };
 
-  const offline = (message: string) => {
+  /** A download or compile that failed: the edit is kept, and the reader may try again or run the printed listing. */
+  const failed = (message: string) => {
     const box = element("div", "playground__offline");
-    box.append(element("p", undefined, `The compiler did not download: ${message}. Your edit is kept.`));
+    box.append(element("p", undefined, `${message} Your edit is kept.`));
     const again = element("button", "control", "Try again");
     again.type = "button";
     again.addEventListener("click", () => void runEdit());
@@ -123,39 +126,52 @@ export function addEditorTab(tab: EditorTab): void {
     box.append(again, original);
     results.replaceChildren(box);
   };
+  const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+  /** Downloads and starts esbuild, with progress and Cancel; resolves whether it is ready. */
+  const startCompiler = async (loaded: typeof import("../playground/editor/compiler.js")) => {
+    progress.hidden = false;
+    notice.hidden = true;
+    // The bar follows the compiler's own binary, which is most of the download.
+    const size = tab.files.compiler.brotli;
+    const show = (share: number) => {
+      bar.value = share;
+      progressText.textContent = `Downloading esbuild · ${megabytes(share * size)} of ${megabytes(size)}`;
+    };
+    show(0);
+    const stop = () => loaded.cancelCompiler();
+    cancel.addEventListener("click", stop, { once: true });
+    try {
+      await loaded.startCompiler(tab.files.compiler.url, tab.files.compiler.bytes, show);
+      return true;
+    } catch (error) {
+      if (error instanceof loaded.CompilerCancelled) {
+        results.replaceChildren(element("p", "playground__status", "Download cancelled. Your edit is kept."));
+      } else {
+        failed(`The compiler did not download: ${reason(error)}.`);
+      }
+      return false;
+    } finally {
+      cancel.removeEventListener("click", stop);
+      progress.hidden = true;
+      notice.hidden = false;
+      showNotice();
+    }
+  };
 
   const runEdit = async () => {
     if (editor === undefined) return;
     compiler ??= await import("../playground/editor/compiler.js");
-    if (!compiler.compilerReady()) {
-      progress.hidden = false;
-      notice.hidden = true;
-      const show = (share: number) => {
-        bar.value = share;
-        progressText.textContent = `Downloading esbuild · ${megabytes(share * download)} of ${megabytes(download)}`;
-      };
-      show(0);
-      let cancelled = false;
-      const stop = () => {
-        cancelled = true;
-        compiler?.cancelCompiler();
-      };
-      cancel.addEventListener("click", stop, { once: true });
-      try {
-        await compiler.startCompiler(tab.files.compiler.url, tab.files.compiler.bytes, show);
-      } catch (error) {
-        if (!cancelled) offline(error instanceof Error ? error.message : String(error));
-        else results.replaceChildren(element("p", "playground__status", "Download cancelled. Your edit is kept."));
-        return;
-      } finally {
-        cancel.removeEventListener("click", stop);
-        progress.hidden = true;
-        notice.hidden = false;
-        showNotice();
-      }
-    }
+    if (!compiler.compilerReady() && !(await startCompiler(compiler))) return;
+    const code = editor.text();
     results.replaceChildren(element("p", "playground__status", "Compiling your edit…"));
-    const compiled = await compiler.compileEdit(tab.files.runtime.url, `/repo/${tab.file}`, editor.text());
+    let compiled: Awaited<ReturnType<typeof compiler.compileEdit>>;
+    try {
+      compiled = await compiler.compileEdit(tab.files.runtime.url, `${VIRTUAL_ROOT}/${tab.file}`, code);
+    } catch (error) {
+      failed(`Your edit did not compile: ${reason(error)}.`);
+      return;
+    }
     if ("errors" in compiled) {
       editor.showCompileErrors(compiled.errors);
       results.replaceChildren(
@@ -168,7 +184,11 @@ export function addEditorTab(tab: EditorTab): void {
       return;
     }
     results.replaceChildren(element("p", "playground__status", "Running your edit…"));
-    renderRun(results, await runInFrame({ code: compiled.code }, { frameUrl: tab.frame, container: tab.content }));
+    renderRun(
+      results,
+      await runInFrame({ code: compiled.code }, { frameUrl: tab.frame, container: tab.content }),
+      where(code),
+    );
   };
 
   run.addEventListener("click", async () => {
@@ -202,7 +222,9 @@ export function addEditorTab(tab: EditorTab): void {
     editor?.view.focus();
   });
 
-  void (async () => {
+  // The editor, and with it the TypeScript worker and its types pack, starts when its tab is first shown, so a listing
+  // in several tabs starts only the one the reader is looking at.
+  const start = async () => {
     try {
       const [module, response] = await Promise.all([import("../playground/editor/editor.js"), fetch(tab.files.source)]);
       if (!response.ok) throw new Error(`the example did not load: ${response.status}`);
@@ -227,5 +249,18 @@ export function addEditorTab(tab: EditorTab): void {
       tools.hidden = true;
       box.hidden = true;
     }
-  })();
+  };
+  const shown = () => tab.content.isConnected && !tab.content.hidden;
+  requestAnimationFrame(() => {
+    if (shown()) {
+      void start();
+      return;
+    }
+    const watch = new MutationObserver(() => {
+      if (!shown()) return;
+      watch.disconnect();
+      void start();
+    });
+    watch.observe(tab.content, { attributes: true, attributeFilter: ["hidden"] });
+  });
 }
