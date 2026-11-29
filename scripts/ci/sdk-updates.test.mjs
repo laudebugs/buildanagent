@@ -1175,6 +1175,12 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
       throw new Error("npm registry: undici: HTTP 503");
     });
     assert.deepEqual(failing, ["undici@8.12.4: npm registry: undici: HTTP 503"]);
+    let asked = false;
+    const crafted = await releaseProblems(new Map([["a/../x@1.0.0", "x"]]), async () => {
+      asked = true;
+    });
+    assert.match(crafted.join(), /a\/\.\.\/x@1\.0\.0, which isn't a registry package and version/);
+    assert.equal(asked, false, "a name that isn't a package's never reaches the registry");
   });
 
   for (const [name, edit, message] of [

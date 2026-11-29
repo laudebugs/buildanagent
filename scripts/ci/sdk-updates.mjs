@@ -925,6 +925,11 @@ export async function releaseProblems(unbumped, registry, now = Date.now()) {
   const problems = [];
   for (const [base, integrity] of unbumped) {
     const [name, version] = [nameOf(base), versionOf(base)];
+    // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
+    if (!PACKAGE_NAME.test(name) || !parse(version)) {
+      problems.push(`pnpm-lock.yaml: a workspace peer moves to ${base}, which isn't a registry package and version`);
+      continue;
+    }
     let doc;
     try {
       doc = await registry(name);
@@ -974,7 +979,11 @@ async function checkUpdate(root, harness, base, head, bumpsText) {
 }
 
 async function registryEntry(name) {
-  const res = await fetch(`${REGISTRY}/${name.replace("/", "%2F")}`, { headers: { accept: "application/json" } });
+  // A stalled registry fails the request after a minute rather than holding the job to its own time limit.
+  const res = await fetch(`${REGISTRY}/${name.replace("/", "%2F")}`, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(60_000),
+  });
   if (!res.ok) throw new Error(`npm registry: ${name}: HTTP ${res.status}`);
   return res.json();
 }
