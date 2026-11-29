@@ -24,7 +24,8 @@
 // - a confirmed download that was interrupted resumes at the next Run without the dialog, after an unrelated storage
 //   event from another tab;
 // - a remembered download the browser has deleted asks again, a page without localStorage still works, the scripted
-//   choice runs with no dialog, and the other harnesses' tabs show the scripted model without a picker;
+//   choice runs with no dialog, the AI SDK's tabs offer the picker, and OpenAI Agents' and LangChain's tabs show the
+//   scripted model without one;
 // - every text of the picker and the dialog reaches 4.5:1 on its background, and axe-core finds no violation on the
 //   page, the open picker or the dialog.
 //
@@ -43,6 +44,9 @@ import { serveBook } from "./lib/offline-site.mjs";
 import { stubWorker, WITH_WEBGPU } from "./playground-local-model-check.mjs";
 
 const CHAPTER = "/call-workflow-loop/";
+// A chapter whose runnable tabs include OpenAI Agents, which has no local model yet.
+const OTHER_CHAPTER = "/tools/";
+const OTHER_LISTING = "verify/openai-agents-sdk/examples/02-function-tool.ts";
 const LISTING = "packages/sdk/examples/03-tool-loop.ts";
 const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
 const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_headers", import.meta.url)), "utf8"));
@@ -56,7 +60,12 @@ const downloadSize = (bytes) =>
 const isModelHost = (url) => MODEL_HOSTS.some((host) => new URL(url).hostname.endsWith(host));
 
 /** A fresh context on the chapter that records every request, answers the model's hosts and blocks the rest. */
-async function openPage(browser, origin, worker, { colorScheme, init = [], search = "", hold, failWeights = 0 }) {
+async function openPage(
+  browser,
+  origin,
+  worker,
+  { colorScheme, init = [], search = "", hold, failWeights = 0, chapter = CHAPTER },
+) {
   const context = await browser.newContext({ colorScheme, viewport: { width: 1280, height: 900 } });
   for (const script of [WITH_WEBGPU, ...init]) await context.addInitScript(script);
   const requests = [];
@@ -89,7 +98,7 @@ async function openPage(browser, origin, worker, { colorScheme, init = [], searc
     });
   });
   const page = await context.newPage();
-  await page.goto(`${origin}${CHAPTER}${search}`);
+  await page.goto(`${origin}${chapter}${search}`);
   await page.waitForSelector(".playground-try");
   const counts = () => ({
     worker: requests.filter((url) => new URL(url).pathname === worker.url).length,
@@ -164,11 +173,31 @@ async function chooseIn(page, tab, key) {
 }
 
 /** Opens the panel on our SDK's tool loop and returns its open tab. */
-async function openPanel(page) {
-  await page.locator(`figure[data-playground-file="${LISTING}"] .playground-try`).first().click();
+async function openPanel(page, listing = LISTING) {
+  // A listing that is not its group's first tab is hidden until chosen, so press the first visible Try it.
+  await page.locator(`figure[data-playground-file="${listing}"] .playground-try >> visible=true`).first().click();
   await page.waitForSelector("#playground:not([hidden])");
   return page.locator("#playground [role=tabpanel]:not([hidden])").first();
 }
+
+/**
+ * Each runnable tab of the open panel, or its one listing when it has no tabs: its file, whether it offers the picker,
+ * and its model line.
+ */
+const runnableTabs = (page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '#playground [role=tabpanel][data-availability="runnable"], #playground .playground__body > .playground__tab-content:not([role])',
+      ),
+    ]
+      .filter((panel) => panel.querySelector(".playground-models, .playground__model") !== null)
+      .map((panel) => ({
+        path: panel.querySelector(".playground__path")?.textContent ?? "",
+        picker: panel.querySelector(".playground-models") !== null,
+        line: panel.querySelector(".playground__model")?.textContent ?? "",
+      })),
+  );
 
 /** What the picker shows: its button, and each option's model, name, mark, detail and whether it is recommended. */
 async function pickerOf(tab) {
@@ -592,15 +621,25 @@ async function checkEdges(browser, origin, worker) {
     assert.match(await result(tab), /^Finished: \d+ checks held/);
     assert.equal(await session.page.locator("dialog.playground-setup[open]").count(), 0);
     assert.deepEqual(session.counts(), { worker: 0, weights: 0 });
-    const others = await session.page.evaluate(() =>
-      [...document.querySelectorAll('#playground [role=tabpanel][data-availability="runnable"]')]
-        .filter((panel) => panel.querySelector(".playground-models") === null)
-        .map((panel) => panel.querySelector(".playground__model")?.textContent ?? ""),
-    );
-    assert.ok(others.length > 0, "the chapter's tabs include another runnable harness");
-    for (const line of others) assert.match(line, /scripted model\. Only our SDK's listings/);
-    results.push(`scripted: no dialog, no engine; ${others.length} other harness tabs show the scripted model`);
+    // The AI SDK's tabs offer the picker as our SDK's do.
+    const tabs = await runnableTabs(session.page);
+    const aiSdk = tabs.filter((t) => t.path.startsWith("verify/vercel-ai-sdk/"));
+    assert.ok(aiSdk.length > 0, "the chapter's tabs include an AI SDK listing");
+    for (const t of aiSdk) assert.ok(t.picker, `${t.path} has no picker`);
     await session.context.close();
+    // OpenAI Agents and LangChain tabs show the scripted model and no picker.
+    const other = await openPage(browser, origin, worker, { colorScheme: "light", chapter: OTHER_CHAPTER });
+    await openPanel(other.page, OTHER_LISTING);
+    const others = (await runnableTabs(other.page)).filter((t) => !t.picker);
+    assert.ok(others.length > 0, "the chapter's tabs include an OpenAI Agents listing");
+    for (const t of others) {
+      assert.match(t.path, /^verify\/(openai-agents-sdk|langchain)\//);
+      assert.match(t.line, /scripted model\. Only our SDK's and the AI SDK's listings/);
+    }
+    await other.context.close();
+    results.push(
+      `scripted: no dialog, no engine; ${aiSdk.length} AI SDK tabs show the picker, ${others.length} other harness tabs the scripted model`,
+    );
   }
   // Without WebGPU the local models are off and the scripted model is chosen.
   {

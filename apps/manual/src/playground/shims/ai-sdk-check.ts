@@ -3,14 +3,21 @@
 // what only a Node run needs: the live mode and the transcript recorder. scripted() builds the same MockLanguageModelV4
 // from ai/test, so the model enters through the AI SDK's own seam, a LanguageModelV4 object, as it does in Node.
 //
+// In a run against a local model (book plan BK25), scripted() ignores its turns and returns the frame's model as a
+// chat-completions model of @ai-sdk/openai (ai-sdk-local.ts), at the point where the Node module hands a live run to a
+// real provider. check() then reports without throwing, as our SDK's stand-in does (local-frame.ts).
+//
 // The Node module's scripted() is a listing of the book, so it stays in that module rather than in one both import.
 // Its code is copied here instead, and test/playground.test.ts fails when a copy differs from it, apart from comments,
-// the line that hands a live run to a real provider and the placeholder() mark on the default usage.
+// the line that hands the run to another model (a live provider there, the local model here) and the placeholder()
+// mark on the default usage.
 import type { LanguageModelV4CallOptions, LanguageModelV4Content, LanguageModelV4Usage } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { localModel } from "./ai-sdk-local.js";
+import { frameModel } from "./local-frame.js";
 
-export { check } from "./frame-check.js";
+export { check } from "./local-frame.js";
 
 /** One scripted model turn: plain text, or tool calls (input given as an object). */
 export type Turn = string | { tools: { name: string; input: unknown; id?: string }[] };
@@ -43,6 +50,8 @@ export function scripted(
 ) {
   const usage = options.usage ?? defaultUsage;
   const requests: LanguageModelV4CallOptions[] = [];
+  const local = frameModel();
+  if (local !== undefined) return { model: localModel(local, requests), requests };
   const next = (options: LanguageModelV4CallOptions) => {
     requests.push(options);
     const n = requests.length - 1;

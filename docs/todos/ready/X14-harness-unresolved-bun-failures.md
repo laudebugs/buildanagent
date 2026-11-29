@@ -11,7 +11,7 @@
 
 ## Goal
 
-[X6](../done/X6-bun-runtime-compatibility.md) measured 34 Bun-only failures in `packages/harness` (plus a jump from 104 to 160 skipped tests), but only root-caused 8 of them (the Cloudflare test, which it first attributed to gap 1) with any confidence; about 26 more, spread across `test/server/stdio.test.ts`, `test/mcp/hardening.test.ts`, `test/server/framing-interop.test.ts`, several `*-second-process.test.ts` files, `test/sandbox/none.test.ts`, `test/extensions/skills.test.ts` and `test/capstone.test.ts`, were only grouped by file, not individually diagnosed. This todo finds out which of them are instances of gaps already fixed by [X7](../done/X7-bun-miniflare-workerd.md) and [X8](X8-bun-module-registerhooks.md), and root-causes whatever is left.
+[X6](../done/X6-bun-runtime-compatibility.md) measured 34 Bun-only failures in `packages/harness` (plus a jump from 104 to 160 skipped tests), but only root-caused 8 of them (the Cloudflare test, which it first attributed to gap 1) with any confidence; about 26 more, spread across `test/server/stdio.test.ts`, `test/mcp/hardening.test.ts`, `test/server/framing-interop.test.ts`, several `*-second-process.test.ts` files, `test/sandbox/none.test.ts`, `test/extensions/skills.test.ts` and `test/capstone.test.ts`, were only grouped by file, not individually diagnosed. This todo finds out which of them are instances of gaps already fixed by [X7](../done/X7-bun-miniflare-workerd.md) and [X8](../done/X8-bun-module-registerhooks.md), and root-causes whatever is left.
 
 [X7](../done/X7-bun-miniflare-workerd.md) fixed gap 1, but `harness`'s Cloudflare suite has a second cause under Bun, which X7 left to this todo. Vitest's SSR dependency optimizer (`deps.optimizer.ssr.enabled: true` in `vitest.config.ts`) makes Bun bundle `esbuild`, which refuses with "The esbuild JavaScript API cannot be bundled". As a result `test/cloudflare` doesn't load, and its 56 cases show as skipped. With the optimizer off and X7's fix in place, `cloudflare.test.ts` passes 56 of 56. Excluding `esbuild` from the optimizer, setting `noDiscovery` and listing `esbuild` in `server.deps.external` did not help. This todo needs a config that keeps the optimizer's benefit for the other test files and lets `test/cloudflare` load.
 
@@ -20,7 +20,7 @@ This todo also finishes X7's Miniflare fix. `packages/sdk/test/workerd-validator
 ## Context
 
 - [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26): the full per-file failure grouping and the skip-count jump (104 → 160).
-- [X7](../done/X7-bun-miniflare-workerd.md) and [X8](X8-bun-module-registerhooks.md): run this todo after both land, so failures their fixes resolve aren't re-investigated here.
+- [X7](../done/X7-bun-miniflare-workerd.md) and [X8](../done/X8-bun-module-registerhooks.md): run this todo after both land, so failures their fixes resolve aren't re-investigated here.
 - [CI §3h gap 1](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26): X7's three copies of the Bun-safe dispatch and the raw call left in `sdk`.
 - `harness`'s own test files listed above, for what each actually exercises (stdio framing, MCP hardening, sandboxing, second-process permission checks, skills, the capstone end-to-end test).
 

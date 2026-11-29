@@ -1,12 +1,14 @@
 // Summarises the T81a tool-calling spike's results (scripts/tool-calling-spike.mjs) and applies the go/no-go rule the
-// owner confirmed on 2026-11-29. It prints one table row per model and bridge: the runs measured, the runs that
-// finished and their share, the failure modes, the median time per run and the runs not measured. A run that answers
-// without calling a tool fails, as "no-tool-call".
+// owner confirmed on 2026-11-29; for T81f's results file it applies the same rule to each model on its own. It prints
+// one table row per model and bridge: the runs measured, the runs that finished and their share, the failure modes, the
+// median time per run and the runs not measured. A run that answers without calling a tool fails, as "no-tool-call".
+// Under the table it lists each model that did not load. Only a file that holds a Qwen3 size also gets the Qwen3
+// verdicts and the picker's outcome.
 //
 // A run not measured is one recorded as a runtime error because the page, its context or the browser had already
 // closed: the model never got to answer it. The runner marks such a row `unmeasured: true`; rows written before that
-// field existed are found by Playwright's error text instead. Such a row says nothing about the model, so the share leaves it out and the
-// table counts it apart. The runner reruns these runs on resume.
+// field existed are found by Playwright's error text instead. Such a row says nothing about the model, so the share
+// leaves it out and the table counts it apart. The runner reruns these runs on resume.
 //
 // The rule: a model passes with a bridge when at least 80% of its runs finish, and passes when it passes with either
 // WebLLM bridge. If Qwen3 0.6B passes, the picker offers all three models; if not but 1.7B or 4B passes, only the
@@ -110,18 +112,27 @@ export function summarise(records) {
       share: cell.runs === 0 ? 0 : cell.finished / cell.runs,
       medianMs: median(cell.times),
     }))
-    .sort((a, b) => SIZES.indexOf(a.size) - SIZES.indexOf(b.size) || a.bridge.localeCompare(b.bridge));
+    .sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.bridge.localeCompare(b.bridge));
 }
+
+/** A row's place in the table: T81a's Qwen3 sizes in order, then every other model in the file's order. */
+const sizeRank = (size) => {
+  const index = SIZES.indexOf(size);
+  return index === -1 ? SIZES.length : index;
+};
+
+/** Whether a row ran on WebLLM, whose bridges the rule judges; Transformers.js rows are reported only. */
+const onWebllm = (row) => row.bridge.startsWith("webllm-");
+
+/** Whether a row holds every run its listings call for. */
+const hasAllRuns = (row) => row.runs >= row.listings * RUNS_PER_LISTING;
 
 /** The rule's verdict for each size and the picker's outcome, from the WebLLM rows only. */
 export function verdict(rows) {
   const passes = Object.fromEntries(
-    SIZES.map((size) => [
-      size,
-      rows.some((row) => row.size === size && row.bridge.startsWith("webllm-") && row.share >= THRESHOLD),
-    ]),
+    SIZES.map((size) => [size, rows.some((row) => row.size === size && onWebllm(row) && row.share >= THRESHOLD)]),
   );
-  const measured = SIZES.filter((size) => rows.some((row) => row.size === size && row.bridge.startsWith("webllm-")));
+  const measured = SIZES.filter((size) => rows.some((row) => row.size === size && onWebllm(row)));
   let outcome;
   if (passes["0.6b"]) outcome = "all three models";
   else {
@@ -134,11 +145,26 @@ export function verdict(rows) {
   return { passes, measured, outcome };
 }
 
+/**
+ * T81f's verdict for each model outside T81a's Qwen3 sizes, under the same rule: a model passes when at least 80% of
+ * its WebLLM runs finish. The picker's outcome is the owner's to decide from these, so none is derived here.
+ */
+export function otherVerdicts(rows) {
+  return rows
+    .filter((row) => !SIZES.includes(row.size) && onWebllm(row))
+    .map((row) => ({
+      model: row.model,
+      bridge: row.bridge,
+      passes: row.share >= THRESHOLD,
+      allRuns: hasAllRuns(row),
+    }));
+}
+
 const pad = (text, width) => String(text).padEnd(width);
 
 function print(rows) {
   const header = ["model", "bridge", "listings", "runs", "finished", "share", "median s", "unmeasured", "failures"];
-  const widths = [32, 21, 9, 6, 9, 7, 9, 11, 0];
+  const widths = [46, 21, 9, 6, 9, 7, 9, 11, 0];
   console.log(header.map((cell, index) => pad(cell, widths[index])).join(""));
   for (const row of rows) {
     const modes = Object.entries(row.modes)
@@ -147,7 +173,7 @@ function print(rows) {
       .join(", ");
     const cells = [
       row.model,
-      row.bridge + (row.bridge.startsWith("webllm-") ? "" : " *"),
+      row.bridge + (onWebllm(row) ? "" : " *"),
       row.listings,
       row.runs,
       row.finished,
@@ -171,28 +197,47 @@ function print(rows) {
   }
 }
 
+/**
+ * The verdict lines under the table: one for each model outside the Qwen3 sizes, one for each model that did not
+ * load, then, only when the file holds a Qwen3 size, the Qwen3 verdicts and the picker's outcome.
+ */
+export function verdictLines(records, rows) {
+  const lines = [];
+  for (const other of otherVerdicts(rows)) {
+    const state = other.passes ? "passes" : "fails";
+    const note = other.allRuns ? "" : " (incomplete, so provisional)";
+    lines.push(
+      `${other.model}: ${state} with ${other.bridge}${note} (the rule: at least ${THRESHOLD * 100}% of runs finish)`,
+    );
+  }
+  for (const record of records.filter((r) => r.outcome === "load-error")) {
+    lines.push(`A model did not load: ${record.key}: ${record.detail}`);
+  }
+  // A file of T81f's models alone, even one whose every model failed to load, has no Qwen3 verdict to print.
+  if (!records.some((record) => SIZES.includes(record.cell?.size))) return lines;
+  const result = verdict(rows);
+  for (const size of SIZES) {
+    const state = !result.measured.includes(size) ? "not measured" : result.passes[size] ? "passes" : "fails";
+    lines.push(
+      `Qwen3 ${size.toUpperCase()}: ${state} (at least ${THRESHOLD * 100}% of runs finished with a WebLLM bridge)`,
+    );
+  }
+  const short = rows.filter((row) => onWebllm(row) && !hasAllRuns(row));
+  if (short.length > 0 || result.measured.length < SIZES.length) {
+    lines.push("Warning: the measurement is incomplete, so the outcome below is provisional.");
+  }
+  lines.push(`Outcome for the picker: ${result.outcome}.`);
+  return lines;
+}
+
 function main() {
   const file = process.argv[2] ?? DEFAULT_RESULTS;
   if (!existsSync(file)) throw new Error(`no results file at ${file}`);
   const records = readResults(readFileSync(file, "utf8"));
   const rows = summarise(records);
   print(rows);
-  const result = verdict(rows);
   console.log("");
-  for (const size of SIZES) {
-    const state = !result.measured.includes(size) ? "not measured" : result.passes[size] ? "passes" : "fails";
-    console.log(
-      `Qwen3 ${size.toUpperCase()}: ${state} (at least ${THRESHOLD * 100}% of runs finished with a WebLLM bridge)`,
-    );
-  }
-  const short = rows.filter((row) => row.bridge.startsWith("webllm-") && row.runs < row.listings * RUNS_PER_LISTING);
-  if (short.length > 0 || result.measured.length < SIZES.length) {
-    console.log("Warning: the measurement is incomplete, so the outcome below is provisional.");
-  }
-  console.log(`Outcome for the picker: ${result.outcome}.`);
-  for (const record of records.filter((r) => r.outcome === "load-error")) {
-    console.log(`A model did not load: ${record.key}: ${record.detail}`);
-  }
+  for (const line of verdictLines(records, rows)) console.log(line);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

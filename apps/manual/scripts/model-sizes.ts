@@ -7,13 +7,21 @@
 //
 //   pnpm --filter @buildanagent/manual model-sizes            measure and write the JSON
 //   pnpm --filter @buildanagent/manual model-sizes -- --check measure and fail if the committed JSON differs
+//   pnpm --filter @buildanagent/manual model-sizes -- --more  measure the tool-calling spike's extra models instead
+//                                                            (MORE_MODELS, at MORE_LIBRARY_COMMIT), into
+//                                                            more-models-sizes.json in
+//                                                            docs/research/book/tool-calling-spike-run/
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { LIBRARY_COMMIT, LOCAL_MODELS, type LocalModelSpec } from "../src/playground/local-model/hosting.js";
 import { DOWNLOADED_FILE, type MeasuredModel, type MeasuredSizes } from "../src/playground/local-model/model-sizes.js";
+import { MORE_LIBRARY_COMMIT, MORE_MODELS } from "./tool-calling-spike.mjs";
 
-const OUT = fileURLToPath(new URL("../src/playground/local-model/model-sizes.json", import.meta.url));
+const PLAYGROUND_OUT = fileURLToPath(new URL("../src/playground/local-model/model-sizes.json", import.meta.url));
+const MORE_OUT = fileURLToPath(
+  new URL("../../../docs/research/book/tool-calling-spike-run/more-models-sizes.json", import.meta.url),
+);
 const LIBRARIES = "mlc-ai/binary-mlc-llm-libs";
 
 interface TreeEntry {
@@ -42,7 +50,10 @@ async function tree(repository: string, revision: string): Promise<{ source: str
   return { source, entries: entries.filter((entry) => entry.type === "file") };
 }
 
-async function measure(spec: LocalModelSpec): Promise<MeasuredModel> {
+/** What measure() reads of a model: its key, WebLLM id, weights revision and library path. */
+type MeasuredSpec = Pick<LocalModelSpec, "key" | "id" | "revision" | "library">;
+
+async function measure(spec: MeasuredSpec, libraryCommit: string): Promise<MeasuredModel> {
   const repository = `mlc-ai/${spec.id}`;
   const { source, entries } = await tree(repository, spec.revision);
   const files = entries
@@ -51,7 +62,8 @@ async function measure(spec: LocalModelSpec): Promise<MeasuredModel> {
     .sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }));
   if (!files.some((file) => file.path === "tensor-cache.json"))
     throw new Error(`${repository} has no tensor-cache.json`);
-  const librarySource = `https://api.github.com/repos/${LIBRARIES}/contents/web-llm-models/${spec.library}?ref=${LIBRARY_COMMIT}`;
+  const libraryPath = `web-llm-models/${spec.library}?ref=${libraryCommit}`;
+  const librarySource = `https://api.github.com/repos/${LIBRARIES}/contents/${libraryPath}`;
   const library = (await json(librarySource)) as { size?: unknown };
   if (typeof library.size !== "number") throw new Error(`${librarySource} gave no size`);
   return {
@@ -68,19 +80,24 @@ async function measure(spec: LocalModelSpec): Promise<MeasuredModel> {
 // pnpm passes the `--` of `pnpm model-sizes -- --check` through; it separates nothing here.
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
-  options: { check: { type: "boolean", default: false } },
+  options: { check: { type: "boolean", default: false }, more: { type: "boolean", default: false } },
 });
-const models = await Promise.all(LOCAL_MODELS.map(measure));
+const OUT = values.more ? MORE_OUT : PLAYGROUND_OUT;
+const libraryCommit = values.more ? MORE_LIBRARY_COMMIT : LIBRARY_COMMIT;
+const specs: MeasuredSpec[] = values.more
+  ? Object.entries(MORE_MODELS).map(([key, model]) => ({ key, ...model.webllm }))
+  : [...LOCAL_MODELS];
+const models = await Promise.all(specs.map((spec) => measure(spec, libraryCommit)));
 const committed = existsSync(OUT) ? (JSON.parse(readFileSync(OUT, "utf8")) as MeasuredSizes) : undefined;
 const strip = (sizes: MeasuredSizes | undefined) =>
   JSON.stringify(sizes === undefined ? null : { ...sizes, measured: "" });
-const sizes: MeasuredSizes = { measured: new Date().toISOString().slice(0, 10), libraryCommit: LIBRARY_COMMIT, models };
+const sizes: MeasuredSizes = { measured: new Date().toISOString().slice(0, 10), libraryCommit, models };
 if (values.check) {
   if (strip(sizes) !== strip(committed)) {
-    console.error("model-sizes.json differs from the repositories: run the script without --check to rewrite it");
+    console.error(`${OUT} differs from the repositories: run the script without --check to rewrite it`);
     process.exit(1);
   }
-  console.log(`model-sizes.json matches the repositories (measured ${committed?.measured})`);
+  console.log(`${OUT} matches the repositories (measured ${committed?.measured})`);
 } else {
   // Keep the date of the last measurement when nothing changed, so a rerun leaves the file alone.
   const out = committed !== undefined && strip(sizes) === strip(committed) ? committed : sizes;

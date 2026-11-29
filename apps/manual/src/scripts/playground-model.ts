@@ -56,8 +56,8 @@ import {
 import type { KeyValueStore, PanelManifest } from "../playground/panel-state.js";
 import { element } from "./playground-dom.js";
 
-/** The only harness whose listings use the local model so far. */
-export const LOCAL_HARNESS = "packages/sdk";
+/** The harnesses whose listings can run on the local model: our SDK's and the AI SDK's. */
+export const LOCAL_HARNESSES: ReadonlySet<string> = new Set(["packages/sdk", "verify/vercel-ai-sdk"]);
 
 /** How long a run against the local model may take, once the model has loaded. */
 const LOCAL_TIMEOUT_MS = 300_000;
@@ -754,7 +754,7 @@ export async function runListing(
   },
 ): Promise<PlaygroundRun | string> {
   const { harness, models, opener, ...rest } = options;
-  if (models === undefined || opener === undefined || harness !== LOCAL_HARNESS) return runInFrame(program, rest);
+  if (models === undefined || opener === undefined || !LOCAL_HARNESSES.has(harness)) return runInFrame(program, rest);
   let prepared: Prepared;
   try {
     prepared = await models.prepare(opener);
