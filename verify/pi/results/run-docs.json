@@ -49,7 +49,7 @@
     "exit": 0,
     "ms": 2955,
     "fauxReplies": 2,
-    "tail": "    totalTokens: 1556,\n    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }\n  },\n  stopReason: 'stop',\n  timestamp: 1795975235198,\n  durationMs: 0,\n  thinkingLevel: 'off'\n}"
+    "tail": "    totalTokens: 1581,\n    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }\n  },\n  stopReason: 'stop',\n  timestamp: 1795975235198,\n  durationMs: 0,\n  thinkingLevel: 'off'\n}"
   },
   {
     "id": "example_sdk_02-custom-model",
