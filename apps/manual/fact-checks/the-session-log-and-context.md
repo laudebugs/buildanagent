@@ -154,11 +154,25 @@ The planned opening type is `analogy` (the outline's previous chapter, events an
 | 95 | The Complexity Trap's cells cover 500 tasks each; the paper does not say each cell is one run | § Context policy | ✏️ | Corrects row 44, whose earlier text said "each cell is one run of 500 tasks" and quoted "n = 500 per cell, one run each", words the paper does not contain. [arXiv:2508.21433](https://arxiv.org/abs/2508.21433), Table 1 (95% bootstrap intervals) and Table 4: "All rows use n=500 common instances per model". The chapter now says "Each cell covers 500 tasks"; same correction as row T68d-35 of the book plan's log. |
 | 96 | Corrects row 12: the plan's HD1 is decided, not provisional, as of November 2026: N35 recorded the capstone's three cases per delta, per block and per message, the per-delta file was 3.5 to 3.6 times the per-block file, all three played back to the same transcript for text and tool-call blocks, and per-block stayed | § One append-only tree | ✏️ | [Build harness plan, HD1](https://github.com/laudebugs/buildanagent/blob/main/docs/plans/build-harness.md#hd1-one-entry-per-content-block-written-from-the-sdks-end-events-decided-by-n35), "Result (N35, 2026-11-25)"; `packages/harness/test/fixtures/capstone/granularity.json`; `packages/harness/test/capstone.test.ts`, the HD1 test |
 
+## Key points (2026-11-28)
+
+The chapter's Key points section restates claims the sections above already back. Each row names the section and the rows that carry the evidence.
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 97 | A session log that keeps every entry in one append-only tree lets a harness fork, resume and shorten what the model sees without losing anything. | Opening (thesis) | ✅ | Opening; rows 5, 20, 48, 49 and 72. The chapter's own thesis, restated |
+| 98 | One append-only tree of typed entries keeps every path, so going back erases nothing, and the model receives only the active branch. | § One append-only tree | ✅ | § One append-only tree; rows 5, 7, 8 and 73. Row 8 for the active branch the model receives |
+| 99 | HEAD, a fork and a writer lock make the tree something any process can resume. Our harness writes HEAD into the log, so a reload brings it back where it was left. | § HEAD | ✅ | § HEAD; row 20, for HEAD written into the log and replayed on reload; rows 22 and 26 for the fork and the writer lock |
+| 100 | Context policy runs five layers, cheapest first, and none of them deletes an entry. As of November 2026 our harness builds all five. | § Context policy | ✅ | § Context policy; rows 38, 39, 48, 86, 87 and 91. Row 86 (✏️) corrects the earlier claim that only two layers existed; the bullet restates its current text. Row 38 for the five layers and their order; rows 39, 48 and 91 and the section's layer 1 text for no deleted entry |
+| 101 | A compaction is an entry, so the recap stands in for the older entries and they stay in the file. | § Compaction (subsection of § Context policy) | ✅ | § Context policy, subsection on compaction; rows 48, 49 and 72 |
+| 102 | A task too big for one window keeps its state in files, such as a progress file and a feature list, because a file is exact where a summary is a model's memory of the work. | § A progress file | ✅ | § A progress file; rows 53, 55, 59 and 60. Row 59 is ⚠️ (our reading, as the chapter words it), so the ✅ covers a faithful restatement, not proof |
+| 103 | The evidence for the progress-file pattern is thin: Anthropic's post reports no success rates or measured comparisons. | § A progress file | ✅ | § A progress file; row 58, whose ✅ the bullet restates |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 83 |
-| ✏️ corrected | 10 (rows 44, 46, 74, 75, 76, 81, 82, 86, 94 and 95) |
+| ✅ confirmed | 90 |
+| ✏️ corrected | 11 (rows 44, 46, 74, 75, 76, 81, 82, 86, 94, 95 and 96) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 2 (rows 17 and 59) |
-| Total | 95 |
+| Total | 103 |
