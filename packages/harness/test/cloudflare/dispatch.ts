@@ -1,8 +1,9 @@
 // Sends a request to a Miniflare Worker, with a Bun-only path around Bun's undici gap, for the harness's workerd tests.
 import type { Miniflare } from "miniflare";
 
-// This is one of three copies of this workaround. The others are `scripts/workerd.mjs` in `verify/cloudflare-agents`
-// and `test/miniflare.ts` in `packages/agent-safety`. Remove all three together once bun#39247 is fixed.
+// This is one of four copies of this workaround. The others are `scripts/workerd.mjs` in `verify/cloudflare-agents`,
+// `test/miniflare.ts` in `packages/agent-safety` and `test/dispatch.ts` in `packages/sdk`. Remove all four together once
+// bun#39247 is fixed.
 const REVIVABLE_ERRORS = [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError];
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 

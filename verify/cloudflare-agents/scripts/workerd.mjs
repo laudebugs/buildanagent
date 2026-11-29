@@ -98,8 +98,9 @@ export default { fetch() { return new Response("Workers AI mock"); } };
 /** The host a live run's scripted() model asks for each answer; outboundService hands it to `liveModel`. */
 export const LIVE_MODEL_HOST = "live-model.invalid";
 
-// This is one of three copies of this workaround. The others are `test/miniflare.ts` in `packages/agent-safety`
-// and `test/cloudflare/dispatch.ts` in `packages/harness`. Remove all three together once bun#39247 is fixed.
+// This is one of four copies of this workaround. The others are `test/miniflare.ts` in `packages/agent-safety`,
+// `test/cloudflare/dispatch.ts` in `packages/harness` and `test/dispatch.ts` in `packages/sdk`. Remove all four
+// together once bun#39247 is fixed.
 const REVIVABLE_ERRORS = [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError];
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 

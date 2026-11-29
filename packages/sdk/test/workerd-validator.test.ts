@@ -4,6 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Log, LogLevel, Miniflare, type V4MiniflareOptions } from "miniflare";
 import { afterAll, beforeAll, test } from "vitest";
+import { dispatchFetch } from "./dispatch.js";
 
 // Cloudflare Workers forbid `eval` and `new Function`, so a validator that generates code fails there. This test
 // loads pi-schema, the SDK's validator, inside workerd and checks a schema with it.
@@ -80,7 +81,7 @@ afterAll(async () => {
 });
 
 test("pi-schema compiles a schema and reports JSON Pointer errors inside workerd", async () => {
-  const response = await mf.dispatchFetch("http://localhost/");
+  const response = await dispatchFetch(mf, "http://localhost/");
   assert.deepEqual(await response.json(), {
     evalBlocked: true,
     valid: true,
