@@ -55,4 +55,4 @@
 # /playground/frame.html redirects to /playground/frame, which serves the file, and a rule matches the path served.
 /playground/frame
   ! Content-Security-Policy
-  Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
+  Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'

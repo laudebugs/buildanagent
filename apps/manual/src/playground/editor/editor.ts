@@ -1,0 +1,283 @@
+// The playground's editor (book plan BK25, T80b): CodeMirror 6 over one example file. The listing's own lines are
+// editable and keep the book's line numbers; the rest of the file sits above and below, folded and read-only, so the
+// edit still runs inside the whole program (the owner's decision of 2026-11-29). A TypeScript worker
+// (ts-worker.ts) checks the file as the reader types: errors show as squiggles and as rows of a strip under the
+// editor, a completion list opens on a known name, and a hint shows a symbol's type on hover or an error's message
+// when the cursor sits on it. Colours come from the book's own token classes, so both themes use tested pairs.
+//
+// The page script imports this module only when the reader opens the playground, so a reader who never does downloads
+// none of it. Tab is left to the browser, so focus can always leave the editor; the editor indents with Mod-].
+import { autocompletion, closeBrackets, completionKeymap } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
+import { javascript } from "@codemirror/lang-javascript";
+import { codeFolding, foldEffect, syntaxHighlighting } from "@codemirror/language";
+import { type Diagnostic, forEachDiagnostic, lintKeymap, setDiagnostics } from "@codemirror/lint";
+import { EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+  showTooltip,
+  type Tooltip,
+} from "@codemirror/view";
+import { tagHighlighter, tags } from "@lezer/highlight";
+import {
+  tsAutocompleteWorker,
+  tsFacetWorker,
+  tsHoverWorker,
+  tsLinterWorker,
+  tsSyncWorker,
+} from "@valtown/codemirror-ts";
+import type { WorkerShape } from "@valtown/codemirror-ts/worker";
+import * as Comlink from "comlink";
+import { VIRTUAL_ROOT } from "../pack-types.js";
+import editorCss from "./editor.css?inline";
+import { changeAllowed, type LineRange, regionOf, type Span } from "./region.js";
+
+/** The book's token classes (components/listing-html.ts) for CodeMirror's highlight tags. */
+const bookHighlighter = tagHighlighter([
+  {
+    tag: [
+      tags.keyword,
+      tags.controlKeyword,
+      tags.definitionKeyword,
+      tags.moduleKeyword,
+      tags.operatorKeyword,
+      tags.modifier,
+      tags.bool,
+      tags.null,
+      tags.self,
+    ],
+    class: "tok-keyword",
+  },
+  { tag: [tags.string, tags.special(tags.string), tags.regexp], class: "tok-string" },
+  { tag: [tags.comment, tags.lineComment, tags.blockComment], class: "tok-comment" },
+]);
+
+const workers = new Map<string, Promise<WorkerShape>>();
+
+/** The TypeScript worker for a types pack, started once per pack and shared by every editor on the page. */
+export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
+  const known = workers.get(typesUrl);
+  if (known !== undefined) return known;
+  const remote = Comlink.wrap<WorkerShape & { load(url: string): Promise<void> }>(
+    new Worker(new URL("./ts-worker.ts", import.meta.url), { type: "module", name: "playground-typescript" }),
+  );
+  const worker = remote.load(typesUrl).then(() => remote as WorkerShape);
+  workers.set(typesUrl, worker);
+  return worker;
+}
+
+/** Keeps the editable span in step with the document, so the edges move as the reader types at them. */
+function editableField(initial: Span): StateField<Span> {
+  return StateField.define<Span>({
+    create: () => initial,
+    update: (span, transaction) => ({
+      from: transaction.changes.mapPos(span.from, -1),
+      to: transaction.changes.mapPos(span.to, 1),
+    }),
+  });
+}
+
+/** Dims the read-only lines and marks them for assistive technology through the strip's description. */
+function readOnlyLines(field: StateField<Span>): Extension {
+  const dim = Decoration.line({ class: "cm-playground-readonly" });
+  const build = (state: EditorState): DecorationSet => {
+    const span = state.field(field);
+    const builder = new RangeSetBuilder<Decoration>();
+    for (let pos = 0; pos <= state.doc.length; ) {
+      const line = state.doc.lineAt(pos);
+      if (line.to < span.from || line.from > span.to) builder.add(line.from, line.from, dim);
+      pos = line.to + 1;
+    }
+    return builder.finish();
+  };
+  return StateField.define<DecorationSet>({
+    create: build,
+    update: (set, transaction) => (transaction.docChanged ? build(transaction.state) : set),
+    provide: (f) => EditorView.decorations.from(f),
+  });
+}
+
+/** The error under the cursor as a hint, so a keyboard reader gets what a pointer gets on hover. */
+const cursorHint = StateField.define<readonly Tooltip[]>({
+  create: () => [],
+  update(_tips, transaction) {
+    const pos = transaction.state.selection.main.head;
+    let found: Diagnostic | undefined;
+    forEachDiagnostic(transaction.state, (diagnostic, from, to) => {
+      if (found === undefined && pos >= from && pos <= to) found = diagnostic;
+    });
+    if (found === undefined) return [];
+    const message = found.message;
+    return [
+      {
+        pos,
+        above: true,
+        create: () => {
+          const dom = document.createElement("div");
+          dom.className = "cm-playground-hint";
+          dom.textContent = message;
+          return { dom };
+        },
+      },
+    ];
+  },
+  provide: (f) => showTooltip.computeN([f], (state) => state.field(f)),
+});
+
+/** One row of the diagnostics strip: the line, then the message, as the owner's chosen design shows them. */
+export interface StripRow {
+  readonly line: number;
+  readonly message: string;
+  readonly severity: "error" | "warning" | "info" | "hint";
+  /** Moves the cursor to the problem and focuses the editor. */
+  readonly go: () => void;
+}
+
+/** What the panel gets back from an editor. */
+export interface PlaygroundEditor {
+  readonly view: EditorView;
+  /** The whole file as it stands, with the reader's edit. */
+  text(): string;
+  /** Whether the reader has changed the listing. */
+  edited(): boolean;
+  /** Puts the listing's original lines back. */
+  reset(): void;
+  /** Shows compile errors in the strip and as squiggles, beside TypeScript's. */
+  showCompileErrors(errors: readonly { readonly line?: number; readonly message: string }[]): void;
+  destroy(): void;
+}
+
+export interface EditorOptions {
+  readonly parent: HTMLElement;
+  /** The example's path from the repository root. */
+  readonly file: string;
+  /** The example's text as the book ships it. */
+  readonly text: string;
+  readonly lines: LineRange;
+  /** The harness's types pack; the editor works without it, with no squiggles or completions, until it loads. */
+  readonly typesUrl: string;
+  /** Called whenever the strip's rows change. */
+  readonly onDiagnostics: (rows: readonly StripRow[]) => void;
+  /** Called whenever the reader edits, with whether the listing now differs from the book's. */
+  readonly onEdit: (edited: boolean) => void;
+  /** The listing's label, which names the editor for assistive technology. */
+  readonly label: string;
+}
+
+/** Builds the editor in `parent`. The TypeScript features arrive when the worker has loaded the types pack. */
+export async function createEditor(options: EditorOptions): Promise<PlaygroundEditor> {
+  const region = regionOf(options.text, options.lines);
+  const editable = editableField(region.editable);
+  const original = options.text;
+  const path = `${VIRTUAL_ROOT}/${options.file}`;
+  const worker = await typescriptWorker(options.typesUrl);
+  const extensions: Extension[] = [
+    lineNumbers(),
+    history(),
+    highlightActiveLine(),
+    closeBrackets(),
+    codeFolding({
+      placeholderDOM: (_view, onclick, prepared) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "cm-playground-fold";
+        button.textContent = String(prepared);
+        button.addEventListener("click", onclick);
+        return button;
+      },
+      preparePlaceholder: (state, range) => {
+        const first = state.doc.lineAt(range.from).number;
+        const last = state.doc.lineAt(range.to).number;
+        return `Lines ${first}–${last}, read-only: show them`;
+      },
+    }),
+    javascript({ typescript: true }),
+    syntaxHighlighting(bookHighlighter),
+    editable,
+    readOnlyLines(editable),
+    EditorState.changeFilter.of((transaction) => {
+      if (!transaction.docChanged) return true;
+      const span = transaction.startState.field(editable);
+      let allowed = true;
+      transaction.changes.iterChanges((from, to) => {
+        if (!changeAllowed(span, from, to)) allowed = false;
+      });
+      return allowed;
+    }),
+    tsFacetWorker.of({ worker, path }),
+    tsSyncWorker(),
+    tsLinterWorker(),
+    autocompletion({ override: [tsAutocompleteWorker()] }),
+    tsHoverWorker(),
+    cursorHint,
+    keymap.of([
+      ...completionKeymap,
+      ...lintKeymap,
+      { key: "Mod-]", run: indentMore },
+      { key: "Mod-[", run: indentLess },
+      ...historyKeymap,
+      ...defaultKeymap,
+    ]),
+    EditorView.contentAttributes.of({ "aria-label": `Editor for ${options.label}` }),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) {
+        options.onEdit(update.state.doc.toString() !== original);
+      }
+      const rows: StripRow[] = [];
+      forEachDiagnostic(update.state, (diagnostic, from) => {
+        rows.push({
+          line: update.state.doc.lineAt(from).number,
+          message: diagnostic.message,
+          severity: diagnostic.severity,
+          go: () => {
+            update.view.dispatch({ selection: { anchor: from }, scrollIntoView: true });
+            update.view.focus();
+          },
+        });
+      });
+      options.onDiagnostics(rows);
+    }),
+  ];
+  // CodeMirror adds its styles as a <style> element in a document, which the book's style-src 'self' refuses, and as a
+  // constructed sheet in a shadow root, which it allows. So the editor lives in a shadow root of its own.
+  const shadow = options.parent.attachShadow({ mode: "open" });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(editorCss);
+  shadow.adoptedStyleSheets = [sheet];
+  const mount = document.createElement("div");
+  shadow.append(mount);
+  const view = new EditorView({
+    parent: mount,
+    root: shadow,
+    state: EditorState.create({ doc: original, extensions }),
+  });
+  // The context opens folded, so the reader sees the listing as the book prints it.
+  const folds = [region.before, region.after].filter((span): span is Span => span !== undefined && span.to > span.from);
+  view.dispatch({ effects: folds.map((span) => foldEffect.of(span)) });
+  view.dispatch({ selection: { anchor: view.state.field(editable).from } });
+
+  return {
+    view,
+    text: () => view.state.doc.toString(),
+    edited: () => view.state.doc.toString() !== original,
+    reset() {
+      // A fresh state, not a change: a change would also move the editable span's edges.
+      view.setState(EditorState.create({ doc: original, extensions }));
+      view.dispatch({ effects: folds.map((span) => foldEffect.of(span)) });
+      options.onEdit(false);
+    },
+    showCompileErrors(errors) {
+      const diagnostics: Diagnostic[] = errors.map((error) => {
+        const line = view.state.doc.line(Math.min(Math.max(error.line ?? 1, 1), view.state.doc.lines));
+        return { from: line.from, to: line.to, severity: "error", message: error.message, source: "esbuild" };
+      });
+      view.dispatch(setDiagnostics(view.state, diagnostics));
+    },
+    destroy: () => view.destroy(),
+  };
+}

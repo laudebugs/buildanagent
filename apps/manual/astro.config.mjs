@@ -5,6 +5,7 @@
 // (LICENSE, THIRD-PARTY-NOTICES.md).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unified } from "@astrojs/markdown-remark";
@@ -99,7 +100,16 @@ export default defineConfig({
   // Every style and script ships as its own same-origin file, never inlined into the page, so the content security
   // policy can allow scripts and styles by origin alone, with no hashes or 'unsafe-inline'.
   build: { inlineStylesheets: "never" },
-  vite: { plugins: [restartOnRenderInputs], build: { assetsInlineLimit: 0 } },
+  vite: {
+    plugins: [restartOnRenderInputs],
+    build: { assetsInlineLimit: 0 },
+    // The playground editor's browser code runs TypeScript 6.0.3, the last release with a JavaScript API. Its
+    // libraries import plain `typescript`, which in this workspace is the native 7.0.2, so the page's bundles take the
+    // aliased 6.0.3 instead. The book's own scripts and checks never import TypeScript into a page.
+    resolve: {
+      alias: [{ find: /^typescript$/, replacement: createRequire(import.meta.url).resolve("typescript-browser") }],
+    },
+  },
   markdown: {
     // Astro 7's default processor, Sätteri, runs no remark or rehype plugins, so chapters use `unified()`.
     processor: unified(markdownOptionsFor(book)),

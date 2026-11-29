@@ -4,25 +4,44 @@
 // shows. An example whose bundle still imports a Node built-in is listed as skipped, with the imports, and gets no
 // bundle. A bundle built from another version of its harness's main package than the caption shows fails the build,
 // because the playground must run the version the reader is reading about.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { Book } from "../book/load.js";
 import { transcriptPathOf } from "../book/transcripts.js";
 import { analyseExample, bundleHarness, harnessOf, PLAYGROUND_HARNESSES, pinMismatch } from "./bundle.js";
 import { FRAME_URL } from "./paths.js";
+import { type TransferSizes, transferSizes } from "./sizes.js";
+import { runtimePack, typesPack } from "./source-pack.js";
 
 /** The manifest's format, raised when a field changes meaning. */
-export const PLAYGROUND_FORMAT = 1;
+export const PLAYGROUND_FORMAT = 2;
 
 /** One runnable example: its bundle's URL, the pin its listing's caption shows and its Node run's transcript. */
 export interface PlaygroundEntry {
   readonly bundle: string;
   readonly pin: string;
+  /** The example's text as the book ships it, which the editor opens: a plain-text file beside the bundle. */
+  readonly source: string;
   /**
    * The transcript the example's Node run recorded, from the repository root, when it recorded one: an example that
    * never calls a model records none. A browser run must make the same checks.
    */
   readonly transcript?: string;
+}
+
+/** A file the editor downloads, with its URL and the bytes it costs. */
+export interface PlaygroundDownload extends TransferSizes {
+  readonly url: string;
+}
+
+/** The source packs of one harness (source-pack.ts). */
+export interface PlaygroundHarnessPacks {
+  /** What the TypeScript worker reads when the panel opens. */
+  readonly types: PlaygroundDownload;
+  /** What the compiler reads when the reader first runs an edit. */
+  readonly runtime: PlaygroundDownload;
 }
 
 /** dist/playground/manifest.json. */
@@ -31,6 +50,10 @@ export interface PlaygroundManifest {
   readonly frame: string;
   readonly examples: Readonly<Record<string, PlaygroundEntry>>;
   readonly skipped: Readonly<Record<string, string>>;
+  /** Each harness's source packs, by harness directory. */
+  readonly harnesses: Readonly<Record<string, PlaygroundHarnessPacks>>;
+  /** esbuild's WebAssembly binary, which compiles a reader's edit; its version is in the URL. */
+  readonly compiler: PlaygroundDownload;
 }
 
 /** The example files that listings of a playground harness show, each once, with its harness and caption pin. */
@@ -50,6 +73,36 @@ const EXAMPLE_NAME = /^\d+-[^/]*\.ts$/;
 
 /** The URL path a built file is served at. */
 const urlOf = (dist: string, file: string) => `/${relative(dist, file).split(sep).join("/")}`;
+
+/** Writes `text` into `dir` as `<name>.<hash>.json` and returns it as a download. */
+function writeHashed(dist: string, dir: string, name: string, value: unknown): PlaygroundDownload {
+  const text = JSON.stringify(value);
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase();
+  const path = join(dir, `${name}.${hash}.json`);
+  writeFileSync(path, text);
+  return { url: urlOf(dist, path), ...transferSizes(Buffer.from(text)) };
+}
+
+/** Writes an example's text into `dir` as `<name>.<hash>.txt` and returns its URL. */
+function writeSource(dist: string, dir: string, repoRoot: string, path: string): string {
+  const text = readFileSync(join(repoRoot, path), "utf8");
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 8).toUpperCase();
+  const target = join(dir, "source", `${basename(path, ".ts")}.${hash}.txt`);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, text);
+  return urlOf(dist, target);
+}
+
+/** Copies esbuild's WebAssembly binary into the playground folder, named for its version. */
+function writeCompiler(dist: string, out: string): PlaygroundDownload {
+  const require = createRequire(import.meta.url);
+  const manifestPath = require.resolve("esbuild-wasm/package.json");
+  const version = (JSON.parse(readFileSync(manifestPath, "utf8")) as { version: string }).version;
+  const target = join(out, "compiler", `esbuild-${version}.wasm`);
+  mkdirSync(dirname(target), { recursive: true });
+  copyFileSync(join(dirname(manifestPath), "esbuild.wasm"), target);
+  return { url: urlOf(dist, target), ...transferSizes(readFileSync(target)) };
+}
 
 /** Bundles every playground example of `book` into `dist`, and writes and returns the manifest. */
 export async function buildPlayground(book: Book, dist: string): Promise<PlaygroundManifest> {
@@ -79,6 +132,7 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
     if (mismatch !== undefined) throw new Error(`${source.path}: ${mismatch}`);
     runnable.set(source.harness, [...(runnable.get(source.harness) ?? []), source]);
   }
+  const harnesses: Record<string, PlaygroundHarnessPacks> = {};
   for (const [harnessDir, sources] of runnable) {
     const outdir = join(out, harnessDir.replaceAll("/", "-"));
     // The frame page and its script come from public/; only the bundles and the manifest are this step's.
@@ -93,17 +147,32 @@ export async function buildPlayground(book: Book, dist: string): Promise<Playgro
       mkdirSync(dirname(file.path), { recursive: true });
       writeFileSync(file.path, file.text);
     }
+    const paths = sources.map((source) => source.path);
+    harnesses[harnessDir] = {
+      types: writeHashed(dist, outdir, "types", typesPack(repoRoot, harnessDir, paths)),
+      runtime: writeHashed(dist, outdir, "runtime", await runtimePack(repoRoot, harnessDir, paths)),
+    };
     for (const source of sources) {
       const entry = bundles.entries.get(source.path);
       if (entry === undefined) throw new Error(`esbuild wrote no bundle for ${source.path}`);
       const transcript = transcriptPathOf(harnessDir, source.path);
-      examples[source.path] = existsSync(join(repoRoot, transcript))
-        ? { bundle: urlOf(dist, entry), pin: source.pin, transcript }
-        : { bundle: urlOf(dist, entry), pin: source.pin };
+      const base = {
+        bundle: urlOf(dist, entry),
+        pin: source.pin,
+        source: writeSource(dist, outdir, repoRoot, source.path),
+      };
+      examples[source.path] = existsSync(join(repoRoot, transcript)) ? { ...base, transcript } : base;
     }
   }
-  const manifest: PlaygroundManifest = { format: PLAYGROUND_FORMAT, frame: FRAME_URL, examples, skipped };
   mkdirSync(out, { recursive: true });
+  const manifest: PlaygroundManifest = {
+    format: PLAYGROUND_FORMAT,
+    frame: FRAME_URL,
+    examples,
+    skipped,
+    harnesses,
+    compiler: writeCompiler(dist, out),
+  };
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
 }

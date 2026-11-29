@@ -343,3 +343,119 @@ html[data-playground-folded] .playground__divider {
 .playground__unfold {
   padding: 0.25rem 0.5rem;
 }
+
+/* The editor (T80b). CodeMirror draws the code with the book's token classes (.tok-*, components.css), so the editor's
+   colours are the listings' tested pairs in both themes. The read-only context is dimmed by colour and named in the
+   fold buttons, never by colour alone. */
+.playground__editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.playground__editor-tools[hidden],
+.playground__editor[hidden],
+.playground__strip[hidden],
+.playground__progress[hidden],
+.playground__run-notice[hidden] {
+  display: none;
+}
+
+.playground__edited {
+  margin-inline-end: auto;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+}
+
+.playground__editor {
+  border: 1px solid var(--panel-border);
+}
+
+.playground__strip {
+  border: 1px solid var(--panel-border);
+  border-inline-start: 3px solid var(--panel-terracotta);
+  padding: 0.4rem 0.6rem;
+}
+
+.playground__strip-title {
+  margin: 0 0 0.25rem;
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+  font-weight: 600;
+}
+
+.playground__problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground__problem {
+  display: block;
+  width: 100%;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--panel-text);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+  text-align: start;
+  cursor: pointer;
+}
+
+.playground__problem:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+
+.playground__problem-line {
+  color: var(--panel-terracotta);
+  font-weight: 600;
+}
+
+.playground__run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.playground__run-notice,
+.playground__progress-text {
+  color: var(--panel-comment);
+  font-size: 0.85rem;
+}
+
+.playground__progress {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.playground__bar {
+  flex: 1 1 8rem;
+  height: 0.4rem;
+  accent-color: var(--color-accent);
+}
+
+.playground__offline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--panel-border);
+}
+
+.playground__offline p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.playground__status--error {
+  color: var(--panel-terracotta);
+}
