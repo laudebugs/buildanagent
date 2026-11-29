@@ -11,7 +11,9 @@
    A wider window can still be too narrow for the desktop row, whose width depends on its links, its buttons and its
    fonts; while the playground is docked (styles/playground.css) the header is narrower than the window, too. So
    src/scripts/header.ts sets data-header-compact on the root whenever the desktop row overflows the header, and each
-   phone block has a copy under that attribute. Without JavaScript the row stays as it is. */
+   phone block has a copy under that attribute, at the desktop's 56px height. The script runs after the page is parsed,
+   so a first paint in that range can show the desktop row for a frame before the mark lands. Without JavaScript the
+   row stays as it is. */
 
 :root {
   --header-height: 56px;
@@ -181,8 +183,10 @@ html {
     text-overflow: ellipsis;
   }
 
-  /* Keep the kind label for screen readers while saving room beside the four 44px phone buttons. */
-  .site-header__kind {
+  /* Keep the kind label and the Playground button's label for screen readers while saving room beside the phone's
+     44px buttons; the Playground button shows its icon alone. */
+  .site-header__kind,
+  .site-header__playground span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -295,8 +299,10 @@ html {
     text-overflow: ellipsis;
   }
 
-  /* Keep the kind label for screen readers while saving room beside the four 44px phone buttons. */
-  .site-header__kind {
+  /* Keep the kind label and the Playground button's label for screen readers while saving room beside the phone's
+     44px buttons; the Playground button shows its icon alone. */
+  .site-header__kind,
+  .site-header__playground span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -316,7 +322,7 @@ html {
     display: inline-flex;
   }
 
-  /* A finger needs 44px; the 52px row leaves 4px above and below. */
+  /* A finger needs 44px; the 56px row leaves 6px above and below. */
   .site-header .control {
     min-width: 44px;
     min-height: 44px;

@@ -55,7 +55,8 @@ const isOpen = (button: HTMLElement | null) => button?.getAttribute("aria-expand
 function flags(): HeaderFlags {
   const active = document.activeElement;
   return {
-    phone: isPhone(),
+    // Only a phone window hides its header on a scroll; a desktop header in the phone's row stays put.
+    phone: phone.matches,
     menuOpen: isOpen(menuButton),
     searchOpen: isOpen(searchToggle),
     settingsOpen: isOpen(settingsButton),
