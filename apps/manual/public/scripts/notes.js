@@ -2033,8 +2033,8 @@ class Notes {
    * Takes up the popover the selection offered: the reader chose a mark, moved into the field or pressed the
    * shortcut. The selection is cleared, so the draft shows in the text in its own colour and style and follows every
    * choice from then on, and the popover stays open while the reader works in it. Calling it again does nothing.
-   * `popHeld` says the popover was taken up, whatever it is open on; `draft.held` says a draft is drawn on the page,
-   * which paint, offer and endPop read before the popover's own state is reset.
+   * `popHeld` means the reader has taken over the popover, whatever it is open on. `draft.held` means a draft is drawn
+   * on the page; `paint`, `offer` and `endPop` read it before the popover's own state resets.
    */
   hold() {
     if (!this.popOpen || !this.popOffered || this.popHeld) return;
@@ -2117,7 +2117,7 @@ class Notes {
     } else {
       // A passage the reader cannot see, such as one scrolled away before Edit in the panel, is brought into view
       // first, so the popover opens beside it rather than hidden. The passage itself is scrolled to, not its block,
-      // which can be taller than the window, and it lands just below the sticky header.
+      // which can be taller than the window, and it lands below the sticky header.
       if (!offer) this.showPassage(range, true);
       this.placePop();
     }
@@ -2318,7 +2318,7 @@ class Notes {
   /**
    * The popover's kind, the mark in words, colours, styles, quotation, note or note field, and actions for the mark it
    * is open on. The colours are the kind's own, so stone shows only for an underline, and the styles show only for one.
-   * Every piece of text goes in as text. A new mark, a plain highlight and a note being edited show the field, the keys
+   * All text is set as text, never as HTML. A new mark, a plain highlight and a note being edited show the field, the keys
    * and the count of characters, with Save and Cancel; a stored mark adds Share and Remove and shows its passage as a
    * quotation, which a new mark leaves out because its passage is the selection beside it. A new mark that cannot be
    * made, past the length limit or the cap, says why and offers only Cancel.

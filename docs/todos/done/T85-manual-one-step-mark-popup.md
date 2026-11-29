@@ -1,4 +1,4 @@
-# T85: Mark a passage and write its note in one popup
+# T85: Mark a passage and write its note in one popover
 
 | Field | Value |
 | --- | --- |
@@ -11,11 +11,11 @@
 
 ## Goal
 
-Selecting text in a chapter opens one popup that marks the passage and takes its note in the same step. Today the selection toolbar runs over about four rows, and its Add note opens a second popover for the note. The owner picked design E on 2026-11-28: labeled colours, with the note written in the same step.
+Selecting text in a chapter opens one popover that marks the passage and takes its note in the same step. Today the selection toolbar runs over about four rows, and its Add note opens a second popover for the note. On 2026-11-28 the owner picked the layout with labeled colour chips and the note written in the same step.
 
 ## Context
 
-- `docs/todos/done/T77-manual-marks-and-themes.md`: the kinds, colours and styles the popup offers.
+- `docs/todos/done/T77-manual-marks-and-themes.md`: the kinds, colours and styles the popover offers.
 - `apps/manual/public/scripts/notes.js`: the toolbar, the popover, its draft and its sheet.
 - `apps/manual/src/styles/components.css`: the popover's and the sheet's styles.
 
@@ -23,9 +23,9 @@ Selecting text in a chapter opens one popup that marks the passage and takes its
 
 **In scope**
 
-- One popup on a selection: Highlight or Underline, the mark named in text, each colour as a chip with its dot and name, the underline styles for an underline, an optional note, Save and Cancel.
+- One popover on a selection: Highlight or Underline, the mark named in text, each colour as a chip with its dot and name, the underline styles for an underline, an optional note, Save and Cancel.
 - Save with an empty note stores the plain mark; with text it stores the mark and the note. Ctrl+Enter or Cmd+Enter in the field saves, Escape cancels.
-- On a narrow window the popup is a bottom sheet above the on-screen keyboard, with the note field first and a full-width Save.
+- On a narrow window the popover is a bottom sheet above the on-screen keyboard, with the note field first and a full-width Save.
 - The tests and the browser checks for the new flow.
 
 **Out of scope**
@@ -36,12 +36,12 @@ Selecting text in a chapter opens one popup that marks the passage and takes its
 ## Tasks
 
 - [x] Replace the selection toolbar with the popover's draft.
-- [x] Lay out design E and the phone sheet.
+- [x] Lay out the labeled-chip popover and the phone sheet.
 - [x] Update the unit tests, the browser checks, the README and BK24.
 
 ## Acceptance criteria
 
-- [x] A selection, a choice of mark and Save store a mark in one press; a note written in the same popup is stored with it.
+- [x] A selection, a choice of mark and Save store a mark in one press; a note written in the same popover is stored with it.
 - [x] `pnpm check`, `pnpm typecheck` and the manual's tests and build pass, and the browser checks pass in Chromium.
 
 ## Tests
@@ -54,7 +54,7 @@ Selecting text in a chapter opens one popup that marks the passage and takes its
 
 ## Risks and open questions
 
-- A popover opened while a pointer is down closes on its release, so the popup opens once the pointer is up.
+- A popover opened while a pointer is down closes on its release, so the popover opens once the pointer is up.
 
 ## Definition of done
 
@@ -67,8 +67,8 @@ Selecting text in a chapter opens one popup that marks the passage and takes its
 
 ## Outcome
 
-A selection now opens the popover that a click on a mark opens, laid out as design E, and the selection toolbar is gone. The popover names the mark in words, shows every colour as a chip with its dot and name, adds the styles for an underline, and takes an optional note; Save stores the mark, and the note with it when the field holds one. On a phone it is design D's sheet, with the field first and a full-width Save. The stored value is still version 2.
+A selection now opens the popover that a click on a mark opens, laid out with labeled colour chips, and the selection toolbar is gone. The popover names the mark in words, shows every colour as a chip with its dot and name, adds the styles for an underline, and takes an optional note; Save stores the mark, and the note with it when the field holds one. On a phone it is a bottom sheet, with the field first and a full-width Save. The stored value is still version 2.
 
-- **Decisions.** The popover is offered without taking focus or clearing the selection, so a reader can still extend or copy the passage. The first choice, a press in the field or Alt+Shift+N takes it up, and the mark then previews in the text; drawing it earlier would change the article's nodes under the live selection. A drag opens the popover once the pointer is up, because the browser's light dismiss closes a popover shown between a press and its release ([fact-check row T85-2](../../plans/reviews/fact-check-build-book.md#t85-one-popup-marks-a-passage-and-takes-its-note)). A selection of a passage that already holds a mark offers that mark's own popover. Without the Popover API a selection offers nothing, and Alt+Shift+N and the Notes button open the panel with the selected text.
+- **Decisions.** The popover is offered without taking focus or clearing the selection, so a reader can still extend or copy the passage. The first choice, a press in the field or Alt+Shift+N takes it up, and the mark then previews in the text; drawing it earlier would change the article's nodes under the live selection. A drag opens the popover once the pointer is up, because the browser's light dismiss closes a popover shown between a press and its release ([fact-check row T85-2](../../plans/reviews/fact-check-build-book.md#t85-one-popover-marks-a-passage-and-takes-its-note)). A selection of a passage that already holds a mark offers that mark's own popover. Without the Popover API a selection offers nothing, and Alt+Shift+N and the Notes button open the panel with the selected text.
 - **Found on the way.** WebKit sized the popover to the window and stretched its rows, on `main` too; `align-content: start` fixes it (row T85-3). A popover flipped above its passage grew over it when Underline added the styles row, so the popover is placed again after every render.
 - **Not checked.** Firefox and a real iPhone were not run. The keyboard Tab checks of `check:notes-panel` and `check:note-popover` fail in WebKit on `main` as well (row T85-5), and `check:header` still fails at 761 and 800 pixels as T77 recorded.

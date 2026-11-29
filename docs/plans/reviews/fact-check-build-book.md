@@ -1442,7 +1442,7 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T77-9 | The four sets added for design D, Paper dark, Slate dark, Forest light and High contrast dark, pass the same contrast pairs as the other six themes: text on the page 13.35:1, 14.18:1, 14.33:1 and 21:1; text on their highlights 7.69:1 or more; the accent on their highlights 3.96:1 or more; their underlines 3.53:1 or more on the page, 4.5:1 or more in High contrast dark | `book-tokens.json`, todo, PR description | ✅ | `test/contrast.test.ts` recomputes all 260 text pairs and every non-text and decorative pair of the ten themes from the shipped `tokens.css` and `themes.css` on 2026-11-28 and passes |
 | T77-10 | After seeing four design options on 2026-11-28, the owner asked for the mode (light, dark or matching the device) to be its own control and for a light and a dark version of Paper, Slate, Forest and High contrast, and picked design D | Todo, README | ✅ | The owner's messages in the session of 2026-11-28, after the design page of the four options; no public source |
 
-## T85: one popup marks a passage and takes its note
+## T85: one popover marks a passage and takes its note
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
