@@ -1,11 +1,11 @@
-// What the book's two Playwright checks share (notes-browser-check.mjs and touch-fields-check.mjs): loading Playwright,
-// the allowlisted environment a browser runs with, a static server over the built book and a text selection helper.
+// What the book's Playwright checks and the T81a tool-calling runner share: loading Playwright, the allowlisted
+// environment a browser runs with, a static server, the nearest installed tool and text selection helpers.
 import { execFileSync } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The built book, `apps/manual/dist/`. */
@@ -16,14 +16,54 @@ export const browserEnv = { PATH: process.env.PATH ?? "", HOME: tmpdir(), LANG: 
 
 const require = createRequire(import.meta.url);
 
-/** Playwright from the workspace, or else from npm's global folder, where the cloud sessions install it. */
-export function loadPlaywright() {
-  try {
-    return require("playwright");
-  } catch {
-    const global = execFileSync("npm", ["root", "-g"], { encoding: "utf8", env: browserEnv }).trim();
-    return createRequire(join(global, "x.js"))("playwright");
+/** Whether `error` says only that a module is not installed, as against a module that is there but fails to load. */
+const isMissing = (error) => error?.code === "MODULE_NOT_FOUND" || error?.code === "ERR_MODULE_NOT_FOUND";
+
+const NOT_INSTALLED =
+  "Playwright is not installed: add playwright or playwright-core to the workspace, install playwright globally, " +
+  "or name a playwright-core folder with --playwright <path> or PLAYWRIGHT_CORE";
+
+/**
+ * Playwright: `playwright` or `playwright-core` from the workspace, else the package folder `explicit` names, else
+ * `playwright` from npm's global folder, where the cloud sessions install it. Throws when none of them loads.
+ */
+export function loadPlaywright(explicit) {
+  for (const name of ["playwright", "playwright-core"]) {
+    try {
+      return require(name);
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+    }
   }
+  if (explicit !== undefined) {
+    try {
+      return createRequire(join(explicit, "x.js"))(explicit);
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      throw new Error(`${NOT_INSTALLED}; ${explicit} holds no Playwright`, { cause: error });
+    }
+  }
+  let global;
+  try {
+    global = execFileSync("npm", ["root", "-g"], { encoding: "utf8", env: browserEnv }).trim();
+  } catch (error) {
+    throw new Error(NOT_INSTALLED, { cause: error });
+  }
+  try {
+    return createRequire(join(global, "x.js"))("playwright");
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+    throw new Error(NOT_INSTALLED, { cause: error });
+  }
+}
+
+/** The nearest `node_modules/.bin/<name>` above this app. */
+export function nearestBin(name) {
+  for (let dir = fileURLToPath(new URL("../..", import.meta.url)); dir !== dirname(dir); dir = dirname(dir)) {
+    const bin = join(dir, "node_modules", ".bin", name);
+    if (existsSync(bin)) return bin;
+  }
+  throw new Error(`${name} is not installed; run pnpm install`);
 }
 
 const TYPES = {
@@ -37,19 +77,58 @@ const TYPES = {
   ".wasm": "application/wasm",
 };
 
-/** Serves `dist/` on a loopback port and resolves with the server and its origin. A missing path gets 404.html. */
-export async function serveDist() {
+/**
+ * Serves the folder `root` on a loopback port and resolves with the server and its origin. A folder serves its
+ * index.html. A missing path gets the `fallback` file when one is named, or a plain 404. `port` 0 takes a free port,
+ * and `noStore` tells the browser to cache nothing.
+ */
+export async function serveDir(root, { port = 0, fallback, noStore = false } = {}) {
   const server = createServer((request, response) => {
-    const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname));
-    let file = join(dist, path);
-    if (!file.startsWith(dist) || !existsSync(file)) file = join(dist, "404.html");
-    else if (statSync(file).isDirectory()) file = join(file, "index.html");
+    let path;
+    try {
+      path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname));
+    } catch {
+      response.statusCode = 400;
+      response.end("bad request");
+      return;
+    }
+    // `root` may end in a separator (dist/ does) or not; either way a path must sit inside it, not beside it.
+    const base = root.endsWith(sep) ? root : root + sep;
+    const inside = (candidate) => candidate === base.slice(0, -1) || candidate.startsWith(base);
+    let file = join(root, path);
+    if (inside(file) && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    if (!inside(file) || !existsSync(file)) {
+      if (fallback === undefined) {
+        response.statusCode = 404;
+        response.end("not found");
+        return;
+      }
+      file = join(root, fallback);
+    }
     response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-    createReadStream(file).pipe(response);
+    if (noStore) response.setHeader("cache-control", "no-store");
+    const stream = createReadStream(file);
+    stream.on("error", () => {
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+      response.removeHeader("content-type");
+      response.removeHeader("cache-control");
+      response.statusCode = 404;
+      response.end("not found");
+    });
+    stream.pipe(response);
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", resolve);
+  });
   return { server, origin: `http://127.0.0.1:${server.address().port}` };
 }
+
+/** Serves `dist/` on a free loopback port. A missing path gets 404.html. */
+export const serveDist = () => serveDir(dist, { fallback: "404.html" });
 
 /**
  * Selects `length` characters, from `from`, inside the first text node long enough in the n-th long paragraph. The

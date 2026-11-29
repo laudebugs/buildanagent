@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T81a](T81a-playground-tool-calling-spike.md), [T80a](../done/T80a-playground-panel.md) |
+| Depends on | [T81a](../done/T81a-playground-tool-calling-spike.md), [T80a](../done/T80a-playground-panel.md) |
 | Size | M |
 
 ## Goal
@@ -16,7 +16,7 @@ Put the winning model and bridge from T81a behind the playground, so a listing's
 ## Context
 
 - [`browser-playground.md`](../../research/book/browser-playground.md), "WebLLM is the closest runtime" and "The offline worker needs no change".
-- [T81a](T81a-playground-tool-calling-spike.md): its report names the bridge, the models and the outcome this todo builds on. If the outcome is "the scripted model only", this todo builds nothing and the owner decides what follows.
+- [T81a](../done/T81a-playground-tool-calling-spike.md) and [its report](../../research/book/tool-calling-on-small-browser-models.md): Qwen3 1.7B and 4B pass and 0.6B fails. The engine's tool-call path is the manual JSON bridge (`apps/manual/src/playground/local-model/manual-bridge.ts`), which writes the tool schemas into the system prompt and constrains each reply with WebLLM's JSON mode. WebLLM's own `tools` parameter refused every Qwen3 run, because web-llm 0.2.89 accepts it only for Hermes models. Qwen3 1.7B is the default model.
 - [ADR 0059](../../decisions/0059-offline-manual-service-worker.md) and `apps/manual/src/offline/`: the worker deletes only caches whose names start with `manual-` and never stores or serves a request that is cross-origin, not a GET, ranged or outside the build's list.
 - `apps/manual/public/_headers`: `connect-src` must name the weights' host.
 
@@ -25,7 +25,7 @@ Put the winning model and bridge from T81a behind the playground, so a listing's
 **In scope**
 
 - WebLLM (`@mlc-ai/web-llm`, pinned exactly, at least a week old) in a worker on the host page, loaded only when the reader picks a local model.
-- An adapter that answers `POST {baseURL}/chat/completions` from the engine for the frame's `fetch` shim, with streaming, and the tool-call bridge T81a chose.
+- An adapter that answers `POST {baseURL}/chat/completions` from the engine for the frame's `fetch` shim, with streaming, and the manual JSON bridge as its tool-call path.
 - Failure states in words: no WebGPU, a failed download, an interrupted download that resumes, out of memory, and a model that stops mid-loop. A reader without WebGPU gets the scripted model.
 - `connect-src` in `_headers` for the weights' host and, for WebLLM's defaults, the host of its model libraries, with the header test from T79 extended. Where the weights live (Hugging Face or R2) is the owner's open question 1; build for Hugging Face, the design's default, behind one setting.
 - A service-worker regression test: with a model cache present and a fetch for cross-origin weights, the worker neither stores nor serves them, and an update's cache cleanup leaves the model cache alone.
@@ -37,7 +37,7 @@ Put the winning model and bridge from T81a behind the playground, so a listing's
 ## Tasks
 
 - [ ] Add the worker, its lazy load and the message protocol to the existing bridge.
-- [ ] Add the adapter and the tool-call bridge from T81a, with tests over recorded model output.
+- [ ] Add the adapter and the manual JSON bridge from T81a, with tests over recorded model output.
 - [ ] Add the failure states and the no-WebGPU fallback.
 - [ ] Extend `_headers` and its test.
 - [ ] Add the service-worker regression test beside the offline worker's tests.

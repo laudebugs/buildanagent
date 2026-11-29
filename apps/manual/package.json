@@ -44,7 +44,7 @@
     "registers:format": "tsx scripts/format-registers.ts",
     "tokens": "tsx scripts/generate-tokens.ts",
     "anatomy:css": "tsx scripts/generate-anatomy-css.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p src/playground/shims/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/playground/shims/tsconfig.json && tsc -p spikes/tool-calling/example-shims/tsconfig.json",
     "test": "vitest run && node --test scripts/*.test.mjs && tsx scripts/switch-report.ts",
     "check:playground-editor": "node scripts/playground-editor-check.mjs"
   },
@@ -79,6 +79,8 @@
   "devDependencies": {
     "@buildanagent/gateway": "workspace:*",
     "@buildanagent/sdk": "workspace:*",
+    "@huggingface/transformers": "4.3.2",
+    "@mlc-ai/web-llm": "0.2.89",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/unist": "3.0.3",

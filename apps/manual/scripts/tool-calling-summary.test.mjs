@@ -1,0 +1,67 @@
+// Tests for the T81a summary's unmeasured rows and for serveDir's path handling. No browser runs.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { serveDir } from "./lib/browser-check.mjs";
+import { notMeasured, summarise } from "./tool-calling-summary.mjs";
+
+const cell = { runtime: "webllm", bridge: "chat", model: "m", size: "small" };
+const row = (extra) => ({ cell, listing: "a", ...extra });
+
+test("notMeasured trusts the explicit field", () => {
+  assert.equal(notMeasured({ outcome: "finished", unmeasured: true }), true);
+  assert.equal(notMeasured({ outcome: "runtime-error", detail: "the page failed: boom" }), false);
+});
+
+test("notMeasured falls back to Playwright's closed-target text on old rows", () => {
+  assert.equal(
+    notMeasured({ outcome: "runtime-error", detail: "Target page, context or browser has been closed" }),
+    true,
+  );
+  assert.equal(notMeasured({ outcome: "timeout", detail: "Target closed" }), false);
+});
+
+test("summarise counts an unmeasured row apart from the runs", () => {
+  const [result] = summarise([
+    row({ key: "1", outcome: "finished", durationMs: 10 }),
+    row({ key: "2", outcome: "runtime-error", detail: "x", unmeasured: true }),
+    row({ key: "3", outcome: "timeout" }),
+  ]);
+  assert.equal(result.runs, 2);
+  assert.equal(result.unmeasured, 1);
+  assert.equal(result.finished, 1);
+  assert.equal(result.share, 0.5);
+  assert.deepEqual(result.modes, { timeout: 1 });
+});
+
+test("serveDir serves inside its root, and refuses a path outside it or a malformed one", async () => {
+  const parent = mkdtempSync(join(tmpdir(), "serve-test-"));
+  const root = join(parent, "root");
+  mkdirSync(root);
+  writeFileSync(join(root, "a.txt"), "inside");
+  writeFileSync(join(parent, "secret.txt"), "outside");
+  const { server, origin } = await serveDir(root);
+  try {
+    const ok = await fetch(`${origin}/a.txt`);
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), "inside");
+    assert.equal((await fetch(`${origin}/missing.txt`)).status, 404);
+    assert.equal((await fetch(`${origin}/%zz`)).status, 400);
+    // fetch would normalise "..", so send the traversal raw, as an attacker would.
+    const { request } = await import("node:http");
+    const status = await new Promise((resolve, reject) => {
+      const req = request(`${origin}/..%2Fsecret.txt`, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(status, 404);
+  } finally {
+    server.close();
+    rmSync(parent, { recursive: true, force: true });
+  }
+});

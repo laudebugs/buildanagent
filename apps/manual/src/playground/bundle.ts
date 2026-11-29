@@ -116,8 +116,16 @@ function resolvedVersionOf(repoRoot: string, name: string, metafile: Metafile): 
   return readManifest(input.slice(0, input.indexOf(marker) + marker.length - 1)).version;
 }
 
-/** The esbuild options every playground build shares. */
-export function buildOptions(repoRoot: string, harnessDir: string, harness: PlaygroundHarness) {
+/**
+ * The esbuild options every playground build shares. `extraPlugins` run before the playground's own resolver, so a
+ * caller can resolve an import differently, as the tool-calling spike does to swap in a local model.
+ */
+export function buildOptions(
+  repoRoot: string,
+  harnessDir: string,
+  harness: PlaygroundHarness,
+  extraPlugins: readonly Plugin[] = [],
+) {
   return {
     absWorkingDir: repoRoot,
     bundle: true,
@@ -132,7 +140,7 @@ export function buildOptions(repoRoot: string, harnessDir: string, harness: Play
     logLevel: "silent" as const,
     // Packages an example imports, such as zod, resolve from its harness, at the versions the harness pins.
     nodePaths: [join(repoRoot, harnessDir, "node_modules")],
-    plugins: [playgroundResolver(repoRoot, harnessDir, harness)],
+    plugins: [...extraPlugins, playgroundResolver(repoRoot, harnessDir, harness)],
   };
 }
 
