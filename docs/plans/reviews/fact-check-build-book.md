@@ -1534,7 +1534,7 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| T81h-1 | Neither model met the go rule of 16 of 19, so neither got the full measurement: MiniCPM5 2B finished 13 and Qwen3.5 2B 6 | BK25 | ✅ | `tool-calling-spike-run/summary-native-formats-check.txt`, from `results-native-formats-check.jsonl`; the rule is in T81h's todo, confirmed by the owner on 2026-11-29 |
+| T81h-1 | Neither model met the go rule of 16 of 19, so neither got the full measurement: MiniCPM5 2B finished 13 and Qwen3.5 2B 6 | BK25 | ✅ | `tool-calling-spike-run/summary-native-formats-check.txt`, from `results-native-formats-check.jsonl`; the rule is in T81h's todo, which records the owner's go-ahead of 2026-11-29 as the reply "closed all other apps" |
 | T81h-2 | MiniCPM5 rose from 52% on the manual bridge to 68%, and Qwen3.5 fell from 51% to 32% | BK25 | ✅ | 49 and 48 of 95 in `summary-more-models.txt`; 13 and 6 of 19 in `summary-native-formats-check.txt` |
 | T81h-3 | In every failed run, Qwen3.5 answered in prose with no attempt at a tool call | BK25 | ✅ | All 13 `no-tool-call` rows for Qwen3.5 2B in `results-native-formats-check.jsonl`: no exchange's `raw` holds `<tool_call>`; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81h-1 to T81h-22, gives the detail |
 

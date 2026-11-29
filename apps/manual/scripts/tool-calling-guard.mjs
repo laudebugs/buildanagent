@@ -1,19 +1,29 @@
 // Runs the tool-calling spike's runner under a memory sampler that stops it before macOS runs out of memory. On
 // 2026-11-29 a run on a 16 GB M1 Pro restarted the machine, and later runs were stopped twice when free memory fell
 // below 25%; the runner's own guard reads memory only before each run, so a sampler outside it checks every 5 seconds.
-// The first stop sent SIGTERM, which the runner and its Chrome ignored, so the sampler sends SIGKILL to the runner's
-// whole process group. The results file keeps every finished run, and the same command resumes from there.
+// The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard sends SIGKILL.
+//
+// SIGKILL reaches the runner's process group, but Playwright starts Chrome detached, in a group of its own, and a
+// killed runner cannot close it. So the guard also kills every process whose command line names the runner's Chrome
+// profile. It stops the same way when a memory reading fails, since a guard that cannot read memory guards nothing,
+// and when it is interrupted itself, since the detached runner would otherwise outlive it.
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
 //          [--every 5] [--notes <file>] -- <the runner's own options>
-// It exits 0 when the runner finishes, 2 when the sampler stopped it, and the runner's code otherwise. macOS only:
-// it reads `memory_pressure -Q` and `sysctl vm.swapusage`.
-import { execFileSync, spawn } from "node:child_process";
+// It exits 0 when the runner finishes, 2 when the guard stopped it, and 1 when the runner failed. macOS only: it
+// reads `memory_pressure -Q` and `sysctl vm.swapusage`. The results file keeps every finished run, and the same
+// command resumes from there.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const RUNNER = fileURLToPath(new URL("./tool-calling-spike.mjs", import.meta.url));
+
+/** The runner's default Chrome profile, as tool-calling-spike.mjs sets it. */
+const DEFAULT_PROFILE = join(homedir(), "Library", "Caches", "buildanagent-tool-calling", "chrome-profile");
 
 /** The free-memory percentage in `memory_pressure -Q`'s output. */
 export function freePercentOf(output) {
@@ -38,16 +48,18 @@ export function stopReason({ freePercent, swapGrowthMb }, { minFreePercent, maxS
   return undefined;
 }
 
-const sample = () => ({
-  freePercent: freePercentOf(execFileSync("memory_pressure", ["-Q"], { encoding: "utf8" })),
-  swapMb: swapUsedMbOf(execFileSync("sysctl", ["vm.swapusage"], { encoding: "utf8" })),
-});
+/** A positive number from an option's text, or an error that names the option. */
+function positive(name, text) {
+  const value = Number(text);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`--${name} must be a positive number, not "${text}"`);
+  return value;
+}
 
-function main() {
-  if (process.platform !== "darwin") throw new Error("the guard reads macOS's memory tools, so it runs only on macOS");
-  const split = process.argv.indexOf("--");
-  const own = split === -1 ? process.argv.slice(2) : process.argv.slice(2, split);
-  const passed = split === -1 ? [] : process.argv.slice(split + 1);
+/** The guard's options, before `--`, and the runner's, after it, with the guard's checked and defaulted. */
+export function guardOptions(argv) {
+  const split = argv.indexOf("--");
+  const own = split === -1 ? argv : argv.slice(0, split);
+  const passed = split === -1 ? [] : argv.slice(split + 1);
   const { values } = parseArgs({
     args: own,
     options: {
@@ -57,23 +69,38 @@ function main() {
       notes: { type: "string" },
     },
   });
-  const limits = {
-    minFreePercent: Number(values["min-free-percent"]),
-    maxSwapGrowthMb: Number(values["max-swap-growth-gb"]) * 1024,
+  const profile = passed.indexOf("--profile");
+  return {
+    limits: {
+      minFreePercent: positive("min-free-percent", values["min-free-percent"]),
+      maxSwapGrowthMb: positive("max-swap-growth-gb", values["max-swap-growth-gb"]) * 1024,
+    },
+    everyMs: positive("every", values.every) * 1000,
+    notes: values.notes,
+    passed,
+    profile: profile === -1 ? DEFAULT_PROFILE : (passed[profile + 1] ?? DEFAULT_PROFILE),
   };
+}
+
+const sample = () => ({
+  freePercent: freePercentOf(execFileSync("memory_pressure", ["-Q"], { encoding: "utf8" })),
+  swapMb: swapUsedMbOf(execFileSync("sysctl", ["vm.swapusage"], { encoding: "utf8" })),
+});
+
+function main() {
+  if (process.platform !== "darwin") throw new Error("the guard reads macOS's memory tools, so it runs only on macOS");
+  const options = guardOptions(process.argv.slice(2));
   const note = (line) => {
     console.error(`guard: ${line}`);
-    if (values.notes) appendFileSync(values.notes, `--- ${line}\n`);
+    if (options.notes) appendFileSync(options.notes, `--- ${line}\n`);
   };
   const start = sample();
   note(`started ${new Date().toISOString()}: ${start.freePercent}% free, ${start.swapMb} MB swap`);
-  // Detached, so the runner leads its own process group and one signal reaches its Chrome too.
-  const runner = spawn(process.execPath, [RUNNER, ...passed], { stdio: "inherit", detached: true });
+  // Detached, so the runner leads its own process group and one signal reaches it and its children.
+  const runner = spawn(process.execPath, [RUNNER, ...options.passed], { stdio: "inherit", detached: true });
   let stopped = false;
-  const timer = setInterval(() => {
-    const now = sample();
-    const reason = stopReason({ freePercent: now.freePercent, swapGrowthMb: now.swapMb - start.swapMb }, limits);
-    if (reason === undefined || stopped) return;
+  const stop = (reason) => {
+    if (stopped) return;
     stopped = true;
     note(`stopped by the guard at ${new Date().toISOString()}: ${reason}`);
     try {
@@ -81,10 +108,32 @@ function main() {
     } catch {
       runner.kill("SIGKILL");
     }
-  }, Number(values.every) * 1000);
-  runner.on("exit", (code) => {
+    spawnSync("pkill", ["-9", "-f", options.profile]);
+  };
+  const timer = setInterval(() => {
+    try {
+      const now = sample();
+      const reason = stopReason(
+        { freePercent: now.freePercent, swapGrowthMb: now.swapMb - start.swapMb },
+        options.limits,
+      );
+      if (reason !== undefined) stop(reason);
+    } catch (error) {
+      stop(`a memory reading failed, so the guard cannot watch the run: ${error.message}`);
+    }
+  }, options.everyMs);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(`the guard received ${signal}`));
+  runner.on("error", (error) => {
     clearInterval(timer);
-    process.exit(stopped ? 2 : (code ?? 1));
+    note(`the runner could not start: ${error.message}`);
+    process.exit(1);
+  });
+  runner.on("exit", (code, signal) => {
+    clearInterval(timer);
+    if (stopped) process.exit(2);
+    const how = signal === null ? `with code ${code}` : `on ${signal}`;
+    note(`the runner ended ${how} at ${new Date().toISOString()}`);
+    process.exit(code === 0 ? 0 : 1);
   });
 }
 
