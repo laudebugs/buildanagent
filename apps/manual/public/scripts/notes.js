@@ -2359,6 +2359,9 @@ class Notes {
     this.popShare.hidden = !subject.stored || subject.lost;
     this.popRemove.hidden = !subject.stored;
     if (blocked) this.popMessage.textContent = subject.problem;
+    // The styles row comes and goes with the kind, so a popover flipped above its passage is placed again and never
+    // grows over it.
+    this.placePop();
   }
 
   /** The count under the field, such as "45 / 500", which the field names as its description. */

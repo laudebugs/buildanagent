@@ -447,6 +447,10 @@ async function run(name, context) {
     `${name}: the passage is too near the window's foot for the popover to fit below`,
   );
   checkPlaced(s, `${name} near the foot`, "above");
+  // Underline adds the styles row; the popover grows upward and still ends above the passage.
+  await page.click(".notes-pop [data-pick='kind:underline']");
+  s = await read(page);
+  checkPlaced(s, `${name} near the foot, as an underline`, "above");
   await page.keyboard.press("Escape");
 
   // 9. A passage near the column's right edge keeps the popover inside the column.
