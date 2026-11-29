@@ -18,7 +18,10 @@
 //                                 smallest first
 //   --bridges tools,manual,transformers
 //                                 WebLLM's tools parameter, the manual JSON-mode bridge, and Transformers.js's tools
-//                                 (default: all three for the Qwen3 sizes, manual for T81f's models)
+//                                 (default: all three for the Qwen3 sizes, manual for T81f's models); `native`, the
+//                                 bridge that speaks the model's own tool-call format (spikes/tool-calling/
+//                                 native-bridge.ts), takes only qwen3.5-2b and minicpm5-2b (NATIVE_FAMILIES) and
+//                                 needs --out
 //   --runs 5                      runs per listing in each cell
 //   --listings all                listing names or name prefixes, comma-separated, such as 03,05-order (default: all)
 //   --out <file>                  the results file (default: docs/research/book/tool-calling-spike-run/results.jsonl
@@ -163,6 +166,13 @@ export const MORE_MODELS = {
   },
 };
 
+/**
+ * The models the native bridge speaks to, with their tool-call family: the two whose official chat templates
+ * test/native-formats.test.ts renders and compares with the bridge's prompt, at the revisions in
+ * spikes/tool-calling/native-formats/pins.json.
+ */
+export const NATIVE_FAMILIES = { "qwen3.5-2b": "qwen3.5", "minicpm5-2b": "minicpm5" };
+
 /** Every model the runner knows: T81a's Qwen3 sizes, then T81f's. */
 const ALL_MODELS = {
   ...MODELS,
@@ -196,6 +206,7 @@ const LOADED_GB = {
 const BRIDGES = {
   tools: { runtime: "webllm", bridge: "tools" },
   manual: { runtime: "webllm", bridge: "manual" },
+  native: { runtime: "webllm", bridge: "native" },
   transformers: { runtime: "transformers", bridge: "tools" },
 };
 
@@ -223,7 +234,8 @@ export function smallestFirst(models) {
  * The default bridges and results file for a set of models. T81a's Qwen3 sizes default to every bridge and to T81a's
  * file; T81f's models default to the manual bridge, the only one they can run, and to T81f's file. A set that mixes
  * the two needs --out, so neither measurement's file takes the other's runs by accident, and a bridge a model has no
- * runtime for is refused.
+ * runtime for is refused. The native bridge takes only the models in NATIVE_FAMILIES, and it needs --out, so its runs
+ * never land in T81a's or T81f's file.
  */
 export function resolveModelSet(models, bridges, out) {
   const more = models.filter((key) => key in MORE_MODELS);
@@ -236,6 +248,16 @@ export function resolveModelSet(models, bridges, out) {
     const runtime = BRIDGES[name]?.runtime;
     const missing = models.filter((key) => runtime !== undefined && ALL_MODELS[key][runtime] === undefined);
     if (missing.length > 0) throw new Error(`--bridges ${name} has no ${runtime} build for ${missing.join(", ")}`);
+    if (name === "native") {
+      const other = models.filter((key) => !(key in NATIVE_FAMILIES));
+      if (other.length > 0) {
+        throw new Error(
+          `--bridges native speaks only ${Object.keys(NATIVE_FAMILIES).join(" and ")}, whose templates the offline ` +
+            `test checks; not ${other.join(", ")}`,
+        );
+      }
+      if (out === undefined) throw new Error("--bridges native: pass --out to name the results file");
+    }
     if (name === "tools" && more.length > 0) {
       throw new Error(`--bridges tools: web-llm 0.2.89 refuses ${more.join(", ")}, which are not Hermes 2 Pro or 3 8B`);
     }
@@ -382,6 +404,7 @@ function cellsOf(opts) {
           thinking: opts.thinking,
           ...(model.thinkingSwitch === undefined ? {} : { thinkingSwitch: model.thinkingSwitch }),
           ...(model.libraryCommit === undefined ? {} : { libraryCommit: model.libraryCommit }),
+          ...(bridge === "native" ? { nativeFamily: NATIVE_FAMILIES[size] } : {}),
         },
       };
     }),

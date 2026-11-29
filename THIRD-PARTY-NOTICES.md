@@ -103,6 +103,19 @@ The book's playground editor (`apps/manual/src/playground/editor/`) bundles the 
 
 TypeScript 6.0.3 runs in the editor's worker because TypeScript 7 has no JavaScript API. `esbuild-wasm` ships as a `.wasm` file that the book serves from its own site, and Prettier loads on the first press of Format.
 
+## The tool-calling spike keeps two chat templates and two chat configs, unchanged, under Apache-2.0
+
+The spike's native bridge is tested against the files that define two models' prompts, so [`apps/manual/spikes/tool-calling/native-formats/upstream/`](apps/manual/spikes/tool-calling/native-formats/upstream/) keeps byte-for-byte copies of them, downloaded on 2026-11-29. [`pins.json`](apps/manual/spikes/tool-calling/native-formats/pins.json) beside the folder records each file's repository, commit and SHA-256, and the test fails when a copy differs from its hash. Biome skips the folder, so formatting never changes a byte. Every row is Apache-2.0, the licence each model card states; the licence text is [LICENSE-APACHE](LICENSE-APACHE). The model repositories ship no NOTICE file at these commits.
+
+| File here | Upstream repository and file | Commit | Licence |
+|---|---|---|---|
+| `qwen3.5-2b.chat_template.jinja` | [Qwen/Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) `chat_template.jinja` | `15852e8c1636` | Apache-2.0 |
+| `qwen3.5-2b.mlc-chat-config.json` | [mlc-ai/Qwen3.5-2B-q4f16_1-MLC](https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC) `mlc-chat-config.json` | `dd74e9c8a20c` | Apache-2.0, as a conversion of Qwen/Qwen3.5-2B; the build's card names no licence of its own |
+| `minicpm5-2b.chat_template.jinja` | [openbmb/MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) `chat_template.jinja` | `42433e90dad9` | Apache-2.0 |
+| `minicpm5-2b.mlc-chat-config.json` | [mlc-ai/MiniCPM5-2B-q4f16_1-MLC](https://huggingface.co/mlc-ai/MiniCPM5-2B-q4f16_1-MLC) `mlc-chat-config.json` | `dde85332796a` | Apache-2.0, as the build's card states |
+
+The builds' tokenizers are not committed. `pnpm --filter @buildanagent/manual native-tokens` downloads them at the pinned commits into a cache outside the repository.
+
 ## Quotations elsewhere are short, attributed excerpts
 
 Two kinds of third-party text appear outside the mirrors, both as short quotations with attribution. First, the practitioner research in [`docs/research/practitioners/`](docs/research/practitioners/) quotes Hacker News comments, each credited to its author with a link to the comment. The raw comment corpus stays in a gitignored folder, so the repo does not distribute it ([corpus.md](docs/research/practitioners/corpus.md)). Second, [`twelve-factor-agents.md`](docs/research/external-designs/twelve-factor-agents.md) quotes HumanLayer's "12-factor agents" essay, whose prose is licensed CC BY-SA 4.0; because of that share-alike term, the repo quotes the essay briefly and does not mirror it. These quotations remain the work of their authors.

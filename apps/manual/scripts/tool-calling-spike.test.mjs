@@ -1,4 +1,4 @@
-// Tests for the runner's timeout and resume logic, and for its extra models' entries. No browser runs: a promise
+// Tests for the runner's timeout and resume logic, for its extra models' entries and for the native bridge's option. No browser runs: a promise
 // that never settles stands in for a stalled page.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import {
   evaluateWithin,
   finishedKeys,
   MORE_MODELS,
+  NATIVE_FAMILIES,
   PageStalled,
   RESULTS,
   RESULTS_MORE,
@@ -101,4 +102,20 @@ test("resolveModelSet keeps the Qwen3 defaults, sends the extra models to the ma
   assert.equal(resolveModelSet(["1.7b", "lfm2.5-1.2b"], "manual", "/tmp/x.jsonl").out, "/tmp/x.jsonl");
   assert.throws(() => resolveModelSet(["lfm2.5-1.2b"], "transformers", undefined), /no transformers build/);
   assert.throws(() => resolveModelSet(["ministral3-3b"], "tools", undefined), /refuses ministral3-3b/);
+});
+
+test("resolveModelSet takes --bridges native only for the two checked models, and only with --out", () => {
+  assert.deepEqual(Object.keys(NATIVE_FAMILIES).sort(), ["minicpm5-2b", "qwen3.5-2b"]);
+  for (const key of Object.keys(NATIVE_FAMILIES)) assert.ok(key in MORE_MODELS, `${key} is one of T81f's models`);
+  assert.deepEqual(resolveModelSet(["minicpm5-2b", "qwen3.5-2b"], "native", "/tmp/native.jsonl"), {
+    bridges: "native",
+    out: "/tmp/native.jsonl",
+  });
+  assert.equal(resolveModelSet(["qwen3.5-2b"], "manual,native", "/tmp/x.jsonl").bridges, "manual,native");
+  assert.throws(
+    () => resolveModelSet(["qwen3.5-2b", "lfm2.5-1.2b"], "native", "/tmp/x.jsonl"),
+    /--bridges native speaks only qwen3\.5-2b and minicpm5-2b.*not lfm2\.5-1\.2b/,
+  );
+  assert.throws(() => resolveModelSet(["1.7b"], "native", "/tmp/x.jsonl"), /not 1\.7b/);
+  assert.throws(() => resolveModelSet(["qwen3.5-2b"], "native", undefined), /--bridges native: pass --out/);
 });
