@@ -314,7 +314,7 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.click(".playground__close");
   await tryIt.click();
   assert.equal(await page.textContent(".playground__widen span"), "Hide the chapter");
-  assert.equal(await page.getAttribute(".playground__widen", "aria-pressed"), "false");
+  assert.equal(await page.getAttribute(".playground__widen", "aria-label"), "Hide the chapter");
 
   // Folding leaves a rail that brings the panel back; the chapter gets the width.
   await page.click(".playground__fold");

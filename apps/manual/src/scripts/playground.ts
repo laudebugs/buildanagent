@@ -95,9 +95,12 @@ function nameOf(listing: Listing): string {
 
 const textOf = (root: Element, selector: string) => root.querySelector(selector)?.textContent?.trim() ?? "";
 
+/** Whether the manifest holds an example for `listing`. */
+const hasExample = (manifest: PanelManifest, listing: Listing) => manifest.examples[listing.file] !== undefined;
+
 /** Whether `listing`'s tab runs on the reader's local model: only our SDK's and the AI SDK's listings do so far. */
 function usesLocalModel(manifest: PanelManifest, listing: Listing, models: ModelController): boolean {
-  return manifest.examples[listing.file] !== undefined && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
+  return hasExample(manifest, listing) && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
 }
 
 /** A listing's title as its caption reads, without the definitions that a glossary term in it carries for hovering. */
@@ -335,7 +338,6 @@ class Panel {
     this.#divider.tabIndex = 0;
 
     this.#widen.type = "button";
-    this.#widen.setAttribute("aria-pressed", "false");
     this.#widen.setAttribute("aria-label", "Hide the chapter");
     this.#widen.append(icon(ICON_PATHS.widen), element("span", "playground__widen-text", "Hide the chapter"));
     this.#fold.type = "button";
@@ -408,9 +410,14 @@ class Panel {
   }
 
   /** Opens the panel on `listing`, with every tab of its group, the listing's own tab selected. */
-  open(listing: Listing, opener: HTMLElement): void {
+  /** Records the button that opened the panel and marks it, and no other opener, as expanded. */
+  #markOpener(opener: HTMLElement): void {
     this.#opener = opener;
     for (const each of this.#openers) each.setAttribute("aria-expanded", String(each === opener));
+  }
+
+  open(listing: Listing, opener: HTMLElement): void {
+    this.#markOpener(opener);
     const group = groupOf(listing);
     // The group holds its own copies of the listings, so the opened one is found by its figure.
     this.#show(
@@ -430,8 +437,7 @@ class Panel {
   #choose(group: Group): void {
     const opener = [...this.#openers].find((each) => group.some((member) => member.figure.contains(each)));
     if (opener !== undefined) {
-      this.#opener = opener;
-      for (const each of this.#openers) each.setAttribute("aria-expanded", String(each === opener));
+      this.#markOpener(opener);
     }
     this.#show(group, undefined);
   }
@@ -461,7 +467,7 @@ class Panel {
    * line that names the scripted model for a runnable tab that cannot, and leaves the row for a tab that does not run.
    */
   #syncModel(listing: Listing | undefined): void {
-    const runnable = listing !== undefined && this.manifest.examples[listing.file] !== undefined;
+    const runnable = listing !== undefined && hasExample(this.manifest, listing);
     const local = listing !== undefined && usesLocalModel(this.manifest, listing, this.models);
     this.#modelGroup.hidden = !runnable;
     this.#picker.hidden = !local;
@@ -555,11 +561,11 @@ class Panel {
 
   /** Says whether the chapter is hidden, on the button that hides and shows it. */
   #setWideLabel(wide: boolean): void {
-    this.#widen.setAttribute("aria-pressed", String(wide));
     const text = wide ? "Show the chapter" : "Hide the chapter";
     const label = this.#widen.querySelector("span");
     if (label) label.textContent = text;
-    // A narrow panel hides the words and keeps the icon, so the name is set apart from them.
+    // A narrow panel hides the words and keeps the icon, so the name is set apart from them. The name itself says
+    // the state, so the button is not also a pressed toggle, which would read the state twice.
     this.#widen.setAttribute("aria-label", text);
   }
 
@@ -683,7 +689,7 @@ async function start(): Promise<void> {
     return;
   }
   if (!isManifest(manifest)) return;
-  const runnable = listings.filter((listing) => manifest.examples[listing.file] !== undefined);
+  const runnable = listings.filter((listing) => hasExample(manifest, listing));
   const first = runnable[0];
   if (first === undefined) return;
   const panel = new Panel(manifest);

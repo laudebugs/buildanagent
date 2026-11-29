@@ -382,7 +382,7 @@ export class ModelController {
     toggle.setAttribute("aria-controls", id);
     const toggleBadge = element("span", "playground-models__badge");
     toggleBadge.setAttribute("aria-hidden", "true");
-    // The row's heading says "Model to run", so the button shows the name; the prefix stays for the button's own text.
+    // The row's heading says "Model to run", so the button shows the name; the prefix is hidden from the eye and stays in the button's name.
     const toggleName = element("span", "playground-models__current");
     const toggleLabel = element("span", "playground-models__label");
     toggleName.append(element("span", "playground-models__prefix", "Model: "), toggleLabel);

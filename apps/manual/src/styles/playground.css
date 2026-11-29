@@ -442,9 +442,18 @@ html[data-playground-wide] .playground__divider {
    its icon, and the model button leaves its state to the status line below; each keeps its accessible name. */
 @container playground-panel (width < 44rem) {
   .playground__widen-text,
-  .playground__tab:not([aria-selected="true"]) .playground__tab-name,
-  .playground-models__state {
+  .playground__tab:not([aria-selected="true"]) .playground__tab-name {
     display: none;
+  }
+
+  /* The state leaves the eye and stays in the button's name. */
+  .playground-models__state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* The toggle starts after the title, so a list hung from it would run off a narrow panel; it hangs from the sticky
@@ -865,8 +874,14 @@ p.playground__problem {
   display: none;
 }
 
+/* Hidden from the eye, not from the button's name: the name keeps its "Model:". */
 .playground-models__prefix {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .playground-models__toggle {
