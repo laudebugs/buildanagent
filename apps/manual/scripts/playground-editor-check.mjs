@@ -11,12 +11,17 @@
 // - an edit relabels Run, and the line beside it names esbuild and its size; Run downloads it, with progress, compiles
 //   the edit and runs it, and an edit to the tool's name changes the result;
 // - an import the playground does not have shows as a compile error in the strip, not the console;
-// - Reset brings back the book's text, and Tab leaves the editor.
+// - Reset brings back the book's text, and Tab leaves the editor;
+// - a focused editor's ring is exactly 2 CSS px of the accent on every edge, in every palette of themes.css, at device
+//   pixel ratios 1 and 2.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground-editor`. It needs Chromium through Playwright, as the other check:* scripts do.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { browserEnv, dist, loadPlaywright } from "./lib/browser-check.mjs";
 import { serveBook } from "./lib/offline-site.mjs";
 
@@ -331,12 +336,133 @@ async function checkTheme(browser, origin, colorScheme) {
   }
 }
 
+/** Every palette in themes.css, as the `data-theme` values the page accepts. */
+const PALETTES = [
+  ...readFileSync(fileURLToPath(new URL("../src/styles/themes.css", import.meta.url)), "utf8").matchAll(
+    /^:root\[data-theme="([^"]+)"\]/gm,
+  ),
+].map((match) => match[1]);
+
+/** The ring's thickness in CSS px, and how far from the host's border box the check looks for it. */
+const RING = 2;
+const OUTSIDE = 4;
+const INSIDE = 1;
+
+/**
+ * Looks at the pixels of a focused editor in every palette, at one device pixel ratio. The ring is drawn on the host, so
+ * it surrounds the gutter too, and CodeMirror's own background would cover any part of it inside the host's box. On each
+ * edge, every line of pixels that crosses the host's border must hold exactly RING x ratio accent pixels: fewer means a
+ * missing or thin ring, more means a thick one or some other accent element beside the edge.
+ */
+async function checkRing(browser, origin, ratio) {
+  const context = await browser.newContext({ deviceScaleFactor: ratio, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}${CHAPTER}`);
+    await page.waitForSelector(".playground-try");
+    await page.locator(".playground-try").first().click();
+    const panel = page.locator("#playground [role=tabpanel]:not([hidden])");
+    await panel.locator(".cm-content").click();
+    const host = panel.locator(".playground__editor");
+    const root = await host.evaluateHandle((node) => node.shadowRoot);
+    assert.ok(await root.evaluate((shadow) => shadow.querySelector(".cm-editor.cm-focused")), "the editor is focused");
+    assert.equal(
+      await root.evaluate((shadow) => getComputedStyle(shadow.querySelector(".cm-editor")).outlineStyle),
+      "none",
+      "CodeMirror draws no second ring inside the editor's root",
+    );
+    await host.scrollIntoViewIfNeeded();
+    // A blank page decodes the strips on a canvas, and resolves the accent token to the pixel colour a canvas paints.
+    const decoder = await context.newPage();
+    try {
+      assert.ok(PALETTES.length >= 10, `themes.css lists the palettes: ${PALETTES.join(", ")}`);
+      for (const palette of PALETTES) {
+        await page.evaluate((name) => document.documentElement.setAttribute("data-theme", name), palette);
+        const geometry = await host.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return {
+            left: Math.round(box.left + scrollX),
+            top: Math.round(box.top + scrollY),
+            right: Math.round(box.right + scrollX),
+            bottom: Math.round(box.bottom + scrollY),
+            accent: getComputedStyle(document.documentElement).getPropertyValue("--color-accent"),
+          };
+        });
+        const mid = {
+          x: Math.round((geometry.left + geometry.right) / 2),
+          y: Math.round((geometry.top + geometry.bottom) / 2),
+        };
+        const depth = OUTSIDE + INSIDE;
+        const strips = {
+          top: { x: mid.x - 20, y: geometry.top - OUTSIDE, width: 40, height: depth },
+          bottom: { x: mid.x - 20, y: geometry.bottom - INSIDE, width: 40, height: depth },
+          left: { x: geometry.left - OUTSIDE, y: mid.y - 20, width: depth, height: 40 },
+          right: { x: geometry.right - INSIDE, y: mid.y - 20, width: depth, height: 40 },
+        };
+        const shots = {};
+        for (const [edge, clip] of Object.entries(strips)) {
+          shots[edge] = (await page.screenshot({ clip, fullPage: true, animations: "disabled" })).toString("base64");
+        }
+        const painted = await decoder.evaluate(
+          async ({ shots: strips64, accent }) => {
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            canvas.width = canvas.height = 1;
+            ctx.fillStyle = accent.trim();
+            ctx.fillRect(0, 0, 1, 1);
+            const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+            const result = {};
+            for (const [edge, base64] of Object.entries(strips64)) {
+              const image = new Image();
+              image.src = `data:image/png;base64,${base64}`;
+              await image.decode();
+              canvas.width = image.width;
+              canvas.height = image.height;
+              ctx.drawImage(image, 0, 0);
+              const { data } = ctx.getImageData(0, 0, image.width, image.height);
+              const horizontal = edge === "top" || edge === "bottom";
+              const lines = horizontal ? image.width : image.height;
+              const across = horizontal ? image.height : image.width;
+              // Accent pixels along each line that crosses the edge. A small tolerance absorbs antialiased edges.
+              const near = (value, want) => Math.abs(value - want) <= 8;
+              const counts = [];
+              for (let line = 0; line < lines; line++) {
+                let count = 0;
+                for (let step = 0; step < across; step++) {
+                  const [x, y] = horizontal ? [line, step] : [step, line];
+                  const at = (y * image.width + x) * 4;
+                  if (near(data[at], r) && near(data[at + 1], g) && near(data[at + 2], b)) count++;
+                }
+                counts.push(count);
+              }
+              result[edge] = { fewest: Math.min(...counts), most: Math.max(...counts) };
+            }
+            return result;
+          },
+          { shots, accent: geometry.accent },
+        );
+        for (const [edge, { fewest, most }] of Object.entries(painted)) {
+          assert.ok(
+            fewest === RING * ratio && most === RING * ratio,
+            `${palette} at ${ratio}x: the ring is ${RING * ratio} accent pixels thick on the ${edge} edge: ${JSON.stringify(painted)}`,
+          );
+        }
+      }
+    } finally {
+      await decoder.close();
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
-export async function checkPlaygroundEditor(playwright) {
+export async function checkPlaygroundEditor(playwright, { channel } = {}) {
   const { origin, close } = await serveBook(() => dist);
-  const browser = await playwright.chromium.launch({ env: browserEnv });
+  const browser = await playwright.chromium.launch({ env: browserEnv, ...(channel === undefined ? {} : { channel }) });
   try {
     for (const scheme of ["light", "dark"]) await checkTheme(browser, origin, scheme);
+    for (const ratio of [1, 2]) await checkRing(browser, origin, ratio);
   } finally {
     await browser.close();
     close();
@@ -344,6 +470,14 @@ export async function checkPlaygroundEditor(playwright) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await checkPlaygroundEditor(loadPlaywright());
+  const { values } = parseArgs({
+    options: { playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE }, channel: { type: "string" } },
+  });
+  await checkPlaygroundEditor(
+    loadPlaywright(values.playwright === undefined ? undefined : resolve(values.playwright)),
+    {
+      channel: values.channel,
+    },
+  );
   console.log("check:playground-editor: the editor edits, checks, completes, hints, compiles and runs, in both themes");
 }
