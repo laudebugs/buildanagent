@@ -20,4 +20,9 @@ export interface RuntimePack {
   readonly files: Readonly<Record<string, string>>;
   /** For each importing file, each import specifier it uses and the virtual path it resolved to. */
   readonly resolve: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * The files whose package.json says they have no side effects, which esbuild may drop when nothing uses them. On
+   * disk esbuild reads that from the package.json; a pack has none to read.
+   */
+  readonly sideEffectFree: readonly string[];
 }

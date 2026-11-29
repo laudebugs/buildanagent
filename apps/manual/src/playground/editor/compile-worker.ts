@@ -4,6 +4,7 @@
 // binary and the pack load only when a reader first runs an edit.
 import * as Comlink from "comlink";
 import * as esbuild from "esbuild-wasm";
+import { PACK_BUILD_OPTIONS, packPlugin } from "../pack-plugin.js";
 import type { RuntimePack } from "../pack-types.js";
 
 /** A compile error, with the virtual file and line it points at when esbuild gives one. */
@@ -19,9 +20,6 @@ export type CompileResult = { readonly code: string } | { readonly errors: reado
 let started: Promise<void> | undefined;
 const packs = new Map<string, Promise<RuntimePack>>();
 
-const LOADERS: Record<string, esbuild.Loader> = { ts: "ts", tsx: "tsx", mts: "ts", cts: "ts", json: "json" };
-const loaderOf = (path: string): esbuild.Loader => LOADERS[path.slice(path.lastIndexOf(".") + 1)] ?? "js";
-
 function packAt(url: string): Promise<RuntimePack> {
   let pack = packs.get(url);
   if (pack === undefined) {
@@ -32,36 +30,6 @@ function packAt(url: string): Promise<RuntimePack> {
     packs.set(url, pack);
   }
   return pack;
-}
-
-/** Resolves every import from the pack's record of the build's own resolution, and loads the files from it. */
-function packPlugin(pack: RuntimePack, entry: string, edited: string): esbuild.Plugin {
-  return {
-    name: "manual-playground-pack",
-    setup(build) {
-      build.onResolve({ filter: /.*/ }, (args) => {
-        if (args.kind === "entry-point") return { path: args.path, namespace: "pack" };
-        if (args.path.startsWith("node:")) return { path: args.path, external: true };
-        const target = pack.resolve[args.importer]?.[args.path];
-        if (target === undefined) {
-          return {
-            errors: [
-              {
-                text: `The playground cannot import "${args.path}": it has only the files this harness's examples already import.`,
-              },
-            ],
-          };
-        }
-        return { path: target, namespace: "pack" };
-      });
-      build.onLoad({ filter: /.*/, namespace: "pack" }, (args) => {
-        const contents = args.path === entry ? edited : pack.files[args.path];
-        if (contents === undefined)
-          return { errors: [{ text: `${args.path} is missing from the playground's files` }] };
-        return { contents, loader: loaderOf(args.path) };
-      });
-    },
-  };
 }
 
 Comlink.expose({
@@ -104,15 +72,8 @@ Comlink.expose({
     const pack = await packAt(packUrl);
     try {
       const result = await esbuild.build({
+        ...PACK_BUILD_OPTIONS,
         entryPoints: [entry],
-        bundle: true,
-        write: false,
-        format: "esm",
-        platform: "browser",
-        target: "es2022",
-        legalComments: "none",
-        logLevel: "silent",
-        tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
         plugins: [packPlugin(pack, entry, edited)],
       });
       const [output] = result.outputFiles;

@@ -48,15 +48,3 @@ export function regionOf(text: string, lines: LineRange): { editable: Span; befo
 export function changeAllowed(editable: Span, from: number, to: number): boolean {
   return from >= editable.from && to <= editable.to;
 }
-
-/** The text with the listing's lines replaced by `listing`, which the editor holds; the rest is the file's own. */
-export function withListing(file: string, lines: LineRange, listing: string): string {
-  const { editable } = regionOf(file, lines);
-  return file.slice(0, editable.from) + listing + file.slice(editable.to);
-}
-
-/** A file line's label in the results: inside the listing, or "outside this listing", as the recorded run says it. */
-export function lineLabel(line: number, lines: LineRange | undefined): string {
-  if (lines === undefined || (line >= lines.first && line <= lines.last)) return `line ${line}`;
-  return `line ${line}, outside this listing`;
-}

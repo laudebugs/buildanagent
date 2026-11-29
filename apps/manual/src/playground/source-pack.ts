@@ -130,6 +130,35 @@ export async function runtimePack(
   return packFromMetafile(result.metafile, repoRoot, toVirtual);
 }
 
+/** The `sideEffects` field of the package.json nearest `file`, and that package's folder; undefined when none says. */
+function sideEffectsOf(file: string, repoRoot: string): { dir: string; value: unknown } | undefined {
+  for (let dir = dirname(file); !relative(repoRoot, dir).startsWith(".."); dir = dirname(dir)) {
+    try {
+      const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { sideEffects?: unknown };
+      return { dir, value: manifest.sideEffects };
+    } catch {
+      // No package.json here; look one folder up.
+    }
+    if (dir === dirname(dir)) break;
+  }
+  return undefined;
+}
+
+/** Whether a package's `sideEffects` field lets esbuild drop `file`: `false`, or a list of patterns it matches none of. */
+export function freeOfSideEffects(file: string, packageDir: string, value: unknown): boolean {
+  if (value === false) return true;
+  if (!Array.isArray(value)) return false;
+  const path = relative(packageDir, file).split(sep).join("/");
+  return !value.some((pattern) => {
+    const glob = String(pattern).replace(/^\.\//, "");
+    const source = glob
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*/g, "\u0000")
+      .replace(/\*/g, "[^/]*");
+    return new RegExp(`^(.*/)?${source.replace(/\u0000/g, ".*")}$`).test(path);
+  });
+}
+
 /** The runtime pack a metafile describes: each input's text and each import's resolution. */
 export function packFromMetafile(
   metafile: Metafile,
@@ -138,9 +167,14 @@ export function packFromMetafile(
 ): RuntimePack {
   const files: Record<string, string> = {};
   const resolve: Record<string, Record<string, string>> = {};
+  const sideEffectFree: string[] = [];
   for (const [input, meta] of Object.entries(metafile.inputs)) {
     const key = inputKey(input, repoRoot, toVirtual);
     files[key] = key.startsWith("/") ? readFileSync(join(repoRoot, input), "utf8") : "";
+    const found = key.startsWith("/") ? sideEffectsOf(join(repoRoot, input), repoRoot) : undefined;
+    if (found !== undefined && freeOfSideEffects(join(repoRoot, input), found.dir, found.value)) {
+      sideEffectFree.push(key);
+    }
     const imports: Record<string, string> = {};
     for (const item of meta.imports) {
       if (item.external || item.original === undefined) continue;
@@ -148,5 +182,5 @@ export function packFromMetafile(
     }
     if (Object.keys(imports).length > 0) resolve[key] = imports;
   }
-  return { files, resolve };
+  return { files, resolve, sideEffectFree };
 }
