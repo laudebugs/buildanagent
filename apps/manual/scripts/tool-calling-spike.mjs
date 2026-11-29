@@ -29,11 +29,11 @@
 //   --max-swap-gb 1               stop before a run when swap has grown by more than this since the start
 //
 // The memory guard. The first full run, on 2026-11-29, ran a 16 GB M1 Pro out of memory: the kernel's watchdog
-// restarted the machine, with swap and the memory compressor full and Chrome among the busiest tasks. So each cell now
-// gets a fresh Chrome, closed when the cell ends so its GPU and WebAssembly memory goes back to macOS, and before every
-// model load and every run the runner reads vm_stat and the swap in use. When free memory falls below --min-free-gb,
-// or swap grows past --max-swap-gb, it stops cleanly; the results file keeps every run so far, and the same command
-// resumes from there.
+// restarted the machine, with swap and the memory compressor full and Chrome among the busiest tasks. So each cell
+// now gets a fresh Chrome, closed when the cell ends so its GPU and WebAssembly memory goes back to macOS, and
+// before every model load and every run the runner reads macOS's free memory (memory_pressure) and the swap in use.
+// When free memory falls below --min-free-gb, or swap grows past --max-swap-gb, it stops cleanly; the results file
+// keeps every run so far, and the same command resumes from there.
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -134,17 +134,19 @@ function options() {
   };
 }
 
-/** macOS's memory that a process could have now (free, inactive, speculative and purgeable pages), and swap in use. */
+/**
+ * The memory macOS could give a process now, and swap in use. "Free" is the kernel's own figure, the system-wide free
+ * percentage that `memory_pressure` reports, which counts the file cache and other pages it can reclaim; counting
+ * vm_stat's free and inactive pages alone missed about half of that on 2026-11-29.
+ */
 export function memoryState() {
-  const stat = execFileSync("vm_stat", { encoding: "utf8" });
-  const pageSize = Number(/page size of (\d+) bytes/.exec(stat)?.[1] ?? 16384);
-  const pages = (name) => Number(new RegExp(`${name}:\\s+(\\d+)`).exec(stat)?.[1] ?? 0);
-  const free =
-    (pages("Pages free") + pages("Pages inactive") + pages("Pages speculative") + pages("Pages purgeable")) * pageSize;
+  const pressure = execFileSync("memory_pressure", ["-Q"], { encoding: "utf8" });
+  const share = Number(/free percentage: (\d+)%/.exec(pressure)?.[1] ?? 0) / 100;
+  const total = Number(execFileSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).trim());
   const swap = execFileSync("sysctl", ["-n", "vm.swapusage"], { encoding: "utf8" });
   const used = /used = ([\d.]+)([MG])/.exec(swap);
   const swapUsed = used ? Number(used[1]) * (used[2] === "G" ? 2 ** 30 : 2 ** 20) : 0;
-  return { free, swapUsed };
+  return { free: share * total, swapUsed };
 }
 
 /** Why the run must stop now to keep the machine safe, or undefined while memory is fine. */
