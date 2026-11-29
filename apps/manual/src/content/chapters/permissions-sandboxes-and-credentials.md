@@ -143,12 +143,12 @@ One caveat limits all of this. A permission pipeline decides from what a tool ca
 - An agent that runs code needs three separate containments, one for each way it fails: a permission pipeline, a sandbox and a credential boundary.
 - In the Claude Agent SDK's permission pipeline, a deny rule sits before the mode and ends the call, so neither a mode nor a hook's allow can override it.
 - A permission pipeline judges a call by what it says it will do, so it cannot see what the command does once it runs.
-- A sandbox limits what a command can reach: our OS and container backends claim to stop mistakes and exfiltration, as far as their setup allows, and no backend claims to stop a hostile process.
+- A sandbox limits what a command can reach: our OS backend claims to stop mistakes and exfiltration, our container backend does so as far as its setup allows, and no backend claims to stop a hostile process.
 - In the credential boundary, the sandbox sends a placeholder and our egress proxy adds the real secret on the way out, so the sandbox never holds it.
 - You contain prompt injection by making sure no run holds all three legs of Willison's lethal trifecta: untrusted content, private data and external communication.
 - The outbound leg is the cheapest to remove, because untrusted content and private data are usually the agent's job.
 - Removing a tool does not close every channel: our agent guide, drawing on practitioners' reports, lists the reply to the user among those that remain, and no sandbox stops that leak.
-- A permission pipeline that trusts a tool's declared contract inherits any gap between its description and its code, so only a sandbox and a credential boundary hold when the contract is wrong.
+- A permission pipeline that trusts a tool's declared contract inherits the gap between its description and its code, so only a sandbox and a credential boundary hold when the contract is wrong.
 - Keep the permission pipeline, the sandbox and the credential boundary together, and cut the outbound leg first.
 
 ## Exercises
