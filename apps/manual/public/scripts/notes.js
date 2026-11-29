@@ -4,10 +4,11 @@
 // quote again, so a highlight survives small edits to the chapter, and one it cannot place stays listed in the notes
 // panel with its text. The CSS Custom Highlight API draws the highlights, so the chapter's markup is never wrapped or
 // changed. Everything stays in this browser's localStorage: the script makes no request, and it writes stored text into
-// the page only as text. Each highlight has one of seven colours. Add note on a selection opens a popover under the
-// passage to write the note, and a click on a mark or its note marker opens the same popover with the mark's kind,
-// colour and style, Share and Remove. A reader can also underline a passage: a line in one of four styles and eight
-// colours instead of a background. A mark with a note gets a marker, because Firefox 140 to 145 draws no underline from
+// the page only as text. Each highlight has one of seven colours. A selection opens a popover under the passage that
+// picks the mark and takes an optional note, and Save stores both in one press. A click on a mark or its note marker
+// opens the same popover with the mark's kind, colour and style, Share and Remove. A reader can also underline a
+// passage: a line in one of four styles and eight colours instead of a background. On a narrow window the popover is a
+// bottom sheet. A mark with a note gets a marker, because Firefox 140 to 145 draws no underline from
 // a CSS highlight: a speech bubble in the margin where the window leaves room beside the article, and a numbered dot
 // after the passage's last word where it does not. The Notes button opens the notes panel on the window's right, below
 // the sticky header: one card per highlight, which goes to its passage, and one menu per card with Edit, Share, the
@@ -40,7 +41,7 @@ export const DEFAULT_COLOR = "amber";
 export const UNDERLINE_COLORS = [...COLORS, "stone"];
 
 /**
- * What each colour is called to a reader, in the toolbar, the popover and the panel, so colour is never the only cue.
+ * What each colour is called to a reader, in the popover and the panel, so colour is never the only cue.
  */
 export const COLOR_LABELS = {
   amber: "Amber",
@@ -183,6 +184,15 @@ export function describeMark(item) {
     ? `${STYLE_LABELS[mark.style].toLowerCase()} ${color} underline`
     : `${color} highlight`;
 }
+
+/** The mark in words with a capital, such as "Wavy coral underline", as the popover names the mark it will save. */
+export const markLabel = (item) => {
+  const words = describeMark(item);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** The keys that save the popover's note from inside its field, as `aria-keyshortcuts` writes them. */
+export const SAVE_SHORTCUT = "Control+Enter Meta+Enter";
 
 /** The keyboard shortcut that acts on the selection or opens the notes panel, as `aria-keyshortcuts` writes it. */
 export const SHORTCUT = "Alt+Shift+N";
@@ -852,16 +862,18 @@ const MESSAGES = {
   gone: "That highlight was deleted in another tab or window. Press Save note to add it back with this note.",
   markGone:
     "That highlight or underline was deleted in another tab or window. Choose a colour to mark the passage again.",
+  markGoneSave:
+    "That highlight or underline was deleted in another tab or window. Press Save to mark the passage again.",
 };
 
 /** What the notes panel says while the chapter has no highlights. */
-const EMPTY = "No notes yet. Select text in the chapter, then choose Add note.";
+const EMPTY = "No notes yet. Select text in the chapter to highlight or underline it and add a note.";
 /** The rest of the panel footer's sentence on storage, which its tooltip and the panel's description carry. */
 const STORAGE_MORE = "Clearing this site's data deletes your notes, so export them to keep a copy.";
 const STORAGE_NOTE = `Your notes stay in this browser only. ${STORAGE_MORE}`;
 
 /**
- * Starts the script on a chapter page: draws the stored highlights, offers the toolbar on a selection inside the
+ * Starts the script on a chapter page: draws the stored highlights, offers the popover on a selection inside the
  * article, and adds the Notes button and its panel. Does nothing on another page, without `CSS.highlights` or with
  * storage blocked.
  * @param {Window} win
@@ -938,10 +950,9 @@ class Notes {
       this.resizer.observe(article);
     }
     whenFontsLoad(this.doc, () => this.refit());
-    // The header's script slides a phone header away and back a frame after the scroll that decided it, so the toolbar
-    // and the popover are placed again whenever it does: their top limit moved.
+    // The header's script slides a phone header away and back a frame after the scroll that decided it, so the popover
+    // is placed again whenever it does: its top limit moved.
     this.headerWatch = new win.MutationObserver(() => {
-      this.position();
       this.placePop();
       this.placePanel();
     });
@@ -968,55 +979,6 @@ class Notes {
     const doc = this.doc;
     const ui = { "data-pagefind-ignore": true, "data-notes-ui": true };
     this.live = element(doc, "div", { ...ui, className: "visually-hidden", role: "status" });
-    // The toolbar picks the kind of mark first, then a colour, which marks the selection at once. An underline's
-    // style is picked before its colour, so a press on a colour always makes the mark the toolbar shows. The kind and
-    // style are pressed-state buttons here, because a press in the toolbar acts at once and marks nothing; the popover
-    // and the menu show the same choices as radios, because there each pick changes the mark.
-    this.kindButtons = KINDS.map((kind) =>
-      element(doc, "button", {
-        type: "button",
-        className: "control notes-kind",
-        "data-kind": kind,
-        "data-action": `kind-${kind}`,
-        "aria-pressed": "false",
-        text: KIND_LABELS[kind],
-      }),
-    );
-    this.styleButtons = STYLES.map((style) =>
-      element(doc, "button", {
-        type: "button",
-        className: `control notes-style notes-style--${style}`,
-        "data-style": style,
-        "data-action": `style-${style}`,
-        "aria-pressed": "false",
-        text: STYLE_LABELS[style],
-      }),
-    );
-    this.toolbarColors = element(doc, "div", { className: "notes-colors", role: "group" });
-    this.styleGroup = element(
-      doc,
-      "div",
-      { className: "notes-styles", role: "group", "aria-label": "Underline style" },
-      this.styleButtons,
-    );
-    this.swatches = [];
-    /** Whether the selection cannot be marked, too long or past the cap, so every marking button is off. */
-    this.toolbarProblem = false;
-    this.noteButton = element(doc, "button", { type: "button", className: "control", text: "Add note" });
-    this.toolbarMessage = element(doc, "p", { className: "notes-toolbar__message", hidden: true });
-    this.toolbar = element(
-      doc,
-      "div",
-      { ...ui, className: "notes-toolbar notes-ui", role: "group", "aria-label": "Selected text", hidden: true },
-      [
-        element(doc, "div", { className: "notes-kinds", role: "group", "aria-label": "Mark" }, this.kindButtons),
-        this.styleGroup,
-        this.toolbarColors,
-        this.noteButton,
-        this.toolbarMessage,
-      ],
-    );
-    this.renderToolbar();
     this.count = element(doc, "span", { className: "notes-open__count" });
     this.openButton = element(
       doc,
@@ -1038,7 +1000,7 @@ class Notes {
       "data-notes-ui": true,
       className: "notes-markers notes-ui",
     });
-    doc.body.append(this.live, this.toolbar, this.openButton, this.dialog, this.pop, this.markers);
+    doc.body.append(this.live, this.openButton, this.dialog, this.pop, this.markers);
     this.updateCount();
   }
 
@@ -1064,32 +1026,11 @@ class Notes {
   }
 
   /**
-   * Draws the toolbar for the kind of mark it makes: the pressed kind, the style buttons for an underline, and the
-   * colours that kind has, named "Highlight in colour" or "Underline in colour".
-   */
-  renderToolbar() {
-    const mark = this.currentMark();
-    for (const button of this.kindButtons) {
-      button.setAttribute("aria-pressed", String(button.getAttribute("data-kind") === mark.kind));
-    }
-    for (const button of this.styleButtons) {
-      button.setAttribute("aria-pressed", String(button.getAttribute("data-style") === mark.style));
-    }
-    this.styleGroup.hidden = mark.kind !== "underline";
-    const colors = colorsFor(mark.kind);
-    this.swatches = colors.map((color) => this.swatch(color, mark.kind));
-    for (const button of this.swatches) {
-      button.disabled = this.toolbarProblem;
-      button.setAttribute("data-style", mark.style);
-    }
-    this.toolbarColors.setAttribute("aria-label", `${KIND_LABELS[mark.kind]} in colour`);
-    this.toolbarColors.replaceChildren(...this.swatches);
-  }
-
-  /**
-   * The popover a click on a highlight, an underline or a note marker opens. It holds, in order, the kind of mark, its
-   * colours and, for an underline, its styles, then the passage as a small quotation, the note as the main text (or a
-   * field to write one), and a row of actions.
+   * The popover a selection opens to mark the passage and write its note, and a click on a highlight, an underline or a
+   * note marker opens to change one. It holds, in order, the kind of mark beside the mark named in words, its colours
+   * as chips that show each colour's dot and name and, for an underline, its styles; then the passage as a small
+   * quotation for a stored mark, the note as the main text (or a field to write one), a line with the keys and the
+   * count, and a row of actions. As a bottom sheet it puts the field first (`arrangePop`).
    */
   buildPopover(ui) {
     const doc = this.doc;
@@ -1128,26 +1069,31 @@ class Notes {
       role: "radiogroup",
       "aria-label": "Underline style",
     });
-    this.popHint = element(doc, "p", { className: "notes-pop__hint", text: "Esc to cancel", hidden: true });
+    // The mark the popover shows, in words, so neither the colour nor the line is the only cue.
+    this.popMark = element(doc, "p", { id: "notes-pop-mark", className: "notes-pop__mark" });
     this.popHead = element(doc, "div", { className: "notes-pop__head" }, [
-      element(doc, "div", { className: "notes-pop__marks" }, [this.popKinds, this.popColors, this.popStyles]),
-      this.popHint,
+      element(doc, "div", { className: "notes-pop__kindrow" }, [this.popKinds, this.popMark]),
+      this.popColors,
+      this.popStyles,
     ]);
     this.popQuote = element(doc, "p", { className: "notes-pop__quote" });
     this.popNote = element(doc, "p", { className: "notes-pop__note" });
     this.popField = element(doc, "textarea", {
       id: "notes-pop-field",
       className: "notes-pop__field",
-      rows: 3,
+      rows: 2,
       maxlength: MAX_NOTE,
       placeholder: "Add a note…",
       "aria-label": "Note",
       "aria-describedby": "notes-pop-count",
       hidden: true,
     });
-    this.popCount = element(doc, "span", { id: "notes-pop-count", className: "notes-pop__count", hidden: true });
+    this.popHint = element(doc, "span", { className: "notes-pop__hint", text: "Ctrl+Enter to save, Esc to cancel" });
+    this.popCount = element(doc, "span", { id: "notes-pop-count", className: "notes-pop__count" });
+    this.popMeta = element(doc, "p", { className: "notes-pop__meta", hidden: true }, [this.popHint, this.popCount]);
     this.popEdit = action("edit", "Edit");
     this.popSave = action("save", "Save note", " notes-pop__act--primary");
+    this.popSave.setAttribute("aria-keyshortcuts", SAVE_SHORTCUT);
     this.popCancel = action("cancel", "Cancel");
     this.popShare = action("share", "Share");
     this.popRemove = action("delete", "Remove", " notes-pop__act--remove");
@@ -1159,28 +1105,37 @@ class Notes {
       "aria-label": "Text to copy",
     });
     this.popMessage = element(doc, "p", { className: "notes-pop__message", role: "status" });
-    this.pop = element(
-      doc,
-      "div",
-      { ...ui, className: "notes-pop notes-ui", popover: "auto", role: "dialog", "aria-label": "Highlight" },
-      [
-        this.popGrab,
-        this.popHead,
-        this.popQuote,
-        this.popNote,
-        this.popField,
-        element(doc, "div", { className: "notes-pop__actions" }, [
-          this.popEdit,
-          this.popSave,
-          this.popCancel,
-          this.popShare,
-          this.popRemove,
-          this.popCount,
-        ]),
-        this.popCopy,
-        this.popMessage,
-      ],
-    );
+    this.popActions = element(doc, "div", { className: "notes-pop__actions" }, [
+      this.popEdit,
+      this.popSave,
+      this.popCancel,
+      this.popShare,
+      this.popRemove,
+    ]);
+    this.pop = element(doc, "div", {
+      ...ui,
+      className: "notes-pop notes-ui",
+      popover: "auto",
+      role: "dialog",
+      "aria-label": "Highlight",
+    });
+    this.arrangePop(false);
+  }
+
+  /**
+   * Puts the popover's parts in their order, which is also their reading and tab order. Under the passage the mark comes
+   * first and the note after it, as design E has them. As a bottom sheet the field comes first, right under the handle
+   * and above the on-screen keyboard, then the colours, which scroll with the sheet, and the actions at its foot.
+   */
+  arrangePop(sheet) {
+    const text = [this.popQuote, this.popNote, this.popField, this.popMeta];
+    const foot = [this.popActions, this.popCopy, this.popMessage];
+    const order = sheet
+      ? [this.popGrab, ...text, this.popHead, ...foot]
+      : [this.popGrab, this.popHead, ...text, ...foot];
+    // Moving a part blurs whatever has focus inside it, so parts already in order stay where they are.
+    if (order.every((part, at) => this.pop.children[at] === part)) return;
+    this.pop.append(...order);
   }
 
   buildDialog(ui) {
@@ -1318,17 +1273,30 @@ class Notes {
       });
     };
     doc.addEventListener("selectionchange", later);
-    // The toolbar and the popover stay with their passage while the page scrolls or the window changes size.
-    win.addEventListener(
-      "scroll",
+    // A popover shown while a pointer is down closes again on its release, since the browser's light dismiss reads a
+    // press and a release outside it as a click outside. So a selection made by dragging opens the popover once the
+    // pointer is up, and a press anywhere waits for its release.
+    doc.addEventListener(
+      "pointerdown",
       () => {
-        this.position();
-        this.placePop();
+        this.pointerDown = true;
       },
-      { passive: true },
+      { capture: true },
     );
+    for (const type of ["pointerup", "pointercancel"]) {
+      win.addEventListener(
+        type,
+        () => {
+          if (!this.pointerDown) return;
+          this.pointerDown = false;
+          later();
+        },
+        { capture: true },
+      );
+    }
+    // The popover stays with its passage while the page scrolls or the window changes size.
+    win.addEventListener("scroll", () => this.placePop(), { passive: true });
     win.addEventListener("resize", () => {
-      this.position();
       this.refit();
       this.placePop();
       this.placePanel();
@@ -1364,34 +1332,24 @@ class Notes {
     this.pop.addEventListener("toggle", (event) => {
       if (event.newState === "closed" && !this.popOpen && this.closedPop) this.closeEditor("outside");
     });
-    // A press on the toolbar keeps the selection the reader made.
+    // A press on the popover's controls keeps the selection the reader made, so a popover that is only offered leaves
+    // the selection to extend or copy until the reader chooses something. The field still takes focus on a press.
     // A finger's pointerdown is left alone: WebKit drops the tap's click when a touch pointerdown is cancelled.
-    this.toolbar.addEventListener("pointerdown", (event) => {
-      if (event.pointerType !== "touch") event.preventDefault();
+    const keepSelection = (event) => {
+      if (this.popOffered && !this.popHeld && !event.target?.closest?.("textarea")) event.preventDefault();
+    };
+    this.pop.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") keepSelection(event);
     });
-    this.toolbar.addEventListener("mousedown", (event) => event.preventDefault());
-    // The toolbar's colour buttons are drawn again whenever the kind changes, so one listener on the toolbar serves
-    // them.
-    this.toolbar.addEventListener("click", (event) => {
-      const button = event.target?.closest?.("button");
-      if (!button || button.disabled || !this.toolbar.contains(button)) return;
-      if (button.classList.contains("notes-kind")) {
-        this.kind = button.getAttribute("data-kind") === "underline" ? "underline" : "highlight";
-        this.renderToolbar();
-        this.position();
-        return;
-      }
-      if (button.classList.contains("notes-style")) {
-        this.lineStyle = styleKey(button.getAttribute("data-style"));
-        this.renderToolbar();
-        return;
-      }
-      if (!button.classList.contains("notes-swatch")) return;
-      const mark = { ...this.currentMark(), color: button.getAttribute("data-color") ?? DEFAULT_COLOR };
-      this.addPending(false, mark);
+    this.pop.addEventListener("mousedown", keepSelection);
+    // Writing a note takes up the popover the selection offered.
+    this.popField.addEventListener("focus", () => this.hold());
+    // Ctrl+Enter, or Cmd+Enter on a Mac, saves from inside the field; an input method's Enter stays with the field.
+    this.popField.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing) return;
+      event.preventDefault();
+      if (!this.popSave.hidden && !this.popSave.disabled) this.savePopped();
     });
-    // A press from the keyboard reaches a button as a click with no pointer detail, and its focus returns there after.
-    this.noteButton.addEventListener("click", (event) => this.addPending(true, this.currentMark(), event.detail === 0));
     this.popShare.addEventListener("click", () => this.sharePopped());
     this.popRemove.addEventListener("click", () => this.removePopped());
     this.popHead.addEventListener("keydown", (event) => this.onRadioKey(event));
@@ -1419,12 +1377,6 @@ class Notes {
       if (!event.target?.closest?.(".notes-pop__close")) this.startSwipe(event);
     });
     this.popClose.addEventListener("click", () => this.closeEditor("close"));
-    this.toolbar.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      this.hideToolbar();
-      this.restoreFocus();
-    });
     this.openButton.addEventListener("pointerdown", () => this.onSelection());
     doc.addEventListener(
       "pointerdown",
@@ -1504,37 +1456,45 @@ class Notes {
       if (active && active !== doc.body && active.matches("textarea, input, select, [contenteditable]")) return;
       event.preventDefault();
       this.onSelection();
-      if (this.pending && !this.toolbar.hidden) {
-        this.returnFocus = active;
-        const first = [...this.swatches, this.noteButton].find((button) => !button.disabled);
-        (first ?? this.swatches[0]).focus();
+      if (this.popOpen && this.popOffered) {
+        // The shortcut takes up the popover the selection offered and moves focus into it: to the field, where
+        // Ctrl+Enter saves the mark as shown, or to Cancel when the selection cannot be marked.
+        this.popFromKey = true;
+        this.hold();
+        if (!this.pop.hasAttribute("data-sheet")) this.bringIntoView(this.popRange);
+        if (this.popField.hidden || this.popField.disabled) this.popCancel.focus();
+        else this.focusField();
       } else {
         this.open(active);
       }
       return;
     }
     // Escape on an open popover, wherever focus is, closes it through closeEditor before the browser's own light
-    // dismiss can, so a new highlight that was never saved is dropped and focus goes back to the passage.
+    // dismiss can, so a new mark that was never saved is dropped and focus goes back to the passage.
     // An Escape that ends an input method's composition belongs to the field, not to the popover.
     if (event.key === "Escape" && this.popOpen && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       this.closeEditor("escape");
-      return;
     }
-    if (event.key === "Escape" && !this.toolbar.hidden && !this.dialog.open) this.hideToolbar();
   }
 
-  /** Reads the current selection; shows the toolbar when it marks prose in the article. */
+  /**
+   * Reads the current selection and offers the popover on prose in the article: a draft of a new mark, or the stored
+   * mark drawn over exactly that passage. While a pointer is down the popover waits for its release. A selection that
+   * collapses or leaves the article closes a popover that was only offered; one the reader has taken up (`hold`) stays.
+   */
   onSelection() {
     const { win, article } = this;
-    if (this.toolbar.contains(this.doc.activeElement) || this.dialog.open) return;
+    if (this.dialog.open) return;
+    if (this.popOpen && this.pop.contains(this.doc.activeElement)) return;
     const selection = win.getSelection();
     const range = selection && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : undefined;
+    const offered = this.popOpen && this.popOffered;
     if (!range || !article.contains(range.commonAncestorContainer)) {
       // A selection that collapses as focus moves, such as on the way to the Notes button, stays pending; a pointer
       // press elsewhere or a selection outside the article replaces it.
       if (range) this.pending = undefined;
-      this.hideToolbar();
+      if (offered && !this.popHeld) this.closePop();
       return;
     }
     const chapter = this.chapter();
@@ -1543,56 +1503,16 @@ class Notes {
     const built = buildAnchor(chapter.index.text, start, end, chapter.sections);
     if ("reason" in built && built.reason === "empty") {
       this.pending = undefined;
-      this.hideToolbar();
+      if (offered) this.closePop();
       return;
     }
     this.pending = "anchor" in built ? built : undefined;
-    // At the cap a passage already highlighted can still take a note; only a new highlight is refused.
-    const isNew = this.pending !== undefined && this.existing(this.pending) === undefined;
-    const full = isNew && this.items.length >= MAX_HIGHLIGHTS;
+    if (this.pointerDown || !this.canPop) return;
+    // At the cap a passage already marked can still take a note; only a new mark is refused.
+    const existing = this.pending === undefined ? undefined : this.existing(this.pending);
+    const full = this.pending !== undefined && existing === undefined && this.items.length >= MAX_HIGHLIGHTS;
     const problem = "reason" in built ? MESSAGES.long : full ? MESSAGES.full : "";
-    this.toolbarProblem = problem !== "";
-    for (const button of [...this.kindButtons, ...this.styleButtons, this.noteButton])
-      button.disabled = this.toolbarProblem;
-    this.renderToolbar();
-    this.toolbarMessage.textContent = problem;
-    this.toolbarMessage.hidden = problem === "";
-    this.toolbar.hidden = false;
-    this.anchorRange = range.cloneRange();
-    this.position();
-  }
-
-  position() {
-    if (this.toolbar.hidden || !this.anchorRange) return;
-    const { win, doc } = this;
-    const rects = [...this.anchorRange.getClientRects()];
-    const first = rects[0] ?? this.anchorRange.getBoundingClientRect();
-    const last = rects[rects.length - 1] ?? first;
-    const width = doc.documentElement.clientWidth || win.innerWidth;
-    const height = win.innerHeight;
-    const box = this.toolbar.getBoundingClientRect();
-    const gap = 8;
-    // Never under the sticky header: its height is the top limit while it shows.
-    const limit = gap + this.headerClear();
-    let top = last.bottom + gap;
-    if (top + box.height > height - gap) top = first.top - box.height - gap;
-    top = Math.max(limit, Math.min(top, height - box.height - gap));
-    const left = Math.max(gap, Math.min(last.left, width - box.width - gap));
-    // Set through the CSSOM, which the content security policy allows; a style attribute in markup it would block.
-    this.toolbar.style.top = `${Math.round(top)}px`;
-    this.toolbar.style.left = `${Math.round(left)}px`;
-  }
-
-  hideToolbar() {
-    this.toolbar.hidden = true;
-    this.anchorRange = undefined;
-  }
-
-  restoreFocus() {
-    const target = this.returnFocus;
-    this.returnFocus = undefined;
-    if (target?.isConnected && target !== this.doc.body && typeof target.focus === "function") target.focus();
-    else this.openButton.focus();
+    this.offer(range.cloneRange(), existing, problem);
   }
 
   /** The stored highlight drawn over exactly the pending passage, if any. */
@@ -1604,28 +1524,26 @@ class Notes {
   }
 
   /**
-   * Highlights the pending selection, or opens the note editor for it: the popover at the passage, or the panel's form
-   * when the panel is open. The toolbar stays open, with the reason in view, until the highlight is saved.
+   * Marks the pending selection from the panel's Selected text, or opens the panel's form to write its note. A change
+   * that fails says why in the panel.
    */
-  addPending(withNote, mark = this.currentMark(), byKeyboard = false) {
+  addPending(withNote, mark = this.currentMark()) {
     const pending = this.pending;
-    const fromToolbar = this.toolbar.contains(this.doc.activeElement);
     if (!pending) return;
     const existing = this.existing(pending);
     if (!existing && this.items.length >= MAX_HIGHLIGHTS) {
       this.notice(MESSAGES.full);
       return;
     }
-    // A passage holds one mark, so a different mark on a marked passage changes it, as a colour in the toolbar does.
+    // A passage holds one mark, so a different mark on a marked passage changes it, as a colour in the popover does.
     if (!withNote && existing) {
       if (!sameMark(existing, mark)) {
-        // A change the browser refuses keeps the toolbar and the selection, with the reason in view.
+        // A change the browser refuses keeps the selection, with the reason in view.
         const problem = this.setMark(existing.id, mark);
         if (problem) {
           this.notice(problem);
           return;
         }
-        this.hideToolbar();
         this.pending = undefined;
         this.clearSelection();
         if (this.dialog.open) this.selectionBlock.hidden = true;
@@ -1638,14 +1556,9 @@ class Notes {
       );
       return;
     }
-    if (withNote && !this.dialog.open && this.canPop) {
-      this.writeNote(pending, existing, byKeyboard);
-      return;
-    }
     if (withNote) {
-      this.hideToolbar();
       this.formTarget = existing ? { id: existing.id, anchor: anchorOf(existing) } : { anchor: pending.anchor };
-      if (!this.dialog.open) this.open(fromToolbar ? this.returnFocus : this.doc.activeElement);
+      if (!this.dialog.open) this.open(this.doc.activeElement);
       this.selectionBlock.hidden = true;
       this.openForm(existing?.note ?? "", pending.anchor.quote);
       this.clearSelection();
@@ -1658,15 +1571,14 @@ class Notes {
       return;
     }
     this.remember(item);
-    this.hideToolbar();
-    this.say(`${item.kind === "underline" ? "Underlined" : "Highlighted"} “${shorten(item.quote)}”.`);
+    this.say(markedMessage(item));
     this.pending = undefined;
     this.clearSelection();
     if (this.dialog.open) {
       this.selectionBlock.hidden = true;
       this.renderList();
       this.list.querySelector("button")?.focus();
-    } else if (fromToolbar) this.restoreFocus();
+    }
   }
 
   /** A new stored item: the anchor, the note and the mark, given as `{ kind, color, style }` or as another item. */
@@ -1689,7 +1601,6 @@ class Notes {
     this.kind = kind;
     this.color = color;
     this.lineStyle = style;
-    this.renderToolbar();
   }
 
   clearSelection() {
@@ -1725,13 +1636,10 @@ class Notes {
     if (this.dialog.open) this.status.textContent = message;
   }
 
-  /** Says why an action failed where the reader is looking: the toolbar while it is open, and the panel. */
+  /** Says why an action failed where the reader is looking: the popover while it is open, and the panel. */
   notice(message) {
     this.say(message);
-    if (this.toolbar.hidden) return;
-    this.toolbarMessage.textContent = message;
-    this.toolbarMessage.hidden = false;
-    this.position();
+    if (this.popOpen) this.popMessage.textContent = message;
   }
 
   paint() {
@@ -1758,11 +1666,12 @@ class Notes {
     }
     // A new note's draft is drawn as a plain mark in its kind, colour and style while the popover is open, but it is
     // not stored, so it takes no marker and no click opens it.
-    this.draftRange = this.draft
+    // A draft the selection only offers is not drawn: the browser's own selection shows the passage until the reader
+    // takes up the popover, and drawing would change the article's nodes under that selection.
+    this.draftRange = this.draft?.held
       ? rangeIn(doc, chapter, locate(chapter.index.text, this.draft.anchor, chapter.sections))
       : undefined;
-    if (this.draft && this.draftRange)
-      groups.get(markName({ ...this.draft, note: "" }, this.lines))?.push(this.draftRange);
+    if (this.draftRange) groups.get(markName({ ...this.draft, note: "" }, this.lines))?.push(this.draftRange);
     // Deleting before setting keeps the registration order the same on every paint, which breaks priority ties.
     for (const [name, ranges] of groups) {
       const highlight = new win.Highlight(...ranges);
@@ -2076,58 +1985,95 @@ class Notes {
   }
 
   /**
-   * Opens the popover to write a note on the selected passage. A passage already highlighted opens its own highlight
-   * with the field ready. A new passage gets a draft: a highlight drawn in the colour the reader picked last but never
-   * stored, which the colours recolour while the reader writes, which Save stores with the note and which every other
-   * way of closing drops. Storing nothing until Save means Cancel, Escape and a click outside have nothing to undo,
-   * and another tab never sees a highlight the reader has not kept.
+   * Offers the popover on a selection, without moving focus or clearing the selection, so the reader can still extend
+   * or copy it. A passage already marked offers its own mark, whose choices change it at once, as a click on it does.
+   * A new passage gets a draft: a mark in the kind, colour and style the reader picked last, which is never stored
+   * until Save. Save stores it with the note, or as a plain mark when the field is empty, and every other way of
+   * closing drops it. Storing nothing until Save means Cancel, Escape and a click outside have nothing to undo, and
+   * another tab never sees a mark the reader has not kept. `problem` says why the passage cannot be marked, such as a
+   * selection past the length limit, and the popover then offers only Cancel.
    */
-  writeNote(pending, existing, byKeyboard) {
-    this.hideToolbar();
-    this.pending = undefined;
-    this.clearSelection();
-    this.closePop();
-    this.popFromKey = byKeyboard;
+  offer(range, existing, problem) {
+    const pending = this.pending;
     const entry = existing ? this.drawn.find((drawn) => drawn.item.id === existing.id) : undefined;
     if (entry) {
-      this.openPop(entry, true);
+      if (this.popOpen && this.popOffered && this.popId === entry.item.id) {
+        this.popRange = range;
+        this.placePop();
+        return;
+      }
+      this.openPop(entry, false, { offer: true, range });
       return;
     }
-    this.draft = { anchor: pending.anchor, ...this.currentMark() };
-    this.paint();
-    this.openPop(undefined, true);
+    // A draft the popover already offers follows the selection as it grows or shrinks, keeping its mark.
+    const before = this.popOpen && this.popOffered ? this.draft : undefined;
+    const mark = before ? markOf(before) : this.currentMark();
+    this.draft = { anchor: pending?.anchor, ...mark, picked: before?.picked === true, problem };
+    // A draft drawn before, which a new selection replaces, is taken off the page.
+    if (before?.held) this.paint();
+    this.openPop(undefined, false, { offer: true, range });
+  }
+
+  /**
+   * Takes up the popover the selection offered: the reader chose a mark, moved into the field or pressed the
+   * shortcut. The selection is cleared, so the draft shows in the text in its own colour and style and follows every
+   * choice from then on, and the popover stays open while the reader works in it. Calling it again does nothing.
+   */
+  hold() {
+    if (!this.popOpen || !this.popOffered || this.popHeld) return;
+    this.popHeld = true;
+    // The selection is cleared only while it is still in the article: once the field has focus it holds the caret.
+    const selection = this.win.getSelection();
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
+    if (range && this.article.contains(range.commonAncestorContainer)) this.clearSelection();
+    if (this.popId === undefined && this.draft?.anchor) {
+      this.draft.held = true;
+      this.paint();
+    }
   }
 
   /**
    * Opens the popover for a highlight, or for the draft when `entry` is undefined: under the passage on a wide window,
    * as a bottom sheet on a narrow one. Focus goes to the note field when the popover is for writing, and otherwise to
-   * the checked colour. `editing` opens a saved note's field at once, as Add note on its passage does.
+   * the checked colour. `editing` opens a saved note's field at once, as Edit in the panel does. With `offer` the
+   * selection opened it on `range`: the page does not scroll and focus stays where it is.
    */
-  openPop(target, editing = false) {
+  openPop(target, editing = false, options = {}) {
     const { win } = this;
+    const offer = options.offer === true;
     let entry = target;
-    // A highlight opened while a new note is being written replaces the new note, which is dropped as Cancel drops it.
+    // A highlight opened while a new mark is being made replaces the new mark, which is dropped as Cancel drops it.
     if (entry && this.draft) {
+      const drawn = this.draft.held === true;
       this.draft = undefined;
-      this.paint();
-      entry = this.drawn.find((drawn) => drawn.item.id === target.item.id);
-      if (!entry) return;
+      if (drawn) {
+        this.paint();
+        entry = this.drawn.find((other) => other.item.id === target.item.id);
+        if (!entry) return;
+      }
     }
     const item = entry?.item;
-    const range = entry ? entry.range : this.draftRange;
+    const range = options.range ?? (entry ? entry.range : this.draftRange);
     if ((!item && !this.draft) || !range) return;
+    // An offer that the popover already shows is updated in place, keeping its layout and anything the reader set.
+    const again = offer && this.popOpen && this.popOffered && !this.popHeld && this.popId === item?.id;
     this.closedPop = undefined;
     this.popId = item?.id;
     this.popReturnId = item?.id;
+    this.popOffered = offer;
+    if (!again) this.popHeld = false;
     // A copy of the highlight as it was when the popover opened, so a Save after another tab deleted it can add it back.
     this.popItem = item ? { ...item } : undefined;
     this.popMessage.textContent = "";
     this.popCopy.hidden = true;
     this.popEditing = editing && item !== undefined && item.note !== "";
-    this.popField.value = item?.note ?? "";
+    if (!again) this.popField.value = item?.note ?? "";
     const sheet = this.isSheet();
-    this.pop.toggleAttribute("data-sheet", sheet);
-    this.pop.style.transform = "";
+    if (!again) {
+      this.pop.toggleAttribute("data-sheet", sheet);
+      this.arrangePop(sheet);
+      this.pop.style.transform = "";
+    }
     this.renderPop();
     try {
       if (!this.popOpen) this.pop.showPopover();
@@ -2137,6 +2083,11 @@ class Notes {
     this.popOpen = true;
     this.popRange = range;
     this.popBlock = blockAround(range.startContainer);
+    if (again) {
+      if (sheet) this.layoutSheet();
+      else this.placePop();
+      return;
+    }
     this.sheetKey = undefined;
     if (sheet) {
       this.pop.style.top = "";
@@ -2147,28 +2098,43 @@ class Notes {
         if (this.popOpen && this.popRange === range) this.revealPassage();
       });
     } else {
-      // A passage the reader cannot see, such as one selected and then scrolled away, is brought into view first, so
-      // the popover opens beside it rather than hidden. The passage itself is scrolled to, not its block, which can be
-      // taller than the window, and it lands just below the sticky header.
-      const lines = [...range.getClientRects()];
-      const clear = this.headerClear();
-      const away = lines.length > 0 && (lines[lines.length - 1].bottom < clear || lines[0].top > win.innerHeight);
-      // A phone header slid away comes back on any upward scroll, so a scroll up makes room for its full height.
-      const up = away && lines[0].top - clear - 16 < 0;
-      if (away) win.scrollBy?.(0, Math.round(lines[0].top - (up ? this.headerHeight() : clear) - 16));
+      // A passage the reader cannot see, such as one scrolled away before Edit in the panel, is brought into view
+      // first, so the popover opens beside it rather than hidden. The passage itself is scrolled to, not its block,
+      // which can be taller than the window, and it lands just below the sticky header.
+      if (!offer) this.bringIntoView(range);
       this.placePop();
     }
+    if (offer) return;
     // iOS Safari opens the keyboard only for a focus() made inside the tap that asked for it, so the field takes focus
     // here, synchronously, and never after a timer or a transition. A keyboard reader who opened a plain highlight from
-    // its marker starts on the colours, as before; a new note and Add note always start in the field.
+    // its marker starts on the colours, as before; Edit always starts in the field.
     const writing = this.popEditing || item === undefined || item.note === "";
     if (writing && (!this.popFromKey || editing)) this.focusField();
     else this.focusPick();
   }
 
+  /**
+   * Scrolls a passage that is out of the window so its first line lands 16 pixels below the sticky header. A phone
+   * header slid away comes back on any upward scroll, so a scroll up makes room for its full height.
+   */
+  bringIntoView(range) {
+    const { win } = this;
+    const lines = [...(range?.getClientRects?.() ?? [])];
+    const clear = this.headerClear();
+    const away = lines.length > 0 && (lines[lines.length - 1].bottom < clear || lines[0].top > win.innerHeight);
+    if (!away) return;
+    const up = lines[0].top - clear - 16 < 0;
+    win.scrollBy?.(0, Math.round(lines[0].top - (up ? this.headerHeight() : clear) - 16));
+    this.placePop();
+  }
+
   /** Switches an open popover between the sheet and the popover under the passage, leaving its content alone. */
   relayoutPop(sheet) {
+    // Moving the parts would blur the one with focus, so it gets focus back after.
+    const active = this.doc.activeElement;
     this.pop.toggleAttribute("data-sheet", sheet);
+    this.arrangePop(sheet);
+    if (active && active !== this.doc.activeElement && this.pop.contains(active)) active.focus({ preventScroll: true });
     this.pop.style.transform = "";
     this.sheetKey = undefined;
     if (sheet) {
@@ -2340,24 +2306,31 @@ class Notes {
    */
   popSubject() {
     if (this.popId === undefined) {
-      return this.draft ? { ...this.draft, quote: this.draft.anchor.quote, note: "", stored: false } : undefined;
+      const draft = this.draft;
+      return draft ? { ...draft, quote: draft.anchor?.quote ?? "", note: "", stored: false } : undefined;
     }
     const item = this.items.find((other) => other.id === this.popId);
     return item ? { ...item, stored: true, lost: this.placed.get(item.id)?.status === "lost" } : undefined;
   }
 
   /**
-   * The popover's kind, colours, styles, quotation, note or note field, and actions for the mark it is open on. The
-   * colours are the kind's own, so stone shows only for an underline, and the styles show only for one. Every piece of
-   * text goes in as text. A new note, a plain highlight and a note being edited show the field, with Save note and
-   * Cancel, the count of characters and, on a wide window, the Esc hint; a stored highlight adds Share and Remove.
+   * The popover's kind, the mark in words, colours, styles, quotation, note or note field, and actions for the mark it
+   * is open on. The colours are the kind's own, so stone shows only for an underline, and the styles show only for one.
+   * Every piece of text goes in as text. A new mark, a plain highlight and a note being edited show the field, the keys
+   * and the count of characters, with Save and Cancel; a stored mark adds Share and Remove and shows its passage as a
+   * quotation, which a new mark leaves out because its passage is the selection beside it. A new mark that cannot be
+   * made, past the length limit or the cap, says why and offers only Cancel.
    */
   renderPop() {
     const subject = this.popSubject();
     if (!subject) return;
     const writing = !subject.stored || this.popEditing || subject.note === "";
+    const blocked = !subject.stored && Boolean(subject.problem);
     const mark = markOf(subject);
-    this.pop.setAttribute("aria-label", subject.stored ? KIND_LABELS[mark.kind] : "New note");
+    this.pop.setAttribute("aria-label", subject.stored ? KIND_LABELS[mark.kind] : "Mark the selection");
+    this.pop.setAttribute("aria-describedby", "notes-pop-mark");
+    this.popMark.textContent = markLabel(mark);
+    this.popQuote.hidden = !subject.stored;
     this.popQuote.textContent = subject.quote;
     // The full passage is the tooltip, since the quotation is clamped to a few lines.
     this.popQuote.setAttribute("title", subject.quote);
@@ -2365,9 +2338,10 @@ class Notes {
     this.popQuote.setAttribute("data-kind", mark.kind);
     this.popNote.textContent = subject.note;
     this.popNote.hidden = writing;
-    this.popField.hidden = !writing;
-    this.popHint.hidden = !writing;
-    this.popCount.hidden = !writing;
+    this.popField.hidden = !writing || blocked;
+    this.popField.setAttribute("placeholder", subject.stored ? "Add a note…" : "Add a note (optional)");
+    this.popField.setAttribute("aria-label", subject.stored ? "Note" : "Note (optional)");
+    this.popMeta.hidden = !writing || blocked;
     this.updatePopCount();
     this.popKinds.replaceChildren(...KINDS.map((kind) => this.radio("kind", kind, mark.kind === kind)));
     const colors = colorsFor(mark.kind);
@@ -2377,11 +2351,14 @@ class Notes {
     );
     this.popStyles.hidden = mark.kind !== "underline";
     this.popStyles.replaceChildren(...STYLES.map((style) => this.radio("style", style, style === mark.style)));
+    for (const radio of this.popHead.querySelectorAll("[role='radio']")) radio.disabled = blocked;
     this.popEdit.hidden = writing;
-    this.popSave.hidden = !writing;
+    this.popSave.hidden = !writing || blocked;
+    this.popSave.textContent = subject.stored ? "Save note" : "Save";
     this.popCancel.hidden = !writing;
     this.popShare.hidden = !subject.stored || subject.lost;
     this.popRemove.hidden = !subject.stored;
+    if (blocked) this.popMessage.textContent = subject.problem;
   }
 
   /** The count under the field, such as "45 / 500", which the field names as its description. */
@@ -2405,6 +2382,7 @@ class Notes {
    * stores its highlight here for the first time, in the colour the reader left checked.
    */
   savePopped() {
+    this.hold();
     this.reload();
     if (this.foreign) {
       this.showForeign();
@@ -2443,6 +2421,7 @@ class Notes {
     this.popId = item.id;
     this.popReturnId = item.id;
     this.popMessage.textContent = "";
+    if (this.popOffered) this.pending = undefined;
     this.closeEditor("save");
     this.say(note === "" && before !== "" ? "Note removed." : "Note saved.");
   }
@@ -2453,7 +2432,7 @@ class Notes {
    */
   saveDraft() {
     const draft = this.draft;
-    if (!draft) return;
+    if (!draft?.anchor || draft.problem) return;
     const note = cleanNote(this.popField.value);
     const same = this.items.find((other) => sameAnchor(other, draft.anchor));
     let items;
@@ -2484,11 +2463,13 @@ class Notes {
       return;
     }
     const saved = items.find((other) => other.id === id);
+    // The selection is marked, so the panel no longer offers it as Selected text.
+    this.pending = undefined;
     this.remember(saved ?? draft);
     this.popReturnId = id;
     this.popMessage.textContent = "";
     this.closeEditor("save");
-    this.say(saved?.note ? "Note saved." : "Highlight saved without a note.");
+    this.say(saved?.note ? "Note saved." : markedMessage(saved ?? { ...draft, quote: draft.anchor.quote }));
   }
 
   /**
@@ -2575,6 +2556,7 @@ class Notes {
    * highlight turned stone, which only an underline has, takes amber.
    */
   pickMark(change, pick) {
+    this.hold();
     const subject = this.popSubject();
     if (!subject) return;
     const before = markOf(subject);
@@ -2584,7 +2566,18 @@ class Notes {
       return;
     }
     if (this.popId !== undefined) {
-      this.setMark(this.popId, next, pick);
+      const problem = this.setMark(this.popId, next, pick);
+      // A passage the selection offered whose mark another tab deleted becomes a new mark again, which Save stores.
+      if (problem === MESSAGES.markGone && this.popOffered && this.popItem) {
+        this.draft = { anchor: anchorOf(this.popItem), ...next, picked: true, held: true };
+        this.popId = undefined;
+        this.popReturnId = undefined;
+        this.popItem = undefined;
+        this.paint();
+        this.renderPop();
+        this.popMessage.textContent = MESSAGES.markGoneSave;
+        this.focusPick(pick);
+      }
       return;
     }
     if (!this.draft) return;
@@ -2683,7 +2676,8 @@ class Notes {
    * goes to the note's marker when the popover was opened from the keyboard, is a sheet or was closed with Escape. When
    * no marker is left, after Remove or a new note dropped, a keyboard reader's focus goes to the passage's block. After
    * a mouse close it stays on the page, since a focused margin marker would keep its passage brightened, and after a
-   * click outside it stays where the reader clicked. It never scrolls.
+   * click outside it stays where the reader clicked. A popover the selection offered and the reader never used moves
+   * no focus. It never scrolls.
    */
   closeEditor(how = "close") {
     if (this.popOpen) {
@@ -2703,6 +2697,8 @@ class Notes {
     // Focus never stays in the closed popover, a light dismiss included.
     const inside = this.doc.activeElement;
     if (inside && this.pop.contains(inside)) inside.blur?.();
+    // A popover the selection offered and the reader never took up leaves focus and the selection as they were.
+    if (closed.untouched) return;
     const active = this.doc.activeElement;
     const onPage = !active || active === this.doc.body || active === this.doc.documentElement;
     const keyboard = closed.fromKey || how === "escape";
@@ -2731,6 +2727,7 @@ class Notes {
         fromKey: this.popFromKey,
         sheet: this.pop.hasAttribute("data-sheet"),
         block: this.popBlock,
+        untouched: this.popOffered && !this.popHeld,
       };
     }
     this.popOpen = false;
@@ -2738,6 +2735,8 @@ class Notes {
     this.popReturnId = undefined;
     this.popFromKey = false;
     this.popEditing = false;
+    this.popOffered = false;
+    this.popHeld = false;
     this.popRange = undefined;
     this.popBlock = undefined;
     // The sheet attributes are cleared as the popover closes, so a closed popover keeps no sheet or compact layout
@@ -2747,8 +2746,9 @@ class Notes {
     this.pop.removeAttribute("data-offscreen");
     this.hiddenFocus = undefined;
     if (this.draft) {
+      const drawn = this.draft.held === true;
       this.draft = undefined;
-      this.paint();
+      if (drawn) this.paint();
     }
   }
 
@@ -2868,7 +2868,6 @@ class Notes {
   open(opener) {
     this.opener = opener && opener !== this.doc.body ? opener : this.openButton;
     this.closePop();
-    this.hideToolbar();
     this.status.textContent = "";
     this.shareField.hidden = true;
     this.exportBlock.hidden = true;
@@ -2896,7 +2895,7 @@ class Notes {
       return;
     }
     // The browser has already returned focus to the element focused before the panel opened. Only when that element
-    // is gone or hidden, as the toolbar is, does focus need a new place.
+    // is gone or hidden, as the closed popover is, does focus need a new place.
     const active = this.doc.activeElement;
     if (active && active !== this.doc.body && !this.dialog.contains(active)) return;
     if (opener?.isConnected && typeof opener.focus === "function") opener.focus();
@@ -3615,6 +3614,11 @@ const sameAnchor = (item, anchor) =>
   item.prefix === anchor.prefix &&
   item.suffix === anchor.suffix &&
   item.section === anchor.section;
+
+/** What the live region says after a mark without a note is stored, such as "Underlined “a failed call”.". */
+function markedMessage(item) {
+  return `${markOf(item).kind === "underline" ? "Underlined" : "Highlighted"} “${shorten(item.quote)}”.`;
+}
 
 function shorten(text, max = 60) {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
