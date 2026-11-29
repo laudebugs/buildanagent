@@ -1,8 +1,9 @@
-// The playground's model picker and the local model on the page (book plan BK25). Each tab of our own SDK's listings
-// (packages/sdk) shows a picker with the scripted model, which a page starts on by the owner's decision of 2026-11-29,
-// and Qwen's two models, Qwen3 1.7B (recommended) and 4B, each with its download size and whether it is downloaded.
-// The other harnesses' tabs say that their examples run on the scripted model, because their SDKs reach the local
-// model only in later work; a line costs the reader less than a picker they cannot use.
+// The playground's model picker and the local model on the page (book plan BK25). The panel's row holds one picker,
+// which the tabs of our own SDK's listings (packages/sdk) and the AI SDK's use. It offers the scripted model, which a
+// page starts on by the owner's decision of 2026-11-29, and Qwen's two models, Qwen3 1.7B (recommended) and 4B, each
+// with its download size and whether it is downloaded. The other harnesses' tabs say that their examples run on the
+// scripted model, because their SDKs reach the local model only in later work; a line costs the reader less than a
+// picker they cannot use.
 //
 // A Run on a local model asks before anything downloads: the setup dialog names the host, the size, what stays in the
 // browser and the licence, and the reader confirms. Then the page checks for WebGPU, starts the engine worker and
@@ -380,7 +381,10 @@ export class ModelController {
     toggle.setAttribute("aria-controls", id);
     const toggleBadge = element("span", "playground-models__badge");
     toggleBadge.setAttribute("aria-hidden", "true");
+    // The row's heading says "Model to run", so the button shows the name; the prefix stays for the button's own text.
     const toggleName = element("span", "playground-models__current");
+    const toggleLabel = element("span", "playground-models__label");
+    toggleName.append(element("span", "playground-models__prefix", "Model: "), toggleLabel);
     const toggleState = element("span", "playground-models__state");
     toggle.append(toggleBadge, toggleName, toggleState);
     const list = element("div", "playground-models__list");
@@ -444,7 +448,7 @@ export class ModelController {
       const group = PICKER_GROUPS.find((each) => each.models.includes(this.choice));
       toggleBadge.textContent = group?.monogram ?? "";
       toggleBadge.dataset.provider = group?.provider ?? "";
-      toggleName.textContent = `Model: ${spec?.label ?? "Scripted model"}`;
+      toggleLabel.textContent = spec?.label ?? "Scripted model";
       toggleState.textContent = this.#stateOf(this.choice);
       about.hidden = spec === undefined;
       about.textContent =

@@ -70,6 +70,19 @@ async function checkTheme(browser, origin, colorScheme) {
     "a Node-only SDK's tab says so",
   );
 
+  // A Node-only tab says so in a strip under its code, with no Run, and leaves the model row; our SDK's tab comes back.
+  const tabButtons = page.locator("#playground [role=tab]");
+  await tabButtons.filter({ hasText: "Node only" }).first().click();
+  const strip = page.locator("#playground [role=tabpanel]:not([hidden]) .playground__node-strip");
+  assert.match((await strip.textContent()) ?? "", /Node only.*Read-only: this SDK starts a process/);
+  assert.equal(await page.locator("#playground .playground__controls-group--model").isHidden(), true, "no model row");
+  await tabButtons.first().click();
+  assert.equal(
+    await page.locator("#playground .playground__controls-group--model").isVisible(),
+    true,
+    "the model row is back",
+  );
+
   // A runnable tab has Run and no command; every other tab shows its code, its recorded run where its listing has
   // one, and its command, and has no Run.
   const panels = await page.$$eval("#playground [role=tabpanel]", (all) =>
@@ -110,6 +123,48 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.ok(docked.overflow <= 0, "nothing in the header overflows it");
   assert.equal(docked.nav, "none", "a header too narrow for its desktop row shows the phone row");
 
+  // The panel's header is as tall as the page's. It and the row under it stay in view while the content scrolls. The
+  // row's headings say what each control chooses, and the listing picker names the open listing in two lines.
+  // A short window, so the panel's content is taller than the panel.
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const chrome = await page.evaluate(() => {
+    const inner = document.querySelector("#playground .playground__inner");
+    const text = (selector) => [...document.querySelectorAll(selector)].map((node) => node.textContent);
+    return {
+      page: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")),
+      head: document.querySelector("#playground .playground__head").getBoundingClientRect().height,
+      labels: text("#playground .playground__controls-label"),
+      listing: text("#playground .playground-listings__toggle .playground-listings__lines > span"),
+      overflow: inner.scrollHeight - inner.clientHeight,
+    };
+  });
+  assert.equal(chrome.head, chrome.page, "the panel's header is as tall as the page's");
+  assert.deepEqual(chrome.labels, ["Choose an SDK", "Model to run"]);
+  assert.equal(chrome.listing.length, 2, "the listing picker shows a number and a name");
+  assert.match(chrome.listing[0], /^Listings? \d/);
+  assert.ok(chrome.overflow > 0, "the panel's content scrolls, so the sticky rows have something to stay above");
+  const stuck = await page.evaluate(() => {
+    const inner = document.querySelector("#playground .playground__inner");
+    inner.scrollTop = inner.scrollHeight;
+    const top = (selector) =>
+      document.querySelector(selector).getBoundingClientRect().top - inner.getBoundingClientRect().top;
+    return { head: top("#playground .playground__head"), bar: top("#playground .playground__controls") };
+  });
+  assert.equal(stuck.head, 0, "the header stays at the top of the panel");
+  assert.equal(stuck.bar, chrome.page, "the row stays under the header");
+  await page.evaluate(() => {
+    document.querySelector("#playground .playground__inner").scrollTop = 0;
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const listingToggle = page.locator("#playground .playground-listings__toggle");
+  if (await listingToggle.isEnabled()) {
+    await listingToggle.click();
+    assert.ok((await page.locator("#playground .playground-listings__option").count()) > 0, "the list shows listings");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#playground:not([hidden])").count(), 1, "Escape closes the list, not the panel");
+    assert.equal(await page.locator("#playground .playground-listings__list").isHidden(), true);
+  }
+
   // The divider's grab area reaches over the chapter's edge, and a pointer over it tints it.
   const grab = await page.locator(".playground__divider").boundingBox();
   await page.mouse.move(grab.x - 4, grab.y + grab.height / 2);
@@ -141,8 +196,18 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.equal(await width(), before + 32, "the left arrow widens the playground");
   await page.keyboard.press("End");
   assert.equal(await width(), 320, "End narrows it to its minimum");
+  const shownNames = () =>
+    page.$$eval("#playground [role=tab]", (all) =>
+      all.map((tab) => getComputedStyle(tab.querySelector(".playground__tab-name")).display !== "none"),
+    );
+  assert.deepEqual(
+    (await shownNames()).filter(Boolean).length,
+    1,
+    "a narrow panel names only the open SDK and shows the others as marks",
+  );
   await page.keyboard.press("Home");
   assert.equal(await width(), 1280 - 360, "Home widens it until the chapter keeps its minimum");
+  assert.ok((await shownNames()).every(Boolean), "a wide panel names every SDK");
   const range = await page.$eval(".playground__divider", (divider) =>
     ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => Number(divider.getAttribute(name))),
   );
