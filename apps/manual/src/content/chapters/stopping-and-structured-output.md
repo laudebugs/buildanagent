@@ -8,7 +8,7 @@ switchTo: [B11, B14]
 ---
 
 
-How many times may an agent call its model before something stops it? The eight SDKs this book verifies answer from one to five hundred, as of November 2026. The Vercel AI SDK's `generateText` makes one model call unless you ask for more, and Google's ADK allows five hundred. Pi and the Claude Agent SDK set no cap, so a model that keeps asking for tools keeps getting them. [[tbl:default-caps]] lists all eight SDKs, including the GitHub Copilot SDK, which has no cap you can set. To bound a run there, your own code has to end it with `session.abort()`{checked=row-76}.
+How many times may an agent call its model before something stops it? The eight SDKs this book verifies answer from one to five hundred, as of November 2026. The Vercel AI SDK's `generateText` makes one model call unless you ask for more, and Google's ADK allows five hundred. Pi and the Claude Agent SDK set no cap, so a model that keeps asking for tools keeps getting them. [[tbl:default-caps]] lists all eight. The GitHub Copilot SDK has no cap you can set, so your code must end its runs with `session.abort()`{checked=row-76}.
 
 A cap may be what ended your run, and the SDK may not say so. An agent loop ends in one of three ways. The model answers without asking for a tool. A stop condition you wrote holds. Or a cap runs out. The model decides the first end. You decide the second. The SDK's authors decide the third, and you can override them. A run that ends well still returns prose. Your program usually needs an object with known fields. Set the cap in your SDK's unit, read why a run ended before you trust its answer, and check the answer against a schema.
 
@@ -18,7 +18,7 @@ Buy :analogy[a bus ticket good for three rides]{#bus-ticket}. After the third ri
 
 In the AI SDK, you set the cap with `stopWhen`. [[ch:call-workflow-loop]] used the same option to raise `generateText` above its default of one step. The SDK checks it after each step whose model call asked for tools. The docs say `stopWhen` "controls when to stop execution when there are tool results in the last step" [@ai-sdk-loop-control]. `isStepCount(3)` holds once the run has three steps, so the loop ends after the third model call even if that call asked for another tool.
 
-The four tabs below each end a run at a cap. Three cap a loop whose model never stops asking for a tool, and the Claude tab caps a task that needs more turns than it allows.
+The four tabs below each end a run at a cap.
 
 ::::tabs
 :::listing[Our SDK]{#cap-ours file="packages/sdk/examples/07-stop-step-cap.ts" region="step-cap" replay}
@@ -71,9 +71,11 @@ A ride is always one ride, but a step is not always one model call. The same cap
 ::svg{alt="A horizontal logarithmic scale of model calls, marked 1, 10, 100 and 500. Eight default caps sit on it at five marks: at 1, the AI SDK's generateText and Cloudflare's AIChatAgent, whose cap of 1 is streamText's default; at 10, the OpenAI Agents SDK's run and Cloudflare Think; at 13, LangChain's createAgent; at 20, the AI SDK's ToolLoopAgent and our SDK's run; and at 500, Google ADK. A box below the scale says that Pi and the Claude Agent SDK set no default cap, and that the GitHub Copilot SDK exposes none."}
 :::
 
-A default cap is a safety net, not a fit for your task. The `ToolLoopAgent` sets twenty steps as "a safety measure to prevent runaway loops that could result in excessive API calls and costs" [@ai-sdk-loop-control]. One number has to suit every task, so it suits none of yours well. A timeout is not a cap. The Copilot SDK's `sendAndWait`{checked=row-23} stops waiting after 60 seconds by default, but its type declarations say the timeout "does not abort in-flight agent work".
+A default cap is a safety net, not a fit for your task. The `ToolLoopAgent` sets twenty steps as "a safety measure to prevent runaway loops that could result in excessive API calls and costs" [@ai-sdk-loop-control]. One number has to suit every task, so it suits none of yours well.
 
-We repeat the advice of [[ch:call-workflow-loop]]: set your own cap on every agent. Count the model calls in the longest run its task legitimately needs, add room for a retry or two, then convert the total to your SDK's unit. The order-status request in that chapter needs three model calls: a lookup, a customs lookup and an answer. A cap of five or six leaves room for a failed call or two. That margin is our judgement: no source we found measures how often real agents hit a default cap.
+A timeout is not a cap, because it stops the wait and not the work. The Copilot SDK's `sendAndWait`{checked=row-23} stops waiting after 60 seconds by default, but its type declarations say the timeout "does not abort in-flight agent work".
+
+We repeat the advice of [[ch:call-workflow-loop]]: set your own cap on every agent. Count the model calls in the longest run its task legitimately needs, add room for a retry or two, then convert the total to your SDK's unit. The order-status request in that chapter needs three model calls: a lookup, a customs lookup and an answer. A cap of five or six leaves room for a failed call or two. That margin is our judgement, because no source we found measures how often real agents hit a default cap. Set yours from the longest legitimate run, not from the default.
 
 ## A budget cap stops a run on cost, and one SDK checks before each call
 
@@ -85,7 +87,7 @@ Our SDK's `budgetUsd`{checked=row-101} checks before the call instead. Before ea
 
 Ask the capped run in [[lst:cap-ai]] why it ended, and the AI SDK answers `"tool-calls"`. That answer is true but also misleading. The model's last response ended by asking for a tool, so that is why the model stopped writing. However, the loop stopped because the cap ran out, and the result has no field that says so. A run therefore has two stop reasons, and you need both: one for each model response and one for the run as a whole.
 
-The model's stop reason comes back with every response. The AI SDK calls it a finish reason. The AI SDK's finish reason has seven values, including `"stop"`, `"length"` and `"tool-calls"`. The result's `finishReason`{checked=row-30} is "taken from the final step". The Claude Agent SDK passes on Anthropic's names: `"end_turn"` when the model finished, `"max_tokens"` when it hit the output limit and `"refusal"` when it declined [@claude-agent-sdk-agent-loop]. The loop uses this reason to decide whether to go on. In the AI SDK, any finish reason other than `"tool-calls"` ends the loop [@ai-sdk-loop-control]. Pi skips the tool calls of a response that stopped on `"length"`, since a cut-off response "may carry truncated arguments".
+The model's stop reason comes back with every response. The AI SDK calls it a finish reason and defines seven, including `"stop"`, `"length"` and `"tool-calls"`. The result's `finishReason`{checked=row-30} is "taken from the final step". The Claude Agent SDK passes on Anthropic's names: `"end_turn"` when the model finished, `"max_tokens"` when it hit the output limit and `"refusal"` when it declined [@claude-agent-sdk-agent-loop]. The loop uses this reason to decide whether to go on. In the AI SDK, any finish reason other than `"tool-calls"` ends the loop [@ai-sdk-loop-control].
 
 The run's stop reason says why the loop ended. The SDKs report it in four ways:
 
@@ -95,6 +97,8 @@ The run's stop reason says why the loop ended. The SDKs report it in four ways:
 - **Claude Agent SDK:** one result message holds both reasons. Its `subtype`{checked=row-32} is the run's reason, such as `"success"`, `"error_max_turns"` or `"error_max_budget_usd"`. Its `stop_reason`{checked=row-32} is the model's reason for its last response. Error results "still carry session_id and cost", so you can resume a capped run with a higher limit.
 
 In our SDK, the run's stop reason is `result.stopReason`. Only a `done` result can have `result.output`, so TypeScript rejects a read of it until the code has checked `stopReason`{checked=row-104} [@buildanagent-sdk-readme]. The two stop reasons also stay apart in the data: the capped run's last model response finished with `"tool_calls"`, while its result says `"max_steps"`.
+
+Read the run's stop reason before you read its answer. Three kinds of run can return text: one the model ended, one your condition ended and one a cap cut off. Only the first two are finished. A finished run ended on purpose, but the task may still have failed.
 
 ## A run can end on purpose when the model calls a done tool
 
@@ -117,8 +121,6 @@ Both replays take two steps. The model calls `ping` and gets "pong", then calls 
 Our SDK also has a stop condition like the AI SDK's. A `shouldStop`{checked=row-108} hook runs after each step. When it returns `{ stop: "hook", reason }`{checked=row-108}, the run ends `stopped`{checked=row-108} and `stoppedBy`{checked=row-108} holds the reason you gave. The second run in `packages/sdk/examples/08-stop-done-tool.ts` ends this way when the model calls a plain `finish` tool. We would use the output tool when the model's last act is an answer, and the hook when your own code decides the run is over.
 
 A done tool also shapes the answer. Its input schema works like the schema every tool in [[ch:tools]] declares, and it makes the model's last act fill in typed fields instead of writing prose.
-
-Read the run's stop reason before you read its answer. Three kinds of run can return text: one the model ended, one your condition ended and one a cap cut off. Only the first two are finished. A finished run means the loop ended on purpose. It does not mean the task succeeded.
 
 ## A schema checks the shape of an answer, not whether it is true
 
@@ -146,7 +148,7 @@ Our replay has two model calls, because its first answer breaks the schema. The 
 
 [[fig:jelly-mould]] shows what the check catches and what it misses. The AI SDK example sends a second request whose scripted answer is `{"category":"refund"}`: a category the schema does not list, and no `urgent` field. `generateText` rejects it with `NoObjectGeneratedError`. A wrong answer in the right shape passes every check. For the same ticket, `{"category":"bug","urgent":false}` has the right shape and is wrong.
 
-A passing check can hide a wrong answer in code too. In [[paper:ghosh-truthgate]], Claude Sonnet 5.5 passed 39 of 180 impossible variants of Impossible-LiveCodeBench, tasks that cannot be solved without breaking their own specification. Every pass came from special-casing its code to fit the failing assertion [@ghosh-truthgate]. A passing check, whether a test or a schema, does not tell you whether the answer is right.
+A passing check can hide a wrong answer in code too. In [[paper:ghosh-truthgate]], Claude Sonnet 5.5 passed 39 of 180 impossible variants of Impossible-LiveCodeBench, tasks that cannot be solved without breaking their own specification. Every pass came from special-casing its code to fit the failing assertion [@ghosh-truthgate]. A passing test or schema does not tell you whether the answer is right.
 
 :::figure[A jelly mould: every answer that fits comes out the same shape, right or wrong]{#jelly-mould analogy="jelly-mould"}
 ::svg{alt="A box at the top, the mould, reads: the schema, category, urgent: true or false. Arrows lead down to three jellies. The first, billing, urgent: true, is marked right shape, right answer. The second, bug, urgent: false, is marked right shape, wrong answer. The third, drawn dashed, reads refund, no urgent field, and is marked did not set: rejected. Text under them names the ticket: I was charged twice!"}
@@ -158,7 +160,7 @@ In the AI SDK, a structured answer needs a step of its own. The SDK counts "stru
 
 Our SDK needs no step for the answer itself, because the answer is the model's call to the output tool. A failed answer still costs a model call, so give `maxSteps` room for a retry. With `maxSteps: 1`, a failed answer ends the run `max_steps`, as [[tbl:schema-failures]] shows. A model may ignore the output tool and answer in text. The run then ends `done` with `result.output` undefined. Check that `result.output` is present, even on a `done` result.
 
-As of November 2026, every SDK in this book has a route to structured output, and several build it on the done tool from the previous section. The Claude Agent SDK adds a tool called `StructuredOutput`{checked=row-48} that the agent calls with its answer [@claude-agent-sdk-structured-outputs]. Cloudflare Think adds a final-answer tool and stops on it with `hasToolCall`. Our `outputTool()` is another such tool. Pi ends a run after a batch of tool calls whose results all set `terminate: true`{checked=row-49}. The Copilot SDK takes a schema as `responseSchema`{checked=row-148}, but its route is still a preview feature. The SDKs differ more in what they do when an answer breaks the schema, as [[tbl:schema-failures]] shows.
+As of November 2026, every SDK in this book has a route to structured output, and several build it on the done tool from the previous section. The Claude Agent SDK adds a tool called `StructuredOutput`{checked=row-48} that the agent calls with its answer [@claude-agent-sdk-structured-outputs]. Cloudflare Think adds a done tool and stops on it with `hasToolCall`. Our `outputTool()` builds a done tool too. Pi ends a run after a batch of tool calls whose results all set `terminate: true`{checked=row-49}. The Copilot SDK takes a schema as `responseSchema`{checked=row-148}, but its route is still a preview feature. The SDKs differ more in what they do when an answer breaks the schema, as [[tbl:schema-failures]] shows.
 
 :::table[What each SDK does when the answer breaks the schema, as of November 2026]{#schema-failures}
 | SDK and option | When the answer does not fit |
