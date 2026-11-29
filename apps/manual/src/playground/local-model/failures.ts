@@ -1,7 +1,7 @@
 // What can go wrong with the local model, and how the panel says it (book plan BK25). The worker sorts every error
-// WebLLM throws into one of six kinds, and the panel words each kind for the reader. A seventh state is not an error:
-// a model that stops in the middle of a loop, by writing something that is neither a tool call nor an answer or by
-// running out of output tokens, still answers, so the run goes on and the panel says afterwards where it stopped.
+// WebLLM throws into one of six kinds, and the panel words each kind for the reader. A model that stops mid-loop
+// is no error: it writes something that is neither a tool call nor an answer, or runs out of output tokens, and still
+// answers, so the run goes on and the panel says afterwards where it stopped.
 import type { Failure, FailureKind } from "./protocol.js";
 import type { BridgeResult, ChatRequest } from "./types.js";
 
@@ -68,7 +68,7 @@ function integrityUrl(detail: string): string {
 export function failureMessage(failure: Failure, label: string): string {
   switch (failure.kind) {
     case "no-webgpu":
-      return `This browser cannot run ${label}, because it has no WebGPU or its GPU lacks what the model needs. The example runs against the scripted model instead.`;
+      return `This browser cannot run ${label}: it has no WebGPU, or its GPU lacks what the model needs. The example runs against the scripted model instead.`;
     case "download":
       return failure.progress !== undefined && failure.progress > 0
         ? `The download of ${label} stopped at ${percent(failure.progress)}. The parts already downloaded are kept, so Run downloads only the rest.`
@@ -78,7 +78,7 @@ export function failureMessage(failure: Failure, label: string): string {
     case "memory":
       return `${label} ran out of memory on this device. Close other tabs or programs, then press Run to try again.`;
     case "integrity":
-      return `${label} stopped before it ran: a file it downloaded${integrityUrl(failure.detail)} differs from the hash the book pinned for it, so the file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy.`;
+      return `${label} did not start: a file it downloaded${integrityUrl(failure.detail)} does not match the hash the book pinned for it. The file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy.`;
     case "engine":
       return `${label} failed: ${failure.detail}`;
   }

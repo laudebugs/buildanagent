@@ -304,7 +304,7 @@ describe("the failure states in words", () => {
     // A copy that lost its class on the way still says so in its message.
     expect(classifyFailure(new Error(message)).kind).toBe("integrity");
     expect(failureMessage(failure, "Qwen3 1.7B")).toBe(
-      `Qwen3 1.7B stopped before it ran: a file it downloaded (${url}) differs from the hash the book pinned for it, so the file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy.`,
+      `Qwen3 1.7B did not start: a file it downloaded (${url}) does not match the hash the book pinned for it. The file changed at its source or arrived damaged. Run fails the same way while the browser keeps that copy.`,
     );
     expect(isWorkerEvent({ type: "load-failed", failure })).toBe(true);
   });
