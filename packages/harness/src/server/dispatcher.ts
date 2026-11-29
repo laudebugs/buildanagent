@@ -45,9 +45,18 @@ import { type ClientToolRunner, runTurn, type TurnOptions, type TurnResult } fro
 import { listSessions, openSession, type Session } from "../session/session.js";
 import type { SessionKey, SessionStore } from "../session/store.js";
 import { resolutionOf, toolError, toolResultOf } from "./answers.js";
-import { type ConnectionHost, type Dispatched, Failure, type ServerAnswer, ServerConnection } from "./connection.js";
+import {
+  type ConnectionHost,
+  type ConnectionIdentity,
+  type Dispatched,
+  Failure,
+  type ServerAnswer,
+  ServerConnection,
+} from "./connection.js";
 import type { Deliver } from "./outbox.js";
 import { paramsProblem } from "./params.js";
+
+export type { ConnectionIdentity } from "./connection.js";
 
 /** The methods a client must opt into, by listing each in the `capabilities` of its `initialize`. */
 export const EXPERIMENTAL_METHODS = ["session/checkout", "session/fork"] as const;
@@ -100,6 +109,21 @@ export interface Connection {
 
 /** What `Dispatcher.connect()` takes besides `send`. */
 export interface ConnectOptions {
+  /**
+   * Binds the connection to the one user the host has decided is on the other end. Four rules follow:
+   *
+   * - When `userId` differs from the dispatcher's `userId`, every command, `initialize` included, is answered with
+   *   `IdentityMismatch` before it runs, and changes nothing.
+   * - An answer to an approval or a clarification whose `by` names another user is not taken: nothing is written,
+   *   the connection alone gets an `answer_refused` event that carries `IdentityMismatch`, and it is asked again.
+   * - An answer without `by` is written with `by` set to `userId`.
+   * - A session id that belongs to another user is answered as a missing session, with `InvalidParams`, as on any
+   *   connection, so the answer never reveals that the session exists.
+   *
+   * Without an identity, the connection acts as the dispatcher's user and `by` is passed on as the client sent it. A
+   * `userId` that is not a non-empty string throws a `HarnessError`, code `invalid_transport_options`.
+   */
+  readonly identity?: ConnectionIdentity;
   /**
    * Called once when the connection closes, whether the caller closed it with `close()` or the server did. The server
    * closes a connection for a client that leaves 128 refusals unread. A transport uses it to stop serving a connection that is gone.
@@ -262,6 +286,26 @@ function checkQueueSize(size: number | undefined): number {
   return size;
 }
 
+/** The identity a connection is bound to, checked before it connects. */
+function checkIdentity(identity: ConnectionIdentity | undefined): ConnectionIdentity | undefined {
+  if (identity === undefined) return undefined;
+  const userId = (identity as { userId?: unknown }).userId;
+  if (typeof userId !== "string" || userId === "") {
+    throw new HarnessError("invalid_transport_options", "identity.userId must be a non-empty string");
+  }
+  return { userId };
+}
+
+/**
+ * The resolution a bound connection's answer gives: with `by` set to the bound user when the answer left it out, or
+ * `undefined` when it names someone else. An unbound connection's answer passes as it came.
+ */
+function boundResolution(resolution: Resolution, identity: ConnectionIdentity | undefined): Resolution | undefined {
+  if (identity === undefined) return resolution;
+  if (resolution.by === undefined) return { ...resolution, by: identity.userId };
+  return resolution.by === identity.userId ? resolution : undefined;
+}
+
 class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   readonly #options: DispatcherOptions<H>;
   #closed = false;
@@ -293,7 +337,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
 
   connect(send: Deliver, options: ConnectOptions = {}): Connection {
     if (this.#closed) throw new Error("the dispatcher is closed");
-    const connection = new ServerConnection(this, send, this.#queueSize, options.onClose);
+    const identity = checkIdentity(options.identity);
+    const connection = new ServerConnection(this, send, this.#queueSize, { onClose: options.onClose, identity });
     this.#connections.add(connection);
     return connection;
   }
@@ -350,6 +395,12 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     const command = (
       (sent as { params?: unknown }).params === undefined ? { ...sent, params: {} } : sent
     ) as ClientCommand & { id: Id };
+    // Every session this dispatcher serves is its user's, so a connection bound to someone else names another user's
+    // sessions with any command, initialize's list of waiting requests included. It is refused before anything runs.
+    const bound = connection.identity;
+    if (bound !== undefined && bound.userId !== this.#options.userId) {
+      throw failure(ErrorCodes.IdentityMismatch, "this connection is bound to a user this server does not serve");
+    }
     // An experimental method answers NotOptedIn before its params are read, as it would for any params.
     const experimental: readonly string[] = EXPERIMENTAL_METHODS;
     if (experimental.includes(command.method) && !connection.optedIn(command.method)) {
@@ -795,8 +846,15 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     if ("error" in answer) return;
     const opened = this.#opened.get(session);
     if (opened === undefined || opened.answers.has(request.id)) return;
-    const resolution = resolutionOf(answer.result, request);
+    const given = resolutionOf(answer.result, request);
+    if (given === undefined) {
+      this.#ask(connection, session, request);
+      return;
+    }
+    const resolution = boundResolution(given, connection.identity);
     if (resolution === undefined) {
+      // Nothing is taken or written, so another client's answer still counts; this one is told why and asked again.
+      this.#refuseAnswer(connection, session, request, "the answer's by names a user other than the connection's");
       this.#ask(connection, session, request);
       return;
     }
@@ -804,6 +862,23 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     opened.generation += 1;
     for (const other of this.#connections) other.withdrawPending(request.id);
     this.#pump(session);
+  }
+
+  /** Tells one connection, and no other, that its answer to `request` was refused and why. */
+  #refuseAnswer(connection: ServerConnection, session: string, request: SignedPendingRequest, why: string): void {
+    connection.event({
+      jsonrpc: "2.0",
+      method: "event",
+      params: {
+        session,
+        seq: this.#lastSeq.get(session) ?? -1,
+        event: {
+          type: "answer_refused",
+          requestId: request.id,
+          error: { code: ErrorCodes.IdentityMismatch, message: why },
+        },
+      },
+    });
   }
 
   /** Starts a resume with the answers that wait, once the session is free. */

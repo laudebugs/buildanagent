@@ -17,7 +17,7 @@ Act on the owner's answers to the five questions N29 left open (2026-11-22): a c
 
 - [Build harness §6.4](../../plans/build-harness.md#64-the-owner-answered-n29s-five-questions-on-2026-11-22): the five questions, their options and now the owner's answers.
 - [N29's Outcome](../done/N29-stdio-transport.md#outcome): the named limits this todo closes or records.
-- [N53](../ready/N53-stdio-identity-binding.md): the follow-up for identity binding, already open.
+- [N53](../done/N53-stdio-identity-binding.md): the follow-up for identity binding, already open.
 
 ## Owner's answers (2026-11-22, relayed by the manager session)
 

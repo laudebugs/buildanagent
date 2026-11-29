@@ -141,6 +141,7 @@ export const HARNESS_EVENTS = [
   { type: "budget_warning", spentUsd: 0.8, capUsd: 1 },
   { type: "context_fill", tokens: 90_000, budget: 150_000 },
   { type: "events_dropped", count: 40 },
+  { type: "answer_refused", requestId: "req-1", error: { code: -32004, message: "the answer names another user" } },
   { type: "completion_check", entry: ENTRIES.find((entry) => entry.type === "completion_check") ?? ENTRIES[0] },
 ] as const satisfies readonly HarnessEvent[];
 

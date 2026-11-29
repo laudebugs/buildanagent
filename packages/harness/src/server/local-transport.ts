@@ -11,6 +11,7 @@ import type {
   ServerRequest,
   ServerResultMap,
 } from "@buildanagent/protocol";
+import { type ConnectionIdentity, identityOption } from "./connection.js";
 import type { Connection, Dispatcher } from "./dispatcher.js";
 
 type Methods = ClientCommand["method"] & keyof ClientResultMap;
@@ -70,8 +71,14 @@ function cancelling(connection: Connection, closed: () => boolean) {
   };
 }
 
-/** Connects a new client to `dispatcher`. */
-export function inProcessTransport(dispatcher: Dispatcher): InProcessClient {
+/** What `inProcessTransport()` takes besides the dispatcher. */
+export interface InProcessOptions {
+  /** Binds the client to one user, as `ConnectOptions.identity` describes. Default: no identity. */
+  readonly identity?: ConnectionIdentity;
+}
+
+/** Connects a new client to `dispatcher`, bound to `options.identity` when one is given. */
+export function inProcessTransport(dispatcher: Dispatcher, options: InProcessOptions = {}): InProcessClient {
   const listeners = new Set<(message: ServerMessage) => void>();
   const waiting = new Map<number | string, { resolve: (value: never) => void; reject: (error: Error) => void }>();
   // The cancel listener of each accepted turn, removed once the turn settles.
@@ -93,7 +100,7 @@ export function inProcessTransport(dispatcher: Dispatcher): InProcessClient {
       turns.delete(message.params.turn);
     }
     for (const listener of listeners) listener(message);
-  });
+  }, identityOption(options.identity));
   const answer = (id: string, body: { result: unknown } | { error: RpcError }) => {
     if (!closed) void connection.receive({ jsonrpc: "2.0", id, ...body } as never);
   };

@@ -19,6 +19,8 @@ export const CONFIG = {
   notExports: {
     ANTHROPIC_API_KEY: "the environment variable `anthropic:` models read their key from",
     OPENAI_API_KEY: "the environment variable `openai:` models read their key from",
+    IdentityMismatch: "an error code the protocol package exports",
+    stdioTransport: "a function the harness package exports",
   },
 };
 

@@ -9,6 +9,8 @@ A dispatcher is the object that serves the protocol's commands over a harness. A
 
 Check who is connecting before you hand a transport its streams or socket. The transports authenticate nobody, so whoever holds them acts as the dispatcher's user and can answer approval requests. For a WebSocket, check the caller's identity and its `Origin` header first, because the transport makes no such check. A web page in the user's browser can open a socket to a local server, and without the check it could approve your agent's tool calls.
 
+Once you know who the user is, pass that user to the transport as `identity: { userId }`. The dispatcher then refuses, with `IdentityMismatch`, an approval whose `by` names anyone else, and it writes the user as `by` when an answer leaves `by` out. A connection bound to a user other than the dispatcher's own gets `IdentityMismatch` for every command. Without an identity, `by` is passed on as the client sent it.
+
 ## A client in the same process needs no framing
 
 `createDispatcher()` from `@buildanagent/harness/server` takes a harness, a session store, the session index and the user's id. It also takes the writer lock, which lets one process at a time append to a session. [Sessions](/harness/sessions/) explains the store, the index and the lock.
