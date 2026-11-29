@@ -840,8 +840,8 @@ export function lockfileProblems(before, after, harness, bumps = [], unbumped = 
     if (section === "importers") continue;
     for (const [name, entry] of newEntries) {
       const prior = oldEntries.get(name);
-      let read;
       if (prior && entry.key === prior.key && entry.body === prior.body) continue;
+      const read = section === "snapshots" ? snapshotDependencies(entry.body) : undefined;
       if (prior && section === "packages") problems.push(`${file}: changes packages ${name}`);
       else if (!plainEntry(entry.lines)) {
         problems.push(
@@ -849,7 +849,7 @@ export function lockfileProblems(before, after, harness, bumps = [], unbumped = 
         );
       } else if (section === "snapshots" && !entry.lines.every(snapshotLine)) {
         problems.push(`${file}: the snapshot ${name} depends on something other than a registry version`);
-      } else if (section === "snapshots" && typeof (read = snapshotDependencies(entry.body)) === "string") {
+      } else if (section === "snapshots" && typeof read === "string") {
         problems.push(`${file}: the snapshot ${name} ${read}`);
       } else if (section === "packages" && !registryResolved(entry.lines)) {
         problems.push(`${file}: the new package ${name} doesn't resolve from the npm registry by its integrity alone`);
