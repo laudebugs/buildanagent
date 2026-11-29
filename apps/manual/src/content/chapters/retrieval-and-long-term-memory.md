@@ -164,6 +164,19 @@ Published benchmarks will not choose the service for you. The main report record
 
 Retrieval and memory turn out to be one discipline. Carry a small, stable core in every request and keep pointers to the rest. Search with keywords first, filter by tenant before you rank, and measure the retriever on labelled queries before you trust a change to it. Treat what comes back, a planted article or a remembered fact, as a claim with a source: check the source before acting, and let the record expire unless a check renews it. Then make the delete reach every copy, the session log included, because forgetting is complete only when the harness says so.
 
+## Key points
+
+- An agent should carry a small, stable core in every request and fetch everything else through a search tool when a step needs it.
+- In our synthesis, carry text in every request only when it stays unchanged for the cache's lifetime, is small, is reused often enough to repay the cache write, and most requests need much of it.
+- For an agent, start with keyword ranking, even though it sounds old-fashioned beside embeddings, and let a measured miss justify anything more.
+- Our rule is to filter by tenant before ranking, inside the query that ranks, never on its results.
+- Measure the retriever on a labelled set of real queries, reporting recall@k on the answerable ones and counting how often the queries that should return nothing return anything.
+- Store a lasting fact as a small record that carries its source.
+- Our rule is to reread a recalled record's source before the record changes an action, and to rewrite or delete a record whose source has changed or vanished.
+- Let a record expire unless a successful check renews it.
+- In our judgement, a directory of small record files with a short index, searched with grep and glob, is enough for one agent and one user.
+- A memory service earns its price on one of three signals: many end users who each need an isolated profile, recall across thousands of records, or users who ask temporal questions.
+
 ## Exercises
 
 1. **Store a fact, recall it, expire it, and find it in the log.** In `verify/langchain/examples/11-store-recall-expire.ts`, work in three steps, then restore the folder with `git checkout -- examples results`.

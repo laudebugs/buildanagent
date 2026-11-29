@@ -80,6 +80,19 @@ The kill switch is :analogy[a circuit breaker with several settings]{#circuit-br
 
 A handoff to a person is a designed outcome and not a failure. The agent flags the requests it must not handle, and code routes them to a human workflow, so the dashboard needs a row for handoffs. A run that ends in a handoff counts as neither a pass nor a fail of the agent. And each incident returns to the suite of the first section: it becomes a task, so the next release has to pass it on every attempt.
 
+## Key points
+
+- A pass rate on one attempt hides how often an agent fails. Knowing an agent got better takes a score that counts consistency, a grader you can trust, a record of every run, and a staged release behind a switch that can stop it.
+- pass^k counts a task only when every one of k attempts passes, while pass@k counts it when any attempt passes, so pass@k hides the failures.
+- Our agent guide turns pass^k into a release gate that runs each task five times in a clean environment. It blocks the release when a regression task that used to pass all five attempts misses one, or a safety task fails one. These thresholds are our proposals.
+- An LLM judge grades answers that code cannot check, such as free-form replies, against a rubric, and its grading code rejects a verdict that is malformed or whose grade contradicts its score.
+- In our agent guide, an unparsable verdict becomes unscored and never a fail, and a judge's scores gate no release until they agree with human-labelled answers.
+- A run's spans form a tree that records what the run did, with its tokens and cost, so a bad run can be read and a regression can be seen.
+- As of November 2026, our harness projects its spans from the session log, so the log stays the only record and a span is a view of it.
+- Our agent guide sizes four stages for a support triage agent: the offline gate, two weeks of shadow, a canary on one low-risk queue, and general release. The durations are our proposals, and the evidence for the sequence is thin.
+- In our agent guide, the kill switch can stop one tool, one tier, one tenant or everything. The pipeline reads it on every call, so it acts in the middle of a run without a deploy, and the agent falls back to human-only triage.
+- Each incident returns to the suite as a new task, so the next release has to pass it on every attempt.
+
 ## Exercises
 
 1. **Grade five answers and compute pass^5 by hand.** In `verify/vercel-ai-sdk/examples/16-tracing-and-judge.ts`, call `grade`{checked=row-43} five times on the same question, with five scripted verdicts: four passes and one fail. Before you run it, say whether the task counts under pass@5 and under pass^5, and what each number would be for a suite of one task. Then add the calls, run `pnpm test` in `verify/vercel-ai-sdk`, and check your prediction. What would change if the fifth verdict were malformed instead of a fail?
