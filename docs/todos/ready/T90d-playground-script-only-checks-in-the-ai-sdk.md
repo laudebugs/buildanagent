@@ -1,17 +1,17 @@
-# T90c: Mark the script-only checks in the AI SDK's examples
+# T90d: Mark the script-only checks in the AI SDK's examples
 
 | Field | Value |
 | --- | --- |
-| ID | `T90c` |
+| ID | `T90d` |
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T90a](T90a-playground-script-only-check-mark.md) |
-| Size | M |
+| Size | L |
 
 ## Goal
 
-Since T81d, the AI SDK's listings also run on a local model, and their checks mix the same two kinds of claim as our SDK's. This todo judges every check in `verify/vercel-ai-sdk/examples/`, 161 check calls in 17 files, and marks or rewrites the ones that depend on the script, with T90a's mark unchanged.
+Since T81d, the AI SDK's listings also run on a local model, and their checks mix the same two kinds of claim as our SDK's. This todo judges every check in `verify/vercel-ai-sdk/examples/`, 161 check calls in 17 files, and marks or rewrites the ones that depend on the script, with [T90a](T90a-playground-script-only-check-mark.md)'s mark unchanged. Its size is L for the same reason as T90c's.
 
 ## Context
 
@@ -24,23 +24,25 @@ Since T81d, the AI SDK's listings also run on a local model, and their checks mi
 **In scope**
 
 - Every check in `verify/vercel-ai-sdk/examples/` judged, and marked or rewritten where it depends on the script.
-- Transcripts re-recorded where a check's message changed, and the chapter notes on changed checks.
+- Transcripts re-recorded where a check changed, and the chapter notes on changed checks.
 
 **Out of scope** (and which todo covers it)
 
-- The mark and its rendering: T90a.
-- The other harnesses: T90b and T90d.
+- The mark and its rendering: T90a. The loop sentence: T90b.
+- The other harnesses: T90c and T90e.
+- Changing example code outside a check: listed here, fixed in a later todo if the owner wants one.
 
 ## Tasks
 
-- [ ] Judge every check and keep a table of the decisions in the pull request.
-- [ ] Mark or rewrite each script-only check, re-record changed transcripts, and update the chapter notes, with their fact-check rows.
+- [ ] Judge every check and keep a table of the decisions in the pull request: marked, rewritten to hold on any model, or left.
+- [ ] Mark or rewrite each script-only check, re-record the changed transcripts, and update the chapter notes on changed checks, with their fact-check rows.
+- [ ] List any listing whose code outside a check depends on the script, so that a local run stops early, and any whose checks are all marked. Say for each whether its chapter needs a sentence about it.
 - [ ] Run three listings on Qwen3 1.7B by hand, five times each, and record what the reader sees.
 
 ## Acceptance criteria
 
 - [ ] `pnpm test` passes in `verify/vercel-ai-sdk`, with every check still judged in Node.
-- [ ] A transcript changes only where a check's message changed.
+- [ ] A transcript changes only in its checks' messages and line numbers.
 - [ ] In the hand-runs, every marked check reads "Script only", and every unmarked check holds or is explained in the pull request.
 - [ ] `check:playground`, `check:playground-local-model` and `check:book` pass.
 
@@ -54,7 +56,7 @@ The book plan's todo table, and the chapter notes on any changed check.
 
 ## Risks and open questions
 
-None beyond T90a's and T90b's.
+- T90c can run beside this todo. Both edit the book plan's todo table and may edit the testing chapter, so expect merge conflicts there.
 
 ## Definition of done
 
