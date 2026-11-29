@@ -58,6 +58,9 @@ const hosts = offlineHosts(Astro.site, process.env.MANUAL_OFFLINE_TEST_HOST).joi
     <!-- The header's reading settings panel; it writes the choice through reading-settings.js's API. The module it
          imports is linked too, so the offline worker's install-time shell holds it and the panel works offline. -->
     <script is:inline type="module" src="/scripts/reading-panel.js"></script>
+    <!-- The header's theme list and reading settings panel hang under their buttons; this module sets how far from the
+         window's right edge each button is, which moves when the docked playground narrows the header. -->
+    <script is:inline type="module" src="/scripts/popover-anchor.js"></script>
     <link rel="modulepreload" href="/scripts/reading-offline.js" />
     <slot name="head" />
   </head>

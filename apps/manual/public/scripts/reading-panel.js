@@ -18,9 +18,8 @@ import { formatSize } from "./save-offline.js";
 /** The windows where the panel is a bottom sheet: the phone header's query (src/scripts/header.ts), kept equal by a test. */
 export const SHEET_QUERY = "(max-width: 760px), (pointer: coarse)";
 
-/** The gap, in pixels, between the button and the popover under it, and between the popover and the window's edge. */
+/** The gap, in pixels, between the button and the popover under it. */
 const GAP = 6;
-const EDGE = 8;
 
 /**
  * The size step a key moves to from `current`: the arrow keys move one step, Right and Down to the larger and Left and
@@ -250,26 +249,14 @@ export function start(win) {
 
   const isSheet = () => panel.hasAttribute("data-sheet");
 
-  // The popover hangs under the button, right-aligned with it and kept inside the window.
+  // The popover hangs under the button; popover-anchor.js sets its right edge, which the stylesheet keeps inside the window.
   const place = () => {
     if (isSheet()) {
       panel.style.top = "";
-      panel.style.right = "";
       return;
     }
-    const rect = button.getBoundingClientRect();
-    panel.style.top = `${Math.round(rect.bottom + GAP)}px`;
-    panel.style.right = `${Math.max(EDGE, Math.round(root.clientWidth - rect.right))}px`;
+    panel.style.top = `${Math.round(button.getBoundingClientRect().bottom + GAP)}px`;
   };
-
-  // While open, the popover follows the button: a resize moves it, as does the docked playground narrowing the header.
-  const replace = () => {
-    if (panel.matches(":popover-open")) place();
-  };
-  win.addEventListener("resize", replace);
-  if (typeof win.ResizeObserver === "function" && button.parentElement) {
-    new win.ResizeObserver(replace).observe(button.parentElement);
-  }
 
   panel.addEventListener("beforetoggle", (event) => {
     if (event.newState !== "open") return;
