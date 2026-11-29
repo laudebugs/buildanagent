@@ -10,11 +10,11 @@ switchTo: [B11, B14]
 
 How many times may an agent call its model before something stops it? The eight SDKs this book verifies answer from one to five hundred, as of November 2026. The Vercel AI SDK's `generateText` makes one model call unless you ask for more, and Google's ADK allows five hundred. Pi and the Claude Agent SDK set no cap, so a model that keeps asking for tools keeps getting them. The GitHub Copilot SDK gives you no way to set a cap either. To bound a run there, your own code has to end it with `session.abort()`{checked=row-76}. [[tbl:default-caps]] lists all eight SDKs.
 
-A cap may be what ended your run, and the SDK may not say so. An agent loop ends in one of three ways: the model answers without asking for a tool, a stop condition you wrote holds, or a cap runs out. The model decides the first, you decide the second, and the SDK's authors decide the third unless you override them. A run that ends well still hands back prose, and your program usually wants an object with known fields. Set the cap in your SDK's unit, read why a run ended before you trust its answer, and check the answer against a schema.
+A cap may be what ended your run, and the SDK may not say so. An agent loop ends in one of three ways. The model answers without asking for a tool. A stop condition you wrote holds. Or a cap runs out. The model decides the first, you decide the second, and the SDK's authors decide the third unless you override them. Even a run that ends well hands back prose, and your program usually wants an object with known fields. Set the cap in your SDK's unit, read why a run ended before you trust its answer, and check the answer against a schema.
 
 ## A cap stops a run after a set count, and each SDK counts in its own unit
 
-Buy :analogy[a bus ticket good for three stops]{#bus-ticket}. The driver makes you get off after the third stop, whether or not it is your destination. The ticket counts stops and knows nothing about where you are going. A step cap works the same way: it ends the loop after a set number of steps, whatever the model was about to do next.
+Buy :analogy[a bus ticket good for three rides]{#bus-ticket}. After the third ride the ticket is spent, whether or not you have reached your destination. The ticket counts rides and knows nothing about where you are going. A step cap works the same way. It ends the loop after a set number of steps, whatever the model was about to do next.
 
 In the AI SDK, you set the cap with `stopWhen`. [[ch:call-workflow-loop]] used the same option to raise `generateText` above its default of one step. The SDK checks it after each step whose model call asked for tools. The docs say `stopWhen` "controls when to stop execution when there are tool results in the last step" [@ai-sdk-loop-control]. `isStepCount(3)` holds once the run has three steps, so the loop ends after the third model call even if that call asked for another tool. The tool that call asked for still runs, but no later model call reads its result.
 
@@ -40,13 +40,14 @@ The four tabs below each end a run at a cap. Three cap a loop whose model never 
 
 The four listings each end a run at a cap, but their numbers count different things:
 
-- **A step on our SDK** is one model call, and `maxSteps` counts them. In the recorded run of [[lst:cap-ours]], `maxSteps: 3` let exactly three requests reach the model. The tool the third response called still ran, so its result is in `result.messages`. The transcript ends before a fourth request could carry it [@buildanagent-sdk-readme].
+- **A step on our SDK** is one model call, and `maxSteps` counts them. In the recorded run of [[lst:cap-ours]], `maxSteps: 3` let exactly three requests reach the model. The tool the third response called still ran, so its result is in `result.messages`, but no fourth request carried it [@buildanagent-sdk-readme].
 - **An AI SDK step** is one model call and the tools it ran. In the recorded run of [[lst:cap-ai]], `isStepCount(3)` let exactly three requests reach the model.
 - **A LangGraph super-step** is one round in which the graph runs the nodes that have work to do [@langgraph-graph-api]. LangChain's agent runs the model and the tools as separate nodes, so one model call and its tool round take two super-steps. The default of 25 allowed 13 model calls in [[lst:cap-langchain]], and a limit of 5 allowed 3.
-- **A Claude Agent SDK turn** is "one pass through the loop". The final text-only answer is a turn of its own, so the docs say to count "each turn with tool calls, plus one for the final text-only response" [@claude-agent-sdk-agent-loop]. In [[lst:cap-claude]], the one turn `maxTurns: 1` allowed went to a `ToolSearch` call, which loads the definition of the search tool. The SDK holds a custom tool's definition back behind that call by default [@claude-agent-sdk-tool-search]. The search itself never ran, so the run ended with no answer.
-- **An OpenAI Agents SDK turn** is one model call, and ADK counts model calls directly.
+- **A Claude Agent SDK turn** is "one pass through the loop". The final text-only answer is a turn of its own, so the docs say to count "each turn with tool calls, plus one for the final text-only response" [@claude-agent-sdk-agent-loop]. In [[lst:cap-claude]], the one turn `maxTurns: 1` allowed went to a `ToolSearch` call, which loads the definition of the search tool. The SDK defers a custom tool's definition behind that call by default [@claude-agent-sdk-tool-search]. The run ended with no answer.
+- **An OpenAI Agents SDK turn** is one model call.
+- **An ADK call** is one model call.
 
-Stops on a bus are all alike. Steps in an SDK are not, so the same number means different things. A cap of 25 allows 25 model calls in OpenAI's unit and 13 in LangChain's. In Claude's unit it allows 24 tool-calling turns plus the answer. [[tbl:default-caps]] sets the defaults side by side, with what each SDK does when its cap fires.
+One ride is always one ride. One step is not always one model call, so the same number means different things. A cap of 25 allows 25 model calls in OpenAI's unit and 13 in LangChain's. In Claude's unit it allows 24 tool-calling turns plus the answer. [[tbl:default-caps]] sets the defaults side by side, with what each SDK does when its cap fires.
 
 :::table[Each SDK's default cap, the unit it counts, and what happens when it fires, as of November 2026]{#default-caps}
 | SDK and entry point | Option | Default | Counts | At the cap |
@@ -74,13 +75,11 @@ Two details matter when you read these defaults. The Copilot SDK's `sendAndWait`
 
 We repeat the advice of [[ch:call-workflow-loop]]: set your own cap on every agent. Count the model calls in the longest run its task legitimately needs, add room for a retry or two, then convert the total to your SDK's unit. The order-status request in that chapter needs three model calls: a lookup, a customs lookup and an answer. A cap of five or six leaves room for a failed call or two. That margin is our judgement: no source we found measures how often real agents hit a default cap.
 
-A cap on model calls bounds cost only indirectly, because one call can be cheap or expensive.
-
 ## A budget cap stops a run on cost, and one SDK checks before each call
 
-Some SDKs cap spend directly. The Claude Agent SDK's `maxBudgetUsd`{checked=row-25} stops a run once its estimated cost passes a limit. Its docs warn that the check runs after each response, so "spend can therefore pass the cap by up to the cost of that one response" [@claude-agent-sdk-agent-loop]. Leave headroom under the amount you mean to spend.
+A cap on model calls bounds cost only indirectly, because one call can be cheap or expensive. Some SDKs cap spend directly. The Claude Agent SDK's `maxBudgetUsd`{checked=row-25} stops a run once its estimated cost passes a limit. Its docs warn that the check runs after each response, so "spend can therefore pass the cap by up to the cost of that one response" [@claude-agent-sdk-agent-loop]. Leave headroom under the amount you mean to spend.
 
-Our SDK's `budgetUsd`{checked=row-101} checks before the call instead. Before each model call, the run works out the most that call could cost, from the model's prices and output limit. It adds that to the spend so far. If the sum could pass the cap, the run ends `budget`{checked=row-101} without sending the call [@buildanagent-sdk-readme]. On the SDK's scripted 30-step run (one run, not live traffic), that check never overshot the cap on any of 29 caps. A check after each response overshot by $0.0105 on average, almost the whole call that crossed the cap [@buildanagent-sdk-readme]. The early stop leaves some budget unspent. The projection assumes the model writes its whole output allowance, so the run left $0.054 of the cap unspent on average. 
+Our SDK's `budgetUsd`{checked=row-101} checks before the call instead. Before each model call, the run works out the most that call could cost, from the model's prices and output limit. It adds that to the spend so far. If the sum could pass the cap, the run ends `budget`{checked=row-101} without sending the call [@buildanagent-sdk-readme]. On the SDK's scripted 30-step run (one run, not live traffic), that check never overshot the cap on any of 29 caps. A check after each response overshot by $0.0105 on average, almost the whole call that crossed the cap [@buildanagent-sdk-readme]. The early stop leaves budget unspent. The projection assumes the model writes its whole output allowance, so the run left $0.054 of the cap unspent on average.
 
 ## Every run has two stop reasons: one from the model and one from the loop
 
@@ -88,9 +87,14 @@ Ask the capped run in [[lst:cap-ai]] why it ended, and the AI SDK answers `"tool
 
 The model's stop reason comes back with every response. The AI SDK calls it a finish reason. Its seven values include `"stop"`, `"length"` and `"tool-calls"`. The result's `finishReason`{checked=row-30} is "taken from the final step". The Claude Agent SDK passes on Anthropic's names: `"end_turn"` when the model finished, `"max_tokens"` when it hit the output limit and `"refusal"` when it declined [@claude-agent-sdk-agent-loop]. The loop uses this reason to decide whether to go on. In the AI SDK, any finish reason other than `"tool-calls"` ends the loop [@ai-sdk-loop-control]. Pi will not run the tool calls of a response that stopped on `"length"`, because a cut-off response "may carry truncated arguments".
 
-The run's stop reason says why the loop ended, and here the SDKs differ. The Claude Agent SDK puts both on one result message. Its `subtype`{checked=row-32} is the run's reason, such as `"success"`, `"error_max_turns"` or `"error_max_budget_usd"`. Its `stop_reason`{checked=row-32} is the reason for the model's last response. Error results "still carry session_id and cost", as the checks of [[lst:cap-claude]] confirm, so you can resume a capped run with a higher limit. The OpenAI Agents SDK, LangChain and ADK report a cap by throwing. OpenAI's `errorHandlers`{checked=row-33} option can turn a `maxTurns` error into a final output instead [@openai-agents-running-agents]. The AI SDK reports nothing for a cap you set yourself, and only the `ToolLoopAgent`'s default cap logs a warning. A capped AI SDK run looks like a finished one unless your code checks the last finish reason or counts the steps against its cap.
+The run's stop reason says why the loop ended. The SDKs report it in four ways:
 
-Our SDK reports a cap in its result. The capped run in [[lst:cap-ours]] returns a `max_steps` result and emits a `warning` event. Only a `done` result can have `result.output`, so TypeScript rejects a read of it until the code has checked `stopReason`{checked=row-104} [@buildanagent-sdk-readme]. The two stop reasons also stay apart in the data: the capped run's last model response finished with `"tool_calls"`, while its result says `"max_steps"`. The `max_steps` result moves the check from the caller's memory into the types.
+- **Claude Agent SDK:** one result message holds both reasons. Its `subtype`{checked=row-32} is the run's reason, such as `"success"`, `"error_max_turns"` or `"error_max_budget_usd"`. Its `stop_reason`{checked=row-32} is the reason for the model's last response. Error results "still carry session_id and cost", as the checks of [[lst:cap-claude]] confirm, so you can resume a capped run with a higher limit.
+- **OpenAI Agents SDK, LangChain and ADK:** a cap throws an error. OpenAI's `errorHandlers`{checked=row-33} option can turn a `maxTurns` error into a final output instead [@openai-agents-running-agents].
+- **AI SDK:** a cap you set yourself reports nothing, and only the `ToolLoopAgent`'s default cap logs a warning. A capped run looks like a finished one unless your code checks the last finish reason or counts the steps against its cap.
+- **Our SDK:** a cap returns a `max_steps` result and emits a `warning` event, as the capped run in [[lst:cap-ours]] does.
+
+In our SDK, only a `done` result can have `result.output`, so TypeScript rejects a read of it until the code has checked `stopReason`{checked=row-104} [@buildanagent-sdk-readme]. The two stop reasons also stay apart in the data: the capped run's last model response finished with `"tool_calls"`, while its result says `"max_steps"`. The `max_steps` result moves the check from the caller's memory into the types.
 
 ## A run can end on purpose when the model calls a done tool
 
@@ -117,6 +121,8 @@ A done tool also shapes the answer. Its input schema works like the schema every
 Read the run's stop reason before you read its answer. Three kinds of run can return text: one the model ended, one your condition ended and one a cap cut off. Only the first two are finished, and finished says only who ended the loop. Whether the task succeeded is a separate question.
 
 ## A schema checks the shape of an answer, not whether it is true
+
+So far this chapter has covered when a run ends and how to tell why. The rest covers the answer: what a schema guarantees about it, and what it leaves open.
 
 Think of :analogy[a jelly mould]{#jelly-mould} shaped like a rabbit. Any jelly you pour in comes out a rabbit, whether it tastes right or not. The mould sets the shape, not the flavour. A schema works the same way. It can make every answer an object with a `category` and an `urgent` flag. It cannot make the category the right one.
 
