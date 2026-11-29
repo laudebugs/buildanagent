@@ -141,14 +141,14 @@ Our `@buildanagent/agent-safety` builds that up-front approval into code, but th
 ## Key points
 
 - A write to the outside world can end in more than success or failure, and an agent that cannot tell the endings apart will repeat a write or report one that never happened.
-- A write reports one of five outcomes, and each carries its own retry rule. The five outcomes and their rules are our proposal from distributed-API practice, not a vendor vocabulary.
-- A write that timed out is neither a success nor a failure. Stripe says not to retry with a new idempotency key until the original outcome is resolved, and a fresh key would count as a second payment.
+- A write reports one of five outcomes, `applied`{checked=row-5}, `not_applied`{checked=row-5}, `compensated`{checked=row-5}, `partial`{checked=row-5} or `unknown`{checked=row-5}, and each carries its own retry rule. The outcomes and their rules are our proposal from distributed-API practice, not a vendor vocabulary.
+- A write that timed out is neither a success nor a failure. Stripe treats a 500 as indeterminate and says not to retry with a new idempotency key, because a fresh key would count as a second payment.
 - The tool saves its key before it calls the server, so a crash leaves a trace: the first entry records intent, never success, and an intent with no result reads as unknown.
 - The key comes from the business fact, one charge for one order, and the caller sends it with every attempt, so the server applies the write once and answers a repeat with the first result.
-- After a crash between the write and the result, only the other side can settle the outcome: the tool asks the server for the key, and only a 404 lets it write again, under the same key.
-- In Microsoft's saga pattern, a compensable step can be undone, the pivot is the point of no return, and the retryable steps after it are idempotent. In our refund example, the refund is the pivot.
-- Per-call approval can strand a plan: once the refund is approved and runs, a reviewer who rejects or edits the email leaves the plan past its pivot with a required step waiting on a person.
-- We approve the whole plan up front, as one decision before the first compensable step whose hash covers every step's arguments. Only an eval with realistic approval delays can test this judgement.
+- After a crash between the write and the result, only the other side can settle the outcome: the tool asks the server for the key, and only a 404 lets it write again, under the same key. A server with neither a lookup nor a replay leaves the outcome for a person to settle.
+- In Microsoft's saga pattern, a compensable step can be undone, the pivot is "the point of no return", and the retryable steps after it "are idempotent". In our refund example, the refund is the pivot.
+- Per-call approval breaks the saga's rule that nothing after the pivot may block: if the refund runs and a reviewer then rejects or edits the email, the plan is left past its pivot with a required step waiting on a person.
+- We approve the whole plan up front, as one decision, made before the first compensable step, whose hash covers every step's arguments. Only an eval with realistic approval delays can test this judgement.
 
 ## Exercises
 
