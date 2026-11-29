@@ -119,6 +119,8 @@ async function start(
   const mf = new Miniflare(convertV4MiniflareOptions(options as never));
   const runtime = await mf.ready;
   return {
+    // Under Bun, `dispatchFetch` can't reach workerd, because Bun's `fetch` ignores the undici `dispatcher` it relies on
+    // (https://github.com/oven-sh/bun/issues/39247), so the request goes to workerd's own address.
     dispatch: (path) =>
       process.versions.bun
         ? fetch(new URL(path, runtime), { headers: { "MF-Original-URL": `http://localhost${path}` } })
