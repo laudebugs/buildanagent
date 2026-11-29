@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Log, LogLevel, Miniflare, type V4MiniflareOptions } from "miniflare";
 import { afterAll, beforeAll, test } from "vitest";
@@ -9,11 +9,15 @@ import { afterAll, beforeAll, test } from "vitest";
 // loads pi-schema, the SDK's validator, inside workerd and checks a schema with it.
 const COMPATIBILITY_DATE = "2026-11-03"; // the pinned workerd's release date
 
-// pi-schema's `source` condition names a src/ file its tarball lacks, and the workspace's test conditions put `source`
-// first. Node's `import.meta.resolve` returns that missing file's URL, but Bun's fails, so the built files are read
-// from the package's own dist/ in this package's node_modules (pnpm links it there) instead of being resolved.
+// pi-schema's `source` condition names a missing file (see packages/cli/test/source-condition-hooks.mjs), so its built
+// files are read from the nearest install folder above this test instead of being resolved.
 function piSchemaDist(): string {
-  return fileURLToPath(new URL("../node_modules/@earendil-works/pi-schema/dist/", import.meta.url));
+  const start = dirname(fileURLToPath(import.meta.url));
+  for (let dir = start; dirname(dir) !== dir; dir = dirname(dir)) {
+    const candidate = join(dir, "node_modules", "@earendil-works", "pi-schema", "dist");
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error("no @earendil-works/pi-schema install found above the test");
 }
 
 function jsFiles(dir: string): string[] {
