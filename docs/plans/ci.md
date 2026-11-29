@@ -285,6 +285,7 @@ The owner asked whether the repository supports Bun. It didn't: `package.json`'s
 | [X16](../todos/done/X16-live-run-flow-differences.md) | Fix the live runs' flow differences, and stop a refused key from reading as a changed flow ([book plan BK18](build-book.md#bk18-an-occasional-live-run-compares-real-flows-with-the-mock-transcripts-accepted)) | T64, T65 |
 | [X17](../todos/done/X17-sdk-updates-peer-suffixes.md) | Let the SDK update check follow what pnpm rewrites across the shared lockfile (§3c; done) | X1 |
 | [X18](../todos/done/X18-sdk-updates-2026-11-29.md) | Land the SDK updates that run 46292612232 couldn't open (§3c; done) | X17 |
+| [X20](../todos/ready/X20-pi-docs-mirror-1-7-0.md) | Re-mirror the Pi docs at v1.7.0 and re-verify them (Pi reference) | None |
 
 ## 5. Risks
 

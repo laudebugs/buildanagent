@@ -2,6 +2,8 @@
 
 TypeScript reference for [Pi](https://github.com/earendil-works/pi), pinned to **1.5.2** (`@earendil-works/pi-coding-agent`, `pi-agent-core`, `pi-ai`). Docs mirrored from git tag `v1.5.2` on 2026-11-18.
 
+> **As of November 2026**, `verify/pi` runs 1.7.0 against this 1.5.2 mirror, and two settings differ: the package added `notices` (1.6.1 replaced `showCacheMissNotices` with it) and removed `enableInstallTelemetry` (1.7.0, Breaking Changes), per its CHANGELOG. [X20](../../todos/ready/X20-pi-docs-mirror-1-7-0.md) re-mirrors the docs at `v1.7.0`.
+
 | File | What it is |
 |---|---|
 | [guide.md](guide.md) | Our reference: the three layers, sessions and events, tools, extensions as the only gate, steering, the session tree, compaction, structured output, CLI modes, offline testing with the faux provider, a production checklist and a step-by-step "build an agent" walkthrough |
