@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T79](T79-playground-runner.md) |
+| Depends on | [T79](../done/T79-playground-runner.md) |
 | Size | M |
 
 ## Goal
@@ -18,7 +18,7 @@ Make the AI SDK, OpenAI Agents and LangChain tabs runnable. With our own, four h
 - [`browser-playground.md`](../../research/book/browser-playground.md), the harness table: the AI SDK `ai` 7.0.173 reaches `node:diagnostics_channel` and `node:async_hooks` only through a guarded `loadBuiltinModule`; OpenAI Agents 0.22.0's `agents-core` maps a `browser` export condition to `shims-browser`; LangChain 1.6.6 and `@langchain/langgraph` each declare a `browser` export.
 - Where a custom model enters: `createOpenAI({ baseURL, fetch })` (the seam `examples/lib/live.ts` uses), an OpenAI client with a custom `fetch` or any `Model` object, and `ChatOpenAI` with `configuration.fetch`.
 - `verify/vercel-ai-sdk/`, `verify/openai-agents-sdk/` and `verify/langchain/`: the examples and each harness's `examples/lib/check.ts`.
-- [T79](T79-playground-runner.md): the bundler, its `node:` check and the frame.
+- [T79](../done/T79-playground-runner.md): the bundler, its `node:` check and the frame.
 
 ## Scope
 

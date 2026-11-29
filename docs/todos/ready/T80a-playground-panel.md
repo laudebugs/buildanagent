@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T79](T79-playground-runner.md) |
+| Depends on | [T79](../done/T79-playground-runner.md) |
 | Size | M |
 
 ## Goal
@@ -18,7 +18,7 @@ Give the runner a home: layout A, the panel the owner chose on 2026-11-28 ("cont
 - [`browser-playground.md`](../../research/book/browser-playground.md), "The owner reviewed one design on 2026-11-28": entry points, recorded runs, layout, Node-only tabs.
 - [`apps/manual/README.md`](../../../apps/manual/README.md): how listings, tabs and replays render today.
 - `apps/manual/src/components/`: `ListingBlock.astro` (the caption), `Replay.astro`, `Tabs.astro`, `SiteHeader.astro`.
-- [T80b](T80b-playground-editor.md) adds the editor; [T79](T79-playground-runner.md) supplies the frame and bridge.
+- [T80b](T80b-playground-editor.md) adds the editor; [T79](../done/T79-playground-runner.md) supplies the frame and bridge.
 
 ## Scope
 
@@ -69,6 +69,7 @@ Vitest tests for the runnable flag and the stored width; a Playwright check, `ch
 ## Risks and open questions
 
 - The chapter's measure is narrow, so a wide panel may crowd it; the minimum widths need the owner's eye on a real screen.
+- The panel's page or route must not live under `/playground/`: the offline worker passes that folder through to the network and the offline list leaves it out, so a panel there would never be saved or served offline.
 - The inline scripted Run's fate (the owner's open question 3) may change the caption's buttons.
 
 ## Definition of done
