@@ -252,9 +252,12 @@ function selectListings(all, filter) {
   return chosen;
 }
 
-/** The cells to run: every chosen bridge for every chosen model. */
+/**
+ * The cells to run: every chosen bridge for every chosen model, WebLLM's first. The verdict rests on WebLLM, and the
+ * Transformers.js pass grew swap fastest on 2026-11-29, so it runs last, after every cell the verdict needs.
+ */
 function cellsOf(opts) {
-  return opts.models.flatMap((size) =>
+  const all = opts.models.flatMap((size) =>
     opts.bridges.map((name) => {
       const { runtime, bridge } = BRIDGES[name];
       const model = MODELS[size][runtime];
@@ -272,6 +275,10 @@ function cellsOf(opts) {
       };
     }),
   );
+  return [
+    ...all.filter((cell) => cell.spec.runtime === "webllm"),
+    ...all.filter((cell) => cell.spec.runtime !== "webllm"),
+  ];
 }
 
 async function launch(playwright, opts) {
@@ -364,6 +371,14 @@ async function main() {
           if (during !== undefined) return stop(during);
           const startedAt = new Date().toISOString();
           let result;
+          // The watchdog: a stuck run pushed swap from 0.9 GB to 6 GB in eight minutes on 2026-11-29, with no check
+          // between runs to stop it. While a run is in progress, memory is read every 5 seconds, and a breach closes
+          // this Chrome at once, which ends the run and frees its memory.
+          let breach;
+          const watchdog = setInterval(() => {
+            breach ??= memoryProblem(opts, swapAtStart);
+            if (breach !== undefined) void context.close().catch(() => {});
+          }, 5000);
           try {
             result = await page.evaluate((spec) => globalThis.toolSpike.runListing(spec), {
               listing: listing.name,
@@ -372,6 +387,10 @@ async function main() {
               timeoutMs: opts.timeoutMs,
             });
           } catch (error) {
+            if (breach !== undefined) {
+              clearInterval(watchdog);
+              return stop(`${breach}, during ${listing.name} #${run}`);
+            }
             // The page itself failed, such as a lost GPU device: record the run, then reload the page and the model.
             result = {
               outcome: "runtime-error",
@@ -381,6 +400,7 @@ async function main() {
             page = await openHarness(context, origin).catch(() => page);
             await page.evaluate((spec) => globalThis.toolSpike.load(spec), cell.spec).catch(() => {});
           }
+          clearInterval(watchdog);
           const record = {
             key: keyOf(listing, run),
             cell: { runtime: cell.spec.runtime, bridge: cell.spec.bridge, model: cell.spec.model, size: cell.size },
