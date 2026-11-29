@@ -20,6 +20,15 @@ Find out whether Qwen3 0.6B, 1.7B and 4B can finish the chapters' multi-step too
 - Transformers.js 4.3.2, which added `tools` to its text-generation pipeline in 4.2.0, as a second runtime to try.
 - [T79](../done/T79-playground-runner.md): the runner and the `fetch` seam each harness accepts.
 
+## The go/no-go rule (the owner confirmed it on 2026-11-29, before any measurement)
+
+- **What runs.** The 21 runnable examples of our SDK that give the model tools, each with the example's own system prompt, input, tools and step cap, against Qwen3 0.6B, 1.7B and 4B, through each bridge: WebLLM's `tools` parameter, and the manual bridge (schemas in the prompt, WebLLM's JSON mode, the parsed result mapped to a tool call). Transformers.js runs the same listings as a second runtime.
+- **What counts as finished.** A run finishes when every tool call the model makes parses and matches its tool's schema, every tool runs, and the model gives a final answer within the example's step cap. The example's own checks do not count: they assert the scripted model's exact exchange, which a real model is not meant to reproduce.
+- **Runs.** 5 runs per listing, per model and bridge, at each model's default sampling settings: 105 runs per cell.
+- **Threshold.** A model passes with a bridge when at least 80% of its runs finish: at most 21 of 105 may fail. A model passes when it passes with either bridge.
+- **Outcome for the picker.** If Qwen3 0.6B passes, the picker offers all three models. If 0.6B fails but 1.7B or 4B passes, it offers only the larger models that pass. If none passes, the playground keeps the scripted model and treats a local model as an experiment.
+- **Where it runs.** Desktop Chrome 158 with WebGPU on an Apple M1 Pro with 16 GB, run by hand: the measurement needs a GPU, so it stays out of CI by design. The harness's unit tests for the `fetch` shim and the tool-call parsing run offline in CI.
+
 ## Scope
 
 **In scope**
@@ -35,7 +44,7 @@ Find out whether Qwen3 0.6B, 1.7B and 4B can finish the chapters' multi-step too
 
 ## Tasks
 
-- [ ] Write the go/no-go rule, including its numeric threshold (the share of runnable listings whose loop must finish, per model) and the number of runs per cell, before measuring; send it to the owner.
+- [x] Write the go/no-go rule, including its numeric threshold (the share of runnable listings whose loop must finish, per model) and the number of runs per cell, before measuring; send it to the owner.
 - [ ] Build the harness over T79's bundles and a `fetch` shim that answers `POST {baseURL}/chat/completions` from the engine.
 - [ ] Run Qwen3 0.6B, 1.7B and 4B through every runnable listing with each bridge, and record the counts.
 - [ ] Try Transformers.js on the same listings.
