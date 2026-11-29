@@ -236,12 +236,13 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | 135 | A cap of five or six leaves room for a failed call or two on a three-call task. | § A cap stops a run | ⚠️ | Arithmetic on the three calls of Chapter 1's order-status request; the margin is our judgement, as row 26 says |
 | 136 | A bus counts every stop the same way, so a bus company's count is the contrast with SDKs' differing units; the analogy register's `breaks` text says the same. | § A cap stops a run; `analogies.json` | ✅ | Row 9 vetted the analogy; this edit changes only its wording. |
 | 137 | The `max_steps` result is a deliberate design that moves the check into the types. | § Every run has two stop reasons | ✅ | Row 104 for the type check; the choice is the SDK README's own stated design, and the sentence now says "We chose" for our SDK instead of "In our reading" |
+| 138 | Review fixes: two long sentences split (the Copilot `session.abort()` sentence and the `ToolSearch` turn), the "Structured output works like this" opener cut, and "Finished" defined positively. | Opening; § A cap stops a run; § Every run has two stop reasons | ✅ | Wording only. Same evidence as rows 76 and 129, and the `ToolSearch` turn's own row |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 119 |
+| ✅ confirmed | 120 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 6 (rows 26, 63, 81, 93, 116 and 135) |
-| Total | 137 |
+| Total | 138 |
