@@ -64,7 +64,7 @@ T81f's report or the new report, its fact-check log, BK25 with the result, and `
 
 ## Outcome
 
-Neither model met the go rule, so neither got the full measurement, and the picker keeps Qwen3 1.7B and 4B. On the native bridge's 19-run screen, MiniCPM5 2B finished 13 runs and Qwen3.5 2B finished 6, against the 16 the rule asks. MiniCPM5 came 3 runs short. On the same listings' first runs, the manual bridge had finished 9 of 19, against 52% over its 95 runs (49 of 95); the screen's 68% rests on 19 runs only. Qwen3.5's fell from 51% (48 of 95) to 32%. On each listing's first run alone, the manual bridge had finished 9 of 19 for MiniCPM5 and 11 of 19 for Qwen3.5.
+Neither model met the go rule, so neither got the full measurement, and the picker keeps Qwen3 1.7B and 4B. On the native bridge's 19-run screen, MiniCPM5 2B finished 13 runs and Qwen3.5 2B finished 6, against the 16 the rule asks. MiniCPM5 came 3 runs short. On the same listings' first runs, the manual bridge had finished 9 of 19 for MiniCPM5 and 11 of 19 for Qwen3.5, so MiniCPM5 gained four runs and Qwen3.5 lost five; 19 runs are a screen only. Over its 95 runs, the manual bridge had finished 49 for MiniCPM5 and 48 for Qwen3.5.
 
 In all 13 of its failed runs, Qwen3.5 2B answered in prose or asked a clarifying question, and no reply holds a tool-call tag. On our reading, T81f's claim that the JSON envelope rather than the models caused most failures therefore holds at most for one model of two. One possible reason, which nothing here measures: the manual bridge's JSON mode makes every reply a tool call or an answer, while the native bridge leaves free text open until the model writes its call tag. The other four T81f models do not get the native-format test.
 

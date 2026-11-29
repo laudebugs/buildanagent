@@ -1,7 +1,15 @@
 // Tests for the memory guard's readings, its stop rule and its options. No process is spawned and no memory is read.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { chromePattern, freePercentOf, guardOptions, stopReason, swapUsedMbOf } from "./tool-calling-guard.mjs";
+import {
+  chromeKillArgs,
+  chromePattern,
+  freePercentOf,
+  guardOptions,
+  stopReason,
+  swapUsedMbOf,
+} from "./tool-calling-guard.mjs";
 
 test("freePercentOf reads memory_pressure's free percentage", () => {
   const output = "The system has 17179869184 (1048576 pages).\nSystem-wide memory free percentage: 79%\n";
@@ -47,4 +55,12 @@ test("chromePattern matches Chrome's flag for exactly that profile, and not the 
   assert.doesNotMatch("Chrome --user-data-dir=/tmp/a.b/chrome-profile-2", pattern);
   assert.doesNotMatch("Chrome --user-data-dir=/tmp/aXb/chrome-profile", pattern);
   assert.doesNotMatch("node tool-calling-guard.mjs -- --profile /tmp/a.b/chrome-profile", pattern);
+});
+
+test("chromeKillArgs ends pkill's options before the pattern, which pkill then accepts", () => {
+  const args = chromeKillArgs("/nonexistent/buildanagent-guard-test/chrome-profile");
+  assert.deepEqual(args.slice(0, 3), ["-9", "-f", "--"]);
+  // Signal 0 only tests the match, and no process holds this profile, so pkill reports no match (1), not misuse (2).
+  const probe = ["-0", ...args.slice(1)];
+  assert.equal(spawnSync("pkill", probe).status, 1);
 });

@@ -6,8 +6,8 @@
 // SIGKILL reaches the runner's process group, but Playwright starts Chrome detached, in a group of its own, and a
 // killed runner cannot close it. So the guard also kills every process whose command line holds Chrome's
 // `--user-data-dir=` flag for the runner's profile: only Chrome's does, since the guard and the runner name the
-// profile, if at all, as `--profile`. It stops the same way when a memory reading fails, since a guard that cannot read memory guards nothing,
-// and when it is interrupted itself, since the detached runner would otherwise outlive it.
+// profile, if at all, as `--profile`. It stops the same way when a memory reading fails, since a guard that cannot
+// read memory guards nothing, and when it is interrupted itself, since the detached runner would otherwise outlive it.
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
 //          [--every 5] [--notes <file>] -- <the runner's own options>
@@ -92,6 +92,12 @@ function profileOf(passed) {
   return DEFAULT_PROFILE;
 }
 
+/**
+ * pkill's arguments to kill the Chrome that holds this profile. The `--` ends pkill's options, since the pattern starts
+ * with `--` and macOS's pkill would otherwise refuse it as an illegal option.
+ */
+export const chromeKillArgs = (profile) => ["-9", "-f", "--", chromePattern(profile)];
+
 /** A pkill pattern for Chrome's flag naming exactly this profile, with the path's regex characters escaped. */
 export function chromePattern(profile) {
   return `--user-data-dir=${profile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`;
@@ -123,7 +129,7 @@ function main() {
     } catch {
       runner.kill("SIGKILL");
     }
-    spawnSync("pkill", ["-9", "-f", chromePattern(options.profile)]);
+    spawnSync("pkill", chromeKillArgs(options.profile));
   };
   const timer = setInterval(() => {
     try {
