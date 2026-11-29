@@ -31,26 +31,28 @@ export interface EditorTab {
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
 export function addEditorTab(tab: EditorTab): void {
   const box = element("div", "playground__editor");
-  const tools = element("div", "playground__editor-tools");
+  // One toolbar under the editor: Run and Reset on the left with the download notice, Wrap lines and Format on the
+  // right with what the last format did, the owner's layout of 2026-11-29.
+  const labelled = (className: string, text: string, path: string) => {
+    const button = element("button", `control ${className}`);
+    button.type = "button";
+    button.append(icon(path), element("span", undefined, text));
+    return button;
+  };
   const editedChip = element("span", "playground__edited", "Edited");
   editedChip.hidden = true;
-  const reset = element("button", "control playground__reset", "Reset");
-  reset.type = "button";
+  const reset = labelled("playground__reset", "Reset", ICON_PATHS.restart);
   reset.disabled = true;
-  const wrap = element("button", "control playground__wrap", "Wrap lines");
-  wrap.type = "button";
+  const wrap = labelled("playground__wrap", "Wrap lines", ICON_PATHS.wrap);
   wrap.setAttribute("aria-pressed", "false");
-  const format = element("button", "control playground__format", "Format");
-  format.type = "button";
+  const format = labelled("playground__format", "Format", ICON_PATHS.format);
   format.title = "Format the listing (Shift+Alt+F)";
   const toolStatus = element("span", "playground__tool-status");
   toolStatus.setAttribute("role", "status");
-  tools.append(editedChip, toolStatus, wrap, format, reset);
   const strip = element("div", "playground__strip");
   strip.setAttribute("role", "region");
   strip.setAttribute("aria-label", "Problems in the code");
   strip.hidden = true;
-  const runRow = element("div", "playground__run-row");
   const run = element("button", "control playground__run");
   run.type = "button";
   const runLabel = element("span", undefined, "Run");
@@ -65,10 +67,34 @@ export function addEditorTab(tab: EditorTab): void {
   const cancel = element("button", "control", "Cancel");
   cancel.type = "button";
   progress.append(progressText, bar, cancel);
-  runRow.append(run, notice, progress);
+  const runRow = element("div", "playground__run-row");
+  runRow.append(run, reset);
+  const tools = element("div", "playground__editor-tools");
+  tools.append(wrap, format);
+  const toolbar = element("div", "playground__toolbar");
+  toolbar.append(runRow, tools);
+  // Under the buttons: what Run will download, or its progress, and what the last format did.
+  const states = element("div", "playground__toolbar-states");
+  const runState = element("div", "playground__run-state");
+  runState.append(notice, progress);
+  const editState = element("div", "playground__edit-state");
+  editState.append(editedChip, toolStatus);
+  states.append(runState, editState);
+  // Why the rest of the file is locked, the owner's wording request of 2026-11-29.
+  const lockedNote = element("p", "playground__locked-note");
+  // The listing's lines as they stand, then, once an edit has moved them, the book's numbers too.
+  const describeLocked = (now: { first: number; last: number }) => {
+    const book = tab.lines;
+    const moved = now.first !== book.first || now.last !== book.last;
+    const lines = `lines ${now.first}–${now.last}${moved ? ` (the book's ${book.first}–${book.last})` : ""}`;
+    lockedNote.textContent = `You can edit ${lines}, the listing. The code around them is the book's own example, kept as the book ran it, so the checks after the listing still test what the chapter teaches. Reset puts your lines back.`;
+  };
+  describeLocked(tab.lines);
+  // It shows once the editor has loaded; until then the tab shows the book's code, which nobody can edit.
+  lockedNote.hidden = true;
   const results = element("div", "playground__results");
   results.setAttribute("aria-live", "polite");
-  tab.code.after(tools, box, strip, runRow, results);
+  tab.code.after(box, lockedNote, strip, toolbar, states, results);
 
   // The download the first run of an edit costs: the compiler and the files it compiles with.
   const download = tab.files.compiler.brotli + tab.files.runtime.brotli;
@@ -254,15 +280,18 @@ export function addEditorTab(tab: EditorTab): void {
         onDiagnostics: renderStrip,
         onEdit: (now) => {
           edited = now;
+          if (editor !== undefined) describeLocked(editor.listingLines());
           editedChip.hidden = !now;
           reset.disabled = !now;
           showNotice();
         },
       });
       tab.code.hidden = true;
+      lockedNote.hidden = false;
     } catch {
       // Without the editor the tab keeps the listing's code and runs it as printed.
       tools.hidden = true;
+      reset.hidden = true;
       box.hidden = true;
     }
   };

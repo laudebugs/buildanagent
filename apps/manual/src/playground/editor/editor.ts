@@ -133,6 +133,8 @@ export interface PlaygroundEditor {
   text(): string;
   /** Whether the reader has changed the listing. */
   edited(): boolean;
+  /** The lines the reader may edit now, which grow and shrink as the reader adds or removes lines. */
+  listingLines(): LineRange;
   /** Puts the listing's original lines back. */
   reset(): void;
   /** Wraps long lines, or unwraps them; returns whether lines now wrap. */
@@ -320,6 +322,10 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     format: () => format(),
     text: () => view.state.doc.toString(),
     edited: () => view.state.doc.toString() !== original,
+    listingLines() {
+      const span = view.state.field(editable);
+      return { first: view.state.doc.lineAt(span.from).number, last: view.state.doc.lineAt(span.to).number };
+    },
     reset() {
       // A fresh state, not a change: a change would also move the editable span's edges. The compile errors belonged to
       // the discarded edit.
