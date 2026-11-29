@@ -129,4 +129,4 @@ The first run of an edit also downloads 3.0 MB (esbuild 2.7 MB with Brotli, runt
 - A busy loop in the frame may stall the host's timeout, because the frame can share the page's process. Nothing here fixes it.
 - The strip's and squiggles' contrast has no test of its own (see the unticked task).
 - Editing on a phone is not promised (T84).
-- Both review boxes below stay unticked until the pull request's reviews run.
+- Both review boxes above stay unticked until the pull request's reviews run.

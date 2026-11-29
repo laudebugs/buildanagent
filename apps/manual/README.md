@@ -46,7 +46,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:marks` | Build | Each underline style draws its line, Firefox 145 gets the fallback shade, the selection's popover makes an underline and a mark's popover changes it, each theme paints the first frame, and the theme list works from the keyboard | 10 s |
 | `check:playground` | Build | Every bundle of the playground runs in the sandboxed frame on a real book page, under the book's own headers, and its checks match the example's transcript | 4 s |
 | `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin and runs the open tab. It resizes, folds and restores, makes the page `inert` under a covering panel, and survives storage that throws and a failing manifest, in both themes | 12 s |
-| `check:playground-editor` | Build | The playground editor edits only the listing's lines, colours the eight kinds in both themes, draws a squiggle and a strip row for a type error, completes, hints, runs an edit through esbuild with the 7A notice and loads none of it until the playground opens | 24 s |
+| `check:playground-editor` | Build | The playground editor edits only the listing's lines, colours the eight kinds in both themes, shows a type error as a squiggle and a strip row, completes and hints, runs an edit through esbuild after the 7A notice, and loads none of it until the playground opens | 24 s |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
 | `check:save-offline` | Own book | The footer's save control saves the book and reads it offline | 14 s |
@@ -352,7 +352,7 @@ Three skip patterns leave a span alone, and `test/checked-code.test.ts` tests ea
 
 The test fixes each list in full, so any addition shows up in review; add a command when a chapter first needs it. Keep the lists short, or the rule loses its force. Two kinds of span are not code and go unchecked: a reserved word alone, such as `const` or `await`, and arithmetic notation, which joins plain names and numbers only with `^`, `+`, `-`, `*`, `/` or `**`, such as `pass^k` or `n - 1`. Assignments, updates, unary, logical and nullish operators, `typeof` and `as` are code, so `maxTurns = 10`, `a ?? b` and `foo as Bar` are checked. A span the compiler cannot parse is not checked either, and fenced code in a `:::listing` comes from no file, so its names do not count.
 
-The workspace's typescript 7.0.2 exports no stable compiler API, only `./unstable/*` clients that run the native compiler in a child process. The check therefore reads code with typescript 6.0.3, installed as `typescript-api`, which is our choice. The compiler loads on first use: a process that renders no chapter, such as `book:switch-report`, never loads it, but a build loads it once the book has a file listing, because the render dependencies read each listed file's imports. A standard library loads only when a name resolves nowhere else. One book load parses each listed file once and lists each package's exports once, however many spans need them. `astro.config.mjs` hashes each written chapter's fact-check log, each listed example's transcript and each listed file's nearest `tsconfig.json` with its other render inputs. The render dependencies name each package a listing imports at the version its harness resolves. An edit to any of these inputs renders every chapter again.
+The workspace's typescript 7.0.2 exports no stable compiler API, only `./unstable/*` clients that run the native compiler in a child process. The check therefore reads code with typescript 6.0.3, installed as `typescript-api`. The compiler loads on first use: a process that renders no chapter, such as `book:switch-report`, never loads it, but a build loads it once the book has a file listing, because the render dependencies read each listed file's imports. A standard library loads only when a name resolves nowhere else. One book load parses each listed file once and lists each package's exports once, however many spans need them. `astro.config.mjs` hashes each written chapter's fact-check log, each listed example's transcript and each listed file's nearest `tsconfig.json` with its other render inputs. The render dependencies name each package a listing imports at the version its harness resolves. An edit to any of these inputs renders every chapter again.
 
 ## A figure is a script that draws an SVG, and the build inlines it
 
@@ -958,7 +958,7 @@ Each diagnostic draws a squiggle and adds a row to the strip below the editor, w
 
 Typing a known name opens a completion list from the harness's pinned types. The arrow keys move through it, and Enter inserts the choice. Hovering a symbol shows its type. When the cursor sits on an error, the same hint shows the error's message (`cursorHint` in `editor.ts`), so a keyboard reader gets what a pointer gets on hover.
 
-#### Format and Wrap lines
+#### Wrap lines and Format reshape the code for reading
 
 Lines start unwrapped, and Wrap lines toggles `lineWrapping`. Format uses Prettier 3.10.1, which loads on the first press and never before, with the settings of the repository's Biome: two spaces, 120 columns, double quotes, semicolons and trailing commas. It formats the whole file, so the listing's code is formatted in its real context, and keeps the result only if the lines outside the listing come back unchanged. Otherwise the listing stays as it was and the status line says why.
 
@@ -970,7 +970,7 @@ The compiler is `esbuild-wasm` 0.28.2, which runs in a worker (`compile-worker.t
 
 #### What the editor costs, in time and in bytes
 
-Chrome on a local server measured these times, so they hold no network time. The first run of an edit also downloads 3.0 MB, which takes about 2.5 s at 10 Mbit/s.
+Chrome on a local server measured these times, which therefore exclude network time. The first run of an edit also downloads 3.0 MB, which takes about 2.5 s at 10 Mbit/s.
 
 | | 1× CPU | 4× CPU |
 |---|---|---|
@@ -996,7 +996,7 @@ pnpm --filter @buildanagent/manual build
 pnpm --filter @buildanagent/manual check:playground-editor
 ```
 
-In the light theme and in the dark, it checks that a page which never opens the playground downloads none of the editor, TypeScript or esbuild, and that opening it loads the first two but not esbuild. It checks that only the listing's lines accept keystrokes, that the four colours of keywords, strings, comments and names differ, and that a type error draws a squiggle and a strip row that a fix clears. It checks completion with the arrow keys and Enter, the hover hint, the cursor hint on an error, the 7A notice, and the progress bar. It holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. Then it checks a run whose result changes with the edit, with each check labelled by its line and "outside this listing" for the checks after it. Last, it checks that a missing import appears in the strip, that Reset restores the book's text and that Tab leaves the editor.
+In the light theme and in the dark, the check first proves the download rules: a page that never opens the playground downloads none of the editor, TypeScript or esbuild, and opening it loads the first two but not esbuild. Next it types. Only the listing's lines accept keystrokes, keywords, strings, comments and names show four different colours, and a type error draws a squiggle and a strip row that a fix clears. Completion works with the arrow keys and Enter, and both the hover hint and the cursor hint on an error appear. The check then reads the 7A notice and the progress bar, holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. It runs an edit whose result changes, with each check labelled by its line and "outside this listing" for the checks after it. Last, a missing import must appear in the strip, Reset must restore the book's text and Tab must leave the editor.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 
