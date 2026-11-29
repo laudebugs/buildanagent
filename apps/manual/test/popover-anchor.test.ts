@@ -136,3 +136,9 @@ test("both panels carry the marker and the page loads the script", () => {
   assert.match(read("../src/components/ReadingSettings.astro"), /data-reading-panel data-popover-anchor/);
   assert.match(read("../src/layouts/BaseLayout.astro"), /type="module" src="\/scripts\/popover-anchor\.js"/);
 });
+
+test("the theme picker script leaves placement to popover-anchor.js", () => {
+  const theme = read("../public/scripts/theme.js");
+  assert.doesNotMatch(theme, /--popover-right/);
+  assert.doesNotMatch(theme, /ResizeObserver/);
+});
