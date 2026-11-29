@@ -675,7 +675,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T80b](../todos/done/T80b-playground-editor.md) | Playground editor: CodeMirror with TypeScript diagnostics in both themes | T80a | M |
 | [T81a](../todos/done/T81a-playground-tool-calling-spike.md) | Playground tool-calling spike: Qwen3 0.6B, 1.7B and 4B through every runnable listing, with a go or no-go rule | T79 | M |
 | [T81b](../todos/done/T81b-playground-local-model-engine.md) | Playground local model: the WebLLM worker, the tool-call bridge, the header rules and a service-worker test | T81a, T80a | M |
-| [T81c](../todos/ready/T81c-playground-model-picker.md) | Playground model picker, setup dialog and storage notice | T81b | M |
+| [T81c](../todos/ongoing/T81c-playground-model-picker.md) | Playground model picker, setup dialog and storage notice | T81b | M |
 | [T81d](../todos/ready/T81d-playground-local-model-for-more-sdks.md) | Playground local model for the AI SDK, through `createOpenAI(...).chat(id)` | T81b, T82 | S |
 | [T81e](../todos/ready/T81e-playground-local-model-for-agents-and-langchain.md) | Playground local model for OpenAI Agents and LangChain, each through its own SDK's chat-completions seam | T81b, T82 | M |
 | [T82](../todos/done/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
