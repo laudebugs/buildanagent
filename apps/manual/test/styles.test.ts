@@ -244,3 +244,17 @@ test("a docked or folded playground moves the Notes button, the notes panel and 
   assert.match(css, /\.notes-open \{[^}]*right: max\(0\.5rem, env\(safe-area-inset-right\)\);/);
   assert.match(css, /\.notes-dialog \{[^}]*inset: var\(--notes-panel-top, 0px\) 0 0 auto;/);
 });
+
+test("the fixed elements at the window's foot clear the phone toolbar, and the toolbar's rules sit in header.css", () => {
+  const css = (path: string) => files.find((file) => file.path === path)?.text ?? "";
+  // The update notice rises with the toolbar while it shows; --toolbar-offset is 0px off a phone and while it hides.
+  assert.match(
+    css("styles/components.css"),
+    /\.update-notice\s*\{[^}]*inset-block-end: calc\(1rem \+ var\(--toolbar-offset, 0px\)\);/,
+  );
+  // The toolbar needs the phone's viewport query, which only header.css may hold, so no other stylesheet styles it.
+  for (const { path, text } of files) {
+    if (path === "styles/header.css" || path.endsWith(".astro")) continue;
+    assert.doesNotMatch(text, /\.tool-bar\b/, `${path} styles the phone toolbar`);
+  }
+});

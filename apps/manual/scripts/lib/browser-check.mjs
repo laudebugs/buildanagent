@@ -169,6 +169,31 @@ export async function selectIn(page, paragraphIndex, from, length) {
   );
 }
 
+/**
+ * Brings a phone's header and toolbar back when a scroll down slid them away, as a reader does: a 40px scroll up,
+ * well past header-state.ts's 8px threshold. It waits for data-header-hidden to leave <html>, not for a fixed time,
+ * because the change lands on the next animation frame, which a loaded machine can delay. It then waits out the 0.2s
+ * slide.
+ */
+export async function showBars(page) {
+  if (!(await page.evaluate(() => document.documentElement.hasAttribute("data-header-hidden")))) return;
+  await page.evaluate(() => window.scrollBy(0, -40));
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-header-hidden"));
+  await page.waitForTimeout(300);
+}
+
+/**
+ * Clicks the button matching `selector` that the reader can see: a header button on a desktop, or on a phone the
+ * toolbar's tool at the window's foot (src/components/SiteHeader.astro), which `showBars` first brings back.
+ */
+export async function clickShown(page, selector) {
+  await showBars(page);
+  await page.click(`${selector}:visible`);
+}
+
+/** Clicks the Notes button the reader can see: the corner one, or on a phone the toolbar's (see clickShown). */
+export const clickNotes = (page) => clickShown(page, ":is(.notes-open, [data-tool-notes])");
+
 /** Waits for the popover that a selection in the article offers. */
 export async function waitForOffer(page) {
   // A reader selects what they can see, so a selection made off screen by a script is scrolled into view first: the

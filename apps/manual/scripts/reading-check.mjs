@@ -278,8 +278,16 @@ async function phoneChecks(browser) {
               right: box(element).right,
             })),
             width: innerWidth,
+            // The toolbar at the window's foot keeps its size at every text size, so each label shows whole.
+            labels: [...document.querySelectorAll("[data-tool-bar] .tool-bar__label")]
+              .filter((label) => box(label).width > 0)
+              .map((label) => label.scrollWidth <= label.clientWidth),
           };
         });
+        check(
+          header.labels.length >= 4 && header.labels.every(Boolean),
+          `every toolbar label shows whole (${header.labels.length} shown)`,
+        );
         check(Math.abs(header.height - 52) < 0.5, `the header is one 52px row (${header.height})`);
         check(header.titleWhole, "the wordmark shows whole, with no ellipsis");
         check(
@@ -287,7 +295,8 @@ async function phoneChecks(browser) {
           `the wordmark sits inside the row (${JSON.stringify(header.titleBox)})`,
         );
         check(
-          header.controls.length >= 3 &&
+          // The phone row holds Search and Menu; the reading tools are in the toolbar.
+          header.controls.length === 2 &&
             header.controls.every((c) => c.top >= 0 && c.bottom <= 52 && c.right <= header.width),
           `the header's buttons sit in the row, inside the window (${header.controls.length})`,
         );

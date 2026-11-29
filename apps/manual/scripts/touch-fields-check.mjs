@@ -10,7 +10,15 @@
 //
 //   node scripts/touch-fields-check.mjs   (or: pnpm --filter @buildanagent/manual check:touch-fields)
 import assert from "node:assert/strict";
-import { browserEnv, loadPlaywright, markSelection, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
+import {
+  browserEnv,
+  clickNotes,
+  loadPlaywright,
+  markSelection,
+  selectIn,
+  serveDist,
+  waitForOffer,
+} from "./lib/browser-check.mjs";
 
 const { chromium, webkit, devices } = loadPlaywright();
 // --webkit runs it in WebKit, Safari's engine, when `npx playwright install webkit` has installed it.
@@ -62,7 +70,7 @@ async function checkFields(where, expectShown = []) {
 await page.goto(`${origin}/tools/`);
 const meta = await page.getAttribute("meta[name='viewport']", "content");
 check(!/maximum-scale|user-scalable/.test(meta), `the viewport meta forbids no zoom (${meta})`);
-await page.waitForSelector(".notes-open");
+await page.waitForSelector(".notes-open", { state: "attached" });
 await checkFields("chapter, nothing open");
 
 // The sheet that a selection opens to mark the passage and take its note.
@@ -76,7 +84,7 @@ await selectIn(page, 1, 20, 60);
 await waitForOffer(page);
 // The sheet covers the Notes button; Escape closes it and gives the selection back for the panel.
 await page.keyboard.press("Escape");
-await page.click(".notes-open");
+await clickNotes(page);
 await page.click(".notes-dialog__selection >> text=Add note");
 await page.waitForSelector("#notes-field", { state: "visible" });
 await checkFields("note dialog", ["textarea.notes-dialog__field"]);

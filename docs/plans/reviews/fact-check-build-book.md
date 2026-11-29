@@ -1466,4 +1466,21 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T88-8 | A finger drags a selection's handles without sending the page pointer events, so a pause in the selection's changes stands in for a release | `notes.js` comment (TOUCH_SETTLE_MS), README, todo | ⚠️ | Not measured: Playwright cannot drag native handles and no real phone was run; the unit test drives the pause with selection changes alone |
 | T88-9 | After Cancel a phone shows the handles and Copy on the selection given back | README | ⚠️ | Not measured: the checks read `getSelection()` after Cancel, which a page script set with `addRange`, and no real phone was run |
 
-**Totals:** 896 claims: 772 ✅, 107 ✏️, 17 ⚠️.
+
+## T89: a slim phone header with the reading tools in a toolbar at the window's foot
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T89-1 | On 2026-11-29 the owner chose option B: a slim top bar with the wordmark, Search and Menu, and the reading tools in a toolbar at the foot of a phone's window | Todo, README, plan row, `sticky-header.md` | ✅ | The owner's choice, relayed in the task for this todo, and option B of the mock `mobile-header-options.html` |
+| T89-2 | Before this change, at 360 px the wordmark's name showed 60 px wide and was cut off, with the "manual" label hidden; after it, the whole wordmark with its label is 161 px wide at 360, 390 and 430 px | `sticky-header.md` | ✅ | Chromium (Playwright 1.57.0) with touch emulation against builds of `main` at 6f11f246 and of this branch, 2026-11-29: `scrollWidth > clientWidth` on `.site-header__wordmark` before, not after |
+| T89-3 | The toolbar is 56 px tall, each tool at least 44 px square, five tools on a chapter with a runnable listing, four on a chapter without one and three on the glossary | README, todo | ✅ | `check:toolbar` in Chromium at 360, 390 and 430 px in both themes, 2026-11-29: every check passed |
+| T89-10 | The toolbar hides on a scroll down with the header, returns on the first scroll up and has no transition under reduced motion | README, todo | ✅ | `check:toolbar` in Chromium at 360, 390 and 430 px in both themes, 2026-11-29: every check passed |
+| T89-4 | Text and Theme open their panels upward from the toolbar's top edge, and the selection's sheet and a focused text field put the toolbar out of view | README, todo | ✅ | `check:toolbar` in Chromium, 2026-11-29 |
+| T89-5 | axe-core rejects `role="toolbar"` on a `nav` element (`aria-allowed-role`) and flags a toolbar outside a landmark (`region`), so the row inside the `nav` carries the role | `SiteHeader.astro` comment, README | ✅ | axe-core 4.14.1 run by `check:toolbar` against the first version of the toolbar, 2026-11-29: those two violations; none after the change |
+| T89-6 | `check:header` passes at 761, 800 and 1024 px on this machine: the header is one 56 px row and nothing in it runs past its edge | `sticky-header.md` | ✅ | `check:header` in Chromium against this branch's build, 2026-11-29: all three widths passed |
+| T89-7 | `viewport-fit=cover` lets the page read `env(safe-area-inset-bottom)`, so the toolbar should sit above an iPhone's home indicator | README, `header.css` comment | ⚠️ | Not measured: no real iPhone was run, and Chromium's emulation reports a safe-area inset of 0. The `viewport-fit` behaviour is from the CSS Round Display spec and WebKit's documentation, not a device |
+| T89-11 | Safari's own bottom toolbar leaves the fixed toolbar in view | README, todo | ⚠️ | Not measured: no real iPhone was run, and Chromium has no Safari toolbar to collapse |
+| T89-8 | The WebKit failures left are on `main` as well: two keyboard-focus steps of `check:header`'s phone run, and the keyboard Tab steps of `check:notes-panel` and `check:note-popover` | Todo, PR description | ✅ | The same checks run against a build of `main` at 6f11f246 in Playwright 1.57.0's WebKit, 2026-11-29: `check:header` 2 failures, `check:notes-panel` 12 and `check:note-popover` 5, the same steps as on this branch |
+| T89-9 | Without `preventDefault` on the handle's `pointerdown`, a mouse drag on the note sheet's handle in Chromium fired `selectstart`, then `dragstart` on a glossary link under the sheet, then `pointercancel`, so the sheet never moved | `notes.js` comment (startSwipe), todo | ✅ | Events logged in `check:note-editor`'s swipe step in Chromium against this branch's build, 2026-11-29; with the call the step passes |
+
+**Totals:** 907 claims: 781 ✅, 107 ✏️, 19 ⚠️.

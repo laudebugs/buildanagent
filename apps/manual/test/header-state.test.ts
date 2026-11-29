@@ -16,6 +16,7 @@ const phone: HeaderFlags = {
   menuOpen: false,
   searchOpen: false,
   settingsOpen: false,
+  themeOpen: false,
   focusInside: false,
   headerHeight: 52,
 };
@@ -51,8 +52,8 @@ test("a desktop header never hides", () => {
   assert.deepEqual(trace([0, 500, 1000, 400], { ...phone, phone: false }), [false, false, false, false]);
 });
 
-test("the menu, the search panel, the reading settings and keyboard focus keep the header shown", () => {
-  for (const flag of ["menuOpen", "searchOpen", "settingsOpen", "focusInside"] as const) {
+test("the menu, the search panel, the reading settings, the theme list and keyboard focus keep the header shown", () => {
+  for (const flag of ["menuOpen", "searchOpen", "settingsOpen", "themeOpen", "focusInside"] as const) {
     assert.deepEqual(trace([100, 400, 900], { ...phone, [flag]: true }), [false, false, false], flag);
   }
 });

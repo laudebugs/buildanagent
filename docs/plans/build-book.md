@@ -686,6 +686,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T86b](../todos/ready/T86b-exercises-rewritten-for-the-playground.md) | Exercises in the playground, part b: the other 18 chapters' exercises reworded and split, each fact-checked section by section | T86a | L |
 | [T87](../todos/done/T87-manual-one-step-mark-popup.md) | One popover on a selection marks the passage and takes its note: labeled colour chips, the styles for an underline, an optional note, Save and Cancel, and a bottom sheet above the keyboard on a phone (owner's pick, 2026-11-28) | T77, T85 | M |
 | [T88](../todos/done/T88-manual-popup-takes-focus.md) | The selection's popover takes focus as it opens, in the note field or, on a touch screen, on the sheet; Escape and Cancel give the selection back (owner's decision, 2026-11-28) | T87 | S |
+| [T89](../todos/done/T89-phone-bottom-toolbar.md) | A slim phone header (the wordmark, Search and Menu) with the reading tools (Contents, Text, Theme, Try it and Notes) in a toolbar at the window's foot that slides away with the header; owner's pick, option B, 2026-11-29 | T68, T80a, T88 | M |
 | [U18](../todos/done/U18-research-retrieval-and-long-term-memory.md) | Research: retrieval and long-term memory, for the book | None | L |
 | [U19](../todos/done/U19-research-a2a.md) | Research: agent-to-agent protocols (a2a), for the book | None | L |
 | [U20](../todos/done/U20-research-voice-and-realtime.md) | Research: voice and realtime agents, for the book | None | L |

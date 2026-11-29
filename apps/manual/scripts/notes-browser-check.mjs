@@ -332,7 +332,7 @@ async function runAt(name, viewport, mobile) {
     if (!request.url().startsWith(origin)) requests.push(request.url());
   });
   await page.goto(CHAPTER);
-  await page.waitForSelector(".notes-open");
+  await page.waitForSelector(".notes-open", { state: "attached" });
   check(
     await page.evaluate(() => CSS.highlights.size === 47),
     `${name}: the 47 highlight and underline names are registered`,
