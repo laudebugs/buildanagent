@@ -383,6 +383,8 @@ export async function checkPicker(playwright, { channel, shots } = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({
+    // pnpm passes the `--` of `pnpm check:… -- --channel chrome` through; it separates nothing here.
+    args: process.argv.slice(2).filter((arg) => arg !== "--"),
     options: {
       playwright: { type: "string", default: process.env.PLAYWRIGHT_CORE },
       channel: { type: "string" },

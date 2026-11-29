@@ -65,7 +65,11 @@ async function measure(spec: LocalModelSpec): Promise<MeasuredModel> {
   };
 }
 
-const { values } = parseArgs({ options: { check: { type: "boolean", default: false } } });
+// pnpm passes the `--` of `pnpm model-sizes -- --check` through; it separates nothing here.
+const { values } = parseArgs({
+  args: process.argv.slice(2).filter((arg) => arg !== "--"),
+  options: { check: { type: "boolean", default: false } },
+});
 const models = await Promise.all(LOCAL_MODELS.map(measure));
 const committed = existsSync(OUT) ? (JSON.parse(readFileSync(OUT, "utf8")) as MeasuredSizes) : undefined;
 const strip = (sizes: MeasuredSizes | undefined) =>

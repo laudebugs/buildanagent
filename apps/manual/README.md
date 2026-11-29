@@ -1045,11 +1045,45 @@ In the light theme and in the dark, the check first proves the download rules: a
 
 ### A local model answers our SDK's listings on the reader's device
 
-T81b puts a model in the reader's browser behind the playground, so a listing of our own SDK (`packages/sdk`) can run its loop against Qwen3 1.7B instead of its scripted model ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). The engine is WebLLM 0.2.89 in a worker on the book's page, and every tool call goes through the manual JSON bridge that T81a measured ([its report](../../docs/research/book/tool-calling-on-small-browser-models.md)). The other three harnesses keep their scripted models until T81d and T81e. The default experience is unchanged: without the switch below, nothing of the local model loads.
+T81b puts a model in the reader's browser behind the playground, so a listing of our own SDK (`packages/sdk`) can run its loop against Qwen3 1.7B instead of its scripted model ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). The engine is WebLLM 0.2.89 in a worker on the book's page, and every tool call goes through the manual JSON bridge that T81a measured ([its report](../../docs/research/book/tool-calling-on-small-browser-models.md)). The other three harnesses keep their scripted models until T81d and T81e. Nothing of the local model loads until the reader confirms a download in the setup dialog below.
 
-#### One query parameter chooses the model until the picker arrives
+#### The reader picks the model, and the setup dialog asks before anything downloads
 
-T81c builds the picker. Until then, the chapter's address chooses the model: `?local-model=1.7b` loads Qwen3 1.7B, `?local-model=4b` loads Qwen3 4B, and a bare `?local-model` loads the default, 1.7B. Qwen3 0.6B failed T81a's measurement, so the switch does not offer it. `chosenModel()` in `src/scripts/playground-model.ts` reads the parameter, and `LOCAL_MODELS` in `src/playground/local-model/hosting.ts` lists the models with the Hugging Face revisions T81a pinned.
+T81c gives each `packages/sdk` tab a model picker, built by `ModelController` in `src/scripts/playground-model.ts`. The picker groups three models by provider: the scripted model, which downloads nothing, then Qwen3 1.7B and Qwen3 4B. Qwen3 1.7B is the default and carries a "Recommended" tag, because T81a found it both the most reliable and the fastest of the models that passed. Qwen3 0.6B failed T81a's measurement and SmolLM3 was never measured, so the picker offers neither (`PICKER_GROUPS` in `src/playground/model-choice.ts`). Each model shows its download size and its state: "Download needed", "Ready", "Downloading 40%" or, in a browser without WebGPU, "Needs WebGPU", where the scripted model is chosen and the local models are off.
+
+The other three harnesses' runnable tabs show one line instead of a picker: "Model: the scripted model. Only our own SDK's listings can run on a model in your browser so far." A picker the reader cannot use would only add noise, and T81d and T81e will give those tabs the same picker once their SDKs reach the local model.
+
+A Run on a model not yet downloaded opens the setup dialog, a modal `<dialog>`. It states four facts before any download starts:
+
+1. **The size**, such as "986 MB, in 34 files", from the build (see the next section).
+2. **The source**: huggingface.co, the `mlc-ai` repository and its pinned revision, and raw.githubusercontent.com for the compiled library at `LIBRARY_COMMIT`. Both hosts come from `MODEL_HOSTING`, so a move to R2 changes the dialog too.
+3. **What stays**: the files stay in this site's cache in the browser, so later Runs load without downloading, and removing the download deletes every file.
+4. **The licence**: Qwen3 is Apache-2.0, as the original Qwen model card states, linked as `https://huggingface.co/Qwen/Qwen3-1.7B` or `-4B`. The `mlc-ai` build names that model as its base and states no licence of its own.
+
+A storage notice follows. The browser may delete the download when it runs short of space, and Safari deletes it after seven days of browsing without a visit. The book does not call `navigator.storage.persist()`, so the notice says the browser decides how long to keep the files and that Run asks again if they are gone. The dialog offers "Download 986 MB and run", "Run on the scripted model" and Cancel. It opens with focus on Cancel, so a stray Enter downloads nothing. Escape cancels, and focus returns to Run, which a running example marks `aria-disabled` instead of `disabled` so it can keep focus.
+
+The picker's "About the … download" button opens the same dialog. For a model that is downloaded, the dialog turns into a removal: "Remove Qwen3 1.7B's download" asks the engine worker to delete the model. The worker calls WebLLM's `deleteModelAllInfoInCache()` only when the model's `tensor-cache.json` is cached, because that function fetches the file when it is missing. It then sweeps WebLLM's three caches, `webllm/model`, `webllm/config` and `webllm/wasm`, for any key left under the model's address, such as the shards of an interrupted download (`removeCachedModel()` in `src/playground/local-model/cache.ts`). The picker then reads "Download needed" again.
+
+The reader's choice and each downloaded model's revision live in `localStorage` under `manual-playground-model` and `manual-playground-model-ready`. Every read and write goes through `readStored()` and `writeStored()`, which catch a refusal, so a page without storage still works and only forgets the choice when it closes. The stored readiness is a hint: before a remembered model loads without the dialog, the worker's `has` command checks the cache with WebLLM's `hasModelInCache()`, which reads no weight. If the browser deleted the files, the dialog appears again.
+
+`?local-model=1.7b`, `?local-model=4b` or a bare `?local-model` still works, as an override for one page that is never stored. It exists for tests and debugging, and it still asks before the download.
+
+#### Each model's size comes from its pinned repository, measured once and checked by the build
+
+`scripts/model-sizes.ts` measures what each model downloads and writes `src/playground/local-model/model-sizes.json`. It reads Hugging Face's tree API at the model's pinned revision, `https://huggingface.co/api/models/<repository>/tree/<revision>`, which lists every file with its size. It keeps the files WebLLM 0.2.89 fetches, `mlc-chat-config.json`, `tensor-cache.json`, `tokenizer.json` and the `params_shard_*.bin` shards. It then adds the library's size from GitHub's contents API at `LIBRARY_COMMIT`. As of 2026-11-29, Qwen3 1.7B downloads 986,150,347 bytes in 34 files and Qwen3 4B 2,281,400,242 bytes in 78 files.
+
+The JSON is committed, so neither the build nor CI needs the network. The playground's build reads it through `modelDownloads()` and puts each model's size in the manifest's `localModel.models`, and the panel shows only what the manifest carries. The build fails with a `StaleSizesError` when the JSON was measured at another revision, repository, library or library commit than `hosting.ts` pins, so a new pin cannot ship with the old pin's sizes. `test/model-choice.test.ts` fails when the panel's code holds a measured size, in bytes or in words, or any number of ten million or more that is not a power of ten. To measure again after a change of pin:
+
+```sh
+pnpm --filter @buildanagent/manual model-sizes            # measure and rewrite the JSON
+pnpm --filter @buildanagent/manual model-sizes -- --check # measure and fail if the JSON differs
+```
+
+#### The picker and the dialog draw monograms, because no vendor's terms clearly allow its mark
+
+The badges are monograms in the book's panel tokens: "S" for the scripted model, "Q" for Qwen, and a mark for each model that names its size, "1.7B" or "4B". Neither vendor's official mark appears. As of 2026-11-29, no published Qwen or Alibaba Cloud brand guideline grants the use of the Qwen logo, and Qwen3's Apache-2.0 licence (section 6) grants no trademark rights beyond describing the work's origin. Hugging Face's brand page offers its logo files "to use in your projects" but states no terms, while its terms of service reserve its trademarks and logos and forbid reproducing them without written permission. The dialog names huggingface.co as a host in plain text, which describes where the files come from. The todo records the sources and the verdicts ([T81c](../../docs/todos/done/T81c-playground-model-picker.md#notes)).
+
+Every text colour in the picker and the dialog is a panel token whose pair on the panel's background `docs/design/book-tokens.json` records at 4.5:1 or more in every theme. The chosen model is marked by the accent, which the tokens record at 3:1 or more on each panel.
 
 #### A model call crosses two hops, and each side checks what it receives
 
@@ -1062,9 +1096,9 @@ The frame still reaches no network. A model call travels from the frame to the p
 
 The bridge runs in the worker, so the frame never shapes the engine's own request: it cannot turn off JSON mode, raise the token cap or reach WebLLM's other options.
 
-#### The engine loads only when the reader runs a listing with the switch on
+#### The engine loads only after the reader confirms a download
 
-The playground's build bundles the worker on its own, WebLLM included, into `dist/playground/local-model/engine.<hash>.js`, and the manifest's `localModel.worker` names it. The file sits under `playground/`, which the offline list leaves out. The page starts the worker at the first Run of an SDK listing with the switch on, after it finds WebGPU with `shader-f16`, which the q4f16 builds need. A page that never does so downloads no WebLLM code and no weights; `check:playground-local-model` proves it from the page's network log. WebLLM keeps the weights in the Cache API under its own names, `webllm/model`, `webllm/config` and `webllm/wasm`, which the offline worker leaves alone (`test/offline-model-cache.test.ts`).
+The playground's build bundles the worker on its own, WebLLM included, into `dist/playground/local-model/engine.<hash>.js`, and the manifest's `localModel.worker` names it. The file sits under `playground/`, which the offline list leaves out. The page starts the worker at the first Run of an SDK listing on a local model, after it finds WebGPU with `shader-f16`, which the q4f16 builds need, and after the reader confirms the setup dialog. A model the browser remembers as downloaded starts the worker without the dialog, to check that its files are still cached. A page that never does so downloads no WebLLM code and no weights; `check:playground-local-model` proves it from the page's network log. WebLLM keeps the weights in the Cache API under its own names, `webllm/model`, `webllm/config` and `webllm/wasm`, which the offline worker leaves alone (`test/offline-model-cache.test.ts`).
 
 #### The weights load from Hugging Face behind one setting, and only the worker may fetch them
 
@@ -1100,14 +1134,25 @@ The reply reaches the example whole, not token by token. The adapter asks for a 
 
 #### How to run `check:playground-local-model`
 
-`check:playground-local-model` runs our SDK's `03-tool-loop.ts` from its chapter in Chrome, with a stub engine. The check bundles the real worker with `scripts/lib/stub-webllm.mjs` in WebLLM's place and serves it at the worker's URL, so the frame, the page, the protocol and the bridge all run, and nothing downloads. The stub replays Qwen3 1.7B's recorded output for `03-tool-loop.ts`. The check covers eight scenarios: a page without a Run, a scripted Run without the switch, a local run to its final answer, no WebGPU, a failed download, an interrupted download that resumes, out of memory, and a model that writes prose instead of the protocol. It serves the stub with the headers `_headers` gives the real worker's path, its own policy included, and confirms that the frame keeps `connect-src 'none'` and that no request leaves the local server.
+`check:playground-local-model` runs our SDK's `03-tool-loop.ts` from its chapter in Chrome, with a stub engine. The check bundles the real worker with `scripts/lib/stub-webllm.mjs` in WebLLM's place and serves it at the worker's URL, so the frame, the page, the protocol and the bridge all run, and nothing downloads. The stub replays Qwen3 1.7B's recorded output for `03-tool-loop.ts`. The check covers eight scenarios: a page without a Run, a Run with the scripted model chosen, a local run to its final answer, no WebGPU, a failed download, an interrupted download that resumes, out of memory, and a model that writes prose instead of the protocol. It serves the stub with the headers `_headers` gives the real worker's path, its own policy included, and confirms that the frame keeps `connect-src 'none'` and that no request leaves the local server.
 
 ```sh
 pnpm --filter @buildanagent/manual build
 pnpm --filter @buildanagent/manual check:playground-local-model -- --channel chrome
 ```
 
-The real model needs a GPU, so it is run by hand: open a chapter with `?local-model=1.7b` in desktop Chrome and press Run on an SDK listing. The first run downloads 968 MB of weights from Hugging Face.
+The check confirms the setup dialog before the first download, and its scripted case stores the scripted choice. The real model needs a GPU, so it is run by hand: open a chapter in desktop Chrome, keep Qwen3 1.7B in the picker and press Run on an SDK listing. The dialog then downloads the size it states from Hugging Face.
+
+#### How to run `check:playground-picker`
+
+`check:playground-picker` drives the picker and the dialog on `03-tool-loop.ts`'s chapter in Chrome, in the light and the dark theme, with the same stub engine. The stub writes real Cache API entries under WebLLM's keys and requests the first weight shard from its Hugging Face address, which the check answers itself. The check therefore sees exactly when a weight would download, and no request leaves the local server. It covers the picker's groups, marks, sizes and default, and the keyboard: Enter opens the list on the chosen model, the arrow keys choose and store another, and Escape returns to the button. It also covers the dialog's facts, its focus on Cancel, Escape and the focus that returns to Run, and confirms that neither the engine worker nor a weight is requested before the reader confirms. Then it confirms, runs, removes the download and checks that the cache is empty and the picker reads "Download needed". Four more cases cover a remembered download the browser deleted, a page without `localStorage`, the scripted choice and a browser without WebGPU. Each theme fails on any text of the picker or the dialog below 4.5:1, and on any axe-core violation. `axeViolations()` in `scripts/lib/browser-check.mjs` evaluates axe-core through the debugging protocol, because the book's content security policy blocks the inline script that `addScriptTag()` would add; `check:header` and `check:settings` use it too.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-picker -- --channel chrome --shots <folder>
+```
+
+`--shots` saves the picker and the dialog in both themes.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

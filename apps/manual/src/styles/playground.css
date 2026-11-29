@@ -719,6 +719,7 @@ p.playground__problem {
   background-color: var(--panel-background);
   color: var(--panel-text);
   font-size: 0.95rem;
+  container: playground-setup / inline-size;
 }
 
 .playground-setup::backdrop {
@@ -792,7 +793,7 @@ p.playground__problem {
   color: var(--panel-terracotta);
 }
 
-@media (width <= 30rem) {
+@container playground-setup (width <= 28rem) {
   .playground-setup__facts {
     grid-template-columns: 1fr;
     gap: 0.15rem;
