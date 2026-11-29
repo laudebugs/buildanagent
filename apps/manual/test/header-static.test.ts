@@ -117,3 +117,30 @@ test("a skip link shows above the header", () => {
   assert.ok(z("\\.skip-link", base) > z("\\.site-header", headerCss));
   assert.ok(z("\\.reading-progress", headerCss) > z("\\.site-header", headerCss));
 });
+
+/** The body of every block opened by `opener`, in order, with its braces balanced. */
+function blocksAfter(css: string, opener: string): string[] {
+  const bodies: string[] = [];
+  for (let start = css.indexOf(opener); start >= 0; start = css.indexOf(opener, start + 1)) {
+    let depth = 1;
+    let end = start + opener.length;
+    while (depth > 0 && end < css.length) {
+      const char = css[end];
+      if (char === "{") depth += 1;
+      if (char === "}") depth -= 1;
+      end += 1;
+    }
+    bodies.push(css.slice(start + opener.length, end - 1).trim());
+  }
+  return bodies;
+}
+
+test("a header too narrow for its desktop row gets the phone rules the window query gives", () => {
+  const media = blocksAfter(headerCss, "@media (max-width: 760px), (pointer: coarse) {").filter(
+    (body) => !body.startsWith(":root"),
+  );
+  const compact = blocksAfter(headerCss, ":root[data-header-compact] {");
+  assert.ok(media.length > 0);
+  assert.deepEqual(compact, media, "each compact block repeats its media block exactly");
+  assert.match(script, /setAttribute\("data-header-compact", ""\)/);
+});

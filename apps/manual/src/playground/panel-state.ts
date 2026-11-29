@@ -26,7 +26,7 @@ export const KEY_STEP = 32;
 export function clampWidth(wanted: number | undefined, viewport: number): number {
   const widest = viewport - MIN_CHAPTER;
   if (widest < MIN_PANEL) return viewport;
-  const width = Number.isFinite(wanted) ? (wanted as number) : DEFAULT_PANEL;
+  const width = typeof wanted === "number" && Number.isFinite(wanted) ? wanted : DEFAULT_PANEL;
   return Math.round(Math.min(widest, Math.max(MIN_PANEL, width)));
 }
 
@@ -109,6 +109,7 @@ export const NODE_ONLY = new Set([
 /** How the panel offers a listing: run it, wait for its bundle, or run it in Node only. */
 export type Availability = "runnable" | "not-yet" | "node-only";
 
+/** Whether the panel can run a listing's example, is waiting for its bundle, or can only point to Node. */
 export function availabilityOf(manifest: PanelManifest, file: string, harness: string): Availability {
   if (manifest.examples[file] !== undefined) return "runnable";
   return NODE_ONLY.has(harness) ? "node-only" : "not-yet";

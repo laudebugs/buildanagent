@@ -93,6 +93,33 @@ async function checkTheme(browser, origin, colorScheme) {
     assert.equal(panel.replay, replays[i] ?? false, `tab ${i} shows its recorded run when its listing has one`);
   }
 
+  // Docked at the default width, the header lays itself out for the width beside the panel: at 1280 pixels less the
+  // panel it is a phone's header, and nothing in it runs under the panel.
+  const header = () =>
+    page.$eval(".site-header", (element) => ({
+      right: element.getBoundingClientRect().right,
+      overflow: element.scrollWidth - element.clientWidth,
+      nav: getComputedStyle(element.querySelector(".site-header__nav")).display,
+      panel: document.getElementById("playground").getBoundingClientRect().left,
+    }));
+  const docked = await header();
+  assert.ok(docked.right <= docked.panel + 1, "the header ends where the panel begins");
+  assert.ok(docked.overflow <= 0, "nothing in the header overflows it");
+  assert.equal(docked.nav, "none", "a header too narrow for its desktop row shows the phone row");
+
+  // The divider's grab area reaches over the chapter's edge, and a pointer over it tints it.
+  const grab = await page.locator(".playground__divider").boundingBox();
+  await page.mouse.move(grab.x - 4, grab.y + grab.height / 2);
+  assert.ok(
+    await page.$eval(".playground__divider", (element) => element.matches(":hover")),
+    "the pointer just left of the divider takes hold of it",
+  );
+  assert.notEqual(
+    await page.$eval(".playground__divider", (element) => getComputedStyle(element).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+    "a pointer over the divider tints it",
+  );
+
   // Run the open tab's example and read the results.
   await page.click("#playground [role=tabpanel]:not([hidden]) .playground__run");
   await page.waitForSelector("#playground .playground__checks", { timeout: 30_000 });
@@ -155,6 +182,13 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.equal(await width(), 320);
   assert.equal(await inert(), false);
 
+  // Closing while the chapter is hidden resets the button, so the panel reopens docked and saying so.
+  await page.click(".playground__widen");
+  await page.click(".playground__close");
+  await tryIt.click();
+  assert.equal(await page.textContent(".playground__widen span"), "Hide the chapter");
+  assert.equal(await page.getAttribute(".playground__widen", "aria-pressed"), "false");
+
   // Folding leaves a rail that brings the panel back; the chapter gets the width.
   await page.click(".playground__fold");
   assert.equal(await width(), 48, "the folded panel is a rail");
@@ -164,6 +198,12 @@ async function checkTheme(browser, origin, colorScheme) {
 
   await page.click(".playground__close");
   assert.ok(await page.isHidden("#playground"));
+  // The header is fitted again by a ResizeObserver, which runs before the next frame is painted.
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector(".site-header__nav")).display === "flex",
+    undefined,
+    { timeout: 2000 },
+  );
   assert.ok(await tryIt.evaluate((button) => button === document.activeElement), "focus returns to Try it");
   assert.equal(await tryIt.getAttribute("aria-expanded"), "false");
 

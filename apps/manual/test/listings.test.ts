@@ -49,7 +49,7 @@ test("a listing shows its number, its path, its line range and the pin read from
   );
   assert.match(
     second,
-    /<figure id="lst-greet" class="numbered listing panel"[^>]*aria-labelledby="lst-greet-caption">/,
+    /<figure id="lst-greet" class="numbered listing panel"[^>]*aria-labelledby="lst-greet-caption"[^>]*>/,
   );
   assert.match(second, /<pre class="listing__code" tabindex="0" aria-label="Code of listing 2\.2"><code>/);
 });

@@ -3,9 +3,10 @@
    narrow beside it instead of sliding under it; on a narrower window, or when the reader hides the chapter, the panel
    covers the page. Its width is --playground-width, which the script sets from the divider. */
 
+/* The buttons' labels take the link colour, the accent each theme darkens for text, so small labels keep 4.5:1. */
 .playground-try {
   margin-left: auto;
-  color: var(--color-accent);
+  color: var(--color-link);
 }
 
 .playground-icon {
@@ -23,7 +24,7 @@
 }
 
 .site-header__playground {
-  color: var(--color-accent);
+  color: var(--color-link);
 }
 
 .playground-note {
@@ -74,21 +75,48 @@ html[data-playground-wide] .playground {
   display: none;
 }
 
-/* The divider: a strip the pointer drags and a separator the keyboard moves. It takes the whole height, and its focus
-   ring sits inside the panel, where the page cannot hide it. */
+/* The divider: a strip the pointer drags and a separator the keyboard moves. It takes the whole height. Its grab area
+   reaches half a rem over the chapter's edge as well, so it is easy to find, and a pointer over it, a drag and keyboard
+   focus each tint the strip and thicken its grip, so the reader sees where to take hold. Its focus ring sits inside the
+   panel, where the page cannot hide it. */
 .playground__divider {
-  flex: 0 0 0.75rem;
+  position: relative;
+  flex: 0 0 1rem;
   cursor: col-resize;
   touch-action: none;
   background-image: linear-gradient(var(--panel-comment), var(--panel-comment));
   background-repeat: no-repeat;
   background-position: center;
   background-size: 2px 2.5rem;
+  transition:
+    background-color 0.15s ease,
+    background-size 0.15s ease;
+}
+
+.playground__divider::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: -0.5rem 0;
+}
+
+.playground__divider:hover,
+.playground__divider:active,
+.playground__divider:focus-visible {
+  background-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  background-image: linear-gradient(var(--color-accent), var(--color-accent));
+  background-size: 4px 3.5rem;
 }
 
 .playground__divider:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playground__divider {
+    transition: none;
+  }
 }
 
 html[data-playground-docked="false"] .playground__divider,
@@ -221,7 +249,7 @@ html[data-playground-wide] .playground__divider {
 
 .playground__run {
   align-self: flex-start;
-  color: var(--color-accent);
+  color: var(--color-link);
 }
 
 .playground__status {

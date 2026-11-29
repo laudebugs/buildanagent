@@ -66,12 +66,18 @@ test("the stored width is read back, and anything else counts as none", () => {
   assert.equal(storedWidth(storage), undefined);
 });
 
-test("a browser that refuses storage reads as empty and writes as refused, without throwing", () => {
+test("a browser that refuses storage reads as empty, without throwing", () => {
   assert.equal(readStored(refusing, WIDTH_KEY), null);
-  assert.equal(writeStored(refusing, WIDTH_KEY, "1"), false);
-  assert.equal(storedWidth(refusing), undefined);
   assert.equal(readStored(undefined, WIDTH_KEY), null);
+});
+
+test("a browser that refuses storage reports a write as refused, without throwing", () => {
+  assert.equal(writeStored(refusing, WIDTH_KEY, "1"), false);
   assert.equal(writeStored(undefined, WIDTH_KEY, "1"), false);
+});
+
+test("a browser that refuses storage has no stored width", () => {
+  assert.equal(storedWidth(refusing), undefined);
 });
 
 test("a manifest with a frame and well-formed examples turns the playground on", () => {

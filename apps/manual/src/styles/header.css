@@ -6,7 +6,12 @@
    A phone here is a window up to 760px wide or a touch screen. The header is the one part of the page that answers to the
    window and not to a layout container, because its height sets the page's scroll padding, which no container can set. So
    these are the book's only viewport-width media queries (test/styles.test.ts allows them in this file alone), and the
-   query string below is the one src/scripts/header.ts matches. */
+   query string below is the one src/scripts/header.ts matches.
+
+   A wider window can still be too narrow for the desktop row, whose width depends on its links, its buttons and its
+   fonts; while the playground is docked (styles/playground.css) the header is narrower than the window, too. So
+   src/scripts/header.ts sets data-header-compact on the root whenever the desktop row overflows the header, and each
+   phone block has a copy under that attribute. Without JavaScript the row stays as it is. */
 
 :root {
   --header-height: 56px;
@@ -271,6 +276,120 @@ html {
   }
 }
 
+/* The same rules for a header whose desktop row does not fit it, which src/scripts/header.ts marks: a window between
+   the phone width and the row's own width, or a header narrowed by the docked playground. test/header-static.test.ts
+   keeps this copy equal to the block above. */
+:root[data-header-compact] {
+  .site-header__inner {
+    gap: 0.25rem;
+  }
+
+  .site-header__title {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .site-header__wordmark {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Keep the kind label for screen readers while saving room beside the four 44px phone buttons. */
+  .site-header__kind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .site-header__nav,
+  .site-header__sites {
+    display: none;
+  }
+
+  .site-header__search-toggle,
+  .site-header__menu-button {
+    display: inline-flex;
+  }
+
+  /* A finger needs 44px; the 52px row leaves 4px above and below. */
+  .site-header .control {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .site-header__search {
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    display: none;
+    padding: 0.75rem var(--gutter);
+    border-bottom: 1px solid var(--color-rule);
+    background-color: var(--color-background);
+  }
+
+  .site-header__search[data-open] {
+    display: block;
+  }
+
+  .site-header .search-box {
+    max-width: var(--measure);
+  }
+
+  .site-header .search-box__input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .site-menu {
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    display: block;
+    border-bottom: 1px solid var(--color-rule);
+    background-color: var(--color-background);
+    box-shadow: 0 8px 16px rgb(0 0 0 / 0.12);
+  }
+
+  .site-menu__inner {
+    display: grid;
+    padding-block: 0.25rem;
+  }
+
+  .site-menu__sites {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    border-top: 1px solid var(--color-rule);
+    margin-top: 0.25rem;
+    padding-top: 0.25rem;
+  }
+
+  .site-menu a,
+  .site-menu button {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+
+  .site-menu button {
+    color: var(--color-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 0.07em;
+    text-underline-offset: 0.18em;
+    cursor: pointer;
+  }
+}
+
 /* The header is the book's controls, not its text, so the reader's text size (reading.css) leaves it at its default
    size: every rem length in it is divided by --reading-scale, which is 1 at the default size, so these rules change
    nothing there. A larger size would otherwise widen the wordmark and the buttons past one row on a phone, or past the
@@ -364,6 +483,29 @@ html {
 }
 
 @media (max-width: 760px), (pointer: coarse) {
+  .site-header__inner {
+    gap: calc(0.25rem / var(--reading-scale));
+  }
+
+  /* Four 44px buttons share the row with the wordmark, so they sit 4px apart, as the row's items do. */
+  .site-header__tools {
+    gap: calc(0.25rem / var(--reading-scale));
+  }
+
+  .site-header .search-box__input {
+    width: auto;
+  }
+
+  .site-header .control {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The same rules for a header whose desktop row does not fit it, which src/scripts/header.ts marks: a window between
+   the phone width and the row's own width, or a header narrowed by the docked playground. test/header-static.test.ts
+   keeps this copy equal to the block above. */
+:root[data-header-compact] {
   .site-header__inner {
     gap: calc(0.25rem / var(--reading-scale));
   }

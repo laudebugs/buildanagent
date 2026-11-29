@@ -1,5 +1,6 @@
 ---
 import { SITE_CHROME, siteChromeLinks } from "../design/site-chrome.js";
+import { ICON_PATHS } from "./icons.js";
 import SearchBox from "./SearchBox.astro";
 import ThemePicker from "./ThemePicker.astro";
 
@@ -19,8 +20,6 @@ const bookLinks = [
 ];
 const siteLinks = siteChromeLinks("manual", { selfHref: "/" });
 const wordmark = SITE_CHROME.sites.manual;
-
-import { ICON_PATHS } from "./icons.js";
 ---
 
 <header class="site-header" data-site-header>

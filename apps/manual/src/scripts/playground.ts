@@ -1,4 +1,4 @@
-// The playground panel (book plan BK25, layout A, which the owner chose on 2026-11-28). It reads the build's playground
+// The playground panel (book plan BK25, layout A). It reads the build's playground
 // manifest and adds a "Try it" button to each listing whose example can run in the browser, and shows the header's
 // Playground button when the page has one. Either button opens a panel docked beside the chapter: it shows the
 // listing's code, its pin and, for a listing in tabs, every tab, and runs a runnable tab's example in the sandboxed
@@ -106,23 +106,31 @@ function nameOf(listing: Listing): string {
 
 const textOf = (root: Element, selector: string) => root.querySelector(selector)?.textContent?.trim() ?? "";
 
+/** A copy of part of the page, with its ids removed so the page keeps each id once. */
+function withoutIds<T extends Element>(copy: T): T {
+  for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+  return copy;
+}
+
 /** The listing's code panel, copied without ids or links, so the copy repeats nothing the page already names. */
 function codeOf(listing: Listing, label: string): HTMLElement {
   const original = listing.figure.querySelector<HTMLElement>("pre.listing__code");
   const copy = (original?.cloneNode(true) as HTMLElement | undefined) ?? element("pre", "listing__code");
   for (const marker of copy.querySelectorAll("a.annotation-marker")) marker.remove();
-  for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+  withoutIds(copy);
   copy.setAttribute("aria-label", `Code of ${label}`);
   copy.tabIndex = 0;
   return copy;
 }
 
-/** The recorded run beside a listing, as a static list of its events, or undefined when it has none. */
+/**
+ * The recorded run beside a listing, as a static list of all its events, or undefined when it has none. The panel
+ * shows it whole, without the page's step controls, which stay with the run beside the listing.
+ */
 function replayOf(listing: Listing): HTMLElement | undefined {
   const replay = listing.figure.closest(".listing-replay")?.querySelector(".replay__events");
   if (!replay) return undefined;
-  const copy = replay.cloneNode(true) as HTMLElement;
-  for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+  const copy = withoutIds(replay.cloneNode(true) as HTMLElement);
   for (const node of copy.querySelectorAll<HTMLElement>("[data-future], [hidden]")) {
     node.removeAttribute("data-future");
     node.hidden = false;
@@ -284,7 +292,7 @@ class Panel {
     this.root.addEventListener("keydown", (event) => {
       if (event.key === "Escape") this.close();
     });
-    this.#divider.addEventListener("keydown", (event) => this.#key(event));
+    this.#divider.addEventListener("keydown", (event) => this.#onDividerKey(event));
     this.#divider.addEventListener("pointerdown", (event) => this.#drag(event));
     window.addEventListener("resize", () => this.#apply());
   }
@@ -322,7 +330,7 @@ class Panel {
     delete document.documentElement.dataset.playgroundOpen;
     delete document.documentElement.dataset.playgroundWide;
     delete document.documentElement.dataset.playgroundFolded;
-    this.#widen.setAttribute("aria-pressed", "false");
+    this.#setWideLabel(false);
     for (const each of this.#openers) each.setAttribute("aria-expanded", "false");
     this.#apply();
     this.#opener?.focus();
@@ -371,13 +379,18 @@ class Panel {
   }
 
   #toggleWide(): void {
-    const wide = this.#widen.getAttribute("aria-pressed") !== "true";
-    this.#widen.setAttribute("aria-pressed", String(wide));
-    const label = this.#widen.querySelector("span");
-    if (label) label.textContent = wide ? "Show the chapter" : "Hide the chapter";
+    const wide = document.documentElement.dataset.playgroundWide === undefined;
+    this.#setWideLabel(wide);
     if (wide) document.documentElement.dataset.playgroundWide = "";
     else delete document.documentElement.dataset.playgroundWide;
     this.#apply();
+  }
+
+  /** Says whether the chapter is hidden, on the button that hides and shows it. */
+  #setWideLabel(wide: boolean): void {
+    this.#widen.setAttribute("aria-pressed", String(wide));
+    const label = this.#widen.querySelector("span");
+    if (label) label.textContent = wide ? "Show the chapter" : "Hide the chapter";
   }
 
   /** Folds the panel to a narrow rail beside the chapter, or brings it back; focus follows the button that remains. */
@@ -422,7 +435,7 @@ class Panel {
   }
 
   /** Arrow keys move the divider: left widens the playground, right narrows it; Home and End go to the limits. */
-  #key(event: KeyboardEvent): void {
+  #onDividerKey(event: KeyboardEvent): void {
     const widths: Record<string, number> = {
       ArrowLeft: this.#width + KEY_STEP,
       ArrowRight: this.#width - KEY_STEP,
@@ -496,6 +509,7 @@ async function start(): Promise<void> {
     if (!response.ok) return;
     manifest = await response.json();
   } catch {
+    // A manifest that cannot load turns the playground off by design: the page then reads as it does without it.
     return;
   }
   if (!isManifest(manifest)) return;
@@ -510,7 +524,10 @@ async function start(): Promise<void> {
   if (header) {
     header.hidden = false;
     panel.register(header);
-    header.addEventListener("click", () => panel.open(first, header));
+    // The first runnable listing the reader can see, so a closed tab's listing is never the one that opens.
+    header.addEventListener("click", () =>
+      panel.open(runnable.find((listing) => listing.figure.offsetParent !== null) ?? first, header),
+    );
   }
   addNote(first);
 }

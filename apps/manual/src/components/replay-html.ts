@@ -5,8 +5,8 @@ import type { ReplayEvent } from "./types.js";
 // The replay of a recorded run as HTML strings, which the Replay and StepControls components and a chapter's
 // `::listing{… replay}` all render, so a replay reads the same in the gallery and in a chapter.
 
-// Each control's icon, drawn in the text colour and hidden from screen readers, which read the label beside it (the
-// owner asked for icons on the replay's buttons, 2026-11-28). Play holds two icons; components.css shows the pause
+// Each control's icon, drawn in the text colour and hidden from screen readers, which read the label beside it (book
+// plan BK25). Play holds two icons; components.css shows the pause
 // icon while the button is pressed.
 const iconSvg = (path: string, className = "control__icon", filled = false) =>
   `<svg class="${className}" width="14" height="14" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
