@@ -11,12 +11,12 @@
 
 ## Goal
 
-[X6](../done/X6-bun-runtime-compatibility.md) measured 34 Bun-only failures in `packages/harness` (plus a jump from 104 to 160 skipped tests), but only root-caused 8 of them (the Cloudflare test, attributed to gap 1) with any confidence; about 26 more, spread across `test/server/stdio.test.ts`, `test/mcp/hardening.test.ts`, `test/server/framing-interop.test.ts`, several `*-second-process.test.ts` files, `test/sandbox/none.test.ts`, `test/extensions/skills.test.ts` and `test/capstone.test.ts`, were only grouped by file, not individually diagnosed. This todo finds out which of them are instances of gaps already fixed by [X7](X7-bun-miniflare-workerd.md) and [X8](X8-bun-module-registerhooks.md), and root-causes whatever is left.
+[X6](../done/X6-bun-runtime-compatibility.md) measured 34 Bun-only failures in `packages/harness` (plus a jump from 104 to 160 skipped tests), but only root-caused 8 of them (the Cloudflare test, attributed to gap 1) with any confidence; about 26 more, spread across `test/server/stdio.test.ts`, `test/mcp/hardening.test.ts`, `test/server/framing-interop.test.ts`, several `*-second-process.test.ts` files, `test/sandbox/none.test.ts`, `test/extensions/skills.test.ts` and `test/capstone.test.ts`, were only grouped by file, not individually diagnosed. This todo finds out which of them are instances of gaps already fixed by [X7](X7-bun-miniflare-workerd.md) and [X8](../done/X8-bun-module-registerhooks.md), and root-causes whatever is left.
 
 ## Context
 
 - [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26): the full per-file failure grouping and the skip-count jump (104 → 160).
-- [X7](X7-bun-miniflare-workerd.md) and [X8](X8-bun-module-registerhooks.md): run this todo after both land, so failures their fixes resolve aren't re-investigated here.
+- [X7](X7-bun-miniflare-workerd.md) and [X8](../done/X8-bun-module-registerhooks.md): run this todo after both land, so failures their fixes resolve aren't re-investigated here.
 - `harness`'s own test files listed above, for what each actually exercises (stdio framing, MCP hardening, sandboxing, second-process permission checks, skills, the capstone end-to-end test).
 
 ## Scope
