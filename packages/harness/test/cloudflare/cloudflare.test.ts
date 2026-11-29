@@ -9,6 +9,7 @@ import { workerKeyStore } from "@buildanagent/harness/cloudflare";
 import { type PortabilityTarget, portabilityConformanceCases } from "@buildanagent/harness/testing";
 import { type ClientMessage, decode, encode, type ServerMessage } from "@buildanagent/protocol";
 import { afterAll, beforeAll, describe, test } from "vitest";
+import { dispatchFetch } from "./dispatch.js";
 import { startWorker, type TestWorker } from "./miniflare.js";
 import type { CaseOutcome } from "./worker.js";
 
@@ -37,11 +38,7 @@ afterAll(async () => {
 
 async function get<T>(path: string): Promise<T> {
   assert.ok(worker, "Miniflare started");
-  // Under Bun, `dispatchFetch` can't reach workerd, because Bun's `fetch` ignores the undici `dispatcher` it relies on
-  // (https://github.com/oven-sh/bun/issues/39247), so this sends the request to workerd's own address.
-  const response = process.versions.bun
-    ? await fetch(new URL(path, await worker.mf.ready), { headers: { "MF-Original-URL": `http://localhost${path}` } })
-    : await worker.mf.dispatchFetch(`http://localhost${path}`);
+  const response = await dispatchFetch(worker.mf, `http://localhost${path}`);
   const body = await response.text();
   assert.equal(response.status, 200, body);
   return JSON.parse(body) as T;

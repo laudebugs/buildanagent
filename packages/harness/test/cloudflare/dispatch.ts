@@ -1,0 +1,103 @@
+// Sends a request to a Miniflare Worker, with a Bun-only path around Bun's undici gap, for the harness's workerd tests.
+import type { Miniflare } from "miniflare";
+
+// This is one of three copies of this workaround. The others are `scripts/workerd.mjs` in `verify/cloudflare-agents`
+// and `test/miniflare.ts` in `packages/agent-safety`. Remove all three together once bun#39247 is fixed.
+const REVIVABLE_ERRORS = [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError];
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+interface JsonError {
+  name?: string | undefined;
+  message?: string | undefined;
+  stack?: string | undefined;
+  cause?: JsonError | undefined;
+}
+
+// Rebuilds the Worker's uncaught exception as Miniflare's `reviveError` does, minus its source-map lookup.
+function reviveError(json: JsonError): Error {
+  const cause = json.cause === undefined ? undefined : reviveError(json.cause);
+  const named = json.name === undefined ? undefined : REVIVABLE_ERRORS.find((ctor) => ctor.name === json.name);
+  const error = new (named ?? Error)(json.message, { cause });
+  if (json.name !== undefined) error.name = json.name;
+  if (json.stack !== undefined) error.stack = json.stack;
+  return error;
+}
+
+// Throws the Worker's uncaught exception, which workerd reports as a 500 with an error-stack header.
+async function throwWorkerError(response: Response): Promise<void> {
+  if (response.status !== 500 || response.headers.get("MF-Experimental-Error-Stack") === null) return;
+  // workerd drops the body of a HEAD response, so the error also travels in a header.
+  const payload = response.headers.get("MF-Experimental-Error-Stack-Payload");
+  const serialised = (await response.text()) || (payload === null ? null : decodeURIComponent(payload));
+  if (serialised === null) throw new Error("Worker threw an uncaught exception");
+  throw reviveError(JSON.parse(serialised) as JsonError);
+}
+
+// Where a redirect response sends the next hop, or undefined when the request's `redirect` mode stops here.
+function nextHop(
+  request: Request,
+  response: Response,
+  url: URL,
+  method: string,
+  hops: number,
+): { url: URL; method: string; dropBody: boolean } | undefined {
+  const location = response.headers.get("Location");
+  if (request.redirect === "manual" || location === null || !REDIRECT_STATUSES.has(response.status)) return undefined;
+  if (request.redirect === "error") throw new TypeError(`Unexpected redirect to ${location}`);
+  if (hops >= 20) throw new TypeError("Too many redirects");
+  const toGet = response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST");
+  return { url: new URL(location, url), method: toGet ? "GET" : method, dropBody: toGet };
+}
+
+// The request's headers for one hop. A hop to the Worker carries the headers that `dispatchFetch`'s dispatcher adds.
+function hopHeaders(request: Request, url: URL, hasBody: boolean, toWorker: boolean): Headers {
+  const headers = new Headers(request.headers);
+  if (!hasBody) {
+    headers.delete("Content-Length");
+    headers.delete("Content-Type");
+  }
+  if (toWorker) {
+    headers.set("MF-Original-URL", url.href);
+    headers.set("MF-Disable-Pretty-Error", "true");
+  }
+  return headers;
+}
+
+/**
+ * Sends a request to the Worker in `mf`, as `mf.dispatchFetch` does. Under Bun, `dispatchFetch` can't reach workerd:
+ * it hands undici's `fetch` a `dispatcher` that rewrites the request's origin to workerd's real address, and Bun's
+ * built-in `undici` replacement ignores the option, so the request goes to the original host and port and is refused
+ * (https://github.com/oven-sh/bun/issues/39247). Under Bun this does what `dispatchFetch` does itself: it sends the
+ * request to workerd's address with the headers the dispatcher adds, follows redirects as the request's `redirect`
+ * mode asks (adding the headers again on each hop), and throws the Worker's uncaught exception when workerd reports one.
+ */
+export async function dispatchFetch(
+  mf: Miniflare,
+  input: string | URL | Request,
+  init?: RequestInit,
+): Promise<Response> {
+  if (!process.versions.bun) return mf.dispatchFetch(input, init as never) as unknown as Promise<Response>;
+  const request = new Request(input, init);
+  const runtime = await mf.ready;
+  const origin = new URL(request.url).origin;
+  let url = new URL(request.url);
+  let method = request.method;
+  let body = request.body === null ? undefined : await request.arrayBuffer();
+  for (let hops = 0; ; hops++) {
+    const toWorker = url.origin === origin;
+    const headers = hopHeaders(request, url, body !== undefined, toWorker);
+    const target = toWorker ? new URL(url.pathname + url.search, runtime) : url;
+    const response = await fetch(target, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body }),
+      redirect: "manual",
+    });
+    if (toWorker) await throwWorkerError(response);
+    const next = nextHop(request, response, url, method, hops);
+    if (next === undefined) return response;
+    await response.body?.cancel();
+    ({ url, method } = next);
+    if (next.dropBody) body = undefined;
+  }
+}
