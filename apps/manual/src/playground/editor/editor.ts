@@ -12,7 +12,7 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@
 import { javascript } from "@codemirror/lang-javascript";
 import { codeFolding, foldEffect, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic, forEachDiagnostic, lintKeymap, setDiagnostics } from "@codemirror/lint";
-import { EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -36,6 +36,7 @@ import * as Comlink from "comlink";
 import { VIRTUAL_ROOT } from "../pack-types.js";
 import editorCss from "./editor.css?inline";
 import { changeAllowed, type LineRange, regionOf, type Span } from "./region.js";
+import { panelTheme } from "./theme.js";
 
 /** The book's token classes (components/listing-html.ts) for CodeMirror's highlight tags. */
 const bookHighlighter = tagHighlighter([
@@ -147,6 +148,10 @@ export interface PlaygroundEditor {
   edited(): boolean;
   /** Puts the listing's original lines back. */
   reset(): void;
+  /** Wraps long lines, or unwraps them; returns whether lines now wrap. */
+  toggleWrap(): boolean;
+  /** Formats the listing with Prettier, which loads on the first call; returns what happened, for the status line. */
+  format(): Promise<string>;
   /** Shows compile errors in the strip and as squiggles, beside TypeScript's. */
   showCompileErrors(errors: readonly { readonly line?: number; readonly message: string }[]): void;
   destroy(): void;
@@ -176,6 +181,9 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const original = options.text;
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   const worker = await typescriptWorker(options.typesUrl);
+  // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.
+  const wrapping = new Compartment();
+  let format: () => Promise<string> = async () => "";
   const extensions: Extension[] = [
     lineNumbers(),
     history(),
@@ -197,6 +205,8 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       },
     }),
     javascript({ typescript: true }),
+    panelTheme,
+    wrapping.of([]),
     syntaxHighlighting(bookHighlighter),
     editable,
     readOnlyLines(editable),
@@ -219,6 +229,13 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       ...completionKeymap,
       ...lintKeymap,
       { key: "Mod-]", run: indentMore },
+      {
+        key: "Shift-Alt-f",
+        run: () => {
+          void format();
+          return true;
+        },
+      },
       { key: "Mod-[", run: indentLess },
       ...historyKeymap,
       ...defaultKeymap,
@@ -261,8 +278,24 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   view.dispatch({ effects: folds.map((span) => foldEffect.of(span)) });
   view.dispatch({ selection: { anchor: view.state.field(editable).from } });
 
+  format = async () => {
+    const span = view.state.field(editable);
+    const text = view.state.doc.toString();
+    const { formatListing } = await import("./format.js");
+    const result = await formatListing(text.slice(0, span.from), text.slice(span.from, span.to), text.slice(span.to));
+    if ("error" in result) return `Not formatted: ${result.error}.`;
+    if (!result.changed) return "Already formatted.";
+    view.dispatch({ changes: { from: span.from, to: span.to, insert: result.listing }, userEvent: "input.format" });
+    return "Formatted.";
+  };
   return {
     view,
+    toggleWrap() {
+      const on = wrapping.get(view.state) !== EditorView.lineWrapping;
+      view.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []), scrollIntoView: true });
+      return on;
+    },
+    format: () => format(),
     text: () => view.state.doc.toString(),
     edited: () => view.state.doc.toString() !== original,
     reset() {

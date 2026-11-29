@@ -21,43 +21,6 @@
   font-style: italic;
 }
 
-.cm-editor {
-  max-height: 26rem;
-  background-color: var(--panel-background);
-  color: var(--panel-text);
-  font-size: 0.9rem;
-}
-
-.cm-editor.cm-focused {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
-}
-
-.cm-scroller {
-  font-family: var(--font-code);
-  line-height: 1.6;
-}
-
-.cm-gutters {
-  border-inline-end: 1px solid var(--panel-border);
-  background-color: var(--panel-background);
-  color: var(--panel-comment);
-}
-
-.cm-activeLine,
-.cm-activeLineGutter {
-  background-color: var(--panel-grid);
-}
-
-.cm-cursor {
-  border-left-color: var(--panel-text);
-}
-
-.cm-selectionBackground,
-.cm-focused .cm-selectionBackground {
-  background-color: color-mix(in srgb, var(--color-accent) 28%, transparent);
-}
-
 .cm-playground-readonly {
   color: var(--panel-comment);
 }
@@ -91,7 +54,6 @@
   text-underline-offset: 3px;
 }
 
-.cm-tooltip,
 .cm-playground-hint {
   max-width: 32rem;
   border: 1px solid var(--panel-border);
@@ -103,11 +65,4 @@
 
 .cm-playground-hint {
   padding: 0.3rem 0.5rem;
-}
-
-.cm-tooltip-autocomplete > ul > li[aria-selected] {
-  background-color: var(--panel-grid);
-  color: var(--panel-text);
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
 }

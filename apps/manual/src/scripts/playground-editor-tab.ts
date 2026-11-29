@@ -40,7 +40,15 @@ export function addEditorTab(tab: EditorTab): void {
   const reset = element("button", "control playground__reset", "Reset");
   reset.type = "button";
   reset.disabled = true;
-  tools.append(editedChip, reset);
+  const wrap = element("button", "control playground__wrap", "Wrap lines");
+  wrap.type = "button";
+  wrap.setAttribute("aria-pressed", "false");
+  const format = element("button", "control playground__format", "Format");
+  format.type = "button";
+  format.title = "Format the listing (Shift+Alt+F)";
+  const toolStatus = element("span", "playground__tool-status");
+  toolStatus.setAttribute("role", "status");
+  tools.append(editedChip, toolStatus, wrap, format, reset);
   const strip = element("div", "playground__strip");
   strip.setAttribute("role", "region");
   strip.setAttribute("aria-label", "Problems in the code");
@@ -170,6 +178,23 @@ export function addEditorTab(tab: EditorTab): void {
       else await runPrebuilt();
     } finally {
       run.disabled = false;
+    }
+  });
+  wrap.addEventListener("click", () => {
+    if (editor === undefined) return;
+    wrap.setAttribute("aria-pressed", String(editor.toggleWrap()));
+  });
+  format.addEventListener("click", async () => {
+    if (editor === undefined) return;
+    format.disabled = true;
+    toolStatus.textContent = "Formatting…";
+    try {
+      toolStatus.textContent = await editor.format();
+    } catch {
+      toolStatus.textContent = "Not formatted: the formatter did not load.";
+    } finally {
+      format.disabled = false;
+      editor.view.focus();
     }
   });
   reset.addEventListener("click", () => {

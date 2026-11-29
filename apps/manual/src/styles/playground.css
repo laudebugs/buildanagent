@@ -459,3 +459,13 @@ html[data-playground-folded] .playground__divider {
 .playground__status--error {
   color: var(--panel-terracotta);
 }
+
+.playground__tool-status {
+  color: var(--panel-comment);
+  font-size: 0.85rem;
+}
+
+.playground__wrap[aria-pressed="true"] {
+  border-style: solid;
+  background-color: var(--panel-grid);
+}
