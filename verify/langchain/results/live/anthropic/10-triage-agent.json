@@ -3,8 +3,8 @@
   "example": "10-triage-agent",
   "file": "verify/langchain/examples/10-triage-agent.ts",
   "harness": "verify/langchain",
-  "pin": "langchain@1.6.1",
-  "mock": "@langchain/core@1.3.4",
+  "pin": "langchain@1.6.6",
+  "mock": "@langchain/core@1.4.1",
   "live": {
     "provider": "anthropic",
     "model": "claude-haiku-5-5"
@@ -54,7 +54,7 @@
             "value": {
               "type": "thinking",
               "thinking": "",
-              "signature": "CAQS7wkKEAgUGAI4AUIIdGhpbmtpbmcSDLJWshtasnRuObyYDRoMKMmVs9LXITlWtdDjIjCbBomNaEWoAtqwsdKX35dwM1t0d49zXEYf5hJey565tkNVK9TLgK2zzT386L4qZqYqjAkApFedrk/4LVPFER7ZIIFQbS4fCsdr7uziZCakbjzVw5KeOFzaiN8teV2+NIj1jJY5y5YeJLFbS3ged+oNge5Rm3VtaL/ScEHUPzqQvhw6pF05dVUBgm3lVsZk0KtOav8CkVPpXeR6Pd5+2dxWqtFHK+ZObrDAo7+8nBwgWw0hsY5r4piLjq3hZkc095LdYjSpvPI3TG21wcu+MdoBgzE7bIg6+l1GZVwraQKCTsNsM7WjD1JZG9Eg+hSgHI0E+HZf0VoEh/iaezFMp1ioEFVY4j8MoSsOSnapv86IMlzNJEXes0oBvjpt5nLSINupXRVBejfXRtWW2YE7ac63S/7N1x1DqPIPcNPy9JIgWrl7H1EWkTM86Py4UdOm6SD9MMG+ZW+jhm9wpGrlNcF+Sen9FZNaxBNDn7KcOEwLqwNiRlLs4a44YtSz0m2BpxuqfmKis8S/X++K7J+117HR/sFG3FrMTW6Szi0eyZqEojw14kGDxoFEyJO2TQA8CpLVLZiGrCNETktOC9Hi8iV9aapjDBHTxCvuBIsUXgEAecE+azVcO8gBcRYvR4aaSP5NPt6rNNqtrHGhUmUIrXUOuhVl6QOhhxWNEG7yzOoGM4WYIicUkoaZotYho8wJCT5nbwVLR0eywJPX1exbTm65bzjJUayMl0JKE+GDeVUUaovH/BRWwsk+H2E3gAwX5Stp5qJnuQ+qlIbCqyxUB5cIRCdJYe9+XeRwxVGvP1Hb8l/5lt9Xmo7C6+v0FFSlbiQ5qn6H3T9rwRXXo8NUS+6mT3GJszYG5g2pzYZZxhuhl6M41jzceBgYjL3aLcUNrFnmPKsnxBqBObvnxjWX5xvS8ZUB5hGywA4pZ0Bn4lxf9egwzxBBJrR9bgMT+EUG5SgZ4BCo0pe3K3Vg+NVDlD0NB6Tb1ygUkueO4H6QPV7zsDSHWLNAczTE4F3wBP6ML7nyo6YxScX5DyNtm9qTLTlslEG7HpQ9LZx2L5Klpml1V9ZBNBClah5STSpSyS9VdYuh0rdQCwYEvFlBC5jBnQlAUdNj7nnVQvW/ZPAK3HD59YWbfxBzcCHqX4Z4cw0HoDs+S0mtYMLBfnBDrRSq4/jxu/ihwlBhHfsTR7KwVoZQjGZpmUnlngZHPUwblK44diaAQbiNOQp3jOiW2Gxs7eAHTIXIwjrOXtXQSzgwUCD92YXFL3nkJOeY0N4C1qAixwgUYXA2gGIUQ0iWbTAsdlO5kcygfaM1AhnP0Me95ABOO3yAAqnIYRHiZ/vR0Tk/AZd+yaGtmkWDsy/hNQb5dCRHWsJTcy9fghUFDahgZV7oJnN3ae3nsdnzvK9BhOMjAnF4//n470PCKRBmaAmS5TLd2AlWc8GPKAUE7IgQXr6OtI3c2wBEuWbhvChl5UDern+qohrFQwE6tTFJ9ImScEZxe4T1sjM9o1SI6fMWQgPE7MJ83Nxu45P7qC2G3GiFcIPVwch4BB9QYEeHesgXTTTsRViixnkYEadnAB1yqcixl+QFDzzOSBSxL6Iaws4F8lJnI05OOQT3G8xvai3jdzEYAQ=="
+              "signature": "CAQSxwcKEAgUGAI4AUIIdGhpbmtpbmcSDI8tFgDVOs5cdUprFRoMKLx9pQZD+Lb2o0KTIjBTkTYFVXyXPfjmC4q2/46mFKxVaGCNv4N0seWTkEH09bOftoru9J1i+PeByTeiLoUq5AaSbB1RLHGRo4VCTxQ8g/5HdWTku7OceF2cqCoEG520o2WhPbXKRtCVWfMe9OEJRtktQ6Tc2Dzj0x9W2q0jvA21TNWdPv1Q8ngmpdiFrhyG1gvZ5vKxJEDPgfWeLMKwx+sChEpByWzIa8p7an+v+fBrsuf9X8+PbAofRUlV8vfHWXqNA5ZcOAXH/Sm4qrrC6bd05pXzXylph3ZwvuCsaaFZhrlSgHp23qxwYtm/5HvSL6bKS1tYOUzj0Jt6UH8vNNcC63OSosXGjq5XeMiNtHFrOOOshsL8fX2cALz5LfZOpsaSDjRW8uvgmdmFaAeAoxj2tmGwY1ylbjYx2e/DLIWY331SMPs34sxcbLPixGxMom3QTEs50CNYas3DRlMf9H8M1hYhtuxff8LP8Cr/WVjV06dYTGmx+BMMpC3J2kPZQyzLuxzYjoXUCm96d+TMJweYUl45g85xrdHmrqBi4VzA+6Kf16IqhAbV1w5qxAalONYQKnYmIMbWKsTm7JbvFUlnFqeXO3Km4pa3LrpFqRtxxXySA3WrPoiNTgIkP6CEqb4ITR4hlJxYIyZCzZhQ000QbsxYhSuXh7VIejgMLUk31l/tfH0yggbCVhipyuibC0yiOaCvEGafLMmAg3XtwGT4uzy2xtpGadjT+248VCLfm8wTCsngDZ/3CQ4fY32r/wPyY7LcyEKb80By/YQ9r/LWbtIoI72NPRPxgWt62Yg43iVMdZ6a/WID1h5IgMCXmeBUsdgHlnOdC2o5DrWRxcH9BYFU9hgE+REut+5QBHKVjRZUhLppWEcWqxG9Q56vGo92zJfhbQAQdxtEkn6+1m/FS17/MUj6/CJlxIm8BtiRUGHWhXDiLukvrd/9I9d1dOqrgJDWZpP5Gv3gT9ObyVpAkHHxGs/+oVRgHd3aze+v37eX11cLS68cp86v9k/9eTxLLSg4thmYIm6dtWkBGouJlOqtvbdUsbjGGzAPmMX8mIxS35Vot8/avpKiyp6j54NF7s5jxCROli44RzPITpg7qtUfEVAHzo3sBRH1BGO7DWKlhDC7n8jDDmwiXmJMeK5xA5Tz4HWMpsDUqYJBn4OBJSPjmOXxExlF7CZ+56J1bp+Snx6ly7ZPtqyVmRcTM5PwyWMlpvts1y87ld4bX9I72RYUGAE="
             }
           },
           {
@@ -62,25 +62,10 @@
             "kind": "tool_use",
             "value": {
               "type": "tool_use",
-              "id": "toolu_013HnHZmYwqZdHibwDHv7tVL",
+              "id": "toolu_01HiGhtMvm3fQVvmFFQi4jzV",
               "name": "lookup_customer",
               "input": {
                 "email": "user@example.com"
-              },
-              "caller": {
-                "type": "direct"
-              }
-            }
-          },
-          {
-            "type": "other",
-            "kind": "tool_use",
-            "value": {
-              "type": "tool_use",
-              "id": "toolu_01UoYbcLELWV8q9ffraTBKxZ",
-              "name": "escalate",
-              "input": {
-                "reason": "Checkout failure reported by customer user@example.com: checkout fails with a HTTP 500 error."
               },
               "caller": {
                 "type": "direct"
@@ -94,14 +79,6 @@
             "input": {
               "email": "user@example.com"
             }
-          },
-          {
-            "type": "tool-call",
-            "id": "<id-2>",
-            "name": "escalate",
-            "input": {
-              "reason": "Checkout failure reported by customer user@example.com: checkout fails with a HTTP 500 error."
-            }
           }
         ]
       },
@@ -110,7 +87,75 @@
         "uncachedInput": 751,
         "cacheRead": 0,
         "cacheWrite": 0,
-        "output": 340
+        "output": 172
+      }
+    },
+    {
+      "kind": "request",
+      "line": 66,
+      "model": "model-1",
+      "repeated": 3,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "<id-1>",
+              "name": "lookup_customer",
+              "output": {
+                "email": "user@example.com",
+                "plan": "pro",
+                "openTickets": 2
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "lookup_customer",
+        "escalate",
+        "Triage"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 66,
+      "model": "model-1",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "other",
+            "kind": "tool_use",
+            "value": {
+              "type": "tool_use",
+              "id": "toolu_01BuNp4tE5G4sLbuA9rxCwq4",
+              "name": "escalate",
+              "input": {
+                "reason": "Checkout failure reported by customer user@example.com (pro plan, 2 open tickets): checkout fails with HTTP 500 error."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          },
+          {
+            "type": "tool-call",
+            "id": "<id-2>",
+            "name": "escalate",
+            "input": {
+              "reason": "Checkout failure reported by customer user@example.com (pro plan, 2 open tickets): checkout fails with HTTP 500 error."
+            }
+          }
+        ]
+      },
+      "finish": "tool-calls",
+      "usage": {
+        "uncachedInput": 953,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 92
       }
     },
     {
@@ -123,7 +168,109 @@
       "kind": "check",
       "line": 71,
       "message": "the lookup ran; escalate has not",
-      "pass": false
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "line": 73,
+      "model": "model-1",
+      "repeated": 5,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "<id-2>",
+              "name": "escalate",
+              "output": "User rejected the tool call for `escalate` with id toolu_01BuNp4tE5G4sLbuA9rxCwq4",
+              "error": true
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "lookup_customer",
+        "escalate",
+        "Triage"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 73,
+      "model": "model-1",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "other",
+            "kind": "thinking",
+            "value": {
+              "type": "thinking",
+              "thinking": "",
+              "signature": "CAQSxQcKEAgUGAI4AUIIdGhpbmtpbmcSDDHy8KCGgbUFS2WJ6hoMMCCt0veu23nsde59IjD+cJc6nqih877bbCu7UnNuaSxbnvopWM7/HPEQfgic8gsVGVhjJEuay63hhvJD6NEq4gbhzU9WLFRux4YXV/TTgFdP8G35c6lDDS5rrcAPeSvbT/VGaQgJcFaqBgiH0TW/nmD7WIuu0WZdYzcYkpH9+8hzwS+YJ9U44tVQVDP8peMc1g3fi/UZVX2PEbKevgd09v4Vywv4nrzxIU6ClQmUd6EOJPeR79zfxaf9gPWpw7dNEtbeHfdvzQavKhlkv2VGvaw4fT3g2CzBTX04CzQq8Hw+TVAy7QePl3D6PuaXuQvVM9ghhbRHDRZUU6J2LDotOa8S3COp+oq4cfo6aHYuuSnC5lD0UGS2sj9YkrPZyLxFTGjIUwHi29IK0uDxqrnpmQP7wHRfQa3EfLj4ZHPqaTfIv7Mhm+7S9GwW8568Szmcg/ypjVbfIhvr3pPvsrlsfg2rvMHxZvRPm0muKGolM39I35EseBX53o0+zwz8Zs+QSnFrEO/W0GRLXwF6cLzmshN0Vt4csMND5YBPRdnGZNos/JUG44d8/rGj3RjHcbia/AKwemfNhVYSixF2ZrWyn5PQxEhzKsvV3Ae6h6tZgSvTYid/xAeYGAPdLQv3r7Me8UYRYABqI0g5B22FCyG/GeEo/UIrzUhFOKvX90PIt5ejxER6nCnNKnngJ2wpR8gdqg4gx1mDczLtORVwBKucSce8mEuQhzAn4Zdl0z9MRrhQKwQ8X/DuM4CTWPaK5clWNOouteqDi2FkRz3VgmWNsoteGhrq9TgKnfJ6PzYepEtPNWU61rggNopFhU9OEk70VmAeNFUItGf8lPld+NUyLL56bBj2sd1fzE0kazNbeij6D1jXM+QHo9U1ZreueLgZVqJ/SBJKAR6EmlWorlqmr7L4PajMWmVqdcN+tyC95p+4IjtAPYkz4sN7B6jEN5FzSIN9NYuF3dVn0FE+RNWonYY3eQX8XUsRCC3giH7HScm7nN+RwlQoFc8uywE4+wlQEkmPgdCtwajuHXdrMH8tfzc+QMvSfDFKD5KUXua5o5Aqz/m5592+KHZiCD3h+7fEhwly5ornFt1vUDIeeEP6YZgCYbU6Jysv3FJN9jvDgmuQCQHA7/LRTt+0LA4vaBew++lj8ZMqdczMb9ij5DLDocUpXh9DyLzwko4hb47flzRaoJgD91cSvW8m0RL8TdU2bfv7h+FyZ6XhWKOYoi06FhF71hgB"
+            }
+          },
+          {
+            "type": "other",
+            "kind": "tool_use",
+            "value": {
+              "type": "tool_use",
+              "id": "toolu_01DqET4ivJp3jhjjpBU761zY",
+              "name": "Triage",
+              "input": {
+                "category": "bug",
+                "priority": "high",
+                "summary": "Customer user@example.com (pro plan, 2 open tickets) reports checkout fails with an HTTP 500 error. Likely a server-side defect blocking purchases. Escalation to on-call was attempted but rejected by the user, so it has not been escalated."
+              },
+              "caller": {
+                "type": "direct"
+              }
+            }
+          },
+          {
+            "type": "tool-call",
+            "id": "<id-3>",
+            "name": "Triage",
+            "input": {
+              "category": "bug",
+              "priority": "high",
+              "summary": "Customer user@example.com (pro plan, 2 open tickets) reports checkout fails with an HTTP 500 error. Likely a server-side defect blocking purchases. Escalation to on-call was attempted but rejected by the user, so it has not been escalated."
+            }
+          }
+        ]
+      },
+      "finish": "tool-calls",
+      "usage": {
+        "uncachedInput": 1093,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 272
+      }
+    },
+    {
+      "kind": "check",
+      "line": 74,
+      "message": "the rejected escalation never runs",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 75,
+      "message": "the agent returns a typed triage record",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 79,
+      "message": "the audit middleware saw the lookup",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 80,
+      "message": "three model calls: lookup, escalate request, triage",
+      "pass": true
     }
   ]
 }

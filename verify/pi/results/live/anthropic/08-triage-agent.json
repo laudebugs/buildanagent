@@ -66,10 +66,6 @@
         "role": "assistant",
         "parts": [
           {
-            "type": "reasoning",
-            "text": ""
-          },
-          {
             "type": "tool-call",
             "id": "<id-1>",
             "name": "lookup_customer",
@@ -121,7 +117,7 @@
             "id": "<id-2>",
             "name": "escalate",
             "input": {
-              "reason": "Checkout returning HTTP 500 for customer user@example.com (plan: pro, 2 open tickets). Needs on-call investigation."
+              "reason": "Checkout returning HTTP 500 for user@example.com (plan: pro, 2 open tickets). Reported by triage; needs on-call investigation."
             }
           }
         ]
@@ -171,7 +167,7 @@
             "input": {
               "category": "bug",
               "priority": "high",
-              "summary": "Checkout returns HTTP 500 for user@example.com (plan: pro, 2 open tickets). Escalation attempted once but failed with \"Escalation needs a human\", so on-call has not been notified and needs a human to escalate. Root cause not yet investigated."
+              "summary": "Checkout returns HTTP 500 for user@example.com (plan: pro, 2 open tickets). Escalation to on-call was attempted once and failed with \"Escalation needs a human,\" so this needs manual escalation to an engineer."
             }
           }
         ]
