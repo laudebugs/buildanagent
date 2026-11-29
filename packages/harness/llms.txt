@@ -37,6 +37,7 @@ The sections of README.md and every public export, generated from this package's
 - [`runTurn()` writes one SDK run into the log, and the user entry goes first](README.md#runturn-writes-one-sdk-run-into-the-log-and-the-user-entry-goes-first)
 - [One dispatcher answers every client, and a client in the same process needs no framing](README.md#one-dispatcher-answers-every-client-and-a-client-in-the-same-process-needs-no-framing)
   - [A request for a person goes to every watching client once its entry is durable, and the first answer wins](README.md#a-request-for-a-person-goes-to-every-watching-client-once-its-entry-is-durable-and-the-first-answer-wins)
+  - [A host can bind a connection to a user, and the dispatcher then checks every command and every resolution against it](README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it)
   - [A client tool's call goes to the client that started the turn](README.md#a-client-tools-call-goes-to-the-client-that-started-the-turn)
   - [Either side cancels its own request with `$/cancelRequest`](README.md#either-side-cancels-its-own-request-with-cancelrequest)
   - [Each connection's queues are bounded at 128, and only events are dropped](README.md#each-connections-queues-are-bounded-at-128-and-only-events-are-dropped)
@@ -616,6 +617,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface CodeCall`: A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step.
 - `type CodeCallResult`: What a code call ended in.
 - `interface Connection`: One client's end of the dispatcher: send it messages, and it calls back with what the server sends.
+- `interface ConnectionIdentity`: Who is on the other end of a connection, as the host decided before it connected.
 - `interface ConnectOptions`: What `Dispatcher.connect()` takes besides `send`.
 - `createDispatcher()`: Creates the dispatcher that serves `options.harness` over the protocol's commands.
 - `createHarness()`: Creates a harness.
@@ -627,7 +629,8 @@ The sections of README.md and every public export, generated from this package's
 - `interface HarnessEnv`: What the session's `env_stamp` records about where the turns run.
 - `interface HarnessOptions`: The options of `createHarness()`.
 - `interface InProcessClient`: What a client sees: calls that resolve with a result, the server's messages, and a way to answer its requests.
-- `inProcessTransport()`: Connects a new client to `dispatcher`.
+- `interface InProcessOptions`: What `inProcessTransport()` takes besides the dispatcher.
+- `inProcessTransport()`: Connects a new client to `dispatcher`, bound to `options.identity` when one is given.
 - `interface NodeInput`: A Node `Readable` as the transport reads it, such as `process.stdin`.
 - `interface NodeOutput`: A Node `Writable` as the transport writes to it, such as `process.stdout`.
 - `interface RequestOptions`: What `InProcessClient.request()` takes besides the method and its params.

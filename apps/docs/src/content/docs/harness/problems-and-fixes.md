@@ -183,9 +183,9 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 **You see.** A tool call that should have waited for you was approved, and the answer's `by` names someone who was not at the keyboard, or a name you never set.
 
-**Cause.** The transports authenticate nobody. Whoever holds the streams or the socket acts as the dispatcher's user, and the dispatcher passes `by` on as the client sent it. A web page in a browser can open a WebSocket to a local server, so a socket handed over without a check lets that page answer.
+**Cause.** The transports authenticate nobody. Whoever holds the streams or the socket acts as the dispatcher's user. On a connection you did not bind to a user, the dispatcher passes `by` on as the client sent it. A web page in a browser can open a WebSocket to a local server, so a socket handed over without a check lets that page answer.
 
-**Fix.** Check the caller's identity and its `Origin` header before you hand a WebSocket to `webSocketTransport()`, and close the socket of a caller you do not know. Set `by` yourself after you have authenticated the approver. The [server page](/harness/server/) says more.
+**Fix.** Check the caller's identity and its `Origin` header before you hand a WebSocket to `webSocketTransport()`, and close the socket of a caller you do not know. Then bind the connection to the user you checked: pass `identity: { userId }` to the transport. The dispatcher then refuses an answer whose `by` names anyone else, and it writes that user as `by` when an answer leaves `by` out. A connection you leave unbound still passes `by` on as sent. The [harness README](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gives the rules, and the [server page](/harness/server/) says more.
 
 ## Extensions
 

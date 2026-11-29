@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { runCli } from "@buildanagent/cli";
-import { decode, type ServerMessage } from "@buildanagent/protocol";
+import { decode, type ServerMessage, type SessionEntry } from "@buildanagent/protocol";
 import { afterEach, test } from "vitest";
 import { callTool, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -123,6 +123,41 @@ test("rpc asks the client with approval/request, and the call runs once the clie
   assert.equal(await status, 0);
   adapter.assertComplete();
   assert.deepEqual(ran, [{ order: "o1" }]);
+});
+
+test("rpc binds no identity: an approval's by is written as the client sent it, whatever user it names", async () => {
+  const term = terminal();
+  const peer = client();
+  const dir = fresh();
+  const { model } = scripted([{ content: [callTool("c1", "refund", { order: "o1" })] }, reply("Refunded.")]);
+  const status = runCli(["rpc", "--state-dir", dir], {
+    io: { ...term.io, streams: peer.streams },
+    model,
+    tools: [recordingTool("refund", [])],
+    rules: { ask: [{ tool: "refund", reason: "A refund moves money." }] },
+  });
+  await handshake(peer);
+  peer.send({ jsonrpc: "2.0", id: 3, method: "turn/start", params: { session: "s1", input: text("Refund o1") } });
+  await peer.until((messages) => withMethod(messages, "approval/request").length === 1, "approval/request");
+  const [asked] = withMethod(peer.messages(), "approval/request") as {
+    id: string;
+    params: { request: { id: string } };
+  }[];
+  assert.ok(asked !== undefined);
+  // The CLI stores sessions under its one local user; a by that names someone else is still taken as sent.
+  const resolution = { requestId: asked.params.request.id, decision: "allow", by: "someone-else" };
+  peer.send({ jsonrpc: "2.0", id: asked.id, result: { resolutions: [resolution] } });
+  await peer.until((messages) => stopReasons(messages).includes("done"), "the resumed turn to settle");
+  peer.end();
+  assert.equal(await status, 0);
+  const events = withMethod(peer.messages(), "event") as {
+    params: { event: { type: string; entry?: SessionEntry } };
+  }[];
+  assert.ok(events.every((event) => event.params.event.type !== "answer_refused"));
+  const resolved = events.flatMap(({ params: { event } }) =>
+    event.entry?.type === "approval_resolved" ? [event.entry.resolution.by] : [],
+  );
+  assert.deepEqual(resolved, ["someone-else"]);
 });
 
 test("rpc logs a line it can't read to standard error and answers it on the stream", async () => {

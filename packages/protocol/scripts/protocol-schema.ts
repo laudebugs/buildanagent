@@ -181,6 +181,7 @@ const HarnessEvent = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("context_fill"), tokens: z.number(), budget: z.number() }),
   z.strictObject({ type: z.literal("completion_check"), entry: SessionEntry }),
   z.strictObject({ type: z.literal("events_dropped"), count: z.number().int().min(1) }),
+  z.strictObject({ type: z.literal("answer_refused"), requestId: z.string(), error: RpcError }),
 ]);
 
 const AgentEvent = z.looseObject({

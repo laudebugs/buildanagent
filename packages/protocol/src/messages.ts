@@ -195,7 +195,13 @@ export type HarnessEvent =
    * entries with `session/open` and a `fromSeq` one past the last `seq` it received before the marker, and drops by
    * `seq` any entry it then gets twice.
    */
-  | { type: "events_dropped"; count: number };
+  | { type: "events_dropped"; count: number }
+  /**
+   * The server refused this connection's answer to the signed request `requestId`, and wrote nothing. It goes only to
+   * the connection that answered. `error.code` says why: `IdentityMismatch` for an answer whose `by` names a user other
+   * than the one the connection is bound to. The request still waits, and the server asks the connection again.
+   */
+  | { type: "answer_refused"; requestId: string; error: RpcError };
 
 /**
  * What the server sends without being asked. `event` carries a sequence number, and every turn ends with `turn/settled`.

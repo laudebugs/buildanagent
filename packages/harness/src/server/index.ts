@@ -10,13 +10,20 @@ export { createHarness } from "../create-harness.js";
 export type { CodeCall, CodeCallResult, Harness, HarnessEnv, HarnessOptions } from "../harness.js";
 export {
   type Connection,
+  type ConnectionIdentity,
   type ConnectOptions,
   createDispatcher,
   type Dispatcher,
   type DispatcherOptions,
   EXPERIMENTAL_METHODS,
 } from "./dispatcher.js";
-export { type InProcessClient, inProcessTransport, type RequestOptions, RpcFailure } from "./local-transport.js";
+export {
+  type InProcessClient,
+  type InProcessOptions,
+  inProcessTransport,
+  type RequestOptions,
+  RpcFailure,
+} from "./local-transport.js";
 export type { Deliver } from "./outbox.js";
 export {
   type NodeInput,
