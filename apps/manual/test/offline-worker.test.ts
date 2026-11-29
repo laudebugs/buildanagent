@@ -131,6 +131,12 @@ test("the worker leaves a POST, another origin, a range, the worker script and a
   assert.equal(worker.handleFetch(event(request("/unlisted.js"))), null);
 });
 
+test("the worker leaves the playground to the browser, so a framed runner never gets the offline page", () => {
+  const { worker, event } = setup();
+  assert.equal(worker.handleFetch(event(request("/playground/frame", { navigate: true }))), null);
+  assert.equal(worker.handleFetch(event(request("/playground/packages-sdk/01-one-call.ABC.js"))), null);
+});
+
 test("online, a page comes from the network and is saved when its bytes are this build's", async () => {
   const { worker, event, settle, cached } = setup();
   const response = await worker.handleFetch(event(request("/tools/", { navigate: true })));

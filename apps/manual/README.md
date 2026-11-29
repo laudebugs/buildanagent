@@ -8,7 +8,7 @@ Run each from the repo root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm --filter @buildanagent/manual build` | Builds the site into `apps/manual/dist/`, indexes the chapters with Pagefind, then writes the offline worker `sw.js` and its file list `offline-manifest.json` |
+| `pnpm --filter @buildanagent/manual build` | Builds the site into `apps/manual/dist/`, indexes the chapters with Pagefind, then bundles the playground's examples into `dist/playground/` and writes the offline worker `sw.js` and its file list `offline-manifest.json` |
 | `pnpm --filter @buildanagent/manual dev` | Serves the site locally while you edit |
 | `pnpm --filter @buildanagent/manual test` | Runs the offline tests, including one full build into a temporary folder, made by the Vitest global setup `test/built-book.ts` and shared by `test/build.test.ts` and `test/offline-build.test.ts` |
 | `pnpm --filter @buildanagent/manual typecheck` | Type-checks the app's TypeScript with the root `tsc` setup |
@@ -733,6 +733,83 @@ Nine test files cover the offline work:
 `pnpm --filter @buildanagent/manual check:offline` drives the worker in Chromium against a server that rewrites addresses as Cloudflare would. It lands on a chapter, checks that the worker saves it and the shell, and asks Chromium whether the book is installable. Offline, it opens the landing chapter, a rewritten chapter, a deep link, a page without its slash and an unsaved page, and runs two searches never run online. It saves a highlight and finally serves a changed build to check the update notice. It needs Playwright, so `pnpm test` does not run it.
 
 `pnpm --filter @buildanagent/manual check:save-offline` drives the save control in Chromium. It saves the book from the keyboard until the progress bar reaches 100%, then reads a random chapter, the glossary and a new search offline. It removes the copy and checks that an unsaved chapter then shows the offline page, and it makes the worker's `Cache.put` refuse the space to check the partial state. On an iPhone 14 touch context, 390 pixels wide, it checks the buttons' 44 pixel targets and that nothing scrolls sideways. The two offline checks share their test build and server in `scripts/lib/offline-site.mjs`.
+
+## The playground runs our SDK's examples in a sandboxed frame
+
+A reader's browser can run the examples of `packages/sdk` that a listing shows, against the scripted model, with no key and no network ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). T79 built the runner: the build step, a frame that holds the example, the page's side of the protocol, and the headers that keep the frame isolated. The panel and buttons a reader will see come later (T80a), so `src/playground/host.ts` has no caller yet outside the tests and the check.
+
+### The build bundles each runnable example once
+
+`scripts/playground-build.ts` runs after Pagefind and before the offline step, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` (today only `packages/sdk`), and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-28 it bundles 26 examples and skips 3, each with its reason in the manifest.
+
+An example is runnable when it passes three tests.
+
+- **It is a program.** Its file name starts with digits, as in `05-order-status-tool.ts`. The build skips a helper that examples import, such as `charge-tool.ts` or `lib/check.ts`, as "a helper module that examples import, not a program of its own".
+- **Its bundle needs no Node built-in.** esbuild builds for `platform: "browser"` with `node:*` external. `bundleHarness()` refuses to write a bundle that still imports one, and a test proves the refusal. A skipped example does not fail the build: the manifest records why it was skipped. `11-charge-crash-resume.ts` imports `node:http`, so the build skips it and names that import.
+- **Its bundle runs the version its caption shows.** Each `@buildanagent/*` package resolves to its `src/`, and the build fails when the resolved version of the harness's main package differs from the pin in the listing's caption.
+
+Two more resolution rules let the examples run unchanged. The harness's `lib/check` resolves to a browser stand-in, `src/playground/shims/sdk-check.ts`. The gateway's Node-side test guard, which blocks real requests, resolves to an empty module, because the frame's own policy blocks every request. The examples share chunks of the SDK and zod, so `dist/playground/` is about 712 KB, where bundles without sharing would take about 15 MB. A content hash in each file name lets the files cache for good.
+
+### The manifest maps each example to its bundle
+
+`dist/playground/manifest.json` has four fields: `format`, `frame` (the frame page's URL), `examples` and `skipped`. Each entry in `examples` is keyed by the example's path from the repository root and holds the bundle's URL, the pin from its caption and, when the example's Node run recorded one, the path of its transcript. `16-cost-per-solved-task.ts` makes no model call, so it has no transcript. `skipped` maps each skipped path to its reason.
+
+### The frame runs one bundle and the host listens
+
+`public/playground/frame.html` and `frame.js` are the runner, and a page embeds them through `runInFrame(bundle, options)` in `src/playground/host.ts`. The Worker's default `html_handling`, `auto-trailing-slash`, redirects `/playground/frame.html` to `/playground/frame`, so the book serves and frames the runner at `/playground/frame`. `FRAME_URL` in `src/playground/paths.ts` holds that path for the host and the manifest. `runInFrame` creates a hidden iframe with `sandbox="allow-scripts"` and never `allow-same-origin`. The frame therefore has an opaque origin, and the example's code cannot read the book's storage or cookies. The host frames a fresh copy for every run.
+
+The two sides talk by `postMessage`, and every message carries `manualPlayground: 1`.
+
+1. The frame sends `ready` once it listens.
+2. The host answers with `{ type: "run", bundle }`. The frame accepts one such message, from its parent only, and only when the bundle's path has the shape the build writes under `/playground/`. It reports anything else as an error.
+3. While the bundle runs, the frame sends a `check` event for each `check()` the example makes, a failed one included, and a `log` event for each console line.
+4. The frame ends with `done`, or with `error` for a thrown error or an unhandled rejection.
+
+The run happens once per frame. The host sends `run` after the first `ready` only, and a second `ready` ends the run with the error "the frame reloaded during the run". A frame whose code reloads it would otherwise run the bundle again and mix two runs' events.
+
+The host accepts a message only when `event.source` is the frame's window, because an opaque origin leaves no origin to compare. `runInFrame` resolves with the status (`done`, `error` or `timeout`), the checks and the logs, and it removes the frame at the end. The default timeout is 20 seconds.
+
+### The frame's headers replace the book's policy
+
+The new rules at the end of `public/_headers` do three things.
+
+- **The book may frame its own files.** The `/*` rule's policy gains `frame-src 'self'`.
+- **The bundles allow cross-origin imports.** `/playground/*` sends `Access-Control-Allow-Origin: *`, because an import from the opaque-origin frame is a cross-origin request. The files hold nothing private.
+- **The frame gets a policy of its own.** `/playground/frame`, the path the frame is served at, first drops the book's policy with `! Content-Security-Policy`, then sets `sandbox allow-scripts; default-src 'none'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`.
+
+The frame's policy replaces the book's because Cloudflare applies every policy a response carries, and a response with two policies must satisfy both. The book's `frame-ancestors 'none'` would then stop the book from framing its own runner. The new policy keeps what the runner needs. `sandbox` holds the frame at an opaque origin even when someone opens the page directly, `script-src 'self'` limits it to the book's scripts, `connect-src 'none'` blocks every request the example's code makes, and `frame-ancestors 'self'` lets only the book frame it. The policy has no `'unsafe-eval'`, because the prebuilt bundles need none; T80b adds it when it compiles the reader's code. `stage-dist.mjs` still finds exactly one `/*` rule, so a preview keeps its `noindex` header.
+
+`scripts/lib/headers.mjs` applies `_headers` the way Cloudflare does, `!` included: every matching rule applies in file order, a repeated header joins its earlier values with a comma, and a detach removes what earlier rules set. The tests and the check's local server use it, so they see the headers a deployed page gets.
+
+### The offline list leaves the playground out
+
+`EXCLUDED_FOLDERS` in `scripts/offline-build.mjs` holds `playground/`. The runner and its bundles are optional and large next to the book, so a reader who saves the book for offline reading never downloads them, and a reader who never opens the playground pays nothing. The playground loads from the network when a reader runs an example. The frame page is no page of the book either, so it carries no build mark. The service worker leaves `/playground/` to the browser (`PASSED_THROUGH` in `src/offline/worker.ts`, which a test keeps in step with `EXCLUDED_FOLDERS`). The frame is loaded as a navigation, so a worker that answered it would show an offline reader the offline page inside the frame instead of a failed load. `/playground/` is the runner's folder alone, so a book page placed there would never be saved or served offline.
+
+### The stand-in's `check()` reports every check, then throws on a failure, as the Node one does
+
+`check(cond, msg)` in the stand-in reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, and T81b still decides how a real model's failures read.
+
+### How to run `check:playground`
+
+`check:playground` runs every bundle in Chromium on a real book page, under the book's own headers and the Worker's `html_handling`, which `serveBook()` in `scripts/lib/offline-site.mjs` imitates: a request for `/playground/frame.html` redirects to `/playground/frame`. That redirect keeps the query string and leaves a name with no file behind it alone, as Cloudflare does. The check therefore reaches the frame at its served path. Build the book first. The check needs Playwright's Chromium, like the other `check:*` scripts, and loads Playwright through `scripts/lib/browser-check.mjs`.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground
+```
+
+The check fails unless:
+
+- each example finishes, and at least one of its checks holds;
+- for each example with a Node transcript, the checks that held match the transcript's checks in order;
+- every message from the frame comes from the origin `"null"`;
+- the page's attempt to read the frame's `localStorage` throws a `SecurityError`;
+- the frame's response carries its own policy with `connect-src 'none'`;
+- a connect probe, a bundle served only to the check, fetches `/playground/manifest.json` from inside the frame, and the browser blocks the fetch. The file sends `Access-Control-Allow-Origin`, so only the frame's `connect-src 'none'` can block it;
+- a reload probe, a second such bundle, reloads its own frame and never finishes, and the run must end as an error, not run the bundle twice;
+- no request leaves the local server, which blocks any that tries and records it.
+
+As of 2026-11-28, all 26 examples pass, and 25 have a transcript to match. `test/playground.test.ts` covers the rest without a browser: the header rules over the real `_headers` and `previewHeaders` from `stage-dist.mjs`, the stand-in's exports against the real module's, the Node-import and pin checks, the shared chunks and the offline exclusion. `typecheck` also runs `src/playground/shims/tsconfig.json`, because the stand-in imports packages whose gateway code needs Node's types, not the manual's DOM library.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 
