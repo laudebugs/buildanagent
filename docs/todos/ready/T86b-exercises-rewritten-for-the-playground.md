@@ -11,11 +11,11 @@
 
 ## Goal
 
-Make every exercise in the book something the reader can do in the playground. T86a ships the button, "Run locally", the exercise card and Chapter 3. This todo applies them to the other 18 chapters, so that, as the owner asked on 2026-11-28, "the readers [can] use the playground to do their exercises".
+Make every exercise in the book something the reader can do in the playground. T86a ships the button, "Run locally", the exercise card and Chapter 3. T86b applies them to the other 18 chapters, so that, as the owner asked on 2026-11-28, "the readers [can] use the playground to do their exercises".
 
 ## Context
 
-- [T86a](T86a-exercise-buttons-and-the-card.md): the markup, the design and every count of the whole book, in its Context. This todo states only its own figures.
+- [T86a](T86a-exercise-buttons-and-the-card.md): the markup, the design and every count of the whole book, in its Context. T86b states only its own figures.
 - The chapters' Exercises sections and their fact-check logs in `apps/manual/fact-checks/`.
 - [BK21](../../plans/build-book.md#bk21-every-section-is-fact-checked-before-the-next-is-drafted-accepted) and [BK22](../../plans/build-book.md#bk22-lively-writing-varied-openings-distinct-analogies-and-illustrated-analogies-accepted): the section-by-section fact-check and the voice check.
 
@@ -23,7 +23,7 @@ Make every exercise in the book something the reader can do in the playground. T
 
 **In scope**
 
-- Reword and split every exercise in the 18 other chapters: 56 exercises, of which 34 name a file and 22 name none. Long exercises split into labelled steps with a bold title; a file exercise gets its button; "Run `pnpm test`" becomes "Press Run" and the clone-and-terminal route moves to one closing line, with the wording and its status as T86a sets them.
+- Reword and split every exercise in the 18 other chapters: 56 exercises, of which 34 name a file and 22 name none. Long exercises split into labelled steps with a bold title, and a file exercise gets its button. "Run `pnpm test`" becomes "Press Run" and the clone-and-terminal route moves to one closing line, with the wording and its status as T86a sets them.
 - "Run locally" for every exercise whose file has no playground bundle: the Node-only harnesses and `packages/gateway/examples/05-switch-or-stay.ts` (T86a's Context counts them). None is in Chapter 3.
 - The three exercises that name a scratch file the reader creates (`zz-recall.ts`, `zz-fork-compact.ts`, `10-haiku-usage.ts`). Each names the existing example to copy, as T86a's Risks set out.
 - Paper exercises keep their text and get only the bold title, and a split if they run long. They get no button.
@@ -32,7 +32,7 @@ Make every exercise in the book something the reader can do in the playground. T
 **Out of scope**
 
 - Bundles for the Node-only harnesses, and any change to the mechanism (T86a).
-- New exercises. This todo rewords existing ones.
+- New exercises. T86b rewords existing ones.
 
 ## Tasks
 
@@ -59,10 +59,10 @@ Each chapter's fact-check log; the chapter index if the exercise count changes.
 
 ## Risks and open questions
 
-- **Size.** 56 exercises, each fact-checked and each run, make this the largest of the three playground todos. It stays one todo of size L because the work is one pass of the same edit across the chapters, and a split would repeat the setup and the review of that edit. The owner's one request ("a new todo") is already split into T86a and T86b by size, so that each can be reviewed as one pull request. If review of T86b drags, split it by part of the book and chain the pieces.
+- **Size.** 56 exercises, each fact-checked and each run, make this the largest of the three playground todos. T86b stays one todo of size L because the work is one pass of the same edit across the chapters, and a split would repeat the setup and the review of that edit. The owner's one request ("a new todo") is already split into T86a and T86b by size, so that each can be reviewed as one pull request. If review of T86b drags, split it by part of the book and chain the pieces.
 - **A reworded step can change what an exercise teaches.** A step that said "predict, then run" may lose its prediction when the reader runs it at once. Each step keeps the prediction first, and a chapter whose exercise cannot do that is listed for the owner.
 - **Bundles lag.** If T82 or T83 leaves a harness unbundled, its exercises get "Run locally" for now and gain the button when the bundle lands; a build rule keeps the two lists in step.
-- **Exercises that need a real model or a key.** None is known today, but if the reword finds one, it cannot run in the playground. It gets no button and says so.
+- **Exercises that need a real model or a key.** None is known today, but if the reword finds one, it cannot run in the playground. That exercise gets no button and says so.
 
 ## Definition of done
 

@@ -11,7 +11,7 @@
 
 ## Goal
 
-Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). This todo is the first half. [T86b](T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
+Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
 
 ## Context
 
@@ -56,7 +56,8 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - [ ] Build the exercise card in the panel: the steps, "Back to the exercise", "Reset file", and the reader's new checks listed apart from the file's own.
 - [ ] Choose the markup for a labelled step that stays inside a list item, so the contract's "a list and nothing else" still holds. Style the small-caps labels in the book's tokens, in both themes.
 - [ ] Reword and split the three exercises of `tools.md`, one section at a time, with the fact-checks of **Rewording is book content** in Context.
-- [ ] Add Vitest tests for the plugin (button, no button, "Run locally", an existing path on neither list, a path that does not exist) and a Playwright check for the click, the card, Reset and "Back to the exercise".
+- [ ] Add Vitest tests for the plugin. They cover a button, no button, "Run locally", an existing path on neither list and a path that does not exist.
+- [ ] Add a Playwright check for the click, the card, Reset and "Back to the exercise".
 
 ## Acceptance criteria
 
