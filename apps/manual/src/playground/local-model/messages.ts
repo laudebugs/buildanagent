@@ -2,13 +2,16 @@
 // usage, finish reason and ids. WebLLM requires every message's content to be one string, so content parts are joined
 // into one.
 import type {
+  BridgeResult,
   ChatContentPart,
   ChatMessage,
+  ChatReply,
   ChatRequest,
   ChatToolCall,
   ChatUsage,
   EngineResponse,
   FinishReason,
+  JsonObject,
 } from "./types.js";
 
 /** A message's text: a string as it is, and the text parts of a list joined by blank lines. */
@@ -82,4 +85,36 @@ export function argumentsOf(call: ChatToolCall): unknown {
   } catch {
     return call.function.arguments;
   }
+}
+
+/** What a bridge's parser read from a reply: the calls it makes, the text to answer with, and why it failed. */
+export interface ReadReply {
+  readonly calls: readonly { readonly name: string; readonly arguments: JsonObject }[];
+  /** The reply's text: beside the calls, or the answer when there are none. */
+  readonly content: string | null;
+  readonly parseError?: string;
+}
+
+/**
+ * The bridge's answer for what its parser read: the calls, each with an id from `nextId`, or else the text, with the
+ * raw output kept in the diagnostics. `extra` adds the usage and the reasoning, when the bridge has them.
+ */
+export function bridgeResultOf(
+  read: ReadReply,
+  raw: string,
+  finish: string | null | undefined,
+  extra: Pick<ChatReply, "usage" | "reasoning">,
+  nextId: () => string,
+): BridgeResult {
+  if (read.calls.length > 0) {
+    const toolCalls: ChatToolCall[] = read.calls.map((call) => ({
+      id: nextId(),
+      type: "function",
+      function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+    }));
+    return { reply: { content: read.content, toolCalls, finishReason: "tool_calls", ...extra }, diagnostics: { raw } };
+  }
+  const reply = { content: read.content ?? "", toolCalls: [], finishReason: finishOf(finish, false), ...extra };
+  const diagnostics = read.parseError === undefined ? { raw } : { raw, parseError: read.parseError };
+  return { reply, diagnostics };
 }
