@@ -33,7 +33,7 @@ export interface EditorTab {
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
 export function addEditorTab(tab: EditorTab): void {
   const box = element("div", "playground__editor");
-  // One toolbar under the editor: Run and Reset on the left with the download notice, Wrap lines and Format on the
+  // One toolbar under the editor: Run and Reset on the left with the download notice, Format and Wrap lines on the
   // right with what the last format did, the owner's layout of 2026-11-29.
   const iconButton = (className: string, text: string, path: string) => {
     const button = element("button", `control ${className}`);
