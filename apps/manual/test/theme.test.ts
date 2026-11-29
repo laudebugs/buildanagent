@@ -126,7 +126,7 @@ function run(
 test("the script knows every palette in book-tokens.json, in its order", () => {
   const list = /const PALETTES = (\[[^\]]*\]);/.exec(SOURCE)?.[1] ?? "";
   assert.deepEqual(JSON.parse(list), palettes);
-  assert.deepEqual(palettes, ["clay", "paper", "slate", "forest", "contrast"]);
+  assert.deepEqual(palettes, ["clay", "plum", "amethyst", "ocean", "forest", "contrast"]);
 });
 
 test("with nothing stored the page shows Clay and Cream and leaves the device's mode to the stylesheet", () => {
@@ -165,6 +165,39 @@ test("a stored palette that follows the device takes the device's mode, and chan
   assert.equal(button().getAttribute("aria-label"), "Theme: Forest, matching this device (dark)");
 });
 
+test("a stored Paper or Slate, palettes the book replaced, applies as Plum or Ocean in the stored mode", () => {
+  for (const [old, palette] of [
+    ["paper", "plum"],
+    ["slate", "ocean"],
+  ] as const) {
+    for (const mode of ["light", "dark"]) {
+      const { root, checked, button, store } = run({ stored: { "manual-theme": mode, "manual-palette": old } });
+      assert.equal(root.dataset.theme, `${palette}-${mode}`);
+      assert.deepEqual([checked("mode"), checked("palette")], [mode, palette]);
+      const label = themes.find((theme) => theme.palette === palette)?.label;
+      assert.equal(button().getAttribute("aria-label"), `Theme: ${label}, ${mode}`);
+      // The stored name stays as it was, so an older copy of the page still reads it.
+      assert.equal(store.get("manual-palette"), old);
+    }
+  }
+  // Following the device, a stored Paper takes the device's mode, as Plum.
+  const { root, setDevice } = run({ stored: { "manual-palette": "paper" }, dark: true });
+  assert.equal(root.dataset.theme, "plum-dark");
+  setDevice(false);
+  assert.equal(root.dataset.theme, "plum-light");
+});
+
+test("another tab that still stores Slate reaches this page as Ocean", () => {
+  const { win, root, store, checked } = run();
+  store.set("manual-palette", "slate");
+  store.set("manual-theme", "dark");
+  const event = new win.Event("storage");
+  Object.defineProperty(event, "key", { value: "manual-palette" });
+  win.dispatchEvent(event);
+  assert.equal(root.dataset.theme, "ocean-dark");
+  assert.deepEqual([checked("mode"), checked("palette")], ["dark", "ocean"]);
+});
+
 test("values this script does not know are ignored", () => {
   const { root, checked } = run({ stored: { "manual-theme": "midnight", "manual-palette": "neon" }, dark: true });
   assert.equal(root.dataset.theme, undefined);
@@ -174,15 +207,15 @@ test("values this script does not know are ignored", () => {
 test("a pick applies at once and is stored; the defaults are forgotten rather than stored", () => {
   const { root, store, pick, button, note } = run({ dark: true });
   assert.equal(button().hidden, false);
-  pick("palette", "paper");
-  assert.equal(root.dataset.theme, "paper-dark", "the device is dark");
-  assert.equal(store.get("manual-palette"), "paper");
+  pick("palette", "plum");
+  assert.equal(root.dataset.theme, "plum-dark", "the device is dark");
+  assert.equal(store.get("manual-palette"), "plum");
   assert.equal(store.has("manual-theme"), false, "the mode still follows the device");
   pick("mode", "light");
-  assert.equal(root.dataset.theme, "paper-light");
+  assert.equal(root.dataset.theme, "plum-light");
   assert.equal(store.get("manual-theme"), "light");
-  assert.equal(button().getAttribute("aria-label"), "Theme: Paper, light");
-  assert.equal(button().title, "Theme: Paper, light");
+  assert.equal(button().getAttribute("aria-label"), "Theme: Plum, light");
+  assert.equal(button().title, "Theme: Plum, light");
   assert.equal(note(), "Saved on this device");
   pick("palette", "contrast");
   assert.equal(root.dataset.theme, "contrast-light");
@@ -195,29 +228,29 @@ test("a pick applies at once and is stored; the defaults are forgotten rather th
 
 test("with storage blocked a pick still applies, and the list says it was not saved", () => {
   const { root, pick, note } = run({ storage: "throws" });
-  pick("palette", "slate");
-  assert.equal(root.dataset.theme, "slate-light");
+  pick("palette", "amethyst");
+  assert.equal(root.dataset.theme, "amethyst-light");
   assert.equal(note(), "Not saved: this browser blocked storage");
 });
 
 test("another tab's pick reaches this page", () => {
   const { win, root, store, checked } = run();
-  store.set("manual-palette", "slate");
+  store.set("manual-palette", "ocean");
   store.set("manual-theme", "dark");
   const event = new win.Event("storage");
   Object.defineProperty(event, "key", { value: "manual-palette" });
   win.dispatchEvent(event);
-  assert.equal(root.dataset.theme, "slate-dark");
-  assert.deepEqual([checked("mode"), checked("palette")], ["dark", "slate"]);
+  assert.equal(root.dataset.theme, "ocean-dark");
+  assert.deepEqual([checked("mode"), checked("palette")], ["dark", "ocean"]);
 });
 
 test("another tab's stored pick clears this tab's \"Not saved\" note", () => {
   const blocked = { on: true };
   const { win, store, pick, note } = run({ blocked });
-  pick("palette", "slate");
+  pick("palette", "ocean");
   assert.equal(note(), "Not saved: this browser blocked storage");
   blocked.on = false;
-  store.set("manual-palette", "paper");
+  store.set("manual-palette", "plum");
   const event = new win.Event("storage");
   Object.defineProperty(event, "key", { value: "manual-palette" });
   win.dispatchEvent(event);
