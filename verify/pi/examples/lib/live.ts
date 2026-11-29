@@ -9,8 +9,7 @@
 import type { AssistantMessage, FauxResponseStep, Model, Message as PiMessage } from "@earendil-works/pi-ai";
 import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { streamSimple as streamOpenAI } from "@earendil-works/pi-ai/api/openai-responses";
-import { KEY_REFUSED_STATUSES } from "../../../../scripts/live/budget.ts";
-import { denyHostTools, guardedCall, type LiveConfig, live } from "../../../../scripts/live/live.ts";
+import { denyHostTools, guardedCall, isKeyRefused, type LiveConfig, live } from "../../../../scripts/live/live.ts";
 
 export { live };
 
@@ -55,7 +54,7 @@ const toolNames = (messages: readonly PiMessage[]): string[] =>
 function refusedStatus(answer: AssistantMessage): number | undefined {
   if (answer.stopReason !== "error") return undefined;
   const status = Number(/^(\d{3})\b/.exec(answer.errorMessage ?? "")?.[1]);
-  return KEY_REFUSED_STATUSES.has(status) ? status : undefined;
+  return isKeyRefused(status) ? status : undefined;
 }
 
 /** Faux steps that each answer with the live provider's message. */

@@ -170,6 +170,34 @@ export function writeLedger(file: string, ledger: Ledger): void {
 
 const usd = (value: number): string => `$${value.toFixed(4)}`;
 
+/** Records why the run stopped, unless an earlier refusal already did: the first reason is the one the report gives. */
+function stopRun(ledger: Ledger, call: PlannedCall, projected: number | null, reason: string, status?: number): void {
+  ledger.aborted ??= {
+    example: call.example,
+    provider: call.provider,
+    model: call.model,
+    projected,
+    spent: ledger.spent,
+    reason,
+    ...(status === undefined ? {} : { status }),
+  };
+}
+
+/** Takes a settled call out of the calls in flight and records what it cost. */
+function recordCall(
+  ledger: Ledger,
+  call: PlannedCall,
+  projected: number,
+  cost: number,
+  basis: LedgerCall["basis"],
+): void {
+  ledger.spent += cost;
+  const inflight = (ledger.inflight ?? 0) - projected;
+  if (inflight > 0) ledger.inflight = inflight;
+  else delete ledger.inflight;
+  ledger.calls.push({ example: call.example, provider: call.provider, model: call.model, projected, cost, basis });
+}
+
 /**
  * Checks the next call against the cap before it is sent, and returns its projected cost, which the ledger holds as
  * in flight until `settleCall`. A run killed before it settles leaves the call in flight, which later calls of the same
@@ -180,14 +208,7 @@ const usd = (value: number): string => `$${value.toFixed(4)}`;
 export function reserveCall(file: string, call: PlannedCall, catalog: Catalog = readCatalog()): number {
   const ledger = readLedger(file);
   const refuse = (projected: number | null, reason: string): never => {
-    ledger.aborted ??= {
-      example: call.example,
-      provider: call.provider,
-      model: call.model,
-      projected,
-      spent: ledger.spent,
-      reason,
-    };
+    stopRun(ledger, call, projected, reason);
     writeLedger(file, ledger);
     throw new LiveBudgetError(`live run stopped before a model call: ${reason}`);
   };
@@ -221,25 +242,15 @@ export function settleCall(
   const ledger = readLedger(file);
   const priced = usage === undefined ? null : priceUsage(usage, catalogEntry(catalog, call.provider, call.model));
   const cost = priced ?? projected;
-  ledger.spent += cost;
-  const inflight = (ledger.inflight ?? 0) - projected;
-  if (inflight > 0) ledger.inflight = inflight;
-  else delete ledger.inflight;
-  ledger.calls.push({
-    example: call.example,
-    provider: call.provider,
-    model: call.model,
-    projected,
-    cost,
-    basis: priced === null ? "projection" : "usage",
-  });
+  recordCall(ledger, call, projected, cost, priced === null ? "projection" : "usage");
   writeLedger(file, ledger);
   return cost;
 }
 
 /**
  * The HTTP statuses with which a provider refuses the key itself, or its access to the model: 401 for a key that is
- * missing, wrong, revoked or expired, and 403 for one without permission. No later call with that key can succeed.
+ * missing, wrong, revoked or expired, and 403 for one without permission. Every later call of the job sends the same
+ * key for the same model, so none of them can succeed either.
  */
 export const KEY_REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403]);
 
@@ -251,28 +262,11 @@ export const KEY_REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403]);
  */
 export function refuseKey(file: string, call: PlannedCall, projected: number, status: number): number {
   const ledger = readLedger(file);
-  const inflight = (ledger.inflight ?? 0) - projected;
-  if (inflight > 0) ledger.inflight = inflight;
-  else delete ledger.inflight;
-  ledger.calls.push({
-    example: call.example,
-    provider: call.provider,
-    model: call.model,
-    projected,
-    cost: 0,
-    basis: "refused",
-  });
-  ledger.aborted ??= {
-    example: call.example,
-    provider: call.provider,
-    model: call.model,
-    projected,
-    spent: ledger.spent,
-    status,
-    reason:
-      `${call.provider} refused the run's key with HTTP ${status}, so no later call could succeed; replace the ` +
-      "key in the live-run environment and start the run again",
-  };
+  recordCall(ledger, call, projected, 0, "refused");
+  const reason =
+    `${call.provider} refused the run's key with HTTP ${status}, so no later call could succeed; replace the key ` +
+    "in the live-run environment and start the run again";
+  stopRun(ledger, call, projected, reason, status);
   writeLedger(file, ledger);
   return 0;
 }

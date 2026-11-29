@@ -194,7 +194,8 @@ async function main() {
     const transcript = outDir === undefined ? join(REPO_ROOT, live) : join(outDir, `${id}.json`);
     const base = { file: example.file, provider: example.provider, model: example.model };
     if (aborted) {
-      examples.push({ ...base, outcome: "not run", calls: 0, spent: 0, checks: { passed: 0, total: 0 }, log: "" });
+      const skipped = { outcome: "not run", calls: 0, spent: 0, checks: { passed: 0, total: 0 }, transcript: null };
+      examples.push({ ...base, ...skipped, log: "" });
       continue;
     }
     const dir = mkdtempSync(join(work, "example-"));
@@ -236,20 +237,21 @@ async function main() {
       if (before === null) rmSync(transcript, { force: true });
       else writeFileSync(transcript, before);
     }
-    const checks = refused ? [] : checksOf(transcript);
-    if (!refused && existsSync(transcript)) written.push(transcript);
+    // A refused run's transcript is the earlier run's, so the report counts none.
+    const kept = !refused && existsSync(transcript);
+    const checks = kept ? checksOf(transcript) : [];
+    if (kept) written.push(transcript);
     examples.push({
       ...base,
       outcome: result.outcome,
       calls: child.calls.length,
       spent: child.cost,
       checks: { passed: checks.filter((check) => check.pass).length, total: checks.length },
-      transcript:
-        !refused && existsSync(transcript)
-          ? relative(values.out ?? REPO_ROOT, transcript)
-              .split("\\")
-              .join("/")
-          : null,
+      transcript: kept
+        ? relative(values.out ?? REPO_ROOT, transcript)
+            .split("\\")
+            .join("/")
+        : null,
       log: result.outcome === "ran" ? "" : result.log,
     });
     console.log(`${result.outcome.padEnd(8)} ${example.file}`);

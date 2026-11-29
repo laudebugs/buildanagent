@@ -81,5 +81,10 @@ check(
   "the agent returns a typed triage record",
 );
 check(audit.includes("lookup_customer"), "the audit middleware saw the lookup");
-check(callsBefore >= 1 && model.callCount > callsBefore, "the model was called before the pause and again after it");
+// Three answers at most: the lookup, the escalation request and the triage record, however a model groups them.
+const calls = model.callCount;
+check(
+  callsBefore >= 1 && calls > callsBefore && calls <= 3,
+  "the model was called before the pause and after it, at most 3 times",
+);
 console.log("triage:", JSON.stringify(done.structuredResponse));

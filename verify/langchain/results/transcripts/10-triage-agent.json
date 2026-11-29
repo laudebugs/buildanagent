@@ -202,8 +202,8 @@
     },
     {
       "kind": "check",
-      "line": 84,
-      "message": "the model was called before the pause and again after it",
+      "line": 86,
+      "message": "the model was called before the pause and after it, at most 3 times",
       "pass": true
     }
   ]

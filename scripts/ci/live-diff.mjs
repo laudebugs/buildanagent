@@ -75,8 +75,9 @@ export function compareFlows(mock, live) {
  * Compares every listed example; an example without a live transcript counts as one difference. When the run's
  * `report` gives the example an outcome, the difference says the run reached it but its transcript is not here, as
  * when the workflow's commit stages none of its harness's live transcripts, rather than that it never ran. When the
- * report says the run wrote no transcript of the example, a file at its path is an earlier run's, which the workflow
- * leaves in the working tree when this run deletes it, so it is not compared.
+ * report gives the example no transcript, because the run kept none or never reached it after a stop, a file at its
+ * path is an earlier run's, which the workflow leaves in the working tree when this run deletes it, so it is not
+ * compared.
  */
 export function compareAll(config, { root = REPO_ROOT, liveDir, report } = {}) {
   const entries = new Map((report?.examples ?? []).map((e) => [entryName(e), e]));
@@ -87,7 +88,8 @@ export function compareAll(config, { root = REPO_ROOT, liveDir, report } = {}) {
     const base = { file: example.file, provider: example.provider, model: example.model };
     if (!existsSync(mockFile)) return { ...base, differences: [`No mock transcript at \`${mock}\`.`] };
     const entry = entries.get(entryName(example));
-    if (entry !== undefined && entry.transcript === null) {
+    // run.mjs records each example's transcript path, or null when it kept none, and none for one it never reached.
+    if (entry !== undefined && typeof entry.transcript !== "string") {
       const written =
         `The run wrote no live transcript of this example (outcome: ${entry.outcome}), so its flow was not ` +
         "compared; any transcript at its path is from an earlier run.";

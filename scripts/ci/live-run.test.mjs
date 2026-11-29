@@ -36,7 +36,7 @@ import {
 } from "../live/budget.ts";
 import { exampleOf, LIVE_HARNESSES, liveConfigProblems, projection, readLiveConfig } from "../live/config.mjs";
 import { liveMode } from "../live/harness.mjs";
-import { guardStream, HOST_TOOL_NAMES } from "../live/live.ts";
+import { beginCall, guardStream, HOST_TOOL_NAMES, isKeyRefused, statusOf } from "../live/live.ts";
 import {
   anthropicAnswer,
   exampleEnv,
@@ -410,14 +410,15 @@ test("a provider error that repeats the key reaches no file or log", async () =>
 });
 
 test("a refused key stops its provider's job at no cost and leaves the earlier transcript as it was", async () => {
-  // The stub refuses every call with 401, as OpenAI refused an expired key in the run of 2026-11-29. Each listed
-  // example runs first in its own run, so every harness's live mode must pass the status on to the guard.
+  // The stub refuses every call with 401, as a provider refuses an expired key. Each listed example runs first in its
+  // own run, so every harness's live mode must pass the status on to the guard.
   const stub = await startStub(() => "unused", {
     fail: () => ({ error: { type: "invalid_request_error", code: "expired_secret_key", message: "expired" } }),
   });
   for (const example of config.examples) {
     const dir = mkdtempSync(join(tmpdir(), "live-run-"));
     const later = config.examples.find((e) => e.provider === example.provider && e.file !== example.file);
+    assert.ok(later, `the test needs a second ${example.provider} example to show that the job stops`);
     const out = join(dir, "out");
     const report = join(dir, "report");
     // A transcript from an earlier run sits where this run writes its own.
@@ -444,6 +445,11 @@ test("a refused key stops its provider's job at no cost and leaves the earlier t
     assert.equal(results.examples[1].outcome, "not run", label);
     assert.equal(readFileSync(earlier, "utf8"), '{"earlier":true}\n', `the earlier transcript stays: ${label}`);
     assert.match(readFileSync(join(report, "live-report.md"), "utf8"), /The run stopped at `/);
+    // The comparison reads neither example's earlier transcript as this run's, though one sits where the first goes.
+    const compared = compareAll({ examples: [example, later] }, { liveDir: out, report: results });
+    for (const { differences } of compared) {
+      assert.match(differences[0], /^The run wrote no live transcript of this example/, label);
+    }
     rmSync(dir, { recursive: true, force: true });
   }
   await stub.close();
@@ -485,6 +491,49 @@ test("with a fixture price table, a provider's job stops before the call that wo
     /^anthropic: spent \$0\.\d{4} of a \$0\.5000 share of the run's \$1\.0000 cap; the run's target is under \$0\.5000\./,
   );
   assert.match(markdown, /The run stopped at `verify\/vercel-ai-sdk/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("a 401 or 403 settles a call at no cost and stops the run; any other failure counts at its projection", () => {
+  const dir = mkdtempSync(join(tmpdir(), "live-refused-"));
+  const settings = {
+    provider: "anthropic",
+    model: "claude-haiku-5-5",
+    maxTokens: 1024,
+    apiKey: "unused",
+    baseURL: undefined,
+    example: "verify/demo/examples/01-demo.ts",
+    ledger: join(dir, "ledger.json"),
+    catalog: undefined,
+  };
+  for (const status of [401, 403]) {
+    writeLedger(settings.ledger, newLedger());
+    beginCall(settings, { messages: [] }).settle(undefined, status);
+    const ledger = readLedger(settings.ledger);
+    assert.equal(ledger.spent, 0);
+    assert.equal(ledger.inflight, undefined);
+    assert.deepEqual(
+      ledger.calls.map((call) => [call.cost, call.basis]),
+      [[0, "refused"]],
+    );
+    assert.equal(ledger.aborted.status, status);
+    assert.throws(() => beginCall(settings, { messages: [] }), /an earlier call was refused/);
+  }
+  for (const status of [400, 429, 500, undefined]) {
+    writeLedger(settings.ledger, newLedger());
+    beginCall(settings, { messages: [] }).settle(undefined, status);
+    const ledger = readLedger(settings.ledger);
+    assert.equal(ledger.calls[0].basis, "projection", `status ${status}`);
+    assert.ok(ledger.spent > 0 && ledger.aborted === null, `status ${status}`);
+  }
+  // Usage, when an answer reported it, wins over a status.
+  writeLedger(settings.ledger, newLedger());
+  beginCall(settings, { messages: [] }).settle({ uncachedInput: 10, output: 5 }, 401);
+  assert.equal(readLedger(settings.ledger).calls[0].basis, "usage");
+  assert.ok(isKeyRefused(401) && isKeyRefused(403) && !isKeyRefused(400) && !isKeyRefused(undefined));
+  assert.equal(statusOf({ status: 401 }), 401);
+  assert.equal(statusOf({ statusCode: 403 }), 403);
+  assert.equal(statusOf(new Error("no status")), undefined);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -1544,7 +1593,8 @@ test("live-diff counts a missing live transcript as a difference and writes Mark
   assert.match(split, /openai `gpt-5\.4-mini`, outcome: openai outcome/);
   assert.match(diffMarkdown([{ ...results[0], differences: [] }]), /^All 1 live examples kept the mock's flow/);
   // An entry the run reached whose transcript is not here says so, rather than that it never ran.
-  const ran = { examples: [{ file: SDK_TRIAGE, provider: "openai", outcome: "ran" }] };
+  const { live } = exampleOf(SDK_TRIAGE, "openai");
+  const ran = { examples: [{ file: SDK_TRIAGE, provider: "openai", outcome: "ran", transcript: live }] };
   const reached = compareAll(config, { liveDir: mkdtempSync(join(tmpdir(), "live-none-")), report: ran });
   const sdk = reached.find((r) => r.file === SDK_TRIAGE && r.provider === "openai");
   assert.match(sdk.differences[0], /^No live transcript is committed: the run reports this example's outcome as ran/);
@@ -1568,12 +1618,12 @@ const answered = (answers) => ({
 const answeredDifferences = (mock, live) => compareFlows(flowOf(answered(mock)), flowOf(answered(live)));
 
 test("live-diff compares a run's tool calls as a counted set, whichever answer made each and in what order", () => {
-  // Our SDK's triage agent on OpenAI (#358): the mock looks up, then escalates; the live model asked for both at once.
+  // The mock looks up, then escalates; a live model may ask for both in one answer.
   assert.deepEqual(
     answeredDifferences([["lookup"], ["escalate"], ["submit"]], [["lookup", "escalate"], ["submit"]]),
     [],
   );
-  // The Cloudflare Agents triage agent (#299, #313): the mock asks for both at once; the live model asked in turn.
+  // The mock asks for both in one answer; a live model may ask for them in turn.
   assert.deepEqual(answeredDifferences([["lookupCustomer", "escalate"]], [["lookupCustomer"], ["escalate"]]), []);
   assert.deepEqual(answeredDifferences([["lookup"], ["escalate"]], [["escalate"], ["lookup"]]), []);
   // A call made once more, or one fewer, is still a difference.
@@ -1595,6 +1645,13 @@ test("live-diff compares no earlier run's transcript when the run wrote none, an
     "The run wrote no live transcript of this example (outcome: error), so its flow was not compared; any " +
       "transcript at its path is from an earlier run.",
   ]);
+  // An example the job never reached after the stop has no transcript in the report either, so an earlier run's file
+  // at its path is not compared, as run.mjs reports such an example.
+  const notRun = { aborted, examples: [{ file: SDK_TRIAGE, provider: "openai", outcome: "not run" }] };
+  const skipped = compareAll(config, { liveDir: dir, report: notRun }).find(
+    (r) => r.file === SDK_TRIAGE && r.provider === "openai",
+  );
+  assert.match(skipped.differences[0], /^The run wrote no live transcript of this example \(outcome: not run\)/);
   const markdown = diffMarkdown(results, report);
   assert.match(
     markdown,

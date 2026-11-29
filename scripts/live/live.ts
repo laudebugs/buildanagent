@@ -167,6 +167,11 @@ export interface LiveCall {
   settle(usage: TokenUsage | undefined, status?: number): void;
 }
 
+/** Whether a failed answer's HTTP status refuses the run's key, so that no later call of the job can succeed. */
+export function isKeyRefused(status: number | undefined): boolean {
+  return status !== undefined && KEY_REFUSED_STATUSES.has(status);
+}
+
 /**
  * The HTTP status a provider SDK's error carries, if any: the OpenAI and Anthropic SDKs name it `status`, the AI SDK's
  * APICallError `statusCode`.
@@ -200,7 +205,7 @@ export function beginCall(config: LiveConfig, request: unknown): LiveCall {
     settle(usage, status) {
       if (settled) return;
       settled = true;
-      if (usage === undefined && status !== undefined && KEY_REFUSED_STATUSES.has(status)) {
+      if (usage === undefined && status !== undefined && isKeyRefused(status)) {
         refuseKey(config.ledger, planned, projected, status);
       } else settleCall(config.ledger, planned, projected, usage, catalog);
     },

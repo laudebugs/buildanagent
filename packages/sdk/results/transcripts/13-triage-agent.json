@@ -173,8 +173,8 @@
     },
     {
       "kind": "check",
-      "line": 69,
-      "message": "the model was called before the pause and again after the approval",
+      "line": 71,
+      "message": "the model was called before the pause and after it, no more often than the script's three turns",
       "pass": true
     }
   ]
