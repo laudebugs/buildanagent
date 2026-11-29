@@ -73,6 +73,8 @@ export function addEditorTab(tab: EditorTab): void {
   // The download the first run of an edit costs: the compiler and the files it compiles with.
   const download = tab.files.compiler.brotli + tab.files.runtime.brotli;
   let editor: import("../playground/editor/editor.js").PlaygroundEditor | undefined;
+  // The example as the book ships it, which the prebuilt bundle runs.
+  let bookText: string | undefined;
   let compiler: typeof import("../playground/editor/compiler.js") | undefined;
   let edited = false;
 
@@ -90,8 +92,9 @@ export function addEditorTab(tab: EditorTab): void {
       const item = element("li");
       const button = element("button", `playground__problem playground__problem--${row.severity}`);
       button.type = "button";
-      button.append(element("span", "playground__problem-line", `Line ${row.line}`), ` ${row.message}`);
-      button.addEventListener("click", row.go);
+      button.append(element("span", "playground__problem-line", row.place), ` ${row.message}`);
+      if (row.go) button.addEventListener("click", row.go);
+      else button.disabled = true;
       item.append(button);
       list.append(item);
     }
@@ -108,9 +111,9 @@ export function addEditorTab(tab: EditorTab): void {
 
   const runPrebuilt = async () => {
     results.replaceChildren(element("p", "playground__status", "Running…"));
-    const code = editor?.text();
+    // The prebuilt bundle is the book's own code, so its checks sit at the book's lines, whatever the reader edited.
     const run = await runInFrame(tab.bundle, { frameUrl: tab.frame, container: tab.content });
-    renderRun(results, run, code === undefined ? undefined : where(code));
+    renderRun(results, run, bookText === undefined ? undefined : where(bookText));
   };
 
   /** A download or compile that failed: the edit is kept, and the reader may try again or run the printed listing. */
@@ -153,9 +156,12 @@ export function addEditorTab(tab: EditorTab): void {
       return false;
     } finally {
       cancel.removeEventListener("click", stop);
+      // Cancel is about to hide, so focus goes back to Run rather than falling to the page.
+      const hadFocus = progress.contains(document.activeElement);
       progress.hidden = true;
       notice.hidden = false;
       showNotice();
+      if (hadFocus) run.focus();
     }
   };
 
@@ -169,7 +175,12 @@ export function addEditorTab(tab: EditorTab): void {
     try {
       compiled = await compiler.compileEdit(tab.files.runtime.url, `${VIRTUAL_ROOT}/${tab.file}`, code);
     } catch (error) {
-      failed(`Your edit did not compile: ${reason(error)}.`);
+      // The compiler is shared by every tab, so Cancel in another tab can end this compile too.
+      if (error instanceof compiler.CompilerCancelled) {
+        results.replaceChildren(element("p", "playground__status", "Cancelled. Your edit is kept."));
+      } else {
+        failed(`Your edit did not compile: ${reason(error)}.`);
+      }
       return;
     }
     if ("errors" in compiled) {
@@ -228,10 +239,11 @@ export function addEditorTab(tab: EditorTab): void {
     try {
       const [module, response] = await Promise.all([import("../playground/editor/editor.js"), fetch(tab.files.source)]);
       if (!response.ok) throw new Error(`the example did not load: ${response.status}`);
+      bookText = await response.text();
       editor = await module.createEditor({
         parent: box,
         file: tab.file,
-        text: await response.text(),
+        text: bookText,
         lines: tab.lines,
         typesUrl: tab.files.types.url,
         label: tab.label,

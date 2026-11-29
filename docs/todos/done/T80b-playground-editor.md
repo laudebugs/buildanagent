@@ -23,8 +23,8 @@ Let a reader edit the example and run what they typed, with syntax highlighting,
 
 - **2026-11-29: the editor shows the listing, not the whole file.** The editor opens on the listing's own lines with the book's line numbers, and only those lines are editable. The rest of the file sits above and below as folded, read-only context that a click opens for reading. Run runs the whole file with the reader's edit in place. The results mark checks outside the listing "outside this listing", as the recorded run does.
 - **2026-11-29: esbuild compiles an edit.** `esbuild-wasm` 0.28.2: 2.7 MB with Brotli and 3.7 MB with gzip (`esbuild.wasm`, 13,978,850 bytes unpacked), plus 15 KB of `browser.min.js`. It is served from the book's own site. It loads only when a reader first runs an edited listing; a listing run as printed keeps using its prebuilt T79 bundle. TypeScript type-stripping with rewritten imports is the fallback if the measured start-up proves too slow on a mid-range phone.
-- **2026-11-29: the reader is told at the Run button (design 7A).** Once the reader edits, Run reads "Run your edit", and a line beside it says "Downloads esbuild first · 2.7 MB, once". Pressing Run is the consent. The line becomes a progress bar with Cancel, then the run starts. After that the line reads "esbuild ready". Offline, the edit is kept and the panel offers Try again or Run the original. The first-open note also says that running an edit downloads esbuild. See board 7A in the playground designs.
-- **2026-11-29: the editor's TypeScript is 6.0.3, not the repository's 7.0.2.** TypeScript 7 is the native compiler: its npm package launches a platform binary and has no JavaScript language service, so a browser cannot run it. 6.0.3 is the last JavaScript release and the bridge to 7's type rules. The worker loads it under an npm alias, `typescript-browser`, so the repository's own type checks stay on 7.0.2. `lib/typescript.js` is 9,144,216 bytes: 1.1 MB with Brotli and 1.6 MB with gzip, before the `lib.*.d.ts` files and the SDK's types.
+- **2026-11-29: the reader is told at the Run button (design 7A).** Once the reader edits, Run reads "Run your edit", and a line beside it says "Downloads esbuild first · 3.0 MB, once": esbuild's 2.7 MB and the 0.31 MB runtime pack. Pressing Run is the consent. The line becomes a progress bar with Cancel, then the run starts. After that the line reads "esbuild ready". Offline, the edit is kept and the panel offers Try again or Run the original. The first-open note also says that running an edit downloads esbuild. See board 7A in the playground designs.
+- **2026-11-29: the editor's TypeScript is 6.0.3, not the repository's 7.0.2.** TypeScript 7 is the native compiler: its npm package launches a platform binary and has no JavaScript language service, so a browser cannot run it. 6.0.3 is the last JavaScript release and the bridge to 7's type rules. The worker loads it under the npm alias `typescript-api`, which the app already used, so the repository's own type checks stay on 7.0.2. `lib/typescript.js` is 9,144,216 bytes: 1.1 MB with Brotli and 1.6 MB with gzip, before the `lib.*.d.ts` files and the SDK's types.
 - **2026-11-29: Wrap lines and Format join the scope.** The owner asked "We also want to be able to wrap text & format whatever a user types", with Lamina PDF's runner as the model. Format runs Prettier on demand (a button and Shift+Alt+F); formatting as the reader types was offered and not chosen.
 - **2026-11-29: every listing takes the eight syntax colours, not only the editor.** The owner approved design board 8 ("colors look good. Let's go ahead with those"). Listings and the editor share the kinds, so the build recolours every static listing and the figures that embed the panel palette.
 - **2026-11-29: the frame runs compiled code as a `blob:` module.** The frame's policy then needs `script-src 'self' blob:` rather than `'unsafe-eval'`.
@@ -108,7 +108,7 @@ The editor shipped on `todo/T80b-playground-editor`.
 
 **Decisions the build made**
 
-- TypeScript 6.0.3, aliased as `typescript-browser`, runs in the editor's worker, because TypeScript 7 has no JavaScript API.
+- TypeScript 6.0.3, aliased as `typescript-api`, runs in the editor's worker, because TypeScript 7 has no JavaScript API.
 - Each harness gets a types pack for the worker and a runtime pack for the compiler, both written at build time. The build fails if TypeScript 6 finds an error in an example, so the editor shows no squiggle the repository's check does not.
 - The editor mounts in a shadow root, so its styles stay within `style-src 'self'`, and its theme comes from the `--panel-*` variables.
 - Compile errors stay in the problems strip until the next edit.
@@ -122,7 +122,7 @@ The editor shipped on `todo/T80b-playground-editor`.
 | First run of an edit, compiler start included | 2.0 s | 1.7 s |
 | Later runs | 1.0 s | 1.7 s |
 
-The first run of an edit also downloads 3.0 MB (esbuild 2.7 MB with Brotli, runtime pack 0.31 MB), about 2.5 s at 10 Mbit/s. Opening the playground loads about 465 KB of editor and the TypeScript worker with the types pack (0.62 MB with Brotli); a page that never opens it downloads none of that.
+The first run of an edit also downloads 3.0 MB (esbuild 2.7 MB with Brotli, runtime pack 0.31 MB), about 2.5 s at 10 Mbit/s. The first runnable tab the reader opens loads about 465 KB of editor and the TypeScript worker with the types pack (0.62 MB with Brotli); a page that never opens it downloads none of that.
 
 **Still open**
 

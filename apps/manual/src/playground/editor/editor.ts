@@ -50,6 +50,11 @@ export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
   );
   const worker = remote.load(typesUrl).then(() => remote as WorkerShape);
   workers.set(typesUrl, worker);
+  // A pack that failed to load leaves no worker behind, and the next editor tries again.
+  worker.catch(() => {
+    workers.delete(typesUrl);
+    remote[Comlink.releaseProxy]();
+  });
   return worker;
 }
 
@@ -100,13 +105,21 @@ const cursorHint = StateField.define<readonly Tooltip[]>({
   provide: (f) => showTooltip.computeN([f], (state) => state.field(f)),
 });
 
+/** A compile error as the compiler reports it: its message, and the virtual file and line it points at, if any. */
+export interface CompileProblem {
+  readonly message: string;
+  readonly file?: string;
+  readonly line?: number;
+}
+
 /** One row of the diagnostics strip: the line, then the message, as the owner's chosen design shows them. */
 export interface StripRow {
-  readonly line: number;
+  /** Where the problem is: "Line 12" in the editor, or another file's path and line for a compile error there. */
+  readonly place: string;
   readonly message: string;
   readonly severity: "error" | "warning" | "info" | "hint";
-  /** Moves the cursor to the problem and focuses the editor. */
-  readonly go: () => void;
+  /** Moves the cursor to the problem and focuses the editor; undefined for a problem in another file. */
+  readonly go?: () => void;
 }
 
 /** What the panel gets back from an editor. */
@@ -123,7 +136,7 @@ export interface PlaygroundEditor {
   /** Formats the listing with Prettier, which loads on the first call; returns what happened, for the status line. */
   format(): Promise<string>;
   /** Shows compile errors as rows of the strip, beside TypeScript's, until the next edit. */
-  showCompileErrors(errors: readonly { readonly line?: number; readonly message: string }[]): void;
+  showCompileErrors(errors: readonly CompileProblem[]): void;
   destroy(): void;
 }
 
@@ -151,18 +164,25 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const editable = span.field;
   const original = options.text;
   const path = `${VIRTUAL_ROOT}/${options.file}`;
-  const worker = await typescriptWorker(options.typesUrl);
+  // Without its types pack the editor still edits, formats and runs; it only lacks TypeScript's help.
+  const worker = await typescriptWorker(options.typesUrl).catch(() => undefined);
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.
   const wrapping = new Compartment();
   // Compile errors stay out of CodeMirror's lint state, which the TypeScript linter replaces on each pass; they are
   // rows of the strip until the next edit.
-  let compileErrors: readonly { readonly line?: number; readonly message: string }[] = [];
+  let compileErrors: readonly CompileProblem[] = [];
   const compileRows = (target: EditorView): StripRow[] =>
     compileErrors.map((error) => {
+      const message = `Compile error: ${error.message}`;
+      // An error in a file the example imports names that file; only one in the edited file moves the cursor.
+      if (error.file !== undefined && error.file !== path) {
+        const where = error.file.replace(`${VIRTUAL_ROOT}/`, "");
+        return { place: error.line === undefined ? where : `${where}:${error.line}`, message, severity: "error" };
+      }
       const line = target.state.doc.line(Math.min(Math.max(error.line ?? 1, 1), target.state.doc.lines));
       return {
-        line: line.number,
-        message: `Compile error: ${error.message}`,
+        place: `Line ${line.number}`,
+        message,
         severity: "error",
         go: () => {
           target.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
@@ -198,11 +218,15 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     capitalsAsConstants,
     span.extension,
     readOnlyLines(editable),
-    tsFacetWorker.of({ worker, path }),
-    tsSyncWorker(),
-    tsLinterWorker(),
-    autocompletion({ override: [tsAutocompleteWorker()] }),
-    tsHoverWorker(),
+    worker === undefined
+      ? []
+      : [
+          tsFacetWorker.of({ worker, path }),
+          tsSyncWorker(),
+          tsLinterWorker(),
+          autocompletion({ override: [tsAutocompleteWorker()] }),
+          tsHoverWorker(),
+        ],
     cursorHint,
     keymap.of([
       ...completionKeymap,
@@ -229,7 +253,7 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       const rows: StripRow[] = compileRows(update.view);
       forEachDiagnostic(update.state, (diagnostic, from) => {
         rows.push({
-          line: update.state.doc.lineAt(from).number,
+          place: `Line ${update.state.doc.lineAt(from).number}`,
           message: diagnostic.message,
           severity: diagnostic.severity,
           go: () => {
@@ -275,6 +299,8 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     const text = view.state.doc.toString();
     const { formatListing } = await import("./format.js");
     const result = await formatListing(text.slice(0, span.from), text.slice(span.from, span.to), text.slice(span.to));
+    // The reader may have typed, or pressed Reset, while Prettier loaded; the result would then overwrite that.
+    if (view.state.doc.toString() !== text) return "Not formatted: the code changed while formatting; try again.";
     if ("error" in result) return `Not formatted: ${result.error}.`;
     if (!result.changed) return "Already formatted.";
     view.dispatch({ changes: { from: span.from, to: span.to, insert: result.listing }, userEvent: "input.format" });

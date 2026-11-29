@@ -929,12 +929,12 @@ CodeMirror 6 injects its styles at run time as a `<style>` element. The book's p
 
 #### A TypeScript 6.0.3 worker checks the code
 
-The repository checks its own code with TypeScript 7.0.2, which is the native compiler: its npm package starts a platform binary and has no JavaScript language service, so a browser cannot run it. The editor therefore runs 6.0.3, the last release with a JavaScript API and the bridge to 7's type rules. The workspace installs it under the alias `typescript-browser`, and `astro.config.mjs` points the page's bundles at it, because the libraries the editor uses import plain `typescript`:
+The repository checks its own code with TypeScript 7.0.2, which is the native compiler: its npm package starts a platform binary and has no JavaScript language service, so a browser cannot run it. The editor therefore runs 6.0.3, the last release with a JavaScript API and the bridge to 7's type rules. The app installs it under the alias `typescript-api`, and `astro.config.mjs` points the page's bundles at it, because the libraries the editor uses import plain `typescript`:
 
 ```js
 vite: {
   resolve: {
-    alias: [{ find: /^typescript$/, replacement: createRequire(import.meta.url).resolve("typescript-browser") }],
+    alias: [{ find: /^typescript$/, replacement: createRequire(import.meta.url).resolve("typescript-api") }],
   },
 },
 ```
@@ -979,7 +979,7 @@ Chrome on a local server measured these times, so they hold no network time. The
 | First run of an edit, compiler start included | 2.0 s | 1.7 s |
 | Later runs | 1.0 s | 1.7 s |
 
-Opening the playground loads the editor chunk (about 465 KB raw) and the TypeScript worker with the types pack (0.62 MB with Brotli). A page that never opens the playground downloads none of it, and `check:playground-editor` proves that from the network log.
+The first runnable tab the reader opens loads the editor chunk (about 465 KB raw) and the TypeScript worker with the types pack (0.62 MB with Brotli). A page that never opens the playground downloads none of it, and `check:playground-editor` proves that from the network log.
 
 #### Eight kinds colour the code, in the listings and the editor alike
 
@@ -996,7 +996,7 @@ pnpm --filter @buildanagent/manual build
 pnpm --filter @buildanagent/manual check:playground-editor
 ```
 
-In the light theme and in the dark, it checks that a page which never opens the playground downloads none of the editor, TypeScript or esbuild, and that opening it loads the first two but not esbuild. It checks that only the listing's lines accept keystrokes, that the four colours of keywords, strings, comments and names differ, and that a type error draws a squiggle and a strip row that a fix clears. It checks completion with the arrow keys and Enter, the hover hint, the cursor hint on an error, the 7A notice, the progress bar and a run whose result changes with the edit. Last, it checks that a missing import appears in the strip, that Reset restores the book's text and that Tab leaves the editor.
+In the light theme and in the dark, it checks that a page which never opens the playground downloads none of the editor, TypeScript or esbuild, and that opening it loads the first two but not esbuild. It checks that only the listing's lines accept keystrokes, that the four colours of keywords, strings, comments and names differ, and that a type error draws a squiggle and a strip row that a fix clears. It checks completion with the arrow keys and Enter, the hover hint, the cursor hint on an error, the 7A notice, and the progress bar. It holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. Then it checks a run whose result changes with the edit, with each check labelled by its line and "outside this listing" for the checks after it. Last, it checks that a missing import appears in the strip, that Reset restores the book's text and that Tab leaves the editor.
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

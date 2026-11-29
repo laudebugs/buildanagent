@@ -55,11 +55,15 @@ export function changeAllowed(editable: Span, from: number, to: number): boolean
  * the code builds at run time has no line, and returns undefined.
  */
 export function checkLine(text: string, message: string, lines: LineRange): string | undefined {
-  for (const quoted of [JSON.stringify(message), `'${message.replaceAll("'", "\\'")}'`]) {
-    const at = text.indexOf(quoted);
-    if (at < 0) continue;
-    const line = text.slice(0, at).split("\n").length;
-    return line >= lines.first && line <= lines.last ? `line ${line}` : `line ${line}, outside this listing`;
+  const lineAt = (offset: number) => text.slice(0, offset).split("\n").length;
+  // Every place the message is written as a literal, in either quote style, in the order they appear.
+  const found: number[] = [];
+  for (const quoted of [JSON.stringify(message), `'${message.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`]) {
+    for (let at = text.indexOf(quoted); at >= 0; at = text.indexOf(quoted, at + 1)) found.push(at);
   }
-  return undefined;
+  if (found.length === 0) return undefined;
+  const sorted = found.map(lineAt).sort((a, b) => a - b);
+  // A message written twice is most likely the listing's own check, so a line inside the listing wins.
+  const line = sorted.find((at) => at >= lines.first && at <= lines.last) ?? sorted[0] ?? 0;
+  return line >= lines.first && line <= lines.last ? `line ${line}` : `line ${line}, outside this listing`;
 }

@@ -103,6 +103,12 @@ test("a check is labelled with its line, and as outside the listing when it sits
   assert.equal(checkLine(code, "built at run time", lines), undefined);
 });
 
+test("a message written twice is placed on the listing's line, whichever quotes come first", () => {
+  const code = "check(x, 'twice');\nrun();\ncheck(y, \"twice\");\n";
+  assert.equal(checkLine(code, "twice", { first: 3, last: 3 }), "line 3");
+  assert.equal(checkLine(code, "twice", { first: 2, last: 2 }), "line 1, outside this listing");
+});
+
 test("a listing gets an editor only when the manifest gives its source, its harness's packs and the compiler", () => {
   const download = { url: "/x", bytes: 1, brotli: 1 };
   const manifest: PanelManifest = {
