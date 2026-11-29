@@ -1,5 +1,5 @@
 // Summarises the T81a tool-calling spike's results (scripts/tool-calling-spike.mjs) and applies the go/no-go rule the
-// owner confirmed on 2026-11-29. It prints one table row per model and bridge: the runs measured, the runs that
+// owner confirmed on 2026-11-29; for T81f's results file it applies the same rule to each model on its own. It prints one table row per model and bridge: the runs measured, the runs that
 // finished and their share, the failure modes, the median time per run and the runs not measured. A run that answers
 // without calling a tool fails, as "no-tool-call".
 //
@@ -134,11 +134,26 @@ export function verdict(rows) {
   return { passes, measured, outcome };
 }
 
+/**
+ * T81f's verdict for each model outside T81a's Qwen3 sizes, under the same rule: a model passes when at least 80% of
+ * its WebLLM runs finish. The picker's outcome is the owner's to decide from these, so none is derived here.
+ */
+export function otherVerdicts(rows) {
+  return rows
+    .filter((row) => !SIZES.includes(row.size) && row.bridge.startsWith("webllm-"))
+    .map((row) => ({
+      model: row.model,
+      bridge: row.bridge,
+      passes: row.share >= THRESHOLD,
+      complete: row.runs >= row.listings * RUNS_PER_LISTING,
+    }));
+}
+
 const pad = (text, width) => String(text).padEnd(width);
 
 function print(rows) {
   const header = ["model", "bridge", "listings", "runs", "finished", "share", "median s", "unmeasured", "failures"];
-  const widths = [32, 21, 9, 6, 9, 7, 9, 11, 0];
+  const widths = [46, 21, 9, 6, 9, 7, 9, 11, 0];
   console.log(header.map((cell, index) => pad(cell, widths[index])).join(""));
   for (const row of rows) {
     const modes = Object.entries(row.modes)
@@ -177,8 +192,18 @@ function main() {
   const records = readResults(readFileSync(file, "utf8"));
   const rows = summarise(records);
   print(rows);
-  const result = verdict(rows);
   console.log("");
+  const others = otherVerdicts(rows);
+  for (const other of others) {
+    const state = other.passes ? "passes" : "fails";
+    const note = other.complete ? "" : " (incomplete, so provisional)";
+    console.log(`${other.model}: ${state} with ${other.bridge}${note} (at least ${THRESHOLD * 100}% of runs finished)`);
+  }
+  for (const record of records.filter((r) => r.outcome === "load-error")) {
+    console.log(`A model did not load: ${record.key}: ${record.detail}`);
+  }
+  if (others.length > 0 && !rows.some((row) => SIZES.includes(row.size))) return;
+  const result = verdict(rows);
   for (const size of SIZES) {
     const state = !result.measured.includes(size) ? "not measured" : result.passes[size] ? "passes" : "fails";
     console.log(
@@ -190,9 +215,6 @@ function main() {
     console.log("Warning: the measurement is incomplete, so the outcome below is provisional.");
   }
   console.log(`Outcome for the picker: ${result.outcome}.`);
-  for (const record of records.filter((r) => r.outcome === "load-error")) {
-    console.log(`A model did not load: ${record.key}: ${record.detail}`);
-  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

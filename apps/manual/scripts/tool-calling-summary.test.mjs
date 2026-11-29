@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { serveDir } from "./lib/browser-check.mjs";
-import { notMeasured, summarise } from "./tool-calling-summary.mjs";
+import { notMeasured, otherVerdicts, summarise } from "./tool-calling-summary.mjs";
 
 const cell = { runtime: "webllm", bridge: "chat", model: "m", size: "small" };
 const row = (extra) => ({ cell, listing: "a", ...extra });
@@ -64,4 +64,22 @@ test("serveDir serves inside its root, and refuses a path outside it or a malfor
     server.close();
     rmSync(parent, { recursive: true, force: true });
   }
+});
+
+test("otherVerdicts judges T81f's models one by one at 80% and leaves the Qwen3 sizes to verdict()", () => {
+  const rows = summarise([
+    ...Array.from({ length: 5 }, (_, i) => ({
+      key: `g${i}`,
+      cell: { runtime: "webllm", bridge: "manual", model: "gemma", size: "gemma3-1b" },
+      listing: "a",
+      outcome: i < 4 ? "finished" : "no-tool-call",
+    })),
+    {
+      key: "q",
+      cell: { runtime: "webllm", bridge: "manual", model: "q", size: "1.7b" },
+      listing: "a",
+      outcome: "finished",
+    },
+  ]);
+  assert.deepEqual(otherVerdicts(rows), [{ model: "gemma", bridge: "webllm-manual", passes: true, complete: true }]);
 });

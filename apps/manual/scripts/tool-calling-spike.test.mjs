@@ -1,11 +1,20 @@
-// Tests for the T81a runner's timeout and resume logic. No browser runs: a promise that never settles stands in for a
+// Tests for the T81a runner's timeout and resume logic, and for T81f's model entries. No browser runs: a promise that never settles stands in for a
 // stalled page.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { evaluateWithin, finishedKeys, PageStalled } from "./tool-calling-spike.mjs";
+import {
+  evaluateWithin,
+  finishedKeys,
+  MORE_MODELS,
+  PageStalled,
+  RESULTS,
+  RESULTS_MORE,
+  resolveModelSet,
+  smallestFirst,
+} from "./tool-calling-spike.mjs";
 
 test("evaluateWithin rejects with PageStalled when the page never answers", async () => {
   const page = { evaluate: () => new Promise(() => {}) };
@@ -43,4 +52,46 @@ test("finishedKeys leaves out runs recorded as unmeasured and keeps the rest", (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("T81f's models match WebLLM 0.2.89's prebuilt entries and run smallest first", async () => {
+  const { prebuiltAppConfig } = await import("@mlc-ai/web-llm");
+  const keys = Object.keys(MORE_MODELS);
+  assert.equal(keys.length, 9);
+  for (const key of keys) {
+    const { vramMB, webllm } = MORE_MODELS[key];
+    const entry = prebuiltAppConfig.model_list.find((record) => record.model_id === webllm.id);
+    assert.ok(entry, `${webllm.id} is in the prebuilt list`);
+    assert.equal(entry.vram_required_MB, vramMB, `${key}'s VRAM`);
+    assert.equal(entry.model.replace(/\/+$/, ""), `https://huggingface.co/mlc-ai/${webllm.id}`);
+    assert.equal(
+      entry.model_lib,
+      `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/${webllm.library}`,
+    );
+    assert.match(webllm.revision, /^[0-9a-f]{40}$/);
+    assert.equal(typeof webllm.thinkingSwitch, "boolean");
+  }
+  const vrams = keys.map((key) => MORE_MODELS[key].vramMB);
+  assert.deepEqual(
+    vrams,
+    [...vrams].sort((a, b) => a - b),
+    "MORE_MODELS is listed smallest first",
+  );
+  assert.deepEqual(smallestFirst(["ministral3-3b", "4b", "gemma3-1b"]), ["4b", "gemma3-1b", "ministral3-3b"]);
+});
+
+test("resolveModelSet keeps T81a's defaults, sends T81f's models to the manual bridge and their own file", () => {
+  assert.deepEqual(resolveModelSet(["0.6b", "1.7b", "4b"], undefined, undefined), {
+    bridges: "tools,manual,transformers",
+    out: RESULTS,
+  });
+  assert.deepEqual(resolveModelSet(["gemma3-1b", "qwen3.5-2b"], undefined, undefined), {
+    bridges: "manual",
+    out: RESULTS_MORE,
+  });
+  assert.notEqual(RESULTS, RESULTS_MORE);
+  assert.throws(() => resolveModelSet(["1.7b", "gemma3-1b"], "manual", undefined), /pass --out/);
+  assert.equal(resolveModelSet(["1.7b", "gemma3-1b"], "manual", "/tmp/x.jsonl").out, "/tmp/x.jsonl");
+  assert.throws(() => resolveModelSet(["gemma3-1b"], "transformers", undefined), /no transformers build/);
+  assert.throws(() => resolveModelSet(["hermes3-3b"], "tools", undefined), /refuses hermes3-3b/);
 });
