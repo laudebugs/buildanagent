@@ -2,10 +2,11 @@
 // `direct` servers, and a server that arrives late joins at a turn boundary without changing the tools a request sends.
 // The waits run on a manual clock, so the ten- and thirty-second cases take milliseconds.
 import assert from "node:assert/strict";
-import { createMcpManager } from "@buildanagent/harness/mcp";
+import { createMcpManager, type McpPinStore, memoryMcpPinStore } from "@buildanagent/harness/mcp";
 import { createToolRegistry } from "@buildanagent/harness/tools";
 import { McpServer } from "@modelcontextprotocol/server";
 import { afterEach, describe, test } from "vitest";
+import { toolPinOf } from "../../src/mcp/pins.js";
 import { doneStep, eventually } from "./helpers.js";
 import { gate, libraryHttp, manualTimers, remoteServer, startHttp } from "./http-helpers.js";
 import { legacyHttp, rawTool } from "./raw-http.js";
@@ -18,17 +19,42 @@ afterEach(async () => {
 
 const names = (tools: readonly { name: string }[] | undefined) => (tools ?? []).map((tool) => tool.name);
 
+/**
+ * A pin store that approves each server's tools and records which servers it has been read for. The manager reads a
+ * server's pins as the last await of its connect, after it has hashed the tool list, so once a name is in `read` that
+ * server is connected and waits for the next turn boundary. A server's request log can't show that: it records
+ * tools/list as it arrives, before the manager has done any of the work.
+ */
+async function recordingPins(servers: Readonly<Record<string, readonly ReturnType<typeof rawTool>[]>>) {
+  const seed: Record<string, Record<string, string>> = {};
+  for (const [server, tools] of Object.entries(servers)) {
+    seed[server] = Object.fromEntries(await Promise.all(tools.map(async (tool) => [tool.name, await toolPinOf(tool)])));
+  }
+  const store = memoryMcpPinStore(seed);
+  const read = new Set<string>();
+  const pins: McpPinStore = {
+    read: (server) => {
+      read.add(server);
+      return store.read(server);
+    },
+    write: (server, written) => store.write(server, written),
+  };
+  return { pins, read };
+}
+
 describe("the first turn", () => {
   test("a deferred server that takes 30 s to answer does not delay the first model call", async () => {
     const timers = manualTimers();
     const slow = gate();
     const late = await legacyHttp({ tools: [rawTool("later")], hold: slow.promise });
     const quick = await legacyHttp({ tools: [rawTool("now")] });
+    const { pins, read } = await recordingPins({ quick: [rawTool("now")], late: [rawTool("later")] });
     const registry = createToolRegistry();
     const manager = createMcpManager({
       registry,
       servers: [remoteServer("quick", quick.url, { exposure: "direct" }), remoteServer("late", late.url)],
       timers,
+      pins,
     });
     closers.push(() => manager.close());
     const session = await mcpSession(registry, manager, [doneStep, doneStep]);
@@ -41,8 +67,7 @@ describe("the first turn", () => {
     // Thirty seconds later the slow server answers; it joins at the next turn, deferred, and the request is unchanged.
     await timers.advance(30_000);
     slow.open();
-    assert.ok(await eventually(() => manager.statuses()[1]?.status === "connecting" && late.seen.length >= 3));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(await eventually(() => read.has("late")));
     await session.turn("second");
     assert.equal(registry.get("mcp__late__later")?.exposure, "deferred");
     const tools = requestTools(session.adapter);
@@ -76,6 +101,7 @@ describe("the first turn", () => {
     const held = gate();
     const direct = await legacyHttp({ tools: [rawTool("look")], hold: held.promise });
     const quick = await legacyHttp({ tools: [rawTool("now")] });
+    const { pins, read } = await recordingPins({ quick: [rawTool("now")], direct: [rawTool("look")] });
     const registry = createToolRegistry();
     const lines: string[] = [];
     const manager = createMcpManager({
@@ -85,25 +111,21 @@ describe("the first turn", () => {
         remoteServer("direct", direct.url, { exposure: "direct" }),
       ],
       timers,
+      pins,
       log: (line) => lines.push(line),
     });
     closers.push(() => manager.close());
     const session = await mcpSession(registry, manager, [doneStep, doneStep]);
     const turn = session.turn("first");
-    // `quick` receiving tools/list is not `quick` connected: the manager still hashes the list before it can register it,
-    // and if the clock passes ten seconds first, `quick` misses the wait too. Give that real-time work a moment, as below.
-    assert.ok(
-      await eventually(() => direct.seen.length === 1 && quick.seen.some((request) => request.rpc === "tools/list")),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // `quick` must be connected before the clock passes ten seconds, or it misses the wait as well.
+    assert.ok(await eventually(() => direct.seen.length === 1 && read.has("quick")));
     await timers.advance(9999);
     assert.equal(session.adapter.calls.length, 0);
     await timers.advance(1);
     await turn;
     assert.deepEqual(names(requestTools(session.adapter)[0]), ["mcp__quick__now"]);
     held.open();
-    assert.ok(await eventually(() => direct.seen.some((request) => request.rpc === "tools/list")));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(await eventually(() => read.has("direct")));
     await session.turn("second");
     assert.equal(registry.get("mcp__direct__look")?.exposure, "deferred");
     assert.ok(lines.some((line) => line.includes("connected after the first turn, so its tools are deferred")));
