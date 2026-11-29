@@ -261,13 +261,14 @@ That GitHub token now sits in a process's environment, so the questions that fol
 
 ## Key points
 
-- An agent with dozens of tools stays usable when one registry names and gates every tool and most definitions stay out of each request until the model asks for them.
+- An agent with dozens of tools stays usable when it starts with one registry that names and gates every tool, and with deferral, which keeps most definitions out of each request until the model asks for them.
 - One registry should name every tool once, set whether each request carries its definition and mark how far to trust its output, so the permission pipeline decides every call from that same description.
 - Deferring a tool keeps its definition out of the request until the model searches for it and the SDK loads the match, and each search costs one extra round trip.
 - MCP's 2026-07-28 revision makes every request stand alone: it removes the handshake and the session, and each request carries its protocol version and the client's capabilities.
 - The same revision turns a server's questions into results: a call can return a result that asks for input, and the client retries the request with the answers.
-- A2A hands a task to an agent whose plan someone else owns: the caller sends a goal and the remote agent decides how to reach it, whereas in MCP your model picks a named tool.
-- Our rule, which the specification does not state: a capability whose inputs you know is a tool, and a capability whose plan someone else owns is an agent.
+- The dual-era client is the safe default for as long as you connect to servers you do not control.
+- As of November 2026, at version 1.0, A2A hands a task to an agent whose plan someone else owns: the caller sends a goal, whereas in MCP your model picks a named tool. Our rule, which the specification does not state, is that a capability whose inputs you know is a tool and one whose plan someone else owns is an agent.
+- Delegation has to pay before any protocol matters, so choose the cheapest option that works.
 - A skill costs a name and a description until the model opens it, and its body then stays in the context for the rest of the run.
 - Signing in to a remote MCP server is a credential problem, so it belongs after the credential boundary.
 
