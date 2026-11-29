@@ -76,7 +76,7 @@ export function checkLine(text: string, message: string, lines: LineRange): stri
 }
 
 /** Which lines the reader may edit and which are locked, in words, for the editor's description. */
-export function describeEditable(region: { before?: Span; after?: Span }): string {
+export function describeEditable(region: Pick<ReturnType<typeof regionOf>, "before" | "after">): string {
   const sides = [region.before && "above", region.after && "below"].filter(Boolean).join(" and ");
   return sides === ""
     ? "You can edit every line: the whole file is the listing."

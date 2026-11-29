@@ -303,20 +303,32 @@ async function checkTheme(browser, origin, colorScheme) {
   // When the editor cannot load, the tab keeps the book's code: the editor-only controls stay hidden, and Run still
   // runs the listing as printed.
   const broken = await browser.newContext({ colorScheme, viewport: { width: 1440, height: 900 } });
-  const without = await broken.newPage();
-  await without.route(/\/_astro\/editor\.[^/]*\.js$/, (route) => route.abort());
-  await without.goto(`${origin}${CHAPTER}`);
-  await without.waitForSelector(".playground-try");
-  await without.locator(".playground-try").first().click();
-  const tab = without.locator("#playground [role=tabpanel]:not([hidden])");
-  await tab.locator(".playground__run").waitFor();
-  await without.waitForTimeout(1500);
-  for (const hidden of [".playground__locked-note", ".playground__reset", ".playground__editor-tools"]) {
-    assert.ok(await tab.locator(hidden).isHidden(), `${hidden} stays hidden without the editor`);
+  try {
+    const without = await broken.newPage();
+    await without.route(/\/_astro\/editor\.[^/]*\.js$/, (route) => route.abort());
+    await without.goto(`${origin}${CHAPTER}`);
+    await without.waitForSelector(".playground-try");
+    // The blocked request must actually fail before the hidden controls prove anything.
+    const failed = without.waitForEvent("requestfailed", (request) => /\/editor\.[^/]*\.js$/.test(request.url()));
+    await without.locator(".playground-try").first().click();
+    await failed;
+    const tab = without.locator("#playground [role=tabpanel]:not([hidden])");
+    await tab.locator(".playground__run").waitFor();
+    for (const hidden of [".playground__locked-note", ".playground__reset", ".playground__editor-tools"]) {
+      assert.ok(await tab.locator(hidden).isHidden(), `${hidden} stays hidden without the editor`);
+    }
+    assert.equal(
+      (await tab.locator(".playground__run").textContent()).trim(),
+      "Run",
+      "Run still runs the printed listing",
+    );
+    await tab.locator(".playground__run").click();
+    await tab.locator(".playground__checks").waitFor({ timeout: 30_000 });
+    // The printed listing's own checks all hold, as its recorded run says.
+    assert.match(await tab.locator(".playground__status").first().textContent(), /^Finished: \d+ checks? held\.$/);
+  } finally {
+    await broken.close();
   }
-  await tab.locator(".playground__run").click();
-  await tab.locator(".playground__checks").waitFor({ timeout: 30_000 });
-  await broken.close();
 }
 
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
