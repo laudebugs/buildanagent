@@ -37,6 +37,20 @@
   cursor: pointer;
 }
 
+.control__icon {
+  flex-shrink: 0;
+}
+
+/* The replay's Play button shows the pause icon while it is pressed (src/components/replay-html.ts). */
+.control__icon--pause,
+.control[aria-pressed="true"] .control__icon--play {
+  display: none;
+}
+
+.control[aria-pressed="true"] .control__icon--pause {
+  display: inline;
+}
+
 .control:disabled {
   cursor: default;
   opacity: 1;

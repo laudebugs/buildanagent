@@ -23,6 +23,7 @@
     "icons": "node scripts/generate-icons.mjs",
     "check:offline": "node scripts/offline-browser-check.mjs",
     "check:playground": "node scripts/playground-check.mjs",
+    "check:playground-panel": "node scripts/playground-panel-check.mjs",
     "check:header": "node scripts/header-check.mjs",
     "check:reading": "node scripts/reading-check.mjs",
     "check:settings": "node scripts/settings-check.mjs",

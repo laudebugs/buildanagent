@@ -1,5 +1,6 @@
 ---
 import { SITE_CHROME, siteChromeLinks } from "../design/site-chrome.js";
+import { ICON_PATHS } from "./icons.js";
 import SearchBox from "./SearchBox.astro";
 import ThemePicker from "./ThemePicker.astro";
 
@@ -46,6 +47,14 @@ const wordmark = SITE_CHROME.sites.manual;
       <SearchBox />
     </div>
     <div class="site-header__tools">
+      <!-- The playground's button (book plan BK25): src/scripts/playground.ts shows it on a chapter with a runnable
+           listing and opens the playground on that listing; elsewhere, and without JavaScript, it stays hidden. -->
+      <button type="button" class="control site-header__playground" data-playground-button aria-controls="playground" hidden>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false">
+          <path d={ICON_PATHS.play}></path>
+        </svg>
+        <span>Playground</span>
+      </button>
       <button
         type="button"
         class="control site-header__icon-button site-header__search-toggle"

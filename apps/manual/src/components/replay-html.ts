@@ -1,22 +1,36 @@
+import { ICON_PATHS } from "./icons.js";
 import { escapeHtml } from "./listing-html.js";
 import type { ReplayEvent } from "./types.js";
 
 // The replay of a recorded run as HTML strings, which the Replay and StepControls components and a chapter's
 // `::listing{… replay}` all render, so a replay reads the same in the gallery and in a chapter.
 
+// Each control's icon, drawn in the text colour and hidden from screen readers, which read the label beside it (book
+// plan BK25). Play holds two icons; components.css shows the pause
+// icon while the button is pressed.
+const iconSvg = (path: string, className = "control__icon", filled = false) =>
+  `<svg class="${className}" width="14" height="14" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+const ICONS = {
+  restart: iconSvg(ICON_PATHS.restart),
+  back: iconSvg(ICON_PATHS.back),
+  play: iconSvg(ICON_PATHS.play, "control__icon control__icon--play", true),
+  pause: iconSvg(ICON_PATHS.pause, "control__icon control__icon--pause"),
+  next: iconSvg(ICON_PATHS.next),
+};
+
 /**
  * Back, next and the step count for a stepper or a replay, plus restart and play for a replay. The controls render
  * hidden and src/scripts/steps.ts shows them, so a page without JavaScript shows no dead buttons.
  */
 export function stepControlsHtml(label: string, replay: boolean): string {
-  const control = (action: string, text: string, extra = "") =>
-    `<button type="button" class="control" data-step-action="${action}"${extra}>${text}</button>`;
+  const control = (action: string, text: string, iconHtml: string, extra = "") =>
+    `<button type="button" class="control" data-step-action="${action}"${extra}>${iconHtml}<span>${text}</span></button>`;
   return [
     `<div class="controls" role="group" aria-label="${escapeHtml(label)}" data-step-controls hidden>`,
-    replay ? control("restart", "Restart") : "",
-    control("back", "Back"),
-    replay ? control("play", "Play", ' aria-pressed="false"') : "",
-    control("next", "Next"),
+    replay ? control("restart", "Restart", ICONS.restart) : "",
+    control("back", "Back", ICONS.back),
+    replay ? control("play", "Play", ICONS.play + ICONS.pause, ' aria-pressed="false"') : "",
+    control("next", "Next", ICONS.next),
     '<span class="controls__status label" data-step-status aria-live="polite"></span>',
     "</div>",
   ].join("");

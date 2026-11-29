@@ -1,0 +1,15 @@
+// The stroke icons the book's controls draw, as SVG path data on a 24-unit grid, so the replay's buttons, the header's
+// Playground button and the playground panel draw the same shapes. Each control also shows its text label, and every
+// icon is hidden from screen readers.
+export const ICON_PATHS = {
+  play: "M7 4l12 8-12 8z",
+  pause: "M7 5v14M17 5v14",
+  restart: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
+  back: "M15 6l-6 6 6 6",
+  next: "M9 6l6 6-6 6",
+  close: "M6 6l12 12M18 6L6 18",
+  /** Two chevrons pointing left: the panel grows toward the chapter, or comes back from its rail. */
+  widen: "M15 6l-6 6 6 6M9 6l-6 6 6 6",
+  /** Two chevrons pointing right: the panel folds away to its rail. */
+  fold: "M9 6l6 6-6 6M15 6l6 6-6 6",
+} as const;
