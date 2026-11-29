@@ -431,9 +431,9 @@ html[data-playground-folded] .playground__divider {
   border: 1px solid var(--panel-border);
 }
 
-/* The ring sits on the host, outside the editor's shadow root: the gutter is sticky with its own background and would
-   paint over a ring drawn inside. Offset 0 draws it just outside the border, where CodeMirror's background cannot
-   cover it; a negative offset would hide all but its outer pixel. */
+/* The ring sits on the host, outside the editor's shadow root. The gutter is sticky and has its own background, so it
+   would paint over a ring drawn inside. Offset 0 puts the ring just outside the border, where CodeMirror's background
+   cannot cover it. A negative offset would put it back inside the host's box, under that background. */
 .playground__editor:focus-within {
   outline: 2px solid var(--color-accent);
   outline-offset: 0;
