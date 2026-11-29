@@ -92,8 +92,8 @@
   --anatomy-blue: var(--panel-amber);
 }
 
-:root[data-theme="paper-light"],
-[data-theme="paper-light"] {
+:root[data-theme="plum-light"],
+[data-theme="plum-light"] {
   --anatomy-text: var(--panel-text);
   --anatomy-strong: var(--panel-text);
   --anatomy-muted: var(--panel-comment);
@@ -120,8 +120,8 @@
   --anatomy-blue: var(--panel-amber);
 }
 
-:root[data-theme="paper-dark"],
-[data-theme="paper-dark"] {
+:root[data-theme="plum-dark"],
+[data-theme="plum-dark"] {
   --anatomy-text: var(--panel-text);
   --anatomy-strong: var(--panel-text);
   --anatomy-muted: var(--panel-comment);
@@ -148,8 +148,8 @@
   --anatomy-blue: var(--panel-amber);
 }
 
-:root[data-theme="slate-light"],
-[data-theme="slate-light"] {
+:root[data-theme="amethyst-light"],
+[data-theme="amethyst-light"] {
   --anatomy-text: var(--panel-text);
   --anatomy-strong: var(--panel-text);
   --anatomy-muted: var(--panel-comment);
@@ -176,8 +176,64 @@
   --anatomy-blue: var(--panel-amber);
 }
 
-:root[data-theme="slate-dark"],
-[data-theme="slate-dark"] {
+:root[data-theme="amethyst-dark"],
+[data-theme="amethyst-dark"] {
+  --anatomy-text: var(--panel-text);
+  --anatomy-strong: var(--panel-text);
+  --anatomy-muted: var(--panel-comment);
+  --anatomy-card: transparent;
+  --anatomy-paper: var(--panel-background);
+  --anatomy-face: color-mix(in srgb, var(--panel-background) 70%, var(--panel-terracotta));
+  --anatomy-top: color-mix(in srgb, var(--panel-background) 40%, var(--color-background));
+  --anatomy-shade-0: var(--panel-background);
+  --anatomy-shade-1: color-mix(in srgb, var(--panel-background) 85%, var(--color-background));
+  --anatomy-shade-2: color-mix(in srgb, var(--panel-background) 72%, var(--color-background));
+  --anatomy-shade-3: color-mix(in srgb, var(--panel-background) 60%, var(--color-background));
+  --anatomy-lit-top: color-mix(in srgb, var(--panel-background) 55%, var(--panel-terracotta));
+  --anatomy-lit-shade: color-mix(in srgb, var(--panel-background) 62%, var(--panel-terracotta));
+  --anatomy-hi: var(--panel-text);
+  --anatomy-mid: var(--panel-comment);
+  --anatomy-lo: color-mix(in srgb, var(--panel-comment) 55%, var(--panel-background));
+  --anatomy-faint: color-mix(in srgb, var(--panel-comment) 30%, var(--panel-background));
+  --anatomy-lit: var(--panel-terracotta);
+  --anatomy-halo: var(--panel-background);
+  --anatomy-halo-opacity: .9;
+  --anatomy-dot: var(--panel-text);
+  --anatomy-red: var(--panel-terracotta);
+  --anatomy-green: var(--panel-olive);
+  --anatomy-blue: var(--panel-amber);
+}
+
+:root[data-theme="ocean-light"],
+[data-theme="ocean-light"] {
+  --anatomy-text: var(--panel-text);
+  --anatomy-strong: var(--panel-text);
+  --anatomy-muted: var(--panel-comment);
+  --anatomy-card: transparent;
+  --anatomy-paper: var(--panel-background);
+  --anatomy-face: color-mix(in srgb, var(--panel-background) 72%, var(--panel-terracotta));
+  --anatomy-top: color-mix(in srgb, var(--panel-background) 40%, var(--color-background));
+  --anatomy-shade-0: color-mix(in srgb, var(--panel-background) 84%, var(--panel-text));
+  --anatomy-shade-1: color-mix(in srgb, var(--panel-background) 89%, var(--panel-text));
+  --anatomy-shade-2: color-mix(in srgb, var(--panel-background) 93%, var(--panel-text));
+  --anatomy-shade-3: color-mix(in srgb, var(--panel-background) 97%, var(--panel-text));
+  --anatomy-lit-top: color-mix(in srgb, var(--panel-background) 62%, var(--panel-terracotta));
+  --anatomy-lit-shade: color-mix(in srgb, var(--panel-background) 50%, var(--panel-terracotta));
+  --anatomy-hi: var(--panel-text);
+  --anatomy-mid: var(--panel-comment);
+  --anatomy-lo: color-mix(in srgb, var(--panel-comment) 60%, var(--panel-background));
+  --anatomy-faint: color-mix(in srgb, var(--panel-comment) 35%, var(--panel-background));
+  --anatomy-lit: var(--panel-terracotta);
+  --anatomy-halo: var(--panel-comment);
+  --anatomy-halo-opacity: .3;
+  --anatomy-dot: var(--panel-text);
+  --anatomy-red: var(--panel-terracotta);
+  --anatomy-green: var(--panel-olive);
+  --anatomy-blue: var(--panel-amber);
+}
+
+:root[data-theme="ocean-dark"],
+[data-theme="ocean-dark"] {
   --anatomy-text: var(--panel-text);
   --anatomy-strong: var(--panel-text);
   --anatomy-muted: var(--panel-comment);

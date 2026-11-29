@@ -3,9 +3,9 @@ import tokens from "../../../../docs/design/book-tokens.json";
 import type { BookTokens, Theme } from "../design/tokens.js";
 
 // The theme picker: a button that names the theme in use and opens a popover with two radio groups: the mode (light,
-// dark or matching this device) and the palette (Clay and Cream, Paper, Slate, Forest and High contrast), each palette
-// beside a sample of its light and dark themes in their own colours. public/scripts/theme.js applies and stores the
-// choice, names the button and shows it and, where popovers work, the list; the same script, in <head>, applies a
+// dark or matching this device) and the palette (Clay and Cream, Plum, Amethyst, Ocean, Forest and High contrast), each
+// palette beside a sample of its light and dark themes in their own colours. public/scripts/theme.js applies and stores
+// the choice, names the button and shows it and, where popovers work, the list; the same script, in <head>, applies a
 // stored theme before the first paint. Both render hidden. Without the popover API the button switches between light
 // and dark; without JavaScript it stays hidden and the page follows prefers-color-scheme. The gallery renders the
 // picker more than once, so each copy takes its own id.
