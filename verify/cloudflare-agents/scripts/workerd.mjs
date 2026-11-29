@@ -99,6 +99,24 @@ export default { fetch() { return new Response("Workers AI mock"); } };
 export const LIVE_MODEL_HOST = "live-model.invalid";
 
 /**
+ * Sends a request to the Worker in `mf`, as `mf.dispatchFetch` does. Under Bun, `dispatchFetch` can't reach workerd:
+ * it hands undici's `fetch` a `dispatcher` that rewrites the request's origin to workerd's real address, and Bun's
+ * built-in `undici` replacement ignores the option, so the request goes to the original host and port and is refused
+ * (https://github.com/oven-sh/bun/issues/39247). Under Bun this does the rewrite itself: it sends the request to
+ * workerd's address with the headers `dispatchFetch` adds, so the Worker sees the same URL.
+ */
+export async function dispatch(mf, input, init) {
+  if (!process.versions.bun) return mf.dispatchFetch(input, init);
+  const request = new Request(input, init);
+  const original = new URL(request.url);
+  const target = new URL(original.pathname + original.search, await mf.ready);
+  const headers = new Headers(request.headers);
+  headers.set("MF-Original-URL", original.href);
+  headers.set("MF-Disable-Pretty-Error", "true");
+  return fetch(target, { method: request.method, headers, body: request.body, duplex: "half", redirect: "manual" });
+}
+
+/**
  * Start a Miniflare instance for a bundled Worker. `durableObjects` maps binding name to class. `liveModel`, given
  * only in a live run, answers the Worker's requests to LIVE_MODEL_HOST from the host process.
  * Returns { mf, blocked } where `blocked` collects refused outbound hosts.
@@ -142,7 +160,7 @@ export function start(
           const host = new URL(request.url).hostname;
           // Loopback requests (an Agent's MCP client calling this Worker's own /mcp) are served
           // by the example Worker itself; nothing leaves the machine.
-          if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return mf.dispatchFetch(request);
+          if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return dispatch(mf, request);
           // A live run's model call, answered by the host process, which holds the key (scripts/live-model.mjs).
           if (liveModel && host === LIVE_MODEL_HOST) return liveModel(request);
           blocked.push(host);

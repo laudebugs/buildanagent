@@ -4,7 +4,7 @@
 // Usage: node scripts/worker-run.mjs <job.json>
 //   job: { file, mode: "probe" | "test", durableObjects: { binding: className }, compatibilityFlags, live }
 import { readFile } from "node:fs/promises";
-import { start } from "./workerd.mjs";
+import { dispatch, start } from "./workerd.mjs";
 
 const job = JSON.parse(await readFile(process.argv[2], "utf8"));
 // Refuse non-local fetches from this Node process too (Miniflare only talks to localhost).
@@ -41,7 +41,7 @@ try {
     job.mode === "test"
       ? "/__harness/test"
       : `/__harness/probe?bindings=${encodeURIComponent(JSON.stringify(Object.entries(job.durableObjects).map(([name, className]) => ({ name, className }))))}`;
-  const res = await mf.dispatchFetch(`http://localhost${path}`);
+  const res = await dispatch(mf, `http://localhost${path}`);
   const text = await res.text();
   let body;
   try {

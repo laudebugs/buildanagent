@@ -117,9 +117,12 @@ async function start(
     },
   };
   const mf = new Miniflare(convertV4MiniflareOptions(options as never));
-  await mf.ready;
+  const runtime = await mf.ready;
   return {
-    dispatch: (path) => mf.dispatchFetch(`http://localhost${path}`) as unknown as Promise<Response>,
+    dispatch: (path) =>
+      process.versions.bun
+        ? fetch(new URL(path, runtime), { headers: { "MF-Original-URL": `http://localhost${path}` } })
+        : (mf.dispatchFetch(`http://localhost${path}`) as unknown as Promise<Response>),
     blocked,
     async dispose() {
       await mf.dispose();
