@@ -90,6 +90,28 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.keyboard.press("Home");
   assert.equal(await width(), 1280 - 360, "Home widens it until the chapter keeps its minimum");
   assert.ok(Number(await page.getAttribute(".playground__divider", "aria-valuenow")) > 0);
+
+  // A mouse drags the divider: the panel's width follows the pointer's distance from the window's right edge.
+  const divider = await page.locator(".playground__divider").boundingBox();
+  const y = divider.y + divider.height / 2;
+  await page.mouse.move(divider.x + divider.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(1280 - 700, y, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await width(), 700, "a mouse drag sets the width");
+  // A finger drags it through the same pointer events, with pointerType "touch".
+  await page.evaluate(() => {
+    const target = document.querySelector(".playground__divider");
+    const at = (type, x) =>
+      target.dispatchEvent(
+        new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX: x, clientY: 400, bubbles: true }),
+      );
+    target.setPointerCapture = () => {};
+    at("pointerdown", 1280 - 700);
+    at("pointermove", 1280 - 600);
+    at("pointerup", 1280 - 600);
+  });
+  assert.equal(await width(), 600, "a touch drag sets the width");
   await page.keyboard.press("End");
 
   // Hiding the chapter gives the panel the window; showing it again docks the panel.

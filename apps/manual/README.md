@@ -872,7 +872,7 @@ The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, a
 - a listing and its replay sit side by side at 1280 pixels and stack at 600;
 - no sideways scroll at 360 pixels, with the panel open or closed, and no request leaves the local server.
 
-The check exercises the keyboard only. Nothing tests dragging the divider with a pointer.
+The check drags the divider with the mouse and with touch-type pointer events, and moves it with the keyboard.
 
 #### The panel's page must not live under `/playground/`
 
