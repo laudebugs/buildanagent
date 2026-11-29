@@ -37,7 +37,7 @@ The sections of README.md and every public export, generated from this package's
 - [`runTurn()` writes one SDK run into the log, and the user entry goes first](README.md#runturn-writes-one-sdk-run-into-the-log-and-the-user-entry-goes-first)
 - [One dispatcher answers every client, and a client in the same process needs no framing](README.md#one-dispatcher-answers-every-client-and-a-client-in-the-same-process-needs-no-framing)
   - [A request for a person goes to every watching client once its entry is durable, and the first answer wins](README.md#a-request-for-a-person-goes-to-every-watching-client-once-its-entry-is-durable-and-the-first-answer-wins)
-  - [A host can bind a connection to a user, and the dispatcher then checks every message against it](README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-message-against-it)
+  - [A host can bind a connection to a user, and the dispatcher then checks every command and every resolution against it](README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it)
   - [A client tool's call goes to the client that started the turn](README.md#a-client-tools-call-goes-to-the-client-that-started-the-turn)
   - [Either side cancels its own request with `$/cancelRequest`](README.md#either-side-cancels-its-own-request-with-cancelrequest)
   - [Each connection's queues are bounded at 128, and only events are dropped](README.md#each-connections-queues-are-bounded-at-128-and-only-events-are-dropped)

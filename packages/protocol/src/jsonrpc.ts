@@ -20,7 +20,7 @@ export const ErrorCodes = {
   /** The client used an experimental method it did not opt into. */
   NotOptedIn: -32003,
   /**
-   * The connection is bound to one user, and the message named another: a command on a server that serves another
+   * The connection is bound to one user, and the message conflicts with it: a command on a server that serves another
    * user's sessions, or an answer whose `by` names someone else.
    */
   IdentityMismatch: -32004,

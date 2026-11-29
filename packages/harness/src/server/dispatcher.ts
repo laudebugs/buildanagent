@@ -110,7 +110,7 @@ export interface Connection {
 /** What `Dispatcher.connect()` takes besides `send`. */
 export interface ConnectOptions {
   /**
-   * Binds the connection to one user, whom the host has decided is on the other end. Four rules follow:
+   * Binds the connection to the one user the host has decided is on the other end. Four rules follow:
    *
    * - When `userId` differs from the dispatcher's `userId`, every command, `initialize` included, is answered with
    *   `IdentityMismatch` before it runs, and changes nothing.

@@ -11,7 +11,7 @@
 
 ## Goal
 
-Let a host tell the dispatcher who is on the other end of a stdio connection, so that an approval's `Resolution.by` is checked against that identity instead of passed on as the client sent it. Today `buildanagent rpc` and `stdioTransport()` authenticate nobody: whoever holds the streams acts as the dispatcher's user. The owner decided on 2026-11-22 to ship the CLI that way, because the repository is already public, and to track this as its own todo.
+Let a host tell the dispatcher who is on the other end of a stdio connection, so that an approval's `Resolution.by` is checked against that identity instead of passed on as the client sent it. Before this todo, `buildanagent rpc` and `stdioTransport()` authenticated nobody: whoever holds the streams acts as the dispatcher's user. The owner decided on 2026-11-22 to ship the CLI that way, because the repository is already public, and to track this as its own todo.
 
 ## Context
 
@@ -57,7 +57,7 @@ The CLI and harness READMEs, the `rpc` help text and the plan's todo table.
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing` and reviewed with `/anthropic-skills:writing-review`, with the fixes applied and changed claims re-checked
+- [x] Prose drafted with `/anthropic-skills:writing` and reviewed with `/anthropic-skills:writing-review`, with the fixes applied and changed claims re-checked
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`), and the plan's todo table updated
 
@@ -74,7 +74,7 @@ A host can now bind a protocol connection to a user, and the dispatcher checks e
 - `ErrorCodes.IdentityMismatch` (-32004) in `@buildanagent/protocol`, and a `HarnessEvent` member `{ type: "answer_refused"; requestId: string; error: RpcError }`, mirrored in `protocol.schema.json`.
 - A `userId` that is not a non-empty string throws `HarnessError` `invalid_transport_options` from `connect()`, so a transport given one rejects before it takes its streams or socket.
 
-**Every request that carries a user, and what a mismatch does.** The protocol's commands carry no user field, and a session id never names its user. The user reaches a message in two places, and the session id is a third worth stating.
+**Every request that carries a user, and what a mismatch does.** The protocol's commands carry no user field, and a session id never names its user. The user reaches a message in two ways, through `Resolution.by` and through the dispatcher's own user. The session id names none, but its answer is worth stating.
 
 | Message | Where the user is | On a bound connection, a mismatch |
 | --- | --- | --- |

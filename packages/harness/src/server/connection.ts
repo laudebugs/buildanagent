@@ -22,7 +22,7 @@ import { type Deliver, Outbox } from "./outbox.js";
 
 /**
  * Who is on the other end of a connection, as the host decided before it connected. The dispatcher authenticates
- * nobody: it checks each message against this identity and trusts the host for the identity itself.
+ * nobody: it checks every command and every answer's `by` against this identity and trusts the host for the identity itself.
  */
 export interface ConnectionIdentity {
   /** The user the connection acts for. A non-empty string, compared with `DispatcherOptions.userId` and `Resolution.by`. */
