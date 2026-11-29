@@ -1521,4 +1521,12 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T81f-3 | Of the four models WebLLM marks `low_resource_required`, the three that ask for under 2 GB of VRAM finished 0, 7 and 2, and Ministral 3 asks for 2,864 MB | BK25 | ✏️ | web-llm 0.2.89's `prebuiltAppConfig`: `low_resource_required` true for LFM2.5 (1,001 MB), Qwen3.5 0.8B (1,629), SmolLM2 (1,774) and Ministral 3 (2,864); false for MiniCPM5 (1,586) and Qwen3.5 2B. Corrected while checking: the first draft said "the three models under 2 GB", but MiniCPM5 is under 2 GB too, with 49 finished. The phone-sheet conclusion holds either way |
 | T81f-4 | The report reads the failures as a format mismatch with each model's own chat template | BK25 | ⚠️ | The report's own reading, marked ⚠️ in its log; not a measured finding |
 
-**Totals:** 925 claims: 796 ✅, 108 ✏️, 21 ⚠️.
+## T81g: the native-format bridge and its offline checks
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T81g-1 | The prompt WebLLM would build equals each official template's render as text, for Qwen3.5 2B and MiniCPM5 2B | BK25 | ✅ | `apps/manual/test/native-formats.test.ts`, 30 tests passing on 2026-11-29, against the templates pinned in `spikes/tool-calling/native-formats/pins.json` |
+| T81g-2 | The token ids match too, for all five cases of both models | BK25 | ✅ | `pnpm --filter @buildanagent/manual native-tokens` on 2026-11-29: ten cases pass, 547 to 675 tokens for Qwen3.5 2B and 484 to 602 for MiniCPM5 2B, with each build's `tokenizer.json` at its pinned revision and SHA-256 |
+| T81g-3 | The test checks a copy of WebLLM's wrapping, because the bundle does not export the code that builds a prompt | BK25 | ✅ | web-llm 0.2.89 `lib/index.js`: the final `export { … }` list omits `getConversationFromChatCompletionRequest`, `getConversation` and `Conversation`, which `lib/conversation.d.ts` declares |
+
+**Totals:** 928 claims: 799 ✅, 108 ✏️, 21 ⚠️.

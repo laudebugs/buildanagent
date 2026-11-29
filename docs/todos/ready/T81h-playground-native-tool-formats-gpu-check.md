@@ -6,12 +6,12 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T81g](../ongoing/T81g-playground-native-tool-formats.md) |
+| Depends on | [T81g](../done/T81g-playground-native-tool-formats.md) |
 | Size | M |
 
 ## Goal
 
-[T81g](../ongoing/T81g-playground-native-tool-formats.md) builds a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, and proves offline that its prompt matches each official template. This todo tests whether that format helps. Each model whose offline test passed runs the 19 tool-using listings once on the native bridge. A model that meets the owner's go rule then gets the full measurement under T81a's rule, unchanged: 95 runs, and a pass at 76 finished. The result answers T81f's open reading: whether the manual bridge's JSON envelope, rather than the models, caused most of their failures.
+[T81g](../done/T81g-playground-native-tool-formats.md) builds a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, and proves offline that its prompt matches each official template. This todo tests whether that format helps. Each model whose offline test passed runs the 19 tool-using listings once on the native bridge. A model that meets the owner's go rule then gets the full measurement under T81a's rule, unchanged: 95 runs, and a pass at 76 finished. The result answers T81f's open reading: whether the manual bridge's JSON envelope, rather than the models, caused most of their failures.
 
 ## Context
 
@@ -36,6 +36,7 @@
 ## Tasks
 
 - [ ] Ask the owner to confirm the go rule before the short check runs, and record the confirmation and its date here. Proposed: a model goes on to the full measurement if at least 16 of its 19 runs finish, since 80% of 19 is 15.2. The check is a screen only: with 19 runs, a model that finishes 15 could still pass 95, so the result should say how close a screened-out model came.
+- [ ] Run T81g's token check (`pnpm --filter @buildanagent/manual native-tokens`) and confirm it passes for each model before its first GPU run.
 - [ ] Commit a sampler with T81f's thresholds under `apps/manual/scripts/`, so the guard is in the repository this time. Have it stop the runner with SIGKILL, since T81f's runner ignored SIGTERM.
 - [ ] Run the short check, one model at a time, with `--bridges native`, `--runs 1`, `--min-free-gb 3` and the sampler, into `docs/research/book/tool-calling-spike-run/results-native-formats-check.jsonl` (`--out`).
 - [ ] Run the full measurement for each model that meets the go rule, under the same guard, into `results-native-formats.jsonl` beside it.
