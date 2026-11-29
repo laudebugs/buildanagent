@@ -13,7 +13,8 @@
 //   node scripts/ci/sdk-updates.mjs check <harness> <base> <head> <bumps>
 //                                                   checks that the commit <head> on <base> changes only what an
 //                                                   update of <harness> to the plan's <bumps> may, and prints what is
-//                                                   wrong
+//                                                   wrong; it reads the registry only for a workspace peer that moved
+//                                                   to a release no bump names
 //
 // The script only reads the npm registry, edits package.json and reads git; it installs and runs nothing. It imports
 // only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
@@ -517,277 +518,298 @@ function ownImporterProblem(name, prior, entry) {
     : `the ${name} importer points a dependency at something other than a registry version`;
 }
 
-// Another importer's resolved version, split into the version itself and the peers pnpm resolved it against.
-const RESOLVED_VERSION = /^( {8}version: [^(\s]+)(.*)$/;
-// One peer as pnpm writes it in a resolved version: a registry name and an exact version. No `link:`, `file:`, `npm:`
-// alias or URL.
-const PEER_HEAD = /^((?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+// Another importer's resolved version: the line up to the version, whose text the importer must keep, then its suffix.
+const RESOLVED_VERSION = /^( {8}version: [^(\s]+).*$/;
+// The characters another importer's resolved version may hold once its suffix changes. The suffix only names a snapshot,
+// and pnpm writes one longer than 1000 characters as a short hash, so the check reads what the snapshot holds rather
+// than what its name says.
+const RESOLVED_VALUE = /^ {8}version: [A-Za-z0-9@._/()+~^-]+$/;
 // A dependency line in a snapshot, under `dependencies:` or `optionalDependencies:`: a name and a version, with the
 // peers pnpm resolved it against.
 const SNAPSHOT_DEPENDENCY = /^ {6}(?:'([^']+)'|([^\s:'"]+)): (\S+)$/;
 const DEPENDENCY_HEADINGS = new Set(["    dependencies:", "    optionalDependencies:"]);
-// How deep a moved snapshot's dependencies are followed before the check gives up and refuses.
-const MAX_SNAPSHOT_DEPTH = 16;
+// Every other line pnpm writes in a snapshot: the heading lines themselves, the names under
+// `transitivePeerDependencies:` and `optional: true`. None of them chooses what is installed, so an existing snapshot
+// may change them, as when pnpm marks one optional because only an optional dependency still reaches it.
+const SNAPSHOT_REST =
+  /^(?: {4}(?:dependencies|optionalDependencies|transitivePeerDependencies):| {4}optional: true| {6}- (?:'[^']+'|[^\s:'"]+)|)$/;
 
-/**
- * Splits a peer suffix, such as `(a@1.0.0(b@2.0.0))(c@3.0.0)`, into its top-level groups, each as its head (`a@1.0.0`),
- * its name when the head is a registry name and version, the peers nested in it and its whole text. Returns undefined
- * for text that isn't balanced groups.
- */
-function peerGroups(text) {
-  const groups = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "(") {
-      if (depth++ === 0) start = i + 1;
-    } else if (text[i] === ")") {
-      if (--depth < 0) return undefined;
-      if (depth === 0) {
-        const inner = text.slice(start, i);
-        const at = inner.indexOf("(");
-        const head = at < 0 ? inner : inner.slice(0, at);
-        groups.push({ head, name: PEER_HEAD.exec(head)?.[1], nested: at < 0 ? "" : inner.slice(at), text: inner });
-      }
-    } else if (depth === 0) return undefined;
-  }
-  return depth === 0 ? groups : undefined;
-}
-
-/** Splits a snapshot key or a resolved version, such as `a@1.0.0(b@2.0.0)`, at its first parenthesis. */
-const splitSuffix = (text) => {
-  const at = text.indexOf("(");
-  return at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at)];
+/** A snapshot key's package and version, such as `a@1.0.0` for `a@1.0.0(b@2.0.0)`: the text before its suffix. */
+const baseOf = (key) => {
+  const at = key.indexOf("(");
+  return at < 0 ? key : key.slice(0, at);
 };
+const nameOf = (base) => base.slice(0, base.lastIndexOf("@"));
+const versionOf = (base) => base.slice(base.lastIndexOf("@") + 1);
 
 /**
- * Says what is wrong with a change of a peer suffix from `before` to `after`, or returns "". A group whose text
- * changed, or that is new, must pass `policy.group`; a group that is gone must pass `policy.drop`; the groups that
- * stay keep their order; and no peer is listed twice.
+ * The snapshot key a dependency `name: value` points at, or undefined for a workspace link. An aliased dependency's
+ * value already names its package, as in `typescript@6.0.3`.
  */
-function peerSuffixProblem(before, after, policy) {
-  const old = peerGroups(before);
-  const now = peerGroups(after);
-  if (!old) return `main's peers ${before} don't parse`;
-  if (!now) return `peers ${after} aren't a list pnpm writes`;
-  const key = (group) => group.name ?? group.head;
-  const byName = new Map(old.map((group) => [key(group), group]));
-  if (byName.size !== old.length || new Set(now.map(key)).size !== now.length) return "lists a peer twice";
-  for (const group of now) {
-    const prior = byName.get(key(group));
-    if (prior?.text === group.text) continue;
-    if (!group.name) return `peer ${group.head} isn't a registry version`;
-    const problem = policy.group(group, prior);
-    if (problem) return problem;
-  }
-  const kept = new Set(now.map(key));
-  for (const group of old) {
-    if (!kept.has(key(group)) && !policy.drop(group)) return `drops peer ${group.head}, which no update replaces`;
-  }
-  const order = (groups, other) => groups.map(key).filter((name) => other.has(name));
-  if (JSON.stringify(order(old, kept)) !== JSON.stringify(order(now, new Set(old.map(key))))) {
-    return "reorders its peers";
-  }
-  return "";
+function childKey(name, value) {
+  if (value.startsWith("link:")) return undefined;
+  return baseOf(value).includes("@") ? value : `${name}@${value}`;
 }
+
+/** The package a dependency `name: value` installs, which differs from `name` only for an alias. */
+const packageOf = (name, value) => nameOf(baseOf(childKey(name, value) ?? `${name}@`));
 
 /**
- * The rules for a workspace importer (the root's, a package's or an app's). These hold the tools CI and the release
- * run, so a peer may move only to exactly one of the plan's bumps, and the snapshot of that bump must be one main
- * already has, or the snapshot the harness's own importer resolves the bump to, whose dependencies follow the same rule.
+ * Reads a snapshot body's dependency lines, or returns a problem string. Every other line must be one SNAPSHOT_REST
+ * allows, so no YAML form, such as a flow mapping on a heading's line, can list a dependency this reader misses.
  */
-function workspacePolicy(bumps, own, snapshots) {
-  const bump = (head) => bumps.some((b) => `${b.name}@${b.version}` === head);
-  // The snapshot the harness's own importer resolves each bump to, such as `ai@7.0.173(zod@4.6.7)`.
-  const bumpSnapshots = new Set([...own.resolved].filter((key) => bump(splitSuffix(key)[0])));
-  const policy = {
-    name: "the plan's bumps",
-    group(group, prior) {
-      if (prior?.head !== group.head && !bump(group.head)) return `peer ${group.head} isn't one of the planned bumps`;
-      return peerSuffixProblem(prior?.nested ?? "", group.nested, policy);
-    },
-    drop: (group) => bumps.some((b) => b.name === group.name && `${b.name}@${b.version}` !== group.head),
-    target(key, visited) {
-      if (snapshots.unchanged(key)) return "";
-      if (!bumpSnapshots.has(key)) return `${key}, which is neither in main nor the harness's own resolution of a bump`;
-      if (visited.has(key)) return "";
-      visited.add(key);
-      for (const { name, value } of snapshots.dependencies(key) ?? []) {
-        const problem = policy.target(`${name}@${value}`, visited);
-        if (problem) return `the new snapshot ${key}, which depends on ${problem}`;
-      }
-      return "";
-    },
-  };
-  return policy;
-}
-
-/**
- * The rules for another harness's importer: a peer may move only to a snapshot the updated harness's own importer
- * reaches, since pnpm shares one resolution of a peer across the workspace, and the harnesses are test fixtures that
- * already install whatever the updated harness resolves.
- */
-function harnessPolicy(bumps, own, snapshots) {
-  return {
-    name: "the updated harness's resolution",
-    group: (group) =>
-      own.reaches.has(group.text) ? "" : `peer ${group.text} isn't in the updated harness's own resolution`,
-    drop: (group) => bumps.some((b) => b.name === group.name) || own.names.has(group.name),
-    target: (key) =>
-      snapshots.unchanged(key) || own.reaches.has(key)
-        ? ""
-        : `${key}, which isn't in the updated harness's own resolution`,
-  };
-}
-
-/**
- * Says what is wrong with an importer that isn't the harness's own, or returns "". Only the peers in a resolved
- * version's parentheses may change, under `policy`; the key, every specifier, the version before the parentheses and
- * the list of dependencies stay byte for byte. Each dependency that moved is added to `moved`, but only if the whole
- * importer passes.
- */
-function peerImporterProblem(name, prior, entry, policy, moved) {
-  const mask = (lines) => trimBlank(lines.map((line) => line.replace(RESOLVED_VERSION, "$1…")));
-  if (entry.key !== prior.key || mask(entry.lines) !== mask(prior.lines)) return `changes the ${name} importer`;
-  const old = trimBlank(prior.lines).split("\n");
-  const lines = trimBlank(entry.lines).split("\n");
-  const here = [];
-  for (const [i, line] of lines.entries()) {
-    if (line === old[i]) continue;
-    const was = RESOLVED_VERSION.exec(old[i]);
-    const now = RESOLVED_VERSION.exec(line);
-    // The dependency is the nearest key above the line, such as `      wrangler:` or `      '@types/node':`.
-    const dependency = /^ {6}(?:'([^']+)'|([^\s:'"]+)):$/.exec(
-      lines.slice(0, i).findLast((l) => /^ {6}\S/.test(l)) ?? "",
-    );
-    if (!was || !now || !dependency) return `changes the ${name} importer`;
-    const dep = dependency[1] ?? dependency[2];
-    const problem = peerSuffixProblem(was[2], now[2], policy);
-    if (problem) return `changes the ${name} importer's ${dep}: ${problem}`;
-    const version = (match) => match[1].replace(/^ {8}version: /, "") + match[2];
-    here.push({ importer: name, from: `${dep}@${version(was)}`, to: `${dep}@${version(now)}`, policy });
-  }
-  moved.push(...here);
-  return "";
-}
-
-/** Reads a snapshot body's dependency lines, or returns a problem string. */
 function snapshotDependencies(body) {
   const deps = new Map();
-  const rest = [];
   let heading = "";
   for (const line of body.split("\n")) {
     if (/^ {4}\S/.test(line)) heading = line;
     const m = DEPENDENCY_HEADINGS.has(heading) ? SNAPSHOT_DEPENDENCY.exec(line) : null;
     if (!m) {
-      rest.push(line);
+      if (!SNAPSHOT_REST.test(line)) return `holds ${JSON.stringify(line.trim())}, which pnpm doesn't write`;
       continue;
     }
     const name = m[1] ?? m[2];
     if (deps.has(name)) return `lists ${name} twice`;
     deps.set(name, { heading, value: m[3] });
   }
-  return { deps, rest };
+  return { deps };
 }
 
-/**
- * Says what is wrong with the snapshot a dependency moved to, `to`, against main's snapshot for it, `from`, or returns
- * "". Every line but the dependency lines stays as it was. A dependency line follows the snapshot key's peer groups:
- * a peer group that changed changes its line to match, a new one adds a line under `dependencies:` or
- * `optionalDependencies:`, a dropped one drops its line, and the snapshot each such line points at must pass
- * `policy.target`. Any other dependency keeps its version and may change only its peers, under the same policy,
- * when its own snapshot moved the same way.
- */
-function movedSnapshotProblem({ from, to, policy }, snapshots, visited, depth = 0) {
-  // A snapshot is checked once for each policy: a harness's looser rule must not stand in for the workspace's.
-  const seen = `${policy.name}\0${to}`;
-  if (visited.has(seen)) return "";
-  visited.add(seen);
-  if (depth > MAX_SNAPSHOT_DEPTH) return `the snapshot ${to} nests moved snapshots too deeply`;
-  const prior = snapshots.old.get(from);
-  const entry = snapshots.now.get(to);
-  if (!prior || !entry) return `the snapshot ${to} has no counterpart for ${from}`;
-  const before = snapshotDependencies(prior.body);
-  const after = snapshotDependencies(entry.body);
-  const changes = `the snapshot ${to} changes more than ${from} with its peers`;
-  if (typeof before === "string" || typeof after === "string") return `the snapshot ${to}: ${after}`;
-  if (JSON.stringify(before.rest) !== JSON.stringify(after.rest)) return changes;
-  const groups = (key) => new Map((peerGroups(splitSuffix(key)[1]) ?? []).map((g) => [g.name ?? g.head, g]));
-  const oldGroups = groups(from);
-  const newGroups = groups(to);
-  for (const name of new Set([...before.deps.keys(), ...after.deps.keys()])) {
-    const o = before.deps.get(name);
-    const n = after.deps.get(name);
-    const og = oldGroups.get(name);
-    const ng = newGroups.get(name);
-    if (o && n && o.heading !== n.heading) return changes;
-    if (og?.text !== ng?.text) {
-      // A peer of this snapshot: its line carries the group's text after the name.
-      const line = (group) => group?.text.slice(name.length + 1);
-      if (o?.value !== line(og) || n?.value !== line(ng)) return changes;
-      // A new peer's line goes where pnpm writes it: optionalDependencies for a peer the package marks optional, else
-      // dependencies, read from the package's entry, which must declare the peer.
-      if (n && !o && n.heading !== snapshots.peerHeading(splitSuffix(to)[0], name)) {
-        return `${changes}: ${name} isn't a peer the package declares under that heading`;
-      }
-      if (n) {
-        const problem = policy.target(`${name}@${n.value}`, new Set());
-        if (problem) return `the snapshot ${to} points ${name} at ${problem}`;
-      }
-      continue;
-    }
-    if (!o || !n) return changes;
-    if (o.value === n.value) continue;
-    const [base, suffix] = splitSuffix(o.value);
-    const [newBase, newSuffix] = splitSuffix(n.value);
-    if (base !== newBase) return `${changes}: it moves ${name} from ${o.value} to ${n.value}`;
-    const problem = peerSuffixProblem(suffix, newSuffix, policy);
-    if (problem) return `the snapshot ${to} changes ${name}'s peers: ${problem}`;
-    const nested = movedSnapshotProblem(
-      { from: `${name}@${o.value}`, to: `${name}@${n.value}`, policy },
-      snapshots,
-      visited,
-      depth + 1,
-    );
-    if (nested) return nested;
-  }
-  return "";
-}
-
-/** What the harness's own importer resolves: each dependency's snapshot key, and every snapshot reachable from them. */
-function ownResolution(entry, snapshots) {
-  const resolved = new Set();
-  let dep;
-  for (const line of entry?.lines ?? []) {
+/** Each dependency an importer's entry lists, in order, with the resolved version of each. */
+function importerDependencies(lines) {
+  const deps = [];
+  for (const line of lines) {
     const key = /^ {6}(?:'([^']+)'|([^\s:'"]+)):$/.exec(line);
-    if (key) dep = key[1] ?? key[2];
+    if (key) deps.push({ name: key[1] ?? key[2], version: undefined });
     const version = /^ {8}version: (\S+)$/.exec(line);
-    if (version && dep) resolved.add(`${dep}@${version[1]}`);
+    if (version && deps.length > 0) deps.at(-1).version = version[1];
   }
+  return deps;
+}
+
+/** What the harness's own importer resolves: every snapshot it reaches, and their packages and versions. */
+function ownResolution(entry, graph) {
   const reaches = new Set();
-  const queue = [...resolved];
+  const queue = importerDependencies(entry?.lines ?? [])
+    .map(({ name, version }) => version && childKey(name, version))
+    .filter(Boolean);
   while (queue.length > 0) {
     const key = queue.pop();
     if (reaches.has(key)) continue;
     reaches.add(key);
-    for (const { name, value } of snapshots.dependencies(key) ?? []) queue.push(`${name}@${value}`);
+    const read = graph.read(graph.now, key);
+    if (!read || typeof read === "string") continue;
+    for (const [name, { value }] of read.deps) {
+      const child = childKey(name, value);
+      if (child) queue.push(child);
+    }
   }
-  const names = new Set([...reaches].map((key) => key.slice(0, key.indexOf("@", 1))));
-  return { resolved, reaches, names };
+  return { reaches, bases: new Set([...reaches].map(baseOf)) };
+}
+
+/**
+ * Runs `check` once for `key` in `graph.memo` and remembers its problem. A key already in progress counts as passing,
+ * so a cycle in the graph ends; a failure still reaches the importer that started the walk, so the check refuses
+ * whenever any key fails.
+ */
+function memoized(graph, key, check) {
+  if (graph.memo.has(key)) return graph.memo.get(key);
+  graph.memo.set(key, "");
+  const problem = check();
+  graph.memo.set(key, problem);
+  return problem;
+}
+
+/**
+ * Returns a problem when the snapshot `to`, which an importer other than the updated harness's now installs, differs
+ * unacceptably from `from`, the snapshot of the same package and version that main installs; otherwise returns "". The two may differ in name, since a peer
+ * suffix is only a name, and in body: each dependency either keeps its package and version, and its own snapshot is
+ * compared the same way, or moves to another version of the same package as `policy` allows. A new dependency must be
+ * a peer the package declares, listed under the heading pnpm uses for it, and pass `policy.enter`. No dependency is
+ * dropped, because Node would then find whatever copy pnpm hoisted.
+ */
+function walkProblem(graph, policy, from, to) {
+  return memoized(graph, `${policy.name}\0${from}\0${to}`, () => pairProblem(graph, policy, from, to));
+}
+
+function pairProblem(graph, policy, from, to) {
+  const prior = graph.old.get(from);
+  const entry = graph.now.get(to);
+  // A key neither side holds, such as a platform's optional binary pnpm leaves out, installs nothing either way. An
+  // importer can't reach such a key with a new version, because importerShapeProblem keeps the version before the
+  // suffix, and a snapshot can't, because a changed dependency goes through the rest of this walk.
+  if (!prior && !entry && from === to) return "";
+  if (!prior) return `main has no snapshot ${from}`;
+  if (!entry) return `the snapshot ${to} is missing`;
+  const before = snapshotDependencies(prior.body);
+  const after = snapshotDependencies(entry.body);
+  if (typeof before === "string") return `main's snapshot ${from} ${before}`;
+  if (typeof after === "string") return `the snapshot ${to} ${after}`;
+  const parent = baseOf(to);
+  for (const name of new Set([...before.deps.keys(), ...after.deps.keys()])) {
+    const was = before.deps.get(name);
+    const now = after.deps.get(name);
+    if (!now) return `the snapshot ${to} drops ${name}`;
+    if (was && was.heading !== now.heading) return `the snapshot ${to} moves ${name} to ${now.heading.trim()}`;
+    const target = childKey(name, now.value);
+    if (!target) return `the snapshot ${to} points ${name} at ${now.value}`;
+    if (packageOf(name, now.value) !== (was ? packageOf(name, was.value) : name)) {
+      return `the snapshot ${to} points ${name} at another package, ${baseOf(target)}`;
+    }
+    const peer = graph.peer(parent, name);
+    if (!was) {
+      if (now.heading !== peer?.heading) {
+        return `the snapshot ${to} adds ${name}, which isn't a peer ${parent} declares under that heading`;
+      }
+      const problem = policy.enter(target);
+      if (problem) return `the snapshot ${to} adds ${name} at ${problem}`;
+      continue;
+    }
+    const source = childKey(name, was.value);
+    if (source && baseOf(source) === baseOf(target)) {
+      const problem = walkProblem(graph, policy, source, target);
+      if (problem) return problem;
+      continue;
+    }
+    const problem = policy.move({ parent, name, from: source, to: target, peer });
+    if (problem) return `the snapshot ${to} moves ${name} from ${was.value} to ${now.value}: ${problem}`;
+  }
+  return "";
+}
+
+/**
+ * The rules for another harness's importer: a dependency, plain or peer, may move, and a peer appear, only to a
+ * snapshot the updated harness's own importer reaches. pnpm shares one resolution of a package across the workspace
+ * and moves a plain dependency to a newer release inside its range too, and the harnesses are test fixtures that
+ * already install whatever the updated harness resolves.
+ */
+function harnessPolicy(graph, own) {
+  const reached = (key) => (own.reaches.has(key) ? "" : `${key}, which isn't in the updated harness's own resolution`);
+  const policy = {
+    name: "harness",
+    // A peer that appears may also resolve to a snapshot main already holds, compared as any other.
+    enter: (key) => (graph.old.has(key) ? walkProblem(graph, policy, key, key) : reached(key)),
+    move: ({ to }) => reached(to),
+  };
+  return policy;
+}
+
+/**
+ * The rules for a workspace importer (the root's, a package's or an app's), which hold the tools CI and the release
+ * run. Only a peer may move, and only to one of the plan's bumps or to a newer release that the updated harness
+ * resolves and that the range the depending package declares admits, which is what pnpm does when an update brings a
+ * newer copy of an optional peer. A snapshot a moved peer lands on must be main's, compared as any other, or a new
+ * snapshot whose own dependencies are main's snapshots or bumps.
+ */
+function workspacePolicy(graph, bumps, own) {
+  const bump = (base) => bumps.some((b) => `${b.name}@${b.version}` === base);
+  // `admitted` says the caller has already accepted `key` as a bump or a newer release of a peer.
+  const fresh = (key, admitted) => {
+    if (graph.old.has(key)) return walkProblem(graph, policy, key, key);
+    if (!admitted && !bump(baseOf(key))) return `${key}, which is neither in main nor a planned bump`;
+    return memoized(graph, `fresh\0${key}`, () => {
+      const read = graph.read(graph.now, key);
+      if (!read) return `${key}, which has no snapshot`;
+      if (typeof read === "string") return `${key}, which ${read}`;
+      for (const [name, { value }] of read.deps) {
+        const child = childKey(name, value);
+        const nested = !child
+          ? `${value}, a workspace link`
+          : packageOf(name, value) !== name
+            ? `${baseOf(child)}, another package under the name ${name}`
+            : fresh(child, false);
+        if (nested) return `the new snapshot ${key}, which depends on ${nested}`;
+      }
+      return "";
+    });
+  };
+  const isNewerPeerInRange = ({ peer, from, to }) => {
+    const range = parseRange(peer.range);
+    const [was, now] = [parse(versionOf(baseOf(from ?? ""))), parse(versionOf(baseOf(to)))];
+    return Boolean(
+      own.bases.has(baseOf(to)) &&
+        graph.integrity(baseOf(to)) &&
+        range &&
+        was &&
+        now &&
+        compare(now, was) > 0 &&
+        satisfies(versionOf(baseOf(to)), range),
+    );
+  };
+  const policy = {
+    name: "workspace",
+    enter: (key) => fresh(key, false),
+    move(change) {
+      if (!change.peer) return `${change.name} isn't a peer of ${change.parent}, so it keeps its version`;
+      const base = baseOf(change.to);
+      if (bump(base)) return fresh(change.to, true);
+      if (!isNewerPeerInRange(change)) {
+        return `${base} is neither a planned bump nor a newer release the updated harness resolves inside ${change.parent}'s peer range`;
+      }
+      // No bump names this release, so checkUpdate asks the registry for its age and integrity before it passes.
+      graph.unbumped.set(base, graph.integrity(base));
+      return fresh(change.to, true);
+    },
+  };
+  return policy;
+}
+
+/**
+ * Reads the packages entry of `pkg` (such as `wrangler@4.160.1`), main's where it has one, for how it declares the
+ * peer `name`: the range, and the heading pnpm lists the resolved peer under in a snapshot (`optionalDependencies` for
+ * an optional peer). Returns undefined when the entry doesn't declare that peer.
+ */
+function declaredPeer(packages, pkg, name) {
+  const entry = packages.oldEntries.get(pkg) ?? packages.newEntries.get(pkg);
+  let section = "";
+  let current;
+  let range;
+  let optional = false;
+  for (const line of entry?.lines ?? []) {
+    if (/^ {4}\S/.test(line)) section = line;
+    const key = /^ {6}(?:'([^']+)'|([^\s:'"]+)):(?: (.*))?$/.exec(line);
+    if (key) current = key[1] ?? key[2];
+    if (section === "    peerDependencies:" && key && current === name) {
+      range = (key[3] ?? "").replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
+    }
+    if (section === "    peerDependenciesMeta:" && current === name && line === "        optional: true")
+      optional = true;
+  }
+  return range === undefined
+    ? undefined
+    : { range, heading: optional ? "    optionalDependencies:" : "    dependencies:" };
+}
+
+/**
+ * Says what is wrong with an importer that isn't the harness's own, or returns "". Its key, every specifier, every
+ * version before its peer suffix and the list of dependencies stay byte for byte; a resolved version may change only
+ * its suffix, in plain characters.
+ */
+function importerShapeProblem(name, prior, entry) {
+  const mask = (lines) => trimBlank(lines.map((line) => line.replace(RESOLVED_VERSION, "$1…")));
+  if (entry.key !== prior.key || mask(entry.lines) !== mask(prior.lines)) return `changes the ${name} importer`;
+  const old = new Set(prior.lines);
+  const bad = entry.lines.find((line) => !old.has(line) && RESOLVED_VERSION.test(line) && !RESOLVED_VALUE.test(line));
+  return bad === undefined ? "" : `the ${name} importer resolves a dependency to ${JSON.stringify(bad.trim())}`;
 }
 
 /**
  * Says what is wrong with an update's pnpm-lock.yaml, given main's text and the update's, and the plan's `bumps`.
  * - In the harness's own importer only its dependencies' specifiers and versions may change, to registry versions.
- * - In any other importer only the peers in a resolved version's parentheses may change: in another harness's, to a
- *   snapshot the updated harness reaches; in the workspace's own (the root, packages/* and apps/*), which hold the tools
- *   CI and the release run, only to exactly one of the bumps. The snapshot such a dependency moves to must be main's
- *   with nothing changed but the lines for those peers.
- * - In `packages` and `snapshots` an entry may be added or removed but never changed, because an existing entry may be
- *   one that main's other importers install. Every other section, such as `settings` and `overrides`, stays as it was.
- * - New entries must be plain lines, so no YAML construct can make them read differently to pnpm than to this check.
+ * - Every other importer keeps its specifiers and versions; only the peer suffixes of its resolved versions may change.
+ *   Then the check walks what each such importer installs in main and in the update side by side, snapshot by
+ *   snapshot, and holds every difference to that importer's rules: another harness's may move to what the updated
+ *   harness resolves, and the workspace's own (the root, packages/* and apps/*), which hold the tools CI and the
+ *   release run, only to the plan's bumps or a newer copy of a peer the updated harness brings (walkProblem).
+ * - In `packages` an entry may be added or removed but never changed. A snapshot may be added, removed or changed;
+ *   the walk above decides whether a change reaches another importer acceptably.
+ * - Every other section, such as `settings` and `overrides`, stays as it was.
+ * - New and changed entries must be plain lines, so no YAML construct can make them read differently to pnpm than to
+ *   this check.
+ * A workspace peer that moves to a release no bump names is added to `unbumped`, a Map from `name@version` to the
+ * integrity the lockfile gives it, for releaseProblems to check against the registry.
  */
-export function lockfileProblems(before, after, harness, bumps = []) {
+export function lockfileProblems(before, after, harness, bumps = [], unbumped = new Map()) {
   const file = "pnpm-lock.yaml";
   if (/[\t\r]/.test(after)) return [`${file}: holds a tab or a carriage return`];
   const top = (text) => splitAt(text.split("\n"), (line) => /^\S/.test(line));
@@ -817,12 +839,17 @@ export function lockfileProblems(before, after, harness, bumps = []) {
     if (section === "importers") continue;
     for (const [name, entry] of newEntries) {
       const prior = oldEntries.get(name);
-      if (prior) {
-        if (entry.key !== prior.key || entry.body !== prior.body) problems.push(`${file}: changes ${section} ${name}`);
-      } else if (!plainEntry(entry.lines)) {
-        problems.push(`${file}: the new ${section} entry ${name} holds a line pnpm doesn't write`);
+      if (prior && entry.key === prior.key && entry.body === prior.body) continue;
+      const read = section === "snapshots" ? snapshotDependencies(entry.body) : undefined;
+      if (prior && section === "packages") problems.push(`${file}: changes packages ${name}`);
+      else if (!plainEntry(entry.lines)) {
+        problems.push(
+          `${file}: the ${prior ? "changed" : "new"} ${section} entry ${name} holds a line pnpm doesn't write`,
+        );
       } else if (section === "snapshots" && !entry.lines.every(snapshotLine)) {
-        problems.push(`${file}: the new snapshot ${name} depends on something other than a registry version`);
+        problems.push(`${file}: the snapshot ${name} depends on something other than a registry version`);
+      } else if (section === "snapshots" && typeof read === "string") {
+        problems.push(`${file}: the snapshot ${name} ${read}`);
       } else if (section === "packages" && !registryResolved(entry.lines)) {
         problems.push(`${file}: the new package ${name} doesn't resolve from the npm registry by its integrity alone`);
       }
@@ -836,61 +863,94 @@ export function lockfileProblems(before, after, harness, bumps = []) {
   }
   const snaps = sections.get("snapshots") ?? { oldEntries: new Map(), newEntries: new Map() };
   const packages = sections.get("packages") ?? { oldEntries: new Map(), newEntries: new Map() };
-  const snapshots = {
+  const graph = {
     old: snaps.oldEntries,
     now: snaps.newEntries,
-    // An entry main has that the update keeps; the generic rule above refuses any change to it.
-    unchanged: (key) => snaps.oldEntries.has(key) && snaps.newEntries.get(key)?.body === snaps.oldEntries.get(key).body,
-    // Where a snapshot of `pkg` (such as `wrangler@4.160.1`) lists its resolved peer `name`, or undefined when the
-    // package's entry, main's where it has one, doesn't declare that peer.
-    peerHeading(pkg, name) {
-      const entry = packages.oldEntries.get(pkg) ?? packages.newEntries.get(pkg);
-      let section = "";
-      let declared = false;
-      let current;
-      let optional = false;
-      for (const line of entry?.lines ?? []) {
-        if (/^ {4}\S/.test(line)) section = line;
-        const key = /^ {6}(?:'([^']+)'|([^\s:'"]+)):(?: (.*))?$/.exec(line);
-        if (key) current = key[1] ?? key[2];
-        if (section === "    peerDependencies:" && key && current === name) declared = true;
-        if (section === "    peerDependenciesMeta:" && current === name && line === "        optional: true")
-          optional = true;
-      }
-      return declared ? (optional ? "    optionalDependencies:" : "    dependencies:") : undefined;
+    memo: new Map(),
+    read: (map, key) => {
+      const entry = map.get(key);
+      return entry && snapshotDependencies(entry.body);
     },
-    dependencies(key) {
-      const entry = snaps.newEntries.get(key);
-      const read = entry && snapshotDependencies(entry.body);
-      return read && typeof read !== "string"
-        ? [...read.deps].map(([name, { value }]) => ({ name, value }))
-        : undefined;
-    },
+    peer: (pkg, name) => declaredPeer(packages, pkg, name),
+    // The integrity a new packages entry resolves `pkg` by, or undefined.
+    integrity: (pkg) =>
+      packages.newEntries
+        .get(pkg)
+        ?.lines.map((line) => /^ {4}resolution: \{integrity: (\S+)\}$/.exec(line)?.[1])
+        .find(Boolean),
+    unbumped,
   };
   const own = `verify/${harness}`;
-  const resolution = ownResolution(newEntries.get(own), snapshots);
-  const workspace = workspacePolicy(bumps, resolution, snapshots);
-  const harnesses = harnessPolicy(bumps, resolution, snapshots);
-  const moved = [];
+  const resolution = ownResolution(newEntries.get(own), graph);
+  const workspace = workspacePolicy(graph, bumps, resolution);
+  const harnesses = harnessPolicy(graph, resolution);
+  const reported = new Set();
   for (const [name, entry] of newEntries) {
     const prior = oldEntries.get(name);
-    const problem =
-      name === own
-        ? ownImporterProblem(name, prior, entry)
-        : peerImporterProblem(name, prior, entry, name.startsWith("verify/") ? harnesses : workspace, moved);
-    if (problem) problems.push(`${file}: ${problem}`);
+    if (name === own) {
+      const problem = ownImporterProblem(name, prior, entry);
+      if (problem) problems.push(`${file}: ${problem}`);
+      continue;
+    }
+    const shape = importerShapeProblem(name, prior, entry);
+    if (shape) {
+      problems.push(`${file}: ${shape}`);
+      continue;
+    }
+    const policy = name.startsWith("verify/") ? harnesses : workspace;
+    const priorDeps = importerDependencies(prior.lines);
+    for (const [i, dep] of importerDependencies(entry.lines).entries()) {
+      const from = priorDeps[i].version && childKey(dep.name, priorDeps[i].version);
+      const to = dep.version && childKey(dep.name, dep.version);
+      if (!from || !to) continue;
+      const problem = walkProblem(graph, policy, from, to);
+      // A snapshot several importers share fails once; it is reported for the first importer that reaches it.
+      if (problem && !reported.has(problem)) {
+        reported.add(problem);
+        problems.push(`${file}: the ${name} importer's ${dep.name}: ${problem}`);
+      }
+    }
   }
-  // Several importers can move to one shared snapshot, which is checked, and reported, once.
-  const visited = new Set();
-  for (const move of moved) {
-    const problem = movedSnapshotProblem(move, snapshots, visited);
-    if (problem) problems.push(`${file}: the ${move.importer} importer's ${move.from}: ${problem}`);
+  return problems;
+}
+
+/**
+ * Says what is wrong with the releases a workspace peer moved to without a bump, given `unbumped` from
+ * lockfileProblems: each must be on the registry with the integrity the lockfile gives it, not deprecated, and at
+ * least MIN_AGE_DAYS old, the age rule the plan holds every bump to. `registry(name)` returns the package's registry
+ * document.
+ */
+export async function releaseProblems(unbumped, registry, now = Date.now()) {
+  const problems = [];
+  for (const [base, integrity] of unbumped) {
+    const [name, version] = [nameOf(base), versionOf(base)];
+    // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
+    if (!PACKAGE_NAME.test(name) || !parse(version)) {
+      problems.push(`pnpm-lock.yaml: a workspace peer moves to ${base}, which isn't a registry package and version`);
+      continue;
+    }
+    let doc;
+    try {
+      doc = await registry(name);
+    } catch (error) {
+      problems.push(`${base}: ${error?.message ?? error}`);
+      continue;
+    }
+    const published = Date.parse(doc?.time?.[version] ?? "");
+    const release = doc?.versions?.[version];
+    const where = `pnpm-lock.yaml: a workspace peer moves to ${base}, which no bump names, and`;
+    if (!release || Number.isNaN(published)) problems.push(`${where} the registry doesn't hold it`);
+    else if (release.dist?.integrity !== integrity) problems.push(`${where} its integrity isn't the registry's`);
+    else if (release.deprecated) problems.push(`${where} the registry marks it deprecated`);
+    else if (now - published < MIN_AGE_DAYS * 86_400_000) {
+      problems.push(`${where} it is younger than ${MIN_AGE_DAYS} days`);
+    }
   }
   return problems;
 }
 
 /** Reads the change from `base` to `head` in the git checkout at `root` and returns every problem with it. */
-function checkUpdate(root, harness, base, head, bumpsText) {
+async function checkUpdate(root, harness, base, head, bumpsText) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const entries = parseRawDiff(git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head));
   const problems = updateProblems(entries, harness);
@@ -907,13 +967,22 @@ function checkUpdate(root, harness, base, head, bumpsText) {
   const show = (rev, file) => git("show", `${rev}:${file}`);
   problems.push(...manifestProblems(show(base, manifest), show(head, manifest), bumps).map((p) => `${manifest}: ${p}`));
   if (changed.has("pnpm-lock.yaml")) {
-    problems.push(...lockfileProblems(show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml"), harness, bumps));
+    const unbumped = new Map();
+    problems.push(
+      ...lockfileProblems(show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml"), harness, bumps, unbumped),
+    );
+    // Only a lockfile that passes needs the registry, so a refused patch makes no request.
+    if (problems.length === 0) problems.push(...(await releaseProblems(unbumped, registryEntry)));
   }
   return problems;
 }
 
 async function registryEntry(name) {
-  const res = await fetch(`${REGISTRY}/${name.replace("/", "%2F")}`, { headers: { accept: "application/json" } });
+  // A stalled registry fails the request after a minute rather than holding the job to its own time limit.
+  const res = await fetch(`${REGISTRY}/${name.replace("/", "%2F")}`, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(60_000),
+  });
   if (!res.ok) throw new Error(`npm registry: ${name}: HTTP ${res.status}`);
   return res.json();
 }
@@ -1029,7 +1098,7 @@ const [command, arg, ...rest] = process.argv.slice(2);
 if (command === "plan") await plan();
 else if (command === "apply" && arg && rest.length === 1) await apply(arg, rest[0]);
 else if (command === "check" && arg && rest.length === 3) {
-  const problems = checkUpdate(process.cwd(), arg, ...rest);
+  const problems = await checkUpdate(process.cwd(), arg, ...rest);
   for (const problem of problems) process.stderr.write(`${commandLine("error", `sdk-updates check: ${problem}`)}\n`);
   if (problems.length > 0) process.exit(1);
   process.stdout.write(`The ${arg} update changes only its pins, its results and the lockfile.\n`);

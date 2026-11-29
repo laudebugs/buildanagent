@@ -29,6 +29,7 @@ import {
   parseRange,
   planBumps,
   planMatrix,
+  releaseProblems,
   satisfies,
   updateProblems,
 } from "./sdk-updates.mjs";
@@ -525,6 +526,8 @@ describe("lockfileProblems", () => {
     assert.deepEqual(lockfileProblems(LOCK, BUMPED, "pi"), []);
   });
 
+  // Every entry pnpm writes passes the rules for a new or changed entry. Main here lacks snapshots its own importers
+  // reach, which the walk of each importer refuses, so only the entry rules' problems are compared.
   test("accepts the repository's own lockfile with any of its entries new", () => {
     const lock = readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8");
     for (const parity of [0, 1]) {
@@ -536,7 +539,8 @@ describe("lockfileProblems", () => {
         else if (/^(packages|snapshots):$/.test(section) && /^ {2}\S/.test(line)) skip = n++ % 2 === parity;
         return !skip;
       });
-      assert.deepEqual(lockfileProblems(lines.join("\n"), lock, "pi"), []);
+      const entryProblems = lockfileProblems(lines.join("\n"), lock, "pi").filter((p) => !/ importer's /.test(p));
+      assert.deepEqual(entryProblems, []);
     }
   });
 
@@ -576,7 +580,7 @@ describe("lockfileProblems", () => {
     [
       "rewrites an existing snapshot",
       (t) => t.replace("  typescript@7.0.2: {}", "  typescript@7.0.2:\n    dependencies:\n      evil: 1.0.0"),
-      /changes snapshots typescript@7\.0\.2/,
+      /the \. importer's typescript: the snapshot typescript@7\.0\.2 adds evil, which isn't a peer/,
     ],
     [
       "respells an existing package to list it twice",
@@ -631,7 +635,7 @@ describe("lockfileProblems", () => {
     [
       "points another harness's peer at a local path",
       (t) => t.replace("version: 3.0.0(peer@2.0.0)", "version: 3.0.0(peer@file:x)"),
-      /verify\/other importer.s sdk-x: peer peer@file:x isn.t a registry version/,
+      /the verify\/other importer resolves a dependency to "version: 3\.0\.0\(peer@file:x\)"/,
     ],
     [
       "gives a new snapshot a local dependency",
@@ -807,7 +811,7 @@ snapshots:
     );
     assert.match(
       problems(patch),
-      /points @cloudflare\/workers-types at the new snapshot @cloudflare\/workers-types@5\.20261115\.1, which depends on left-pad@1\.3\.0, which is neither in main/,
+      /adds @cloudflare\/workers-types at the new snapshot @cloudflare\/workers-types@5\.20261115\.1, which depends on left-pad@1\.3\.0, which is neither in main nor a planned bump/,
     );
     // A dependency main already holds unchanged is main's code, and passes.
     assert.equal(problems(honest({ workersSnapshot: "\n    dependencies:\n      left-pad: 1.0.0" })), "");
@@ -819,7 +823,7 @@ snapshots:
     assert.equal(lines.length, 1, lines.join("\n"));
     assert.match(
       lines[0],
-      /the apps\/docs importer's wrangler@4\.160\.1\(@types\/node@26\.6\.6\): the snapshot .* changes more than/,
+      /the apps\/docs importer's wrangler: the snapshot wrangler@4\.160\.1\(@cloudflare\/workers-types@5\.20261115\.1\)\(@types\/node@26\.6\.6\) adds evil, which isn't a peer/,
     );
   });
 
@@ -854,7 +858,10 @@ snapshots:
     ],
   ]) {
     test(`refuses a moved snapshot that ${name}`, () => {
-      assert.match(problems(honest({ body })), /changes more than|lists @cloudflare\/workers-types twice/);
+      assert.match(
+        problems(honest({ body })),
+        /isn't a peer|which pnpm doesn't write|moves fsevents to|drops workerd|lists @cloudflare\/workers-types twice/,
+      );
     });
   }
 
@@ -872,31 +879,51 @@ snapshots:
     assert.equal(problems(withPeer(WORKERS)), "");
     assert.match(
       problems(withPeer("left-pad@1.0.0")),
-      /changes miniflare's peers: peer left-pad@1\.0\.0 isn't one of the planned bumps/,
+      /the snapshot miniflare@4\.20261110\.0\(left-pad@1\.0\.0\) adds left-pad, which isn't a peer/,
     );
   });
 
   for (const [name, version, message] of [
     [
-      "names a longer version than the bump",
+      "names a snapshot the lockfile lacks",
       "4.160.1(@cloudflare/workers-types@5.20261115.10)(@types/node@26.6.6)",
-      /isn't one of the planned bumps/,
+      /wrangler@4\.160\.1\(@cloudflare\/workers-types@5\.20261115\.10\)\(@types\/node@26\.6\.6\) is missing/,
     ],
     [
       "names an npm alias",
       "4.160.1(@cloudflare/workers-types@npm:evil@1.0.0)(@types/node@26.6.6)",
-      /isn't a registry version/,
+      /the apps\/docs importer resolves a dependency to "version: 4\.160\.1\(@cloudflare\/workers-types@npm:evil/,
     ],
     ["quotes the version", `'4.160.1(${WORKERS})(@types/node@26.6.6)'`, /changes the apps\/docs importer$/m],
-    ["uses a YAML anchor", `4.160.1(&a ${WORKERS})(@types/node@26.6.6)`, /isn't a registry version/],
-    ["uses a flow mapping", `4.160.1({${WORKERS}})(@types/node@26.6.6)`, /isn't a registry version/],
-    ["nests an unbalanced group", `4.160.1(${WORKERS}(x@1.0.0)(@types/node@26.6.6)`, /aren't a list pnpm writes/],
+    [
+      "uses a YAML anchor",
+      `4.160.1(&a ${WORKERS})(@types/node@26.6.6)`,
+      /the apps\/docs importer resolves a dependency to "version: 4\.160\.1\(&a/,
+    ],
+    [
+      "uses a flow mapping",
+      `4.160.1({${WORKERS}})(@types/node@26.6.6)`,
+      /the apps\/docs importer resolves a dependency to "version: 4\.160\.1\(\{/,
+    ],
+    [
+      "nests an unbalanced group, so it names no snapshot",
+      `4.160.1(${WORKERS}(x@1.0.0)(@types/node@26.6.6)`,
+      /is missing/,
+    ],
   ]) {
     test(`refuses a workspace importer whose peer ${name}`, () => {
       const patch = honest().replace(`version: 4.160.1(${WORKERS})(@types/node@26.6.6)`, `version: ${version}`);
       assert.match(problems(patch), message);
     });
   }
+
+  test("reads what a suffix names, not the suffix: a peer that really moves to a release no bump names is refused", () => {
+    const longer = honest().replaceAll("5.20261115.1", "5.20261115.10");
+    assert.match(
+      problems(longer),
+      /@cloudflare\/workers-types@5\.20261115\.10, which is neither in main nor a planned bump/,
+    );
+  });
 
   test("refuses another harness's peer that the updated harness doesn't resolve, and accepts one it does", () => {
     const evil = honest()
@@ -906,10 +933,7 @@ snapshots:
         "  sdk-x@3.0.0(evil@9.9.9):\n    dependencies:\n      evil: 9.9.9\n",
       )
       .replace("  x@1.0.0: {}", "  evil@9.9.9: {}\n\n  x@1.0.0: {}");
-    assert.match(
-      problems(evil),
-      /verify\/other importer's sdk-x: peer evil@9\.9\.9 isn't in the updated harness's own resolution/,
-    );
+    assert.match(problems(evil), /verify\/other importer's sdk-x: the snapshot sdk-x@3\.0\.0\(evil@9\.9\.9\) drops x/);
     const shared = honest()
       .replace("specifier: 1.0.0\n        version: 1.0.0\n", "specifier: 2.0.0\n        version: 2.0.0\n")
       .replace("version: 3.0.0(x@1.0.0)", "version: 3.0.0(x@2.0.0)")
@@ -925,13 +949,21 @@ snapshots:
       "  sdk-x@3.0.0(x@2.0.0):\n    dependencies:\n      x: 2.0.0\n",
       "  sdk-x@3.0.0(x@2.0.0):\n    dependencies:\n      evil: 9.9.9\n      x: 2.0.0\n",
     );
-    assert.match(problems(more), /the snapshot sdk-x@3\.0\.0\(x@2\.0\.0\) changes more than/);
+    assert.match(problems(more), /the snapshot sdk-x@3\.0\.0\(x@2\.0\.0\) adds evil, which isn't a peer/);
   });
 
   test("refuses peer groups that aren't the plan's bumps, and any change with no bumps", () => {
-    assert.match(problems(honest(), parseBumps("miniflare@5.20261113.0-beta")), /isn't one of the planned bumps/);
-    const wrong = honest().replaceAll(WORKERS, "@cloudflare/workers-types@5.20261116.0");
-    assert.match(problems(wrong), /peer @cloudflare\/workers-types@5\.20261116\.0 isn't one of the planned bumps/);
+    assert.match(
+      problems(honest(), parseBumps("miniflare@5.20261113.0-beta")),
+      /adds @cloudflare\/workers-types at @cloudflare\/workers-types@5\.20261115\.1, which is neither in main nor a planned bump/,
+    );
+    const wrong = honest()
+      .replaceAll(WORKERS, "@cloudflare/workers-types@5.20261116.0")
+      .replaceAll("5.20261115.1", "5.20261116.0");
+    assert.match(
+      problems(wrong),
+      /@cloudflare\/workers-types@5\.20261116\.0, which is neither in main nor a planned bump/,
+    );
   });
 
   test("refuses a changed specifier, base version or dependency list in a workspace importer", () => {
@@ -948,15 +980,341 @@ snapshots:
     assert.match(problems(link), /changes the apps\/docs importer$/m);
   });
 
-  test("keeps an importer that fails out of the moved snapshots, so its snapshot isn't reported", () => {
-    // apps/manual moves wrangler but also changes its specifier; only apps/docs's move is followed.
-    const patch = honest({ body: wranglerBody(undefined, "      evil: 1.0.0\n"), apps: ["manual"] }).replace(
+  test("reports an importer whose own lines change for that alone, and still walks the others", () => {
+    // apps/manual also changes its specifier, so its snapshots aren't walked; apps/docs's are, and fail.
+    const patch = honest({ body: wranglerBody(undefined, "      evil: 1.0.0\n") }).replace(
       "  apps/manual:\n    devDependencies:\n      wrangler:\n        specifier: 4.160.1",
       "  apps/manual:\n    devDependencies:\n      wrangler:\n        specifier: 4.160.2",
     );
     const lines = problems(patch).split("\n");
-    assert.deepEqual(lines, ["pnpm-lock.yaml: changes the apps/manual importer"]);
+    assert.equal(lines.length, 2, lines.join("\n"));
+    assert.match(lines[0], /the apps\/docs importer's wrangler: .* adds evil, which isn't a peer/);
+    assert.equal(lines[1], "pnpm-lock.yaml: changes the apps/manual importer");
   });
+});
+
+describe("lockfileProblems on what pnpm rewrites across the workspace", () => {
+  // A lockfile shaped like main's on 2026-11-29: packages/agent-safety's agents, whose peers pnpm writes as a hash,
+  // reaches openai with undici as an optional peer; verify/langchain's lc depends on @anthropic-ai/sdk and openai; and
+  // verify/pi, the harness under update, resolves undici too.
+  const HASH = "2f4675bd8f94d91ddec514aafb57adb7";
+  const NEW_HASH = "b19e3f720e11176da3afd0b75b5828c4";
+  const optionalUndici = `    peerDependencies:\n      undici: '>=5 <9'\n    peerDependenciesMeta:\n      undici:\n        optional: true\n`;
+  const MAIN = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+
+importers:
+
+  packages/agent-safety:
+    devDependencies:
+      agents:
+        specifier: 0.33.0
+        version: 0.33.0(${HASH})
+
+  verify/langchain:
+    dependencies:
+      lc:
+        specifier: 1.6.5
+        version: 1.6.5
+
+  verify/pi:
+    dependencies:
+      pi-ai:
+        specifier: 1.5.2
+        version: 1.5.2(undici@8.12.3)
+
+packages:
+
+  '@anthropic-ai/sdk@1.8.0':
+    resolution: {integrity: sha512-c2RrOA==}
+
+  agents@0.33.0:
+    resolution: {integrity: sha512-YWdlbnRz}
+
+  lc@1.6.5:
+    resolution: {integrity: sha512-bGM=}
+
+  nanoid@5.1.16:
+    resolution: {integrity: sha512-bmFubw==}
+
+  openai@7.19.0:
+    resolution: {integrity: sha512-b2FpMTk=}
+${optionalUndici}
+  openai@7.57.0:
+    resolution: {integrity: sha512-b2FpNTc=}
+${optionalUndici}
+  pi-ai@1.5.2:
+    resolution: {integrity: sha512-cGkxNTI=}
+${optionalUndici}
+  undici@8.12.3:
+    resolution: {integrity: sha512-dTM=}
+
+snapshots:
+
+  '@anthropic-ai/sdk@1.8.0': {}
+
+  agents@0.33.0(${HASH}):
+    dependencies:
+      nanoid: 5.1.16
+      openai: 7.19.0(undici@8.12.3)
+
+  lc@1.6.5:
+    dependencies:
+      '@anthropic-ai/sdk': 1.8.0
+      openai: 7.57.0(undici@8.12.3)
+
+  nanoid@5.1.16: {}
+
+  openai@7.19.0(undici@8.12.3):
+    optionalDependencies:
+      undici: 8.12.3
+
+  openai@7.57.0(undici@8.12.3):
+    optionalDependencies:
+      undici: 8.12.3
+
+  pi-ai@1.5.2(undici@8.12.3):
+    dependencies:
+      '@anthropic-ai/sdk': 1.8.0
+    optionalDependencies:
+      undici: 8.12.3
+
+  undici@8.12.3: {}
+`;
+  const bumps = parseBumps("pi-ai@1.6.0");
+  // What pnpm writes for pi-ai 1.6.0, which brings @anthropic-ai/sdk 1.12.0 and undici 8.12.4. pnpm resolves the
+  // optional undici peer to the newest copy in the workspace, so agents' openai moves to 8.12.4 under a new hash, and
+  // lc keeps its key but follows the newer @anthropic-ai/sdk and undici; nanoid is marked optional for the test's sake.
+  const honest = ({ undici = "8.12.4", workspaceUndici = undici, agents = "", anthropic = "1.12.0" } = {}) =>
+    MAIN.replace(`version: 0.33.0(${HASH})`, `version: 0.33.0(${NEW_HASH})`)
+      .replace(
+        "specifier: 1.5.2\n        version: 1.5.2(undici@8.12.3)",
+        `specifier: 1.6.0\n        version: 1.6.0(undici@${undici})`,
+      )
+      .replace(
+        "  pi-ai@1.5.2:\n    resolution: {integrity: sha512-cGkxNTI=}\n",
+        "  pi-ai@1.6.0:\n    resolution: {integrity: sha512-cGkxNjA=}\n",
+      )
+      .replace(
+        "  undici@8.12.3:\n    resolution: {integrity: sha512-dTM=}\n",
+        [...new Set([undici, workspaceUndici])]
+          .map((v) => `  undici@${v}:\n    resolution: {integrity: sha512-dT${v.length}=}\n`)
+          .join("\n"),
+      )
+      .replace(
+        "  agents@0.33.0:\n",
+        `  '@anthropic-ai/sdk@${anthropic}':\n    resolution: {integrity: sha512-c2RrMTI=}\n\n  agents@0.33.0:\n`,
+      )
+      .replace(/\nsnapshots:\n[\s\S]*$/, "\nsnapshots:\n")
+      .concat(
+        `
+  '@anthropic-ai/sdk@${anthropic}': {}
+
+  agents@0.33.0(${NEW_HASH}):
+    dependencies:
+      nanoid: 5.1.16
+      openai: 7.19.0(undici@${workspaceUndici})${agents}
+
+  lc@1.6.5:
+    dependencies:
+      '@anthropic-ai/sdk': ${anthropic}
+      openai: 7.57.0(undici@${undici})
+
+  nanoid@5.1.16:
+    optional: true
+
+  openai@7.19.0(undici@${workspaceUndici}):
+    optionalDependencies:
+      undici: ${workspaceUndici}
+
+  openai@7.57.0(undici@${undici}):
+    optionalDependencies:
+      undici: ${undici}
+
+  pi-ai@1.6.0(undici@${undici}):
+    dependencies:
+      '@anthropic-ai/sdk': 1.12.0
+    optionalDependencies:
+      undici: ${undici}
+${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).join("")}`,
+      );
+  const problems = (after) => lockfileProblems(MAIN, after, "pi", bumps).join("\n");
+
+  test("accepts the honest pi update: a new peer hash, a newer optional peer, and lc following the newer releases", () => {
+    assert.equal(problems(honest()), "");
+  });
+
+  test("hands the registry check each workspace peer that moved to a release no bump names, with its integrity", () => {
+    const unbumped = new Map();
+    assert.deepEqual(lockfileProblems(MAIN, honest(), "pi", bumps, unbumped), []);
+    assert.deepEqual([...unbumped], [["undici@8.12.4", "sha512-dT6="]]);
+  });
+
+  test("releaseProblems passes a release old enough with the registry's integrity, and refuses anything else", async () => {
+    const now = Date.parse("2026-11-29T00:00:00Z");
+    const doc = (time, integrity = "sha512-dT6=", deprecated) => ({
+      time: { "8.12.4": time },
+      versions: { "8.12.4": { dist: { integrity }, ...(deprecated ? { deprecated } : {}) } },
+    });
+    const check = (registryDoc) =>
+      releaseProblems(new Map([["undici@8.12.4", "sha512-dT6="]]), async () => registryDoc, now);
+    assert.deepEqual(await check(doc("2026-11-05T08:55:59Z")), []);
+    assert.match(
+      (await check(doc("2026-11-25T00:00:00Z"))).join(),
+      /undici@8\.12\.4, which no bump names, and it is younger than 7 days/,
+    );
+    assert.match(
+      (await check(doc("2026-11-05T00:00:00Z", "sha512-ZXZpbA=="))).join(),
+      /its integrity isn't the registry's/,
+    );
+    assert.match((await check(doc("2026-11-05T00:00:00Z", "sha512-dT6=", "use 9"))).join(), /marks it deprecated/);
+    assert.match((await check({ time: {}, versions: {} })).join(), /the registry doesn't hold it/);
+    const failing = await releaseProblems(new Map([["undici@8.12.4", "x"]]), async () => {
+      throw new Error("npm registry: undici: HTTP 503");
+    });
+    assert.deepEqual(failing, ["undici@8.12.4: npm registry: undici: HTTP 503"]);
+    let asked = false;
+    const crafted = await releaseProblems(new Map([["a/../x@1.0.0", "x"]]), async () => {
+      asked = true;
+    });
+    assert.match(crafted.join(), /a\/\.\.\/x@1\.0\.0, which isn't a registry package and version/);
+    assert.equal(asked, false, "a name that isn't a package's never reaches the registry");
+  });
+
+  for (const [name, edit, message] of [
+    [
+      "hides a version change of a workspace tool's dependency behind the new hash",
+      (t) =>
+        t
+          .replace(`      nanoid: 5.1.16\n      openai: 7.19.0`, "      nanoid: 5.1.17\n      openai: 7.19.0")
+          .replace(
+            "  nanoid@5.1.16:\n    optional: true\n",
+            "  nanoid@5.1.16:\n    optional: true\n\n  nanoid@5.1.17: {}\n",
+          )
+          .replace(
+            "  openai@7.19.0:\n",
+            "  nanoid@5.1.17:\n    resolution: {integrity: sha512-bmFubzE=}\n\n  openai@7.19.0:\n",
+          ),
+      /packages\/agent-safety importer's agents: the snapshot agents@0\.33\.0\(b19e3f720e11176da3afd0b75b5828c4\) moves nanoid from 5\.1\.16 to 5\.1\.17: nanoid isn't a peer of agents@0\.33\.0/,
+    ],
+    [
+      "adds a package to a workspace tool behind the new hash",
+      (t) =>
+        t
+          .replace(
+            `      openai: 7.19.0(undici@8.12.4)\n\n  lc`,
+            "      evil: 1.0.0\n      openai: 7.19.0(undici@8.12.4)\n\n  lc",
+          )
+          .replace(
+            "  nanoid@5.1.16:\n    optional: true\n",
+            "  evil@1.0.0: {}\n\n  nanoid@5.1.16:\n    optional: true\n",
+          )
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@1.0.0:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          ),
+      /agents@0\.33\.0\(b19e3f720e11176da3afd0b75b5828c4\) adds evil, which isn't a peer agents@0\.33\.0 declares/,
+    ],
+    [
+      "moves another harness's dependency to a release the updated harness doesn't resolve",
+      () => honest({ anthropic: "1.13.0" }),
+      /verify\/langchain importer's lc: the snapshot lc@1\.6\.5 moves @anthropic-ai\/sdk from 1\.8\.0 to 1\.13\.0: @anthropic-ai\/sdk@1\.13\.0, which isn't in the updated harness's own resolution/,
+    ],
+    [
+      "moves a workspace tool's peer to an older release",
+      () => honest({ undici: "8.12.2" }),
+      /packages\/agent-safety importer's agents: the snapshot openai@7\.19\.0\(undici@8\.12\.2\) moves undici from 8\.12\.3 to 8\.12\.2: undici@8\.12\.2 is neither a planned bump nor a newer release/,
+    ],
+    [
+      "moves a workspace tool's peer outside the range its package declares",
+      () => honest({ undici: "9.0.0" }),
+      /packages\/agent-safety importer's agents: .* moves undici from 8\.12\.3 to 9\.0\.0: undici@9\.0\.0 is neither a planned bump nor a newer release/,
+    ],
+    [
+      "moves a workspace tool's peer to a release the updated harness doesn't resolve",
+      () => honest({ workspaceUndici: "8.12.5" }),
+      /packages\/agent-safety importer's agents: .* moves undici from 8\.12\.3 to 8\.12\.5: undici@8\.12\.5 is neither a planned bump nor a newer release/,
+    ],
+    [
+      "rewrites the integrity of a package a workspace tool installs",
+      (t) => t.replace("sha512-b2FpMTk=", "sha512-ZXZpbA=="),
+      /changes packages openai@7\.19\.0/,
+    ],
+    [
+      "aliases a workspace tool's peer to another package the updated harness resolves",
+      (t) =>
+        t
+          .replace(
+            "  openai@7.19.0(undici@8.12.4):\n    optionalDependencies:\n      undici: 8.12.4\n",
+            "  openai@7.19.0(undici@8.12.4):\n    optionalDependencies:\n      undici: evil@8.12.4\n",
+          )
+          .replace(
+            "      '@anthropic-ai/sdk': 1.12.0\n    optionalDependencies:",
+            "      '@anthropic-ai/sdk': 1.12.0\n      evil: 8.12.4\n    optionalDependencies:",
+          )
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@8.12.4:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          )
+          .replace("  lc@1.6.5:\n    dependencies:", "  evil@8.12.4: {}\n\n  lc@1.6.5:\n    dependencies:"),
+      /the snapshot openai@7\.19\.0\(undici@8\.12\.4\) points undici at another package, evil@8\.12\.4/,
+    ],
+    [
+      "hides a dependency of a new snapshot in a flow mapping",
+      (t) =>
+        t
+          .replace("\n  undici@8.12.4: {}\n", "\n  undici@8.12.4:\n    dependencies: {evil: 1.0.0}\n")
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@1.0.0:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          ),
+      /the snapshot undici@8\.12\.4 holds "dependencies: \{evil: 1\.0\.0\}", which pnpm doesn't write/,
+    ],
+    [
+      "drops a workspace tool's dependency, so Node would find a hoisted copy",
+      (t) =>
+        t.replace(`      nanoid: 5.1.16\n      openai: 7.19.0(undici@8.12.4)`, "      openai: 7.19.0(undici@8.12.4)"),
+      /agents@0\.33\.0\(b19e3f720e11176da3afd0b75b5828c4\) drops nanoid/,
+    ],
+    [
+      "drops another harness's dependency",
+      (t) =>
+        t.replace(
+          "  lc@1.6.5:\n    dependencies:\n      '@anthropic-ai/sdk': 1.12.0\n",
+          "  lc@1.6.5:\n    dependencies:\n",
+        ),
+      /the snapshot lc@1\.6\.5 drops @anthropic-ai\/sdk/,
+    ],
+    [
+      "adds a package to another harness's snapshot",
+      (t) =>
+        t
+          .replace(
+            "      '@anthropic-ai/sdk': 1.12.0\n      openai: 7.57.0",
+            "      '@anthropic-ai/sdk': 1.12.0\n      evil: 1.0.0\n      openai: 7.57.0",
+          )
+          .replace(
+            "  lc@1.6.5:\n    resolution",
+            "  evil@1.0.0:\n    resolution: {integrity: sha512-ZXZpbA==}\n\n  lc@1.6.5:\n    resolution",
+          )
+          .replace("  lc@1.6.5:\n    dependencies:", "  evil@1.0.0: {}\n\n  lc@1.6.5:\n    dependencies:"),
+      /verify\/langchain importer's lc: the snapshot lc@1\.6\.5 adds evil, which isn't a peer lc@1\.6\.5 declares/,
+    ],
+    [
+      "gives an existing snapshot a line pnpm doesn't write in a snapshot",
+      (t) =>
+        t.replace("  nanoid@5.1.16:\n    optional: true\n", "  nanoid@5.1.16:\n    optional: true\n    hasBin: true\n"),
+      /the snapshot nanoid@5\.1\.16 holds "hasBin: true", which pnpm doesn't write/,
+    ],
+  ]) {
+    test(`refuses a patch that ${name}`, () => {
+      const after = edit(honest());
+      assert.notEqual(after, honest(), "the edit applies");
+      assert.match(problems(after), message);
+    });
+  }
 });
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
