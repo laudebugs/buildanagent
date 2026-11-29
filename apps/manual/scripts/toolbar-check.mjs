@@ -25,7 +25,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { browserEnv, loadPlaywright, selectIn, serveDist, waitForOffer } from "./lib/browser-check.mjs";
+import { browserEnv, loadPlaywright, selectIn, serveDist, showBars, waitForOffer } from "./lib/browser-check.mjs";
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const shots = arg("--shots");
@@ -128,7 +128,6 @@ async function layout(page, width) {
     const r = element.getBoundingClientRect();
     return {
       role: element.querySelector("[role]")?.getAttribute("role"),
-      name: element.querySelector("[role]")?.getAttribute("aria-label"),
       landmark: element.localName === "nav" && element.getAttribute("aria-label"),
       top: r.top,
       bottom: r.bottom,
@@ -140,8 +139,8 @@ async function layout(page, width) {
     };
   }, BAR);
   check(
-    bar.role === "toolbar" && bar.name === "Reading tools" && bar.landmark === "Reading tools",
-    'the toolbar is a role="toolbar" named Reading tools, inside a navigation landmark of that name',
+    bar.role === "toolbar" && bar.landmark === "Reading tools",
+    'the toolbar is a role="toolbar" row inside a navigation landmark named Reading tools',
   );
   check(
     Math.abs(bar.bottom - 780) <= 0.5 && Math.abs(bar.height - 56) <= 0.5 && Math.abs(bar.width - width) <= 0.5,
@@ -312,9 +311,7 @@ async function notes(page) {
     await page.evaluate((bar) => getComputedStyle(document.querySelector(bar)).visibility === "visible", BAR),
     "the toolbar no longer steps aside once the sheet closes",
   );
-  await page.evaluate(() => window.scrollBy(0, -80));
-  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-header-hidden"));
-  await settle(page);
+  await showBars(page);
   check(await barInView(page), "and the first scroll up brings it back");
   const count = await page.textContent(TOOL("[data-tool-notes-count]"));
   const name = await page.getAttribute(TOOL("[data-tool-notes]"), "aria-label");

@@ -1,6 +1,7 @@
 // The sticky header's script: the phone menu, the phone search panel, the phone toolbar at the window's foot, the
-// hide-on-scroll rule both bars follow and the reading progress line. The decisions live in header-state.ts; this file reads the page, calls them and applies the answers. Without
-// JavaScript the buttons this file shows stay hidden, the header stays shown, and the progress line stays empty.
+// hide-on-scroll rule both bars follow and the reading progress line. The decisions live in header-state.ts; this file
+// reads the page, calls them and applies the answers. Without JavaScript the buttons this file shows stay hidden, the
+// header stays shown, and the progress line stays empty.
 //
 // It has one passive scroll listener, which only asks for an animation frame; the frame reads the scroll position and
 // the cached measurements, then writes one attribute and one transform. Nothing is measured while scrolling except the
@@ -179,17 +180,14 @@ toolbar?.addEventListener("keydown", (event) => {
   const at = list.indexOf(document.activeElement as HTMLElement);
   if (at < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
   const last = list.length - 1;
-  const next =
-    event.key === "ArrowRight"
-      ? (at + 1) % list.length
-      : event.key === "ArrowLeft"
-        ? (at + last) % list.length
-        : event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? last
-            : -1;
-  if (next < 0) return;
+  const moves: Record<string, number> = {
+    ArrowRight: (at + 1) % list.length,
+    ArrowLeft: (at + last) % list.length,
+    Home: 0,
+    End: last,
+  };
+  const next = moves[event.key];
+  if (next === undefined) return;
   event.preventDefault();
   list[next]?.focus();
 });

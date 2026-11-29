@@ -170,17 +170,23 @@ export async function selectIn(page, paragraphIndex, from, length) {
 }
 
 /**
+ * Brings a phone's header and toolbar back when a scroll down slid them away, as a reader does: a 40px scroll up,
+ * well past header-state.ts's 8px threshold. It waits for the attribute to go rather than for a fixed time, because
+ * the change lands on the next animation frame, which a loaded machine can delay, and then for the 0.2s slide.
+ */
+export async function showBars(page) {
+  if (!(await page.evaluate(() => document.documentElement.hasAttribute("data-header-hidden")))) return;
+  await page.evaluate(() => window.scrollBy(0, -40));
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-header-hidden"));
+  await page.waitForTimeout(300);
+}
+
+/**
  * Clicks the button matching `selector` that the reader can see: a header button on a desktop, or on a phone the
- * toolbar's tool at the window's foot (src/components/SiteHeader.astro). The toolbar slides away with the header while
- * the reader scrolls down, so this first scrolls up a little, as a reader does, to bring both back.
+ * toolbar's tool at the window's foot (src/components/SiteHeader.astro), which `showBars` first brings back.
  */
 export async function clickShown(page, selector) {
-  if (await page.evaluate(() => document.documentElement.hasAttribute("data-header-hidden"))) {
-    await page.evaluate(() => window.scrollBy(0, -40));
-    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-header-hidden"));
-    // The toolbar slides back in 0.2s.
-    await page.waitForTimeout(300);
-  }
+  await showBars(page);
   await page.click(`${selector}:visible`);
 }
 

@@ -21,7 +21,8 @@ import ThemePicker from "./ThemePicker.astro";
 // src/scripts/playground.ts the Try it button and public/scripts/notes.js the Notes button. A tool whose script does
 // not run is therefore missing, never disabled. The toolbar sits outside the header, because a fixed element inside the
 // header would move with the header's own transform. A navigation landmark holds it, so no part of the page sits
-// outside a landmark; the toolbar role goes on the row inside, as a nav element cannot take it.
+// outside a landmark; the toolbar role goes on the row inside, as a nav element cannot take it. The landmark's name,
+// "Reading tools", is the one a screen reader announces, so the row carries no second copy of it.
 const bookLinks = [
   { label: "Contents", href: "/" },
   { label: "Glossary", href: "/glossary/" },
@@ -111,7 +112,7 @@ const wordmark = SITE_CHROME.sites.manual;
   </nav>
 </header>
 <nav class="tool-bar" aria-label="Reading tools" data-tool-bar>
-  <div class="tool-bar__tools" role="toolbar" aria-label="Reading tools" aria-orientation="horizontal">
+  <div class="tool-bar__tools" role="toolbar" aria-orientation="horizontal">
     <a class="tool-bar__tool" href="/" data-tool-contents>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>
       <span class="tool-bar__label">Contents</span>

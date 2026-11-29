@@ -1,7 +1,7 @@
 // The two decisions behind the sticky header, as pure functions: whether a phone's header and its toolbar at the
-// window's foot are hidden after a scroll, and
-// how far through a chapter a reader is. They read no DOM and no clock, so a unit test can run them over a scroll
-// trace. scripts/header.ts is the thin DOM wrapper that feeds them and applies their answers.
+// window's foot are hidden after a scroll, and how far through a chapter a reader is. They read no DOM and no clock, so
+// a unit test can run them over a scroll trace. scripts/header.ts is the thin DOM wrapper that feeds them and applies
+// their answers.
 
 /** What the header remembers between two scroll events. */
 export interface HeaderState {

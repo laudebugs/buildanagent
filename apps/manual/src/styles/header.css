@@ -420,6 +420,19 @@ body {
   }
 }
 
+/* The compact row keeps all five buttons, so it keeps the "manual" kind label for screen readers only, as the phone's
+   row did before the tools moved to the toolbar; beside a docked playground the row has little room. The phone's own
+   row shows the label, so this rule has no copy in the phone block above. */
+:root[data-header-compact] .site-header__kind {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* The header is the book's controls, not its text, so the reader's text size (reading.css) leaves it at its default
    size: every rem length in it is divided by --reading-scale, which is 1 at the default size, so these rules change
    nothing there. A larger size would otherwise widen the wordmark and the buttons past one row on a phone, or past the
@@ -643,11 +656,14 @@ body {
   }
 }
 
-/* The row of tools inside the toolbar's landmark: equal columns across the window, as many as the tools that show. */
+/* The row of tools inside the toolbar's landmark. Each column is a fifth of the window whatever the number of tools,
+   and the row is centred, so a tool its script shows after the first paint never resizes the others: five tools fill
+   the row, and four or three sit in its middle. */
 .tool-bar__tools {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-columns: 20%;
   grid-auto-flow: column;
+  justify-content: center;
   height: 100%;
 }
 

@@ -56,7 +56,7 @@ test("the phone toolbar is a labelled toolbar of five tools, each named by its v
   const bar = /<nav class="tool-bar" aria-label="Reading tools" data-tool-bar>([\s\S]*?)<\/nav>/.exec(component);
   assert.ok(bar, "SiteHeader.astro renders the toolbar in a navigation landmark");
   // A nav element cannot take the toolbar role, so the row inside it does.
-  assert.match(bar[0], /<div class="tool-bar__tools" role="toolbar" aria-label="Reading tools"/);
+  assert.match(bar[0], /<div class="tool-bar__tools" role="toolbar" aria-orientation="horizontal">/);
   const body = bar[1] ?? "";
   const labels = [...body.matchAll(/<span class="tool-bar__label">([^<]+)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(labels, ["Contents", "Text", "Theme", "Try it", "Notes"]);
@@ -84,6 +84,8 @@ test("the phone toolbar is a labelled toolbar of five tools, each named by its v
 test("the toolbar slides with the header, steps aside for a field or the note sheet, and is not drawn without a script or in print", () => {
   assert.match(headerCss, /:root\[data-header-hidden\] \.tool-bar\s*\{\s*transform: translateY\(100%\);/);
   assert.match(headerCss, /\.notes-pop\[data-sheet\]:popover-open/);
+  // The compact row keeps its buttons, so it keeps the kind label for screen readers only.
+  assert.match(headerCss, /:root\[data-header-compact\] \.site-header__kind\s*\{\s*position: absolute;/);
   // A focused field hides the toolbar only on a touch screen, where it likely raised the on-screen keyboard.
   assert.match(headerCss, /@media \(pointer: coarse\) \{\s*:root:has\(\s*:is\(/);
   assert.match(

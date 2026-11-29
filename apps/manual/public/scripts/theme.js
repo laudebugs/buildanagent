@@ -98,10 +98,17 @@
       const how = state.mode === DEVICE ? `matching this device (${mode()})` : mode();
       const other = mode() === "dark" ? "light" : "dark";
       for (const button of buttons) {
-        const label = popover ? `Theme: ${nameOf(state.palette)}, ${how}` : `Switch to ${other} theme`;
+        // The phone toolbar's button shows the word "Theme", so its name starts with that word (WCAG 2.5.3), and it
+        // takes no tooltip, which a long press would show.
+        const tool = button.classList.contains("tool-bar__tool");
+        const label = popover
+          ? `Theme: ${nameOf(state.palette)}, ${how}`
+          : tool
+            ? `Theme: switch to ${other}`
+            : `Switch to ${other} theme`;
         button.dataset.mode = mode();
         button.setAttribute("aria-label", label);
-        button.title = label;
+        if (!tool) button.title = label;
       }
       for (const panel of panels) {
         for (const input of panel.querySelectorAll("input[type=radio]")) {
