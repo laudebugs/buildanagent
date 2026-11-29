@@ -539,9 +539,12 @@ class FakeHighlight {
   }
 }
 
-function page(options: { highlights?: boolean; storage?: "blocked"; items?: unknown[] } = {}): Window {
+function page(
+  options: { highlights?: boolean; storage?: "blocked"; items?: unknown[]; popover?: boolean } = {},
+): Window {
   requests = [];
   const win = track(new Window({ url: "https://manual.buildanagent.fyi/tools/" }));
+  if (options.popover !== false) withPopover(win);
   win.document.body.innerHTML = CHAPTER;
   const record =
     (name: string) =>
@@ -696,37 +699,41 @@ function select(win: Window, from: Node, fromOffset: number, to: Node, toOffset:
   selection?.addRange(range);
 }
 
-test("the shortcut shows the toolbar on a selection in the article, and Highlight stores and draws it", () => {
+test("the shortcut opens the popover on a selection with focus in its field, and Save stores and draws a highlight", () => {
   const win = page();
   start(win as unknown as globalThis.Window);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
-  win.document.dispatchEvent(
-    new win.KeyboardEvent("keydown", { key: "N", code: "KeyN", altKey: true, shiftKey: true, bubbles: true }),
+  shortcut(win);
+  assert.equal(popIsOpen(win), true);
+  assert.ok(
+    win.document.activeElement === (q(win, ".notes-pop__field") as unknown),
+    "the shortcut moves focus to the field",
   );
-  const toolbar = q<HTMLElement>(win, ".notes-toolbar");
-  assert.equal(toolbar?.hidden, false);
-  assert.equal(win.document.activeElement?.textContent, "Amber", "the shortcut moves focus into the toolbar");
-  (win.document.activeElement as unknown as HTMLButtonElement).click();
+  assert.equal(q(win, ".notes-pop__mark")?.textContent, "Amber highlight", "the mark is named in words");
+  popAction(win, "save").click();
   const items = parseStored(win.localStorage.getItem(KEY)).get("tools") ?? [];
   assert.equal(items[0]?.quote, "failed call");
   assert.equal(items[0]?.section, "errors");
+  assert.equal(items[0]?.note, "", "an empty field saves a plain highlight");
   assert.deepEqual(painted(win, PLAIN), ["failed call"]);
-  assert.equal(toolbar?.hidden, true);
+  assert.equal(popIsOpen(win), false);
+  assert.equal(liveText(win), "Highlighted “failed call”.");
   assert.deepEqual(requests, []);
 });
 
-test("a full chapter and a selection past 1,000 characters explain why the toolbar's buttons are off", () => {
+test("a full chapter and a selection past 1,000 characters say why the popover cannot mark them, and offer only Cancel", () => {
   const full = Array.from({ length: MAX_HIGHLIGHTS }, (_, n) => item({ id: `h${n}` }));
   const win = page({ items: full });
   start(win as unknown as globalThis.Window);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
-  win.document.dispatchEvent(
-    new win.KeyboardEvent("keydown", { key: "N", code: "KeyN", altKey: true, shiftKey: true, bubbles: true }),
-  );
-  assert.equal(q<HTMLButtonElement>(win, ".notes-toolbar button")?.disabled, true);
-  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /already holds 200 highlights/);
+  shortcut(win);
+  assert.match(visibleMessage(win), /already holds 200 highlights/);
+  assert.deepEqual(visibleActions(win), ["Cancel"]);
+  assert.equal(q<HTMLTextAreaElement>(win, ".notes-pop__field")?.hidden, true, "no field to write in");
+  assert.equal(q<HTMLButtonElement>(win, ".notes-pop [role='radio']")?.disabled, true, "and no mark to choose");
+  assert.ok(win.document.activeElement === (popAction(win, "cancel") as unknown), "focus goes to Cancel");
   const long = page();
   const article = q(long, "article");
   const p = long.document.createElement("p");
@@ -734,10 +741,8 @@ test("a full chapter and a selection past 1,000 characters explain why the toolb
   article?.append(p as unknown as Node);
   start(long as unknown as globalThis.Window);
   select(long, p.firstChild as unknown as Node, 0, p.firstChild as unknown as Node, 1400);
-  long.document.dispatchEvent(
-    new long.KeyboardEvent("keydown", { key: "N", code: "KeyN", altKey: true, shiftKey: true, bubbles: true }),
-  );
-  assert.match(q(long, ".notes-toolbar__message")?.textContent ?? "", /Select a shorter passage/);
+  shortcut(long);
+  assert.match(visibleMessage(long), /Select a shorter passage/);
 });
 
 test("a chapter page reads as usual when storage throws on every write, and says the note was not kept", () => {
@@ -751,18 +756,20 @@ test("a chapter page reads as usual when storage throws on every write, and says
   win.document.dispatchEvent(
     new win.KeyboardEvent("keydown", { key: "N", code: "KeyN", altKey: true, shiftKey: true, bubbles: true }),
   );
-  assert.doesNotThrow(() => (win.document.activeElement as unknown as HTMLButtonElement).click());
+  assert.doesNotThrow(() => popAction(win, "save").click());
   assert.match(q(win, "[role='status'].visually-hidden")?.textContent ?? "", /would not save the change/);
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
+  assert.equal(popIsOpen(win), true, "the popover stays open");
   assert.match(visibleMessage(win), /would not save the change/, "and shows why");
-  assert.deepEqual(painted(win, PLAIN), []);
+  assert.equal(win.localStorage.getItem(KEY), null, "nothing was stored");
 });
 
-/** The toolbar's message, when the reader can see it. */
+/** The popover's message, while the popover is open. */
 function visibleMessage(win: Window): string {
-  const message = q<HTMLElement>(win, ".notes-toolbar__message");
-  return message && !message.hidden && message.closest("[hidden]") === null ? (message.textContent ?? "") : "";
+  return popIsOpen(win) ? (q(win, ".notes-pop__message")?.textContent ?? "") : "";
 }
+
+/** Whether the popover is open, as the stand-in popover methods record it. */
+const popIsOpen = (win: Window) => q(win, ".notes-pop")?.hasAttribute("data-test-open") === true;
 
 function shortcut(win: Window) {
   win.document.dispatchEvent(
@@ -770,26 +777,27 @@ function shortcut(win: Window) {
   );
 }
 
-const toolbarButton = (win: Window, label: string) =>
-  [...(win.document as unknown as Document).querySelectorAll<HTMLButtonElement>(".notes-toolbar button")].find(
-    (button) => button.textContent === label,
-  ) as HTMLButtonElement;
+/** Picks a kind, colour or style in the open popover by its label, then presses Save: the one-press mark. */
+function markAs(win: Window, ...labels: string[]) {
+  for (const label of labels) popButton(win, label).click();
+  popAction(win, "save").click();
+}
 
-test("a colour button on a passage already highlighted recolours it and adds no second highlight", () => {
+test("a colour on a passage already highlighted recolours it and adds no second highlight", () => {
   const win = page();
   start(win as unknown as globalThis.Window);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Amber").click();
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, true, "a saved highlight closes the toolbar");
+  markAs(win, "Amber");
+  assert.equal(popIsOpen(win), false, "a saved highlight closes the popover");
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Green").click();
+  assert.equal(q(win, ".notes-pop")?.getAttribute("aria-label"), "Highlight", "the passage offers its own mark");
+  popButton(win, "Green").click();
   const saved = parseStored(win.localStorage.getItem(KEY)).get("tools");
   assert.equal(saved?.length, 1);
-  assert.equal(saved?.[0]?.color, "green");
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, true);
+  assert.equal(saved?.[0]?.color, "green", "a stored mark changes at once");
 });
 
 test("at the cap a passage already highlighted still takes a note, and only a new highlight is refused", () => {
@@ -798,7 +806,7 @@ test("at the cap a passage already highlighted still takes a note, and only a ne
   const firstParagraph = q(first, "article p:last-of-type")?.firstChild as Node;
   select(first, firstParagraph, 2, firstParagraph, 13);
   shortcut(first);
-  toolbarButton(first, "Amber").click();
+  markAs(first, "Amber");
   const made = parseStored(first.localStorage.getItem(KEY)).get("tools")?.[0];
   assert.ok(made);
   const fillers = Array.from({ length: MAX_HIGHLIGHTS - 1 }, (_, n) => item({ id: `f${n}`, quote: `gone ${n}` }));
@@ -807,22 +815,17 @@ test("at the cap a passage already highlighted still takes a note, and only a ne
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  assert.equal(toolbarButton(win, "Add note").disabled, false, "the highlighted passage can take a note");
-  assert.equal(visibleMessage(win), "");
-  toolbarButton(win, "Add note").click();
-  const field = q<HTMLTextAreaElement>(win, "#notes-field");
-  assert.ok(field);
-  field.value = "A note at the cap.";
-  q<HTMLButtonElement>(win, ".notes-dialog__form button[type='submit']")?.click();
+  assert.equal(visibleMessage(win), "", "the highlighted passage can take a note");
+  (q(win, ".notes-pop__field") as HTMLTextAreaElement).value = "A note at the cap.";
+  popAction(win, "save").click();
   const items = parseStored(win.localStorage.getItem(KEY)).get("tools") ?? [];
   assert.equal(items.length, MAX_HIGHLIGHTS);
   assert.equal(items.find((found) => found.id === made.id)?.note, "A note at the cap.");
-  q<HTMLButtonElement>(win, ".notes-dialog__head [aria-label='Close']")?.click();
   // The note's dot split the paragraph's text after offset 13, so the later words are in the node after the dot.
   const rest = q(win, "article p:last-of-type")?.lastChild as Node;
   select(win, rest, 27, rest, 38);
   shortcut(win);
-  assert.equal(toolbarButton(win, "Amber").disabled, true, "a new passage is refused");
+  assert.equal(popAction(win, "save").hidden, true, "a new passage is refused");
   assert.match(visibleMessage(win), /already holds 200 highlights/);
 });
 
@@ -845,7 +848,7 @@ test("the chapter's text model is built once per page state and again after the 
   select(win, paragraph, 2, paragraph, 9);
   shortcut(win);
   assert.equal(walkers.mock.calls.length, beforeEdit + 1, "a changed article is read again");
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false);
+  assert.equal(popIsOpen(win), true);
 });
 
 test("a change from another tab redraws the panel and keeps focus on the same control of the same row", () => {
@@ -902,7 +905,7 @@ const panelStatus = (win: Window) => q(win, ".notes-dialog__status")?.textConten
 const rowButton = (win: Window, id: string, action: string) => menuAction(win, id, action);
 
 test("a note on a highlight another tab deleted keeps the typed text, says so, and the next save adds it back", () => {
-  const win = page({ items: ITEMS });
+  const win = page({ items: ITEMS, popover: false });
   start(win as unknown as globalThis.Window);
   q<HTMLButtonElement>(win, ".notes-open")?.click();
   rowButton(win, "two", "edit").click();
@@ -921,7 +924,7 @@ test("a note on a highlight another tab deleted keeps the typed text, says so, a
 });
 
 test("a note saved while the stored value is one this script cannot read says so, not that the highlight was deleted", () => {
-  const win = page({ items: ITEMS });
+  const win = page({ items: ITEMS, popover: false });
   start(win as unknown as globalThis.Window);
   q<HTMLButtonElement>(win, ".notes-open")?.click();
   rowButton(win, "two", "edit").click();
@@ -935,7 +938,7 @@ test("a note saved while the stored value is one this script cannot read says so
 });
 
 test("a note on a highlight deleted without a storage event is caught at save, and deleting the edited row closes the form", () => {
-  const win = page({ items: ITEMS });
+  const win = page({ items: ITEMS, popover: false });
   start(win as unknown as globalThis.Window);
   q<HTMLButtonElement>(win, ".notes-open")?.click();
   rowButton(win, "two", "edit").click();
@@ -945,7 +948,7 @@ test("a note on a highlight deleted without a storage event is caught at save, a
   noteForm(win).save();
   assert.match(panelStatus(win), /That highlight was deleted/);
   assert.equal(noteForm(win).field.value, "Mine.");
-  const again = page({ items: ITEMS });
+  const again = page({ items: ITEMS, popover: false });
   start(again as unknown as globalThis.Window);
   q<HTMLButtonElement>(again, ".notes-open")?.click();
   rowButton(again, "two", "edit").click();
@@ -959,19 +962,18 @@ test("a new note on a passage another tab highlighted meanwhile goes on that hig
   const paragraph = q(first, "article p:last-of-type")?.firstChild as Node;
   select(first, paragraph, 2, paragraph, 13);
   shortcut(first);
-  toolbarButton(first, "Add note").click();
-  noteForm(first).field.value = "From this tab.";
+  (q(first, ".notes-pop__field") as HTMLTextAreaElement).value = "From this tab.";
   // Another tab highlights the same passage, with the same anchor, before this tab saves.
   const otherTab = page();
   start(otherTab as unknown as globalThis.Window);
   const otherParagraph = q(otherTab, "article p:last-of-type")?.firstChild as Node;
   select(otherTab, otherParagraph, 2, otherParagraph, 13);
   shortcut(otherTab);
-  toolbarButton(otherTab, "Amber").click();
+  markAs(otherTab, "Amber");
   const theirs = parseStored(otherTab.localStorage.getItem(KEY)).get("tools") ?? [];
   assert.equal(theirs.length, 1);
   first.localStorage.setItem(KEY, stored({ tools: theirs }));
-  noteForm(first).save();
+  popAction(first, "save").click();
   const items = parseStored(first.localStorage.getItem(KEY)).get("tools") ?? [];
   assert.equal(items.length, 1, "no second highlight on the same passage");
   assert.equal(items[0]?.id, theirs[0]?.id);
@@ -988,7 +990,7 @@ test("a stored value from a newer version or damaged text is never overwritten, 
     const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
     select(win, paragraph, 2, paragraph, 13);
     shortcut(win);
-    toolbarButton(win, "Amber").click();
+    markAs(win, "Amber");
     assert.equal(win.localStorage.getItem(KEY), raw, `${raw} is left as it was`);
     assert.match(visibleMessage(win), /Nothing was changed/);
     q<HTMLButtonElement>(win, ".notes-open")?.click();
@@ -1066,14 +1068,16 @@ function withPopover(win: Window) {
   popoverWindows.push(win);
   Object.defineProperty(win.HTMLElement.prototype, "showPopover", {
     configurable: true,
-    value() {
+    value(this: HTMLElement) {
       calls.push("show");
+      this.setAttribute("data-test-open", "");
     },
   });
   Object.defineProperty(win.HTMLElement.prototype, "hidePopover", {
     configurable: true,
-    value() {
+    value(this: HTMLElement) {
       calls.push("hide");
+      this.removeAttribute("data-test-open");
     },
   });
   return calls;
@@ -1133,7 +1137,7 @@ test("a version 1 value loads as amber, stays as stored until the first change, 
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Green").click();
+  markAs(win, "Green");
   const written = JSON.parse(win.localStorage.getItem(KEY) ?? "{}") as { v: number; chapters: { tools: Item[] } };
   assert.equal(written.v, 2, "the first change writes version 2");
   assert.deepEqual(
@@ -1186,20 +1190,20 @@ test("the highlight, underline and fallback names register in a fixed order, and
   assert.deepEqual([...registry.keys()], HIGHLIGHT_NAMES);
 });
 
-test("a toolbar swatch highlights in its colour, and the colour a reader picked last is the one a note takes", () => {
+test("a colour chip highlights in its colour, and the mark a reader saved last is the one the next selection takes", () => {
   const win = page();
   start(win as unknown as globalThis.Window);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Blue").click();
+  markAs(win, "Blue");
   assert.equal(storedItems(win)[0]?.color, "blue");
   assert.deepEqual(painted(win, highlightName("blue", false)), ["failed call"]);
   select(win, paragraph, 40, paragraph, 51);
   shortcut(win);
-  toolbarButton(win, "Add note").click();
-  noteForm(win).field.value = "In blue too.";
-  noteForm(win).save();
+  assert.equal(q(win, ".notes-pop .notes-colors [aria-checked='true']")?.textContent, "Blue");
+  (q(win, ".notes-pop__field") as HTMLTextAreaElement).value = "In blue too.";
+  popAction(win, "save").click();
   const made = storedItems(win).find((found) => found.note === "In blue too.");
   assert.equal(made?.color, "blue", "the note's highlight takes the last colour");
   assert.deepEqual(painted(win, highlightName("blue", true)).length, 1);
@@ -1250,8 +1254,7 @@ test("the popover shows the colours, the passage as a quotation, the note as the
     "notes-pop__actions",
     "notes-pop__message",
   ]);
-  assert.equal(q<HTMLElement>(win, ".notes-pop__hint")?.hidden, true, "a saved note's view has no Esc hint");
-  assert.equal(q<HTMLElement>(win, ".notes-pop__count")?.hidden, true, "and no count");
+  assert.equal(q<HTMLElement>(win, ".notes-pop__meta")?.hidden, true, "a saved note's view has no keys and no count");
   assert.equal(q(win, ".notes-pop__quote")?.textContent, "A failed call comes back again", "no quotation marks");
   assert.equal(q(win, ".notes-pop__quote")?.getAttribute("title"), "A failed call comes back again", "the tooltip");
   assert.equal(q(win, ".notes-pop__quote")?.getAttribute("data-color"), "amber");
@@ -1286,6 +1289,7 @@ test("a plain highlight shows the quotation and an Add-a-note field, and Save wr
     "notes-pop__head",
     "notes-pop__quote",
     "notes-pop__field",
+    "notes-pop__meta",
     "notes-pop__actions",
     "notes-pop__message",
   ]);
@@ -1331,23 +1335,15 @@ test("Edit turns the note into a field, Cancel closes it and drops the change, a
   assert.equal(q(win, ".notes-pop__note")?.textContent, "Changed my mind");
 });
 
-// Writing a new note (the A1 design in docs/design/notes/): Add note opens only the popover at the passage. The new
-// highlight is a draft, drawn but not stored, until Save.
+// Marking a passage and writing its note in one popover (design E): a selection opens the popover at the passage. The
+// new mark is a draft, drawn once the reader takes the popover up but not stored, until Save.
 const SELECTED = "failed call";
 
-/** Selects "failed call" in the last paragraph, moves focus into the toolbar and presses Add note. */
-function addNote(win: Window, options: { keyboard?: boolean } = {}) {
+/** Selects "failed call" in the last paragraph and presses Alt+Shift+N, which puts focus in the popover's field. */
+function addNote(win: Window) {
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  const button = toolbarButton(win, "Add note");
-  button.dispatchEvent(
-    new win.MouseEvent("click", {
-      bubbles: true,
-      cancelable: true,
-      detail: options.keyboard ? 0 : 1,
-    }) as unknown as Event,
-  );
 }
 const visibleActions = (win: Window) =>
   [...(win.document as unknown as Document).querySelectorAll(".notes-pop__act")]
@@ -1360,24 +1356,39 @@ const radios = (win: Window) => [
 ];
 const liveText = (win: Window) => q(win, "[role='status'].visually-hidden")?.textContent ?? "";
 
-test("Add note opens only the note popover at the passage: no panel, no list, no export, and the field has focus", () => {
+test("a selection opens only the popover at the passage, with the mark, the colours, an optional note, Save and Cancel", () => {
   const { win, calls } = stage([CONTRACT, FAILED]);
   addNote(win);
   assert.deepEqual(calls, ["show"], "the popover opens");
   assert.equal(q<HTMLDialogElement>(win, ".notes-dialog")?.open, false, "the notes panel stays closed");
   const pop = q(win, ".notes-pop") as Element;
-  assert.equal(pop.getAttribute("aria-label"), "New note");
+  assert.equal(pop.getAttribute("aria-label"), "Mark the selection");
+  assert.equal(pop.getAttribute("aria-describedby"), "notes-pop-mark", "described by the mark in words");
   assert.doesNotMatch(pop.textContent ?? "", /Your notes on this chapter|Export|this browser only/);
   assert.equal(pop.querySelector(".notes-dialog__list, ol, h2"), null, "no list and no title");
-  assert.equal(q(win, ".notes-pop__quote")?.textContent, SELECTED);
+  assert.equal(q<HTMLElement>(win, ".notes-pop__quote")?.hidden, true, "no quotation: the passage is beside it");
+  assert.deepEqual(popChildren(win), [
+    "notes-pop__grab",
+    "notes-pop__head",
+    "notes-pop__field",
+    "notes-pop__meta",
+    "notes-pop__actions",
+    "notes-pop__message",
+  ]);
+  assert.deepEqual(
+    [...pop.querySelectorAll(".notes-pop__head [role='radiogroup']")].map((group) => group.getAttribute("aria-label")),
+    ["Mark", "Highlight colour", "Underline style"],
+  );
+  assert.equal(q(win, ".notes-pop__mark")?.textContent, "Amber highlight");
   assert.ok((win.document.activeElement as unknown) === q(win, ".notes-pop__field"), "the field has focus");
-  assert.equal(q<HTMLElement>(win, ".notes-pop__hint")?.hidden, false);
-  assert.equal(q(win, ".notes-pop__hint")?.textContent, "Esc to cancel");
-  assert.equal(q(win, ".notes-pop__count")?.textContent, "0 / 500");
+  assert.equal(q(win, ".notes-pop__field")?.getAttribute("placeholder"), "Add a note (optional)");
+  assert.equal(q(win, ".notes-pop__field")?.getAttribute("aria-label"), "Note (optional)");
+  assert.equal(q(win, ".notes-pop__hint")?.textContent, "Ctrl+Enter to save, Esc to cancel");
+  assert.equal(q(win, ".notes-pop__count")?.textContent, `0 / ${MAX_NOTE}`);
   assert.equal(q(win, ".notes-pop__field")?.getAttribute("aria-describedby"), "notes-pop-count");
-  assert.equal(q(win, ".notes-pop__field")?.getAttribute("maxlength"), "500");
-  assert.deepEqual(visibleActions(win), ["Save note", "Cancel"], "a new note has no Share, Remove or Edit");
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, true, "the toolbar gives way to the popover");
+  assert.equal(q(win, ".notes-pop__field")?.getAttribute("maxlength"), String(MAX_NOTE));
+  assert.deepEqual(visibleActions(win), ["Save", "Cancel"], "a new mark has no Share, Remove or Edit");
+  assert.equal(popAction(win, "save").getAttribute("aria-keyshortcuts"), "Control+Enter Meta+Enter");
   assert.deepEqual(painted(win, PLAIN), ["a contract with a model", SELECTED], "the new highlight is drawn");
   assert.deepEqual(
     storedItems(win).map((found) => found.id),
@@ -1387,7 +1398,7 @@ test("Add note opens only the note popover at the passage: no panel, no list, no
   const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
   field.value = "Check this against the cost cap in chapter 4.";
   field.dispatchEvent(new win.Event("input", { bubbles: true }) as unknown as Event);
-  assert.equal(q(win, ".notes-pop__count")?.textContent, "45 / 500");
+  assert.equal(q(win, ".notes-pop__count")?.textContent, `45 / ${MAX_NOTE}`);
 });
 
 test("the colours are a radio group: arrows, Home, End and a click recolour the new highlight live and store nothing", () => {
@@ -1438,7 +1449,7 @@ test("the colours are a radio group: arrows, Home, End and a click recolour the 
   assert.equal(win.localStorage.getItem(KEY), before, "no colour change of a new note is stored");
 });
 
-test("Save note stores the new highlight in the checked colour with its note, closes the popover and says so", () => {
+test("Save stores the new highlight in the checked colour with its note, closes the popover and says so", () => {
   const { win, calls } = stage([CONTRACT]);
   addNote(win);
   popButton(win, "Blue").click();
@@ -1446,7 +1457,7 @@ test("Save note stores the new highlight in the checked colour with its note, cl
   popAction(win, "save").click();
   assert.deepEqual(calls, ["show", "hide"]);
   const made = storedItems(win).find((found) => found.quote === SELECTED);
-  assert.equal(made?.note, "A note on the cost.");
+  assert.equal(made?.note, "A note on the cost.", "the mark and its note in one press");
   assert.equal(made?.color, "blue");
   assert.equal(liveText(win), "Note saved.");
   assert.deepEqual(painted(win, highlightName("blue", true)), [SELECTED], "drawn once, now as a noted highlight");
@@ -1456,8 +1467,101 @@ test("Save note stores the new highlight in the checked colour with its note, cl
   const paragraph = q(win, "article p:last-of-type")?.lastChild as Node;
   select(win, paragraph, 30, paragraph, 38);
   shortcut(win);
-  toolbarButton(win, "Add note").click();
   assert.equal(q(win, ".notes-pop .notes-colors [aria-checked='true']")?.textContent, "Blue");
+});
+
+/** Selects "failed call" as a mouse or a finger would: the page hears selectionchange and offers the popover a frame later. */
+async function offerSelection(win: Window, from = 2, to = 13) {
+  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
+  select(win, paragraph, from, paragraph, to);
+  win.document.dispatchEvent(new win.Event("selectionchange"));
+  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+}
+const selectedText = (win: Window) => (win as unknown as globalThis.Window).getSelection()?.toString() ?? "";
+
+test("a selection offers the popover without moving focus or clearing the selection, and Save marks it in one press", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  await offerSelection(win);
+  assert.deepEqual(calls, ["show"], "the popover opens on the selection");
+  assert.equal(q(win, ".notes-pop")?.getAttribute("aria-label"), "Mark the selection");
+  assert.ok(!win.document.activeElement?.closest(".notes-pop"), "focus stays on the page");
+  assert.equal(selectedText(win), SELECTED, "the selection stays, to extend or copy");
+  assert.deepEqual(painted(win, PLAIN), ["a contract with a model"], "and the browser's selection shows the passage");
+  const press = new win.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  popButton(win, "Green").dispatchEvent(press as unknown as Event);
+  assert.equal(press.defaultPrevented, true, "a press on a control keeps the selection");
+  popAction(win, "save").click();
+  assert.deepEqual(
+    storedItems(win).map((found) => [found.quote, found.color, found.note]),
+    [
+      ["a contract with a model", "amber", ""],
+      [SELECTED, "amber", ""],
+    ],
+    "one press stores the plain highlight",
+  );
+  assert.deepEqual(calls, ["show", "hide"]);
+  assert.equal(liveText(win), "Highlighted “failed call”.");
+  q<HTMLButtonElement>(win, ".notes-open")?.click();
+  assert.equal(
+    q<HTMLElement>(win, ".notes-dialog__selection")?.hidden,
+    true,
+    "the panel offers no marked passage again",
+  );
+});
+
+test("a choice takes up the offered popover: the selection goes, the mark previews, and the popover stays", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  await offerSelection(win);
+  popButton(win, "Underline").click();
+  assert.equal(selectedText(win), "", "the selection is cleared");
+  assert.deepEqual(painted(win, "manual-ul-solid-amber"), [SELECTED], "the underline previews in the text");
+  assert.ok(win.document.activeElement === (popButton(win, "Underline") as unknown), "focus moves into the popover");
+  win.document.dispatchEvent(new win.Event("selectionchange"));
+  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+  assert.deepEqual(calls, ["show"], "a collapsed selection leaves a taken-up popover open");
+  assert.equal(win.localStorage.getItem(KEY), stored({ tools: [CONTRACT] }), "and nothing is stored before Save");
+});
+
+test("an offered popover the reader never used closes when the selection collapses, and Escape leaves the selection", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  await offerSelection(win);
+  (win as unknown as globalThis.Window).getSelection()?.removeAllRanges();
+  win.document.dispatchEvent(new win.Event("selectionchange"));
+  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+  assert.deepEqual(calls, ["show", "hide"], "a click elsewhere closes it");
+  await offerSelection(win);
+  win.document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  assert.deepEqual(calls, ["show", "hide", "show", "hide"], "Escape closes it");
+  assert.equal(selectedText(win), SELECTED, "and keeps the selection");
+  assert.ok(!win.document.activeElement?.closest("article"), "without moving focus to the passage");
+});
+
+test("a selection made while a pointer is down opens the popover once the pointer is up", async () => {
+  const { win, calls } = stage([CONTRACT]);
+  win.document.dispatchEvent(new win.PointerEvent("pointerdown", { bubbles: true }));
+  await offerSelection(win);
+  assert.deepEqual(calls, [], "nothing opens during the drag, which the release would close");
+  win.dispatchEvent(new win.PointerEvent("pointerup", { bubbles: true }));
+  await new Promise((resolve) => win.requestAnimationFrame(resolve));
+  assert.deepEqual(calls, ["show"], "the release opens it");
+});
+
+test("Ctrl+Enter or Cmd+Enter in the field saves the mark with its note, and Enter alone writes a new line", () => {
+  for (const modifier of ["ctrlKey", "metaKey"] as const) {
+    const { win, calls } = stage([CONTRACT]);
+    addNote(win);
+    const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
+    field.value = "Saved from the keyboard.";
+    const plain = new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    field.dispatchEvent(plain as unknown as Event);
+    assert.equal(plain.defaultPrevented, false, "Enter alone stays with the field");
+    const save = new win.KeyboardEvent("keydown", { key: "Enter", [modifier]: true, bubbles: true, cancelable: true });
+    field.dispatchEvent(save as unknown as Event);
+    assert.equal(save.defaultPrevented, true);
+    assert.deepEqual(calls, ["show", "hide"], `${modifier} with Enter saves and closes`);
+    assert.equal(storedItems(win).find((found) => found.quote === SELECTED)?.note, "Saved from the keyboard.");
+    assert.equal(liveText(win), "Note saved.");
+  }
 });
 
 test("Cancel, Escape and a click outside drop a new note: nothing is stored and no highlight is left", () => {
@@ -1493,14 +1597,14 @@ test("Cancel, Escape and a click outside drop a new note: nothing is stored and 
 test("a keyboard reader's focus goes to the new note's marker after Save, and to the passage after Cancel", () => {
   const saved = stage([CONTRACT]);
   layout(saved.win, { ...RECTS, [SELECTED]: [rect(20, 400, 120, 420)] });
-  addNote(saved.win, { keyboard: true });
+  addNote(saved.win);
   assert.ok((saved.win.document.activeElement as unknown) === q(saved.win, ".notes-pop__field"), "the field has focus");
   (q(saved.win, ".notes-pop__field") as HTMLTextAreaElement).value = "Mine.";
   popAction(saved.win, "save").click();
   const marker = markers(saved.win).find((found) => found.getAttribute("aria-label")?.startsWith("Note 1,"));
   assert.ok(marker && (saved.win.document.activeElement as unknown) === marker, "focus is on the new note's marker");
   const dropped = stage([CONTRACT]);
-  addNote(dropped.win, { keyboard: true });
+  addNote(dropped.win);
   popAction(dropped.win, "cancel").click();
   const paragraph = q<HTMLElement>(dropped.win, "article p:last-of-type");
   assert.ok((dropped.win.document.activeElement as unknown) === paragraph, "focus is on the passage's paragraph");
@@ -1509,12 +1613,12 @@ test("a keyboard reader's focus goes to the new note's marker after Save, and to
   assert.equal(paragraph?.hasAttribute("tabindex"), false, "and gives it up after");
 });
 
-test("Add note on a passage already highlighted opens that highlight's own popover with the field ready", () => {
+test("a selection of a passage already highlighted offers that highlight's own popover with the field ready", () => {
   const { win } = stage([]);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Green").click();
+  markAs(win, "Green");
   const id = storedItems(win)[0]?.id;
   addNote(win);
   assert.equal(q(win, ".notes-pop")?.getAttribute("aria-label"), "Highlight");
@@ -1537,7 +1641,7 @@ function otherTabNotes(win: Window, note: string, color: string) {
   const paragraph = q(other, "article p:last-of-type")?.firstChild as Node;
   select(other, paragraph, 2, paragraph, 13);
   shortcut(other);
-  toolbarButton(other, "Amber").click();
+  markAs(other, "Amber");
   const theirs = parseStored(other.localStorage.getItem(KEY)).get("tools") ?? [];
   const mine = parseStored(win.localStorage.getItem(KEY)).get("tools") ?? [];
   const added = theirs.map((found) => ({ ...found, note, color }));
@@ -1568,13 +1672,20 @@ test("a new note saved on a passage another tab noted meanwhile keeps that note,
 });
 
 test("the panel's form saving an empty note on a passage another tab noted meanwhile keeps that note", () => {
-  const win = page();
+  const win = page({ popover: false });
   start(win as unknown as globalThis.Window);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Add note").click();
-  assert.equal(noteForm(win).open(), true, "without the Popover API, Add note opens the panel's form");
+  assert.equal(
+    q<HTMLDialogElement>(win, ".notes-dialog")?.open,
+    true,
+    "without the Popover API the shortcut opens the panel",
+  );
+  [...(win.document as unknown as Document).querySelectorAll<HTMLButtonElement>(".notes-dialog__selection button")]
+    .find((button) => button.textContent === "Add note")
+    ?.click();
+  assert.equal(noteForm(win).open(), true, "and its Add note opens the panel's form");
   const id = otherTabNotes(win, "important", "green");
   noteForm(win).save();
   assert.deepEqual(
@@ -1619,7 +1730,19 @@ test("on a phone a new note opens in the sheet, and crossing the sheet's width k
   const pop = q<HTMLElement>(win, ".notes-pop") as HTMLElement;
   const field = q<HTMLTextAreaElement>(win, ".notes-pop__field") as HTMLTextAreaElement;
   assert.equal(pop.hasAttribute("data-sheet"), true, "a sheet");
-  assert.equal(pop.getAttribute("aria-label"), "New note");
+  assert.equal(pop.getAttribute("aria-label"), "Mark the selection");
+  assert.deepEqual(
+    popChildren(win),
+    [
+      "notes-pop__grab",
+      "notes-pop__field",
+      "notes-pop__meta",
+      "notes-pop__head",
+      "notes-pop__actions",
+      "notes-pop__message",
+    ],
+    "the field comes first in the sheet",
+  );
   assert.equal(radios(win).length, 7, "with the colour dots");
   assert.ok((win.document.activeElement as unknown) === field, "and focus in the field");
   field.value = "Typed on the phone.";
@@ -1633,6 +1756,7 @@ test("on a phone a new note opens in the sheet, and crossing the sheet's width k
     assert.equal(field.value, "Typed on the phone.", "the text is kept");
     assert.ok((win.document.activeElement as unknown) === field, "and focus with it");
     assert.deepEqual(painted(win, highlightName("blue", false)), [SELECTED], "and the blue draft");
+    assert.equal(popChildren(win)[1], wide ? "notes-pop__head" : "notes-pop__field", "in the layout's own order");
   }
   assert.equal(win.localStorage.getItem(KEY), stored({ tools: [CONTRACT] }), "nothing was stored");
 });
@@ -1666,7 +1790,7 @@ test("an Escape that ends an input method's composition leaves the new note open
   assert.deepEqual(painted(win, PLAIN), ["a contract with a model", SELECTED]);
 });
 
-test("Add note on a passage below the window scrolls the passage itself into view, just below the header", () => {
+test("the shortcut on a passage below the window scrolls the passage itself into view, just below the header", () => {
   for (const header of [0, 56]) {
     const { win } = stage([CONTRACT]);
     layout(win, { ...RECTS, [SELECTED]: [rect(20, 1300, 120, 1320)] });
@@ -1684,7 +1808,7 @@ test("Add note on a passage below the window scrolls the passage itself into vie
   }
 });
 
-test("Add note on a passage above the window, with a phone header slid away, scrolls up past the header's full height", () => {
+test("the shortcut on a passage above the window, with a phone header slid away, scrolls up past the header's full height", () => {
   const { win } = stage([CONTRACT]);
   layout(win, { ...RECTS, [SELECTED]: [rect(20, -300, 120, -280)] });
   const root = win.document.documentElement;
@@ -1698,7 +1822,7 @@ test("Add note on a passage above the window, with a phone header slid away, scr
   assert.deepEqual(scrolls, [-368]);
 });
 
-test("the popover and the toolbar are placed again when the phone header slides back or away", async () => {
+test("the popover is placed again when the phone header slides back or away", async () => {
   const { win } = stage([CONTRACT]);
   const at: { rects: Rect[] } = { rects: [rect(20, 30, 120, 50)] };
   vi.spyOn(win.Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
@@ -1722,9 +1846,9 @@ test("the popover and the toolbar are placed again when the phone header slides 
   assert.equal(pop.hasAttribute("data-offscreen"), false, "and it shows again when the header slides away");
 });
 
-test("the popover and the toolbar stay below the sticky header, and a passage under the header counts as away", () => {
+test("the popover stays below the sticky header, and a passage under the header counts as away", () => {
   const { win } = stage([CONTRACT]);
-  const at: { rects: Rect[] } = { rects: [rect(120, 600, 220, 620)] };
+  const at: { rects: Rect[] } = { rects: [rect(120, 60, 220, 80)] };
   vi.spyOn(win.Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
     const text = this.toString().replace(/\s+/g, " ");
     return (text === SELECTED ? at.rects : ((RECTS as Record<string, Rect[]>)[text] ?? [])) as never;
@@ -1732,23 +1856,10 @@ test("the popover and the toolbar stay below the sticky header, and a passage un
   Object.defineProperty(win, "innerHeight", { configurable: true, value: 420 });
   const root = win.document.documentElement;
   root.style.setProperty("--header-height", "56px");
-  const toolbar = q<HTMLElement>(win, ".notes-toolbar") as HTMLElement;
-  vi.spyOn(toolbar, "getBoundingClientRect").mockReturnValue(rect(0, 0, 300, 44) as unknown as DOMRect);
-  // The toolbar on a passage near the window's foot flips above it, but never above the header's edge.
-  at.rects = [rect(120, 80, 220, 400)];
-  const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
-  select(win, paragraph, 2, paragraph, 13);
-  shortcut(win);
-  assert.equal(toolbar.style.top, "64px", "8px below a 56px header");
-  root.setAttribute("data-header-hidden", "");
-  win.dispatchEvent(new win.Event("scroll"));
-  assert.equal(toolbar.style.top, "28px", "a phone header slid away leaves it right above the passage: 80 - 44 - 8");
-  root.removeAttribute("data-header-hidden");
-  // The popover: a passage just under the header puts it below, never over the header.
-  at.rects = [rect(120, 60, 220, 80)];
-  toolbarButton(win, "Add note").click();
+  // A passage just under the header puts the popover below, never over the header.
   const pop = q<HTMLElement>(win, ".notes-pop") as HTMLElement;
   vi.spyOn(pop, "getBoundingClientRect").mockReturnValue(rect(0, 0, 372, 300) as unknown as DOMRect);
+  addNote(win);
   win.dispatchEvent(new win.Event("scroll"));
   assert.equal(pop.style.top, "88px", "under the passage");
   // Near the foot of a short window it would flip above, but the header leaves no room there, so it stays below.
@@ -2705,13 +2816,13 @@ test("a refused highlight is not stored", () => {
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Green").click();
+  markAs(win, "Green");
   assert.equal(storedItems(win)[0]?.color, "green");
   const long = "x".repeat(5000);
   q(win, "article p:last-of-type")?.append(long);
   select(win, paragraph, 0, q(win, "article p:last-of-type")?.lastChild as Node, long.length);
   shortcut(win);
-  toolbarButton(win, "Pink").click();
+  popAction(win, "save").click();
   assert.equal(storedItems(win).length, 1, "the long passage was refused");
 });
 
@@ -3045,7 +3156,7 @@ test("Delete in the menu deletes at once, says so, and moves focus to the next c
   assert.equal(q<HTMLElement>(win, ".notes-panel__empty")?.hidden, false);
   assert.equal(
     q(win, ".notes-panel__empty")?.textContent,
-    "No notes yet. Select text in the chapter, then choose Add note.",
+    "No notes yet. Select text in the chapter to highlight or underline it and add a note.",
   );
   assert.equal(q<HTMLElement>(win, ".notes-panel__hint")?.hidden, true);
   assert.equal(q(win, ".notes-panel__count")?.textContent, "");
@@ -3338,26 +3449,28 @@ test("Firefox before 146 draws no line from a highlight; every other browser doe
   assert.equal(drawsUnderline(""), true);
 });
 
-test("the toolbar underlines: Underline shows the styles and eight colours, and a colour marks the passage", () => {
+test("the popover underlines: Underline shows the styles and eight colours, previews live, and Save marks the passage", () => {
   const win = page();
   start(win as unknown as globalThis.Window);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  const styles = q<HTMLElement>(win, ".notes-toolbar .notes-styles") as HTMLElement;
+  const styles = q<HTMLElement>(win, ".notes-pop .notes-styles") as HTMLElement;
   assert.equal(styles.hidden, true, "a highlight has no styles");
-  assert.equal(toolbarButton(win, "Highlight").getAttribute("aria-pressed"), "true");
-  assert.equal(toolbarButton(win, "Stone"), undefined, "and no stone");
-  toolbarButton(win, "Underline").click();
-  assert.equal(toolbarButton(win, "Underline").getAttribute("aria-pressed"), "true");
+  assert.equal(popButton(win, "Highlight").getAttribute("aria-checked"), "true");
+  assert.equal(popButton(win, "Stone"), undefined, "and no stone");
+  popButton(win, "Underline").click();
+  assert.equal(popButton(win, "Underline").getAttribute("aria-checked"), "true");
   assert.equal(styles.hidden, false);
-  assert.equal(q(win, ".notes-toolbar .notes-colors")?.getAttribute("aria-label"), "Underline in colour");
-  assert.equal(win.document.querySelectorAll(".notes-toolbar .notes-swatch").length, 8);
-  assert.equal(toolbarButton(win, "Solid").getAttribute("aria-pressed"), "true", "solid by default");
-  toolbarButton(win, "Wavy").click();
-  assert.equal(toolbarButton(win, "Wavy").getAttribute("aria-pressed"), "true");
-  assert.equal(storedItems(win).length, 0, "a style alone marks nothing");
-  toolbarButton(win, "Stone").click();
+  assert.equal(q(win, ".notes-pop .notes-colors")?.getAttribute("aria-label"), "Underline colour");
+  assert.equal(win.document.querySelectorAll(".notes-pop .notes-swatch").length, 8);
+  assert.equal(popButton(win, "Solid").getAttribute("aria-checked"), "true", "solid by default");
+  popButton(win, "Wavy").click();
+  popButton(win, "Coral").click();
+  assert.equal(q(win, ".notes-pop__mark")?.textContent, "Wavy coral underline");
+  assert.deepEqual(painted(win, "manual-ul-wavy-coral"), [SELECTED], "the draft previews in the text");
+  assert.equal(storedItems(win).length, 0, "and nothing is stored before Save");
+  markAs(win, "Stone");
   const [made] = storedItems(win);
   assert.deepEqual([made?.kind, made?.color, made?.style], ["underline", "stone", "wavy"]);
   assert.deepEqual(painted(win, "manual-ul-wavy-stone"), [SELECTED]);
@@ -3365,12 +3478,11 @@ test("the toolbar underlines: Underline shows the styles and eight colours, and 
   // The next selection starts on the mark the reader made last.
   select(win, paragraph, 40, paragraph, 51);
   shortcut(win);
-  assert.equal(toolbarButton(win, "Underline").getAttribute("aria-pressed"), "true");
-  toolbarButton(win, "Highlight").click();
-  assert.equal(toolbarButton(win, "Stone"), undefined);
-  toolbarButton(win, "Add note").click();
-  noteForm(win).field.value = "A stone highlight is amber.";
-  noteForm(win).save();
+  assert.equal(popButton(win, "Underline").getAttribute("aria-checked"), "true");
+  popButton(win, "Highlight").click();
+  assert.equal(popButton(win, "Stone"), undefined);
+  (q(win, ".notes-pop__field") as HTMLTextAreaElement).value = "A stone highlight is amber.";
+  popAction(win, "save").click();
   const noted = storedItems(win).find((found) => found.note !== "");
   assert.deepEqual([noted?.kind, noted?.color], ["highlight", "amber"], "stone falls back to amber for a highlight");
 });
@@ -3464,11 +3576,11 @@ test("a noted underline keeps its marker and a hover shade of its own; the panel
 });
 
 test("the panel's Underline on a highlighted passage turns it into an underline, with no second mark", () => {
-  const { win } = stage([], { popover: false });
+  const { win } = stage([]);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Amber").click();
+  markAs(win, "Amber");
   select(win, paragraph, 2, paragraph, 13);
   // A press on the Notes button reads the selection, as it does for a reader.
   const open = q<HTMLButtonElement>(win, ".notes-open") as HTMLButtonElement;
@@ -3490,52 +3602,47 @@ test("a change to one part of a mark keeps a kind, colour or style a later versi
   assert.deepEqual([changed?.color, changed?.style], ["teal", "zigzag"], "the unknown style is kept as stored");
 });
 
-test("a mark change the browser refuses keeps the toolbar open with the reason, and nothing changes", () => {
-  const { win } = stage([], { popover: false });
+test("a mark change the browser refuses keeps the popover open with the reason, and nothing changes", () => {
+  const { win } = stage([]);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
-  toolbarButton(win, "Amber").click();
+  markAs(win, "Amber");
   select(win, paragraph, 2, paragraph, 13);
   shortcut(win);
   vi.spyOn(win.localStorage, "setItem").mockImplementation(() => {
     throw new win.DOMException("full", "QuotaExceededError");
   });
-  toolbarButton(win, "Underline").click();
-  toolbarButton(win, "Teal").click();
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
-  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /would not save the change/);
+  popButton(win, "Underline").click();
+  assert.equal(popIsOpen(win), true, "the popover stays open");
+  assert.match(visibleMessage(win), /would not save the change/);
   assert.equal(storedItems(win)[0]?.kind, "highlight", "the highlight is unchanged");
 });
 
-test("a mark another tab deleted, or a stored value this page cannot read, keeps the toolbar open with the reason", () => {
-  const { win } = stage([], { popover: false });
+test("a mark another tab deleted, or a stored value this page cannot read, keeps the popover open with the reason", () => {
+  const { win } = stage([]);
   const paragraph = q(win, "article p:last-of-type")?.firstChild as Node;
   const reselect = () => {
     select(win, paragraph, 2, paragraph, 13);
     shortcut(win);
   };
   reselect();
-  toolbarButton(win, "Amber").click();
+  markAs(win, "Amber");
   reselect();
   win.localStorage.setItem(KEY, stored({}));
-  toolbarButton(win, "Underline").click();
-  toolbarButton(win, "Teal").click();
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false, "the toolbar stays open");
-  assert.match(
-    q(win, ".notes-toolbar__message")?.textContent ?? "",
-    /deleted in another tab or window\. Choose a colour/,
-  );
-  toolbarButton(win, "Teal").click();
+  popButton(win, "Underline").click();
+  assert.equal(popIsOpen(win), true, "the popover stays open");
+  assert.match(visibleMessage(win), /deleted in another tab or window\. Press Save/);
+  assert.equal(popButton(win, "Underline").getAttribute("aria-checked"), "true", "with the mark the reader chose");
+  markAs(win, "Teal");
   assert.deepEqual(
     storedItems(win).map((found) => [found.kind, found.color]),
     [["underline", "teal"]],
-    "the next pick marks the passage afresh",
+    "Save marks the passage afresh",
   );
   reselect();
   win.localStorage.setItem(KEY, JSON.stringify({ v: 9, chapters: {} }));
-  toolbarButton(win, "Highlight").click();
-  toolbarButton(win, "Green").click();
-  assert.equal(q<HTMLElement>(win, ".notes-toolbar")?.hidden, false);
-  assert.match(q(win, ".notes-toolbar__message")?.textContent ?? "", /Nothing was changed/);
+  popButton(win, "Highlight").click();
+  assert.equal(popIsOpen(win), true);
+  assert.match(visibleMessage(win), /Nothing was changed/);
 });
