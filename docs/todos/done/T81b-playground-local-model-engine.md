@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T81a](../done/T81a-playground-tool-calling-spike.md), [T80a](../done/T80a-playground-panel.md) |
@@ -37,20 +37,20 @@ Put the winning model and bridge from T81a behind the playground, so a listing's
 
 ## Tasks
 
-- [ ] Add the worker, its lazy load and the message protocol to the existing bridge.
-- [ ] Add the adapter and the manual JSON bridge from T81a, with tests over recorded model output.
-- [ ] Add the failure states and the no-WebGPU fallback.
-- [ ] Extend `_headers` and its test.
-- [ ] Add the service-worker regression test beside the offline worker's tests.
-- [ ] Add a Playwright check, loaded through `scripts/lib/browser-check.mjs`, that runs one listing against a stub engine (no download) and one against the real model by hand, recorded in the pull request.
+- [x] Add the worker, its lazy load and the message protocol to the existing bridge: `src/playground/local-model/engine-worker.ts` and `engine-service.ts`, `client.ts`, `protocol.ts`, and the `model-request` messages in `host.ts` and `public/playground/frame.js`.
+- [x] Add the adapter and the manual JSON bridge from T81a, with tests over recorded model output: `src/playground/shims/sdk-check.ts` gives a local run our gateway's `openaiChat()` over the fetch shim, the worker answers through `manualBridge()`, and `test/local-model-engine.test.ts` runs our SDK's tool loop over Qwen3 1.7B's recorded output.
+- [x] Add the failure states and the no-WebGPU fallback: `src/playground/local-model/failures.ts` and the status line in `src/scripts/playground-model.ts`.
+- [x] Extend `_headers` and its test: `connect-src` names the three hosts, and `test/playground.test.ts` and `test/build.test.ts` hold it to `MODEL_HOSTING`.
+- [x] Add the service-worker regression test beside the offline worker's tests: `test/offline-model-cache.test.ts`.
+- [x] Add a Playwright check, loaded through `scripts/lib/browser-check.mjs`, that runs one listing against a stub engine (no download) and one against the real model by hand, recorded in the pull request: `check:playground-local-model`, and the real run below.
 
 ## Acceptance criteria
 
-- [ ] A listing runs to its final answer against the local model on a desktop with WebGPU, and the replay beside it is unchanged.
-- [ ] A reader without WebGPU sees a plain message and the scripted model.
-- [ ] A page that never opens the playground downloads no WebLLM code and no weights.
-- [ ] The service-worker test fails if the worker is changed to store a cross-origin request or to delete a cache outside the `manual-` prefix.
-- [ ] No provider key or provider request is involved: a network log shows only the weights' and libraries' hosts.
+- [x] A listing runs to its final answer against the local model on a desktop with WebGPU, and the replay beside it is unchanged: the real run below. `03-tool-loop.ts` has no replay beside it in its chapter; the playground changes no replay on any page.
+- [x] A reader without WebGPU sees a plain message and the scripted model: `check:playground-local-model`'s no-WebGPU scenario, whose run's checks all hold and which never requests the engine worker.
+- [x] A page that never opens the playground downloads no WebLLM code and no weights: `check:playground-local-model` asserts from the network log, with the switch on and the panel closed, and without the switch after a scripted run.
+- [x] The service-worker test fails if the worker is changed to store a cross-origin request or to delete a cache outside the `manual-` prefix: proved by three mutations of `src/offline/worker.ts`, each reverted (dropping the origin check, storing a cross-origin fetch, deleting every cache but its own on activate).
+- [x] No provider key or provider request is involved: a network log shows only the weights' and libraries' hosts. The real run's log holds `127.0.0.1:47181`, `huggingface.co`, `us.aws.cdn.hf.co` and `raw.githubusercontent.com`, and nothing else.
 
 ## Tests
 
@@ -66,11 +66,20 @@ Vitest for the adapter, the bridge and the failure states; the service-worker te
 - The weights' host is the owner's open question 1, and a switch to R2 adds a CORS rule and a custom domain.
 - A real-model run needs a GPU, so it is run by hand.
 
+## Outcome
+
+**The real-model run (2026-11-29).** Qwen3 1.7B ran `packages/sdk/examples/03-tool-loop.ts` once through the built playground at `/call-workflow-loop/?local-model=1.7b`, in headed Chrome 158 with WebGPU on the 16 GB M1 Pro that T81a used. The run reused T81a's Chrome profile and its cached weight shards, and first deleted WebLLM's cached config, tokenizer and model library, so those came over the network under the book's own policy.
+
+- **Result:** "Finished against Qwen3 1.7B on this device, in 3 model calls: 5 checks held, 1 not held." The model's last answer was "The weather in Lisbon is 21°C." The check that did not hold, "the run ends on the model's text answer", compares the scripted model's exact text.
+- **Time:** 4.4 s from Run to the loaded model, then 4.3 s for the run.
+- **Network:** `127.0.0.1:47181` (38 requests), `huggingface.co` (5), `us.aws.cdn.hf.co` (1, the tokenizer's redirect) and `raw.githubusercontent.com` (1, the model library). Chrome logged no content security policy violation.
+- **Memory:** 75% free and 8,045 MB of swap before the run, 41% free and 7,989 MB of swap after it, so the guard (abort under 30% free or at 4 GB of swap growth) never fired.
+
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step. On this Mac, the root `pnpm test` stops at `verify/copilot-sdk`, which needs Linux's `unshare`, so the manual's own suite ran instead: every Vitest file passes when run on its own, though a full run under a load average above 100 timed out in two unrelated book tests
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

@@ -576,8 +576,10 @@ test("the content security policy allows the book's own origin and the local mod
   for (const [name, sources] of csp) {
     for (const source of sources) {
       assert.doesNotMatch(source, /^'(unsafe-inline|unsafe-eval|unsafe-hashes|strict-dynamic)'$|^'(sha|nonce)/, source);
-      // A scheme or host would let another origin in; img-src's data: is the one exception.
-      if (!(name === "img-src" && source === "data:")) assert.doesNotMatch(source, /:/, `${name} ${source}`);
+      // A scheme or host would let another origin in. The exceptions are img-src's data: and connect-src's model hosts,
+      // which the assertion above pins exactly.
+      const allowed = (name === "img-src" && source === "data:") || (name === "connect-src" && source !== "'self'");
+      if (!allowed) assert.doesNotMatch(source, /:/, `${name} ${source}`);
     }
   }
 });
