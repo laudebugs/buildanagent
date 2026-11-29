@@ -91,7 +91,7 @@ function runOnPage(page, bundle) {
 }
 
 /** The harness an example's path belongs to: `packages/<name>` or `verify/<name>`. */
-const harnessOf = (path) => path.split("/").slice(0, 2).join("/");
+const harnessDirOf = (path) => path.split("/").slice(0, 2).join("/");
 
 /**
  * Runs the check with a Playwright module (`chromium` and the rest); returns what it found, or throws. `channel`
@@ -166,7 +166,7 @@ export async function checkPlayground(playwright, { channel } = {}) {
       assert.deepEqual(rules.get("sandbox"), ["allow-scripts"], policy);
     }
     assert.deepEqual(outside, [], "a request tried to leave the local server");
-    const ran = new Set(results.map((run) => harnessOf(run.path)));
+    const ran = new Set(results.map((run) => harnessDirOf(run.path)));
     assert.deepEqual([...ran].sort(), Object.keys(manifest.harnesses).sort(), "a bundled harness ran no example");
     return results;
   } finally {
@@ -185,7 +185,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const playwright = loadPlaywright(values.playwright === undefined ? undefined : resolve(values.playwright));
   const results = await checkPlayground(playwright, { channel: values.channel });
   for (const run of results) console.log(`ok - ${run.path}: ${run.checks.length} checks`);
-  const harnesses = new Set(results.map((run) => harnessOf(run.path)));
+  const harnesses = new Set(results.map((run) => harnessDirOf(run.path)));
   console.log(
     `check:playground: ${results.length} examples of ${harnesses.size} harnesses ran in a sandboxed frame, ` +
       "and a fetch inside it was blocked",

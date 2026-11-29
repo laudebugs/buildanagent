@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, type Metafile } from "esbuild";
+import ts from "typescript-api";
 import { afterAll, test } from "vitest";
 import { directives, headersFor, parseHeaders } from "../scripts/lib/headers.mjs";
 import { serveBook } from "../scripts/lib/offline-site.mjs";
@@ -14,7 +15,14 @@ import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
 import { type Book, loadBook } from "../src/book/load.js";
 import { PASSED_THROUGH } from "../src/offline/worker.js";
 import { buildPlayground, playgroundSources, REPLAY_ONLY } from "../src/playground/build.js";
-import { analyseExample, bundleHarness, PLAYGROUND_HARNESSES, pinMismatch } from "../src/playground/bundle.js";
+import {
+  analyseExample,
+  bundleHarness,
+  MixedPackageError,
+  PLAYGROUND_HARNESSES,
+  pinMismatch,
+  resolvedVersionOf,
+} from "../src/playground/bundle.js";
 import { FRAME_URL } from "../src/playground/paths.js";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
@@ -80,7 +88,7 @@ test("a preview keeps the frame's own policy and adds its noindex header", () =>
   );
 });
 
-test("the frame is served without .html, as the Worker's auto-trailing-slash serves it, under its own policy", async () => {
+test("the frame is served without .html, as the Worker's auto-trailing-slash serves it, under its policy", async () => {
   const root = join(work, "served");
   mkdirSync(join(root, "playground"), { recursive: true });
   writeFileSync(join(root, "playground", "frame.html"), "<p>frame</p>");
@@ -132,6 +140,59 @@ for (const [shim, harness] of STAND_INS) {
   });
 }
 
+/** The code of each top-level declaration in `text` named in `names`, printed again without its comments. */
+function declarationsOf(text: string, names: readonly string[]): Map<string, string> {
+  const file = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true);
+  const printer = ts.createPrinter({ removeComments: true });
+  const found = new Map<string, string>();
+  for (const statement of file.statements) {
+    const declared = ts.isFunctionDeclaration(statement)
+      ? statement.name?.text
+      : ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.map((d) => (ts.isIdentifier(d.name) ? d.name.text : "")).join()
+        : undefined;
+    if (declared !== undefined && names.includes(declared)) {
+      found.set(declared, printer.printNode(ts.EmitHint.Unspecified, statement, file));
+    }
+  }
+  return found;
+}
+
+const readRepo = (path: string) => readFileSync(join(repoRoot, path), "utf8");
+const readShim = (name: string) => readFileSync(join(app, "src", "playground", "shims", name), "utf8");
+// The line of frame-check.ts's check() that reports to the frame, which only the browser has.
+const withoutSink = (text: string) => text.replace(/^.*globalThis\.__manualPlayground.*\n/m, "");
+// The AI SDK's scripted() hands a live run to a real provider, and its default usage is marked as a placeholder for
+// the transcript recorder; the browser has neither.
+const withoutLive = (text: string) =>
+  text.replace(/^.*if \(live\) return.*\n/m, "").replace(/= placeholder\((\{[\s\S]*?\n\})\);/, "= $1;");
+
+// Code each stand-in copies from the Node module it replaces, by name: the copies must not drift from their source.
+const COPIES = [
+  ["frame-check.ts", "packages/sdk/examples/lib/check.ts", ["check"]],
+  ["frame-check.ts", "verify/vercel-ai-sdk/examples/lib/check.ts", ["check"]],
+  ["frame-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["check"]],
+  ["frame-check.ts", "verify/langchain/examples/lib/check.ts", ["check"]],
+  [
+    "ai-sdk-check.ts",
+    "verify/vercel-ai-sdk/examples/lib/check.ts",
+    ["defaultUsage", "content", "scripted", "systemText", "toolNames"],
+  ],
+  ["openai-agents-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["runner"]],
+  ["langchain-check.ts", "verify/langchain/examples/lib/check.ts", ["kind", "text"]],
+] as const;
+
+for (const [shim, node, names] of COPIES) {
+  test(`${shim} copies ${names.join(", ")} from ${node} unchanged`, () => {
+    const copied = declarationsOf(withoutSink(readShim(shim)), names);
+    const original = declarationsOf(withoutLive(readRepo(node)), names);
+    for (const name of names) {
+      assert.ok(original.has(name), `${node} has no ${name}`);
+      assert.equal(copied.get(name), original.get(name), `${shim}'s ${name}`);
+    }
+  });
+}
+
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
   const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
   const node = readFileSync(join(repoRoot, "packages", "sdk", "examples", "lib", "transcript.ts"), "utf8");
@@ -167,7 +228,7 @@ for (const [path, harness] of [
     assert.deepEqual(analysis.nodeImports, []);
     const main = PLAYGROUND_HARNESSES.get(harness)?.mainPackage ?? "";
     assert.equal(analysis.resolvedVersion, pinnedVersion(harness, main));
-  }, 60_000);
+  });
 }
 
 test("an example that needs a Node built-in is found out", async () => {
@@ -184,7 +245,7 @@ test("a bundle that keeps a node: import is never written", async () => {
   );
 });
 
-test("each replay-only example is a listed playground example that bundles, so only its reason keeps it out", async () => {
+test("each replay-only example is a listed example that bundles, so only its reason keeps it out", async () => {
   const listed = new Map(playgroundSources(loadBook()).map((source) => [source.path, source]));
   for (const [path, reason] of REPLAY_ONLY) {
     const source = listed.get(path);
@@ -192,6 +253,7 @@ test("each replay-only example is a listed playground example that bundles, so o
     assert.ok(reason.length > 0);
     assert.deepEqual((await analyseExample(repoRoot, source)).nodeImports, [], `${path} already fails to bundle`);
   }
+  // loadBook() alone takes about 5 seconds, which Vitest's default of 5 seconds does not cover.
 }, 60_000);
 
 test("a bundle of another version than the caption shows is a mismatch", () => {
@@ -219,7 +281,22 @@ test("the build fails when a third-party listing's caption shows another version
       `bundled ai@${pinnedVersion("verify/vercel-ai-sdk", "ai")}, but the listing's caption shows ai@7\\.0\\.0`,
     ),
   );
-}, 60_000);
+});
+
+test("a bundle that holds its main package from two folders fails, so no copy escapes the pin check", () => {
+  const metafileOf = (...inputs: string[]) =>
+    ({ inputs: Object.fromEntries(inputs.map((input) => [input, {}])), outputs: {} }) as unknown as Metafile;
+  const harnessCopy = "verify/vercel-ai-sdk/node_modules/ai/dist/index.mjs";
+  assert.equal(resolvedVersionOf(repoRoot, "ai", metafileOf(harnessCopy)), pinnedVersion("verify/vercel-ai-sdk", "ai"));
+  assert.throws(
+    () => resolvedVersionOf(repoRoot, "ai", metafileOf(harnessCopy, "apps/manual/node_modules/ai/dist/index.mjs")),
+    (error) =>
+      error instanceof MixedPackageError &&
+      /ai from more than one folder: apps\/manual\/node_modules\/ai, verify\/vercel-ai-sdk\/node_modules\/ai/.test(
+        error.message,
+      ),
+  );
+});
 
 test("examples built together share one copy of the SDK, and each keeps a small entry", async () => {
   const outdir = join(work, "bundles");

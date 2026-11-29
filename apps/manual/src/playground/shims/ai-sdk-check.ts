@@ -2,6 +2,10 @@
 // place. It keeps every export the examples import, check(), scripted(), systemText() and toolNames(), and leaves out
 // what only a Node run needs: the live mode and the transcript recorder. scripted() builds the same MockLanguageModelV4
 // from ai/test, so the model enters through the AI SDK's own seam, a LanguageModelV4 object, as it does in Node.
+//
+// The Node module's scripted() is a listing of the book, so it stays in that module rather than in one both import.
+// Its code is copied here instead, and test/playground.test.ts fails when a copy differs from it, apart from comments,
+// the line that hands a live run to a real provider and the placeholder() mark on the default usage.
 import type { LanguageModelV4CallOptions, LanguageModelV4Content, LanguageModelV4Usage } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -39,8 +43,8 @@ export function scripted(
 ) {
   const usage = options.usage ?? defaultUsage;
   const requests: LanguageModelV4CallOptions[] = [];
-  const next = (call: LanguageModelV4CallOptions) => {
-    requests.push(call);
+  const next = (options: LanguageModelV4CallOptions) => {
+    requests.push(options);
     const n = requests.length - 1;
     const turn = typeof turns === "function" ? turns(n) : turns[n];
     if (turn === undefined) throw new Error(`scripted model: no turn ${n + 1}`);
@@ -50,13 +54,14 @@ export function scripted(
     ({ unified: typeof turn === "string" ? "stop" : "tool-calls", raw: undefined }) as const;
   const model = new MockLanguageModelV4({
     ...(options.modelId === undefined ? {} : { modelId: options.modelId }),
-    doGenerate: async (call) => {
-      const turn = next(call);
+    doGenerate: async (options) => {
+      const turn = next(options);
       return { content: content(turn), finishReason: finish(turn), usage, warnings: [] };
     },
-    doStream: async (call) => {
-      const turn = next(call);
-      const parts: unknown[] =
+    doStream: async (options) => {
+      const turn = next(options);
+      // biome-ignore lint/suspicious/noExplicitAny: kept as the Node module has it (test/playground.test.ts)
+      const parts: any[] =
         typeof turn === "string"
           ? [
               { type: "text-start", id: "t1" },
@@ -65,9 +70,7 @@ export function scripted(
             ]
           : content(turn);
       return {
-        stream: simulateReadableStream({
-          chunks: [...parts, { type: "finish", finishReason: finish(turn), usage }],
-        }) as ReadableStream<never>,
+        stream: simulateReadableStream({ chunks: [...parts, { type: "finish", finishReason: finish(turn), usage }] }),
       };
     },
   });

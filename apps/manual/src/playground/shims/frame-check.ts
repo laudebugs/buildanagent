@@ -2,7 +2,8 @@
 // one does: a check that fails throws, and some examples rely on it; packages/sdk's 12-weak-check.ts catches the throw
 // to show that a strong check rejects an empty answer. Every check is reported to the frame first, a failed one too,
 // so the reader sees a failure that the example caught. A failure that nothing catches ends the run with an error, as
-// it ends the Node process.
+// it ends the Node process. test/playground.test.ts checks that check() is each harness's own, apart from the line
+// that reports to the frame.
 
 /** What the playground's frame offers the stand-ins; absent outside the frame, where they only log. */
 interface PlaygroundSink {

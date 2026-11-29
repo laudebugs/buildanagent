@@ -33,6 +33,7 @@ Put the winning model and bridge from T81a behind the playground, so a listing's
 **Out of scope**
 
 - The picker, the setup dialog and the storage notice (T81c), and phones (T84).
+- The AI SDK, OpenAI Agents and LangChain harnesses, whose scripted models answer in process: [T81d](T81d-playground-local-model-for-more-sdks.md) wires each to this todo's adapter.
 
 ## Tasks
 

@@ -207,6 +207,51 @@ test("each unedited example compiles from its pack alone to the program the buil
   }
 }, 120_000);
 
+// A call of __toESM() that binds a CommonJS module's namespace, with the Node-mode flag or without it.
+const TO_ESM = /([\w$]+)=__toESM\((require_\w+)\(\)(,1)?\)/g;
+
+/** One binding of a CommonJS module's namespace in a bundle. */
+interface Binding {
+  readonly name: string;
+  readonly wrapper: string;
+  readonly flag: boolean;
+}
+
+/**
+ * The bindings whose default import differs between two builds of one program: the Node-mode flag differs, the module
+ * marks itself as compiled from ESM, and the program reads the binding's `.default`. The flag changes nothing else.
+ */
+function changedDefaults(one: string, other: string): Binding[] {
+  const bindings = (text: string): Binding[] =>
+    [...text.matchAll(TO_ESM)].map((m) => ({ name: m[1] ?? "", wrapper: m[2] ?? "", flag: m[3] !== undefined }));
+  const [first, second] = [bindings(one), bindings(other)];
+  assert.deepEqual(
+    first.map((binding) => binding.wrapper),
+    second.map((binding) => binding.wrapper),
+  );
+  return first.filter(
+    (binding, i) =>
+      binding.flag !== second[i]?.flag &&
+      setsEsModule(other, binding.wrapper) &&
+      other.includes(`${binding.name}.default`),
+  );
+}
+
+/** Whether the module a wrapper wraps marks itself as compiled from ESM. */
+function setsEsModule(text: string, wrapper: string): boolean {
+  const start = text.indexOf(`var ${wrapper}=__commonJS(`);
+  const end = text.indexOf("=__commonJS(", start + wrapper.length + 5);
+  return text.slice(start, end < 0 ? undefined : end).includes("__esModule");
+}
+
+/** The package a CommonJS wrapper wraps, from the module path esbuild keys it by. */
+function packageOfWrapper(text: string, wrapper: string): string {
+  const path = text.match(new RegExp(`var ${wrapper}=__commonJS\\(\\{"([^"]+)"`))?.[1];
+  assert.ok(path, `no module for ${wrapper}`);
+  const inside = path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length).split("/");
+  return inside[0]?.startsWith("@") ? `${inside[0]}/${inside[1]}` : (inside[0] ?? path);
+}
+
 // One listed example of each third-party harness: its runtime pack names no path of this machine, and the example
 // compiles from that pack alone to the program the build bundles from the harness's own node_modules.
 for (const example of [
@@ -239,11 +284,16 @@ for (const example of [
     // These SDKs ship CommonJS modules too, and two things about them differ between the builds. First, esbuild names
     // each module's wrapper by its path, which in the pack starts with the pack's namespace and virtual root. Second,
     // esbuild passes __toESM() its Node-mode flag for an importer that is ESM by its `.mjs` name or by the "type":
-    // "module" of the package.json above it, and a plugin's `.js` file has no package.json. The flag changes only a
-    // default import of a CommonJS module that sets __esModule, and every such import in these bundles (p-queue, in
-    // @langchain/core and in langsmith) checks for `.default` itself, so the comparison drops the flag on both sides.
+    // "module" of the package.json above it, and a plugin's `.js` file has no package.json. The flag changes only the
+    // default import of a CommonJS module that sets __esModule. The test finds every such import whose flag differs and
+    // checks that they are exactly p-queue's, in @langchain/core and in langsmith, which check for `.default`
+    // themselves; then it drops the flag on both sides. A new module whose default import changes fails here.
+    const packText = (fromPack.outputFiles[0]?.text ?? "").replaceAll(`"pack:${VIRTUAL_ROOT}/`, '"');
+    const diskText = fromDisk.outputFiles[0]?.text ?? "";
+    const changed = changedDefaults(packText, diskText);
+    const packages = [...new Set(changed.map((binding) => packageOfWrapper(diskText, binding.wrapper)))];
+    assert.deepEqual(packages, example.includes("langchain") ? ["p-queue"] : [], example);
     const withoutFlag = (text: string) => text.replace(/__toESM\((require_\w+\(\)),1\)/g, "__toESM($1)");
-    const packText = withoutFlag(fromPack.outputFiles[0]?.text ?? "").replaceAll(`"pack:${VIRTUAL_ROOT}/`, '"');
-    assert.equal(packText, withoutFlag(fromDisk.outputFiles[0]?.text ?? ""), example);
+    assert.equal(withoutFlag(packText), withoutFlag(diskText), example);
   }, 120_000);
 }
