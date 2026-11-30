@@ -1538,4 +1538,12 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T81h-2 | On the same 19 listings' first runs, MiniCPM5 2B went from 9 finished on the manual bridge to 13, and Qwen3.5 2B from 11 to 6 | BK25 | ✏️ | Each listing's run 0 in `results-more-models.jsonl` (manual) against `results-native-formats-check.jsonl` (native), last row per key. Corrected in review: the first draft set the manual bridge's 95-run shares, 52% and 51%, against the 19-run screen |
 | T81h-3 | No reply from Qwen3.5 in its 13 failed runs holds a tool-call tag | BK25 | ✅ | All 13 `no-tool-call` rows for Qwen3.5 2B in `results-native-formats-check.jsonl`: no exchange's `raw` holds `<tool_call>`; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81h-1 to T81h-22, gives the detail |
 
-**Totals:** 932 claims: 801 ✅, 110 ✏️, 21 ⚠️.
+## T81i: the Hermes-format bridge with a forced choice
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T81i-1 | SmolLM3 3B finished 14 of 19 and Qwen3 0.6B 9 of 19 on the Hermes bridge, so neither met the go rule of 16 | BK25 | ✅ | `tool-calling-spike-run/summary-hermes-check.txt`, from `results-hermes-check.jsonl`; the rule is T81h's |
+| T81i-2 | Qwen3 0.6B had finished none of the same listings' first runs on the manual bridge | BK25 | ✅ | Run 0 of each listing for Qwen3 0.6B on the manual bridge in `results.jsonl`, last row per key: 0 of 19 finished |
+| T81i-3 | A trained format with a forced choice helped both models, where the native format alone helped one of two | BK25 | ⚠️ | Our reading of two 19-run screens, T81h's and T81i's; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81i-1 to T81i-25, gives the detail |
+
+**Totals:** 935 claims: 803 ✅, 110 ✏️, 22 ⚠️.

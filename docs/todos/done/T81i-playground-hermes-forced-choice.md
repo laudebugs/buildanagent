@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T81i` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T81h](../done/T81h-playground-native-tool-formats-gpu-check.md) |
@@ -39,17 +39,17 @@ The two models are SmolLM3 3B (Apache-2.0, 2,053 MB), the strongest untested Her
 
 ## Tasks
 
-- [ ] Pin both templates and both builds' `mlc-chat-config.json`, and add the `hermes` family to the native bridge with its forced choice.
-- [ ] Extend the offline text test and the token check to both models, and make both pass.
-- [ ] Run the token check, then the screen for both models under the guard.
-- [ ] Run the full measurement for any model that finishes at least 16 of 19.
-- [ ] Write the result with its fact-check rows: each model's finished runs against its JSON-bridge figure where one exists, and its failure modes.
+- [x] Pin both templates and both builds' `mlc-chat-config.json`, and add the `hermes` family to the native bridge with its forced choice.
+- [x] Extend the offline text test and the token check to both models, and make both pass.
+- [x] Run the token check, then the screen for both models under the guard.
+- [x] Run the full measurement for any model that finishes at least 16 of 19. Not needed: neither model met the go rule.
+- [x] Write the result with its fact-check rows: each model's finished runs against its JSON-bridge figure where one exists, and its failure modes.
 
 ## Acceptance criteria
 
-- [ ] The offline text test and the token check pass for both models before the first GPU run.
-- [ ] The screen's file holds 19 measured runs for each model.
-- [ ] The result names each model's finished runs and failure modes, and says whether the forced choice was the reason for any change, as a reading.
+- [x] The offline text test and the token check pass for both models before the first GPU run.
+- [x] The screen's file holds 19 measured runs for each model.
+- [x] The result names each model's finished runs and failure modes, and says whether the forced choice was the reason for any change, as a reading.
 
 ## Tests
 
@@ -64,11 +64,21 @@ T81f's report or the new result, its fact-check log, BK25 and the plan's todo ta
 - SmolLM3's template also offers a Python-style tool format; the bridge uses only its JSON one.
 - A forced choice may push a model into a malformed call where it would have answered. The screen's failure modes will show it.
 
+## Outcome
+
+Neither model met the go rule of 16 finished runs of 19, so neither got the full measurement, and the picker keeps Qwen3 1.7B and 4B. On the Hermes bridge with its forced choice, SmolLM3 3B finished 14 runs, with 2 timeouts, 2 answers where a call belonged and 1 tool error. Qwen3 0.6B finished 9; it had finished none of the same listings' first runs on the manual bridge, and 2 of 95 over T81a. SmolLM3's two answers came on the two tersest listings, `07-stop-step-cap` ("Loop.") and `08-stop-done-tool` ("Answer."), where it asked for a clearer request.
+
+On our reading, a trained format together with a forced choice helped both models, where the native format alone, in T81h, helped one model of two. Nineteen runs are a screen only. By the owner's decision of 2026-11-29 to wrap up, the model search pauses here: desktop readers already have a model that passes, and the best phone-sized result, Qwen3 0.6B's 9 of 19, is far from usable. Two follow-ups remain open as proposals: rewriting the book's terse listing prompts and tool descriptions, and a full measurement of SmolLM3 3B if a second desktop model becomes a priority. The bridge stays in the spike for either.
+
+Both models passed the offline text test and the token check before the screen. The guard ran the screen from 70% free memory and never stopped it.
+
+Evidence: [the report's section](../../research/book/more-small-models-for-the-playground.md#with-a-trained-format-and-a-forced-choice-smollm3-3b-finished-14-of-19-and-qwen3-06b-9-of-19-so-neither-gets-the-full-measurement), its fact-check rows T81i-1 to T81i-25, [`results-hermes-check.jsonl`](../../research/book/tool-calling-spike-run/results-hermes-check.jsonl) and [`summary-hermes-check.txt`](../../research/book/tool-calling-spike-run/summary-hermes-check.txt).
+
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
