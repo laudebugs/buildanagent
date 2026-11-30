@@ -92,14 +92,16 @@ export function starterManifest(root: string, harnessDir: string): string {
 /** The starter's README: what it holds and the two commands that run an example. */
 export function starterReadme(harnessDir: string, exampleId: string): string {
   const { name } = starterFile(harnessDir);
-  return `# ${name}
+  return `# ${name}: run the manual's examples offline
 
-This folder runs the examples of \`${harnessDir}\` from the buildanagent manual (https://manual.buildanagent.fyi) on
-your machine. Each example runs offline against a mock model, as the repository's CI runs it, so it needs no API key.
-The starter has no lockfile: it pins the harness's own packages exactly, and their dependencies resolve on the day
-you install, so a newer release of one may behave differently from the one the book's checks ran against.
+This folder runs the examples of \`${harnessDir}\` on your machine. They come from the buildanagent manual:
+https://manual.buildanagent.fyi. Each example runs offline against a mock model, as the repository's CI runs it, so it
+needs no API key.
 
-You need Node 22.18 or later and pnpm. Install once, then run an example by its file name without \`.ts\`:
+The starter has no lockfile. It pins the harness's own packages exactly, but their dependencies resolve on the day you
+install, so a newer release may behave differently from the one the book's checks ran against.
+
+You need Node 22.18 or later and pnpm. Install, then run an example by file name (no \`.ts\`):
 
 \`\`\`sh
 pnpm install

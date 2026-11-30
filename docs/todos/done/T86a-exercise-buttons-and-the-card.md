@@ -83,16 +83,16 @@ Vitest tests for the plugin; a Playwright check, `check:playground-exercises`, f
 
 ## Outcome
 
-T86a shipped on 2026-11-30. These points differ from the plan above.
+T86a shipped on 2026-11-30, with these differences from the plan above.
 
-- **The editor opens on the whole file from an exercise.** An exercise asks for a `check()` or a script that sits outside any listing's lines, such as Chapter 3's first exercise, so the owner's rule of 2026-11-29 (only the listing's lines are editable) cannot hold there. The header's Playground and "Try it" still edit the listing's lines. The editor already described a whole-file listing, so it needed no change beyond a wider line range.
-- **A check that fails stops the run.** The playground lists the checks that ran, with the failed one last and the summary "Stopped with an error". An exercise that writes a prediction as a `check()` therefore places it where its failure helps, and says so.
-- **The counts changed on a recount (2026-11-30).** Of the 34 exercises that name an existing example file, 23 get "Edit & run" and 11 get "Run locally". Two playground-harness files get "Run locally" because their examples cannot run in a browser: `13-computer-use-approval.ts` (replay only) and `15-write-crash-idempotency.ts` (it imports a Node built-in). Any file with no bundle gets "Run locally", whatever its harness.
-- **A build rule keeps the two in step.** A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only the files its listings show. A replay-only example is the one exception.
+- **The editor opens on the whole file from an exercise.** An exercise asks for a `check()` or a script that sits outside any listing's lines, such as Chapter 3's first exercise, so the owner's rule of 2026-11-29 cannot hold there. That rule made only the listing's lines editable. The header's Playground and "Try it" still follow it. The editor already described a whole-file listing, so it needed no change beyond a wider line range.
+- **A check that fails stops the run.** The playground lists the checks that ran, with the failed one last and the summary "Stopped with an error". Chapter 3's exercises say so, and tell the reader where to put a prediction.
+- **The counts changed on a recount.** Of the 34 exercises that name an existing example file, 23 get "Edit & run" and 11 get "Run locally". Two playground-harness files get "Run locally" because their examples cannot run in a browser: `13-computer-use-approval.ts` (replay only) and `15-write-crash-idempotency.ts` (it imports a Node built-in). Any file with no bundle gets "Run locally", whatever its harness.
+- **A build rule keeps buttons and bundles in step.** A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only the files its listings show. A replay-only example is the one exception.
 - **The tray's routes come from `src/exercises/routes.ts`, and `check:exercise-routes` runs them.** Copilot's three routes failed on macOS, because its runner needs Linux's `unshare`, so `routes-omitted.json` leaves them out until a Linux run passes. No CI workflow runs the check yet; add one as a follow-up.
 - **The phone sheet moved to T84** (the owner's choice), and the card keeps to what **Scope** lists. The progress ticks, the edit count, the highlighted lines and the dimmed other exercises of board 6b are a follow-up.
 - **The starters ship no lockfile.** Only the harness's own packages are pinned, so a reader's install resolves their dependencies on that day, which the starter's README says. A `minimum-release-age` rule failed `pnpm install` for Pi, whose schema package has only recent releases. A lockfile built with each starter is the follow-up.
-- **There is no opt-out directive yet.** The rule marks every first-mentioned path; write a path in a code block to avoid a button.
+- **The rule has no opt-out directive yet.** To avoid a button, write the path in a code block.
 
 ## Docs to update
 

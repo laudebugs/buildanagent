@@ -150,7 +150,7 @@ function sparseRoute(target: ExerciseTarget): Route {
     label: ROUTE_LABELS.sparse,
     steps: [
       {
-        text: "Clone the repository without its files, then check out only what this example needs:",
+        text: "Clone the repository without its files:",
         command: `git clone --filter=blob:none --sparse ${REPOSITORY_URL}`,
       },
       { text: "Enter the clone:", command: "cd buildanagent" },
@@ -158,7 +158,7 @@ function sparseRoute(target: ExerciseTarget): Route {
         text: "Check out the folders the example needs:",
         command: `git sparse-checkout set ${sparseDirs(target).join(" ")}`,
       },
-      { text: "Install only what they use:", command: sparseInstallCommand(target) },
+      { text: "Install only those folders' dependencies:", command: sparseInstallCommand(target) },
       { text: "Run the exercise's example:", command: runCommand(target) },
     ],
   };

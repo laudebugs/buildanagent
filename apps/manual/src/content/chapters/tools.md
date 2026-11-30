@@ -219,15 +219,15 @@ The contract this chapter set out to write has four clauses. The model reads a n
 
 1. **Write an error that says what to try next, and watch the retry.**
 
-   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw, before it records the call, for any city but "Lisbon". Script the model to call `get_weather` with "Lisboa", then "Lisbon", then to answer.
+   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw for any city but "Lisbon", before it records the call in `calls`. Script the model to call `get_weather` with "Lisboa", then "Lisbon", then to answer.
 
-   :step[Predict] What does the model read after the first call? Write your prediction as a `check()` on the model's second request, as the file's own checks do, and add a `console.log` of `model.calls[1].request.input.at(-1)`{checked=row-168} to see the real answer.
+   :step[Predict] What does the model read after the first call? Log `model.calls[1].request.input.at(-1)`{checked=row-168} with `console.log` to see the real answer. Then write your prediction as a `check()` on the model's second request.
 
-   :step[Run] Press Run and open Console under the results. A wrong prediction shows as Failed beside the file's own checks, with its line number. [[lst:weather-run]] replays the unedited run.
+   :step[Run] Press Run and open Console under the results. A wrong prediction stops the run: it is listed last as Failed, and the checks after it do not run. To compare with the unedited run, see [[lst:weather-run]].
 
    :step[Change] Add an `errorFunction`{checked=row-31} that returns the error's message and the advice to use the city's English name. Update your check and press Run again.
 
-   :step[Answer] What changed in the console, and what would a real model now have to go on? Press Reset to put the file back.
+   :step[Answer] What changed in the console, and what would a real model now have to go on? Press Reset file in the card to put the file back.
 
    Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk`, read the first result the model got in `results/transcripts/02-function-tool.json`, and restore both files with `git checkout`.
 2. **Take identity out of the schema.**
@@ -236,11 +236,11 @@ The contract this chapter set out to write has four clauses. The model reads a n
 
    :step[Change] Change `execute` to take ADK's `Context` as its second argument and read the customer from its state. Return an error that follows this chapter's advice for any order that customer does not own, and treat "B-7" as such an order.
 
-   :step[Predict] Which keys does `execute` receive, and what does the model read? Write both as `check()` calls above the file's own checks, then press Run.
+   :step[Predict] Which keys does `execute` receive, and what does the model read? Write both as `check()` calls above the file's own checks, then press Run. A check of yours that fails stops the run before the file's own checks, so fix it first.
 
-   :step[Answer] Which of the file's own checks now shows as Failed, and why is that failure correct? Press Reset to put the file back.
+   :step[Answer] Which of the file's own checks now shows as Failed, and why is that failure correct? Press Reset file in the card to put the file back.
 
-   Working in a clone instead? Run `pnpm test` in `verify/google-adk`, where the failed check stops the run, and restore the file with `git checkout`.
+   Prefer a terminal? Run `pnpm test` in `verify/google-adk`, where the failed check stops the run, and restore the file with `git checkout`.
 3. **Redesign a set of tools on paper.**
 
    A shop exposes `list_orders(customer_email)`{checked=row-66}, `get_order(order_id)`{checked=row-66} and `refund_order(order_id, amount)`{checked=row-66} to its support agent. Rewrite the set for an agent that serves the signed-in customer: say how many tools you keep and why, and name each one with a namespace.

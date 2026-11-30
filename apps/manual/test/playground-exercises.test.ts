@@ -69,7 +69,7 @@ test("a file with a bundle gets Edit & run, named with the file, and opens the p
   exercises.showExerciseButton(entry, MANIFEST, (request, opener) => opened.push([request.file, opener]));
   assert.equal(entry.button.hidden, false);
   assert.equal(entry.button.textContent, "Edit & run");
-  assert.equal(entry.button.getAttribute("aria-label"), "Edit and run 02-tool-loop.ts in the playground");
+  assert.equal(entry.button.getAttribute("aria-label"), "Edit & run 02-tool-loop.ts in the playground");
   entry.button.click();
   assert.deepEqual(opened, [[RUNNABLE, entry.button]]);
 });
@@ -84,7 +84,7 @@ test("a file with no bundle gets Run locally, which shows the command and copies
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   exercises.showExerciseButton(entry, MANIFEST, () => assert.fail("a local example does not open the panel"));
   assert.equal(entry.button.textContent, "Run locally");
-  assert.equal(entry.button.getAttribute("aria-label"), "Run 02-custom-tool.ts on your machine");
+  assert.equal(entry.button.getAttribute("aria-label"), "Run locally: 02-custom-tool.ts");
   const group = window.document.getElementById(
     entry.button.getAttribute("aria-controls") ?? "",
   ) as unknown as HTMLElement | null;

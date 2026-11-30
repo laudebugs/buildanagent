@@ -64,12 +64,12 @@ export function showExerciseButton(
   const { button, file, harness, name, item } = entry;
   if (runsInPlayground(manifest, file)) {
     button.append(icon(ICON_PATHS.play), element("span", undefined, "Edit & run"));
-    button.setAttribute("aria-label", `Edit and run ${name} in the playground`);
+    button.setAttribute("aria-label", `Edit & run ${name} in the playground`);
     button.addEventListener("click", () => open({ file, harness, name, item }, button));
   } else {
     button.classList.add("exercise-run--local");
     button.append(icon(ICON_PATHS.terminal), element("span", undefined, "Run locally"));
-    button.setAttribute("aria-label", `Run ${name} on your machine`);
+    button.setAttribute("aria-label", `Run locally: ${name}`);
     addLocalGroup(button, file, harness);
   }
   button.hidden = false;
@@ -237,7 +237,7 @@ export function enhanceTrays(root: ParentNode, storage: KeyValueStore | undefine
     if (ids.length === 0) continue;
     const switcher = element("div", "exercise-local__switch");
     switcher.setAttribute("role", "group");
-    switcher.setAttribute("aria-label", "How you get the files");
+    switcher.setAttribute("aria-label", "Choose a route");
     for (const id of ids) {
       const label = sections.find((section) => section.dataset.route === id)?.querySelector(".exercise-local__label");
       const button = element("button", "exercise-local__choice", label?.textContent ?? id);
@@ -254,7 +254,7 @@ export function enhanceTrays(root: ParentNode, storage: KeyValueStore | undefine
       const copy = element("button", "exercise-local__copy", "Copy");
       copy.type = "button";
       // Each button names its command, so a screen reader can tell the four of a route apart.
-      copy.setAttribute("aria-label", `Copy: ${(command.textContent ?? "").split("\n")[0]}`);
+      copy.setAttribute("aria-label", `Copy command: ${(command.textContent ?? "").split("\n")[0]}`);
       copy.addEventListener("click", () => void copyText(command.textContent ?? "", status));
       command.after(copy);
     }
