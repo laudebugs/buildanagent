@@ -96,8 +96,8 @@ export function starterReadme(harnessDir: string, exampleId: string): string {
 
 This folder runs the examples of \`${harnessDir}\` from the buildanagent manual (https://manual.buildanagent.fyi) on
 your machine. Each example runs offline against a mock model, as the repository's CI runs it, so it needs no API key.
-The starter has no lockfile: it pins the harness's own packages exactly and installs only releases at least a week
-old.
+The starter has no lockfile: it pins the harness's own packages exactly, and their dependencies resolve on the day
+you install, so a newer release of one may behave differently from the one the book's checks ran against.
 
 You need Node 22.18 or later and pnpm. Install once, then run an example by its file name without \`.ts\`:
 
@@ -122,13 +122,10 @@ export function starterFiles(root: string, harnessDir: string): Map<string, Buff
     files.set(`${name}/${path}`, readFileSync(join(root, path)));
   }
   files.set(`${name}/package.json`, Buffer.from(starterManifest(root, harnessDir)));
-  // The repository's rules, plus the one that stands in for its lockfile: the starter ships none, so its transitive
-  // dependencies resolve on the reader's day. A release must be a week old before pnpm installs it (10080 minutes),
-  // as AGENTS.md's age rule asks of the repository's own pins.
-  files.set(
-    `${name}/.npmrc`,
-    Buffer.from(`${readFileSync(join(root, ".npmrc"), "utf8").trimEnd()}\nminimum-release-age=10080\n`),
-  );
+  // The repository's .npmrc rules. The starter ships no lockfile, so only the harness's own packages are pinned: a
+  // release-age rule (pnpm's minimum-release-age) would stand in for one, but it fails for a harness whose transitive
+  // dependency has only recent releases, such as Pi's schema package.
+  files.set(`${name}/.npmrc`, readFileSync(join(root, ".npmrc")));
   const examples = `${harnessDir}/examples/`;
   const first = harnessFiles.find(
     (path) => path.startsWith(examples) && /^[^/]+\.ts$/.test(path.slice(examples.length)),

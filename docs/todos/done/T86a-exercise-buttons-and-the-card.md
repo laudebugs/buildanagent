@@ -91,7 +91,7 @@ T86a shipped on 2026-11-30. These points differ from the plan above.
 - **A build rule keeps the two in step.** A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only the files its listings show. A replay-only example is the one exception.
 - **The tray's routes come from `src/exercises/routes.ts`, and `check:exercise-routes` runs them.** Copilot's three routes failed on macOS, because its runner needs Linux's `unshare`, so `routes-omitted.json` leaves them out until a Linux run passes. No CI workflow runs the check yet; add one as a follow-up.
 - **The phone sheet moved to T84** (the owner's choice), and the card keeps to what **Scope** lists. The progress ticks, the edit count, the highlighted lines and the dimmed other exercises of board 6b are a follow-up.
-- **The starters ship no lockfile.** Their `.npmrc` sets `minimum-release-age=10080`, so pnpm installs only releases a week old, as the repository's own age rule asks. A lockfile built with each starter is the alternative if that proves too loose.
+- **The starters ship no lockfile.** Only the harness's own packages are pinned, so a reader's install resolves their dependencies on that day, which the starter's README says. A `minimum-release-age` rule failed `pnpm install` for Pi, whose schema package has only recent releases. A lockfile built with each starter is the follow-up.
 - **There is no opt-out directive yet.** The rule marks every first-mentioned path; write a path in a code block to avoid a button.
 
 ## Docs to update
