@@ -1501,3 +1501,91 @@ p.playground__problem {
     display: none;
   }
 }
+
+/* A window 640 pixels wide or narrower shows the playground as a sheet rising from the bottom edge, under a scrim, with
+   a handle to drag it down by (`#swipe` in playground.ts). The sheet leaves the top of the chapter in view. The divider
+   and the fold and widen buttons are hidden. */
+.playground__handle,
+.playground-scrim {
+  display: none;
+}
+
+html[data-playground-sheet="true"] .playground-scrim {
+  position: fixed;
+  z-index: 39;
+  inset: 0;
+  display: block;
+  background-color: color-mix(in srgb, var(--color-text) 45%, transparent);
+}
+
+html[data-playground-sheet="true"] .playground-scrim[hidden] {
+  display: none;
+}
+
+html[data-playground-sheet="true"] .playground {
+  inset-block: auto 0;
+  flex-direction: column;
+  width: 100vw;
+  height: min(90vh, calc(100vh - 3rem));
+  border-inline-start: 0;
+  border-block-start: 1px solid var(--panel-border);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-text) 18%, transparent);
+  transform: translateY(var(--sheet-drag, 0));
+  transition: transform 0.2s ease;
+}
+
+/* The dynamic viewport height leaves out a phone's address bar, where the browser knows it. */
+@supports (height: 1dvh) {
+  html[data-playground-sheet="true"] .playground {
+    height: min(90dvh, calc(100dvh - 3rem));
+  }
+}
+
+html[data-playground-sheet="true"] .playground[data-dragging] {
+  transition: none;
+}
+
+html[data-playground-sheet="true"] .playground__handle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.75rem;
+  cursor: grab;
+  touch-action: none;
+}
+
+html[data-playground-sheet="true"] .playground__grip {
+  width: 2.5rem;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--panel-comment);
+}
+
+html[data-playground-sheet="true"] .playground__inner {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* The chapter does not scroll behind an open sheet: not by a swipe on the scrim, and not by a scroll that runs past
+   the end of the sheet's own content. */
+html[data-playground-open][data-playground-sheet="true"] {
+  overflow: hidden;
+}
+
+html[data-playground-sheet="true"] .playground-scrim {
+  touch-action: none;
+}
+
+html[data-playground-sheet="true"] .playground__fold,
+html[data-playground-sheet="true"] .playground__widen,
+html[data-playground-sheet="true"] .playground__rail {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-playground-sheet="true"] .playground {
+    transition: none;
+  }
+}

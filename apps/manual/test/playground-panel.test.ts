@@ -5,15 +5,21 @@ import { test } from "vitest";
 import {
   availabilityOf,
   clampWidth,
+  closesSheet,
   DEFAULT_PANEL,
   dividerRange,
   docks,
   isManifest,
+  isPhone,
   localCommand,
   MIN_CHAPTER,
   MIN_PANEL,
   NODE_ONLY,
+  PHONE_SIDE,
   readStored,
+  SHEET_CLOSE_DISTANCE,
+  SHEET_MAX,
+  sheets,
   storedWidth,
   WIDTH_KEY,
   writeStored,
@@ -101,4 +107,32 @@ test("a listing runs, waits for its bundle, or runs only in Node", () => {
 
 test("the local command runs the harness's examples from a clone", () => {
   assert.equal(localCommand("verify/pi"), "pnpm --filter ./verify/pi test");
+});
+
+test("a window as narrow as a phone's shows the sheet, and a wider one does not", () => {
+  assert.equal(sheets(390), true);
+  assert.equal(sheets(SHEET_MAX), true);
+  assert.equal(sheets(SHEET_MAX + 1), false);
+  // The sheet takes every window that is too narrow to dock the panel beside the chapter, or fewer; it never leaves a
+  // window with neither the sheet nor a panel that covers the page.
+  assert.ok(SHEET_MAX < MIN_CHAPTER + MIN_PANEL, "a window between the two still gets a covering panel");
+});
+
+test("a phone is a touch screen with a short edge of 600 pixels or less, held either way", () => {
+  assert.equal(isPhone({ width: 390, height: 844 }, true), true);
+  assert.equal(isPhone({ width: 844, height: 390 }, true), true, "sideways is still a phone");
+  assert.equal(isPhone({ width: PHONE_SIDE, height: 900 }, true), true);
+  assert.equal(isPhone({ width: PHONE_SIDE + 1, height: 900 }, true), false);
+  assert.equal(isPhone({ width: 820, height: 1180 }, true), false, "a tablet is not a phone");
+  assert.equal(isPhone({ width: 390, height: 844 }, false), false, "a narrow desktop window has a fine pointer");
+});
+
+test("letting go of the handle closes the sheet after a long drag or a quick flick, and settles it otherwise", () => {
+  assert.equal(closesSheet(SHEET_CLOSE_DISTANCE, 2000), true, "a long, slow drag closes it");
+  assert.equal(closesSheet(SHEET_CLOSE_DISTANCE - 1, 2000), false, "a short, slow drag does not");
+  assert.equal(closesSheet(40, 50), true, "a quick flick closes it");
+  assert.equal(closesSheet(40, 400), false, "a slow drag of the same length does not");
+  assert.equal(closesSheet(10, 5), false, "a twitch is not a flick");
+  assert.equal(closesSheet(0, 0), false);
+  assert.equal(closesSheet(-30, 100), false, "an upward drag never closes it");
 });
