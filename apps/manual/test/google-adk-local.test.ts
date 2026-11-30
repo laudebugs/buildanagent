@@ -97,6 +97,17 @@ describe("the translation between ADK's request and the local model's", { timeou
     });
   });
 
+  it("leaves out a model turn that holds only thoughts", async () => {
+    const { chatRequestOf } = await loadAdk();
+    const request = chatRequestOf("qwen3-1.7b", {
+      contents: [
+        { role: "user", parts: [{ text: "Hi" }] },
+        { role: "model", parts: [{ text: "Thinking.", thought: true }] },
+      ],
+    });
+    expect(request.messages).toEqual([{ role: "user", content: "Hi" }]);
+  });
+
   it("sends the system instruction, the turns, the function calls and results, and the tools", async () => {
     const { chatRequestOf } = await loadAdk();
     const request = chatRequestOf("qwen3-1.7b", {

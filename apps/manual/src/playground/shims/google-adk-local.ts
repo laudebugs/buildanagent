@@ -119,6 +119,8 @@ function messagesOf(content: Content, ids: ReturnType<typeof idPairer>): ChatMes
           ],
     );
     const text = textOf(parts);
+    // A turn of only thoughts says nothing the model can read back, and an empty assistant message can be rejected.
+    if (text === "" && toolCalls.length === 0) return [];
     return [
       {
         role: "assistant",
@@ -146,7 +148,7 @@ function messagesOf(content: Content, ids: ReturnType<typeof idPairer>): ChatMes
 export function chatRequestOf(model: string, req: LlmRequest): ChatRequest {
   const system = instructionText(req.config?.systemInstruction);
   const declarations = (req.config?.tools ?? []).flatMap((tool) =>
-    "functionDeclarations" in tool ? (tool.functionDeclarations ?? []) : [],
+    "functionDeclarations" in tool ? (tool.functionDeclarations ?? []).filter((declaration) => declaration.name) : [],
   );
   const ids = idPairer();
   return {
