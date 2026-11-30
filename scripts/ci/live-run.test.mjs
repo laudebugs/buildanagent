@@ -1513,14 +1513,19 @@ console.log(JSON.stringify({ results, refused: proxy.refused, events: proxy.even
 
 test("a proxied example's namespace reaches only its own loopback interface", async () => {
   const stub = await startStub(() => "unreachable");
-  const [command, args] = loopbackNamespace()(process.execPath, [
-    "-e",
-    `fetch(${JSON.stringify(stub.url)}).then(() => process.exit(0), () => process.exit(3))`,
-  ]);
-  const code = await new Promise((resolve) => {
-    spawn(command, args, { env: { PATH: process.env.PATH }, stdio: "ignore" }).on("close", resolve);
-  });
-  await stub.close();
+  let code;
+  try {
+    const [command, args] = loopbackNamespace()(process.execPath, [
+      "-e",
+      `fetch(${JSON.stringify(stub.url)}).then(() => process.exit(0), () => process.exit(3))`,
+    ]);
+    code = await new Promise((resolve) => {
+      spawn(command, args, { env: { PATH: process.env.PATH }, stdio: "ignore" }).on("close", resolve);
+    });
+  } finally {
+    // Where the machine can't make a namespace, loopbackNamespace throws; the stub's listener must not outlive that.
+    await stub.close();
+  }
   assert.equal(code, 3, "a fetch to the host's loopback interface fails inside the namespace");
   assert.equal(stub.requests.length, 0);
 });
