@@ -11,7 +11,7 @@ import { CreateMLCEngine, type MLCEngine, prebuiltAppConfig } from "@mlc-ai/web-
 import { manualBridge } from "../../src/playground/local-model/manual-bridge.js";
 import type { ChatBridge, EngineCall, EngineRequest } from "../../src/playground/local-model/types.js";
 import { webllmToolsBridge } from "../../src/playground/local-model/webllm-tools-bridge.js";
-import { type NativeEngineRequest, type NativeFamily, nativeBridge } from "./native-bridge.js";
+import { type NativeEngineRequest, type NativeFamily, nativeBridge, nativeEngineSettings } from "./native-bridge.js";
 import { type TemplateMessage, transformersBridge } from "./transformers-bridge.js";
 
 /** One cell's engine, as the runner asks for it. */
@@ -55,9 +55,16 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
   const entry = prebuiltAppConfig.model_list.find((record) => record.model_id === spec.model);
   if (entry === undefined) throw new Error(`${spec.model} is not in WebLLM's prebuilt app config`);
   const model = `${entry.model.replace(/\/+$/, "")}/resolve/${spec.revision}/`;
+  // The native bridge's prompt matches the template only with the family's conv_config, which WebLLM merges over
+  // the build's conv_template.
+  const convConfig =
+    spec.bridge === "native" && spec.nativeFamily !== undefined
+      ? nativeEngineSettings(spec.nativeFamily).convConfig
+      : undefined;
   const overrides = {
     ...entry.overrides,
     ...(spec.contextWindow === undefined ? {} : { context_window_size: spec.contextWindow }),
+    ...(convConfig === undefined ? {} : { conv_config: { ...entry.overrides?.conv_config, ...convConfig } }),
   };
   const modelLib =
     spec.libraryCommit === undefined
@@ -93,6 +100,7 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
       modelLib,
       ...(spec.thinkingSwitch === undefined ? {} : { thinkingSwitch: spec.thinkingSwitch }),
       ...(spec.nativeFamily === undefined ? {} : { nativeFamily: spec.nativeFamily }),
+      ...(convConfig === undefined ? {} : { convConfig }),
       contextWindow: overrides.context_window_size,
       vramRequiredMB: entry.vram_required_MB,
     },

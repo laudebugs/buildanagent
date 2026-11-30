@@ -11,7 +11,7 @@
 
 ## Goal
 
-Let a reader run the AI SDK listings against the model on their device, as T81b lets them run our SDK's listings. T82 bundles the AI SDK harness, but its scripted model answers in process, so no run sends the `fetch` that T81b's adapter answers. This todo wires the harness to the local model through the seam the pinned `@ai-sdk/openai` offers for a custom endpoint. [T81e](../ready/T81e-playground-local-model-for-agents-and-langchain.md) does the same for OpenAI Agents and LangChain.
+Let a reader run the AI SDK listings against the model on their device, as T81b lets them run our SDK's listings. T82 bundles the AI SDK harness, but its scripted model answers in process, so no run sends the `fetch` that T81b's adapter answers. This todo wires the harness to the local model through the seam the pinned `@ai-sdk/openai` offers for a custom endpoint. [T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md) does the same for OpenAI Agents and LangChain.
 
 ## Context
 
@@ -32,7 +32,7 @@ Let a reader run the AI SDK listings against the model on their device, as T81b 
 
 **Out of scope**
 
-- OpenAI Agents and LangChain ([T81e](../ready/T81e-playground-local-model-for-agents-and-langchain.md)).
+- OpenAI Agents and LangChain ([T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md)).
 - The picker (T81c), Google ADK (T83) and phones (T84).
 - Examples that stay replay-only in T82.
 

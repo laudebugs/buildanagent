@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Template } from "@huggingface/jinja";
 import { argumentsOf } from "../../src/playground/local-model/messages.js";
 import type { ChatRequest, ChatTool, ChatToolCall } from "../../src/playground/local-model/types.js";
-import { type NativeFamily, nativeMessages } from "./native-bridge.js";
+import { type NativeFamily, nativeEngineSettings, nativeMessages } from "./native-bridge.js";
 import { type ConvTemplate, webllmPromptArray } from "./webllm-conversation.js";
 
 const DIR = join(import.meta.dirname, "native-formats");
@@ -21,6 +21,8 @@ export interface PinnedFile {
   readonly sha256: string;
   readonly file?: string;
   readonly bytes?: number;
+  /** The JSON field that holds the text, for a template kept in tokenizer_config.json's `chat_template`. */
+  readonly field?: string;
 }
 
 /** A model's pins: its official template, its mlc build's chat config and that build's tokenizer. */
@@ -30,10 +32,12 @@ export interface ModelPins {
   readonly tokenizer: PinnedFile;
 }
 
-/** The two models, by the runner's key, with the family the bridge speaks to each. */
+/** The models, by the runner's key, with the family the bridge speaks to each. */
 export const NATIVE_MODELS = {
   "qwen3.5-2b": { family: "qwen3.5" },
   "minicpm5-2b": { family: "minicpm5" },
+  "smollm3-3b": { family: "smollm3" },
+  "0.6b": { family: "qwen3" },
 } as const satisfies Record<string, { family: NativeFamily }>;
 
 export type NativeModelKey = keyof typeof NATIVE_MODELS;
@@ -43,13 +47,17 @@ export function pins(): Record<NativeModelKey, ModelPins> {
   return JSON.parse(readFileSync(join(DIR, "pins.json"), "utf8")).models;
 }
 
-/** A pinned file's text, after checking its bytes against the pinned SHA-256. */
+/** A pinned file's text, or its `field`'s, after checking its bytes against the pinned SHA-256. */
 export function pinnedText(file: PinnedFile): string {
   if (file.file === undefined) throw new Error(`${file.repo}/${file.path} is not committed`);
   const bytes = readFileSync(join(DIR, file.file));
   const digest = createHash("sha256").update(bytes).digest("hex");
   if (digest !== file.sha256) throw new Error(`${file.file} has SHA-256 ${digest}, not the pinned ${file.sha256}`);
-  return bytes.toString("utf8");
+  const text = bytes.toString("utf8");
+  if (file.field === undefined) return text;
+  const value = JSON.parse(text)[file.field];
+  if (typeof value !== "string") throw new Error(`${file.file} has no text field ${file.field}`);
+  return value;
 }
 
 /** What a model's two prompts are built from. */
@@ -60,16 +68,51 @@ export interface ModelSources {
   readonly config: { readonly conv_template: ConvTemplate; readonly bos_token_id?: number };
 }
 
-/** The pinned template and chat config of `key`. */
+/**
+ * The pinned template and chat config of `key`, with the family's `conv_config` merged over the config's
+ * `conv_template`, as WebLLM's getConversation() merges the cell's (web-llm 0.2.89, lib/index.js, line 10870).
+ */
 export function sourcesOf(key: NativeModelKey): ModelSources {
   const pinned = pins()[key];
-  return {
-    key,
-    family: NATIVE_MODELS[key].family,
-    template: pinnedText(pinned.template),
-    config: JSON.parse(pinnedText(pinned.mlcConfig)),
-  };
+  const family = NATIVE_MODELS[key].family;
+  const config = JSON.parse(pinnedText(pinned.mlcConfig));
+  const conv_template = { ...config.conv_template, ...nativeEngineSettings(family).convConfig };
+  return { key, family, template: pinnedText(pinned.template), config: { ...config, conv_template } };
 }
+
+/** The families whose templates write a call's arguments whole, as JSON, rather than parameter by parameter. */
+const isHermes = (family: NativeFamily) => family === "qwen3" || family === "smollm3";
+
+/** The date both prompts name for SmolLM3: the render's `strftime_now("%d %B %Y")` gives way to it. */
+export const TODAY = new Date(2026, 10, 29);
+const TODAY_TEXT = '"29 November 2026"';
+const STRFTIME = 'strftime_now("%d %B %Y")';
+
+/**
+ * TOOLS as Python's str() prints each one, which SmolLM3's template writes with `| string`; @huggingface/jinja has
+ * no `string` filter for an object. Printed by Python 3 from json.loads of each tool's JSON, not by python-values.ts.
+ */
+const PYTHON_TOOLS: readonly string[] = [
+  "{'type': 'function', 'function': {'name': 'get_order_status', " +
+    "'description': \"Look up an order's status by its id, " +
+    "such as A-1.\", 'parameters': {'$schema': 'https://json-schema.org/draft/2020-12/schema', 'type': 'object', " +
+    "'properties': {'orderId': {'type': 'string', 'description': 'The order id'}}, 'required': ['orderId'], " +
+    "'additionalProperties': False}}}",
+  "{'type': 'function', 'function': {'name': 'refund', " +
+    "'description': 'Refund part of an order, in cents. Costs $$ — " +
+    "use with care.', 'parameters': {'type': 'object', 'properties': {'orderId': {'type': 'string'}, 'cents': " +
+    "{'type': 'integer'}, 'notify': {'type': 'boolean'}}, 'required': ['orderId', 'cents']}}}",
+  "{'type': 'function', 'function': {'name': 'save_note', 'description': 'Save a note about the customer; the note " +
+    "may span lines.', 'parameters': {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': " +
+    "['text']}}}",
+  "{'type': 'function', 'function': {'name': 'current_time', 'description': 'The time now, in UTC.', 'parameters': " +
+    "{'type': 'object', 'properties': {}}}}",
+  "{'type': 'function', 'function': {'name': 'flag_order', 'description': 'Flag an order for a person to review.', " +
+    "'parameters': {'type': 'object', 'properties': {'orderId': {'type': 'string'}, 'urgent': {'type': 'boolean'}, " +
+    "'assignee': {'anyOf': [{'type': 'string'}, {'type': 'null'}]}, 'tags': {'type': 'array', 'items': {'type': " +
+    "'string'}}, 'window': {'type': 'object', 'properties': {'from': {'type': 'integer'}, 'to': {'type': 'number'}, " +
+    "'open': {'type': 'boolean'}}}, 'weight': {'type': 'number'}}, 'required': ['orderId', 'urgent']}}}",
+];
 
 /**
  * Per call id, then per parameter, a past call's non-string argument as Python's Jinja prints it for one template.
@@ -84,9 +127,27 @@ export type PythonArguments = Readonly<Record<string, Readonly<Record<string, st
 const printsAlike = (value: unknown) =>
   typeof value === "string" || (typeof value === "number" && Number.isInteger(value) && Math.abs(value) < 1e21);
 
-/** A call's arguments with each value Python's Jinja would print otherwise replaced by the case's Python string. */
-function pythonArguments(call: ChatToolCall, family: NativeFamily, python: PythonArguments | undefined) {
+/** Whether a value holds a number that is not an integer JSON.stringify writes as digits. */
+const holdsFloat = (value: unknown): boolean =>
+  typeof value === "number"
+    ? !printsAlike(value)
+    : typeof value === "object" && value !== null && Object.values(value).some(holdsFloat);
+
+/**
+ * A call's arguments with each value Python's Jinja would print otherwise replaced by the case's Python string. A
+ * Hermes template writes the arguments whole with `tojson`, which @huggingface/jinja writes as Python's json.dumps
+ * does but for a float, so there the case's json.dumps text of the whole arguments stands in, and the template writes
+ * that string as it is.
+ */
+function pythonArguments(call: ChatToolCall, family: NativeFamily, item: NativeCase) {
   const args = argumentsOf(call);
+  if (isHermes(family)) {
+    const dumped = item.hermesArguments?.[call.id];
+    if (dumped !== undefined) return dumped;
+    if (holdsFloat(args)) throw new Error(`the case gives no json.dumps text of ${call.id}'s arguments`);
+    return args;
+  }
+  const python = item.python?.[family as "qwen3.5" | "minicpm5"];
   if (typeof args !== "object" || args === null || Array.isArray(args)) return args;
   return Object.fromEntries(
     Object.entries(args).map(([name, value]) => {
@@ -100,19 +161,45 @@ function pythonArguments(call: ChatToolCall, family: NativeFamily, python: Pytho
   );
 }
 
+const TOJSON = new Template("{{ value | tojson }}");
+
+/**
+ * The past calls SmolLM3's content carries. Its template drops `tool_calls` and writes only the content, so a
+ * conversation for it holds its calls in the content, in the format its tools block asks for, joined as Qwen3's
+ * template joins them; the render then checks the wrapping around them.
+ */
+function smolLm3Content(text: string, calls: readonly { name: string; arguments: unknown }[]): string {
+  const written = calls.map((call, index) => {
+    const args = typeof call.arguments === "string" ? call.arguments : TOJSON.render({ value: call.arguments });
+    const lead = index > 0 || text !== "" ? "\n" : "";
+    return `${lead}<tool_call>\n{"name": "${call.name}", "arguments": ${args}}\n</tool_call>`;
+  });
+  return text + written.join("");
+}
+
 /**
  * The request's messages as transformers' `apply_chat_template` takes them: tool calls with their arguments as
  * objects, tool results as `tool` messages and text content as strings.
  */
-function templateMessages(request: ChatRequest, family: NativeFamily, python: PythonArguments | undefined) {
+function templateMessages(request: ChatRequest, family: NativeFamily, item: NativeCase | undefined) {
+  const bare: NativeCase = item ?? { name: "", request };
   return request.messages.map((message) => {
     if (message.role === "tool") return { role: "tool", tool_call_id: message.tool_call_id, content: message.content };
     if (message.role === "assistant") {
       const calls = (message.tool_calls ?? []).map((call) => ({
         id: call.id,
         type: "function",
-        function: { name: call.function.name, arguments: pythonArguments(call, family, python) },
+        function: { name: call.function.name, arguments: pythonArguments(call, family, bare) },
       }));
+      if (family === "smollm3") {
+        return {
+          role: "assistant",
+          content: smolLm3Content(
+            message.content ?? "",
+            calls.map((call) => call.function),
+          ),
+        };
+      }
       return { role: "assistant", content: message.content ?? "", ...(calls.length > 0 ? { tool_calls: calls } : {}) };
     }
     return { role: message.role === "developer" ? "system" : message.role, content: message.content };
@@ -126,18 +213,24 @@ export interface RenderOptions {
    * it "", because WebLLM adds that token as an id (`system_prefix_token_ids`).
    */
   readonly bosToken?: string;
-  /** The case's Python spellings for this template's family. */
-  readonly python?: PythonArguments | undefined;
+  /** The case, for its Python spellings. */
+  readonly item?: NativeCase | undefined;
 }
 
 /**
  * The official template's render of `request`, with the variables the bridge's request fixes: the generation prompt
- * on and thinking off.
+ * on and thinking off. SmolLM3's template names today's date, so the render names TODAY in its place.
  */
 export function officialRender(sources: ModelSources, request: ChatRequest, options: RenderOptions = {}): string {
-  return new Template(sources.template).render({
-    messages: templateMessages(request, sources.family, options.python),
-    tools: request.tools ?? [],
+  const template = sources.template.replace(STRFTIME, TODAY_TEXT);
+  if (sources.family === "smollm3" && template === sources.template) throw new Error(`no ${STRFTIME} in the template`);
+  const tools = request.tools ?? [];
+  if (sources.family === "smollm3" && tools !== TOOLS && tools.length > 0) {
+    throw new Error("SmolLM3's render knows only TOOLS' Python spellings");
+  }
+  return new Template(template).render({
+    messages: templateMessages(request, sources.family, options.item),
+    tools: sources.family === "smollm3" && tools.length > 0 ? PYTHON_TOOLS : tools,
     add_generation_prompt: true,
     enable_thinking: false,
     bos_token: options.bosToken ?? "",
@@ -146,12 +239,13 @@ export function officialRender(sources: ModelSources, request: ChatRequest, opti
 
 /** A case's render for `sources`, with the case's Python spellings for that family. */
 export const caseRender = (sources: ModelSources, item: NativeCase, bosToken = "") =>
-  officialRender(sources, item.request, { bosToken, python: item.python?.[sources.family] });
+  officialRender(sources, item.request, { bosToken, item });
 
-/** The prompt pieces WebLLM builds from the bridge's messages for `request`. */
+/** The prompt pieces WebLLM builds from the bridge's messages for `request`, the engine set up for the family. */
 export function bridgePieces(sources: ModelSources, request: ChatRequest): string[] {
-  return webllmPromptArray(sources.config.conv_template, nativeMessages(request, sources.family), {
-    enableThinking: false,
+  const settings = nativeEngineSettings(sources.family);
+  return webllmPromptArray(sources.config.conv_template, nativeMessages(request, sources.family, { today: TODAY }), {
+    ...(settings.extraBody === undefined ? {} : { enableThinking: settings.extraBody.enable_thinking }),
   });
 }
 
@@ -212,8 +306,10 @@ const call = (id: string, name: string, args: Record<string, unknown>) => ({
 export interface NativeCase {
   readonly name: string;
   readonly request: ChatRequest;
-  /** Each family's Python spellings of the past calls' non-string, non-integer arguments. */
-  readonly python?: Readonly<Record<NativeFamily, PythonArguments>>;
+  /** The XML families' Python spellings of the past calls' non-string, non-integer arguments. */
+  readonly python?: Readonly<Record<"qwen3.5" | "minicpm5", PythonArguments>>;
+  /** For the Hermes families, per call id, the arguments as Python's json.dumps writes them, where a float differs. */
+  readonly hermesArguments?: Readonly<Record<string, string>>;
 }
 
 /** The conversations: the brief's four kinds, and a second query, which moves Qwen3.5's think blocks. */
@@ -321,6 +417,11 @@ export const CASES: readonly NativeCase[] = [
           weight: "1e-05",
         },
       },
+    },
+    hermesArguments: {
+      c1:
+        '{"orderId": "A-1", "urgent": true, "assignee": null, "tags": ["late", "vip\'s"], ' +
+        '"window": {"from": 9, "to": 17.5, "open": false}, "weight": 1e-05}',
     },
   },
   {

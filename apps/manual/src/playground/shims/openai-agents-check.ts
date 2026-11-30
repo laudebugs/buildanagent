@@ -5,7 +5,7 @@
 // of the Node module's, which test/playground.test.ts keeps the same.
 import { Runner } from "@openai/agents";
 
-export { check } from "./frame-check.js";
+export { check } from "./local-frame.js";
 
 /** A runner with tracing off, as in Node, so a run never tries to export a trace. */
 export const runner = new Runner({ tracingDisabled: true });

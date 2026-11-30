@@ -7,6 +7,8 @@
 //   publish;
 // - the module an example imports for its model and its checks, its harness's `lib/check`, resolves to the harness's
 //   browser stand-in in `shims/`;
+// - a harness's testing module, when it has a stand-in, resolves to it from every file but the stand-in itself, which
+//   re-exports the real module;
 // - the gateway's offline test setup, a Node-side guard that blocks real requests, resolves to an empty module. In
 //   the browser the frame's own content security policy blocks every request instead.
 //
@@ -34,6 +36,8 @@ export interface BundledExample {
 export interface PlaygroundHarness {
   readonly mainPackage: string;
   readonly checkShim: string;
+  /** A stand-in for the harness's testing module, when a local model replaces a class in it. */
+  readonly testingShim?: { readonly module: string; readonly file: string };
 }
 
 const SHIMS = resolve(import.meta.dirname, "shims");
@@ -42,7 +46,14 @@ const SHIMS = resolve(import.meta.dirname, "shims");
 export const PLAYGROUND_HARNESSES: ReadonlyMap<string, PlaygroundHarness> = new Map([
   ["packages/sdk", { mainPackage: "@buildanagent/sdk", checkShim: join(SHIMS, "sdk-check.ts") }],
   ["verify/vercel-ai-sdk", { mainPackage: "ai", checkShim: join(SHIMS, "ai-sdk-check.ts") }],
-  ["verify/openai-agents-sdk", { mainPackage: "@openai/agents", checkShim: join(SHIMS, "openai-agents-check.ts") }],
+  [
+    "verify/openai-agents-sdk",
+    {
+      mainPackage: "@openai/agents",
+      checkShim: join(SHIMS, "openai-agents-check.ts"),
+      testingShim: { module: "@openai/agents/testing", file: join(SHIMS, "openai-agents-testing.ts") },
+    },
+  ],
   ["verify/langchain", { mainPackage: "langchain", checkShim: join(SHIMS, "langchain-check.ts") }],
 ]);
 
@@ -72,6 +83,9 @@ function sourceEntry(manifest: PackageManifest, subpath: string): string | undef
   return entry.source ?? entry.import ?? entry.default;
 }
 
+/** `text` with every character a regular expression treats as special escaped, so it matches only itself. */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
 /** The resolution rules described at the top of this file. */
 function playgroundResolver(repoRoot: string, harnessDir: string, harness: PlaygroundHarness): Plugin {
   const checkModule = join(repoRoot, harnessDir, "examples", "lib", "check");
@@ -95,6 +109,13 @@ function playgroundResolver(repoRoot: string, harnessDir: string, harness: Playg
         if (target === undefined) return { errors: [{ text: `${args.path} is not an export of ${scope}/${name}` }] };
         return { path: resolve(dir, target) };
       });
+      if (harness.testingShim !== undefined) {
+        const { module, file } = harness.testingShim;
+        // The stand-in's own import of the module resolves as usual; esbuild names it by the path returned below.
+        b.onResolve({ filter: new RegExp(`^${escapeRegExp(module)}$`) }, (args) =>
+          args.importer === file ? undefined : { path: file },
+        );
+      }
       // This harness's `lib/check`, from an example or from a helper beside it; any other `check` resolves as usual.
       b.onResolve({ filter: /(^|\/)check(\.js|\.ts)?$/ }, (args) => {
         if (!args.path.startsWith(".")) return undefined;
