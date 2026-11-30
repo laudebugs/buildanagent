@@ -6,16 +6,16 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T90a](T90a-playground-script-only-check-mark.md) |
+| Depends on | [T90a](../done/T90a-playground-script-only-check-mark.md) |
 | Size | L |
 
 ## Goal
 
-Since T81d, the AI SDK's listings also run on a local model, and their checks mix the same two kinds of claim as our SDK's. `verify/vercel-ai-sdk/examples/` holds 161 check calls in 17 example files, not counting `lib/`. This todo judges every one of them, and marks or rewrites those that depend on the script, using [T90a](T90a-playground-script-only-check-mark.md)'s mark as it stands. It is size L for the same reason as T90c.
+Since T81d, the AI SDK's listings also run on a local model, and their checks mix the same two kinds of claim as our SDK's. `verify/vercel-ai-sdk/examples/` holds 161 check calls in 17 example files, not counting `lib/`. This todo judges every one of them, and marks or rewrites those that depend on the script, using [T90a](../done/T90a-playground-script-only-check-mark.md)'s mark as it stands. It is size L for the same reason as T90c.
 
 ## Context
 
-- [T90a](T90a-playground-script-only-check-mark.md): the marking form it chose and its rule for what counts as script-only.
+- [T90a](../done/T90a-playground-script-only-check-mark.md): the marking form it chose and its rule for what counts as script-only.
 - [T81d](../done/T81d-playground-local-model-for-more-sdks.md): how the AI SDK's stand-in hands the example a local model.
 - [`verify/vercel-ai-sdk/examples/`](../../../verify/vercel-ai-sdk/examples/) and their transcripts in `verify/vercel-ai-sdk/results/transcripts/`.
 

@@ -102,7 +102,7 @@ In our replay, the first call reaches the loop with `{ "orderId": 42 }`, and the
 
 In ADK's replay, the same bad call fails the same Zod check, and ADK keeps the loop running too. It wraps the failure as `Error in tool 'get_order_status'`, followed by Zod's issue list, whose message reads `Invalid input: expected string, received number`, and sends it back under an `error`{checked=row-28} key.
 
-In both replays, the second call sends `"A-1"`, passes the check and runs the function, whose output comes back as "order A-1 shipped". The model then answers, after three model calls in all. Both examples' checks confirm that the failed call came back as an error, in ADK's words "not as an exception", and that the function body ran only for the valid call.
+In both replays, the second call sends `"A-1"`, passes the check and runs the function, whose output comes back as "order A-1 shipped". The model then answers, after three model calls in all. Both examples' checks confirm that the failed call came back as an error, in ADK's words "not as an exception", and that the function ran, and only for valid calls.
 
 What the model reads after a failure depends on the SDK, and the defaults differ more than the tool definitions did. [[tbl:tool-errors]] sets them side by side, as of November 2026. The Claude row's first cell comes from reading the SDK's bundled code, not from a run, because our harness has no example that sends it invalid arguments.
 

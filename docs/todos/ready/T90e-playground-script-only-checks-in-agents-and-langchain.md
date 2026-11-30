@@ -6,18 +6,18 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T90a](T90a-playground-script-only-check-mark.md), [T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md) |
+| Depends on | [T90a](../done/T90a-playground-script-only-check-mark.md), [T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md) |
 | Size | M |
 
 ## Goal
 
-T81e gives the OpenAI Agents and LangChain listings a local model, and their checks then mix the same two kinds of claim as our SDK's. This todo switches both harnesses' stand-ins to the `check()` that skips marked checks in a local run, then judges every check in `verify/openai-agents-sdk/examples/` (76 check calls in 14 example files) and `verify/langchain/examples/` (62 in 12), not counting `lib/`. It marks or rewrites the checks that depend on the script, using [T90a](T90a-playground-script-only-check-mark.md)'s mark as it stands.
+T81e gives the OpenAI Agents and LangChain listings a local model, and their checks then mix the same two kinds of claim as our SDK's. Both harnesses' stand-ins already take the `check()` that skips marked checks in a local run, from `local-frame.ts`, since T81e. This todo tests that skip in each harness, then judges every check in `verify/openai-agents-sdk/examples/` (76 check calls in 14 example files) and `verify/langchain/examples/` (62 in 12), not counting `lib/`. It marks or rewrites the checks that depend on the script, using [T90a](../done/T90a-playground-script-only-check-mark.md)'s mark as it stands.
 
 ## Context
 
-- [T90a](T90a-playground-script-only-check-mark.md): the marking form it chose, its rule for what counts as script-only, and the skip branch in `local-frame.ts`.
+- [T90a](../done/T90a-playground-script-only-check-mark.md): the marking form it chose, its rule for what counts as script-only, and the skip branch in `local-frame.ts`.
 - [T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md): how each harness's stand-in hands the example a local model.
-- `apps/manual/src/playground/shims/openai-agents-check.ts` and `langchain-check.ts`: both re-export `frame-check.ts`'s `check()`, which cannot see the frame's model and always throws, unless T81e has already switched them to `local-frame.ts`'s.
+- `apps/manual/src/playground/shims/openai-agents-check.ts` and `langchain-check.ts`: both already re-export `local-frame.ts`'s `check()`, which sees the frame's model and skips a marked check in a local run, since T81e.
 - [`verify/openai-agents-sdk/examples/`](../../../verify/openai-agents-sdk/examples/) and [`verify/langchain/examples/`](../../../verify/langchain/examples/), with their transcripts.
 - [X16](../done/X16-live-run-flow-differences.md): LangChain's capstone, `10-triage-agent.ts`, already checks what holds on any model.
 
@@ -25,7 +25,7 @@ T81e gives the OpenAI Agents and LangChain listings a local model, and their che
 
 **In scope**
 
-- Both stand-ins re-export `local-frame.ts`'s `check()`, if T81e has not already done so.
+- A test that a marked check skips in a local run of each harness's stand-in, which already re-export `local-frame.ts`'s `check()`.
 - Every check in the two harnesses' examples judged, and marked or rewritten where it depends on the script.
 - Transcripts re-recorded where a check changed, and the chapter notes on changed checks.
 
@@ -38,7 +38,7 @@ T81e gives the OpenAI Agents and LangChain listings a local model, and their che
 
 ## Tasks
 
-- [ ] Switch both stand-ins to `local-frame.ts`'s `check()`, if T81e has not, with a test that a marked check skips in a local run of each harness.
+- [ ] Add a test that a marked check skips in a local run of each harness's stand-in, which already use `local-frame.ts`'s `check()`.
 - [ ] Judge every check and keep a table of the decisions in the pull request: marked, rewritten to hold on any model, or left.
 - [ ] Mark or rewrite each script-only check, re-record the changed transcripts, and update the chapter notes on changed checks, with their fact-check rows.
 - [ ] List any listing whose code outside a check depends on the script, so that a local run stops early, and any whose checks are all marked. Say for each whether its chapter needs a sentence about it.
@@ -62,7 +62,6 @@ The book plan's todo table, and the chapter notes on any changed check.
 ## Risks and open questions
 
 - T90c and T90d may be open at the same time. All three edit the book plan's todo table and may edit the testing chapter, so expect merge conflicts there.
-- If T81e has already pointed both stand-ins at `local-frame.ts`, the first task shrinks to its test.
 
 ## Definition of done
 

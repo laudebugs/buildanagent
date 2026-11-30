@@ -5,7 +5,10 @@ import "./live.ts";
 // Attaches the transcript recorder to fakeModel() when the runner preloads it (scripts/transcripts/).
 import "./transcript.ts";
 
-export function check(cond: unknown, msg: string): asserts cond {
+// The third argument, `{ script: true }`, marks a check that holds only because the scripted model's replies force
+// it. Node judges a marked check like any other; only the playground's run on a local model skips it
+// (apps/manual/src/playground/shims/local-frame.ts).
+export function check(cond: unknown, msg: string, _mark?: { script: boolean }): asserts cond {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
   console.log(`ok - ${msg}`);
 }

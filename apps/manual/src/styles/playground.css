@@ -577,7 +577,7 @@ html[data-playground-wide] .playground__divider {
   padding: 0.3rem 0;
 }
 
-/* A check's verdict is a word, "Held" or "Failed", so its colour is never the only sign. */
+/* A check's verdict is a word, "Held", "Failed", "Not held" or "Script only", so its colour is never the only sign. */
 .playground__verdict {
   font-weight: 600;
   color: var(--panel-olive);
@@ -585,6 +585,12 @@ html[data-playground-wide] .playground__divider {
 
 .playground__check--failed .playground__verdict {
   color: var(--panel-terracotta);
+}
+
+/* A skipped check was not judged, so its verdict reads as neither a pass nor a failure. */
+.playground__check--skipped .playground__verdict {
+  font-weight: 400;
+  color: var(--panel-comment);
 }
 
 .playground__logs summary {

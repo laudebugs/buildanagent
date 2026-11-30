@@ -27,7 +27,10 @@
     }
   };
 
-  globalThis.__manualPlayground = { check: (ok, message) => send({ type: "check", ok: Boolean(ok), message }) };
+  // `skipped` marks a script-only check that a run against a local model did not judge (shims/local-frame.ts).
+  globalThis.__manualPlayground = {
+    check: (ok, message, skipped) => send({ type: "check", ok: Boolean(ok), message, skipped: skipped === true }),
+  };
   for (const level of ["log", "info", "warn", "error"]) {
     const original = console[level].bind(console);
     console[level] = (...values) => {

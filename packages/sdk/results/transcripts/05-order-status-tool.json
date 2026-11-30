@@ -153,43 +153,43 @@
     },
     {
       "kind": "check",
-      "line": 48,
+      "line": 52,
       "message": "the error names the failing field by its JSON Pointer path and says what was wrong with it",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 53,
+      "line": 58,
       "message": "the error repeats the arguments the model sent",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 57,
+      "line": 63,
       "message": "the error ends by telling the model not to invent a result",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 62,
-      "message": "execute() ran only for the valid call",
+      "line": 70,
+      "message": "execute() ran, and only for valid calls",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 64,
+      "line": 75,
       "message": "the retry's result is an ordinary tool result",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 68,
+      "line": 80,
       "message": "the function's text goes back",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 72,
+      "line": 85,
       "message": "three model calls in all: the bad call, the retry, the answer",
       "pass": true
     }

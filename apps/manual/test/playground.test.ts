@@ -284,6 +284,36 @@ for (const [shim, node, names] of COPIES) {
   });
 }
 
+// local-frame.ts's check() is not a copy, since it skips a marked check in a local run, but it takes the same
+// arguments, so an example's `{ script: true }` type-checks against the stand-ins as it does in Node.
+// Node's check() ignores its mark and names the parameter `_mark`; the stand-in reads it as `mark`.
+const NODE_MARK = "_mark";
+const LOCAL_MARK = "mark";
+
+test("local-frame.ts's check() takes the arguments every harness's check() takes", () => {
+  // Each parameter as [name, optional, type], from `export function check(...): asserts cond {`.
+  const parameters = (text: string) =>
+    text
+      .match(/^export function check\((.*)\): asserts cond \{$/m)?.[1]
+      ?.split(/, (?=\w+\??:)/)
+      .map((parameter) => {
+        const [, name, optional, type] = parameter.match(/^(\w+)(\??): (.+)$/) ?? [];
+        return [name === NODE_MARK ? LOCAL_MARK : name, optional === "?", type];
+      });
+  const node = parameters(readRepo("packages/sdk/examples/lib/check.ts"));
+  const renamed = `if a file renamed the mark parameter, update NODE_MARK and LOCAL_MARK (${NODE_MARK}, ${LOCAL_MARK})`;
+  assert.deepEqual(
+    node,
+    [
+      ["cond", false, "unknown"],
+      ["msg", false, "string"],
+      [LOCAL_MARK, true, "{ script: boolean }"],
+    ],
+    `the Node check()'s parameters changed; ${renamed}`,
+  );
+  assert.deepEqual(parameters(readShim("local-frame.ts")), node, `local-frame.ts's check() differs; ${renamed}`);
+});
+
 test("the picker's LOCAL_HARNESSES names every harness the playground bundles", () => {
   const source = readFileSync(join(app, "src", "scripts", "playground-model.ts"), "utf8");
   const list = /LOCAL_HARNESSES[^=]*= new Set\(\[([^\]]*)\]/.exec(source)?.[1] ?? "";

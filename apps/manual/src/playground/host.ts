@@ -17,6 +17,8 @@ import { FRAME_URL } from "./paths.js";
 export interface PlaygroundCheck {
   readonly ok: boolean;
   readonly message: string;
+  /** True when a run against a local model skipped the check, because it holds only on the scripted model. */
+  readonly skipped?: true;
 }
 
 /** One console line the example wrote. */
@@ -158,7 +160,10 @@ export function runInFrame(program: string | PlaygroundProgram, options: RunOpti
       } else if (data.type === "model-abort") {
         if (typeof data.id === "number") pending.get(data.id)?.abort();
       } else if (data.type === "check") {
-        const check = { ok: data.ok === true, message: String(data.message) };
+        const check: PlaygroundCheck =
+          data.skipped === true
+            ? { ok: true, message: String(data.message), skipped: true }
+            : { ok: data.ok === true, message: String(data.message) };
         checks.push(check);
         options.onEvent?.(check);
       } else if (data.type === "log") {

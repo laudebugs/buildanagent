@@ -1546,4 +1546,13 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T81i-2 | Qwen3 0.6B had finished none of the same listings' first runs on the manual bridge | BK25 | ✅ | Run 0 of each listing for Qwen3 0.6B on the manual bridge in `results.jsonl`, last row per key: 0 of 19 finished |
 | T81i-3 | A trained format with a forced choice helped Qwen3 0.6B well beyond its own earlier runs, and SmolLM3, which has no earlier runs, beat every T81f model; the forced choice also stops a model that opens with a sentence from calling | BK25 | ⚠️ | Our reading of two 19-run screens, T81h's and T81i's; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81i-1 to T81i-28, gives the detail |
 
-**Totals:** 935 claims: 803 ✅, 110 ✏️, 22 ⚠️.
+## T90a: the script-only mark for checks
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T90a-3 | A check can carry `{ script: true }` as its third argument, and Node, the live run and the scripted playground judge it like any check | BK25 | ✅ | The four `lib/check.ts` (`_mark?: { script: boolean }`, ignored) and `frame-check.ts`; `apps/manual/test/script-only-checks.test.ts` |
+| T90a-4 | In a real-model run, the playground skips a marked check and shows it as "Script only", counted apart from the held checks | BK25 | ✅ | `local-frame.ts`'s `check()` prints `ok - <msg> # SKIP script only`; `renderRun()` in `playground-dom.ts`; the same test file; `check:playground-local-model`'s scenario for 05 |
+| T90a-5 | Seven of 05's ten checks are marked, one was rewritten, and two were already model-independent | BK25 | ✅ | `packages/sdk/examples/05-order-status-tool.ts`: seven `{ script: true }` calls, "execute() ran, and only for valid calls", and the tool-by-name and schema checks |
+| T90a-6 | Five runs on Qwen3 1.7B each read "3 checks held, 7 script only", where the same listing would have read as seven Not held | BK25 | ⚠️ | The raw text of two sets of five hand-runs, before and after the first review round, in the session's scratch folder, not committed; both read the same, and the second is on the final build, commit `1e9f4157`. Our reading, in two parts. The seven would have read Not held, because their conditions depend on the script's bad first call. The model's call was valid, because the unmarked check "execute() ran, and only for valid calls", which now requires `execute()` to have run at least once, held in every run. Two model calls alone would not show that, since the stub's invalid-call path also ends in two calls |
+
+**Totals:** 939 claims: 806 ✅, 110 ✏️, 23 ⚠️.
