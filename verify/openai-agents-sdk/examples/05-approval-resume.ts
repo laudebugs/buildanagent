@@ -46,7 +46,8 @@ function setup() {
   const resumed = await runner.run(agent, state);
   // #endregion
   check(JSON.stringify(executed) === JSON.stringify(["A-1"]), "after approve() and resume, the tool executes once");
-  check(resumed.finalOutput === "Done.", "the resumed run finishes");
+  check(typeof resumed.finalOutput === "string" && resumed.finalOutput.length > 0, "the resumed run finishes");
+  check(resumed.finalOutput === "Done.", "the resumed run's final output is the script's exact text", { script: true });
   model.assertComplete();
 }
 // b) Reject.
@@ -57,5 +58,11 @@ function setup() {
   state.reject(first.interruptions[0]);
   const resumed = await runner.run(agent, state);
   check(executed.length === 0, "after reject(), the tool never executes");
-  check(resumed.finalOutput === "Done.", "the model receives the rejection and still finishes");
+  check(
+    typeof resumed.finalOutput === "string" && resumed.finalOutput.length > 0,
+    "the model receives the rejection and still finishes",
+  );
+  check(resumed.finalOutput === "Done.", "the rejected run's final output is the script's exact text", {
+    script: true,
+  });
 }

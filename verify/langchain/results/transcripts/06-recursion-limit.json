@@ -646,7 +646,7 @@
     },
     {
       "kind": "check",
-      "line": 32,
+      "line": 34,
       "message": "25 super-steps allow 13 model calls (got 13)",
       "pass": true
     },
@@ -791,7 +791,7 @@
     },
     {
       "kind": "check",
-      "line": 36,
+      "line": 38,
       "message": "recursionLimit: 5 stops after 3 model calls (got 3)",
       "pass": true
     }

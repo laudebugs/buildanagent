@@ -129,7 +129,13 @@
     },
     {
       "kind": "check",
-      "line": 30,
+      "line": 33,
+      "message": "the stored fact is the script's exact text",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 34,
       "message": "the runtime store is LangGraph's store, which has no mget()",
       "pass": true
     }

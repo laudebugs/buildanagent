@@ -75,22 +75,27 @@ const result = await runner.run(orchestrator, "Has tool-call logging become more
 // The orchestrator's second request holds the summary as the tool's output, and nothing else from the subagent.
 const input = orchestratorModel.lastCall?.request.input;
 const toolResult = Array.isArray(input)
-  ? input.find((item) => item.type === "function_call_result" && item.callId === "o1")
+  ? input.find((item) => item.type === "function_call_result" && item.name === "research")
   : undefined;
 const toolOutput = toolResult?.type === "function_call_result" ? toolResult.output : undefined;
+const toolText = typeof toolOutput === "string" ? toolOutput : (toolOutput as { text?: string })?.text;
 check(
-  (typeof toolOutput === "string" ? toolOutput : (toolOutput as { text?: string })?.text) === SUMMARY,
-  "the subagent's summary enters the orchestrator's transcript as the research call's result",
+  typeof toolText === "string" && toolText.length > 0,
+  "a summary enters the orchestrator's transcript as the research call's result",
 );
+check(toolText === SUMMARY, "the research call's result is the script's exact summary", { script: true });
 const second = JSON.stringify(input);
 check(
-  !second.includes("read_source") && !Object.values(SOURCES).some((text) => second.includes(text)),
+  toolResult !== undefined &&
+    !second.includes("read_source") &&
+    !Object.values(SOURCES).some((text) => second.includes(text)),
   "the subagent's tool calls and the sources it read never enter the orchestrator's transcript",
 );
-const researchInput = JSON.stringify(researchModel.lastCall?.request.input);
+const researchInput = JSON.stringify(researchModel.lastCall?.request.input ?? []);
 check(
   Object.values(SOURCES).every((text) => researchInput.includes(text)),
   "the subagent read both sources in its own context",
+  { script: true },
 );
 
 // Every tool offered to either model is one of ours, and a function tool: no shell, computer or file-editing tool.
@@ -107,17 +112,27 @@ console.log(`orchestrator ${orchestratorTokens}, subagent ${subagentTokens}, run
 console.log(`with these scripted counts, the run's total is ${runTokens / orchestratorTokens}x the orchestrator's own`);
 // #endregion
 check(
-  result.rawResponses.length === orchestratorModel.calls.length && subagentResponses === researchModel.calls.length,
+  subagentResponses > 0 &&
+    result.rawResponses.length === orchestratorModel.calls.length &&
+    subagentResponses === researchModel.calls.length,
   "each run's rawResponses hold only that run's own model responses, so each reports its own usage",
 );
 check(
-  runTokens === orchestratorTokens + subagentTokens,
+  subagentTokens > 0 && runTokens === orchestratorTokens + subagentTokens,
   "the orchestrator's run usage counts the subagent's tokens too",
+  { script: true },
 );
 check(
-  sharedTotalAtReturn === result.rawResponses[0].usage.totalTokens + subagentTokens,
+  subagentTokens > 0 && sharedTotalAtReturn === result.rawResponses[0].usage.totalTokens + subagentTokens,
   "the subagent's state.usage is the shared running total: the orchestrator's first call plus the subagent's calls",
+  { script: true },
 );
-check(result.finalOutput === `The research found: ${SUMMARY}`, "the orchestrator answers from the summary");
+check(
+  typeof result.finalOutput === "string" && result.finalOutput.length > 0,
+  "the orchestrator ends with a non-empty answer",
+);
+check(result.finalOutput === `The research found: ${SUMMARY}`, "the orchestrator answers from the summary", {
+  script: true,
+});
 orchestratorModel.assertComplete();
 researchModel.assertComplete();

@@ -8,7 +8,7 @@
   "events": [
     {
       "kind": "request",
-      "line": 20,
+      "line": 16,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -37,7 +37,7 @@
     },
     {
       "kind": "response",
-      "line": 20,
+      "line": 16,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -54,7 +54,7 @@
     },
     {
       "kind": "request",
-      "line": 20,
+      "line": 16,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -94,7 +94,7 @@
     },
     {
       "kind": "response",
-      "line": 20,
+      "line": 16,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -109,20 +109,26 @@
     },
     {
       "kind": "check",
-      "line": 25,
+      "line": 22,
       "message": "a handoff is a tool named transfer_to_<agent name, case kept>",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 29,
+      "line": 26,
       "message": "lastAgent is the specialist after the handoff",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 30,
+      "line": 27,
       "message": "the specialist's answer is the final output",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 31,
+      "message": "the specialist's final output is the script's exact text",
       "pass": true
     }
   ]

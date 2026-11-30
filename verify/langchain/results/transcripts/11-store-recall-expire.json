@@ -139,25 +139,37 @@
     },
     {
       "kind": "check",
-      "line": 94,
+      "line": 96,
       "message": "the write run put the fact in the store",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 95,
+      "line": 100,
+      "message": "the stored fact is the script's exact text",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 101,
       "message": "the record carries its source",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 96,
+      "line": 102,
+      "message": "the record's source is the script's exact text",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 105,
       "message": "the expiry is 30 days after created",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 99,
+      "line": 108,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -177,7 +189,7 @@
     },
     {
       "kind": "response",
-      "line": 99,
+      "line": 108,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -203,7 +215,7 @@
     },
     {
       "kind": "request",
-      "line": 99,
+      "line": 108,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -265,7 +277,7 @@
     },
     {
       "kind": "response",
-      "line": 99,
+      "line": 108,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -280,31 +292,37 @@
     },
     {
       "kind": "check",
-      "line": 100,
+      "line": 109,
       "message": "the recall tool ran in the second run",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 102,
+      "line": 110,
+      "message": "the agents ran remember once, then recall once",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 112,
       "message": "the second thread recalls the fact",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 106,
+      "line": 117,
       "message": "the recalled record still names its source",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 107,
+      "line": 122,
       "message": "recalling an unexpired record leaves it in the store",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 110,
+      "line": 128,
       "model": "model-2",
       "repeated": 1,
       "messages": [],
@@ -314,7 +332,7 @@
     },
     {
       "kind": "response",
-      "line": 110,
+      "line": 128,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -340,7 +358,7 @@
     },
     {
       "kind": "request",
-      "line": 110,
+      "line": 128,
       "model": "model-2",
       "repeated": 2,
       "messages": [
@@ -362,7 +380,7 @@
     },
     {
       "kind": "response",
-      "line": 110,
+      "line": 128,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -377,43 +395,43 @@
     },
     {
       "kind": "check",
-      "line": 113,
+      "line": 131,
       "message": "after the expiry the recall tool returns nothing",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 114,
+      "line": 132,
       "message": "the model never sees the expired fact",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 115,
+      "line": 137,
       "message": "the recall tool deleted the expired record from the store",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 116,
+      "line": 141,
       "message": "the store holds no record under that namespace",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 120,
+      "line": 145,
       "message": "the first thread's checkpoint is still there",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 124,
+      "line": 149,
       "message": "the first thread's log still holds the fact",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 129,
+      "line": 154,
       "message": "the agents ran only remember, recall and recall",
       "pass": true
     }

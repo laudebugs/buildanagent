@@ -57,24 +57,30 @@
     {
       "kind": "check",
       "line": 12,
-      "message": "lastAgent is the agent that answered",
+      "message": "finalOutput is the script's exact text",
       "pass": true
     },
     {
       "kind": "check",
       "line": 13,
-      "message": "one model call for a text-only answer",
+      "message": "lastAgent is the agent that answered",
       "pass": true
     },
     {
       "kind": "check",
       "line": 14,
+      "message": "one model call for a text-only answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 15,
       "message": "instructions reach the model as system instructions",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 19,
+      "line": 20,
       "message": "assertComplete() passes when every scripted step was consumed",
       "pass": true
     }

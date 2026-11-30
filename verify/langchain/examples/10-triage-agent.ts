@@ -77,8 +77,13 @@ const callsBefore = model.callCount;
 const done = await agent.invoke(new Command({ resume: { decisions: [{ type: "reject" }] } }), config);
 check(ran("lookup_customer") && !ran("escalate"), "the lookup ran and the rejected escalation never did");
 check(
-  done.structuredResponse?.category === "bug" && done.structuredResponse?.priority === "high",
+  typeof done.structuredResponse?.summary === "string" && done.structuredResponse.summary.length > 0,
   "the agent returns a typed triage record",
+);
+check(
+  done.structuredResponse?.category === "bug" && done.structuredResponse?.priority === "high",
+  "the triage record is the script's bug, high",
+  { script: true },
 );
 check(audit.includes("lookup_customer"), "the audit middleware saw the lookup");
 // Three answers at most: the lookup, the escalation request and the triage record, however a model groups them.

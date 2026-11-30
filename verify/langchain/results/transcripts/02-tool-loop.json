@@ -123,26 +123,50 @@
     },
     {
       "kind": "check",
-      "line": 28,
-      "message": "the tool gets parsed input with defaults",
-      "pass": true
-    },
-    {
-      "kind": "check",
-      "line": 32,
-      "message": "human, tool call, tool result, answer",
+      "line": 29,
+      "message": "the tool gets the input the model sent, with unit C when it sent none",
       "pass": true
     },
     {
       "kind": "check",
       "line": 37,
+      "message": "the tool gets the script's Lisbon and C",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 39,
+      "message": "the loop runs a tool call, a tool result and ends on the model's answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 43,
+      "message": "human, tool call, tool result, answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 47,
       "message": "the tool result reaches the next model call",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 38,
+      "line": 51,
+      "message": "the tool result is the script's Lisbon: 21C",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 52,
       "message": "the loop ends on the model's answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 53,
+      "message": "the final answer is the script's exact text",
       "pass": true
     }
   ]

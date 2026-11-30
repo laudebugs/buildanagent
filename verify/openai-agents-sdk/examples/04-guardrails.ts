@@ -52,5 +52,5 @@ import { check, runner } from "./lib/check.ts";
   } catch (e) {
     tripped = e instanceof OutputGuardrailTripwireTriggered;
   }
-  check(tripped, "a tripped output guardrail throws OutputGuardrailTripwireTriggered");
+  check(tripped, "a tripped output guardrail throws OutputGuardrailTripwireTriggered", { script: true });
 }

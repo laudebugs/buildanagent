@@ -27,14 +27,17 @@ async function attempt(config?: { recursionLimit: number }) {
 
 {
   const { error, calls } = await attempt();
-  check(error instanceof GraphRecursionError, "the default limit throws GraphRecursionError");
-  check(error instanceof Error && /Recursion limit of 25/.test(error.message), "the default limit is 25");
-  check(calls === 13, `25 super-steps allow 13 model calls (got ${calls})`);
+  check(error instanceof GraphRecursionError, "the default limit throws GraphRecursionError", { script: true });
+  check(error instanceof Error && /Recursion limit of 25/.test(error.message), "the default limit is 25", {
+    script: true,
+  });
+  check(calls === 13, `25 super-steps allow 13 model calls (got ${calls})`, { script: true });
 }
 {
   const { error, calls } = await attempt({ recursionLimit: 5 });
   check(
     error instanceof GraphRecursionError && calls === 3,
     `recursionLimit: 5 stops after 3 model calls (got ${calls})`,
+    { script: true },
   );
 }

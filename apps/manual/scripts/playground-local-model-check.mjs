@@ -13,7 +13,8 @@
 //   script-only checks skipped and the others judged, and every request it makes goes to 127.0.0.1;
 // - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
 //   chat-completions models, and Google ADK's 04-sessions-state.ts through the playground's BaseLlm subclass, every
-//   request going to 127.0.0.1;
+//   request going to 127.0.0.1, with OpenAI Agents' one script-only check and LangChain's two skipped and the rest
+//   judged;
 // - our SDK's 05-order-status-tool.ts shows the checks its script forces as "Script only", counted apart, holds the
 //   rest, and says the tool call the schema refused was not valid;
 // - each finished run's summary says how many model and tool calls the run made and whether it ended on an answer,
@@ -291,24 +292,27 @@ export async function checkLocalModel(playwright, { channel } = {}) {
     // 2c. OpenAI Agents', LangChain's and Google ADK's tool loops on the same model: the first two through
     // OpenAIChatCompletionsModel and ChatOpenAI over the frame's fetch, ADK's through LocalLlm.
     // OpenAI Agents and ADK give no exact signal for a refused call, so only LangChain's sentence says "all valid".
-    for (const [file, chapter, pattern, loop] of [
+    for (const [file, chapter, pattern, loop, checksTail] of [
       [
         AGENTS_LISTING,
         "/tools/",
         /openai-agents-sdk\/examples\/02-function-tool/,
         "2 model calls, 1 tool call, ending in an answer",
+        "4 checks held, 1 script only.",
       ],
       [
         LANGCHAIN_LISTING,
         "/talking-to-a-model/",
         /langchain\/examples\/08-streaming/,
         "4 model calls, 2 tool calls, all valid, ending in an answer",
+        "2 checks held, 2 script only.",
       ],
       [
         ADK_LISTING,
         "/memory-and-sessions/",
         /google-adk\/examples\/04-sessions-state/,
         "4 model calls, 2 tool calls, ending in an answer",
+        undefined,
       ],
     ]) {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter });
@@ -323,6 +327,8 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       assert.ok(outcome.status.startsWith(`Finished against Qwen3 1.7B on this device: ${loop}. `), outcome.report);
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
       assert.doesNotMatch(outcome.report, /stopped mid-loop/);
+      // The script-only checks of OpenAI Agents' and LangChain's listings are skipped, and the rest are judged.
+      if (checksTail !== undefined) assert.ok(outcome.status.endsWith(checksTail), outcome.status);
       assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
       const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];
       assert.deepEqual(hosts, ["127.0.0.1"], `${file} reached only the local server`);

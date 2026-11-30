@@ -92,20 +92,23 @@ const resultFor = (request: { input: unknown }, callId: string) =>
   // #region pause
   const first = await runner.run(agent, "Pay invoice ACME-1042"); // book:note pause
   // #endregion
-  check(first.interruptions.length === 1, "the run pauses with one interruption");
+  check(first.interruptions.length === 1, "the run pauses with one interruption", { script: true });
   const paused = first.interruptions[0].rawItem as { type: string; callId: string; actions?: { type: string }[] };
   check(
     paused.type === "computer_call" && paused.callId === "c3" && paused.actions?.[0].type === "click",
     "the interruption is the model's Pay click, call c3",
+    { script: true },
   );
   const sequence = JSON.stringify(log.map(([method]) => method));
   check(
     sequence === JSON.stringify(["click", "screenshot", "type", "keypress", "screenshot"]),
     "before the pause the computer ran only the first two calls: one screenshot after each call, not after each action",
+    { script: true },
   );
   check(
     !page.paid && !log.some((entry) => entry[0] === "click" && hitsPayButton(Number(entry[1]), Number(entry[2]))),
     "the Pay click has not reached the computer while the run is paused",
+    { script: true },
   );
   const seen = (call: number, id: string) =>
     (resultFor(model.calls[call].request, id) as { output: { data: string } } | undefined)?.output.data;
@@ -113,27 +116,33 @@ const resultFor = (request: { input: unknown }, callId: string) =>
     seen(1, "c1") === `data:image/png;base64,${screenshotOf("empty")}` &&
       seen(2, "c2") === `data:image/png;base64,${screenshotOf("filled")}`,
     "each call's result is the fixture screenshot of the page after its actions: empty after the click, filled after the typing",
+    { script: true },
   );
   check(
     JSON.stringify(asked) === JSON.stringify(["click", "type", "keypress", "click"]),
     "needsApproval was asked about every action, the batched ones included",
+    { script: true },
   );
   // #region resume
   const state = await RunState.fromString(agent, JSON.stringify(first.state)); // book:note save
   state.approve(first.interruptions[0]);
   const resumed = await runner.run(agent, state);
   // #endregion
-  check(page.paid, "after approve() and resume, the Pay click reaches the computer");
+  check(page.paid, "after approve() and resume, the Pay click reaches the computer", { script: true });
   check(
     JSON.stringify(log.slice(5)) === JSON.stringify([["click", 410, 305, "left"], ["screenshot"]]),
     "the approved click runs once, followed by one screenshot",
+    { script: true },
   );
   const result = resultFor(model.calls[3].request, "c3") as { output: { data: string } } | undefined;
   check(
     result?.output.data === `data:image/png;base64,${screenshotOf("receipt")}`,
     "the model's last request carries the receipt screenshot as the result of call c3",
+    { script: true },
   );
-  check(resumed.finalOutput === "Paid invoice ACME-1042.", "the resumed run finishes with the model's answer");
+  check(resumed.finalOutput === "Paid invoice ACME-1042.", "the resumed run finishes with the model's answer", {
+    script: true,
+  });
   model.assertComplete();
 }
 
@@ -145,7 +154,7 @@ const resultFor = (request: { input: unknown }, callId: string) =>
   const state = await RunState.fromString(agent, JSON.stringify(first.state));
   state.reject(first.interruptions[0]);
   const resumed = await runner.run(agent, state);
-  check(!page.paid && log.length === 5, "after reject(), the computer receives no further action");
+  check(!page.paid && log.length === 5, "after reject(), the computer receives no further action", { script: true });
   const rejected = resultFor(model.calls[3].request, "c3") as
     | { output: { data: string; providerData?: { approvalStatus?: string } } }
     | undefined;
@@ -153,8 +162,11 @@ const resultFor = (request: { input: unknown }, callId: string) =>
     rejected?.output.providerData?.approvalStatus === "rejected" &&
       !rejected.output.data.includes(screenshotOf("filled")),
     "the model's next request holds a rejected result for c3 with a fallback image, not the page's screenshot",
+    { script: true },
   );
-  check(resumed.finalOutput === unpaid, "the model still gets its next turn after the rejection and answers from it");
+  check(resumed.finalOutput === unpaid, "the model still gets its next turn after the rejection and answers from it", {
+    script: true,
+  });
   model.assertComplete();
 }
 

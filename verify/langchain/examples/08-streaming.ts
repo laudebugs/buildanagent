@@ -22,8 +22,16 @@ const script = () =>
   }
   // #endregion
   check(
-    JSON.stringify(nodes) === '["model_request","tools","model_request"]',
+    nodes[0] === "model_request" &&
+      nodes.includes("tools") &&
+      nodes.at(-1) === "model_request" &&
+      nodes.every((node) => node === "model_request" || node === "tools"),
     `"updates" yields one chunk per step: ${nodes.join(", ")}`,
+  );
+  check(
+    JSON.stringify(nodes) === '["model_request","tools","model_request"]',
+    '"updates" yields a model, a tool and a model chunk for the script\'s one tool round',
+    { script: true },
   );
 }
 {
@@ -35,7 +43,8 @@ const script = () =>
     sizes.push(state.messages.length);
   }
   check(
-    sizes.at(-1) === 4 && sizes.every((n, i) => i === 0 || n >= sizes[i - 1]),
+    sizes.length > 1 && sizes.every((n, i) => i === 0 || n >= sizes[i - 1]),
     `"values" yields growing full states: ${sizes.join(", ")}`,
   );
+  check(sizes.at(-1) === 4, "the last full state holds the script's four messages", { script: true });
 }

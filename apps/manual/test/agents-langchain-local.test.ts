@@ -9,10 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalFetch, type LocalFetch } from "../src/playground/local-model/fetch-shim.js";
 import { type FrameModel, LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
-import { RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
+import { importBundle, RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
 
 const shims = fileURLToPath(new URL("../src/playground/shims/", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "manual-agents-langchain-local-"));
@@ -165,7 +165,7 @@ describe("LangChain's local model", { timeout: BUNDLE_TIMEOUT_MS }, () => {
 });
 
 describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
-  it("runs 02-function-tool.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
+  it("runs 02-function-tool.ts to an answer, holding unscripted checks and skipping the script-only one", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(work, AGENTS, "02-function-tool", bridge);
     expect(error).toBeUndefined();
@@ -175,21 +175,92 @@ describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS
     expect(checks).toContainEqual({ ok: true, message: "execute() received the parsed arguments" });
     expect(checks).toContainEqual({ ok: true, message: "the tool is offered to the model" });
     expect(checks).toContainEqual({ ok: true, message: "the second request carries the tool result" });
-    // The model's answer is its own, not the script's, so the check of the scripted words is reported as failing.
-    expect(checks).toContainEqual({ ok: false, message: "the final answer follows the tool result" });
+    // The model's answer is its own: the check that it ends with an answer holds, and the scripted words are skipped.
+    expect(checks).toContainEqual({ ok: true, message: "the loop ends with a non-empty final answer" });
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the final answer is the script's exact text",
+      skipped: true,
+    });
   });
 });
 
 describe("a LangChain listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
-  it("runs 02-tool-loop.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
+  it("runs 02-tool-loop.ts to an answer, holding unscripted checks and skipping the script-only ones", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(work, LANGCHAIN, "02-tool-loop", bridge);
     expect(error).toBeUndefined();
     expect(models).toHaveLength(2);
     expect(models.every((request) => request.tools?.[0]?.function.name === "get_weather")).toBe(true);
-    expect(checks).toContainEqual({ ok: true, message: "the tool gets parsed input with defaults" });
-    expect(checks).toContainEqual({ ok: true, message: "human, tool call, tool result, answer" });
+    // The checks that name no scripted word hold on the recorded run.
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the tool gets the input the model sent, with unit C when it sent none",
+    });
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the loop runs a tool call, a tool result and ends on the model's answer",
+    });
     expect(checks).toContainEqual({ ok: true, message: "the tool result reaches the next model call" });
-    expect(checks).toContainEqual({ ok: false, message: "the loop ends on the model's answer" });
+    expect(checks).toContainEqual({ ok: true, message: "the loop ends on the model's answer" });
+    // Every check of the script's exact exchange is skipped, whatever the model said.
+    expect(checks).toContainEqual({ ok: true, message: "human, tool call, tool result, answer", skipped: true });
+    expect(checks).toContainEqual({ ok: true, message: "the final answer is the script's exact text", skipped: true });
   });
+});
+
+describe("a check marked script-only in a local run of each harness's stand-in", { timeout: BUNDLE_TIMEOUT_MS }, () => {
+  type Reported = [ok: boolean, message: string, skipped?: boolean];
+  const frame = globalThis as { __manualPlayground?: unknown };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete frame.__manualPlayground;
+  });
+
+  /**
+   * Bundles the module an example imports its checks from, with the harness's stand-in in its place, and runs one
+   * marked check that fails and one unmarked check that fails, against a frame that offers a model no call may reach.
+   */
+  async function runMarked(harness: string, name: string) {
+    const reported: Reported[] = [];
+    const logged: string[] = [];
+    frame.__manualPlayground = {
+      check: (...args: Reported) => reported.push(args),
+      model: { id: "qwen3-1.7b", complete: () => Promise.reject(new Error("no model call expected")) },
+    };
+    vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logged.push(String(line));
+    });
+    const stdin = {
+      contents: 'export { check } from "./lib/check.ts";',
+      resolveDir: join(repoRoot, harness, "examples"),
+      loader: "ts" as const,
+    };
+    const { check } = await importBundle<{ check(cond: unknown, msg: string, mark?: { script: boolean }): void }>(
+      join(work, `${name}-marked.mjs`),
+      harness,
+      { stdin },
+    );
+    expect(() => check(false, "the script's exact reply", { script: true })).not.toThrow();
+    expect(() => check(false, "the model offered the tool")).not.toThrow();
+    return { reported, logged };
+  }
+
+  it.each([
+    ["OpenAI Agents", AGENTS, "agents"],
+    ["LangChain", LANGCHAIN, "langchain"],
+  ])(
+    "skips it in %s without judging its condition, and still judges an unmarked check",
+    async (_name, harness, key) => {
+      const { reported, logged } = await runMarked(harness, key);
+      expect(reported).toEqual([
+        [true, "the script's exact reply", true],
+        [false, "the model offered the tool"],
+      ]);
+      expect(logged).toEqual([
+        "ok - the script's exact reply # SKIP script only",
+        "not ok - the model offered the tool",
+      ]);
+    },
+  );
 });

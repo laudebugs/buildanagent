@@ -142,6 +142,12 @@
     {
       "kind": "check",
       "line": 49,
+      "message": "approve: the tool runs the script's query",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 52,
       "message": "approve: the model then answers",
       "pass": true
     },
@@ -246,13 +252,13 @@
     },
     {
       "kind": "check",
-      "line": 53,
+      "line": 56,
       "message": "reject: the tool never runs",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 55,
+      "line": 58,
       "message": "reject: the model receives a tool message about the rejection",
       "pass": true
     }

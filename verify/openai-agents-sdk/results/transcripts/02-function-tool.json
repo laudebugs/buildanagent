@@ -103,7 +103,13 @@
     {
       "kind": "check",
       "line": 39,
-      "message": "the final answer follows the tool result",
+      "message": "the loop ends with a non-empty final answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 43,
+      "message": "the final answer is the script's exact text",
       "pass": true
     }
   ]

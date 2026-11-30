@@ -13,5 +13,8 @@ const result = await createAgent({ model, tools: [], responseFormat: Triage }).i
   messages: [{ role: "user", content: "I was charged twice!" }],
 });
 const out: { category: "bug" | "billing" | "question"; urgent: boolean } = result.structuredResponse;
-check(out.category === "billing" && out.urgent, "structuredResponse is the parsed, typed object");
+check(out !== undefined, "structuredResponse is the parsed, typed object");
+check(out?.category === "billing" && out.urgent, "structuredResponse holds the script's billing, urgent", {
+  script: true,
+});
 check(model.callCount === 1, "the structured-output tool call ends the run");

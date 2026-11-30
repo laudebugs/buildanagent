@@ -59,7 +59,7 @@
     },
     {
       "kind": "check",
-      "line": 27,
+      "line": 29,
       "message": "the loop stops after one model call with maxTurns: 1",
       "pass": true
     }

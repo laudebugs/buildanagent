@@ -650,8 +650,8 @@ The tables in the [deep comparison](../../docs/comparison/deep-comparison.md#1-t
 | Our capstone with its cases and backends | 596 | 2 |
 | Vercel AI SDK | 60 | |
 | Claude Agent SDK | 62 | |
-| LangChain.js | 73 | 2 |
-| OpenAI Agents SDK | 76 | |
+| LangChain.js | 78 | 2 |
+| OpenAI Agents SDK | 81 | |
 | Pi | 87 | |
 | Copilot SDK | 105 | |
 | Google ADK | 114 | |

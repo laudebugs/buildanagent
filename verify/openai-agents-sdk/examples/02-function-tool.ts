@@ -36,5 +36,9 @@ check(
   Array.isArray(lastInput) && lastInput.some((i) => i.type === "function_call_result"),
   "the second request carries the tool result",
 );
-check(result.finalOutput === "It is sunny in Lisbon.", "the final answer follows the tool result");
+check(
+  typeof result.finalOutput === "string" && result.finalOutput.length > 0,
+  "the loop ends with a non-empty final answer",
+);
+check(result.finalOutput === "It is sunny in Lisbon.", "the final answer is the script's exact text", { script: true });
 model.assertComplete();

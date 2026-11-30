@@ -197,12 +197,18 @@
     {
       "kind": "check",
       "line": 83,
+      "message": "the triage record is the script's bug, high",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 88,
       "message": "the audit middleware saw the lookup",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 86,
+      "line": 91,
       "message": "the model was called before the pause and after it, at most 3 times",
       "pass": true
     }
