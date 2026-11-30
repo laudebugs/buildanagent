@@ -138,10 +138,10 @@ const HOP_BY_HOP = new Set([
 ]);
 const DEFAULT_IDLE_MS = 120_000;
 const DEFAULT_PUSH_CHECK_MS = 60_000;
-// How long a refused request's connection waits for its client to close, while the unread body is discarded. There is no
-// byte cap, so a client that ignores the end of stream holds its socket for the whole second, about 12 times longer than
-// the old 1 MiB cap did (sockets were destroyed by 1.04 s in a measurement), and under 200 concurrent flooding clients
-// the proxy's memory rose to 335 to 442 MB from 224 MB on Node.
+// How long a refused request's connection waits for its client to close while the unread body is discarded. With no byte
+// cap, a client that ignores the end of stream holds its socket for the whole second, about 12 times longer than the old
+// 1 MiB cap did (measured: destroyed by 1.04 s). Under 200 concurrent flooding clients, memory on Node rose from 224 MB
+// to between 335 and 442 MB.
 const LINGER_MS = 1000;
 // The longest delay a timer takes; past it, `setTimeout` fires at once.
 const MAX_TIMER_MS = 2_147_483_647;

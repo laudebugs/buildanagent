@@ -34,7 +34,7 @@
 
 ## Tasks
 
-- [ ] Run the test alone, in parallel copies and under CPU load, under both runtimes, and record the failure rate of each. Only the parallel-copies rate was measured (12 or 20 copies at once on 8 cores); the alone and CPU-loaded rates were not, because the busy-loop generator failed to start.
+- [ ] Run the test alone, in parallel copies and under CPU load, under both runtimes, and record the failure rate of each. Left open: only the parallel-copies rate was measured (12 or 20 copies at once on 8 cores), because the busy-loop generator failed to start.
 - [x] Log when the client sees the 403 and when it sees the reset, and when the proxy writes and closes.
 - [x] Write down the cause with the evidence, then fix it or record why it stays.
 - [x] Update CI plan §3h's H3 entry and the harness row of the counts table.
@@ -42,7 +42,7 @@
 ## Acceptance criteria
 
 - [x] The mechanism is documented from measurements.
-- [x] The test passes 20 of 20 parallel runs under Bun: after the fix, 160 of 160 runs passed under Bun and 160 of 160 under Node, with 12 or 20 copies at once.
+- [x] The test passes 20 of 20 parallel runs under Bun. After the fix, 160 of 160 runs passed under Bun and 160 of 160 under Node, with 12 or 20 copies at once.
 - [x] Under Node the test still passes.
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm check:links` pass.
 
@@ -64,5 +64,5 @@ The test named in Context is the evidence, but it depends on timing, so a determ
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check` and `pnpm typecheck` pass locally, and the harness suite under Node shows only its 5 known macOS failures (`extensions/skills`, `mcp/stdio`, `sandbox/none`, `sandbox/spawn-env`, `server/stdio`); pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message (round one, high: 4 confirmed, all fixed; round two, low: 0 confirmed)
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
