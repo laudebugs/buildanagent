@@ -52,6 +52,15 @@ export interface ModelReport {
   readonly label: string;
   /** How many model calls the model answered. */
   readonly calls: number;
+  /** How many tool calls its replies made, counted one by one. */
+  readonly toolCalls: number;
+  /**
+   * How many tool calls the harness refused for bad arguments. It is absent when the harness gives no exact signal for
+   * that, so the page then says nothing of whether the calls were valid.
+   */
+  readonly badCalls?: number;
+  /** True when the loop ended on the model's answer, not on a tool call or an early stop. */
+  readonly answered: boolean;
   /** The text of the last answer that was not a tool call, when there was one. */
   readonly lastAnswer?: string;
   /** Why the loop stopped early, when a reply was neither a tool call nor an answer or ran out of tokens. */
@@ -71,6 +80,8 @@ export interface RunOptions {
   readonly onEvent?: (event: PlaygroundCheck | PlaygroundLog) => void;
   /** The local model to answer the example's model calls; without one, the example runs its scripted model. */
   readonly model?: RunModel;
+  /** The listing's harness, such as "packages/sdk", which decides how a tool call the harness refused reads. */
+  readonly harness?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -98,7 +109,7 @@ export function runInFrame(program: string | PlaygroundProgram, options: RunOpti
   let sent = false;
   let ended = false;
   const pending = new Map<number, AbortController>();
-  const watch = loopWatch();
+  const watch = loopWatch(options.harness);
   let modelError: string | undefined;
   return new Promise((resolveRun) => {
     const finish = (status: PlaygroundRun["status"], error?: string) => {

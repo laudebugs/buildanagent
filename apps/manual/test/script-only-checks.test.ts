@@ -115,7 +115,7 @@ describe("renderRun()", () => {
     };
   }
 
-  const model = { label: "Qwen3 1.7B", calls: 2 };
+  const model = { label: "Qwen3 1.7B", calls: 2, toolCalls: 1, badCalls: 0, answered: true };
 
   it("labels a local run's checks Held, Not held or Script only, and counts the skipped ones apart", () => {
     const { summary, verdicts, note } = rendered({
@@ -130,7 +130,8 @@ describe("renderRun()", () => {
       ],
     });
     expect(summary).toBe(
-      "Finished against Qwen3 1.7B on this device, in 2 model calls: 1 check held, 1 not held, 2 script only.",
+      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, and a final answer. " +
+        "1 check held, 1 not held, 2 script only.",
     );
     expect(verdicts).toEqual([
       ["playground__check", "Held"],

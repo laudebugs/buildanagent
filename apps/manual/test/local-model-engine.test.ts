@@ -357,7 +357,12 @@ describe("the failure states in words", () => {
     const finished = loopWatch();
     for (const raw of TOOL_LOOP)
       finished.observe(weatherRequest, replyOf(parseManualReply(raw), raw, "stop", undefined));
-    expect(finished.summary()).toEqual({ calls: 2, lastAnswer: "The weather in Lisbon is 21°C." });
+    expect(finished.summary()).toEqual({
+      calls: 2,
+      toolCalls: 1,
+      answered: true,
+      lastAnswer: "The weather in Lisbon is 21°C.",
+    });
 
     // Qwen3 0.6B's recorded reply to the same listing: an answer without the tool call the loop needs.
     const [guess = ""] = recordedRaws("Qwen3-0.6B-q4f16_1-MLC", "packages/sdk/examples/03-tool-loop.ts");
@@ -520,7 +525,7 @@ describe("the client and the engine worker's service", () => {
       "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/resolve/80b3abcec6c3b3f5355dc0cc99cc4fb578f192bc/",
     );
 
-    const watch = loopWatch();
+    const watch = loopWatch("packages/sdk");
     const bridge = {
       name: "client",
       async complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> {
@@ -555,7 +560,13 @@ describe("the client and the engine worker's service", () => {
     }).result;
     expect(result.stopReason).toBe("done");
     expect(calls).toEqual([{ city: "Lisbon", unit: "C" }]);
-    expect(watch.summary()).toEqual({ calls: 2, lastAnswer: "The weather in Lisbon is 21°C." });
+    expect(watch.summary()).toEqual({
+      calls: 2,
+      toolCalls: 1,
+      badCalls: 0,
+      answered: true,
+      lastAnswer: "The weather in Lisbon is 21°C.",
+    });
     // Every request went through the manual bridge: JSON mode, thinking off, and the output held to the cap.
     for (const request of replay.requests) {
       expect(request.response_format?.type).toBe("json_object");
