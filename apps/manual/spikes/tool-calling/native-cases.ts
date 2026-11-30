@@ -99,7 +99,7 @@ const PYTHON_TOOLS: readonly string[] = [
     "'properties': {'orderId': {'type': 'string', 'description': 'The order id'}}, 'required': ['orderId'], " +
     "'additionalProperties': False}}}",
   "{'type': 'function', 'function': {'name': 'refund', " +
-  "'description': 'Refund part of an order, in cents. Costs $$ — " +
+    "'description': 'Refund part of an order, in cents. Costs $$ — " +
     "use with care.', 'parameters': {'type': 'object', 'properties': {'orderId': {'type': 'string'}, 'cents': " +
     "{'type': 'integer'}, 'notify': {'type': 'boolean'}}, 'required': ['orderId', 'cents']}}}",
   "{'type': 'function', 'function': {'name': 'save_note', 'description': 'Save a note about the customer; the note " +
