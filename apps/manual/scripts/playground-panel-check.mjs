@@ -160,6 +160,8 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.ok(docked.right <= docked.panel + 1, "the header ends where the panel begins");
   assert.ok(docked.overflow <= 0, "nothing in the header overflows it");
   assert.equal(docked.nav, "none", "a header too narrow for its desktop row shows the phone row");
+  const line = await page.$eval("[data-reading-progress]", (element) => element.getBoundingClientRect().right);
+  assert.ok(line <= docked.panel + 1, "the reading progress line ends where the panel begins");
 
   // The panel's header is as tall as the page's. It and the row under it stay in view while the content scrolls. The
   // row's headings say what each control chooses, and the listing picker names the open listing in two lines.
