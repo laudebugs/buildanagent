@@ -423,44 +423,48 @@ test("a refused key stops its provider's job at no cost and leaves the earlier t
   const stub = await startStub(() => "unused", {
     fail: () => ({ error: { type: "invalid_request_error", code: "expired_secret_key", message: "expired" } }),
   });
-  for (const example of config.examples) {
-    const dir = mkdtempSync(join(tmpdir(), "live-run-"));
-    const later = config.examples.find((e) => e.provider === example.provider && e.file !== example.file);
-    assert.ok(later, `the test needs a second ${example.provider} example to show that the job stops`);
-    const out = join(dir, "out");
-    const report = join(dir, "report");
-    // A transcript from an earlier run sits where this run writes its own.
-    const { harness, id } = exampleOf(example.file, example.provider);
-    const earlier = join(out, harness, example.provider, `${id}.json`);
-    mkdirSync(join(out, harness, example.provider), { recursive: true });
-    writeFileSync(earlier, '{"earlier":true}\n');
-    const { code, out: log } = await runLive(
-      [
-        ...["--config", writeConfig(dir, [example, later]), "--out", out, "--report", report],
-        ...["--base-url", `${example.provider}=${stub.url}`],
-      ],
-      [example.provider],
-    );
-    assert.equal(code, 0, log);
-    const results = JSON.parse(readFileSync(join(report, "live-report.json"), "utf8"));
-    const label = `${example.file} on ${example.provider}\n${log}`;
-    assert.equal(results.aborted?.status, 401, label);
-    assert.equal(results.aborted.example, example.file, label);
-    assert.match(results.aborted.reason, /refused the run's key with HTTP 401/, label);
-    assert.equal(results.spent, 0, `a refused call costs nothing: ${label}`);
-    assert.equal(results.examples[0].transcript, null, label);
-    assert.deepEqual(results.examples[0].checks, { passed: 0, total: 0 }, label);
-    assert.equal(results.examples[1].outcome, "not run", label);
-    assert.equal(readFileSync(earlier, "utf8"), '{"earlier":true}\n', `the earlier transcript stays: ${label}`);
-    assert.match(readFileSync(join(report, "live-report.md"), "utf8"), /The run stopped at `/);
-    // The comparison reads neither example's earlier transcript as this run's, though one sits where the first goes.
-    const compared = compareAll({ examples: [example, later] }, { liveDir: out, report: results });
-    for (const { differences } of compared) {
-      assert.match(differences[0], /^The run wrote no live transcript of this example/, label);
+  try {
+    for (const example of config.examples) {
+      const dir = mkdtempSync(join(tmpdir(), "live-run-"));
+      const later = config.examples.find((e) => e.provider === example.provider && e.file !== example.file);
+      assert.ok(later, `the test needs a second ${example.provider} example to show that the job stops`);
+      const out = join(dir, "out");
+      const report = join(dir, "report");
+      // A transcript from an earlier run sits where this run writes its own.
+      const { harness, id } = exampleOf(example.file, example.provider);
+      const earlier = join(out, harness, example.provider, `${id}.json`);
+      mkdirSync(join(out, harness, example.provider), { recursive: true });
+      writeFileSync(earlier, '{"earlier":true}\n');
+      const { code, out: log } = await runLive(
+        [
+          ...["--config", writeConfig(dir, [example, later]), "--out", out, "--report", report],
+          ...["--base-url", `${example.provider}=${stub.url}`],
+        ],
+        [example.provider],
+      );
+      assert.equal(code, 0, log);
+      const results = JSON.parse(readFileSync(join(report, "live-report.json"), "utf8"));
+      const label = `${example.file} on ${example.provider}\n${log}`;
+      assert.equal(results.aborted?.status, 401, label);
+      assert.equal(results.aborted.example, example.file, label);
+      assert.match(results.aborted.reason, /refused the run's key with HTTP 401/, label);
+      assert.equal(results.spent, 0, `a refused call costs nothing: ${label}`);
+      assert.equal(results.examples[0].transcript, null, label);
+      assert.deepEqual(results.examples[0].checks, { passed: 0, total: 0 }, label);
+      assert.equal(results.examples[1].outcome, "not run", label);
+      assert.equal(readFileSync(earlier, "utf8"), '{"earlier":true}\n', `the earlier transcript stays: ${label}`);
+      assert.match(readFileSync(join(report, "live-report.md"), "utf8"), /The run stopped at `/);
+      // The comparison reads neither example's earlier transcript as this run's, though one sits where the first goes.
+      const compared = compareAll({ examples: [example, later] }, { liveDir: out, report: results });
+      for (const { differences } of compared) {
+        assert.match(differences[0], /^The run wrote no live transcript of this example/, label);
+      }
+      rmSync(dir, { recursive: true, force: true });
     }
-    rmSync(dir, { recursive: true, force: true });
+  } finally {
+    // A failed assert must not leave the stub listening: its open socket keeps the test process alive.
+    await stub.close();
   }
-  await stub.close();
 });
 
 test("with a fixture price table, a provider's job stops before the call that would pass its share of $1.00", async () => {
@@ -1513,14 +1517,19 @@ console.log(JSON.stringify({ results, refused: proxy.refused, events: proxy.even
 
 test("a proxied example's namespace reaches only its own loopback interface", async () => {
   const stub = await startStub(() => "unreachable");
-  const [command, args] = loopbackNamespace()(process.execPath, [
-    "-e",
-    `fetch(${JSON.stringify(stub.url)}).then(() => process.exit(0), () => process.exit(3))`,
-  ]);
-  const code = await new Promise((resolve) => {
-    spawn(command, args, { env: { PATH: process.env.PATH }, stdio: "ignore" }).on("close", resolve);
-  });
-  await stub.close();
+  let code;
+  try {
+    const [command, args] = loopbackNamespace()(process.execPath, [
+      "-e",
+      `fetch(${JSON.stringify(stub.url)}).then(() => process.exit(0), () => process.exit(3))`,
+    ]);
+    code = await new Promise((resolve) => {
+      spawn(command, args, { env: { PATH: process.env.PATH }, stdio: "ignore" }).on("close", resolve);
+    });
+  } finally {
+    // Where the machine can't make a namespace, loopbackNamespace throws; the stub's listener must not outlive that.
+    await stub.close();
+  }
   assert.equal(code, 3, "a fetch to the host's loopback interface fails inside the namespace");
   assert.equal(stub.requests.length, 0);
 });
