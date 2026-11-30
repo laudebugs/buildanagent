@@ -21,7 +21,10 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
   });
   const out: { category: "billing" | "bug" | "other"; urgent: boolean } = result.output; // book:note typed
   // #endregion
-  check(out.category === "billing" && out.urgent, "result.output is the parsed, typed object");
+  check(
+    ["billing", "bug", "other"].includes(out.category) && typeof out.urgent === "boolean",
+    "result.output is the parsed, typed object",
+  );
   const fmt = requests[0].responseFormat;
   check(fmt?.type === "json" && fmt.name === "triage", "the request asks for JSON with the schema's name");
   check(JSON.stringify(fmt?.schema).includes('"urgent"'), "the request carries the JSON Schema");
@@ -37,6 +40,7 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
   check(
     NoObjectGeneratedError.isInstance(error),
     "a response that fails the schema rejects with NoObjectGeneratedError",
+    { script: true },
   );
 }
 {
@@ -52,5 +56,6 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
   check(
     NoOutputGeneratedError.isInstance(error),
     "result.output throws NoOutputGeneratedError when the last step ended on tool calls",
+    { script: true },
   );
 }

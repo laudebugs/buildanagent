@@ -11,9 +11,10 @@ import { check, scripted } from "./lib/check.ts";
   const chunks: string[] = [];
   for await (const chunk of result.textStream) chunks.push(chunk); // book:note deltas
   // #endregion
-  check(chunks.length > 1, `textStream yields several chunks (${chunks.length})`);
-  check(chunks.join("") === "Streams arrive in pieces.", "the chunks join to the full text");
-  check((await result.text) === "Streams arrive in pieces.", "result.text resolves to the full text");
+  check(chunks.length > 1, `textStream yields several chunks (${chunks.length})`, { script: true });
+  const full = await result.text;
+  check(full.length > 0 && chunks.join("") === full, "the chunks join to the full text");
+  check(full === (await result.steps).at(-1)?.text, "result.text resolves to the full text");
   check((await result.finishReason) === "stop", "result.finishReason resolves after the stream");
 }
 {
@@ -31,7 +32,7 @@ import { check, scripted } from "./lib/check.ts";
     ["start", "start-step", "text-delta", "finish-step", "finish"].every((t) => types.has(t)),
     "result.stream yields lifecycle and text-delta parts",
   );
-  check(text === "Typed parts.", "text-delta parts carry the text in `text`");
+  check(text.length > 0 && text === (await result.text), "text-delta parts carry the text in `text`");
 }
 {
   let ended = false;

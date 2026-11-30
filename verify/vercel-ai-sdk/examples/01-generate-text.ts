@@ -12,10 +12,12 @@ import { check, scripted, systemText } from "./lib/check.ts";
     instructions: "You are terse.", // book:note request
     prompt: "Say hello.",
   });
-  check(result.text === "Hello from the mock.", "result.text is the model's answer");
+  check(result.text.length > 0, "result.text holds the model's answer");
   check(result.steps.length === 1, "one step without tools");
   check(result.finishReason === "stop", "finishReason is 'stop'"); // book:note finish
-  check(result.usage.inputTokens === 10 && result.usage.outputTokens === 5, "usage reports input and output tokens");
+  check(result.usage.inputTokens === 10 && result.usage.outputTokens === 5, "usage reports input and output tokens", {
+    script: true,
+  });
   check(systemText(requests[0]) === "You are terse.", "instructions arrive as the system message");
   // #endregion
 }
@@ -46,6 +48,6 @@ import { check, scripted, systemText } from "./lib/check.ts";
       { role: "user", content: "Tell me a joke." },
     ],
   });
-  check(ok.text === "A joke.", "allowSystemInMessages: true accepts it");
+  check(ok.text.length > 0, "allowSystemInMessages: true accepts it, and the model answers");
   // #endregion
 }

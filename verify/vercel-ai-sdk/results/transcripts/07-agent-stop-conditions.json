@@ -792,13 +792,13 @@
     },
     {
       "kind": "check",
-      "line": 19,
+      "line": 21,
       "message": "default: hitting the cap logs a warning",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 28,
+      "line": 31,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -818,7 +818,7 @@
     },
     {
       "kind": "response",
-      "line": 28,
+      "line": 31,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -835,7 +835,7 @@
     },
     {
       "kind": "request",
-      "line": 28,
+      "line": 31,
       "model": "model-2",
       "repeated": 2,
       "messages": [
@@ -857,7 +857,7 @@
     },
     {
       "kind": "response",
-      "line": 28,
+      "line": 31,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -874,7 +874,7 @@
     },
     {
       "kind": "request",
-      "line": 28,
+      "line": 31,
       "model": "model-2",
       "repeated": 4,
       "messages": [
@@ -896,7 +896,7 @@
     },
     {
       "kind": "response",
-      "line": 28,
+      "line": 31,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -913,19 +913,19 @@
     },
     {
       "kind": "check",
-      "line": 32,
+      "line": 35,
       "message": "isStepCount(3) stops after 3 steps",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 33,
+      "line": 36,
       "message": "an explicit stopWhen logs no warning",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 48,
+      "line": 51,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -946,7 +946,7 @@
     },
     {
       "kind": "response",
-      "line": 48,
+      "line": 51,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -963,7 +963,7 @@
     },
     {
       "kind": "request",
-      "line": 48,
+      "line": 51,
       "model": "model-3",
       "repeated": 2,
       "messages": [
@@ -986,7 +986,7 @@
     },
     {
       "kind": "response",
-      "line": 48,
+      "line": 51,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -1005,13 +1005,13 @@
     },
     {
       "kind": "check",
-      "line": 50,
+      "line": 53,
       "message": "hasToolCall('finalAnswer') stops right after that tool's step",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 51,
+      "line": 54,
       "message": "the final tool result is on the result",
       "pass": true
     }

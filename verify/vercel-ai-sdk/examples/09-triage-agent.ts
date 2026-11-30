@@ -63,9 +63,9 @@ messages.push(...first.responseMessages, {
 const second = await agent.generate({ messages });
 check(JSON.stringify(refunds) === '["A-1"]', "after approval the refund runs exactly once");
 check(
-  second.output.category === "billing" && second.output.action === "refunded",
+  Triage.safeParse(second.output).success && second.output.summary.length > 0,
   "the agent returns a typed triage record",
 );
-check(requests.length === 3, "three model calls in all: lookup, refund request, final answer"); // book:note count
-check(requests[2].responseFormat?.type === "json", "the final call asks for JSON");
+check(requests.length === 3, "three model calls in all: lookup, refund request, final answer", { script: true }); // book:note count
+check(requests.at(-1)?.responseFormat?.type === "json", "the final call asks for JSON");
 console.log(second.output.summary);

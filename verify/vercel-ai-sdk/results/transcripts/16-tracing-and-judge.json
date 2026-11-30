@@ -110,55 +110,55 @@
     },
     {
       "kind": "check",
-      "line": 62,
+      "line": 63,
       "message": "the agent span is the root",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 63,
+      "line": 64,
       "message": "each step is a child of the agent span",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 67,
+      "line": 68,
       "message": "each model call is a child of a step",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 71,
+      "line": 72,
       "message": "the tool call is a child of the step that asked for it",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 75,
+      "line": 76,
       "message": "the tool span names the tool",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 76,
+      "line": 77,
       "message": "each model call carries its own token counts (100 in, 20 out)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 80,
+      "line": 82,
       "message": "the agent span carries the total across both calls (200 in, 40 out)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 84,
-      "message": "the first model call ended asking for a tool and the second ended with an answer",
+      "line": 88,
+      "message": "the first model call ended asking for a tool and the last ended with an answer",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -185,7 +185,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -201,19 +201,19 @@
     },
     {
       "kind": "check",
-      "line": 154,
+      "line": 157,
       "message": "a well-formed pass is parsed into its score and grade",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 155,
+      "line": 160,
       "message": "the verdict keeps the judge's reason",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 1,
       "messages": [
@@ -231,7 +231,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -247,13 +247,13 @@
     },
     {
       "kind": "check",
-      "line": 157,
+      "line": 162,
       "message": "a well-formed fail is parsed too",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 1,
       "messages": [
@@ -271,7 +271,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -287,25 +287,25 @@
     },
     {
       "kind": "check",
-      "line": 159,
+      "line": 164,
       "message": "a score exactly at the pass mark passes",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 161,
+      "line": 166,
       "message": "the judge receives the rubric as its instructions",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 162,
+      "line": 167,
       "message": "and the answer it grades",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 2,
       "messages": [],
@@ -313,7 +313,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -329,13 +329,13 @@
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 171,
       "message": "the judge's output is rejected for not JSON",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 2,
       "messages": [],
@@ -343,7 +343,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -359,13 +359,13 @@
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 171,
       "message": "the judge's output is rejected for a score above 1",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 2,
       "messages": [],
@@ -373,7 +373,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -389,13 +389,13 @@
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 171,
       "message": "the judge's output is rejected for a grade that is not pass or fail",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 2,
       "messages": [],
@@ -403,7 +403,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -419,13 +419,13 @@
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 171,
       "message": "the judge's output is rejected for a missing reason",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 2,
       "messages": [],
@@ -433,7 +433,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -449,13 +449,13 @@
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 171,
       "message": "the judge's output is rejected for a pass below the mark",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "repeated": 2,
       "messages": [],
@@ -463,7 +463,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 126,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -479,13 +479,13 @@
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 171,
       "message": "the judge's output is rejected for a fail at the mark",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 171,
+      "line": 177,
       "message": "every scripted judge answer was used",
       "pass": true
     }

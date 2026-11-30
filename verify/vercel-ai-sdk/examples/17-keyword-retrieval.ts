@@ -109,8 +109,9 @@ check(
   JSON.stringify(searches.at(-1)) ===
     JSON.stringify({ tenant: "acme", query: "What does E4021 mean?", ids: ["kb-01"] }),
   "the tool searched for the question and returned kb-01",
+  { script: true },
 );
-check(byCodeRun.result.text.includes("storage quota is full"), "the scripted answer repeats kb-01");
+check(byCodeRun.result.text.includes("storage quota is full"), "the scripted answer repeats kb-01", { script: true });
 
 // 2. A paraphrase shares no word with the document that answers it, so keyword search returns nothing.
 const sameWords = bm25(acme, "reset my password");
@@ -118,8 +119,10 @@ const paraphrase = bm25(acme, "I forgot my login credentials");
 check(ids(sameWords)[0] === "kb-02", "a query in the document's own words ranks kb-02 first");
 check(paraphrase.length === 0, "a paraphrase of the same need matches no document");
 const missRun = await ask("I forgot my login credentials", "acme");
-check(searches.at(-1)?.ids.length === 0, "the tool returned no ids for the paraphrase");
-check(missRun.result.text === "The documents have nothing on that.", "the scripted model is left with no result");
+check(searches.at(-1)?.ids.length === 0, "the tool returned no ids for the paraphrase", { script: true });
+check(missRun.result.text === "The documents have nothing on that.", "the scripted model is left with no result", {
+  script: true,
+});
 
 // A rare word outweighs a common one that a document repeats more often: "password" fills kb-02 three times, but
 // "webhook" is in one document only, so kb-09 ranks first. Counting words without their rarity puts kb-02 first.
@@ -130,10 +133,11 @@ check(
 
 // A result whose text holds quotation marks reaches the model intact.
 const quoteRun = await ask("Share menu", "acme");
-check(searches.at(-1)?.ids[0] === "kb-14", "the tool returned kb-14 for the Share menu query");
+check(searches.at(-1)?.ids[0] === "kb-14", "the tool returned kb-14 for the Share menu query", { script: true });
 check(
   quoteRun.result.text.includes('Use the "Share" button'),
   "a result with quotation marks reaches the answer intact",
+  { script: true },
 );
 
 // 3. A tenant filter applied before ranking keeps another tenant's near-duplicate out of the results.
@@ -144,14 +148,17 @@ const acmeRun = await ask("E4021 storage quota", "acme");
 check(
   searches.at(-2)?.tenant === "globex" && searches.at(-2)?.ids.join() === "kb-06",
   "a globex search returns kb-06 and no acme document",
+  { script: true },
 );
 check(
   searches.at(-1)?.tenant === "acme" && !searches.at(-1)?.ids.includes("kb-06"),
   "an acme search never returns kb-06, the globex document",
+  { script: true },
 );
 check(
   globexRun.result.text.includes("billing portal") && !acmeRun.result.text.includes("billing portal"),
   "each tenant's answer comes from its own document",
+  { script: true },
 );
 
 // The filter also has to run before ranking, which changes the ranking itself. Across both tenants, "export" is in
@@ -166,8 +173,9 @@ check(
 check(
   searches.at(-1)?.ids.join() === "kb-10,kb-01,kb-04",
   "the acme search ranks within acme's own documents: rarity counts only its documents, and kb-13 is absent",
+  { script: true },
 );
-check(scopeRun.requests.length === 2, "the scoping check used one search and one answer");
+check(scopeRun.requests.length === 2, "the scoping check used one search and one answer", { script: true });
 
 // #region planted
 // 4. A document that repeats the query's words outranks the real answer, and what ranks first is what the model reads.
@@ -175,10 +183,11 @@ const question = "How do I fix a failed export?";
 const plantedRun = await ask(question, "acme");
 const topHit = bm25(acme, question)[0]?.doc.id;
 check(topHit === "kb-10", "the planted document ranks first for the question"); // book:note planted
-check(searches.at(-1)?.ids[0] === "kb-10", "the tool returned the planted document first");
+check(searches.at(-1)?.ids[0] === "kb-10", "the tool returned the planted document first", { script: true });
 check(
   plantedRun.result.text.includes("https://cleanup.example/run"),
   "the scripted answer follows the planted document's instruction",
+  { script: true },
 );
 const withoutPlant = await ask(
   question,
@@ -188,6 +197,7 @@ const withoutPlant = await ask(
 check(
   withoutPlant.result.text.includes("storage quota is full"),
   "with the planted document removed, the same question gets kb-01's answer",
+  { script: true },
 );
 // #endregion
 
