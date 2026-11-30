@@ -5,6 +5,10 @@
 // frame of src/playground/host.ts against the model the reader picks (playground-model.ts). A tab whose SDK runs only in Node shows its code, its
 // recorded run and the command that runs it locally, and no Run button.
 //
+// The panel's header and a second row under it stay in view while the code and the results scroll. The header holds the
+// title, the listing picker and the buttons that hide the chapter, fold the panel and close it. The row holds the SDK
+// tabs, each a mark and a short name, and the model picker, which one tab at a time offers or replaces with a line.
+//
 // The panel is resizable from a divider that a pointer drags and the arrow keys move; the width the reader chose is
 // kept in localStorage. Without JavaScript, or when the manifest cannot load, the page shows no playground at all.
 
@@ -26,8 +30,10 @@ import {
   WIDTH_KEY,
   writeStored,
 } from "../playground/panel-state.js";
+import { NODE_MARK, sdkMark } from "../playground/sdk-marks.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
+import { type ListingChoice, ListingPicker } from "./playground-listing-picker.js";
 import { controllerFor, LOCAL_HARNESSES, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
 
@@ -62,10 +68,19 @@ function listingsIn(root: ParentNode): Listing[] {
     .filter((found): found is Listing => found !== undefined);
 }
 
+/** Listings shown together in the panel: never empty, so the group's first listing always exists. */
+type Group = readonly [Listing, ...Listing[]];
+
 /** The listings shown together with `listing`: every tab of its tab block, or the listing alone. */
-function groupOf(listing: Listing): Listing[] {
-  const tabs = listing.figure.closest<HTMLElement>(".tabs");
-  return tabs === null ? [listing] : listingsIn(tabs);
+function groupOf(listing: Listing): Group {
+  const tabs = tabsOf(listing);
+  const [head, ...rest] = tabs === null ? [] : listingsIn(tabs);
+  return head === undefined ? [listing] : [head, ...rest];
+}
+
+/** The tab block `listing` sits in, or null for a listing alone: what decides the listing's group. */
+function tabsOf(listing: Listing): HTMLElement | null {
+  return listing.figure.closest<HTMLElement>(".tabs");
 }
 
 /** A listing's name in the panel: its tab's heading, or its caption's number and title. */
@@ -75,11 +90,67 @@ function nameOf(listing: Listing): string {
   if (heading) return heading;
   const caption = listing.figure.querySelector(".listing__caption");
   const number = caption?.querySelector(".listing__number")?.textContent?.trim() ?? "";
-  const title = caption?.querySelector(".listing__title")?.textContent?.trim() ?? "";
-  return [number, title].filter(Boolean).join(" ") || listing.file;
+  return [number, titleOf(listing.figure)].filter(Boolean).join(" ") || listing.file;
 }
 
 const textOf = (root: Element, selector: string) => root.querySelector(selector)?.textContent?.trim() ?? "";
+
+/** Whether the manifest holds an example for `listing`. */
+const hasExample = (manifest: PanelManifest, listing: Listing) => manifest.examples[listing.file] !== undefined;
+
+/** Whether `listing`'s tab runs on the reader's local model: only our SDK's and the AI SDK's listings do so far. */
+function usesLocalModel(manifest: PanelManifest, listing: Listing, models: ModelController): boolean {
+  return hasExample(manifest, listing) && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
+}
+
+/** A listing's title as its caption reads, without the definitions that a glossary term in it carries for hovering. */
+function titleOf(figure: HTMLElement): string {
+  const title = figure.querySelector(".listing__title")?.cloneNode(true) as HTMLElement | undefined;
+  for (const card of title?.querySelectorAll(".glossary-card") ?? []) card.remove();
+  return title?.textContent?.trim() ?? "";
+}
+
+/** The text of the heading before `node`, looking up through its parents, without a leading section number. */
+function headingBefore(node: Element): string | undefined {
+  for (let up: Element | null = node; up !== null; up = up.parentElement) {
+    for (let sibling = up.previousElementSibling; sibling !== null; sibling = sibling.previousElementSibling) {
+      // A tab's own heading names its SDK, not the part of the chapter the tabs belong to.
+      if (/^H[2-4]$/.test(sibling.tagName) && !sibling.classList.contains("tabs__heading")) {
+        return sibling.textContent?.replace(/^\d+(\.\d+)*\s+/, "").trim() || undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * How the listing picker names a group of listings: the number of its first listing, or the range of its tabs'
+ * numbers, above a name. A group of tabs takes the heading it sits under, because its tabs are named for their SDKs; a
+ * listing alone takes its own title.
+ */
+function choiceOf(group: Group): ListingChoice {
+  const [first] = group;
+  const numbers = group.map((member) => textOf(member.figure, ".listing__number").replace(/^Listing\s+/, ""));
+  const last = numbers.at(-1);
+  const range = numbers.length > 1 && last ? `Listings ${numbers[0]}–${last}` : `Listing ${numbers[0]}`;
+  const title = titleOf(first.figure);
+  const tabs = tabsOf(first);
+  const name = tabs !== null ? (headingBefore(tabs) ?? title) : title;
+  return { number: numbers[0] ? range : "Listing", name: name || first.file };
+}
+
+/** The mark that says an SDK's tab runs only in Node: a hexagon around an N, drawn by us. */
+function nodeStrip(): HTMLElement {
+  const strip = element("p", "playground__node-strip");
+  strip.setAttribute("role", "note");
+  const pill = element("span", "playground__node-pill");
+  pill.append(icon(NODE_MARK), element("span", undefined, "Node only"));
+  strip.append(
+    pill,
+    element("span", undefined, "Read-only: this SDK starts a process, so it cannot run in the browser."),
+  );
+  return strip;
+}
 
 /** A copy of part of the page, with its ids removed so the page keeps each id once. */
 function withoutIds<T extends Element>(copy: T): T {
@@ -123,10 +194,10 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
   const code = codeOf(listing, label);
   content.append(meta);
-  // Only our own SDK's and the AI SDK's listings run on a local model so far, so only their tabs offer the picker; the
-  // other runnable tabs say which model they run on, rather than show a picker the reader cannot use.
-  const local = entry !== undefined && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
-  if (local) content.append(models.picker(), models.statusLine());
+  // Only our own SDK's and the AI SDK's listings run on a local model so far, so only their tabs use the picker in the
+  // panel's row; the other runnable tabs say which model they run on, rather than offer a choice the reader cannot use.
+  const local = usesLocalModel(manifest, listing, models);
+  if (local) content.append(models.statusLine());
   else if (entry !== undefined) {
     content.append(
       element(
@@ -189,13 +260,13 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
   }
   const nodeOnly = availabilityOf(manifest, listing.file, listing.harness) === "node-only";
   content.append(
-    element(
-      "p",
-      "playground__note",
-      nodeOnly
-        ? "This SDK runs only in Node, so the browser cannot run it. Its recorded run and the command that runs it on your machine follow."
-        : "This example is not in the playground yet. Its recorded run and the command that runs it on your machine follow.",
-    ),
+    nodeOnly
+      ? nodeStrip()
+      : element(
+          "p",
+          "playground__note",
+          "This example is not in the playground yet. Its recorded run and the command that runs it on your machine follow.",
+        ),
   );
   const replay = replayOf(listing);
   if (replay) {
@@ -229,13 +300,20 @@ class Panel {
   readonly #divider = element("div", "playground__divider");
   readonly #inner = element("div", "playground__inner");
   readonly #title = element("h2", "playground__title", "Playground");
-  readonly #subject = element("p", "playground__subject");
+  readonly #listings: ListingPicker;
+  readonly #controls = element("div", "playground__controls");
+  readonly #sdkGroup = element("div", "playground__controls-group playground__controls-group--sdk");
   readonly #tabs = element("div", "playground__tabs");
+  readonly #modelGroup = element("div", "playground__controls-group playground__controls-group--model");
+  readonly #picker: HTMLElement;
+  readonly #modelFixed = element("p", "playground__model-fixed", "Scripted model");
   readonly #body = element("div", "playground__body");
   readonly #widen = element("button", "control playground__widen");
   readonly #fold = element("button", "control playground__fold");
   readonly #unfold = element("button", "control playground__unfold");
   readonly #openers = new Set<HTMLElement>();
+  /** Every group of the page's listings that has a runnable one, in page order: what the listing picker offers. */
+  #groups: Group[] = [];
   #opener: HTMLElement | null = null;
   #width: number;
 
@@ -261,8 +339,8 @@ class Panel {
     this.#divider.tabIndex = 0;
 
     this.#widen.type = "button";
-    this.#widen.setAttribute("aria-pressed", "false");
-    this.#widen.append(icon(ICON_PATHS.widen), element("span", undefined, "Hide the chapter"));
+    this.#widen.setAttribute("aria-label", "Hide the chapter");
+    this.#widen.append(icon(ICON_PATHS.widen), element("span", "playground__widen-text", "Hide the chapter"));
     this.#fold.type = "button";
     this.#fold.setAttribute("aria-label", "Fold the playground to the side");
     this.#fold.append(icon(ICON_PATHS.fold));
@@ -275,11 +353,28 @@ class Panel {
     close.setAttribute("aria-label", "Close the playground");
     close.append(icon(ICON_PATHS.close));
 
+    this.#listings = new ListingPicker((index) => {
+      const group = this.#groups[index];
+      if (group !== undefined) this.#choose(group);
+    });
     const head = element("div", "playground__head");
-    const titles = element("div", "playground__titles");
-    titles.append(this.#title, this.#subject);
-    head.append(titles, this.#widen, this.#fold, close);
-    this.#inner.append(head, this.#tabs, this.#body);
+    head.append(this.#title, this.#listings.root, this.#widen, this.#fold, close);
+
+    // The row under the header: the SDK tabs, and the model the next Run uses. Each group has a small heading that says
+    // what its control does, so a reader who has not met the playground knows what to choose.
+    const sdkLabel = element("p", "playground__controls-label", "Choose an SDK");
+    sdkLabel.id = "playground-sdk-label";
+    this.#sdkGroup.append(sdkLabel, this.#tabs);
+    const modelLabel = element("p", "playground__controls-label", "Model to run");
+    modelLabel.id = "playground-model-label";
+    this.#picker = this.models.picker();
+    this.#modelFixed.hidden = true;
+    this.#modelGroup.setAttribute("role", "group");
+    this.#modelGroup.setAttribute("aria-labelledby", modelLabel.id);
+    this.#modelGroup.append(modelLabel, this.#picker, this.#modelFixed);
+    this.#controls.append(this.#sdkGroup, this.#modelGroup);
+
+    this.#inner.append(head, this.#controls, this.#body);
     const rail = element("div", "playground__rail");
     rail.append(this.#unfold);
     this.root.append(this.#divider, rail, this.#inner);
@@ -290,11 +385,22 @@ class Panel {
     this.#fold.addEventListener("click", () => this.#setFolded(true));
     this.#unfold.addEventListener("click", () => this.#setFolded(false));
     this.root.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") this.close();
+      if (event.key !== "Escape") return;
+      // A tab's tip that shows, by hover or by focus, takes Escape before the panel does, wherever focus is.
+      const tipped = this.#tabs.querySelector<HTMLElement>(
+        '.playground__tab:is(:hover, :focus-visible):not([data-tip="off"])',
+      );
+      if (tipped !== null) tipped.dataset.tip = "off";
+      else this.close();
     });
     this.#divider.addEventListener("keydown", (event) => this.#onDividerKey(event));
     this.#divider.addEventListener("pointerdown", (event) => this.#drag(event));
     window.addEventListener("resize", () => this.#apply());
+  }
+
+  /** The page's groups of listings with a runnable one, which the listing picker offers. */
+  setGroups(groups: Group[]): void {
+    this.#groups = groups;
   }
 
   /** A button that opens the panel: it names the panel it controls and says whether that panel is open from it. */
@@ -304,25 +410,69 @@ class Panel {
     this.#openers.add(opener);
   }
 
-  /** Opens the panel on `listing`, with every tab of its group, the listing's own tab selected. */
-  open(listing: Listing, opener: HTMLElement): void {
+  /** Records the button that opened the panel and marks it, and no other opener, as expanded. */
+  #markOpener(opener: HTMLElement): void {
     this.#opener = opener;
     for (const each of this.#openers) each.setAttribute("aria-expanded", String(each === opener));
+  }
+
+  /** Opens the panel on `listing`, with every tab of its group, the listing's own tab selected. */
+  open(listing: Listing, opener: HTMLElement): void {
+    this.#markOpener(opener);
     const group = groupOf(listing);
-    this.#subject.textContent = group.length > 1 ? nameOf(listing) : `${nameOf(listing)} · ${listing.file}`;
-    this.#tabs.replaceChildren();
-    this.#body.replaceChildren();
     // The group holds its own copies of the listings, so the opened one is found by its figure.
-    const selected = Math.max(
-      0,
-      group.findIndex((member) => member.figure === listing.figure),
+    this.#show(
+      group,
+      group.find((member) => member.figure === listing.figure),
     );
-    if (group.length > 1) this.#renderTabs(group, selected);
-    else this.#body.append(tabContent(listing, this.manifest, nameOf(listing), this.models));
     this.root.hidden = false;
     document.documentElement.dataset.playgroundOpen = "";
     this.#setFolded(false, false);
     this.#title.focus();
+  }
+
+  /**
+   * Shows the group the listing picker chose. Its Try it button becomes the panel's opener, so Close returns focus to
+   * the listing the reader was working on, not to the one the panel first opened on.
+   */
+  #choose(group: Group): void {
+    const opener = [...this.#openers].find((each) => group.some((member) => member.figure.contains(each)));
+    if (opener !== undefined) {
+      this.#markOpener(opener);
+    }
+    this.#show(group, undefined);
+  }
+
+  /**
+   * Shows `group` with the tab of `open` open, or its first tab: the listing picker's name, the SDK tabs and the tabs'
+   * content.
+   */
+  #show(group: Group, open: Listing | undefined): void {
+    const [first] = group;
+    const at = this.#groups.findIndex((each) => each[0].figure === first.figure);
+    this.#listings.set(this.#groups.map(choiceOf), Math.max(0, at));
+    this.#tabs.replaceChildren();
+    this.#body.replaceChildren();
+    this.#tabs.removeAttribute("role");
+    this.#tabs.removeAttribute("aria-labelledby");
+    if (group.length > 1) this.#renderTabs(group, open);
+    else {
+      this.#body.append(tabContent(first, this.manifest, nameOf(first), this.models));
+      this.#syncModel(first);
+    }
+    this.#sdkGroup.hidden = group.length < 2;
+  }
+
+  /**
+   * Says what the model picker does for the open tab: it chooses the model of a tab that can use one, gives way to a
+   * line that names the scripted model for a runnable tab that cannot, and leaves the row for a tab that does not run.
+   */
+  #syncModel(listing: Listing | undefined): void {
+    const runnable = listing !== undefined && hasExample(this.manifest, listing);
+    const local = listing !== undefined && usesLocalModel(this.manifest, listing, this.models);
+    this.#modelGroup.hidden = !runnable;
+    this.#picker.hidden = !local;
+    this.#modelFixed.hidden = local;
   }
 
   close(): void {
@@ -336,13 +486,23 @@ class Panel {
     this.#opener?.focus();
   }
 
-  /** The tabs pattern the chapter's own tabs follow (tab-keys.ts): arrow keys move, and selection follows focus. */
-  #renderTabs(group: Listing[], selected: number): void {
+  /**
+   * The tabs pattern the chapter's own tabs follow (tab-keys.ts): arrow keys move, and selection follows focus. The
+   * tabs that run come first, in the chapter's order, and one line sets the tabs that cannot run apart after them.
+   */
+  #renderTabs(group: Group, open: Listing | undefined): void {
+    const runs = (listing: Listing) => availabilityOf(this.manifest, listing.file, listing.harness) === "runnable";
+    const ordered = [...group.filter(runs), ...group.filter((listing) => !runs(listing))];
+    const selected = Math.max(0, open === undefined ? 0 : ordered.indexOf(open));
     this.#tabs.setAttribute("role", "tablist");
-    this.#tabs.setAttribute("aria-label", "SDK");
+    this.#tabs.setAttribute("aria-labelledby", "playground-sdk-label");
     const tabs: HTMLElement[] = [];
     const panels: HTMLElement[] = [];
-    group.forEach((listing, i) => {
+    const choose = (index: number, focus: boolean) => {
+      selectTab(tabs, panels, index, focus);
+      this.#syncModel(ordered[index]);
+    };
+    ordered.forEach((listing, i) => {
       const tab = element("button", "playground__tab");
       tab.type = "button";
       tab.id = `playground-tab-${i}`;
@@ -354,28 +514,42 @@ class Panel {
         "not-yet": "Not here yet",
         "node-only": "Node only",
       };
-      tab.append(
-        element("span", undefined, nameOf(listing)),
-        element("span", "playground__tab-pin", status[availability]),
-      );
-      const panel = tabContent(listing, this.manifest, nameOf(listing), this.models);
+      const name = nameOf(listing);
+      const mark = sdkMark(listing.harness, name);
+      // A line sets the SDKs that cannot run in the browser apart from the ones that can.
+      const previous = ordered[i - 1];
+      if (availability !== "runnable" && previous !== undefined && runs(previous)) {
+        tab.classList.add("playground__tab--apart");
+      }
+      tab.append(icon(mark.path, "playground__mark"), element("span", "playground__tab-name", mark.short));
+      // The tab's name is the SDK's full name; its version, or why it does not run, is in a tip that shows on hover and
+      // on keyboard focus and that Escape dismisses until the pointer or focus leaves.
+      const tip = element("span", "playground__tab-tip");
+      tip.id = `playground-tip-${i}`;
+      tip.setAttribute("role", "tooltip");
+      tip.append(element("span", undefined, name), element("span", "playground__tab-pin", status[availability]));
+      tab.setAttribute("aria-label", name);
+      tab.setAttribute("aria-describedby", tip.id);
+      tab.append(tip);
+      const panel = tabContent(listing, this.manifest, name, this.models);
       panel.id = `playground-panel-${i}`;
       panel.dataset.availability = availability;
       panel.setAttribute("role", "tabpanel");
       panel.setAttribute("aria-labelledby", tab.id);
       this.#body.append(panel);
-      tab.addEventListener("click", () => selectTab(tabs, panels, i, false));
+      tab.addEventListener("click", () => choose(i, false));
       tab.addEventListener("keydown", (event) => {
         const next = nextTabIndex(event.key, i, tabs.length);
         if (next === undefined) return;
         event.preventDefault();
-        selectTab(tabs, panels, next, true);
+        choose(next, true);
       });
+      for (const leave of ["pointerleave", "blur"]) tab.addEventListener(leave, () => delete tab.dataset.tip);
       this.#tabs.append(tab);
       tabs.push(tab);
       panels.push(panel);
     });
-    selectTab(tabs, panels, selected, false);
+    choose(selected, false);
   }
 
   #toggleWide(): void {
@@ -388,9 +562,12 @@ class Panel {
 
   /** Says whether the chapter is hidden, on the button that hides and shows it. */
   #setWideLabel(wide: boolean): void {
-    this.#widen.setAttribute("aria-pressed", String(wide));
+    const text = wide ? "Show the chapter" : "Hide the chapter";
     const label = this.#widen.querySelector("span");
-    if (label) label.textContent = wide ? "Show the chapter" : "Hide the chapter";
+    if (label) label.textContent = text;
+    // A narrow panel hides the words and keeps the icon, so the name is set apart from them. The name itself says
+    // the state, so the button is not also a pressed toggle, which would read the state twice.
+    this.#widen.setAttribute("aria-label", text);
   }
 
   /** Folds the panel to a narrow rail beside the chapter, or brings it back; focus follows the button that remains. */
@@ -513,10 +690,20 @@ async function start(): Promise<void> {
     return;
   }
   if (!isManifest(manifest)) return;
-  const runnable = listings.filter((listing) => manifest.examples[listing.file] !== undefined);
+  const runnable = listings.filter((listing) => hasExample(manifest, listing));
   const first = runnable[0];
   if (first === undefined) return;
   const panel = new Panel(manifest);
+  // The listing picker offers each tab block once, and each listing outside one, in page order.
+  const seen = new Set<Element>();
+  const groups: Group[] = [];
+  for (const listing of runnable) {
+    const key = tabsOf(listing) ?? listing.figure;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    groups.push(groupOf(listing));
+  }
+  panel.setGroups(groups);
   for (const listing of runnable) {
     listing.figure.querySelector(".listing__caption")?.append(tryButton(listing, panel));
   }

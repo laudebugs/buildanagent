@@ -1,8 +1,9 @@
-// The playground's model picker and the local model on the page (book plan BK25). Each tab of our own SDK's listings
-// (packages/sdk) shows a picker with the scripted model, which a page starts on by the owner's decision of 2026-11-29,
-// and Qwen's two models, Qwen3 1.7B (recommended) and 4B, each with its download size and whether it is downloaded.
-// The other harnesses' tabs say that their examples run on the scripted model, because their SDKs reach the local
-// model only in later work; a line costs the reader less than a picker they cannot use.
+// The playground's model picker and the local model on the page (book plan BK25). The panel's row holds one picker,
+// which the tabs of our own SDK's listings (packages/sdk) and the AI SDK's use. It offers the scripted model, which a
+// page starts on by the owner's decision of 2026-11-29, and Qwen's two models, Qwen3 1.7B (recommended) and 4B, each
+// with its download size and whether it is downloaded. The other harnesses' tabs say that their examples run on the
+// scripted model, because their SDKs reach the local model only in later work; a line costs the reader less than a
+// picker they cannot use.
 //
 // A Run on a local model asks before anything downloads: the setup dialog names the host, the size, what stays in the
 // browser and the licence, and the reader confirms. Then the page checks for WebGPU, starts the engine worker and
@@ -54,7 +55,7 @@ import {
   storedChoice,
 } from "../playground/model-choice.js";
 import type { KeyValueStore, PanelManifest } from "../playground/panel-state.js";
-import { element } from "./playground-dom.js";
+import { closeWhenLeft, element } from "./playground-dom.js";
 
 /** The harnesses whose listings can run on the local model: our SDK's and the AI SDK's. */
 export const LOCAL_HARNESSES: ReadonlySet<string> = new Set(["packages/sdk", "verify/vercel-ai-sdk"]);
@@ -366,9 +367,10 @@ export class ModelController {
   }
 
   /**
-   * The picker for one SDK tab: a button that shows the chosen model and its state, and opens a radio group of the
-   * models, grouped by provider. Arrow keys move between the models and choose one, as radio buttons do, and Escape
-   * closes the list and returns to its button.
+   * The model picker in the panel's row, made once per panel: a button that shows the chosen model and its state, and
+   * opens a radio group of the models, grouped by provider. Arrow keys move between the models and choose one, as
+   * radio buttons do, and Escape closes the list and returns to its button. Each call adds a document listener, so
+   * a panel calls it once.
    */
   picker(): HTMLElement {
     this.#pickers += 1;
@@ -380,7 +382,10 @@ export class ModelController {
     toggle.setAttribute("aria-controls", id);
     const toggleBadge = element("span", "playground-models__badge");
     toggleBadge.setAttribute("aria-hidden", "true");
+    // The row's heading says "Model to run", so the button shows the name; the prefix is hidden from the eye and stays in the button's name.
     const toggleName = element("span", "playground-models__current");
+    const toggleLabel = element("span", "playground-models__label");
+    toggleName.append(element("span", "playground-models__prefix", "Model: "), toggleLabel);
     const toggleState = element("span", "playground-models__state");
     toggle.append(toggleBadge, toggleName, toggleState);
     const list = element("div", "playground-models__list");
@@ -444,7 +449,7 @@ export class ModelController {
       const group = PICKER_GROUPS.find((each) => each.models.includes(this.choice));
       toggleBadge.textContent = group?.monogram ?? "";
       toggleBadge.dataset.provider = group?.provider ?? "";
-      toggleName.textContent = `Model: ${spec?.label ?? "Scripted model"}`;
+      toggleLabel.textContent = spec?.label ?? "Scripted model";
       toggleState.textContent = this.#stateOf(this.choice);
       about.hidden = spec === undefined;
       about.textContent =
@@ -459,6 +464,12 @@ export class ModelController {
       if (open) (radios.find((radio) => radio.checked) ?? radios[0])?.focus();
       else toggle.focus();
     };
+    // The list opens over the panel, so a press outside the picker or a Tab out of it closes it.
+    closeWhenLeft(
+      root,
+      () => !list.hidden,
+      () => setOpen(false, false),
+    );
     toggle.addEventListener("click", () => {
       void this.#checkGpu();
       setOpen(toggle.getAttribute("aria-expanded") !== "true", true);

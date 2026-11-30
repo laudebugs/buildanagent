@@ -3,7 +3,9 @@
 // tool listing in tabs beside SDKs that have no bundle and SDKs that run only in Node, and checks, in the light theme
 // and the dark:
 // - each runnable listing gains "Try it", the header shows Playground, and the note sits before the first listing;
-// - "Try it" opens the panel on the listing's own tab, which shows the caption's pin, and moves focus into the panel;
+// - "Try it" opens the panel on the listing's own tab, whose tip gives the caption's pin, and moves focus into the panel;
+// - the tabs that run come first, one line sets the others apart, and Escape dismisses a tip shown by hover;
+// - the listing picker's list moves by Home and End and closes on Escape, a press outside it or a Tab out of it;
 // - a tab with no bundle and a Node-only tab show their code, their recorded run and a local command, and no Run;
 // - Run reports every check as "Held" or "Failed" in words, and the run finishes;
 // - the arrow keys and Home and End move the divider, which reports its value; "Hide the chapter" covers the page;
@@ -60,14 +62,49 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.waitForSelector("#playground:not([hidden])");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "playground-title", "focus moves to the panel");
   const tabs = await page.$$eval("#playground [role=tab]", (all) =>
-    all.map((tab) => ({ selected: tab.getAttribute("aria-selected"), text: tab.textContent })),
+    all.map((tab) => ({
+      selected: tab.getAttribute("aria-selected"),
+      text: tab.textContent,
+      tip: tab.querySelector(".playground__tab-tip")?.textContent ?? "",
+    })),
   );
   assert.ok(tabs.length > 1, "the tool listing's tabs show in the panel");
   const selected = tabs.find((tab) => tab.selected === "true");
-  assert.ok(selected?.text?.includes(caption), `the open tab shows the caption's pin, ${caption}`);
+  assert.ok(selected?.tip.includes(caption), `the open tab's tip gives the caption's pin, ${caption}`);
+  // The tabs that run come first, and one line sets the others apart after them.
+  const order = await page.$$eval("#playground [role=tab]", (all) =>
+    all.map((tab) => ({
+      runs: document.getElementById(tab.getAttribute("aria-controls"))?.dataset.availability === "runnable",
+      apart: tab.classList.contains("playground__tab--apart"),
+    })),
+  );
+  const firstApart = order.findIndex((tab) => !tab.runs);
+  assert.ok(firstApart > 0, "a runnable tab comes before the tabs that cannot run");
+  assert.ok(
+    order.slice(firstApart).every((tab) => !tab.runs),
+    "no runnable tab comes after one that cannot run",
+  );
+  assert.deepEqual(
+    order.map((tab, i) => tab.apart === (i === firstApart)),
+    order.map(() => true),
+    "one line, before the first tab that cannot run",
+  );
   assert.ok(
     tabs.some((tab) => tab.text.includes("Node only")),
     "a Node-only SDK's tab says so",
+  );
+
+  // A Node-only tab says so in a strip under its code, with no Run, and leaves the model row; our SDK's tab comes back.
+  const tabButtons = page.locator("#playground [role=tab]");
+  await tabButtons.filter({ hasText: "Node only" }).first().click();
+  const strip = page.locator("#playground [role=tabpanel]:not([hidden]) .playground__node-strip");
+  assert.match((await strip.textContent()) ?? "", /Node only.*Read-only: this SDK starts a process/);
+  assert.equal(await page.locator("#playground .playground__controls-group--model").isHidden(), true, "no model row");
+  await tabButtons.first().click();
+  assert.equal(
+    await page.locator("#playground .playground__controls-group--model").isVisible(),
+    true,
+    "the model row is back",
   );
 
   // A runnable tab has Run and no command; every other tab shows its code, its recorded run where its listing has
@@ -75,14 +112,18 @@ async function checkTheme(browser, origin, colorScheme) {
   const panels = await page.$$eval("#playground [role=tabpanel]", (all) =>
     all.map((panel) => ({
       availability: panel.dataset.availability,
+      file: panel.querySelector(".playground__path")?.textContent ?? "",
       run: panel.querySelector(".playground__run") !== null,
       code: panel.querySelector(".listing__code") !== null,
       replay: panel.querySelector(".playground__replay") !== null,
       command: panel.querySelector(".playground__command code")?.textContent ?? "",
     })),
   );
-  const replays = await page.$$eval(".tabs figure[data-playground-file]", (all) =>
-    all.map((figure) => figure.closest(".listing-replay") !== null),
+  // The panel puts the tabs that run first, so a tab's replay is found by its file, not by its place.
+  const replays = Object.fromEntries(
+    await page.$$eval(".tabs figure[data-playground-file]", (all) =>
+      all.map((figure) => [figure.dataset.playgroundFile, figure.closest(".listing-replay") !== null]),
+    ),
   );
   assert.ok(
     panels.some((panel) => panel.availability === "node-only"),
@@ -93,7 +134,11 @@ async function checkTheme(browser, origin, colorScheme) {
     assert.equal(panel.run, panel.availability === "runnable", `tab ${i} has Run only if it can run`);
     if (panel.availability === "runnable") continue;
     assert.match(panel.command, /^pnpm --filter \.\/verify\/[a-z-]+ test$/, `tab ${i}'s command`);
-    assert.equal(panel.replay, replays[i] ?? false, `tab ${i} shows its recorded run when its listing has one`);
+    assert.equal(
+      panel.replay,
+      replays[panel.file] ?? false,
+      `tab ${i} shows its recorded run when its listing has one`,
+    );
   }
 
   // Docked at the default width, the header lays itself out for the width beside the panel: at 1280 pixels less the
@@ -109,6 +154,75 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.ok(docked.right <= docked.panel + 1, "the header ends where the panel begins");
   assert.ok(docked.overflow <= 0, "nothing in the header overflows it");
   assert.equal(docked.nav, "none", "a header too narrow for its desktop row shows the phone row");
+
+  // The panel's header is as tall as the page's. It and the row under it stay in view while the content scrolls. The
+  // row's headings say what each control chooses, and the listing picker names the open listing in two lines.
+  // A short window, so the panel's content is taller than the panel.
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const chrome = await page.evaluate(() => {
+    const inner = document.querySelector("#playground .playground__inner");
+    const text = (selector) => [...document.querySelectorAll(selector)].map((node) => node.textContent);
+    return {
+      page: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")),
+      head: document.querySelector("#playground .playground__head").getBoundingClientRect().height,
+      labels: text("#playground .playground__controls-label"),
+      listing: text("#playground .playground-listings__toggle .playground-listings__lines > span"),
+      overflow: inner.scrollHeight - inner.clientHeight,
+    };
+  });
+  assert.equal(chrome.head, chrome.page, "the panel's header is as tall as the page's");
+  assert.deepEqual(chrome.labels, ["Choose an SDK", "Model to run"]);
+  assert.equal(chrome.listing.length, 2, "the listing picker shows a number and a name");
+  assert.match(chrome.listing[0], /^Listings? \d/);
+  assert.ok(chrome.overflow > 0, "the panel's content scrolls, so the sticky rows have something to stay above");
+  const stuck = await page.evaluate(() => {
+    const inner = document.querySelector("#playground .playground__inner");
+    inner.scrollTop = inner.scrollHeight;
+    const top = (selector) =>
+      document.querySelector(selector).getBoundingClientRect().top - inner.getBoundingClientRect().top;
+    return { head: top("#playground .playground__head"), bar: top("#playground .playground__controls") };
+  });
+  // Within a pixel, since a layout can place a box at a fraction of one.
+  assert.ok(Math.abs(stuck.head) < 1, `the header stays at the top of the panel, at ${stuck.head}`);
+  assert.ok(Math.abs(stuck.bar - chrome.page) < 1, `the row stays under the header, at ${stuck.bar}`);
+  await page.evaluate(() => {
+    document.querySelector("#playground .playground__inner").scrollTop = 0;
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const listingToggle = page.locator("#playground .playground-listings__toggle");
+  assert.ok(await listingToggle.isEnabled(), "Chapter 3 offers more than one group of listings");
+  await listingToggle.click();
+  assert.ok((await page.locator("#playground .playground-listings__option").count()) > 0, "the list shows listings");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#playground:not([hidden])").count(), 1, "Escape closes the list, not the panel");
+  const list = page.locator("#playground .playground-listings__list");
+  assert.equal(await list.isHidden(), true);
+  // The arrow keys move through the list; a press outside it, or a Tab out of it, closes it.
+  await listingToggle.press("ArrowDown");
+  const focusedOption = () =>
+    page.evaluate(() => [...document.querySelectorAll(".playground-listings__option")].indexOf(document.activeElement));
+  const opened = await focusedOption();
+  await page.keyboard.press("End");
+  const options = await page.locator("#playground .playground-listings__option").count();
+  assert.equal(await focusedOption(), options - 1, `End moves to the last listing, from ${opened}`);
+  await page.keyboard.press("Home");
+  assert.equal(await focusedOption(), 0, "Home moves to the first listing");
+  await page.locator("#playground .playground__body").click({ position: { x: 4, y: 4 } });
+  assert.equal(await list.isHidden(), true, "a press outside the list closes it");
+  await listingToggle.click();
+  await page.keyboard.press("Tab");
+  assert.equal(await list.isHidden(), true, "a Tab out of the list closes it");
+
+  // A tab's tip shows on hover, and Escape dismisses it while focus is elsewhere, leaving the panel open.
+  const hovered = page.locator("#playground [role=tab]").nth(1);
+  await page.focus("#playground-title");
+  await hovered.hover();
+  const tip = hovered.locator(".playground__tab-tip");
+  assert.equal(await tip.isVisible(), true, "hovering a tab shows its tip");
+  await page.keyboard.press("Escape");
+  assert.equal(await tip.isVisible(), false, "Escape dismisses a tip shown by hover");
+  assert.equal(await page.locator("#playground").isHidden(), false, "Escape on a tip leaves the panel open");
+  await page.mouse.move(0, 0);
 
   // The divider's grab area reaches over the chapter's edge, and a pointer over it tints it.
   const grab = await page.locator(".playground__divider").boundingBox();
@@ -141,8 +255,18 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.equal(await width(), before + 32, "the left arrow widens the playground");
   await page.keyboard.press("End");
   assert.equal(await width(), 320, "End narrows it to its minimum");
+  const shownNames = () =>
+    page.$$eval("#playground [role=tab]", (all) =>
+      all.map((tab) => getComputedStyle(tab.querySelector(".playground__tab-name")).display !== "none"),
+    );
+  assert.deepEqual(
+    (await shownNames()).filter(Boolean).length,
+    1,
+    "a narrow panel names only the open SDK and shows the others as marks",
+  );
   await page.keyboard.press("Home");
   assert.equal(await width(), 1280 - 360, "Home widens it until the chapter keeps its minimum");
+  assert.ok((await shownNames()).every(Boolean), "a wide panel names every SDK");
   const range = await page.$eval(".playground__divider", (divider) =>
     ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => Number(divider.getAttribute(name))),
   );
@@ -190,7 +314,7 @@ async function checkTheme(browser, origin, colorScheme) {
   await page.click(".playground__close");
   await tryIt.click();
   assert.equal(await page.textContent(".playground__widen span"), "Hide the chapter");
-  assert.equal(await page.getAttribute(".playground__widen", "aria-pressed"), "false");
+  assert.equal(await page.getAttribute(".playground__widen", "aria-label"), "Hide the chapter");
 
   // Folding leaves a rail that brings the panel back; the chapter gets the width.
   await page.click(".playground__fold");

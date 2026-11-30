@@ -13,7 +13,8 @@
 //   requested before the reader confirms, Escape cancels and returns focus to Run, and confirming downloads and runs;
 // - the browser remembers the download, and Remove deletes the model's cache entries and returns the picker to
 //   "Download needed", after which Run asks again;
-// - Escape on the picker's button closes an open list and leaves the panel open;
+// - Escape on the picker's button closes an open list and leaves the panel open, and a press outside the picker or a
+//   Tab out of its list closes it;
 // - arrowing through Qwen3 4B while 1.7B downloads leaves the download going, and the Run finishes;
 // - cached files without the browser's mark show the manage dialog, a cache without the library reads as not
 //   downloaded, and neither check fetches anything;
@@ -131,6 +132,9 @@ async function removeFromAnotherTab(context, origin) {
   await other.close();
 }
 
+/** The row under the panel's header, which holds the model picker for whichever tab is open. */
+const bar = (tab) => tab.page().locator("#playground .playground__controls");
+
 /** Clicks Run and returns "dialog" when the setup dialog opens first, or else the run's result. */
 async function runOutcome(page, tab) {
   await tab.locator(".playground__run").first().click();
@@ -150,12 +154,12 @@ async function runOutcome(page, tab) {
  */
 async function downloadBoth(page, tab) {
   const dialog = page.locator("dialog.playground-setup[open]");
-  const radio = (key) => tab.locator(`.playground-models__radio[value="${key}"]`);
+  const radio = (key) => bar(tab).locator(`.playground-models__radio[value="${key}"]`);
   for (const [key, label] of [
     ["1.7b", "Qwen3 1\\.7B"],
     ["4b", "Qwen3 4B"],
   ]) {
-    await tab.locator(".playground-models__toggle").click();
+    await bar(tab).locator(".playground-models__toggle").click();
     await radio(key).check();
     await page.keyboard.press("Escape");
     await tab.locator(".playground__run").first().click();
@@ -167,8 +171,8 @@ async function downloadBoth(page, tab) {
 
 /** Chooses `key` in the tab's picker and closes the list. */
 async function chooseIn(page, tab, key) {
-  await tab.locator(".playground-models__toggle").click();
-  await tab.locator(`.playground-models__radio[value="${key}"]`).check();
+  await bar(tab).locator(".playground-models__toggle").click();
+  await bar(tab).locator(`.playground-models__radio[value="${key}"]`).check();
   await page.keyboard.press("Escape");
 }
 
@@ -181,8 +185,8 @@ async function openPanel(page, listing = LISTING) {
 }
 
 /**
- * Each runnable tab of the open panel, or its one listing when it has no tabs: its file, whether it offers the picker,
- * and its model line.
+ * Each runnable tab of the open panel, or its one listing when it has no tabs: its file, whether it uses the picker in
+ * the panel's row, and its model line.
  */
 const runnableTabs = (page) =>
   page.evaluate(() =>
@@ -191,31 +195,34 @@ const runnableTabs = (page) =>
         '#playground [role=tabpanel][data-availability="runnable"], #playground .playground__body > .playground__tab-content:not([role])',
       ),
     ]
-      .filter((panel) => panel.querySelector(".playground-models, .playground__model") !== null)
+      .filter((panel) => panel.querySelector(".playground__model") !== null)
       .map((panel) => ({
         path: panel.querySelector(".playground__path")?.textContent ?? "",
-        picker: panel.querySelector(".playground-models") !== null,
+        // A tab that uses the picker in the panel's row shows a model status line; the others show a plain line.
+        picker: panel.querySelector(".playground__model[role=status]") !== null,
         line: panel.querySelector(".playground__model")?.textContent ?? "",
       })),
   );
 
 /** What the picker shows: its button, and each option's model, name, mark, detail and whether it is recommended. */
 async function pickerOf(tab) {
-  return tab.locator(".playground-models").evaluate((root) => ({
-    toggle: root.querySelector(".playground-models__toggle")?.textContent ?? "",
-    groups: [...root.querySelectorAll("fieldset")].map((set) => ({
-      provider: set.querySelector("legend > span:last-child")?.textContent ?? "",
-      badge: set.querySelector("legend .playground-models__badge")?.textContent ?? "",
-      models: [...set.querySelectorAll(".playground-models__option")].map((option) => ({
-        key: option.dataset.model,
-        name: option.querySelector(".playground-models__name")?.textContent,
-        mark: option.querySelector(".playground-models__mark")?.textContent,
-        detail: option.querySelector(".playground-models__detail")?.textContent,
-        recommended: option.querySelector(".playground-models__tag") !== null,
-        checked: option.querySelector("input")?.checked,
+  return bar(tab)
+    .locator(".playground-models")
+    .evaluate((root) => ({
+      toggle: root.querySelector(".playground-models__toggle")?.textContent ?? "",
+      groups: [...root.querySelectorAll("fieldset")].map((set) => ({
+        provider: set.querySelector("legend > span:last-child")?.textContent ?? "",
+        badge: set.querySelector("legend .playground-models__badge")?.textContent ?? "",
+        models: [...set.querySelectorAll(".playground-models__option")].map((option) => ({
+          key: option.dataset.model,
+          name: option.querySelector(".playground-models__name")?.textContent,
+          mark: option.querySelector(".playground-models__mark")?.textContent,
+          detail: option.querySelector(".playground-models__detail")?.textContent,
+          recommended: option.querySelector(".playground-models__tag") !== null,
+          checked: option.querySelector("input")?.checked,
+        })),
       })),
-    })),
-  }));
+    }));
 }
 
 /** The element that has focus, as its class list and text. */
@@ -316,9 +323,9 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     results.push(`${colorScheme}: the first Run, with no choice, runs the scripted model and requests nothing`);
 
     // The reader chooses Qwen3 1.7B; the steps below start from that choice.
-    const toggle = tab.locator(".playground-models__toggle");
+    const toggle = bar(tab).locator(".playground-models__toggle");
     await toggle.click();
-    await tab.locator('.playground-models__radio[value="1.7b"]').check();
+    await bar(tab).locator('.playground-models__radio[value="1.7b"]').check();
     await page.keyboard.press("Escape");
     assert.match((await pickerOf(tab)).toggle, /Model: Qwen3 1\.7B.*Download needed/);
 
@@ -326,7 +333,7 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     await toggle.focus();
     await page.keyboard.press("Enter");
     assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-    const radio = (key) => tab.locator(`.playground-models__radio[value="${key}"]`);
+    const radio = (key) => bar(tab).locator(`.playground-models__radio[value="${key}"]`);
     assert.equal(await radio("1.7b").evaluate((node) => node === document.activeElement), true);
     await page.keyboard.press("ArrowDown");
     assert.equal(await radio("4b").isChecked(), true, "ArrowDown chooses Qwen3 4B");
@@ -336,7 +343,10 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     assert.equal(await radio("1.7b").isChecked(), true, "ArrowUp chooses Qwen3 1.7B again");
     assert.deepEqual(await lowContrast(page, ".playground-models"), [], "picker text below 4.5:1");
     assert.deepEqual(await axeViolations(page, "#playground"), [], "axe-core on the open picker");
-    if (shots) await tab.locator(".playground-models").screenshot({ path: join(shots, `picker-${colorScheme}.png`) });
+    if (shots)
+      await bar(tab)
+        .locator(".playground-models")
+        .screenshot({ path: join(shots, `picker-${colorScheme}.png`) });
     await page.keyboard.press("Escape");
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     assert.equal(
@@ -351,6 +361,15 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     await page.keyboard.press("Escape");
     assert.equal(await toggle.getAttribute("aria-expanded"), "false", "Escape on the button closes the list");
     assert.equal(await page.locator("#playground").isHidden(), false, "Escape on the button leaves the panel open");
+    // A press outside the picker, or a Tab out of its list, closes the list.
+    await toggle.click();
+    await page.locator("#playground .playground__body").click({ position: { x: 4, y: 4 } });
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "a press outside the picker closes the list");
+    await toggle.click();
+    // Qwen3 1.7B is chosen, so the list ends with its download's button; Tab from it leaves the picker.
+    await bar(tab).locator(".playground-models__about").focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false", "a Tab out of the list closes it");
     results.push(`${colorScheme}: Enter opens on the chosen model, arrows choose and store, Escape returns`);
 
     // The dialog comes before any download, and nothing of the engine or the weights loads until the reader confirms.
@@ -409,8 +428,8 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     await page.waitForSelector(".playground-try");
     const again = await openPanel(page);
     assert.match((await pickerOf(again)).toggle, /Qwen3 1\.7B.*Ready/);
-    await again.locator(".playground-models__toggle").click();
-    const about = again.locator(".playground-models__about");
+    await bar(again).locator(".playground-models__toggle").click();
+    const about = bar(again).locator(".playground-models__about");
     assert.match((await about.textContent()) ?? "", /Manage the Qwen3 1\.7B download/);
     await about.click();
     await dialog.waitFor();
@@ -459,17 +478,19 @@ async function checkEdges(browser, origin, worker) {
     const choice = `localStorage.setItem("manual-playground-model", "1.7b");`;
     const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [choice], hold });
     const tab = await openPanel(session.page);
-    const toggle = tab.locator(".playground-models__toggle");
+    const toggle = bar(tab).locator(".playground-models__toggle");
     await tab.locator(".playground__run").first().click();
     const dialog = session.page.locator("dialog.playground-setup[open]");
     await dialog.waitFor();
     await dialog.locator(".playground-setup__download").click();
-    await tab.locator(".playground-models__toggle", { hasText: /Downloading/ }).waitFor();
+    await bar(tab)
+      .locator(".playground-models__toggle", { hasText: /Downloading/ })
+      .waitFor();
     await toggle.click();
     await session.page.keyboard.press("ArrowDown");
-    assert.equal(await tab.locator('.playground-models__radio[value="4b"]').isChecked(), true);
+    assert.equal(await bar(tab).locator('.playground-models__radio[value="4b"]').isChecked(), true);
     await session.page.keyboard.press("ArrowUp");
-    assert.equal(await tab.locator('.playground-models__radio[value="1.7b"]').isChecked(), true);
+    assert.equal(await bar(tab).locator('.playground-models__radio[value="1.7b"]').isChecked(), true);
     assert.match((await toggle.textContent()) ?? "", /Qwen3 1\.7B.*Downloading/, "the arrows ended the download");
     release();
     assert.match(await result(tab), /^Finished against Qwen3 1\.7B on this device/);
@@ -483,8 +504,8 @@ async function checkEdges(browser, origin, worker) {
       await page.reload();
       await page.waitForSelector(".playground-try");
       const again = await openPanel(page);
-      await again.locator(".playground-models__toggle").click();
-      await again.locator(".playground-models__about").click();
+      await bar(again).locator(".playground-models__toggle").click();
+      await bar(again).locator(".playground-models__about").click();
       await page.locator("dialog.playground-setup[open]").waitFor();
       return (await page.locator("dialog.playground-setup").textContent()) ?? "";
     };
@@ -513,11 +534,15 @@ async function checkEdges(browser, origin, worker) {
     const session = await openPage(browser, origin, worker, { colorScheme: "light" });
     const tab = await openPanel(session.page);
     await fromAnotherTab(session.context, origin, "manual-playground-model", "4b");
-    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Download needed/ }).waitFor();
-    assert.equal(await tab.locator('.playground-models__radio[value="4b"]').isChecked(), true);
+    await bar(tab)
+      .locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Download needed/ })
+      .waitFor();
+    assert.equal(await bar(tab).locator('.playground-models__radio[value="4b"]').isChecked(), true);
     const ready = JSON.stringify({ "4b": "a5c9fab855e3ccbdfed2e7e69683d75f30332161" });
     await fromAnotherTab(session.context, origin, "manual-playground-model-ready", ready);
-    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Ready/ }).waitFor();
+    await bar(tab)
+      .locator(".playground-models__toggle", { hasText: /Qwen3 4B.*Ready/ })
+      .waitFor();
     results.push("another tab: its choice and its download mark show in this page's picker at once");
     await session.context.close();
   }
@@ -532,7 +557,9 @@ async function checkEdges(browser, origin, worker) {
     await dialog.waitFor();
     assert.match((await dialog.textContent()) ?? "", /Download Qwen3 1\.7B/);
     await fromAnotherTab(session.context, origin, "manual-playground-model", "4b");
-    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B/ }).waitFor();
+    await bar(tab)
+      .locator(".playground-models__toggle", { hasText: /Qwen3 4B/ })
+      .waitFor();
     await dialog.locator(".playground-setup__download").click();
     assert.equal(await result(tab), "Not run: you chose another model.");
     assert.deepEqual(session.counts(), { worker: 0, weights: 0 }, "the dialog's model loaded after the switch");
@@ -551,7 +578,9 @@ async function checkEdges(browser, origin, worker) {
     await downloadBoth(page, tab);
     await removeFromAnotherTab(session.context, origin);
     await chooseIn(page, tab, "1.7b");
-    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 1\.7B.*Download needed/ }).waitFor();
+    await bar(tab)
+      .locator(".playground-models__toggle", { hasText: /Qwen3 1\.7B.*Download needed/ })
+      .waitFor();
     const weights = session.counts().weights;
     assert.equal(await runOutcome(page, tab), "dialog", "the removed model ran without the dialog");
     assert.match((await page.locator("dialog.playground-setup").textContent()) ?? "", /Download Qwen3 1\.7B/);
@@ -586,7 +615,9 @@ async function checkEdges(browser, origin, worker) {
     await page.locator("dialog.playground-setup[open] .playground-setup__download").click();
     assert.match(await result(tab), /^Stopped with an error: /, "the interrupted download did not fail");
     await fromAnotherTab(session.context, origin, "manual-playground-model", "4b");
-    await tab.locator(".playground-models__toggle", { hasText: /Qwen3 4B/ }).waitFor();
+    await bar(tab)
+      .locator(".playground-models__toggle", { hasText: /Qwen3 4B/ })
+      .waitFor();
     const ready = JSON.stringify({ "4b": "a5c9fab855e3ccbdfed2e7e69683d75f30332161" });
     await fromAnotherTab(session.context, origin, "manual-playground-model-ready", ready);
     await chooseIn(page, tab, "1.7b");
@@ -602,8 +633,8 @@ async function checkEdges(browser, origin, worker) {
     const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [WITHOUT_STORAGE] });
     const tab = await openPanel(session.page);
     assert.match((await pickerOf(tab)).toggle, /Scripted model/);
-    await tab.locator(".playground-models__toggle").click();
-    await tab.locator('.playground-models__radio[value="4b"]').check();
+    await bar(tab).locator(".playground-models__toggle").click();
+    await bar(tab).locator('.playground-models__radio[value="4b"]').check();
     assert.match((await pickerOf(tab)).toggle, /Qwen3 4B/);
     await tab.locator(".playground__run").first().click();
     await session.page.locator("dialog.playground-setup[open]").waitFor();
@@ -611,21 +642,21 @@ async function checkEdges(browser, origin, worker) {
     results.push("no localStorage: the picker chooses and Run asks before the download");
     await session.context.close();
   }
-  // The scripted choice runs at once, with no dialog and no engine; the other harnesses' tabs show no picker.
+  // The scripted choice runs at once, with no dialog and no engine; the other harnesses' tabs name the scripted model and leave the picker out of the row.
   {
     const session = await openPage(browser, origin, worker, { colorScheme: "light" });
     const tab = await openPanel(session.page);
-    await tab.locator(".playground-models__toggle").click();
-    await tab.locator('.playground-models__radio[value="scripted"]').check();
+    await bar(tab).locator(".playground-models__toggle").click();
+    await bar(tab).locator('.playground-models__radio[value="scripted"]').check();
     await tab.locator(".playground__run").first().click();
     assert.match(await result(tab), /^Finished: \d+ checks held/);
     assert.equal(await session.page.locator("dialog.playground-setup[open]").count(), 0);
     assert.deepEqual(session.counts(), { worker: 0, weights: 0 });
-    // The AI SDK's tabs offer the picker as our SDK's do.
+    // The AI SDK's tabs use the picker as our SDK's do.
     const tabs = await runnableTabs(session.page);
     const aiSdk = tabs.filter((t) => t.path.startsWith("verify/vercel-ai-sdk/"));
     assert.ok(aiSdk.length > 0, "the chapter's tabs include an AI SDK listing");
-    for (const t of aiSdk) assert.ok(t.picker, `${t.path} has no picker`);
+    for (const t of aiSdk) assert.ok(t.picker, `${t.path} does not use the picker`);
     await session.context.close();
     // OpenAI Agents and LangChain tabs show the scripted model and no picker.
     const other = await openPage(browser, origin, worker, { colorScheme: "light", chapter: OTHER_CHAPTER });
@@ -646,8 +677,8 @@ async function checkEdges(browser, origin, worker) {
     const noGpu = `Object.defineProperty(Navigator.prototype, "gpu", { configurable: true, get: () => undefined });`;
     const session = await openPage(browser, origin, worker, { colorScheme: "light", init: [noGpu] });
     const tab = await openPanel(session.page);
-    await tab.locator('.playground-models__radio[value="scripted"]:checked').waitFor({ state: "attached" });
-    assert.equal(await tab.locator('.playground-models__radio[value="1.7b"]').isDisabled(), true);
+    await bar(tab).locator('.playground-models__radio[value="scripted"]:checked').waitFor({ state: "attached" });
+    assert.equal(await bar(tab).locator('.playground-models__radio[value="1.7b"]').isDisabled(), true);
     assert.match((await pickerOf(tab)).groups[1]?.models[0]?.detail ?? "", /Needs WebGPU/);
     results.push("no WebGPU: the local models are off and the scripted model is chosen");
     await session.context.close();
