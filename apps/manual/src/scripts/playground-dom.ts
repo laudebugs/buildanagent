@@ -52,7 +52,7 @@ function modelCalls(count: number): string {
 
 /**
  * The tool calls of a local run, with whether the harness took them as valid when it says: "no tool calls",
- * "1 tool call, valid," or "3 tool calls, 1 not valid,". The trailing comma sets off the validity before the "and".
+ * "1 tool call, valid" or "3 tool calls, 1 not valid".
  */
 function toolCallsOf(model: ModelReport): string {
   const count = model.toolCalls;
@@ -61,15 +61,17 @@ function toolCallsOf(model: ModelReport): string {
   const bad = model.badCalls;
   if (bad === undefined) return calls;
   const validity = bad === 0 ? (count === 1 ? "valid" : "all valid") : count === 1 ? "not valid" : `${bad} not valid`;
-  return `${calls}, ${validity},`;
+  return `${calls}, ${validity}`;
 }
 
 /**
- * What the local model did in the loop: its model calls, its tool calls and whether the loop ended on an answer, such
- * as "3 model calls, 2 tool calls, all valid, and a final answer".
+ * What the local model did in the loop: its model calls, its tool calls and what its last reply was, such as
+ * "3 model calls, 2 tool calls, all valid, ending in an answer" or "5 model calls, 5 tool calls, ending on a tool
+ * call".
  */
 function loopOf(model: ModelReport): string {
-  return `${modelCalls(model.calls)}, ${toolCallsOf(model)} and ${model.answered ? "a final answer" : "no final answer"}`;
+  const ending = model.answered ? "in an answer" : "on a tool call";
+  return `${modelCalls(model.calls)}, ${toolCallsOf(model)}, ending ${ending}`;
 }
 
 /** The sentence for a finished run against a local model: what the model did, then how the checks went. */

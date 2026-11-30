@@ -362,7 +362,7 @@ describe("loopWatch()", () => {
     expect(twice.summary("packages/sdk")).toMatchObject({ calls: 3, toolCalls: 2, badCalls: 1, answered: true });
   });
 
-  it("says no final answer, and claims no validity, for a loop that ends on a call whose result the model never saw", async () => {
+  it("says it ended on a tool call, and claims no validity, for a loop that ends on a call whose result the model never saw", async () => {
     const capped = scripted([[{ name: "weather", arguments: { city: "Lisbon" } }]]);
     await runOurSdk(capped.local);
     expect(capped.requests).toHaveLength(4);
@@ -385,31 +385,31 @@ describe("renderRun()'s sentence for a finished local run", () => {
 
   it("says how many tool calls were valid when the harness gives a signal, and leaves validity out when not", () => {
     expect(summaryOf({ badCalls: 0 })).toBe(
-      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, all valid, and a final answer. " +
+      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, all valid, ending in an answer. " +
         "1 check held.",
     );
     expect(summaryOf({ badCalls: 1 })).toBe(
-      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, 1 not valid, and a final answer. " +
+      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, 1 not valid, ending in an answer. " +
         "1 check held.",
     );
     expect(summaryOf({})).toBe(
-      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls and a final answer. 1 check held.",
+      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, ending in an answer. 1 check held.",
     );
   });
 
-  it("reads right for no tool call, one, and several, and for a loop with no final answer", () => {
+  it("reads right for no tool call, one, and several, and for a loop that ends on a tool call", () => {
     expect(summaryOf({ calls: 1, toolCalls: 0 })).toBe(
-      "Finished against Qwen3 1.7B on this device: 1 model call, no tool calls and a final answer. 1 check held.",
+      "Finished against Qwen3 1.7B on this device: 1 model call, no tool calls, ending in an answer. 1 check held.",
     );
     expect(summaryOf({ calls: 2, toolCalls: 1, badCalls: 0 })).toBe(
-      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, and a final answer. 1 check held.",
+      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, ending in an answer. 1 check held.",
     );
     expect(summaryOf({ calls: 2, toolCalls: 1, badCalls: 1 })).toBe(
-      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, not valid, and a final answer. " +
+      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, not valid, ending in an answer. " +
         "1 check held.",
     );
     expect(summaryOf({ calls: 5, toolCalls: 5, answered: false })).toBe(
-      "Finished against Qwen3 1.7B on this device: 5 model calls, 5 tool calls and no final answer. 1 check held.",
+      "Finished against Qwen3 1.7B on this device: 5 model calls, 5 tool calls, ending on a tool call. 1 check held.",
     );
   });
 
@@ -420,7 +420,7 @@ describe("renderRun()'s sentence for a finished local run", () => {
       { ok: true, message: "c", skipped: true as const },
     ];
     expect(summaryOf({ badCalls: 0 }, checks)).toBe(
-      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, all valid, and a final answer. " +
+      "Finished against Qwen3 1.7B on this device: 3 model calls, 2 tool calls, all valid, ending in an answer. " +
         "1 check held, 1 not held, 1 script only.",
     );
   });

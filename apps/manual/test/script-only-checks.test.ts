@@ -130,7 +130,7 @@ describe("renderRun()", () => {
       ],
     });
     expect(summary).toBe(
-      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, and a final answer. " +
+      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, ending in an answer. " +
         "1 check held, 1 not held, 2 script only.",
     );
     expect(verdicts).toEqual([

@@ -238,7 +238,7 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       // so the run ends on that call and the sentence claims no validity for it.
       assert.match(
         outcome.status,
-        /^Finished against Qwen3 1\.7B on this device: 3 model calls, 2 tool calls and no final answer\. /,
+        /^Finished against Qwen3 1\.7B on this device: 3 model calls, 2 tool calls, ending on a tool call\. /,
         outcome.report,
       );
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
@@ -272,7 +272,7 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       // sentence claims no validity.
       assert.match(
         outcome.status,
-        /^Finished against Qwen3 1\.7B on this device: 5 model calls, 3 tool calls and a final answer\. /,
+        /^Finished against Qwen3 1\.7B on this device: 5 model calls, 3 tool calls, ending in an answer\. /,
         outcome.report,
       );
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
@@ -294,19 +294,19 @@ export async function checkLocalModel(playwright, { channel } = {}) {
         AGENTS_LISTING,
         "/tools/",
         /openai-agents-sdk\/examples\/02-function-tool/,
-        "2 model calls, 1 tool call and a final answer",
+        "2 model calls, 1 tool call, ending in an answer",
       ],
       [
         LANGCHAIN_LISTING,
         "/talking-to-a-model/",
         /langchain\/examples\/08-streaming/,
-        "4 model calls, 2 tool calls, all valid, and a final answer",
+        "4 model calls, 2 tool calls, all valid, ending in an answer",
       ],
       [
         ADK_LISTING,
         "/memory-and-sessions/",
         /google-adk\/examples\/04-sessions-state/,
-        "4 model calls, 2 tool calls and a final answer",
+        "4 model calls, 2 tool calls, ending in an answer",
       ],
     ]) {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter });
@@ -338,7 +338,7 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       const outcome = await run(tab);
       assert.match(
         outcome.status,
-        /^Finished against Qwen3 1\.7B on this device: 2 model calls, 1 tool call, not valid, and a final answer\. 2 checks held, 1 not held, 7 script only\.$/,
+        /^Finished against Qwen3 1\.7B on this device: 2 model calls, 1 tool call, not valid, ending in an answer\. 2 checks held, 1 not held, 7 script only\.$/,
         outcome.report,
       );
       const verdicts = await tab.locator(".playground__check .playground__verdict").allTextContents();
