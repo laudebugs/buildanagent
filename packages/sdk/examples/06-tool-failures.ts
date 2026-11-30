@@ -43,6 +43,7 @@ async function failedCall(redactErrors: boolean) {
 
 const plain = await failedCall(false);
 check(plain.result.stopReason === "done", "a throw does not end the run: the model answers");
+check(plain.result.steps === 2, "the run made two model calls: the failed call, then the answer", { script: true });
 check(plain.isError, "the model reads the failure as an error result");
 check(
   plain.text.startsWith('Tool "get_order_status" failed: connect ECONNREFUSED db.internal:5432\n'),

@@ -57,4 +57,9 @@ check(
   last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text.length > 0,
   "the run ends on the model's text answer",
 );
+check(
+  last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text === "Pi is about 3.14.",
+  "the run ends on the script's answer",
+  { script: true },
+);
 adapter.assertComplete();

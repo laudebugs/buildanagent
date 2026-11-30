@@ -66,9 +66,9 @@ check(
 );
 const result = ada.adapter.calls[1]?.context.messages.find((message) => message.role === "tool");
 const text = result?.content.map((block) => (block.type === "text" ? block.text : "")).join("") ?? "";
-check(text.includes('"name":"Ada"'), "the result holds the signed-in customer's record");
+check(JSON.parse(text || "null")?.name === "Ada", "the result holds the signed-in customer's record");
 check(!JSON.stringify(ada.adapter.calls).includes("Bob"), "the other customer's record never reaches the model");
-check(lookups.includes("cust-7 input={}"), "the next request's run read its own session's customer");
+check(lookups.at(-1) === "cust-7 input={}", "the next request's run read its own session's customer");
 check(
   !JSON.stringify(bob.adapter.calls).includes("Ada"),
   "the first request's customer never reaches the second request",

@@ -84,6 +84,7 @@ const callTool = (callId: string, name: string, input: unknown): ScriptStep => (
   check(
     result.stopReason === "stopped" && result.stoppedBy === "the model called finish",
     "stoppedBy is the reason the hook gave",
+    { script: true },
   );
   adapter.assertComplete();
 }

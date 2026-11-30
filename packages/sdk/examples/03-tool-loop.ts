@@ -36,9 +36,23 @@ const script = (): ScriptStep[] => [
     input: "Weather in Lisbon?",
   }).result;
   // #endregion
+  // The tool calls the model sent, as the second request carries them: a call without `unit` must reach execute()
+  // with the default, "C".
+  const sentCalls = (adapter.calls[1]?.context.messages ?? []).flatMap((message) =>
+    message.role === "assistant" ? message.content.filter((block) => block.type === "tool_call") : [],
+  );
   check(
-    calls.length > 0 && calls.every((input) => ["C", "F"].includes((input as { unit: string }).unit)),
+    calls.length > 0 &&
+      sentCalls.length === calls.length &&
+      sentCalls.every(
+        (call, index) => (calls[index] as { unit: string }).unit === ((call.input as { unit?: string }).unit ?? "C"),
+      ),
     "execute() gets the checked input with the schema's default filled in",
+  );
+  check(
+    JSON.stringify(calls) === JSON.stringify([{ city: "Lisbon", unit: "C" }]),
+    "the script's call reaches execute() as Lisbon in Celsius",
+    { script: true },
   );
   check(result.stopReason === "done" && result.steps === 2, "two model calls: the tool call, then the answer", {
     script: true,
@@ -49,6 +63,11 @@ const script = (): ScriptStep[] => [
   check(
     last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text.length > 0,
     "the run ends on the model's text answer",
+  );
+  check(
+    last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text === "It is 21C in Lisbon.",
+    "the run ends on the script's answer",
+    { script: true },
   );
   adapter.assertComplete();
 }

@@ -56,13 +56,19 @@
     },
     {
       "kind": "check",
-      "line": 28,
+      "line": 29,
       "message": "any other input takes the model branch, one call",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 29,
+      "line": 30,
+      "message": "the model branch returns the script's reply",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 31,
       "message": "the same input takes the same branch every time",
       "pass": true
     }

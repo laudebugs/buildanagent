@@ -31,10 +31,8 @@ const result = await run({
 const out: { category: "billing" | "bug" | "other"; urgent: boolean } | undefined =
   result.stopReason === "done" ? result.output : undefined; // book:note typed
 // #endregion
-check(
-  out !== undefined && ["billing", "bug", "other"].includes(out.category) && typeof out.urgent === "boolean",
-  "result.output is the checked, typed object",
-);
+check(out !== undefined, "the run ends done with a typed result.output");
+check(out?.category === "billing" && out.urgent, "result.output is the checked, typed object", { script: true });
 check(result.steps === 2, "the answer that failed the schema spent one of the model calls", { script: true });
 const sent = adapter.calls[1]?.context.messages.find((message) => message.role === "tool");
 check(sent?.role === "tool" && sent.isError === true, "the second request carries the failed call as an error result", {

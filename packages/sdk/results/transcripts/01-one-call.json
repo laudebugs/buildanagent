@@ -57,18 +57,24 @@
     {
       "kind": "check",
       "line": 13,
+      "message": "the answer is the mock's text",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 20,
       "message": "stopReason is 'stop'",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 14,
+      "line": 21,
       "message": "one request went out",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 15,
+      "line": 22,
       "message": "the system prompt travels with the request",
       "pass": true
     }

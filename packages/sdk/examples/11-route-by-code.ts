@@ -25,6 +25,8 @@ check(
   (await route("order 42")) === "digits branch" && modelCalls() === 0,
   "a digit sends the input to the plain function and asks no model",
 );
-check((await route("hello")) !== "" && modelCalls() === 1, "any other input takes the model branch, one call");
+const reply = await route("hello");
+check(reply !== "" && modelCalls() === 1, "any other input takes the model branch, one call");
+check(reply === "from the model", "the model branch returns the script's reply", { script: true });
 check((await route("order 42")) === "digits branch", "the same input takes the same branch every time");
 adapter.assertComplete();
