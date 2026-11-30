@@ -427,7 +427,8 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     await page.waitForSelector(".playground-try");
     const again = await openPanel(page);
     assert.match((await pickerOf(again)).toggle, /Qwen3 1\.7B.*Ready/);
-    await bar(again).locator(".playground-models__toggle").click();
+    const reloadedToggle = bar(again).locator(".playground-models__toggle");
+    await reloadedToggle.click();
     const about = bar(again).locator(".playground-models__about");
     assert.match((await about.textContent()) ?? "", /Manage the Qwen3 1\.7B download/);
     await about.click();
@@ -435,7 +436,13 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     assert.match((await dialog.textContent()) ?? "", /Qwen3 1\.7B is downloaded to this browser/);
     await dialog.locator(".playground-setup__remove").click();
     await page.locator("dialog.playground-setup:not([open])").waitFor({ state: "attached" });
-    assert.equal(await about.evaluate((node) => node === document.activeElement), true, "focus returns after Remove");
+    // The dialog's close event, which returns focus, comes a task after the open attribute goes.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+    assert.equal(
+      await reloadedToggle.evaluate((node) => node === document.activeElement),
+      true,
+      "focus returns to the picker's button after Remove",
+    );
     assert.deepEqual(await cachedKeys(page), [], "Remove left cache entries behind");
     assert.match((await pickerOf(again)).toggle, /Qwen3 1\.7B.*Download needed/);
     assert.match((await again.locator(".playground__model").textContent()) ?? "", /was removed\. Run asks/);
