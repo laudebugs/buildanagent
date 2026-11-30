@@ -1158,14 +1158,13 @@ p.playground__problem {
 }
 
 /* The exercises (book plan BK25, T86a): an exercise split into steps, its inline buttons and the card the playground shows. */
-.exercise {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
+/* Not a flex column: a list item must stay a list item, or it loses its number. */
 .exercise > p {
   margin: 0;
+}
+
+.exercise > * + * {
+  margin-top: 0.75rem;
 }
 
 .exercise-title {
