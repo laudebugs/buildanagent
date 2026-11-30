@@ -193,7 +193,10 @@ describe("a LangChain listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, (
     expect(models).toHaveLength(2);
     expect(models.every((request) => request.tools?.[0]?.function.name === "get_weather")).toBe(true);
     // The checks that name no scripted word hold on the recorded run.
-    expect(checks).toContainEqual({ ok: true, message: "the tool gets parsed input with defaults" });
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the tool gets the input the model sent, with unit C when it sent none",
+    });
     expect(checks).toContainEqual({
       ok: true,
       message: "the loop runs a tool call, a tool result and ends on the model's answer",

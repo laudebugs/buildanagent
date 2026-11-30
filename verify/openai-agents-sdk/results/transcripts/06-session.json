@@ -104,7 +104,7 @@
     },
     {
       "kind": "check",
-      "line": 30,
+      "line": 32,
       "message": "the second run's answer is the script's exact text",
       "pass": true
     }

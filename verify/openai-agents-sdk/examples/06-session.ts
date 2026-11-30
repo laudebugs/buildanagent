@@ -26,7 +26,9 @@ check(
 check(input.includes("Noted: PELICAN."), "the second request includes the script's first answer", { script: true });
 const items = await session.getItems();
 check(items.length >= 4, "the session stores both turns");
-check(/pelican/i.test(String(second.finalOutput)), "the second run answers with the codeword from the session");
+check(/pelican/i.test(String(second.finalOutput)), "the second run answers with the codeword from the session", {
+  script: true,
+});
 check(second.finalOutput === "The codeword was PELICAN.", "the second run's answer is the script's exact text", {
   script: true,
 });

@@ -31,7 +31,7 @@ check(
     calls.every(
       (c, i) => JSON.stringify(c) === JSON.stringify({ city: sent[i]?.args.city, unit: sent[i]?.args.unit ?? "C" }),
     ),
-  "the tool gets parsed input with defaults",
+  "the tool gets the input the model sent, with unit C when it sent none",
 );
 const script = [{ city: "Lisbon", unit: "C" }];
 check(JSON.stringify(calls) === JSON.stringify(script), "the tool gets the script's Lisbon and C", { script: true });

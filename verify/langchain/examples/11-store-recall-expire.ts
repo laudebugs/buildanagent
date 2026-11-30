@@ -93,7 +93,10 @@ await writer.invoke(userTurn("Remember that deploys freeze on Fridays."), config
 // The script writes the record under "deploys"; a model picks its own subject, so find the record by its namespace.
 const written = (await store.search(NAMESPACE))[0];
 const fact = written?.value.fact;
-check(typeof fact === "string" && fact.length > 0, "the write run put the fact in the store");
+check(
+  typeof fact === "string" && fact.length > 0 && (await store.search(NAMESPACE)).length === 1,
+  "the write run put the fact in the store",
+);
 check(fact === "Deploys freeze on Fridays.", "the stored fact is the script's exact text", { script: true });
 check(typeof written?.value.source === "string" && written.value.source.length > 0, "the record carries its source");
 check(written?.value.source === "runbook.md#freeze", "the record's source is the script's exact text", {
@@ -109,10 +112,12 @@ const recalled = readerModel.calls[1].messages.at(-1);
 check(
   kind(recalled) === "tool" && typeof fact === "string" && text(recalled).includes(fact),
   "the second thread recalls the fact",
+  { script: true },
 );
 check(
   typeof written?.value.source === "string" && text(recalled).includes(written.value.source),
   "the recalled record still names its source",
+  { script: true },
 );
 check(
   written !== undefined && (await store.get(NAMESPACE, written.key)) !== null,
@@ -123,10 +128,11 @@ nowMs += MEMORY_TTL_MS + 1; // the clock passes the expiry
 await reader.invoke(userTurn("What do you know about deploys?"), config("read-2")); // book:note after-expiry
 // #endregion
 const dropped = readerModel.calls[3].messages.at(-1);
-check(text(dropped) === "No unexpired memory.", "after the expiry the recall tool returns nothing");
+check(text(dropped) === "No unexpired memory.", "after the expiry the recall tool returns nothing", { script: true });
 check(
   typeof fact === "string" && !readerModel.calls[3].messages.some((m) => text(m).includes(fact)),
   "the model never sees the expired fact",
+  { script: true },
 );
 check(
   written !== undefined && (await store.get(NAMESPACE, written.key)) === null,

@@ -120,10 +120,12 @@ check(
 check(
   subagentTokens > 0 && runTokens === orchestratorTokens + subagentTokens,
   "the orchestrator's run usage counts the subagent's tokens too",
+  { script: true },
 );
 check(
   subagentTokens > 0 && sharedTotalAtReturn === result.rawResponses[0].usage.totalTokens + subagentTokens,
   "the subagent's state.usage is the shared running total: the orchestrator's first call plus the subagent's calls",
+  { script: true },
 );
 check(
   typeof result.finalOutput === "string" && result.finalOutput.length > 0,

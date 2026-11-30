@@ -281,19 +281,19 @@
     },
     {
       "kind": "check",
-      "line": 124,
+      "line": 125,
       "message": "the subagent's state.usage is the shared running total: the orchestrator's first call plus the subagent's calls",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 128,
+      "line": 130,
       "message": "the orchestrator ends with a non-empty answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 132,
+      "line": 134,
       "message": "the orchestrator answers from the summary",
       "pass": true
     }
