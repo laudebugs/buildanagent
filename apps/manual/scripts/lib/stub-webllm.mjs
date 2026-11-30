@@ -20,6 +20,7 @@ const TOOL_CALL =
 // tool is `get_weather`, LangChain's streaming listing offers `lookup`.
 const callFor = (name) =>
   `<think>\n\n</think>\n\n${JSON.stringify({ type: "tool_call", name, arguments: name === "get_weather" ? { city: "Lisbon" } : {} })}`;
+// The manual bridge's system prompt lists each offered tool as a `- name` line, and has no other line starting `- `.
 const offeredTool = (request) => /^- (\w+)/m.exec(String(request.messages[0]?.content ?? ""))?.[1];
 const ANSWER = '<think>\n\n</think>\n\n{"type": "answer", "text": "The weather in Lisbon is 21°C."}';
 const PROSE = "I think it is sunny in Lisbon today.";

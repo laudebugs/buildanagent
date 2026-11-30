@@ -4,8 +4,8 @@
 //
 // ChatOpenAI posts to `{baseURL}/chat/completions` unless `useResponsesApi` is set, a built-in tool or a Responses-only
 // field is bound, or the model's name prefers Responses (`_useResponsesApi` in chat_models/index.js). The fetch shim
-// answers only chat completions, so none of those may apply. test/langchain-local.test.ts records each request's method
-// and URL and fails on any other endpoint.
+// answers only chat completions, so none of those may apply. test/agents-langchain-local.test.ts records each request's
+// method and URL and fails on any other endpoint.
 //
 // The swap follows the Node harness's live mode (examples/lib/live.ts): the examples build their model with
 // fakeModel() and bind tools to it, so the class's `_generate` is replaced by a call to the local model. The model's
@@ -28,6 +28,9 @@ interface FakeModel {
 
 /** The frame's local model as a LangChain chat model over the chat-completions API. */
 export function localChatModel(local: FrameModel, fetch: LocalFetch = frameFetch(local)): ChatOpenAI {
+  // The `openai` client under ChatOpenAI refuses to start in a browser unless told so; nothing leaves the frame, since
+  // every request ends in the fetch shim. No retries: a failed local call fails the same way again, and the reader
+  // should see it at once.
   return new ChatOpenAI({
     apiKey: LOCAL_API_KEY,
     model: local.id,
@@ -44,7 +47,12 @@ export function localChatModel(local: FrameModel, fetch: LocalFetch = frameFetch
 export function attachLocalModel(local: FrameModel, fetch?: LocalFetch): void {
   const proto = Object.getPrototypeOf(fakeModel()) as FakeModel;
   const sample = fakeModel() as unknown as FakeModel;
-  if (typeof proto._generate !== "function" || !sample._state || !Array.isArray(sample._tools)) {
+  if (
+    typeof proto._generate !== "function" ||
+    typeof sample._state?.callIndex !== "number" ||
+    !Array.isArray(sample._state.calls) ||
+    !Array.isArray(sample._tools)
+  ) {
     throw new Error("local model: fakeModel()'s _generate, _state or _tools has changed");
   }
   const real = localChatModel(local, fetch);

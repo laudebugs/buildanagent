@@ -10,7 +10,7 @@
 // - with the override, Run loads the model with progress, runs the listing to the model's final answer and says so;
 // - the AI SDK's tool loop runs to the same answer through @ai-sdk/openai's chat-completions model, its checks
 //   reported without a throw, and every request it makes goes to 127.0.0.1;
-// - OpenAI Agents' 02-function-tool.ts and LangChain's 02-tool-loop.ts run to the same answer through the SDKs' own
+// - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
 //   chat-completions models, every request going to 127.0.0.1;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
