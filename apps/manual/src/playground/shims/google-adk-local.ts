@@ -2,11 +2,15 @@
 // the reader's device. The other harnesses reach the local model through an OpenAI-compatible client and the frame's
 // fetch shim. ADK has no such client: its own models speak Gemini's format, and a custom model enters only as a
 // BaseLlm subclass. LocalLlm is that subclass, written by hand. It turns ADK's request into the Chat Completions
-// request the frame's model answers, and turns the answer back into ADK's response.
+// request the frame's model answers, and turns the answer back into ADK's response. With no client to hand a `fetch`,
+// it calls the frame's model directly, the bridge the fetch shim calls for the other harnesses.
 //
 // The translation covers what the listed examples send: a system instruction, text, function calls and their results,
 // and function tools whose parameters ADK writes as a Gemini Schema (types in capitals, such as OBJECT). ADK's other
-// request fields, such as a response schema or generation settings, are not sent; none of the listed examples sets one.
+// request fields, such as generation settings or a response schema, are not sent. No listed example sets generation
+// settings. ADK sets a response schema for an agent with an output schema only when the agent has no tools or its model
+// is Gemini 2 or later on Vertex AI (canUseOutputSchemaWithTools). The one listed agent with an output schema, in
+// 08-triage-agent.ts, has tools and a ScriptedLlm, so ADK offers it a set_model_response tool instead.
 // test/google-adk-local.test.ts checks each part of the translation and runs a listing over recorded model output.
 import { BaseLlm, type BaseLlmConnection, type LlmRequest, type LlmResponse } from "@google/adk";
 import type { Content, FunctionDeclaration, Part } from "@google/genai";
