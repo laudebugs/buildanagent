@@ -216,7 +216,7 @@ export async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (
 }
 
 // How many analyses, or harness builds, run at once. Most of a harness build's time is the Brotli measure of its two
-// packs (sizes.ts), which runs on libuv's thread pool of four threads by default, so four builds at once keep it full.
+// packs (sizes.ts), which runs on libuv's thread pool of four threads by default, so four harnesses keep it full.
 const CONCURRENT_BUILDS = 4;
 
 type Analysis =

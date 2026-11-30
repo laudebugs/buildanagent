@@ -284,6 +284,13 @@ for (const [shim, node, names] of COPIES) {
   });
 }
 
+test("the picker's LOCAL_HARNESSES names every harness the playground bundles", () => {
+  const source = readFileSync(join(app, "src", "scripts", "playground-model.ts"), "utf8");
+  const list = /LOCAL_HARNESSES[^=]*= new Set\(\[([^\]]*)\]/.exec(source)?.[1] ?? "";
+  const named = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]).sort();
+  assert.deepEqual(named, [...PLAYGROUND_HARNESSES.keys()].sort());
+});
+
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
   const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
   const node = readFileSync(join(repoRoot, "packages", "sdk", "examples", "lib", "transcript.ts"), "utf8");

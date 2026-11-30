@@ -233,9 +233,13 @@ describe("the translation between ADK's request and the local model's", { timeou
           { functionCall: { id: "c2", name: "get_order_status", args: {} } },
         ],
       },
-      turnComplete: true,
       usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 30, totalTokenCount: 230 },
     });
+  });
+
+  it("marks a text-only answer as the turn's end, as the scripted model does, and a turn with calls as open", async () => {
+    const { llmResponseOf } = await loadAdk();
+    expect(llmResponseOf({ content: "Done.", toolCalls: [], finishReason: "stop" }).turnComplete).toBe(true);
   });
 
   it("keeps the script itself when the frame offers no model", async () => {

@@ -179,7 +179,7 @@ export function llmResponseOf(reply: ChatReply): LlmResponse {
   ];
   return {
     content: { role: "model", parts },
-    turnComplete: true,
+    ...(parts.some((part) => part.functionCall) ? {} : { turnComplete: true }),
     ...(reply.usage === undefined
       ? {}
       : {

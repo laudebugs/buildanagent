@@ -18,8 +18,9 @@ const TOOL_CALL =
   '<think>\n\n</think>\n\n{"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}';
 // The call for any other tool the request offers, named after its first listing in the prompt: OpenAI Agents' weather
 // tool is `get_weather`, LangChain's streaming listing offers `lookup` and ADK's session listing offers `remember`.
+const CALL_ARGS = { get_weather: { city: "Lisbon" }, remember: { note: "Lisbon is sunny" } };
 const callFor = (name) =>
-  `<think>\n\n</think>\n\n${JSON.stringify({ type: "tool_call", name, arguments: name === "get_weather" ? { city: "Lisbon" } : {} })}`;
+  `<think>\n\n</think>\n\n${JSON.stringify({ type: "tool_call", name, arguments: CALL_ARGS[name] ?? {} })}`;
 // The manual bridge's system prompt lists each offered tool as a `- name` line, and has no other line starting `- `.
 const offeredTool = (request) => /^- (\w+)/m.exec(String(request.messages[0]?.content ?? ""))?.[1];
 const ANSWER = '<think>\n\n</think>\n\n{"type": "answer", "text": "The weather in Lisbon is 21°C."}';
