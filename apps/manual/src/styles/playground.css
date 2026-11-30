@@ -1300,6 +1300,8 @@ p.playground__problem {
 }
 
 .exercise-card__label {
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--color-link);
   font-family: var(--font-code);
   font-size: var(--size-label);
