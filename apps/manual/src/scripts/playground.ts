@@ -647,6 +647,11 @@ class Panel {
     root.dataset.playgroundDocked = docks(viewport) ? "true" : "false";
     root.dataset.playgroundSheet = sheets(viewport) ? "true" : "false";
     this.#scrim.hidden = this.root.hidden || !sheets(viewport);
+    // A sheet has no rail to unfold from, so a panel folded at a wider window opens again as the window narrows.
+    if (sheets(viewport) && root.dataset.playgroundFolded !== undefined) {
+      this.#setFolded(false, false);
+      return;
+    }
     const range = dividerRange(viewport);
     this.#divider.setAttribute("aria-valuemin", String(range.min));
     this.#divider.setAttribute("aria-valuemax", String(range.max));
@@ -674,17 +679,26 @@ class Panel {
     const startAt = event.timeStamp;
     this.#handle.setPointerCapture(event.pointerId);
     sheet.dataset.dragging = "";
+    // Only the finger that started the drag moves it, and only while the window still shows a sheet.
     const move = (moving: PointerEvent) => {
+      if (moving.pointerId !== event.pointerId) return;
       sheet.style.setProperty("--sheet-drag", `${Math.max(0, moving.clientY - startY)}px`);
     };
     const end = (ending: PointerEvent) => {
+      if (ending.pointerId !== event.pointerId) return;
       this.#handle.removeEventListener("pointermove", move);
       this.#handle.removeEventListener("pointerup", end);
       this.#handle.removeEventListener("pointercancel", end);
       delete sheet.dataset.dragging;
       const distance = Math.max(0, ending.clientY - startY);
       sheet.style.removeProperty("--sheet-drag");
-      if (ending.type === "pointerup" && closesSheet(distance, ending.timeStamp - startAt)) this.close();
+      if (
+        ending.type === "pointerup" &&
+        sheets(window.innerWidth) &&
+        closesSheet(distance, ending.timeStamp - startAt)
+      ) {
+        this.close();
+      }
     };
     this.#handle.addEventListener("pointermove", move);
     this.#handle.addEventListener("pointerup", end);

@@ -49,7 +49,7 @@ export function docks(viewport: number): boolean {
 /** The widest window that shows the playground as a sheet rising from the bottom edge, in pixels. */
 export const SHEET_MAX = 640;
 
-/** The longest side, in pixels, of the shortest screen edge that still counts as a phone. */
+/** The longest a screen's shorter edge may be, in pixels, for the device to count as a phone. */
 export const PHONE_SIDE = 600;
 
 /** Whether the playground is a bottom sheet, not a panel at the side: a window as narrow as a phone's. */

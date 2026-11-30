@@ -296,9 +296,14 @@ export class ModelController {
     render();
   }
 
+  /** Whether this device may choose `key`: a phone chooses the scripted model only. */
+  #allows(key: ModelKey): boolean {
+    return !this.#phone || key === SCRIPTED;
+  }
+
   /** Makes `key` the reader's choice and stores it. */
   choose(key: ModelKey): void {
-    if (key === this.#choice || (this.#phone && key !== SCRIPTED)) return;
+    if (key === this.#choice || !this.#allows(key)) return;
     storeChoice(this.#storage, key);
     this.#select(key);
   }
@@ -309,7 +314,7 @@ export class ModelController {
    * another one (#freeOthers).
    */
   #select(key: ModelKey): void {
-    if (key === this.#choice || (this.#phone && key !== SCRIPTED)) return;
+    if (key === this.#choice || !this.#allows(key)) return;
     this.#choice = key;
     for (const [other, session] of this.#sessions) {
       if (other !== key && !session.busy && !session.loaded) session.dispose();
@@ -447,7 +452,7 @@ export class ModelController {
         set.append(option);
         const render = () => {
           radio.checked = this.choice === key;
-          radio.disabled = key !== SCRIPTED && (this.#phone || this.#gpuProblem !== undefined);
+          radio.disabled = !this.#allows(key) || (key !== SCRIPTED && this.#gpuProblem !== undefined);
           const size =
             spec === undefined ? "Replays the recorded turns" : downloadSize(this.#downloads[key]?.bytes ?? 0);
           detail.textContent = `${size} · ${this.#stateOf(key)}`;
@@ -804,7 +809,6 @@ export async function runListing(
   return runInFrame(program, { timeoutMs: LOCAL_TIMEOUT_MS, ...rest, model: prepared.model, harness });
 }
 
-/** The words a Run's results show when the reader cancelled the download. */
 /** What the picker says of a local model on a phone, where it cannot be chosen. */
 const PHONE_STATE = "On a computer";
 
@@ -812,6 +816,7 @@ const PHONE_STATE = "On a computer";
 const PHONE_LINE =
   "Model: the scripted model. It replays recorded turns and downloads nothing. The local models are too large for a phone, so they run on a computer.";
 
+/** The words a Run's results show when the reader cancelled the download. */
 const CANCELLED = "Not run: you cancelled the download. Choose the scripted model, or press Run again.";
 
 /** The words a Run's results show when the reader chose another model before the Run got its model. */

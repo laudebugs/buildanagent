@@ -1291,6 +1291,17 @@ html[data-playground-sheet="true"] .playground__grip {
 
 html[data-playground-sheet="true"] .playground__inner {
   min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* The chapter does not scroll behind an open sheet: not by a swipe on the scrim, and not by a scroll that runs past
+   the end of the sheet's own content. */
+html[data-playground-open][data-playground-sheet="true"] {
+  overflow: hidden;
+}
+
+html[data-playground-sheet="true"] .playground-scrim {
+  touch-action: none;
 }
 
 html[data-playground-sheet="true"] .playground__fold,
