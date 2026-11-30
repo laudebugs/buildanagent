@@ -236,6 +236,16 @@ function skipReason(source: { readonly path: string }): string | undefined {
 }
 
 /**
+ * What an analysis's error says. esbuild's own message starts "Build failed with N errors:", which names no cause, so
+ * the first error's text is used when the error carries one.
+ */
+export function failureOf(error: unknown): string {
+  const first = (error as { errors?: { text?: unknown }[] } | null)?.errors?.[0];
+  if (typeof first?.text === "string") return first.text;
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
  * Analyses `sources` concurrently and returns the results in their order. Every analysis finishes before the first
  * `MixedPackageError`, in the sources' order, is thrown, so the error does not depend on which analysis ends first.
  */
@@ -249,7 +259,7 @@ export async function analyseAll<S extends { readonly path: string }>(
     try {
       return { kind: "ok", value: await analyse(source) };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = failureOf(error);
       // Two copies of the main package fail the build, as a pin mismatch does; any other error only skips the example.
       if (error instanceof MixedPackageError) return { kind: "mixed", message: `${source.path}: ${message}` };
       return { kind: "failed", message };

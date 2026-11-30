@@ -1,0 +1,16 @@
+{
+  // Checks google-adk-check.ts and google-adk-local.ts against the SDK that verify/google-adk pins: bare imports
+  // resolve from that harness's node_modules, as the playground's bundler resolves them (nodePaths in bundle.ts). `paths`
+  // bypasses the package's `exports`, so the types are those of ADK's Node entry, which re-exports everything the browser
+  // entry declares (dist/types/common.d.ts) and more. It extends the harness's own base config rather than the
+  // packages' stricter one, because google-adk-check.ts copies ScriptedLlm verbatim from the harness's lib/check.ts,
+  // whose parameter property and cast the packages' flags reject.
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "customConditions": [],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": { "*": ["../../../../../verify/google-adk/node_modules/*"] }
+  },
+  "include": ["google-adk-check.ts", "google-adk-local.ts", "frame-check.ts"]
+}

@@ -11,13 +11,13 @@
 //
 // The replies are Qwen3 1.7B's own output on packages/sdk/examples/03-tool-loop.ts, as T81a recorded it
 // (docs/research/book/tool-calling-spike-run/results.jsonl): a tool call, then, once a tool result is in the
-// conversation, the answer. The weather tool of OpenAI Agents' and LangChain's listings has another name, so the
+// conversation, the answer. The tools of the OpenAI Agents, LangChain and Google ADK listings have other names, so the
 // stub names the call after the tool the request offers.
 
 const TOOL_CALL =
   '<think>\n\n</think>\n\n{"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}';
 // The call for any other tool the request offers, named after its first listing in the prompt: OpenAI Agents' weather
-// tool is `get_weather`, LangChain's streaming listing offers `lookup`.
+// tool is `get_weather`, LangChain's streaming listing offers `lookup` and ADK's session listing offers `remember`.
 const callFor = (name) =>
   `<think>\n\n</think>\n\n${JSON.stringify({ type: "tool_call", name, arguments: name === "get_weather" ? { city: "Lisbon" } : {} })}`;
 // The manual bridge's system prompt lists each offered tool as a `- name` line, and has no other line starting `- `.

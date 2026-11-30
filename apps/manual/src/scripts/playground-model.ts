@@ -57,12 +57,13 @@ import {
 import type { KeyValueStore, PanelManifest } from "../playground/panel-state.js";
 import { closeWhenLeft, element } from "./playground-dom.js";
 
-/** The harnesses whose listings can run on the local model: our SDK's, the AI SDK's, OpenAI Agents' and LangChain's. */
+/** The harnesses whose listings can run on the local model: every harness the playground bundles. */
 export const LOCAL_HARNESSES: ReadonlySet<string> = new Set([
   "packages/sdk",
   "verify/vercel-ai-sdk",
   "verify/openai-agents-sdk",
   "verify/langchain",
+  "verify/google-adk",
 ]);
 
 /** How long a run against the local model may take, once the model has loaded. */

@@ -55,6 +55,7 @@ export const PLAYGROUND_HARNESSES: ReadonlyMap<string, PlaygroundHarness> = new 
     },
   ],
   ["verify/langchain", { mainPackage: "langchain", checkShim: join(SHIMS, "langchain-check.ts") }],
+  ["verify/google-adk", { mainPackage: "@google/adk", checkShim: join(SHIMS, "google-adk-check.ts") }],
 ]);
 
 const EMPTY_MODULE = "export {};\n";
