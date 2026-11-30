@@ -3,19 +3,19 @@
 | Field | Value |
 | --- | --- |
 | ID | `T86a` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](../done/T83-playground-google-adk.md), [T84](../done/T84-playground-phone-sheet.md) |
+| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](../done/T83-playground-google-adk.md) |
 | Size | M |
 
 ## Goal
 
-Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
+Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](../ready/T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
 
 ## Context
 
-- The owner reviewed the design on 2026-11-28 (the "Manual playground designs" canvas, boards 6, 6b and 6c; the canvas is private, so this todo restates it). **Scope** below restates that design.
+- The owner reviewed the design on 2026-11-28 (the "Manual playground designs" canvas, boards 6, 6b, 6c and 6d; the canvas is private, so this todo restates it). **Scope** below restates that design. A check on 2026-11-30 found three differences, settled as follows. The canvas has no board 6e, although the tray's choice (C with B's download) cites one, so board 6d's C and B are the design. Board 6b still draws the header from before #537, so the card sits under the current header. Board 6b also shows a ✓/→ progress checklist, "(yours)" tags, an "Edited: 2 changes" count, highlighted changed lines and a dimmed set of other exercises; the owner kept the card to what **Scope** lists, so those go to a follow-up. Board 6 labels four steps but not the first one, which only names the file to edit, so a step's label is optional and an exercise's first step may go without.
 - The Exercises sections of `apps/manual/src/content/chapters/`. A count on 2026-11-28 found 59 exercises in 19 chapters, 3 or 4 in each:
   - 36 name an example file, and 23 name none (paper exercises, calculations and designs).
   - 9 cite a listing as `[[lst:…]]`, and each of those also names a file.
@@ -44,43 +44,55 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - **The paragraph split.** A long exercise splits into short paragraphs, one per step, each labelled in small caps (Predict, Run, Change, Answer), with the exercise's title in bold. No step runs past 60 words, and T86b applies the same rule.
 - **The exercise card.** The playground opened from an exercise shows a collapsible card with the exercise's steps and a "Back to the exercise" link. The file is editable and has a "Reset file" button, which is the editor's Reset button from [T80b](../done/T80b-playground-editor.md) shown in the card. The results show the reader's own new checks beside the file's own.
 - **The wording of "Run `pnpm test`".** It becomes "Press Run", and the clone-and-terminal route moves to one closing line. Board 6 of the canvas shows this wording, and the owner saw it on 2026-11-28. The exact words are a proposal, and each chapter's writing review settles them.
-- **On a phone.** The button opens the playground as a sheet ([T84](../done/T84-playground-phone-sheet.md)), and there only the scripted model runs. Both local models read "On a computer".
+- **On a phone: moved to T84 (the owner's choice, 2026-11-30).** T86a ships without the phone sheet, so on a narrow screen the button does what "Try it" does today. [T84](../done/T84-playground-phone-sheet.md) makes the exercise button open the sheet, where only the scripted model applies and the larger models read "On a computer".
 - **Chapter 3, `tools.md`**, reworded and split as above.
 
 **Out of scope**
 
-- The other 18 chapters ([T86b](T86b-exercises-rewritten-for-the-playground.md)).
+- The other 18 chapters ([T86b](../ready/T86b-exercises-rewritten-for-the-playground.md)).
 - Running a file that has no bundle. T86a and T86b do not add bundles for the Node-only harnesses or for `packages/gateway`; those exercises get "Run locally" and stay as they are. Of the 36 file exercises, 10 get only that: the 9 Node-only ones above and the gateway one, `05-switch-or-stay.ts`, until a todo adds gateway bundles. The other 26 get "Edit & run": the 24 for the AI SDK, OpenAI Agents, LangChain and Google ADK, and the 2 for `packages/sdk`.
 
 ## Tasks
 
-- [ ] Choose the markup, by the weighing in **Risks**, and record the choice in `apps/manual/README.md`.
-- [ ] Add the markup's plugin. It marks each button with the file's path and the pin of the chapter's tab, and checks each path against the bundle manifest and the no-bundle list (the Node-only files and the gateway example). A path that exists in the repository and is on neither list fails `check:book`. A path that exists nowhere in the repository, such as a scratch file the reader creates, gets no button and does not fail the build.
-- [ ] Render the button as an inline control that only shows once the manifest has loaded, and make it keyboard-reachable with an accessible name that includes the file's name.
-- [ ] Add "Run locally": show the command, copy it, and announce the copy to a screen reader.
-- [ ] Build the exercise card in the panel: the steps, "Back to the exercise", "Reset file", and the reader's new checks listed apart from the file's own.
-- [ ] Choose the markup for a labelled step that stays inside a list item, so the contract's "a list and nothing else" still holds. Style the small-caps labels in the book's tokens, in both themes.
-- [ ] Reword and split the three exercises of `tools.md`, one section at a time, with the fact-checks of **Rewording is book content** in Context.
-- [ ] Add Vitest tests for the plugin. They cover a button, no button, "Run locally", an existing path on neither list and a path that does not exist.
-- [ ] Add a Playwright check for the click, the card, Reset and "Back to the exercise".
+- [x] Choose the markup, by the weighing in **Risks**, and record the choice in `apps/manual/README.md`.
+- [x] Add the markup's plugin. It marks each button with the file's path and the pin of the chapter's tab, and checks each path against the bundle manifest and the no-bundle list (the Node-only files and the gateway example). A path that exists in the repository and is on neither list fails `check:book`. A path that exists nowhere in the repository, such as a scratch file the reader creates, gets no button and does not fail the build.
+- [x] Render the button as an inline control that only shows once the manifest has loaded, and make it keyboard-reachable with an accessible name that includes the file's name.
+- [x] Add "Run locally": show the command, copy it, and announce the copy to a screen reader.
+- [x] Build the exercise card in the panel: the steps, "Back to the exercise", "Reset file", and the reader's new checks listed apart from the file's own.
+- [x] Choose the markup for a labelled step that stays inside a list item, so the contract's "a list and nothing else" still holds. Style the small-caps labels in the book's tokens, in both themes.
+- [x] Reword and split the three exercises of `tools.md`, one section at a time, with the fact-checks of **Rewording is book content** in Context.
+- [x] Add Vitest tests for the plugin. They cover a button, no button, "Run locally", an existing path on neither list and a path that does not exist.
+- [x] Add a Playwright check for the click, the card, Reset and "Back to the exercise".
 
 ## Acceptance criteria
 
-- [ ] In `tools.md`, the OpenAI Agents file and its `[[lst:weather-run]]` reference each have an "Edit & run" button that opens the playground on `02-function-tool.ts` at the chapter tab's pin, and the Google ADK file has one.
-- [ ] The paper exercise has no button.
-- [ ] With JavaScript off, and with the manifest request failing (the Playwright check covers both), the page shows no button and the exercises read in full.
-- [ ] A file that runs only in Node gets "Run locally", which shows and copies `pnpm --filter ./verify/<sdk> test`. A fixture chapter in the tests covers all four Node-only harnesses.
-- [ ] The button is reachable by keyboard and its accessible name includes the file's name. "Run locally" announces the copy to a screen reader.
-- [ ] In `tools.md`, each step runs to 60 words or fewer, the steps say "Press Run" in place of "run `pnpm test`", and one closing line carries the terminal route.
-- [ ] On a phone viewport the button opens the sheet, and the larger models read "On a computer".
-- [ ] The exercise card appears when the playground opens from an exercise and not when it opens from the header, and "Back to the exercise" scrolls to the exercise and returns focus to the button.
-- [ ] A new `check()` the reader writes appears in the results beside the file's own checks, and "Reset file" restores the listing's source.
-- [ ] `check:book` passes. It fails for an exercise path that exists in the repository but is in neither the manifest nor the no-bundle list, and it passes for a path that exists nowhere, which gets no button.
-- [ ] Every claim in the reworded exercises has a row in `tools.md`'s fact-check log, and the writing review scores each exercise at or above the chapter's other sections.
+- [x] In `tools.md`, the OpenAI Agents file and its `[[lst:weather-run]]` reference each have an "Edit & run" button that opens the playground on `02-function-tool.ts` at the chapter tab's pin, and the Google ADK file has one.
+- [x] The paper exercise has no button.
+- [x] With JavaScript off, and with the manifest request failing (the Playwright check covers both), the page shows no button and the exercises read in full.
+- [x] A file that runs only in Node gets "Run locally", which shows and copies the tray's command for that example (`pnpm --filter ./verify/<sdk> exec node scripts/run-examples.mjs examples --only <id>`), so the check that runs the tray's routes covers it. A fixture chapter in the tests covers all four Node-only harnesses.
+- [x] The button is reachable by keyboard and its accessible name includes the file's name. "Run locally" announces the copy to a screen reader.
+- [x] In `tools.md`, each step runs to 60 words or fewer, the steps say "Press Run" in place of "run `pnpm test`", and one closing line carries the terminal route.
+- [x] The exercise card appears when the playground opens from an exercise and not when it opens from the header, and "Back to the exercise" scrolls to the exercise and returns focus to the button.
+- [x] A new `check()` the reader writes appears in the results beside the file's own checks, and "Reset file" restores the listing's source.
+- [x] `check:book` passes. It fails for an exercise path that exists in the repository but is in neither the manifest nor the no-bundle list, and it passes for a path that exists nowhere, which gets no button.
+- [x] Every claim in the reworded exercises has a row in `tools.md`'s fact-check log, and the writing review scores each exercise at or above the chapter's other sections.
 
 ## Tests
 
 Vitest tests for the plugin; a Playwright check, `check:playground-exercises`, for the button, the card, Reset, the focus return and the no-JavaScript page; the existing `check:book`.
+
+## Outcome
+
+T86a shipped on 2026-11-30, with these differences from the plan above.
+
+- **The editor opens on the whole file from an exercise.** An exercise asks for a `check()` or a script that sits outside any listing's lines, such as Chapter 3's first exercise, so the owner's rule of 2026-11-29, which made only the listing's lines editable, cannot hold there. The header's Playground and "Try it" still follow it. The editor already described a whole-file listing, so it needed no change beyond a wider line range.
+- **A check that fails stops the run.** The playground lists the checks that ran, with the failed one last and the summary "Stopped with an error". Chapter 3's exercises say a failed check stops the run, and tell the reader where to put a prediction.
+- **A recount cut the plan's 26 and 10 to 23 and 11.** Of the 34 exercises that name an existing example file, 23 get "Edit & run" and 11 get "Run locally". Two playground-harness files get "Run locally" because their examples cannot run in a browser: `13-computer-use-approval.ts` (replay only) and `15-write-crash-idempotency.ts` (it imports a Node built-in). Any file with no bundle gets "Run locally", whatever its harness.
+- **A build rule keeps buttons and bundles in step.** A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only the files its listings show. A replay-only example is the one exception.
+- **The tray's routes come from `src/exercises/routes.ts`, and `check:exercise-routes` runs them.** Copilot's three routes failed on macOS, because its runner needs Linux's `unshare`, so `routes-omitted.json` leaves them out until a Linux run passes. No CI workflow runs the check yet; a CI job for it is a follow-up.
+- **The phone sheet moved to T84** (the owner's choice), and the card keeps to what **Scope** lists. The progress ticks, the edit count, the highlighted lines and the dimmed other exercises of board 6b are a follow-up.
+- **The starters ship no lockfile.** Only the harness's own packages are pinned, so a reader's install resolves their dependencies on that day, which the starter's README says. A `minimum-release-age` rule failed `pnpm install` for Pi, whose schema package has only recent releases. A lockfile built with each starter is the follow-up.
+- **The rule has no opt-out directive yet.** To avoid a button, write the path in a code block.
 
 ## Docs to update
 
@@ -93,7 +105,7 @@ Vitest tests for the plugin; a Playwright check, `check:playground-exercises`, f
   - A rule over the paths already in the exercise items needs no new markup and cannot drift from the text. It also adds a button to every path it recognises, including one an exercise mentions only to warn the reader off, and the author has no opt-out unless we add one.
   - We propose the rule, limited to the first mention of each `examples/` file in an exercise item, with the directive as the opt-out and as the way to add a button the rule misses. The owner can overrule this before T86a starts, and T86b uses whichever T86a ships.
 - **"Listing" or every example file.** The owner wrote "where the exercises mention a listing". An exercise usually names the listing's file rather than its `[[lst:…]]` reference, so the button goes on both. The rule is broader than the owner's words, and the owner can narrow it.
-- **The editor works on a phone, in emulation.** T84 found the editor works in the sheet in Chrome's phone emulation, so an exercise step that needs an edit can run there. No real phone has run it. Test the editor on a real phone before the exercises rely on it.
+- **A phone may be read-only.** T84 lets the sheet run listings read-only if the editor does not work on a phone. The button still opens it there, and an exercise step that needs an edit says "On a computer" on a phone.
 - **Scratch files.** Three exercises name a file the reader creates (see Context). Each gets no button on that file, and its reworded step says which existing example to copy. The three, re-read in the chapters: `zz-recall.ts` copies the `bm25` function from [[lst:bm25]], whose file is `verify/vercel-ai-sdk/examples/17-keyword-retrieval.ts`, so the step names that file; `zz-fork-compact.ts` copies the setup of `verify/pi/examples/06-compaction.ts`, a Node-only file that gets "Run locally"; and `10-haiku-usage.ts` copies `verify/vercel-ai-sdk/examples/10-streaming-usage.ts`, which gets "Edit & run". The panel edits an example in place, so for that last step "Reset file" replaces the clean-up. T86b rewords all three.
 - **The gateway example has no bundle.** `packages/gateway/examples/05-switch-or-stay.ts` gets "Run locally" until a follow-up todo bundles `packages/gateway` examples. Propose that todo when T86a ships, and drop the "Run locally" for the file when it lands.
 - **Exercises that need more than one file.** Some exercises touch `lib/check.ts` or read a `results/` transcript. In the playground the editable file is one example, and the transcript is the panel's result view. T86a lists any exercise this changes, and rewords it rather than leaving a step the reader cannot do.
@@ -102,9 +114,9 @@ Vitest tests for the plugin; a Playwright check, `check:playground-exercises`, f
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

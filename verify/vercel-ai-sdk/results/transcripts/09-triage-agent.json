@@ -180,18 +180,24 @@
     {
       "kind": "check",
       "line": 65,
-      "message": "the agent returns a typed triage record",
+      "message": "the typed triage record carries a summary",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 69,
-      "message": "three model calls in all: lookup, refund request, final answer",
+      "line": 66,
+      "message": "the agent returns the scripted triage record",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 70,
+      "line": 71,
+      "message": "three model calls: lookup, refund, answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 72,
       "message": "the final call asks for JSON",
       "pass": true
     }

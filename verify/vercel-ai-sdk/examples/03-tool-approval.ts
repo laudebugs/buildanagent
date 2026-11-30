@@ -45,8 +45,11 @@ async function decide(approved: boolean) {
 
 {
   const { second, executed, requests } = await decide(true);
-  check(JSON.stringify(executed) === '["A-1"]', "approved: the tool runs exactly once on the second call");
-  check(requests.length === 2 && second.text === "Done.", "approved: the model then answers");
+  check(JSON.stringify(executed) === '["A-1"]', "approved: the tool runs exactly once on the second call", {
+    script: true,
+  });
+  check(requests.length === 2 && second.text.length > 0, "approved: the model then answers");
+  check(second.text === "Done.", "approved: the model answers with the scripted text", { script: true });
 }
 {
   const { second, executed, requests } = await decide(false);
@@ -56,7 +59,8 @@ async function decide(approved: boolean) {
     JSON.stringify(toolMsg).includes("execution-denied"),
     "denied by the user: the model sees an execution-denied result",
   );
-  check(second.text === "Done.", "denied by the user: the model can still answer");
+  check(second.text.length > 0, "denied by the user: the model can still answer");
+  check(second.text === "Done.", "denied by the user: the model answers with the scripted text", { script: true });
 }
 {
   const executed: string[] = [];
@@ -78,5 +82,8 @@ async function decide(approved: boolean) {
   });
   const result = await agent.generate({ prompt: "Delete temp.txt" });
   check(executed.length === 0, "'denied' policy: the tool never runs");
-  check(result.text === "I can't delete files.", "'denied' policy: the loop continues without asking");
+  check(result.steps.length >= 2 && result.text.length > 0, "'denied' policy: the loop continues without asking");
+  check(result.text === "I can't delete files.", "'denied' policy: the model answers with the scripted text", {
+    script: true,
+  });
 }

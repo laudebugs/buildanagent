@@ -33,6 +33,7 @@ export const EXCLUDED = new Map([
  */
 export const EXCLUDED_FOLDERS = new Map([
   ["playground/", "the optional playground, which loads from the network when a reader runs an example"],
+  ["starters/", "the starter zips a reader downloads to run an exercise on their machine, which reading never needs"],
 ]);
 
 /** Whether a file of dist/, by its relative path with either separator, sits in an excluded folder. */

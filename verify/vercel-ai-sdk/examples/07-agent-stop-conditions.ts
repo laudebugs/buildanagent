@@ -15,10 +15,13 @@ const warnings: string[] = [];
 {
   const { model, requests } = forever();
   const result = await new ToolLoopAgent({ model, tools: { ping } }).generate({ prompt: "Loop." });
-  check(result.steps.length === 20 && requests.length === 20, "default: the agent stops after 20 steps");
+  check(result.steps.length === 20 && requests.length === 20, "default: the agent stops after 20 steps", {
+    script: true,
+  });
   check(
     warnings.some((w) => w.includes("default stopWhen condition, isStepCount(20)")),
     "default: hitting the cap logs a warning",
+    { script: true },
   );
 }
 {
@@ -29,7 +32,7 @@ const warnings: string[] = [];
     prompt: "Loop.",
   });
   // #endregion
-  check(result.steps.length === 3, "isStepCount(3) stops after 3 steps");
+  check(result.steps.length === 3, "isStepCount(3) stops after 3 steps", { script: true });
   check(warnings.length === 0, "an explicit stopWhen logs no warning");
 }
 {
@@ -47,6 +50,6 @@ const warnings: string[] = [];
   });
   const result = await agent.generate({ prompt: "Answer." });
   // #endregion
-  check(result.steps.length === 2, "hasToolCall('finalAnswer') stops right after that tool's step");
-  check(result.staticToolResults.at(-1)?.output === "42", "the final tool result is on the result");
+  check(result.steps.length === 2, "hasToolCall('finalAnswer') stops right after that tool's step", { script: true });
+  check(result.staticToolResults.at(-1)?.output === "42", "the final tool result is on the result", { script: true });
 }

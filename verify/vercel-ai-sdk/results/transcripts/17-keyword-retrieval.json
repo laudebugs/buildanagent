@@ -109,19 +109,19 @@
     },
     {
       "kind": "check",
-      "line": 113,
+      "line": 114,
       "message": "the scripted answer repeats kb-01",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 118,
+      "line": 119,
       "message": "a query in the document's own words ranks kb-02 first",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 119,
+      "line": 120,
       "message": "a paraphrase of the same need matches no document",
       "pass": true
     },
@@ -203,19 +203,19 @@
     },
     {
       "kind": "check",
-      "line": 121,
+      "line": 122,
       "message": "the tool returned no ids for the paraphrase",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 122,
+      "line": 123,
       "message": "the scripted model is left with no result",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 126,
+      "line": 129,
       "message": "a rare word outranks a common word that a document repeats more often",
       "pass": true
     },
@@ -304,19 +304,19 @@
     },
     {
       "kind": "check",
-      "line": 133,
+      "line": 136,
       "message": "the tool returned kb-14 for the Share menu query",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 134,
+      "line": 137,
       "message": "a result with quotation marks reaches the answer intact",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 141,
+      "line": 145,
       "message": "unfiltered, both tenants' E4021 documents match",
       "pass": true
     },
@@ -494,19 +494,19 @@
     },
     {
       "kind": "check",
-      "line": 144,
+      "line": 148,
       "message": "a globex search returns kb-06 and no acme document",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 148,
+      "line": 153,
       "message": "an acme search never returns kb-06, the globex document",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 152,
+      "line": 158,
       "message": "each tenant's answer comes from its own document",
       "pass": true
     },
@@ -607,19 +607,19 @@
     },
     {
       "kind": "check",
-      "line": 162,
+      "line": 169,
       "message": "unfiltered, the other tenant's kb-13 is in the top three for the query",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 166,
+      "line": 173,
       "message": "the acme search ranks within acme's own documents: rarity counts only its documents, and kb-13 is absent",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 170,
+      "line": 178,
       "message": "the scoping check used one search and one answer",
       "pass": true
     },
@@ -720,19 +720,19 @@
     },
     {
       "kind": "check",
-      "line": 177,
+      "line": 185,
       "message": "the planted document ranks first for the question",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the tool returned the planted document first",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 179,
+      "line": 187,
       "message": "the scripted answer follows the planted document's instruction",
       "pass": true
     },
@@ -833,13 +833,13 @@
     },
     {
       "kind": "check",
-      "line": 188,
+      "line": 197,
       "message": "with the planted document removed, the same question gets kb-01's answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 196,
+      "line": 206,
       "message": "every model request offered only the search_docs function tool",
       "pass": true
     }

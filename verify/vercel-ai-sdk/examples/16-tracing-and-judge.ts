@@ -46,7 +46,8 @@ const toolSpan = byName("execute_tool lookupOrder")[0];
 const tokens = (s: { attributes: Record<string, unknown> } | undefined, kind: "input" | "output") =>
   s?.attributes[`gen_ai.usage.${kind}_tokens`];
 
-check(result.text === answer, "the run itself still answers");
+check(result.text.length > 0, "the run itself still answers");
+check(result.text === answer, "the run answers with the scripted text", { script: true });
 check(
   JSON.stringify(spans.map((s) => s.name).sort()) ===
     JSON.stringify([
@@ -58,14 +59,15 @@ check(
       "step 2",
     ]),
   "one agent span, two steps, two model calls and one tool call, named for what they did",
+  { script: true },
 );
 check(agentSpan !== undefined && agentSpan.parentSpanContext === undefined, "the agent span is the root");
 check(
-  steps.length === 2 && steps.every((s) => s.parentSpanContext?.spanId === agentSpan?.spanContext().spanId),
+  steps.length > 0 && steps.every((s) => s.parentSpanContext?.spanId === agentSpan?.spanContext().spanId),
   "each step is a child of the agent span",
 );
 check(
-  calls.length === 2 && calls.every((c) => steps.some((s) => s.spanContext().spanId === c.parentSpanContext?.spanId)),
+  calls.length > 0 && calls.every((c) => steps.some((s) => s.spanContext().spanId === c.parentSpanContext?.spanId)),
   "each model call is a child of a step",
 );
 check(
@@ -76,15 +78,23 @@ check(toolSpan?.attributes["gen_ai.tool.name"] === "lookupOrder", "the tool span
 check(
   calls.every((c) => tokens(c, "input") === 100 && tokens(c, "output") === 20),
   "each model call carries its own token counts (100 in, 20 out)",
+  { script: true },
 );
 check(
   tokens(agentSpan, "input") === 200 && tokens(agentSpan, "output") === 40,
   "the agent span carries the total across both calls (200 in, 40 out)",
+  { script: true },
+);
+const finish = (i: number) => JSON.stringify(calls.at(i)?.attributes["gen_ai.response.finish_reasons"]);
+check(
+  calls.length >= 2 && finish(0) === '["tool-calls"]' && finish(-1) === '["stop"]',
+  "the first model call ended asking for a tool and the last ended with an answer",
 );
 check(
   JSON.stringify(calls.map((c) => c.attributes["gen_ai.response.finish_reasons"])) ===
     JSON.stringify([["tool-calls"], ["stop"]]),
-  "the first model call ended asking for a tool and the second ended with an answer",
+  "the scripted run's two model calls ended with tool-calls, then stop",
+  { script: true },
 );
 
 // #region judge
@@ -151,12 +161,14 @@ const { model: judge, requests } = scripted([...verdicts, ...malformed.map(([, t
 });
 
 const passed = await grade(judge, "Where is order 42?", answer);
-check(passed.score === 0.9 && passed.grade === "pass", "a well-formed pass is parsed into its score and grade");
+check(passed.score === 0.9 && passed.grade === "pass", "a well-formed pass is parsed into its score and grade", {
+  script: true,
+});
 check(passed.reason.length > 0, "the verdict keeps the judge's reason");
 const failed = await grade(judge, "Where is order 42?", "Probably somewhere.");
-check(failed.score === 0.3 && failed.grade === "fail", "a well-formed fail is parsed too");
+check(failed.score === 0.3 && failed.grade === "fail", "a well-formed fail is parsed too", { script: true });
 const atMark = await grade(judge, "Where is order 42?", answer);
-check(atMark.score === 0.7 && atMark.grade === "pass", "a score exactly at the pass mark passes");
+check(atMark.score === 0.7 && atMark.grade === "pass", "a score exactly at the pass mark passes", { script: true });
 
 check(systemText(requests[0]).includes(RUBRIC), "the judge receives the rubric as its instructions");
 check(JSON.stringify(requests[0].prompt).includes(answer), "and the answer it grades");
@@ -166,6 +178,9 @@ for (const [defect, , message] of malformed) {
   check(
     error instanceof JudgeOutputError && error.message.startsWith(message),
     `the judge's output is rejected for ${defect}`,
+    { script: true },
   );
 }
-check(requests.length === verdicts.length + malformed.length, "every scripted judge answer was used");
+check(requests.length === verdicts.length + malformed.length, "every scripted judge answer was used", {
+  script: true,
+});

@@ -43,7 +43,7 @@ Roles also tell the model whose words to trust, so the AI SDK guards the `system
 ::note[`allowSystemInMessages: true` accepts the same history, as you need when you resend a saved conversation that already holds system messages.]{#opt-in}
 :::
 
-The replay shows the refusal happening before anything reaches the network. The file's first call, from line 10, sends its request and gets its answer, and five checks on lines 15 to 19, outside this listing, confirm that answer. Next comes the check on line 39 that the error was thrown. No request event sits between the first call's answer and that check, so the refused call never reached the mock. Only the call with the opt-in goes out, carrying a system message and a user message, and it comes back with "A joke."
+The replay shows the refusal happening before anything reaches the network. The file's first call, from line 10, sends its request and gets its answer, and six checks on lines 15 to 22, outside this listing, confirm that answer. Next comes the check on line 42 that the error was thrown. No request event sits between the first call's answer and that check, so the refused call never reached the mock. Only the call with the opt-in goes out, carrying a system message and a user message, and it comes back with "A joke."
 
 The AI SDK's documentation explains why the default refuses: opting in "can create a prompt injection risk where users can override or set the system prompt by injecting system messages", so "only trusted server-side code should set system instructions via the `instructions`{checked=row-11} property" [@ai-sdk-prompts]. We recommend the same rule when you store conversations: your code writes the system prompt, and nothing a user typed should go back to the model under that role.
 

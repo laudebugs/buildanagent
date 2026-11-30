@@ -108,6 +108,13 @@ test("a clean artifact unpacks byte for byte, with main's _headers in place of i
   assert.equal(readFileSync(join(dist, "_headers"), "utf8"), readFileSync(MAIN_HEADERS, "utf8"));
 });
 
+test("the starter zips under starters/ stage byte for byte, as any other asset", () => {
+  const dist = freshDir();
+  const starter = zip([{ name: "buildanagent-pi/README.md", data: "# Starter\n" }]);
+  stageZip(zip([...SITE, { name: "starters/buildanagent-pi.zip", data: starter }]), dist, MAIN_HEADERS);
+  assert.deepEqual(readFileSync(join(dist, "starters/buildanagent-pi.zip")), starter);
+});
+
 test("an artifact without its own _headers still gets main's", () => {
   const dist = freshDir();
   stageZip(zip(SITE.filter((entry) => entry.name !== "_headers")), dist, MAIN_HEADERS);

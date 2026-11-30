@@ -217,6 +217,32 @@ The contract this chapter set out to write has four clauses. The model reads a n
 
 ## Exercises
 
-1. **Write an error that says what to try next, and watch the retry.** In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make the weather tool's `execute` throw for any city other than "Lisbon", and script the model to call `get_weather` with "Lisboa" first, then with "Lisbon", then to answer. Before you run anything, predict what the model reads after the first call, and write the prediction as a `check()` on the second request, as the file's own checks do. Run `pnpm test` in `verify/openai-agents-sdk` and read the first tool result in `results/transcripts/02-function-tool.json`, the file the replay of [[lst:weather-run]] plays. Then add an `errorFunction`{checked=row-31} that returns the error's message and the advice to use the city's English name, update your check, and run the tests again. What changed in the transcript, and what would a real model now have to go on? Restore the file and its results with `git checkout` when you are done.
-2. **Take identity out of the schema.** In `verify/google-adk/examples/01-function-tool.ts`, give the session a "user:customer_id" of "cust-42" where the example creates it with `createSession`{checked=row-56}, and script the model's first call to send `{ orderId: "B-7", customerId: "cust-999" }`. Change `execute` to take ADK's `Context` as its second argument, read the customer from its state, and return an error that follows this chapter's advice for any order that customer does not own; treat "B-7" as such an order. Predict which keys `execute` receives and what the model reads, write both as checks, and run `pnpm test` in `verify/google-adk`. Which check from the original file now fails, and why is that failure correct?
-3. **Redesign a set of tools on paper.** A shop exposes `list_orders(customer_email)`{checked=row-66}, `get_order(order_id)`{checked=row-66} and `refund_order(order_id, amount)`{checked=row-66} to its support agent. Rewrite the set for an agent that serves the signed-in customer: say how many tools you keep and why, name each one with a namespace, write each schema without an identity field, and write the error each returns when the order belongs to someone else. Which of your tools can be marked read-only?
+1. **Write an error that says what to try next, and watch the retry.**
+
+   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw for any city but "Lisbon" before it records the call in `calls`. Script the model to call `get_weather` with "Lisboa", then "Lisbon", then to answer.
+
+   :step[Predict] What does the model read after the first call? Write your prediction as a `check()` on the model's second request, at the end of the file. Just above it, add a `console.log` of `model.calls[1].request.input.at(-1)`{checked=row-168}, so Run shows the real answer even when your check fails.
+
+   :step[Run] Press Run and open Console under the results. A wrong prediction stops the run. Run lists your check last as Failed, and the checks after it do not run. To compare with the unedited run, see [[lst:weather-run]].
+
+   :step[Change] Add an `errorFunction`{checked=row-31} that returns the error's message and the advice to use the city's English name. Update your check and press Run again.
+
+   :step[Answer] What changed in the console, and what would a real model now have to go on? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk`, read the first result the model got in `results/transcripts/02-function-tool.json`, and restore both files with `git checkout`.
+2. **Take identity out of the schema.**
+
+   In `verify/google-adk/examples/01-function-tool.ts`, give the session a "user:customer_id" of "cust-42" where the example creates it with `createSession`{checked=row-56}. Script the model's first call to send `{ orderId: "B-7", customerId: "cust-999" }`.
+
+   :step[Change] Change `execute` to take ADK's `Context` as its second argument and read the customer from its state. Return an error that follows this chapter's advice for any order that customer does not own, and treat "B-7" as such an order.
+
+   :step[Predict] Which keys does `execute` receive, and what does the model read? Write both as `check()` calls above the file's own checks, then press Run. A check of yours that fails stops the run before the file's own checks, so fix it first.
+
+   :step[Answer] Which of the file's own checks now shows as Failed, and why is that failure correct? Press Reset file in the card to put the file back.
+
+   Prefer a terminal? Run `pnpm test` in `verify/google-adk`, where the failed check stops the run, and restore the file with `git checkout`.
+3. **Redesign a set of tools on paper.**
+
+   A shop exposes `list_orders(customer_email)`{checked=row-66}, `get_order(order_id)`{checked=row-66} and `refund_order(order_id, amount)`{checked=row-66} to its support agent. Rewrite the set for an agent that serves the signed-in customer: say how many tools you keep and why, and name each one with a namespace.
+
+   Write each schema without an identity field, and write the error each returns when the order belongs to someone else. Which of your tools can be marked read-only?

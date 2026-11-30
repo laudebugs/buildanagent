@@ -19,10 +19,11 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist",
+    "build": "astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && tsx scripts/starters-build.ts dist && node scripts/offline-build.mjs dist",
     "icons": "node scripts/generate-icons.mjs",
     "check:offline": "node scripts/offline-browser-check.mjs",
     "check:playground": "node scripts/playground-check.mjs",
+    "check:exercise-routes": "node scripts/exercise-routes-check.mjs",
     "check:playground-panel": "node scripts/playground-panel-check.mjs",
     "check:playground-phone": "node scripts/playground-phone-check.mjs",
     "check:playground-local-model": "node scripts/playground-local-model-check.mjs",
@@ -52,7 +53,8 @@
     "anatomy:css": "tsx scripts/generate-anatomy-css.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/playground/shims/tsconfig.json && tsc -p src/playground/shims/tsconfig.vercel-ai-sdk.json && tsc -p src/playground/shims/tsconfig.openai-agents-sdk.json && tsc -p src/playground/shims/tsconfig.langchain.json && tsc -p src/playground/shims/tsconfig.google-adk.json && tsc -p src/playground/shims/tsconfig.google-adk-check.json && tsc -p spikes/tool-calling/example-shims/tsconfig.json",
     "test": "vitest run && node --test scripts/*.test.mjs && tsx scripts/switch-report.ts",
-    "check:playground-editor": "node scripts/playground-editor-check.mjs"
+    "check:playground-editor": "node scripts/playground-editor-check.mjs",
+    "check:playground-exercises": "node scripts/playground-exercises-check.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.8",

@@ -8,7 +8,7 @@ Run each from the repo root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm --filter @buildanagent/manual build` | Builds the site into `apps/manual/dist/`, indexes the chapters with Pagefind, then bundles the playground's examples into `dist/playground/` and writes the offline worker `sw.js` and its file list `offline-manifest.json` |
+| `pnpm --filter @buildanagent/manual build` | Builds the site into `apps/manual/dist/`, indexes the chapters with Pagefind, then bundles the playground's examples into `dist/playground/`, zips one starter per harness into `dist/starters/` and writes the offline worker `sw.js` and its file list `offline-manifest.json` |
 | `pnpm --filter @buildanagent/manual dev` | Serves the site locally while you edit |
 | `pnpm --filter @buildanagent/manual test` | Runs the offline tests, including one full build into a temporary folder, made by the Vitest global setup `test/built-book.ts` and shared by `test/build.test.ts` and `test/offline-build.test.ts` |
 | `pnpm --filter @buildanagent/manual typecheck` | Type-checks the app's TypeScript with the root `tsc` setup |
@@ -25,6 +25,7 @@ Run each from the repo root.
 | `pnpm --filter @buildanagent/manual check:header` | Drives the sticky header in Chromium (and WebKit when installed), at desktop size and as an iPhone 14, against the built book; `--shots <folder>` saves screenshots; needs Playwright and a build |
 | `pnpm --filter @buildanagent/manual check:reading` | Loads the built book in Chromium with each typeface pairing and text size stored, on a desktop and as an iPhone 14, and checks fonts, requests, sizes, sideways scroll, the header and axe; `--all` checks every page, `--shots <folder>` saves screenshots; needs Playwright and a build |
 | `pnpm --filter @buildanagent/manual check:settings` | Drives the reading settings panel in Chromium on a desktop and as an iPhone 14: opening and closing by click, keyboard and Escape, each pairing and size, a reload, Reset, the phone sheet, 150% at 390 px and axe; then builds a test book and checks that a chosen pairing's fonts work offline. `--shots <folder>` saves screenshots and `--no-offline` skips the second build; needs Playwright and a build |
+| `pnpm --filter @buildanagent/manual check:exercise-routes` | Runs each route of the exercise tray end to end, with the commands the book prints, for one example of each harness and package; needs an installed checkout and the package registry, and takes about 5.5 minutes on a laptop with a warm pnpm store ([below](#how-to-run-checkexercise-routes)) |
 | `pnpm --filter @buildanagent/manual offline:verify <origin>` | Compares a deployed copy of the book with its own `/offline-manifest.json`, file by file, and reports rewritten and failed files |
 | `pnpm --filter @buildanagent/manual exec wrangler dev` | Serves the built `dist/` locally as Cloudflare would, with the `_headers` rules and the 404 page; it needs no Cloudflare login |
 
@@ -49,6 +50,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin and runs the open tab. Its header and the row under it stay in view as the content scrolls, and the SDK tabs fall back to marks on a narrow panel. It resizes, folds and restores, makes the page `inert` under a covering panel, and survives storage that throws and a failing manifest, in both themes. While the panel docks beside the chapter, a card replaces the listing it shows; Show here and Hide it swap them, and a folded, widened, too-narrow or closed panel leaves the listing in place | 20 s |
 | `check:playground-phone` | Build | The playground on an emulated phone (390 by 844, touch input, a coarse pointer), in both themes. Try it and the toolbar's button open a sheet from the bottom edge, with a handle and a scrim and no sideways scroll. The sheet runs the scripted model and edits a listing. The picker marks both local models "On a computer", and no download starts. A swipe down on the handle, a tap on the scrim and Close each close it. The screen decides what a phone is: a phone held sideways still counts, and a tablet does not | 10 s |
 | `check:playground-editor` | Build | The playground editor edits only the listing's lines, colours the eight kinds in both themes, shows a type error as a squiggle and a strip row, completes and hints, runs an edit through esbuild after the 7A notice, and loads none of it until the playground opens | 24 s |
+| `check:playground-exercises` | Build | An exercise's "Edit & run" and "Run locally" buttons show once the manifest loads, the playground opens on the exercise's file with its card and the whole file editable, a check the reader adds runs beside the file's own, and Reset file restores the book's file, in both themes | not yet timed |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
 | `check:save-offline` | Own book | The footer's save control saves the book and reads it offline | 14 s |
@@ -775,7 +777,7 @@ A reader's browser can run the examples that a listing shows from five harnesses
 
 ### The build bundles each runnable example once
 
-`scripts/playground-build.ts` runs after Pagefind and before the offline step, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` in `src/playground/bundle.ts`, and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-29 it bundles 64 examples and skips 12, and it prints each skipped one with its reason, which the manifest also records.
+`scripts/playground-build.ts` runs after Pagefind and before the starters and offline steps, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && tsx scripts/starters-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` in `src/playground/bundle.ts`, and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-29 it bundles 64 examples and skips 12, and it prints each skipped one with its reason, which the manifest also records.
 
 An example is runnable when it passes four tests.
 
@@ -1120,6 +1122,41 @@ pnpm --filter @buildanagent/manual check:playground-editor -- --channel chrome
 
 In the light theme and in the dark, the check first proves the download rules: a page that never opens the playground downloads none of the editor, TypeScript or esbuild, and opening it loads the first two but not esbuild. It then checks the layout. The toolbar sits below the editor with Run, Reset, Format and Wrap lines in that order, the gutter bar marks exactly the listing's lines, the caption is present, and the editor's `aria-describedby` resolves inside its own shadow root. A focused editor shows a 2 px accent ring drawn on its host, `.playground__editor:focus-within`, so the ring surrounds the gutter. The check also requires that CodeMirror draws no second ring inside the shadow root. A separate pass checks the ring's pixels. It screenshots a strip across each of the host's four edges, and every line of pixels that crosses an edge must hold exactly 2 CSS px of the accent colour, so a thicker ring, or an accent element beside the edge, fails. That pass runs in every palette of `themes.css`, in both schemes, at device pixel ratios 1 and 2. Next it types. Only the listing's lines accept keystrokes, and an added line joins the marked lines. Keywords, strings, comments and names show four different colours, and a type error draws a squiggle and a strip row that a fix clears. Completion works with the arrow keys and Enter, and both the hover hint and the cursor hint on an error appear. The check then reads the 7A notice and the progress bar, holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. It runs an edit whose result changes, with each check labelled by its line and "outside this listing" for the checks after it. Then a missing import must appear in the strip, Reset must restore the book's text and Tab must leave the editor. Last, with the editor's script blocked, the editor-only controls must stay hidden and Run must still run the listing as printed, every check holding.
 
+### An exercise opens the playground on its file
+
+An exercise that names an example file gets a button that opens the playground on that file. The build marks the file, and the page script decides, once the playground's manifest has loaded, what the button offers. Without JavaScript, or when the manifest fails, every button stays hidden and the exercise reads as plain text.
+
+#### The markup is a rule over the exercise's text, plus a step label
+
+`src/markdown/rehype-exercises.ts` runs after the numbering plugin. In each exercise it leaves a hidden `button.exercise-run` after the first mention of every inline-code path, such as `verify/openai-agents-sdk/examples/02-function-tool.ts`. It does the same after every `[[lst:…]]` link to a listing of an example file. A path that exists nowhere in the repository, such as a scratch file the reader creates, gets no button. A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only what its listings show and the button would otherwise offer "Run locally" where "Edit & run" was meant. An exercise has no opt-out yet: write the path in a code block, or leave it out of the sentence.
+
+`:step[Predict]` opens a paragraph of an exercise with a small-caps label. Use one or two capitalised words; the book's exercises use Predict, Run, Change and Answer. A label outside an exercise, or not at the start of a paragraph, fails `check:book`. An exercise that has at least one label also keeps every paragraph to 60 words, the label and the bold title not counted, so a step stays short enough to follow while the reader works. An exercise with no label keeps whatever length it has until its chapter is reworded. The contract that the Exercises section holds only a list still stands, because every paragraph sits inside its list item.
+
+```md
+1. **Write an error that says what to try next.**
+
+   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw for any city but "Lisbon".
+
+   :step[Predict] Decide what the model reads after the first call, and write it as a `check()`.
+
+   :step[Run] Press Run and read your check beside the file's own.
+```
+
+#### What each button offers
+
+A file with a bundle in the manifest gets "Edit & run". Pressing it opens the playground on that file: the exercise's card sits above an editor on the whole file, because an exercise may ask for a check or a script that no listing shows, where a header-opened playground edits only the listing's lines. Any other example gets "Run locally", which shows the command that runs that example on the reader's machine, the one the tray prints, with a Copy button that announces the copy to a screen reader. Escape closes the command and returns focus to the button.
+
+The card repeats the exercise's number, title and steps, so the reader keeps them in view beside the editor. "Back to the exercise" scrolls to the exercise and focuses the button that opened the playground. When the panel covers the page, Back to the exercise closes the panel, and focus returns to the same button. "Reset file" presses the editor's Reset and is disabled whenever the editor's Reset is. The results mark a check the reader wrote, which is one whose message the book's file does not hold, with "your check".
+
+#### How to run `check:playground-exercises`
+
+Build the book first, then run the check. It needs Playwright's Chromium, as the other checks do, and loads Playwright through `scripts/lib/browser-check.mjs`.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-exercises
+```
+
 ### A local model answers all five harnesses' listings on the reader's device
 
 A listing of our own SDK (`packages/sdk`) can run its loop against Qwen3 1.7B instead of its scripted model, because T81b put a model in the reader's browser behind the playground. T81d and T81e do the same for the AI SDK (`verify/vercel-ai-sdk`), OpenAI Agents (`verify/openai-agents-sdk`) and LangChain (`verify/langchain`), and T83 for Google ADK (`verify/google-adk`) ([book plan BK25](../../docs/plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open)). The engine is WebLLM 0.2.89 in a worker on the book's page, and every tool call goes through the manual JSON bridge that T81a measured ([its report](../../docs/research/book/tool-calling-on-small-browser-models.md)). Nothing of the local model loads until the reader confirms a download in the setup dialog below.
@@ -1235,12 +1272,14 @@ Qwen3 1.7B ran six of the AI SDK's tool-calling listings once each on 2026-11-29
 
 | Listing | Finished | Checks | What went wrong | Time |
 | --- | --- | --- | --- | --- |
-| `02-tool-loop.ts` | Yes, 5 model calls | 7 held, 3 not held | Nothing in the loop. The checks that failed compare the scripted text, and the invalid-input case got valid input from the model | 9.5 s |
+| `02-tool-loop.ts` | Yes, 5 model calls | 5 held, 8 script only (T90d's marks; 7 held, 3 not held on 2026-11-29) | Nothing in the loop. The checks that compared the scripted text or needed the script's bad call now read Script only, and the model sent valid input in the invalid-input case | 9.5 s |
 | `03-tool-approval.ts` | Yes, 6 model calls | 8 held, 3 not held | Nothing in the loop; the model answered differently after each approval | 9.5 s |
 | `04-prepare-step.ts` | Yes, 2 model calls | 6 held, 1 not held | The last step offers no tools, so the bridge asks for plain text, but the model still wrote the protocol's `{"type":"answer",…}` envelope, which became the answer | 6.0 s |
 | `07-agent-stop-conditions.ts` | Yes, 6 model calls | 2 held, 4 not held | The model answered in fewer steps than the script, so the step-cap checks failed | 9.7 s |
 | `08-mcp-tools.ts` | Yes, 2 model calls | 3 held, 1 not held | Nothing; only the exact-text check failed | 5.5 s |
 | `09-triage-agent.ts` | No, stopped after 3 model calls | 5 held, then the error | `AI_NoObjectGeneratedError`: the final step asks for structured output, which the bridge ignores, so the model's prose answer failed to parse | 7.5 s |
+
+On 2026-11-30, T90d reran `02-tool-loop.ts`, `03-tool-approval.ts` and `10-streaming-usage.ts` five times each on the same model, after marking the AI SDK's script-only checks. Every run of a listing read alike: `02` "5 checks held, 8 script only", `03` "10 checks held, 4 script only" and `10` "2 checks held, 9 script only".
 
 Each time runs from Run to the results, and includes loading the cached weights into a fresh engine worker, because each listing opened its own page. Only the first run showed the setup dialog. Every request went to `127.0.0.1:47181` (216 requests), because the weights, the configs and the library all came from the profile's cache; no request was blocked and Chrome logged no content security policy violation. Free memory read 44% before the runs and 29% at its lowest, and swap grew from 4,797 MB to 7,578 MB, so the guard (under 25% free, or more than 4 GB of swap growth) never fired.
 
@@ -1316,6 +1355,43 @@ pnpm --filter @buildanagent/manual check:playground-picker -- --channel chrome -
 ```
 
 `--shots` saves the picker and the dialog in both themes.
+
+## An exercise runs on the reader's machine by one of three routes, and each printed command has run
+
+Under an exercise that names an example file, the tray "Run this exercise on your machine" offers up to three routes. A package example has no zip, so it gets two, and a route that fails `check:exercise-routes` is left out. Every command it prints comes from one generator, `src/exercises/routes.ts`, and `check:exercise-routes` runs those same commands end to end. A route that fails that run is left out of the tray rather than shown broken.
+
+The three routes end in the same run of one example, offline against the harness's mock model:
+
+| Route | What the reader runs |
+| --- | --- |
+| I have a clone | `pnpm --filter ./verify/<sdk> exec node scripts/run-examples.mjs examples --only <id>` from the clone's root, then `git checkout -- <path>` to undo an edit. A package example runs its one test instead: `pnpm --filter ./packages/<pkg> exec vitest run test/book-examples.test.ts -t <id>.ts` |
+| Clone only this | A blobless sparse clone, `git sparse-checkout set <dir> scripts apps/manual/src/data`, `pnpm install --frozen-lockfile --filter ./<dir>... --filter buildanagent`, then the same run. A package example checks out and installs all of `packages/` (`--filter "./packages/**"`), because it loads our other packages from source |
+| Download zip | The harness's starter zip, `pnpm install`, then `pnpm run example <id>`. Package examples have no starter, because they import our other packages from source |
+
+The sparse clone needs more than the harness. Every runner imports the root `scripts/`, and its transcript writer reads the harness table in `apps/manual/src/data/`. The install also selects the root project (`--filter buildanagent`), because tsx is a root dev dependency. `--frozen-lockfile` keeps pnpm from pruning the lockfile down to the checked-out folders.
+
+### The generator
+
+`targetOf(path)` turns an example path into `{ path, dir, id, kind }`, where `kind` is `verify` or `package`. It returns `undefined` for any path no route can run, such as a file in `examples/lib/` or a package file without a number. `routesFor(target)` returns each route as `{ id, label, steps }`. Each step has its sentence, its command, and, for the download, its `href`. `starterFile(dir)` names a harness's zip and its public path, `/starters/buildanagent-<sdk>.zip`. The module has no Node import, so the browser and the build both use it.
+
+`src/exercises/routes-omitted.json` records the routes that failed their real run, by directory and route, each with its reason: `{ "verify/pi": { "zip": "…" } }`. `routesFor()` leaves those routes out, and a test fails on an entry without a reason. As of 2026-11-30 the file leaves out all three Copilot routes. The Copilot runner refuses to run without Linux user and network namespaces (`unshare -rn`), and the check has run only on macOS so far. Every other harness and package passes every route.
+
+### The starters are built from the files CI runs
+
+`scripts/starters-build.ts` runs after the playground step and writes one zip per harness into `dist/starters/`. Each zip unpacks to `buildanagent-<sdk>/`, which keeps the repository's paths, so the path an exercise names is also the starter's path. It holds the harness's tracked files, minus `results/`, and these shared files: the root `scripts/live/` and `scripts/transcripts/`, the harness table, `tsconfig.base.json`, `.npmrc` and the licences. Git's index supplies the files, so nothing untracked slips in. A generated `package.json` at the top carries the harness's pins unchanged, tsx at the root's pin, and the root's pnpm settings. It also defines `example` and `test` scripts. The build fails on a `workspace:` or `catalog:` pin. `scripts/lib/zip.mjs` writes every entry in sorted order with a fixed 1980 timestamp, so the same files always give the same bytes.
+
+As of 2026-11-30, the eight zips total 837 KiB, from 84 KiB (Pi) to 135 KiB (Cloudflare Agents). A starter carries no lockfile, so its direct dependencies are pinned and its transitive ones resolve when the reader installs. The offline list and the service worker leave `starters/` out, so a download always comes from the network.
+
+### How to run `check:exercise-routes`
+
+The check takes the first example of each harness and of each package with book examples, and runs every route with the printed commands. It needs this checkout installed, and a committed `HEAD`, because the sparse route clones that commit. It runs the clone route in this checkout. The sparse route clones this checkout through a `file://` URL whose last segment is `buildanagent.git`, so the printed `cd buildanagent` still holds. Inside that clone the check edits the example, runs the restore command, and confirms the edit is gone. The zip route unzips a starter it builds into a temporary folder; `--starters <dir>` names built ones instead.
+
+Each command runs in `sh` with an allowlisted environment: `PATH`, a temporary `HOME`, `TMPDIR`, `LANG` and pnpm's store folder, with no API key. Installs reach only the package registry, and the runners give each example a mock model. An install may take 10 minutes and a run 3. The check prints one line per route and exits 1 when a route fails that `routes-omitted.json` does not leave out. `--only verify/pi,packages/sdk` narrows the run, and `--keep` keeps the temporary folders.
+
+```sh
+pnpm --filter @buildanagent/manual check:exercise-routes
+pnpm --filter @buildanagent/manual check:exercise-routes -- --only verify/pi
+```
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

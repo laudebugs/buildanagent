@@ -36,6 +36,13 @@ import {
 import { NODE_MARK, sdkMark } from "../playground/sdk-marks.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
+import {
+  type ExerciseRequest,
+  enhanceTrays,
+  exerciseButtonsIn,
+  exerciseCard,
+  showExerciseButton,
+} from "./playground-exercises.js";
 import { type CardTarget, ListingCards } from "./playground-listing-card.js";
 import { type ListingChoice, ListingPicker } from "./playground-listing-picker.js";
 import { controllerFor, LOCAL_HARNESSES, type ModelController, runListing } from "./playground-model.js";
@@ -100,10 +107,15 @@ function nameOf(listing: Listing): string {
 const textOf = (root: Element, selector: string) => root.querySelector(selector)?.textContent?.trim() ?? "";
 
 /** Whether the manifest holds an example for `listing`. */
-const hasExample = (manifest: PanelManifest, listing: Listing) => manifest.examples[listing.file] !== undefined;
+const hasExample = (manifest: PanelManifest, listing: Pick<Listing, "file">) =>
+  manifest.examples[listing.file] !== undefined;
 
 /** Whether `listing`'s tab runs on the reader's local model: a runnable listing of any harness the playground bundles. */
-function usesLocalModel(manifest: PanelManifest, listing: Listing, models: ModelController): boolean {
+function usesLocalModel(
+  manifest: PanelManifest,
+  listing: Pick<Listing, "file" | "harness">,
+  models: ModelController,
+): boolean {
   return hasExample(manifest, listing) && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
 }
 
@@ -224,36 +236,7 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
     return content;
   }
   if (entry !== undefined) {
-    const note = element(
-      "p",
-      "playground__note",
-      `Run starts the whole example file, with ${local ? "the model chosen above" : "the scripted model"}.`,
-    );
-    const run = element("button", "control playground__run");
-    run.type = "button";
-    run.append(icon(ICON_PATHS.play), element("span", undefined, "Run"));
-    const results = element("div", "playground__results");
-    results.setAttribute("aria-live", "polite");
-    // A run marks Run aria-disabled rather than disabled, so it keeps focus: the setup dialog returns focus to it.
-    run.addEventListener("click", async () => {
-      if (run.getAttribute("aria-disabled") === "true") return;
-      run.setAttribute("aria-disabled", "true");
-      try {
-        results.replaceChildren(element("p", "playground__status", "Running…"));
-        const outcome = await runListing(entry.bundle, {
-          frameUrl: manifest.frame,
-          container: content,
-          harness: listing.harness,
-          models,
-          opener: run,
-        });
-        if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
-        else renderRun(results, outcome);
-      } finally {
-        run.removeAttribute("aria-disabled");
-      }
-    });
-    content.append(note, run, results);
+    addPlainRun(content, entry.bundle, manifest, listing.harness, models, local);
     return content;
   }
   const nodeOnly = availabilityOf(manifest, listing.file, listing.harness) === "node-only";
@@ -286,6 +269,87 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
   });
   row.append(element("code", undefined, command), copy);
   content.append(row);
+  return content;
+}
+
+/** The Run button of a runnable example the editor cannot open: it runs the whole file as the book ships it. */
+function addPlainRun(
+  content: HTMLElement,
+  bundle: string,
+  manifest: PanelManifest,
+  harness: string,
+  models: ModelController,
+  local: boolean,
+): void {
+  const note = element(
+    "p",
+    "playground__note",
+    `Run starts the whole example file, with ${local ? "the model chosen above" : "the scripted model"}.`,
+  );
+  const run = element("button", "control playground__run");
+  run.type = "button";
+  run.append(icon(ICON_PATHS.play), element("span", undefined, "Run"));
+  const results = element("div", "playground__results");
+  results.setAttribute("aria-live", "polite");
+  // A run marks Run aria-disabled rather than disabled, so it keeps focus: the setup dialog returns focus to it.
+  run.addEventListener("click", async () => {
+    if (run.getAttribute("aria-disabled") === "true") return;
+    run.setAttribute("aria-disabled", "true");
+    try {
+      results.replaceChildren(element("p", "playground__status", "Running…"));
+      const outcome = await runListing(bundle, {
+        frameUrl: manifest.frame,
+        container: content,
+        harness,
+        models,
+        opener: run,
+      });
+      if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
+      else renderRun(results, outcome);
+    } finally {
+      run.removeAttribute("aria-disabled");
+    }
+  });
+  content.append(note, run, results);
+}
+
+/**
+ * The content of the playground opened from an exercise: the example's path and pin, the model line, and the editor on
+ * the whole file, so an exercise can ask for a check or a script that no listing shows. The file has no listing on the
+ * page to copy its code from, so the editor's own loading line stands in until it loads.
+ */
+function exerciseContent(request: ExerciseRequest, manifest: PanelManifest, models: ModelController): HTMLElement {
+  const content = element("div", "playground__tab-content");
+  const entry = manifest.examples[request.file];
+  const meta = element("p", "playground__meta");
+  meta.append(element("span", "playground__path", request.file), element("span", "playground__pin", entry?.pin ?? ""));
+  content.append(meta);
+  if (entry === undefined) return content;
+  const local = usesLocalModel(manifest, request, models);
+  if (local) content.append(models.statusLine());
+  else
+    content.append(element("p", "playground__model", "Model: the scripted model. This build ships no browser model."));
+  const code = element("pre", "playground__loading", "Loading the example…");
+  content.append(code);
+  const files = editorFiles(manifest, request.file, request.harness);
+  if (files === undefined) {
+    code.remove();
+    addPlainRun(content, entry.bundle, manifest, request.harness, models, local);
+    return content;
+  }
+  addEditorTab({
+    content,
+    code,
+    file: request.file,
+    lines: { first: 1, last: Number.MAX_SAFE_INTEGER },
+    label: request.name,
+    bundle: entry.bundle,
+    frame: manifest.frame,
+    files,
+    harness: request.harness,
+    models,
+    wholeFile: true,
+  });
   return content;
 }
 
@@ -444,6 +508,55 @@ class Panel {
   }
 
   /**
+   * Opens the panel on an exercise's file: the exercise's card above the editor on the whole file. The listing picker
+   * and the SDK tabs give way, because the panel shows one file; the card's "Back to the exercise" goes back to the
+   * exercise and returns focus to the button that opened the panel.
+   */
+  openExercise(request: ExerciseRequest, opener: HTMLElement): void {
+    this.#markOpener(opener);
+    this.#listings.root.hidden = true;
+    this.#sdkGroup.hidden = true;
+    this.#tabs.replaceChildren();
+    this.#tabs.removeAttribute("role");
+    this.#tabs.removeAttribute("aria-labelledby");
+    const card = exerciseCard(request, () => this.#backTo(request, opener));
+    const content = exerciseContent(request, this.manifest, this.models);
+    this.#body.replaceChildren(card.root, content);
+    // The card's Reset file is the editor's Reset, shown in the card: it presses that button and follows its state.
+    const reset = content.querySelector<HTMLButtonElement>(".playground__reset");
+    if (reset !== null) {
+      card.reset.disabled = reset.disabled;
+      new MutationObserver(() => {
+        card.reset.disabled = reset.disabled;
+      }).observe(reset, { attributes: true, attributeFilter: ["disabled"] });
+      card.reset.addEventListener("click", () => reset.click());
+    }
+    this.#syncModel(request);
+    this.root.hidden = false;
+    document.documentElement.dataset.playgroundOpen = "";
+    this.#setFolded(false, false);
+    this.#title.focus();
+  }
+
+  /**
+   * Takes the reader back to the exercise. Beside the chapter, that scrolls to the exercise and focuses its button.
+   * Over it, the panel covers the exercise, so the panel closes, and closing returns focus to the same button.
+   */
+  #backTo(request: ExerciseRequest, opener: HTMLElement): void {
+    const root = document.documentElement;
+    const covers = root.dataset.playgroundDocked === "false" || root.dataset.playgroundWide !== undefined;
+    if (covers) {
+      this.close();
+    } else {
+      opener.focus();
+    }
+    request.item.scrollIntoView({
+      block: "start",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
+
+  /**
    * Shows the group the listing picker chose. Its Try it button becomes the panel's opener, so Close returns focus to
    * the listing the reader was working on, not to the one the panel first opened on.
    */
@@ -461,6 +574,7 @@ class Panel {
    */
   #show(group: Group, open: Listing | undefined): void {
     const [first] = group;
+    this.#listings.root.hidden = false;
     const at = this.#groups.findIndex((each) => each[0].figure === first.figure);
     this.#listings.set(this.#groups.map(choiceOf), Math.max(0, at));
     this.#tabs.replaceChildren();
@@ -512,7 +626,7 @@ class Panel {
    * Says what the model picker does for the open tab: it chooses the model of a tab that can use one, gives way to a
    * line that names the scripted model for a runnable tab that cannot, and leaves the row for a tab that does not run.
    */
-  #syncModel(listing: Listing | undefined): void {
+  #syncModel(listing: Pick<Listing, "file" | "harness"> | undefined): void {
     const runnable = listing !== undefined && hasExample(this.manifest, listing);
     const local = listing !== undefined && usesLocalModel(this.manifest, listing, this.models);
     this.#modelGroup.hidden = !runnable;
@@ -790,7 +904,10 @@ function addNote(first: Listing): void {
 
 async function start(): Promise<void> {
   const listings = listingsIn(document);
-  if (listings.length === 0) return;
+  const exercises = exerciseButtonsIn(document);
+  // The tray needs only JavaScript, not the playground's manifest.
+  enhanceTrays(document, storage());
+  if (listings.length === 0 && exercises.length === 0) return;
   let manifest: unknown;
   try {
     const response = await fetch(MANIFEST_URL);
@@ -803,7 +920,12 @@ async function start(): Promise<void> {
   if (!isManifest(manifest)) return;
   const runnable = listings.filter((listing) => hasExample(manifest, listing));
   const first = runnable[0];
-  if (first === undefined) return;
+  // A chapter whose exercises name a runnable file has a panel for them even when none of its own listings run.
+  const opensExercise = exercises.some((entry) => hasExample(manifest, entry));
+  if (first === undefined && !opensExercise) {
+    for (const entry of exercises) showExerciseButton(entry, manifest, () => undefined);
+    return;
+  }
   const panel = new Panel(manifest);
   // The listing picker offers each tab block once, and each listing outside one, in page order.
   const seen = new Set<Element>();
@@ -824,15 +946,22 @@ async function start(): Promise<void> {
     figure.offsetParent !== null ||
     (panel.conceals(figure) && figure.closest<HTMLElement>(".tabs__panel")?.hidden !== true);
   // The header's Playground button and, on a phone, the toolbar's Try it button.
-  for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-playground-button]")) {
+  const openers =
+    first === undefined ? [] : [...document.querySelectorAll<HTMLButtonElement>("[data-playground-button]")];
+  for (const opener of openers) {
     opener.hidden = false;
     panel.register(opener);
     // The first runnable listing the reader can see, so a closed tab's listing is never the one that opens.
-    opener.addEventListener("click", () =>
-      panel.open(runnable.find((listing) => onPage(listing.figure)) ?? first, opener),
-    );
+    opener.addEventListener("click", () => {
+      const listing = runnable.find((each) => onPage(each.figure)) ?? first;
+      if (listing !== undefined) panel.open(listing, opener);
+    });
   }
-  addNote(first);
+  for (const entry of exercises) {
+    showExerciseButton(entry, manifest, (request, opener) => panel.openExercise(request, opener));
+    if (hasExample(manifest, entry)) panel.register(entry.button);
+  }
+  if (first !== undefined) addNote(first);
   // A link into this page to a listing the playground shows scrolls to the listing's card, which stands where the
   // listing was. The browser still follows the link, so the address and history update. Clicks that open the link
   // elsewhere, download it or were already handled by another script are left alone, as in tabs.ts.

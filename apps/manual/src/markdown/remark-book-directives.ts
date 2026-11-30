@@ -64,6 +64,7 @@ export function remarkBookDirectives(options: { readonly book: Book }) {
       if (node.type === "containerDirective" && node.name === "box")
         return box(node, file, depths.get(node) ?? 3, tree.children.includes(node));
       if (node.type === "textDirective" && node.name === "analogy") return analogy(node, book, outline.number, file);
+      if (node.type === "textDirective" && node.name === "step") return step(node, file);
       if (node.type === "textDirective" && isBare(node)) return restored(node);
       if (node.type === "containerDirective" || node.type === "leafDirective" || node.type === "textDirective") {
         const colons = { containerDirective: ":::", leafDirective: "::", textDirective: ":" }[node.type];
@@ -83,6 +84,26 @@ function walk(parent: Parent, visit: (node: RootContent) => RootContent | undefi
     if ("children" in replaced) walk(replaced, visit);
     return replaced;
   }) as typeof parent.children;
+}
+
+/**
+ * `:step[Predict]`, the label that opens a paragraph of an exercise. It renders as a span the rehype exercises plugin
+ * finds, so the plugin can check that a label sits at the start of a paragraph of an exercise.
+ */
+function step(node: TextDirective, file: VFile): RootContent {
+  const label = node.children
+    .map((child) => ("value" in child ? child.value : ""))
+    .join("")
+    .trim();
+  if (!/^[A-Z][a-z]+( [a-z]+)?$/.test(label)) {
+    return failAt(file, "a step label is one or two words with a capital first letter, as in :step[Predict]", node);
+  }
+  return {
+    type: "text",
+    value: label,
+    data: { hName: "span", hProperties: { className: ["exercise-step__label"] } },
+    ...(node.position ? { position: node.position } : {}),
+  };
 }
 
 /** A bare text directive put back as the text it was, keeping its position for error messages. */
