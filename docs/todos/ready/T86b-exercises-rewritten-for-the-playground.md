@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T86a](../ongoing/T86a-exercise-buttons-and-the-card.md) |
+| Depends on | [T86a](../done/T86a-exercise-buttons-and-the-card.md) |
 | Size | L |
 
 ## Goal
@@ -15,7 +15,7 @@ Make every exercise in the book something the reader can do in the playground. T
 
 ## Context
 
-- [T86a](../ongoing/T86a-exercise-buttons-and-the-card.md): the markup, the design and every count of the whole book, in its Context. T86b states only its own figures.
+- [T86a](../done/T86a-exercise-buttons-and-the-card.md): the markup, the design and every count of the whole book, in its Context. T86b states only its own figures.
 - The chapters' Exercises sections and their fact-check logs in `apps/manual/fact-checks/`.
 - [BK21](../../plans/build-book.md#bk21-every-section-is-fact-checked-before-the-next-is-drafted-accepted) and [BK22](../../plans/build-book.md#bk22-lively-writing-varied-openings-distinct-analogies-and-illustrated-analogies-accepted): the section-by-section fact-check and the voice check.
 
