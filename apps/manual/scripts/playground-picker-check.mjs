@@ -44,7 +44,7 @@ import { serveBook } from "./lib/offline-site.mjs";
 import { stubWorker, WITH_WEBGPU } from "./playground-local-model-check.mjs";
 
 const CHAPTER = "/call-workflow-loop/";
-// A chapter whose runnable tabs include OpenAI Agents listings, which use the picker since T81e.
+// A chapter whose runnable tabs include OpenAI Agents listings, which use the picker.
 const OTHER_CHAPTER = "/tools/";
 const OTHER_LISTING = "verify/openai-agents-sdk/examples/02-function-tool.ts";
 const LISTING = "packages/sdk/examples/03-tool-loop.ts";
@@ -660,14 +660,14 @@ async function checkEdges(browser, origin, worker) {
     // OpenAI Agents' tabs use the picker too, and so do LangChain's.
     const other = await openPage(browser, origin, worker, { colorScheme: "light", chapter: OTHER_CHAPTER });
     await openPanel(other.page, OTHER_LISTING);
-    const others = (await runnableTabs(other.page)).filter((t) =>
+    const agentsAndLangChain = (await runnableTabs(other.page)).filter((t) =>
       /^verify\/(openai-agents-sdk|langchain)\//.test(t.path),
     );
-    assert.ok(others.length > 0, "the chapter's tabs include an OpenAI Agents or LangChain listing");
-    for (const t of others) assert.ok(t.picker, `${t.path} does not use the picker`);
+    assert.ok(agentsAndLangChain.length > 0, "the chapter's tabs include an OpenAI Agents or LangChain listing");
+    for (const t of agentsAndLangChain) assert.ok(t.picker, `${t.path} does not use the picker`);
     await other.context.close();
     results.push(
-      `scripted: no dialog, no engine; ${aiSdk.length} AI SDK tabs and ${others.length} OpenAI Agents or LangChain tabs show the picker`,
+      `scripted: no dialog, no engine; ${aiSdk.length} AI SDK tabs and ${agentsAndLangChain.length} OpenAI Agents or LangChain tabs show the picker`,
     );
   }
   // Without WebGPU the local models are off and the scripted model is chosen.
