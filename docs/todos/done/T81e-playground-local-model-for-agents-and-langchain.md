@@ -67,14 +67,14 @@ Vitest for each request path over recorded output; the Playwright check against 
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step. The root `pnpm test` stops at `verify/copilot-sdk`, which needs Linux's `unshare`, so on this Mac only the manual's own `pnpm test` ran to the end, and it passed
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Outcome
 
-**What changed (2026-11-30).** Both harnesses swap their model where the examples build it, because neither takes one from the stand-in for `lib/check`. OpenAI Agents' examples build `new ScriptedModel([...])`, so the bundler resolves `@openai/agents/testing` to a stand-in (`shims/openai-agents-testing.ts`) whose `ScriptedModel` answers a local run's calls with `new OpenAIChatCompletionsModel(client, id)` over an `openai` client with the frame's `fetch`. LangChain's examples build `fakeModel()`, so `langchain-check.ts` replaces `_generate` on its class with a `ChatOpenAI` (`useResponsesApi: false`, `configuration.fetch`). Both follow the Node harness's live mode. `LOCAL_HARNESSES` now holds all four harnesses, so every runnable tab has the picker, and a build without a local model says "This build ships no browser model."
+**What changed (2026-11-29).** Both harnesses swap their model where the examples build it, because neither takes one from the stand-in for `lib/check`. OpenAI Agents' examples build `new ScriptedModel([...])`, so the bundler resolves `@openai/agents/testing` to a stand-in (`shims/openai-agents-testing.ts`) whose `ScriptedModel` answers a local run's calls with `new OpenAIChatCompletionsModel(client, id)` over an `openai` client with the frame's `fetch`. LangChain's examples build `fakeModel()`, so `langchain-check.ts` replaces `_generate` on its class with a `ChatOpenAI` (`useResponsesApi: false`, `configuration.fetch`). Both follow the Node harness's live mode. `LOCAL_HARNESSES` now holds all four harnesses, so every runnable tab has the picker, and a build without a local model says "This build ships no browser model."
 
 **The seams, checked against the installed packages.** The todo's context named `openai` 7.57.0 and `@langchain/openai` 1.8.4; the harnesses install 7.62.0 and 1.8.5, and the seams behave as described. The task's alternative, `setOpenAIAPI("chat_completions")` with `setDefaultOpenAIClient`, applies only to agents that name a model by string. These listings hand the Agent a Model object, so the model class is the seam that leaves each listing unchanged.
 

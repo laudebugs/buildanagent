@@ -822,7 +822,7 @@ The frame's policy replaces the book's because Cloudflare applies every policy a
 
 ### The stand-in's `check()` reports every check, then throws on a failure, as the Node one does
 
-The four stand-ins share one `check()`, from `src/playground/shims/frame-check.ts`. `check(cond, msg)` reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, so our SDK's stand-in does exactly that in a run against the local model ([below](#a-run-against-the-local-model-reports-what-the-model-did)).
+The four stand-ins share one `check()`, from `src/playground/shims/frame-check.ts`. `check(cond, msg)` reports each check first, with `ok: false` for one that fails, and then throws on that failure. Some examples rely on the throw: `12-weak-check.ts` catches it to show that a strong check rejects an empty answer, and a design that reported instead of throwing broke that example. Because the report comes first, the reader sees a failure that the example caught. A failure that nothing catches ends the run with an `error` event, as it ends the Node process. Reporting a failed check without throwing suits a real model, whose answers vary, so in a run against the local model each stand-in takes its `check()` from `local-frame.ts`, which does exactly that ([below](#a-run-against-the-local-model-reports-what-the-model-did)).
 
 ### How to run `check:playground`
 
@@ -1184,7 +1184,7 @@ Both models must reach `POST {baseURL}/chat/completions`, because the fetch shim
 
 `openai` and `@langchain/openai` resolve from each harness's `node_modules`, at the versions it already pins, so no package was added. Every OpenAI Agents bundle still records the `@openai/agents` version its caption shows, and every LangChain bundle the `langchain` version, and the build still fails when one differs.
 
-Qwen3 1.7B ran three listings on 2026-11-30 through the built book, in headed Chrome with WebGPU and T81b's real engine, on the 16 GB M1 Pro, under `scripts/tool-calling-guard.mjs` (sampling every 5 s). All three finished:
+Qwen3 1.7B ran three listings on 2026-11-29 through the built book, in headed Chrome with WebGPU and T81b's real engine, on the 16 GB M1 Pro, under `scripts/tool-calling-guard.mjs` (sampling every 5 s). The guard's `--runner` named a script written for these runs, which drove the page by hand and is not in the repository. All three finished:
 
 | Listing | Finished | Checks | Notes |
 | --- | --- | --- | --- |
