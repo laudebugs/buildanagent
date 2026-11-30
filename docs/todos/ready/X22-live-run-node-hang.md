@@ -11,13 +11,13 @@
 
 ## Goal
 
-[X6](../done/X6-bun-runtime-compatibility.md) and [X15](../done/X15-live-run-bun-failures.md) both noted that `scripts/ci/live-run.test.mjs` has a Node-side bug, "a promise left pending after the event loop resolves", that has nothing to do with Bun. Both left it out of scope. This todo finds the promise, fixes it, and confirms that the file exits on its own under Node.
+[X6](../done/X6-bun-runtime-compatibility.md) and [X15](../done/X15-live-run-bun-failures.md) both noted a Node-side bug in `scripts/ci/live-run.test.mjs`: "a promise left pending after the event loop resolves". The bug has nothing to do with Bun, and both todos left it out of scope. This todo finds the promise, fixes it, and confirms that the file exits on its own under Node.
 
 ## Context
 
 - [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26), gap 9: the note about the Node-side hang.
 - [X15](../done/X15-live-run-bun-failures.md): its outcome says what it left alone and why.
-- `scripts/ci/live-run.test.mjs`: the file under test.
+- `scripts/ci/live-run.test.mjs`: the test file.
 
 ## Scope
 
@@ -33,7 +33,7 @@
 
 ## Tasks
 
-- [ ] Run the file under Node and record whether the process exits, how long it takes and what keeps it alive (`process._getActiveHandles()` or `why-is-node-running`, run from the scratchpad, not added as a dependency).
+- [ ] Run the file under Node and record whether the process exits, how long it takes and what keeps it alive. Use `process._getActiveHandles()` or `why-is-node-running`, run from the scratchpad and not added as a dependency.
 - [ ] Fix the leak and rerun until the process exits within a few seconds of the last test.
 - [ ] Update CI plan §3h gap 9 and the todo table.
 

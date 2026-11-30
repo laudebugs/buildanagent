@@ -41,14 +41,14 @@
 
 ## Acceptance criteria
 
-- [ ] The mechanism is documented from measurements, not a guess.
+- [ ] The mechanism is documented from measurements.
 - [ ] The test passes 20 of 20 parallel runs under Bun, or §3h records the cause and why it stays.
 - [ ] Under Node the test still passes.
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm check:links` pass.
 
 ## Tests
 
-The test above is the evidence. Add a regression test only if the cause is in code under `packages/harness/src`.
+The test named in Context is the evidence. Add a regression test only if the cause is in code under `packages/harness/src`.
 
 ## Docs to update
 
@@ -56,7 +56,6 @@ The test above is the evidence. Add a regression test only if the cause is in co
 
 ## Risks and open questions
 
-- **Who decides.** The owner decides whether to report the cause to Bun.
 - The cause may depend on load, so a quiet machine may never reproduce it.
 
 ## Definition of done
