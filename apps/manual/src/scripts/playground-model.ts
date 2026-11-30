@@ -274,7 +274,6 @@ export class ModelController {
 
   /** Checks for WebGPU once per page; a problem turns the local models off in every picker. */
   #checkGpu(): Promise<string | undefined> {
-    // A phone never loads a model, so it never asks the browser for a GPU.
     if (this.#phone) return Promise.resolve(undefined);
     this.#gpu ??= webgpuProblem().then((problem) => {
       this.#gpuProblem = problem;

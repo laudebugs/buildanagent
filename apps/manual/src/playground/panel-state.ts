@@ -59,7 +59,7 @@ export function sheets(viewport: number): boolean {
 
 /**
  * Whether the device is a phone: a touch screen whose shorter edge is `PHONE_SIDE` pixels or less. The screen decides,
- * not the window, so a phone held sideways is still a phone and a narrow desktop window is not. A tablet is not.
+ * so a phone held sideways still counts, and a tablet or a narrow desktop window does not.
  */
 export function isPhone(screen: { readonly width: number; readonly height: number }, coarsePointer: boolean): boolean {
   return coarsePointer && Math.min(screen.width, screen.height) <= PHONE_SIDE;
@@ -68,7 +68,7 @@ export function isPhone(screen: { readonly width: number; readonly height: numbe
 /** How far down the handle must be dragged, in pixels, for the sheet to close when let go. */
 export const SHEET_CLOSE_DISTANCE = 96;
 
-/** How fast, in pixels per millisecond, a downward flick closes the sheet however short, once it has moved a little. */
+/** The speed, in pixels per millisecond, at which a flick of at least `SHEET_FLICK_MIN` pixels closes the sheet. */
 export const SHEET_CLOSE_SPEED = 0.5;
 
 /** The least distance, in pixels, a flick must cover to count. */

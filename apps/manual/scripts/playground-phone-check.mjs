@@ -1,16 +1,7 @@
 // Drives the playground on a phone-sized touch screen in Chromium (book plan BK25, src/scripts/playground.ts). It serves
 // the built book with public/_headers' rules and the Worker's html_handling, and opens Chapter 3 on an emulated phone: a
-// 390 by 844 screen with touch input, a coarse pointer and three device pixels to one. In the light theme and the dark, it
-// checks:
-// - Try it in a listing's caption, and the toolbar's button, each open the playground as a sheet that rises from the
-//   bottom edge, as wide as the screen, under a scrim, with a handle, and the page has no sideways scroll, open or closed;
-// - the sheet runs the open tab against the scripted model, and a tap in its editor edits the listing;
-// - the picker offers the scripted model, marks both local models "On a computer", cannot select them, and says why in the
-//   status line; a stored local choice from a computer does not apply, and no request fetches a model or its worker;
-// - a swipe down on the handle closes the sheet when it is long or fast, and a short, slow one settles back;
-// - a tap on the scrim closes the sheet, and so does Close, and focus returns to the button that opened it;
-// - a window as wide as a phone held sideways still counts as a phone, and a tablet's screen does not (the picker then
-//   offers the local models), so the screen and not the window decides.
+// 390 by 844 screen with touch input, a coarse pointer and three device pixels to one, in the light theme and the dark.
+// apps/manual/README.md ("How to run `check:playground-phone`") lists what it asserts.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground-phone`. It needs Chromium through Playwright, as the other check:* scripts do.

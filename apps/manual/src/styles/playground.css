@@ -1228,9 +1228,9 @@ p.playground__problem {
   }
 }
 
-/* A window as narrow as a phone's shows the playground as a sheet rising from the bottom edge, under a scrim, with a
-   handle to drag it down by (playground.ts, #swipe). The sheet leaves the top of the chapter in view. The divider, the
-   fold and widen buttons have no use on it. */
+/* A window 640 pixels wide or narrower shows the playground as a sheet rising from the bottom edge, under a scrim, with
+   a handle to drag it down by (`#swipe` in playground.ts). The sheet leaves the top of the chapter in view. The divider
+   and the fold and widen buttons are hidden. */
 .playground__handle,
 .playground-scrim {
   display: none;

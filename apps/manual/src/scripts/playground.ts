@@ -669,8 +669,8 @@ class Panel {
 
   /**
    * The sheet closes by a swipe down on its handle: the sheet follows the finger, and letting go closes it when it was
-   * dragged far enough or flicked fast enough (closesSheet), and otherwise settles back. A key or a click on Close does
-   * the same, so the swipe is a convenience, not the only way.
+   * dragged far enough or flicked fast enough (closesSheet), and otherwise settles back. Escape and Close also close it,
+   * so the swipe is never the only way.
    */
   #swipe(event: PointerEvent): void {
     if (event.button !== 0) return;
@@ -704,8 +704,8 @@ class Panel {
     this.#handle.addEventListener("pointermove", move);
     this.#handle.addEventListener("pointerup", end);
     this.#handle.addEventListener("pointercancel", end);
-    // A window that stops showing the sheet mid-drag hides the handle and takes the capture with it, so no pointerup
-    // arrives: losing the capture ends the drag as a cancel, which settles the sheet.
+    // Losing the pointer capture ends the drag as a cancel and settles the sheet. It happens when the window stops
+    // showing the sheet mid-drag: the handle hides and no pointerup arrives.
     this.#handle.addEventListener("lostpointercapture", end);
   }
 
