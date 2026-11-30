@@ -1,7 +1,8 @@
-// Runs the tool-calling spike's runner under a memory sampler that stops it before macOS runs out of memory. On
-// 2026-11-29 a run on a 16 GB M1 Pro restarted the machine, and later runs were stopped twice when free memory fell
-// below 25%. The runner's own guard reads memory only before each run, so a sampler outside it checks every 5 seconds.
-// The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard sends SIGKILL.
+// Runs the tool-calling spike's runner, or another script named by `--runner`, under a memory sampler that stops it
+// before macOS runs out of memory. On 2026-11-29 a run on a 16 GB M1 Pro restarted the machine, and later runs were
+// stopped twice when free memory fell below 25%. The runner's own guard reads memory only before each run, so a sampler
+// outside it checks every 5 seconds. The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard
+// sends SIGKILL.
 //
 // SIGKILL reaches the runner's process group, but Playwright starts Chrome detached, in a group of its own, and a
 // killed runner cannot close it. So the guard also kills every process whose command line holds Chrome's
@@ -12,9 +13,11 @@
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
 //          [--every 5] [--notes <file>] [--runner <script>] -- <the runner's own options>
-// It exits 0 when the runner finishes, 2 when the guard stopped it, and 1 when the runner failed. macOS only: it
-// reads `memory_pressure -Q` and `sysctl vm.swapusage`. The results file keeps every finished run, and the same
-// command resumes from there.
+// `--runner` resolves against the current directory. Such a runner must take `--profile <dir>` after `--` and start
+// Chrome with `--user-data-dir=<dir>`, because the guard finds the Chrome it kills by that flag; the guard refuses a
+// `--runner` without a `--profile`. The guard exits 0 when the runner finishes, 2 when the guard stopped it, and 1 when
+// the runner failed. macOS only: it reads `memory_pressure -Q` and `sysctl vm.swapusage`. The results file keeps every
+// finished run, and the same command resumes from there.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -73,6 +76,10 @@ export function guardOptions(argv) {
     },
   });
   const profile = profileOf(passed);
+  if (values.runner === "") throw new Error("--runner must name a script");
+  if (values.runner !== undefined && profile === DEFAULT_PROFILE) {
+    throw new Error("--runner needs the runner's Chrome profile as --profile <dir> after --, so the guard can stop it");
+  }
   return {
     limits: {
       minFreePercent: positive("min-free-percent", values["min-free-percent"]),
