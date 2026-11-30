@@ -16,8 +16,8 @@ import { AIMessage, type BaseMessage } from "@langchain/core/messages";
 import type { ChatResult } from "@langchain/core/outputs";
 import { ChatOpenAI } from "@langchain/openai";
 import { fakeModel } from "langchain";
-import { createLocalFetch, type LocalFetch } from "../local-model/fetch-shim.js";
-import { type FrameModel, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
+import type { LocalFetch } from "../local-model/fetch-shim.js";
+import { type FrameModel, frameFetch, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
 
 /** The private fields of fakeModel()'s class that a local call uses; attachLocalModel() checks they still exist. */
 interface FakeModel {
@@ -25,10 +25,6 @@ interface FakeModel {
   _tools: unknown[];
   _generate(messages: BaseMessage[], options: BaseChatModelCallOptions, runManager?: unknown): Promise<ChatResult>;
 }
-
-/** The `fetch` the model sends through: the local fetch shim over the frame's model, unless a test passes its own. */
-const frameFetch = (local: FrameModel): LocalFetch =>
-  createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });
 
 /** The frame's local model as a LangChain chat model over the chat-completions API. */
 export function localChatModel(local: FrameModel, fetch: LocalFetch = frameFetch(local)): ChatOpenAI {

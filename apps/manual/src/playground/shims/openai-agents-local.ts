@@ -7,12 +7,8 @@
 // every call. test/openai-agents-local.test.ts records each request's method and URL and fails on any other endpoint.
 import { type Model, OpenAIChatCompletionsModel } from "@openai/agents";
 import OpenAI from "openai";
-import { createLocalFetch, type LocalFetch } from "../local-model/fetch-shim.js";
-import { type FrameModel, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
-
-/** The `fetch` the client sends through: the local fetch shim over the frame's model, unless a test passes its own. */
-const frameFetch = (local: FrameModel): LocalFetch =>
-  createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });
+import type { LocalFetch } from "../local-model/fetch-shim.js";
+import { type FrameModel, frameFetch, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
 
 /** The frame's local model as an OpenAI Agents SDK model, over the chat-completions API. */
 export function localAgentsModel(local: FrameModel, fetch: LocalFetch = frameFetch(local)): Model {

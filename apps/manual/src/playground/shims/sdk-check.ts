@@ -14,8 +14,7 @@
 import { createModel, type Model, type ModelAdapter } from "@buildanagent/gateway";
 import { openaiChat } from "@buildanagent/gateway/openai-chat";
 import { type RecordedRequest, ScriptedModel, type ScriptStep } from "@buildanagent/sdk/testing";
-import { createLocalFetch } from "../local-model/fetch-shim.js";
-import { type FrameModel, frameModel, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
+import { type FrameModel, frameFetch, frameModel, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
 
 export { check } from "./local-frame.js";
 
@@ -26,7 +25,7 @@ const SCRIPTED_MODEL_ID = "scripted-model";
 
 /** Our OpenAI-compatible adapter over the frame's local model, wrapped so it records each call as ScriptedModel does. */
 function localModel(local: FrameModel, id: string, provider = "local"): { adapter: ScriptedModel; model: Model } {
-  const transport = createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });
+  const transport = frameFetch(local);
   const inner = openaiChat({ apiKey: LOCAL_API_KEY, baseURL: LOCAL_BASE_URL, transport, provider });
   const calls: RecordedRequest[] = [];
   const adapter: ModelAdapter = {

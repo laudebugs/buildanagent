@@ -36,8 +36,8 @@ export interface BundledExample {
 export interface PlaygroundHarness {
   readonly mainPackage: string;
   readonly checkShim: string;
-  /** A stand-in for the harness's testing module, `[module name, stand-in file]`, when a local model replaces a class in it. */
-  readonly testingShim?: readonly [string, string];
+  /** A stand-in for the harness's testing module, when a local model replaces a class in it. */
+  readonly testingShim?: { readonly module: string; readonly file: string };
 }
 
 const SHIMS = resolve(import.meta.dirname, "shims");
@@ -51,7 +51,7 @@ export const PLAYGROUND_HARNESSES: ReadonlyMap<string, PlaygroundHarness> = new 
     {
       mainPackage: "@openai/agents",
       checkShim: join(SHIMS, "openai-agents-check.ts"),
-      testingShim: ["@openai/agents/testing", join(SHIMS, "openai-agents-testing.ts")],
+      testingShim: { module: "@openai/agents/testing", file: join(SHIMS, "openai-agents-testing.ts") },
     },
   ],
   ["verify/langchain", { mainPackage: "langchain", checkShim: join(SHIMS, "langchain-check.ts") }],
@@ -83,6 +83,9 @@ function sourceEntry(manifest: PackageManifest, subpath: string): string | undef
   return entry.source ?? entry.import ?? entry.default;
 }
 
+/** `text` with every character a regular expression treats as special escaped, so it matches only itself. */
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
 /** The resolution rules described at the top of this file. */
 function playgroundResolver(repoRoot: string, harnessDir: string, harness: PlaygroundHarness): Plugin {
   const checkModule = join(repoRoot, harnessDir, "examples", "lib", "check");
@@ -107,9 +110,10 @@ function playgroundResolver(repoRoot: string, harnessDir: string, harness: Playg
         return { path: resolve(dir, target) };
       });
       if (harness.testingShim !== undefined) {
-        const [module, shim] = harness.testingShim;
-        b.onResolve({ filter: new RegExp(`^${module.replace(/[/@]/g, "\\$&")}$`) }, (args) =>
-          args.importer === shim ? undefined : { path: shim },
+        const { module, file } = harness.testingShim;
+        // The stand-in's own import of the module resolves as usual; esbuild names it by the path returned below.
+        b.onResolve({ filter: new RegExp(`^${escapeRegExp(module)}$`) }, (args) =>
+          args.importer === file ? undefined : { path: file },
         );
       }
       // This harness's `lib/check`, from an example or from a helper beside it; any other `check` resolves as usual.
