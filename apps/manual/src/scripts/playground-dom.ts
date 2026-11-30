@@ -1,6 +1,6 @@
 // The DOM helpers the playground's page scripts share (book plan BK25): elements built one by one, never from HTML
 // strings; the panel's stroke icons; and a run's results as text a screen reader reads in order.
-import type { ModelReport, PlaygroundRun } from "../playground/host.js";
+import type { ModelReport, PlaygroundCheck, PlaygroundRun } from "../playground/host.js";
 
 /** An element with its class and text, the one way this script builds markup: never from HTML strings. */
 export function element<K extends keyof HTMLElementTagNameMap>(
@@ -46,8 +46,9 @@ export function closeWhenLeft(root: HTMLElement, isOpen: () => boolean, close: (
 }
 
 /**
- * What a run reported, as a list a screen reader reads in order: every check says "held" or "failed" in words, then,
- * where `where` finds it, the line it sits on, as the recorded run labels it.
+ * What a run reported, as a list a screen reader reads in order: every check says "held", "failed" or "not held" in
+ * words, or "script only" when a run against a local model skipped it, then, where `where` finds it, the line it sits
+ * on, as the recorded run labels it. The summary counts skipped checks apart from the judged ones.
  */
 export function renderRun(
   target: HTMLElement,
@@ -55,15 +56,17 @@ export function renderRun(
   where: (message: string) => string | undefined = () => undefined,
 ): void {
   target.replaceChildren();
-  const held = run.checks.filter((check) => check.ok).length;
-  const failed = run.checks.length - held;
+  const skipped = run.checks.filter((check) => check.skipped === true).length;
+  const held = run.checks.filter((check) => check.ok && check.skipped !== true).length;
+  const failed = run.checks.length - held - skipped;
   const model = run.model;
   const checks = `${held} ${held === 1 ? "check" : "checks"} held`;
+  const scriptOnly = skipped ? `, ${skipped} script only` : "";
   const summary =
     run.status === "done"
       ? model === undefined
         ? `Finished: ${checks}${failed ? `, ${failed} failed and caught` : ""}.`
-        : `Finished against ${model.label} on this device, in ${model.calls} model ${model.calls === 1 ? "call" : "calls"}: ${checks}${failed ? `, ${failed} not held` : ""}.`
+        : `Finished against ${model.label} on this device, in ${model.calls} model ${model.calls === 1 ? "call" : "calls"}: ${checks}${failed ? `, ${failed} not held` : ""}${scriptOnly}.`
       : model !== undefined && model.calls > 0 && run.status === "error"
         ? `The example stopped after ${model.calls} model ${model.calls === 1 ? "call" : "calls"} to ${model.label}: ${run.error ?? "unknown"}. Its code expects the scripted model's exact replies, which a real model need not give.`
         : run.status === "timeout"
@@ -74,8 +77,8 @@ export function renderRun(
   if (run.checks.length > 0) {
     const list = element("ol", "playground__checks");
     for (const check of run.checks) {
-      const item = element("li", check.ok ? "playground__check" : "playground__check playground__check--failed");
-      const verdict = check.ok ? "Held" : model === undefined ? "Failed" : "Not held";
+      const [verdict, modifier] = verdictOf(check, model !== undefined);
+      const item = element("li", modifier ? `playground__check playground__check--${modifier}` : "playground__check");
       item.append(element("span", "playground__verdict", verdict), ` ${check.message}`);
       const line = where(check.message);
       if (line !== undefined) item.append(element("span", "playground__where", ` · ${line}`));
@@ -93,9 +96,17 @@ export function renderRun(
   }
 }
 
+/** A check's verdict in words, and the class modifier that colours it: a local run's failure "Not held". */
+function verdictOf(check: PlaygroundCheck, local: boolean): readonly [string, string?] {
+  if (check.skipped === true) return ["Script only", "skipped"];
+  if (check.ok) return ["Held"];
+  return [local ? "Not held" : "Failed", "failed"];
+}
+
 /**
- * What the local model did: its last answer, where it stopped when it stopped early, and why the checks may not hold.
- * The checks were written for the scripted model's exact exchange, which a real model is not meant to reproduce.
+ * What the local model did: its last answer, where it stopped when it stopped early, and which checks it was judged on.
+ * A check written for the scripted model's exact exchange, which a real model is not meant to reproduce, is marked and
+ * skipped; the rest are judged.
  */
 function renderModel(target: HTMLElement, model: ModelReport): void {
   const box = element("div", "playground__model-report");
@@ -124,7 +135,7 @@ function renderModel(target: HTMLElement, model: ModelReport): void {
       element(
         "p",
         "playground__note",
-        "The checks below were written for the scripted model's exact replies, so a real model may not hold all of them.",
+        "Checks written for the scripted model's exact replies are marked Script only and skipped; the rest are judged.",
       ),
     );
   }

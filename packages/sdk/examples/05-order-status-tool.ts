@@ -44,33 +44,47 @@ check(
 
 const failed = adapter.calls[1]?.context.messages.find((message) => message.role === "tool");
 const failure = failed?.content.map((block) => (block.type === "text" ? block.text : "")).join("");
-check(failed?.role === "tool" && failed.isError === true, "the failed call comes back to the model as an error result");
+check(
+  failed?.role === "tool" && failed.isError === true,
+  "the failed call comes back to the model as an error result",
+  { script: true },
+);
 check(
   failure?.startsWith('The arguments for tool "get_order_status" are invalid:\n- /orderId: ') === true &&
     failure.includes("expected string, received number"),
   "the error names the failing field by its JSON Pointer path and says what was wrong with it",
+  { script: true },
 );
 check(
   failure?.includes('Received arguments: {"orderId":42}') === true,
   "the error repeats the arguments the model sent",
+  { script: true },
 );
 check(
   failure?.endsWith("Fix the call, try another approach, or tell the user what failed.") === true &&
     failure.includes("Do not substitute a mock, a placeholder or invented data"),
   "the error ends by telling the model not to invent a result",
+  { script: true },
 );
-check(executed.join() === "A-1", "execute() ran only for the valid call");
+// Holds on any model: whatever calls it made, execute() saw only arguments that passed the schema.
+check(
+  executed.every((orderId) => typeof orderId === "string"),
+  "execute() ran only for valid calls",
+);
 const fixed = adapter.calls[2]?.context.messages.at(-1);
 check(
   fixed?.role === "tool" && fixed.isError !== true && fixed.content[0]?.type === "text",
   "the retry's result is an ordinary tool result",
+  { script: true },
 );
 check(
   fixed?.content[0]?.type === "text" && fixed.content[0].text === "order A-1 shipped",
   "the function's text goes back",
+  { script: true },
 );
 check(
   result.stopReason === "done" && result.steps === 3,
   "three model calls in all: the bad call, the retry, the answer",
+  { script: true },
 );
 adapter.assertComplete();

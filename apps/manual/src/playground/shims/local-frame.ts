@@ -5,7 +5,8 @@
 // check() comes from frame-check.ts, which every stand-in shares, except in a run against a local model, when the
 // frame offers a model (public/playground/frame.js). A check then reports without throwing, because the examples check
 // the scripted model's exact exchange, which a real model is not meant to reproduce, and a throw would end the run
-// before the reader sees what the model did.
+// before the reader sees what the model did. A check marked `{ script: true }` is not judged at all in such a run: the
+// page shows it as "Script only".
 import { createLocalFetch, type LocalFetch } from "../local-model/fetch-shim.js";
 import type { BridgeResult, ChatRequest } from "../local-model/types.js";
 import { check as frameCheck } from "./frame-check.js";
@@ -40,9 +41,16 @@ export const LOCAL_CLIENT_OPTIONS = { apiKey: LOCAL_API_KEY, maxRetries: 0, dang
 export const frameFetch = (local: FrameModel): LocalFetch =>
   createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });
 
-export function check(cond: unknown, msg: string): asserts cond {
+export function check(cond: unknown, msg: string, mark?: { script: boolean }): asserts cond {
   if (frameModel() === undefined) {
-    frameCheck(cond, msg);
+    frameCheck(cond, msg, mark);
+    return;
+  }
+  // A check marked script-only holds only because the scripted model's replies force it, so a real model's run says
+  // nothing about it: it is reported as skipped, in TAP's skip form, and its condition is not judged.
+  if (mark?.script === true) {
+    globalThis.__manualPlayground?.check(true, msg, true);
+    console.log(`ok - ${msg} # SKIP script only`);
     return;
   }
   globalThis.__manualPlayground?.check(Boolean(cond), msg);

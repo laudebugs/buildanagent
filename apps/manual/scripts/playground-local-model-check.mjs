@@ -12,6 +12,8 @@
 //   reported without a throw, and every request it makes goes to 127.0.0.1;
 // - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
 //   chat-completions models, every request going to 127.0.0.1;
+// - our SDK's 05-order-status-tool.ts shows the checks its script forces as "Script only", counted apart, and holds
+//   the rest;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
 //   words, and the next Run after the interruption finishes;
@@ -41,6 +43,9 @@ const AI_SDK_LISTING = "verify/vercel-ai-sdk/examples/02-tool-loop.ts";
 // listings the book prints. The stub offers each one's own tool.
 const AGENTS_LISTING = "verify/openai-agents-sdk/examples/02-function-tool.ts";
 const LANGCHAIN_LISTING = "verify/langchain/examples/08-streaming.ts";
+// Our SDK's order-status tool (chapter "Tools"), whose script sends a bad argument first on purpose: the checks that
+// read that exchange are marked script-only.
+const ORDER_LISTING = "packages/sdk/examples/05-order-status-tool.ts";
 const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
 const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_headers", import.meta.url)), "utf8"));
 
@@ -283,6 +288,25 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];
       assert.deepEqual(hosts, ["127.0.0.1"], `${file} reached only the local server`);
       results.push(`${file} on the local model: ${outcome.status}; hosts ${hosts.join(", ")}`);
+      await finish(session);
+    }
+
+    // 2d. A listing with script-only checks: the stub calls the tool once, with arguments the schema refuses, then
+    // answers. The checks that read the script's exchange are skipped and counted apart; the rest hold.
+    {
+      const session = await openPage(browser, origin, { worker, scenario: "ok", chapter: "/tools/" });
+      const tab = await openListing(session.page, ORDER_LISTING);
+      const outcome = await run(tab);
+      assert.match(
+        outcome.status,
+        /^Finished against Qwen3 1\.7B on this device, in \d+ model calls: 3 checks held, 7 script only\.$/,
+        outcome.report,
+      );
+      const verdicts = await tab.locator(".playground__check .playground__verdict").allTextContents();
+      assert.equal(verdicts.filter((verdict) => verdict === "Script only").length, 7, verdicts.join(", "));
+      assert.equal(verdicts.filter((verdict) => verdict === "Held").length, 3, verdicts.join(", "));
+      assert.match(outcome.report, /are marked Script only and skipped; the rest are judged\./);
+      results.push(`${ORDER_LISTING} on the local model: ${outcome.status}`);
       await finish(session);
     }
 

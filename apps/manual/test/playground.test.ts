@@ -253,6 +253,15 @@ for (const [shim, node, names] of COPIES) {
   });
 }
 
+// local-frame.ts's check() is not a copy, since it skips a marked check in a local run, but it takes the same arguments,
+// so an example's `{ script: true }` type-checks against the stand-ins as it does in Node.
+test("local-frame.ts's check() takes the arguments every harness's check() takes", () => {
+  const signature = (text: string) => text.match(/^export function check\((.*)\): asserts cond \{$/m)?.[1];
+  const node = signature(readRepo("packages/sdk/examples/lib/check.ts"));
+  assert.equal(node, "cond: unknown, msg: string, _mark?: { script: boolean }");
+  assert.equal(signature(readShim("local-frame.ts"))?.replace("mark?", "_mark?"), node);
+});
+
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
   const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
   const node = readFileSync(join(repoRoot, "packages", "sdk", "examples", "lib", "transcript.ts"), "utf8");
