@@ -8,6 +8,8 @@ import test from "node:test";
 import {
   evaluateWithin,
   finishedKeys,
+  HERMES_MODELS,
+  MODELS,
   MORE_MODELS,
   NATIVE_FAMILIES,
   PageStalled,
@@ -83,7 +85,7 @@ test("the extra models match WebLLM 0.2.89's prebuilt entries and run smallest f
 
 test("WebLLM's tools parameter refuses every extra model, which is why they run on the manual bridge", async () => {
   const { functionCallingModelIds } = await import("@mlc-ai/web-llm");
-  for (const { webllm } of Object.values(MORE_MODELS)) {
+  for (const { webllm } of [...Object.values(MORE_MODELS), ...Object.values(HERMES_MODELS)]) {
     assert.ok(!functionCallingModelIds.includes(webllm.id), `${webllm.id} is not in functionCallingModelIds`);
   }
 });
@@ -104,9 +106,11 @@ test("resolveModelSet keeps the Qwen3 defaults, sends the extra models to the ma
   assert.throws(() => resolveModelSet(["ministral3-3b"], "tools", undefined), /refuses ministral3-3b/);
 });
 
-test("resolveModelSet takes --bridges native only for the two checked models, and only with --out", () => {
-  assert.deepEqual(Object.keys(NATIVE_FAMILIES).sort(), ["minicpm5-2b", "qwen3.5-2b"]);
-  for (const key of Object.keys(NATIVE_FAMILIES)) assert.ok(key in MORE_MODELS, `${key} is one of T81f's models`);
+test("resolveModelSet takes --bridges native only for the checked models, and only with --out", () => {
+  assert.deepEqual(Object.keys(NATIVE_FAMILIES).sort(), ["0.6b", "minicpm5-2b", "qwen3.5-2b", "smollm3-3b"]);
+  for (const key of Object.keys(NATIVE_FAMILIES)) {
+    assert.ok(key in MORE_MODELS || key in HERMES_MODELS || key in MODELS, `${key} is a model the runner knows`);
+  }
   assert.deepEqual(resolveModelSet(["minicpm5-2b", "qwen3.5-2b"], "native", "/tmp/native.jsonl"), {
     bridges: "native",
     out: "/tmp/native.jsonl",
@@ -114,8 +118,25 @@ test("resolveModelSet takes --bridges native only for the two checked models, an
   assert.equal(resolveModelSet(["qwen3.5-2b"], "manual,native", "/tmp/x.jsonl").bridges, "manual,native");
   assert.throws(
     () => resolveModelSet(["qwen3.5-2b", "lfm2.5-1.2b"], "native", "/tmp/x.jsonl"),
-    /--bridges native speaks only qwen3\.5-2b and minicpm5-2b.*not lfm2\.5-1\.2b/,
+    /--bridges native speaks only qwen3\.5-2b, minicpm5-2b, smollm3-3b, 0\.6b.*not lfm2\.5-1\.2b/,
   );
   assert.throws(() => resolveModelSet(["1.7b"], "native", "/tmp/x.jsonl"), /not 1\.7b/);
   assert.throws(() => resolveModelSet(["qwen3.5-2b"], "native", undefined), /--bridges native: pass --out/);
+});
+
+test("resolveModelSet runs SmolLM3 3B and Qwen3 0.6B on the native bridge, and keeps T81a's defaults", () => {
+  assert.deepEqual(resolveModelSet(["smollm3-3b", "0.6b"], "native", "/tmp/hermes.jsonl"), {
+    bridges: "native",
+    out: "/tmp/hermes.jsonl",
+  });
+  assert.deepEqual(resolveModelSet(["0.6b"], undefined, undefined), {
+    bridges: "tools,manual,transformers",
+    out: RESULTS,
+  });
+  assert.throws(() => resolveModelSet(["0.6b"], "native", undefined), /--bridges native: pass --out/);
+  assert.throws(() => resolveModelSet(["smollm3-3b"], undefined, "/tmp/x.jsonl"), /pass --bridges and --out/);
+  assert.throws(() => resolveModelSet(["smollm3-3b"], "manual", undefined), /pass --bridges and --out/);
+  assert.throws(() => resolveModelSet(["smollm3-3b"], "tools", "/tmp/x.jsonl"), /refuses smollm3-3b/);
+  assert.throws(() => resolveModelSet(["smollm3-3b"], "transformers", "/tmp/x.jsonl"), /no transformers build/);
+  assert.ok(!("smollm3-3b" in MORE_MODELS), "--models more stays T81f's six");
 });

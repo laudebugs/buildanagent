@@ -1,6 +1,6 @@
 {
   "read": "2026-11-29",
-  "licence": "Apache-2.0, as each Hugging Face repository's model card states; see THIRD-PARTY-NOTICES.md",
+  "licence": "Apache-2.0, as each Hugging Face repository's model card states or, for a build whose card names none, as a conversion of an Apache-2.0 model; see THIRD-PARTY-NOTICES.md",
   "models": {
     "qwen3.5-2b": {
       "template": {
@@ -46,6 +46,53 @@
         "path": "tokenizer.json",
         "bytes": 9894271,
         "sha256": "3e065a558a034185fe299917b398685c1facd0169a9eea1e629eb30c171fed81"
+      }
+    },
+    "smollm3-3b": {
+      "template": {
+        "repo": "HuggingFaceTB/SmolLM3-3B",
+        "revision": "a07cc9a04f16550a088caea529712d1d335b0ac1",
+        "path": "chat_template.jinja",
+        "file": "upstream/smollm3-3b.chat_template.jinja",
+        "sha256": "3e0e275a527f249670056e0078e474eadbdd007c134b4fdfae5a7b3089702814"
+      },
+      "mlcConfig": {
+        "repo": "mlc-ai/SmolLM3-3B-q4f16_1-MLC",
+        "revision": "f7d3b5969099d8b4ed0f8c9fc5fb2fc71ad00df0",
+        "path": "mlc-chat-config.json",
+        "file": "upstream/smollm3-3b.mlc-chat-config.json",
+        "sha256": "c6b8c70e80f57812ec704457cbe8d7000f1de67d9a1bfd7b97cb7ed2357549bd"
+      },
+      "tokenizer": {
+        "repo": "mlc-ai/SmolLM3-3B-q4f16_1-MLC",
+        "revision": "f7d3b5969099d8b4ed0f8c9fc5fb2fc71ad00df0",
+        "path": "tokenizer.json",
+        "bytes": 17208819,
+        "sha256": "7b6a500b662a34eb3f0374db856ba4ad7de4c81040571d78dc0d357238930005"
+      }
+    },
+    "0.6b": {
+      "template": {
+        "repo": "Qwen/Qwen3-0.6B",
+        "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+        "path": "tokenizer_config.json",
+        "field": "chat_template",
+        "file": "upstream/qwen3-0.6b.tokenizer_config.json",
+        "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"
+      },
+      "mlcConfig": {
+        "repo": "mlc-ai/Qwen3-0.6B-q4f16_1-MLC",
+        "revision": "8c14ce481d4c692769976ad52afea453a102df19",
+        "path": "mlc-chat-config.json",
+        "file": "upstream/qwen3-0.6b.mlc-chat-config.json",
+        "sha256": "190a51c56b9a07a8d8721266f8e459bcd1b1689bcdff294795cd2bffa203ff2d"
+      },
+      "tokenizer": {
+        "repo": "mlc-ai/Qwen3-0.6B-q4f16_1-MLC",
+        "revision": "8c14ce481d4c692769976ad52afea453a102df19",
+        "path": "tokenizer.json",
+        "bytes": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
       }
     }
   }

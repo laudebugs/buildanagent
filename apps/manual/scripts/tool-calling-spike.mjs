@@ -1,5 +1,6 @@
 // The T81a tool-calling spike's runner: it measures whether Qwen3 0.6B, 1.7B and 4B finish the book's tool loops in a
-// browser, and T81f's six other WebLLM models (MORE_MODELS) through the manual bridge. It builds the harness
+// browser, T81f's six other WebLLM models (MORE_MODELS) through the manual bridge, and T81i's SmolLM3 3B
+// (HERMES_MODELS) through the native bridge. It builds the harness
 // (spikes/tool-calling/build.ts) into the scratch directory, serves it on a loopback port, and drives a headed Chrome
 // with WebGPU through Playwright. For each cell, a runtime, a bridge and a model, it loads the model once and runs
 // every listing the given number of times, appending one JSON line per run to the results file as soon as the run ends.
@@ -15,13 +16,13 @@
 // Usage: node apps/manual/scripts/tool-calling-spike.mjs [options]
 //   --models 0.6b,1.7b,4b         the models to run: T81a's Qwen3 sizes (the default), or T81f's by key
 //                                 (lfm2.5-1.2b, minicpm5-2b, ... in MORE_MODELS), or `more` for all of T81f's,
-//                                 smallest first
+//                                 smallest first, or smollm3-3b (HERMES_MODELS), which needs --bridges
 //   --bridges tools,manual,transformers
 //                                 WebLLM's tools parameter, the manual JSON-mode bridge, and Transformers.js's tools
 //                                 (default: all three for the Qwen3 sizes, manual for T81f's models); `native`, the
 //                                 bridge that speaks the model's own tool-call format (spikes/tool-calling/
-//                                 native-bridge.ts), takes only qwen3.5-2b and minicpm5-2b (NATIVE_FAMILIES) and
-//                                 needs --out
+//                                 native-bridge.ts), takes only qwen3.5-2b, minicpm5-2b, smollm3-3b and 0.6b
+//                                 (NATIVE_FAMILIES) and needs --out
 //   --runs 5                      runs per listing in each cell
 //   --listings all                listing names or name prefixes, comma-separated, such as 03,05-order (default: all)
 //   --out <file>                  the results file (default: docs/research/book/tool-calling-spike-run/results.jsonl
@@ -167,18 +168,44 @@ export const MORE_MODELS = {
 };
 
 /**
- * The models the native bridge speaks to, with their tool-call family: the two whose official chat templates
+ * T81i's model for the native bridge's Hermes format, beside T81a's Qwen3 0.6B. Its entry is shaped as MORE_MODELS'
+ * are, pinned on 2026-11-29: `vramMB` is WebLLM 0.2.89's `vram_required_MB`, and its library is at
+ * MORE_LIBRARY_COMMIT. Its chat template reads `enable_thinking`. It is kept out of MORE_MODELS, so `--models more`
+ * stays T81f's six, and it has no Transformers.js entry and is not in `functionCallingModelIds`.
+ */
+export const HERMES_MODELS = {
+  "smollm3-3b": {
+    vramMB: 2053.32,
+    webllm: {
+      id: "SmolLM3-3B-q4f16_1-MLC",
+      revision: "f7d3b5969099d8b4ed0f8c9fc5fb2fc71ad00df0",
+      library: "v0_2_87/base/SmolLM3-3B-q4f16_1_cs1k-webgpu.wasm",
+      thinkingSwitch: true,
+    },
+  },
+};
+
+/**
+ * The models the native bridge speaks to, with their tool-call family: the ones whose official chat templates
  * test/native-formats.test.ts renders and compares with the bridge's prompt, at the revisions in
  * spikes/tool-calling/native-formats/pins.json. The runner runs under plain Node and cannot import native-cases.ts's
  * NATIVE_MODELS, so test/native-formats.test.ts checks that NATIVE_FAMILIES and NATIVE_MODELS agree.
  */
-export const NATIVE_FAMILIES = { "qwen3.5-2b": "qwen3.5", "minicpm5-2b": "minicpm5" };
+export const NATIVE_FAMILIES = {
+  "qwen3.5-2b": "qwen3.5",
+  "minicpm5-2b": "minicpm5",
+  "smollm3-3b": "smollm3",
+  "0.6b": "qwen3",
+};
 
-/** Every model the runner knows: T81a's Qwen3 sizes, then T81f's. */
+/** The models that are not T81a's Qwen3 sizes, with their libraries pinned. */
+const PINNED_MODELS = { ...MORE_MODELS, ...HERMES_MODELS };
+
+/** Every model the runner knows: T81a's Qwen3 sizes, then T81f's and T81i's. */
 const ALL_MODELS = {
   ...MODELS,
   ...Object.fromEntries(
-    Object.entries(MORE_MODELS).map(([key, model]) => [
+    Object.entries(PINNED_MODELS).map(([key, model]) => [
       key,
       { webllm: { ...model.webllm, libraryCommit: MORE_LIBRARY_COMMIT } },
     ]),
@@ -199,8 +226,9 @@ const LOADED_GB = {
   "0.6b": 1,
   "1.7b": 2,
   "4b": 4,
-  // T81f's models: WebLLM's own vram_required_MB, which counts the weights and the 4,096-token cache, rounded up.
-  ...Object.fromEntries(Object.entries(MORE_MODELS).map(([key, model]) => [key, Math.ceil(model.vramMB / 1024)])),
+  // T81f's and T81i's models: WebLLM's own vram_required_MB, which counts the weights and the 4,096-token cache,
+  // rounded up.
+  ...Object.fromEntries(Object.entries(PINNED_MODELS).map(([key, model]) => [key, Math.ceil(model.vramMB / 1024)])),
 };
 
 /** Each bridge name the runner takes, as the runtime and bridge the harness loads. */
@@ -236,9 +264,14 @@ export function smallestFirst(models) {
  * file; T81f's models default to the manual bridge, the only one they can run, and to T81f's file. A set that mixes
  * the two needs --out, so neither measurement's file takes the other's runs by accident, and a bridge a model has no
  * runtime for is refused. The native bridge takes only the models in NATIVE_FAMILIES, and it needs --out, so its runs
- * never land in T81a's or T81f's file.
+ * never land in T81a's or T81f's file. T81i's HERMES_MODELS have no default bridge or file, so a set holding one
+ * needs --bridges and --out.
  */
 export function resolveModelSet(models, bridges, out) {
+  const hermes = models.filter((key) => key in HERMES_MODELS);
+  if (hermes.length > 0 && (bridges === undefined || out === undefined)) {
+    throw new Error(`--models ${hermes.join(", ")} has no default bridge or file: pass --bridges and --out`);
+  }
   const more = models.filter((key) => key in MORE_MODELS);
   if (more.length > 0 && more.length < models.length && out === undefined) {
     throw new Error("--models mixes T81a's Qwen3 sizes with T81f's models: pass --out to name the results file");
@@ -253,14 +286,17 @@ export function resolveModelSet(models, bridges, out) {
       const other = models.filter((key) => !(key in NATIVE_FAMILIES));
       if (other.length > 0) {
         throw new Error(
-          `--bridges native speaks only ${Object.keys(NATIVE_FAMILIES).join(" and ")}, whose templates the offline ` +
+          `--bridges native speaks only ${Object.keys(NATIVE_FAMILIES).join(", ")}, whose templates the offline ` +
             `test checks; not ${other.join(", ")}`,
         );
       }
       if (out === undefined) throw new Error("--bridges native: pass --out to name the results file");
     }
-    if (name === "tools" && more.length > 0) {
-      throw new Error(`--bridges tools: web-llm 0.2.89 refuses ${more.join(", ")}, which are not Hermes 2 Pro or 3 8B`);
+    const refused = [...more, ...hermes];
+    if (name === "tools" && refused.length > 0) {
+      throw new Error(
+        `--bridges tools: web-llm 0.2.89 refuses ${refused.join(", ")}, which are not Hermes 2 Pro or 3 8B`,
+      );
     }
   }
   return { bridges: chosen, out: out ?? (onlyMore ? RESULTS_MORE : RESULTS) };
@@ -405,7 +441,10 @@ function cellsOf(opts) {
           thinking: opts.thinking,
           ...(model.thinkingSwitch === undefined ? {} : { thinkingSwitch: model.thinkingSwitch }),
           ...(model.libraryCommit === undefined ? {} : { libraryCommit: model.libraryCommit }),
-          ...(bridge === "native" ? { nativeFamily: NATIVE_FAMILIES[size] } : {}),
+          // A native cell pins the library too, T81a's Qwen3 sizes included, which T81a loaded from main.
+          ...(bridge === "native"
+            ? { nativeFamily: NATIVE_FAMILIES[size], libraryCommit: model.libraryCommit ?? MORE_LIBRARY_COMMIT }
+            : {}),
         },
       };
     }),

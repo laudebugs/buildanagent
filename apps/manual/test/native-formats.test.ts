@@ -1,10 +1,10 @@
 // The native bridge (spikes/tool-calling/native-bridge.ts) against each model's official chat template. For every
 // case, the template rendered with @huggingface/jinja must equal, character for character, the prompt that WebLLM
 // 0.2.89 builds from the bridge's messages, through the copy of WebLLM's wrapping in webllm-conversation.ts (WebLLM's
-// own functions are not exported). The upstream files are the pinned copies in spikes/tool-calling/native-formats/,
-// so nothing leaves the process and no model runs. The token ids are checked by hand with
-// scripts/native-tokens-check.mjs, because the tokenizers are not committed. The parser and grammar tests read
-// hand-written replies in each format.
+// own functions are not exported), with the build's conv_template as the cell overrides it. The upstream files are
+// the pinned copies in spikes/tool-calling/native-formats/, so nothing leaves the process and no model runs. The token
+// ids are checked by hand with scripts/native-tokens-check.mjs, because the tokenizers are not committed. The parser
+// and grammar tests read hand-written replies in each format.
 import type { Grammar, Testings } from "@mlc-ai/web-xgrammar";
 import { describe, expect, it } from "vitest";
 import { NATIVE_FAMILIES } from "../scripts/tool-calling-spike.mjs";
@@ -13,6 +13,7 @@ import {
   type NativeEngineRequest,
   type NativeFamily,
   nativeBridge,
+  nativeEngineSettings,
   nativeMessages,
   nativeStructuralTag,
   parseNativeReply,
@@ -26,8 +27,10 @@ import {
   type NativeCase,
   type NativeModelKey,
   officialRender,
+  pinnedText,
   pins,
   sourcesOf,
+  TODAY,
   TOOLS,
 } from "../spikes/tool-calling/native-cases.js";
 import { loadUmd } from "../spikes/tool-calling/umd.js";
@@ -46,10 +49,10 @@ describe.each(KEYS)("the native bridge's prompt for %s", (key) => {
 
   it("differs from a template changed by one newline", () => {
     const request = CASES[1]?.request as ChatRequest;
-    // The first end of turn the template writes, after the system turn, gains a second newline.
+    // Every end of turn the template writes gains a second newline.
     const changed: ModelSources = {
       ...sources,
-      template: sources.template.replace("'<|im_end|>\\n'", "'<|im_end|>\\n\\n'"),
+      template: sources.template.replaceAll("<|im_end|>\\n", "<|im_end|>\\n\\n"),
     };
     expect(changed.template).not.toBe(sources.template);
     expect(bridgePieces(sources, request).join("")).not.toBe(officialRender(changed, request));
@@ -59,15 +62,78 @@ describe.each(KEYS)("the native bridge's prompt for %s", (key) => {
     const request = CASES[0]?.request as ChatRequest;
     const template = sources.config.conv_template;
     const changed = { ...template, seps: template.seps.map((sep) => `${sep}\n`) };
-    const pieces = webllmPromptArray(changed, nativeMessages(request, sources.family), { enableThinking: false });
+    const messages = nativeMessages(request, sources.family, { today: TODAY });
+    const pieces = webllmPromptArray(changed, messages, { enableThinking: false });
     expect(pieces.join("")).not.toBe(officialRender(sources, request));
   });
 
   it("sends tool results as user messages and ends the prompt in the template's empty think block", () => {
     const request = CASES[2]?.request as ChatRequest;
-    const messages = nativeMessages(request, sources.family);
-    expect(messages.map((message) => message.role)).toEqual(["system", "user", "assistant", "user"]);
-    expect(bridgePieces(sources, request).at(-1)).toBe("<|im_start|>assistant\n<think>\n\n</think>\n\n");
+    const messages = nativeMessages(request, sources.family, { today: TODAY });
+    // SmolLM3's template gives each result its own user turn, and its think block one newline after it.
+    const smolLm3 = sources.family === "smollm3";
+    const roles = ["system", "user", "assistant", "user", ...(smolLm3 ? ["user"] : [])];
+    expect(messages.map((message) => message.role)).toEqual(roles);
+    const think = smolLm3 ? "<think>\n\n</think>\n" : "<think>\n\n</think>\n\n";
+    expect(bridgePieces(sources, request).at(-1)).toBe(`<|im_start|>assistant\n${think}`);
+  });
+});
+
+describe("the Hermes families' prompts", () => {
+  it("writes Qwen3's think block only on a turn with reasoning after the last query", () => {
+    const sources = sourcesOf("0.6b");
+    const request: ChatRequest = {
+      model: "local",
+      tools: TOOLS,
+      messages: [
+        { role: "system", content: "Be brief." },
+        { role: "user", content: "Time?" },
+        {
+          role: "assistant",
+          content: "<think>\nThe clock tool.\n</think>\n\nChecking.",
+          tool_calls: [{ id: "c1", type: "function", function: { name: "current_time", arguments: "{}" } }],
+        },
+        { role: "tool", tool_call_id: "c1", content: "10:00" },
+      ],
+    };
+    const prompt = bridgePieces(sources, request).join("");
+    expect(prompt).toBe(officialRender(sources, request));
+    expect(prompt).toContain("<think>\nThe clock tool.\n</think>\n\nChecking.\n<tool_call>");
+  });
+
+  it("refuses a SmolLM3 system message that turns thinking on or drops the tools", () => {
+    const ask = (content: string): ChatRequest => ({
+      model: "local",
+      tools: TOOLS,
+      messages: [
+        { role: "system", content },
+        { role: "user", content: "Hi" },
+      ],
+    });
+    expect(() => nativeMessages(ask("Think hard. /think"), "smollm3")).toThrow(/turns SmolLM3's thinking on/);
+    expect(() => nativeMessages(ask("/system_override Be brief."), "smollm3")).toThrow(/system_override/);
+    const allowed = nativeMessages(ask("Be brief. /no_think"), "smollm3", { today: TODAY });
+    expect(allowed[0]?.content).toContain("## Custom Instructions\n\nBe brief.\n\n### Tools");
+  });
+
+  it("names the date as SmolLM3's template prints it", () => {
+    const system = nativeMessages(CASES[0]?.request as ChatRequest, "smollm3", { today: new Date(2027, 0, 5) })[0];
+    expect(system?.content).toContain("Today Date: 05 January 2027\nReasoning Mode: /no_think\n");
+  });
+
+  it("has SmolLM3's cell override the build's system template and reply header, as the render needs", () => {
+    expect(nativeEngineSettings("smollm3")).toEqual({
+      convConfig: {
+        system_template: "<|im_start|>system\n{system_message}<|im_end|>\n",
+        role_empty_sep: "\n<think>\n\n</think>\n",
+      },
+    });
+    for (const family of ["qwen3.5", "minicpm5", "qwen3"] as const) {
+      expect(nativeEngineSettings(family)).toEqual({ extraBody: { enable_thinking: false } });
+    }
+    // The build's own system template names a fixed reasoning mode and no date.
+    const pinned = JSON.parse(pinnedText(pins()["smollm3-3b"].mlcConfig)).conv_template;
+    expect(pinned.system_template).toContain("Reasoning Mode: /think");
   });
 });
 
@@ -208,6 +274,58 @@ describe("the structural_tag constraint", () => {
   }, 30_000);
 });
 
+/** A Hermes call as both templates ask for it. */
+const hermes = (name: string, args: string) => `<tool_call>\n{"name": "${name}", "arguments": ${args}}\n</tool_call>`;
+const REFUND = hermes("refund", '{"orderId": "A-1", "cents": 250}');
+
+/** The first past assistant turn of a case's render, after the reply header and its think block. */
+function hermesTurn(key: "smollm3-3b" | "0.6b", caseIndex: number): string {
+  const render = caseRender(sourcesOf(key), CASES[caseIndex] as NativeCase);
+  const turn = render.split("<|im_start|>assistant\n")[1] ?? "";
+  return turn.slice(0, turn.indexOf("<|im_end|>")).replace("<think>\n\n</think>\n", "");
+}
+
+describe("the Hermes forced choice", () => {
+  it.each(["qwen3", "smollm3"] as const)(
+    "compiles for %s and accepts the call-only turns its template writes",
+    async (family) => {
+      const key = family === "qwen3" ? "0.6b" : "smollm3-3b";
+      for (const index of [1, 3, 4]) {
+        const calls = hermesTurn(key, index);
+        expect(calls.startsWith("<tool_call>\n")).toBe(true);
+        expect(await accepts(family, calls)).toBe(true);
+      }
+      // Case 2's turn has text before its calls, which the choice refuses.
+      expect(hermesTurn(key, 2)).toMatch(/^I'll check/);
+      expect(await accepts(family, hermesTurn(key, 2))).toBe(false);
+    },
+    30_000,
+  );
+
+  it("accepts one call, two calls with whitespace around them, and a plain answer", async () => {
+    expect(await accepts("qwen3", REFUND)).toBe(true);
+    expect(await accepts("qwen3", `\n ${REFUND}\n\n\t${hermes("current_time", "{}")}\n`)).toBe(true);
+    expect(await accepts("qwen3", "Order A-1 has shipped.\nNo refund is due; see <tools> or <tool_cal")).toBe(true);
+    expect(await accepts("qwen3", "")).toBe(true);
+  }, 30_000);
+
+  it("refuses text before a call, text after one, an unknown tool and a wrongly typed argument", async () => {
+    expect(await accepts("qwen3", `I'll refund it. ${REFUND}`)).toBe(false);
+    expect(await accepts("qwen3", `${REFUND}\nDone.`)).toBe(false);
+    expect(await accepts("qwen3", "An answer <tool_call> that opens a call partway")).toBe(false);
+    expect(await accepts("qwen3", hermes("delete_everything", "{}"))).toBe(false);
+    expect(await accepts("qwen3", hermes("refund", '{"orderId": "A-1", "cents": "many"}'))).toBe(false);
+    expect(await accepts("smollm3", hermes("flag_order", '{"orderId": "A-1", "urgent": "yes"}'))).toBe(false);
+    expect(await accepts("smollm3", hermes("flag_order", '{"orderId": "A-1", "urgent": true}'))).toBe(true);
+  }, 30_000);
+
+  it("compiles for a single tool", async () => {
+    const single = TOOLS.filter((tool) => tool.function.name === "current_time");
+    expect(await accepts("qwen3", hermes("current_time", "{}"), single)).toBe(true);
+    expect(await accepts("qwen3", REFUND, single)).toBe(false);
+  });
+});
+
 // ---- The parser ----
 
 const QWEN_REPLY =
@@ -315,6 +433,34 @@ describe("parseNativeReply", () => {
     });
   });
 
+  it("reads Hermes calls as JSON, two in a row, with text outside them kept", () => {
+    const reply = `${REFUND}\n${hermes("flag_order", '{"orderId": "A-1", "urgent": true, "tags": ["</tool_call>"]}')}`;
+    expect(parseNativeReply(reply, TOOLS, "qwen3")).toEqual({
+      kind: "tool_calls",
+      text: "",
+      calls: [
+        { name: "refund", arguments: { orderId: "A-1", cents: 250 } },
+        { name: "flag_order", arguments: { orderId: "A-1", urgent: true, tags: ["</tool_call>"] } },
+      ],
+    });
+    expect(parseNativeReply(`First.\n${REFUND}\nThen.`, TOOLS, "smollm3")).toMatchObject({
+      kind: "tool_calls",
+      text: "First.\n\nThen.",
+    });
+    const encoded = '<tool_call>\n{"name": "refund", "arguments": "{\\"cents\\": 1}"}\n</tool_call>';
+    expect(parseNativeReply(encoded, TOOLS, "qwen3")).toMatchObject({
+      calls: [{ name: "refund", arguments: { cents: 1 } }],
+    });
+  });
+
+  it("reads a Hermes reply without a call as the answer, and a broken call as unparseable", () => {
+    expect(parseNativeReply("It shipped.", TOOLS, "smollm3")).toEqual({ kind: "answer", text: "It shipped." });
+    expect(parseNativeReply('<tool_call>\n{"name": "refund", "argu', TOOLS, "qwen3")).toMatchObject({
+      kind: "unparseable",
+    });
+    expect(parseNativeReply("<tool_call>\n[1]\n</tool_call>", TOOLS, "qwen3")).toMatchObject({ kind: "unparseable" });
+  });
+
   it("reads a reply with no call as the answer, and a cut-off call as unparseable", () => {
     expect(parseNativeReply("<think>\n\n</think>\n\nIt shipped.", TOOLS, "qwen3.5")).toEqual({
       kind: "answer",
@@ -356,9 +502,11 @@ describe("nativeBridge", () => {
         "<parameter=cents>\n250\n</parameter>\n</function>\n</tool_call>",
     ],
     ["minicpm5", '<function name="refund"><param name="orderId">A-1</param><param name="cents">250</param></function>'],
+    ["qwen3", REFUND],
+    ["smollm3", REFUND],
   ] as const)("gives %s's call the shape the manual bridge gives the same call", async (family, reply) => {
     const native = engineAnswering(reply);
-    const result = await nativeBridge(native.call, { family, maxTokens: 256 }).complete(request);
+    const result = await nativeBridge(native.call, { family, maxTokens: 256, today: () => TODAY }).complete(request);
     const envelope = JSON.stringify({ type: "tool_call", name: "refund", arguments: { orderId: "A-1", cents: 250 } });
     const manualCall: EngineCall = async () => ({
       choices: [{ message: { content: envelope }, finish_reason: "stop" }],
@@ -367,12 +515,12 @@ describe("nativeBridge", () => {
     expect(withoutIds(result)).toEqual(withoutIds(manual));
     expect(result.reply.toolCalls[0]?.id).toMatch(/^call_native_\d+$/);
     const sent = native.sent[0];
-    expect(sent?.extra_body).toEqual({ enable_thinking: false });
+    expect(sent?.extra_body).toEqual(nativeEngineSettings(family).extraBody);
     expect(sent?.response_format).toEqual({
       type: "structural_tag",
       structural_tag: nativeStructuralTag(TOOLS, family),
     });
-    expect(sent?.messages).toEqual(nativeMessages(request, family));
+    expect(sent?.messages).toEqual(nativeMessages(request, family, { today: TODAY }));
   });
 
   /** The calls the manual bridge gives for `calls`, one envelope per reply, as it would over successive turns. */
@@ -424,6 +572,14 @@ describe("nativeBridge", () => {
       'I\'ll check.\n<function name="get_order_status"><param name="orderId">B-2</param></function>',
       [status("B-2")],
       "I'll check.",
+    ],
+    [
+      "qwen3",
+      "two calls",
+      `${hermes("get_order_status", '{"orderId": "A-1"}')}\n` +
+        hermes("flag_order", '{"orderId": "A-1", "urgent": true, "tags": ["late"]}'),
+      [status("A-1"), flag],
+      null,
     ],
   ] as const)("gives %s's %s the tool calls the manual bridge gives them", async (family, _, reply, calls, content) => {
     const native = withoutIds(
