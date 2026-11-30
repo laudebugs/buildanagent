@@ -25,6 +25,7 @@ Show the playground on a phone as the owner asked: "let's show it on mobile but 
 
 - A bottom sheet for narrow screens that holds the playground, the picker and the checks, with the local models marked "On a computer" and not selectable.
 - Editing on a phone, if the T80b editor works there; otherwise the sheet runs listings read-only and says so.
+- The exercise buttons of [T86a](../ongoing/T86a-exercise-buttons-and-the-card.md) open the sheet too, with the exercise card in it, and a step that needs an edit says "On a computer" if the sheet is read-only. T86a ships without this, as the owner chose on 2026-11-30.
 
 **Out of scope**
 

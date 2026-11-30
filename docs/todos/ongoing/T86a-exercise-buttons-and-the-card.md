@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | ID | `T86a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](../done/T83-playground-google-adk.md), [T84](T84-playground-phone-sheet.md) |
+| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](../done/T83-playground-google-adk.md) |
 | Size | M |
 
 ## Goal
@@ -15,7 +15,7 @@ Build the mechanism that turns an exercise into work done in the playground, and
 
 ## Context
 
-- The owner reviewed the design on 2026-11-28 (the "Manual playground designs" canvas, boards 6, 6b and 6c; the canvas is private, so this todo restates it). **Scope** below restates that design.
+- The owner reviewed the design on 2026-11-28 (the "Manual playground designs" canvas, boards 6, 6b, 6c and 6d; the canvas is private, so this todo restates it). **Scope** below restates that design. A check on 2026-11-30 found three differences, settled as follows. The canvas has no board 6e, although the tray's choice (C with B's download) cites one, so board 6d's C and B are the design. Board 6b still draws the header from before #537, so the card sits under the current header. Board 6b also shows a ✓/→ progress checklist, "(yours)" tags, an "Edited: 2 changes" count, highlighted changed lines and a dimmed set of other exercises; the owner kept the card to what **Scope** lists, so those go to a follow-up. Board 6 labels four steps but not the first one, which only names the file to edit, so a step's label is optional and an exercise's first step may go without.
 - The Exercises sections of `apps/manual/src/content/chapters/`. A count on 2026-11-28 found 59 exercises in 19 chapters, 3 or 4 in each:
   - 36 name an example file, and 23 name none (paper exercises, calculations and designs).
   - 9 cite a listing as `[[lst:…]]`, and each of those also names a file.
@@ -44,7 +44,7 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - **The paragraph split.** A long exercise splits into short paragraphs, one per step, each labelled in small caps (Predict, Run, Change, Answer), with the exercise's title in bold. No step runs past 60 words, and T86b applies the same rule.
 - **The exercise card.** The playground opened from an exercise shows a collapsible card with the exercise's steps and a "Back to the exercise" link. The file is editable and has a "Reset file" button, which is the editor's Reset button from [T80b](../done/T80b-playground-editor.md) shown in the card. The results show the reader's own new checks beside the file's own.
 - **The wording of "Run `pnpm test`".** It becomes "Press Run", and the clone-and-terminal route moves to one closing line. Board 6 of the canvas shows this wording, and the owner saw it on 2026-11-28. The exact words are a proposal, and each chapter's writing review settles them.
-- **On a phone.** The button opens the playground as a sheet ([T84](T84-playground-phone-sheet.md)), and there only the small-model choices apply: the scripted model and the smallest local model. The larger models read "On a computer".
+- **On a phone: moved to T84 (the owner's choice, 2026-11-30).** T86a ships without the phone sheet, so on a narrow screen the button does what "Try it" does today. [T84](T84-playground-phone-sheet.md) makes the exercise button open the sheet, where only the scripted model applies and the larger models read "On a computer".
 - **Chapter 3, `tools.md`**, reworded and split as above.
 
 **Out of scope**
@@ -72,7 +72,6 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - [ ] A file that runs only in Node gets "Run locally", which shows and copies `pnpm --filter ./verify/<sdk> test`. A fixture chapter in the tests covers all four Node-only harnesses.
 - [ ] The button is reachable by keyboard and its accessible name includes the file's name. "Run locally" announces the copy to a screen reader.
 - [ ] In `tools.md`, each step runs to 60 words or fewer, the steps say "Press Run" in place of "run `pnpm test`", and one closing line carries the terminal route.
-- [ ] On a phone viewport the button opens the sheet, and the larger models read "On a computer".
 - [ ] The exercise card appears when the playground opens from an exercise and not when it opens from the header, and "Back to the exercise" scrolls to the exercise and returns focus to the button.
 - [ ] A new `check()` the reader writes appears in the results beside the file's own checks, and "Reset file" restores the listing's source.
 - [ ] `check:book` passes. It fails for an exercise path that exists in the repository but is in neither the manifest nor the no-bundle list, and it passes for a path that exists nowhere, which gets no button.
