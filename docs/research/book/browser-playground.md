@@ -45,7 +45,7 @@ The book's chapters include 198 listings (counting `file=` attributes in `apps/m
 | Cloudflare Agents 0.33.0 | No | the package imports `cloudflare:workers` | none without a Durable Object emulation |
 | Pi coding agent 1.5.2 | No | its examples start a coding session through the Node-bound `pi-coding-agent`; `pi-agent-core` has no `node:` imports | `pi-agent-core` takes a `streamFn`, but the examples would need rewriting |
 
-As of November 2026, T82 has bundled the AI SDK, OpenAI Agents and LangChain rows and T83 the Google ADK row, and both ran them in headless Chrome against the scripted model, so those rows no longer rest on declared export conditions alone. T83 found ADK's browser entry self-contained: esbuild lists it as the bundle's only input, with no import of a Node built-in, so ADK needed no stub.
+As of November 2026, T82 has bundled the AI SDK, OpenAI Agents and LangChain rows and T83 the Google ADK row. Both ran their rows in headless Chrome against the scripted model, so those rows no longer rest on declared export conditions alone. T83 found ADK's browser entry self-contained: esbuild lists it as the bundle's only input, with no import of a Node built-in, so ADK needed no stub.
 
 Five harnesses therefore run nearly every listing in a browser: our SDK, the AI SDK, OpenAI Agents, LangChain and Google ADK. They cover the main chapters on the loop, tools, stopping, approvals, events, memory and testing. Claude, Copilot, Cloudflare and Pi tabs show the recorded replay and a command, as the owner's design says. A few listings in otherwise runnable harnesses also stay replay-only. Two AI SDK examples import Node's child processes or filesystem, two LangChain examples pause on an interrupt, one OpenAI Agents example uses Node's `Buffer`, and one Google ADK example serves a remote agent over `node:http`. The AI SDK's MCP example runs, because its transport is in-process.
 
@@ -124,7 +124,7 @@ Build the playground ourselves, in the order below. The owner accepted the playg
 - **T80a, the docked panel, and T80b, the editor.** Option A's panel, the header and caption buttons, Node-only tabs, icons on the replay buttons and a dismissable side note, then CodeMirror with syntax highlighting, autocomplete and TypeScript diagnostics, with the scripted model only. T80a depends on T79 and T80b on T80a.
 - **T81a, T81b and T81c, the local model.** First a measured spike of tool calling on Qwen3 across the runnable listings, then the WebLLM worker, the tool-call bridge and a service-worker test, then the model picker, the setup dialog and the storage notice. T81a depends on T79, T81b on T81a and T80a, and T81c on T81b.
 - **T82, more SDKs.** Browser bundles for the AI SDK, OpenAI Agents and LangChain. Depends on T79. The local model serves them only once T81b is done, which the todo's scope says.
-- **T83, Google ADK with shims.** Depends on T82. ADK's browser entry turned out to need no shim, so T83 added only the stand-in for `lib/check.ts` and a hand-written `BaseLlm` for the local model.
+- **T83, Google ADK from its browser entry.** Depends on T82. ADK's browser entry needs no shim, so T83 added only the stand-in for `lib/check.ts` and a hand-written `BaseLlm` for the local model.
 - **T84, the phone sheet.** The small-model sheet for phones, with measurements on real devices. Depends on T81c.
 
 T79, T80a and T80b ship value without any download, because readers could edit and run the scripted examples. That order lets the owner see the playground before betting on small models.
