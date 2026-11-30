@@ -436,7 +436,12 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     assert.match((await dialog.textContent()) ?? "", /Qwen3 1\.7B is downloaded to this browser/);
     await dialog.locator(".playground-setup__remove").click();
     await page.locator("dialog.playground-setup:not([open])").waitFor({ state: "attached" });
-    assert.equal(await about.evaluate((node) => node === document.activeElement), true, "focus returns after Remove");
+    const toggleAgain = bar(again).locator(".playground-models__toggle");
+    assert.equal(
+      await toggleAgain.evaluate((node) => node === document.activeElement),
+      true,
+      "focus returns after Remove",
+    );
     assert.deepEqual(await cachedKeys(page), [], "Remove left cache entries behind");
     assert.match((await pickerOf(again)).toggle, /Qwen3 1\.7B.*Download needed/);
     assert.match((await again.locator(".playground__model").textContent()) ?? "", /was removed\. Run asks/);

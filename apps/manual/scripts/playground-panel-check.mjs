@@ -119,10 +119,14 @@ async function checkTheme(browser, origin, colorScheme) {
       command: panel.querySelector(".playground__command code")?.textContent ?? "",
     })),
   );
-  // The panel puts the tabs that run first, so a tab's replay is found by its file, not by its place.
+  // The panel puts the tabs that run first, so a tab's replay is found by its file, not by its place. Only the tab block
+  // the panel opened on counts: the chapter shows the same files again in later blocks, some with a replay.
   const replays = Object.fromEntries(
-    await page.$$eval(".tabs figure[data-playground-file]", (all) =>
-      all.map((figure) => [figure.dataset.playgroundFile, figure.closest(".listing-replay") !== null]),
+    await tryIt.evaluate((button) =>
+      [...button.closest(".tabs").querySelectorAll("figure[data-playground-file]")].map((figure) => [
+        figure.dataset.playgroundFile,
+        figure.closest(".listing-replay") !== null,
+      ]),
     ),
   );
   assert.ok(
@@ -245,6 +249,25 @@ async function checkTheme(browser, origin, colorScheme) {
   );
   assert.ok(results.length > 0 && results.every((verdict) => verdict === "Held" || verdict === "Failed"));
   assert.match(await page.textContent("#playground .playground__status"), /^Finished:/);
+
+  // With the run's results added and a window shorter than the tab, the panel's header keeps the page header's rendered
+  // height (a flex child that shrinks loses 15 pixels and leaves a gap under it) and the row sits flush beneath it.
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const tall = await page.evaluate(() => {
+    const inner = document.querySelector("#playground .playground__inner");
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const head = box("#playground .playground__head");
+    return {
+      overflow: inner.scrollHeight - inner.clientHeight,
+      page: box(".site-header").height,
+      head: head.height,
+      gap: box("#playground .playground__controls").top - head.bottom,
+    };
+  });
+  assert.ok(tall.overflow > 0, "the tab with its results is taller than the panel");
+  assert.equal(tall.head, tall.page, "the panel's header is as tall as the page's with a tall tab open");
+  assert.equal(tall.gap, 0, "no gap opens between the panel's header and its row");
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // The divider moves by keyboard and reports where it is.
   const width = () =>
