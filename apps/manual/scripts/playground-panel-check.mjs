@@ -12,7 +12,10 @@
 // - Close hides the panel and returns focus to the button that opened it;
 // - the note's dismissal survives a reload, and the note still renders when localStorage throws;
 // - with the panel closed, a listing with a replay keeps the pair side by side at 1280 pixels and stacked at 600;
-// - at 360 pixels the page has no horizontal scroll, with the panel open or closed.
+// - at 360 pixels the page has no horizontal scroll, with the panel open or closed;
+// - while the panel sits beside the chapter, a card stands in for the listing it shows: "Show here" swaps the card for
+//   the listing and "Hide it" swaps back, a folded, widened, narrow or closed panel leaves the listing in place, and a
+//   link to the listing scrolls to its card.
 //
 // Build the book first (`pnpm --filter @buildanagent/manual build`), then: `pnpm --filter @buildanagent/manual
 // check:playground-panel`. It needs Chromium through Playwright, as the other check:* scripts do.
@@ -437,12 +440,105 @@ async function checkTheme(browser, origin, colorScheme) {
   await broken.close();
 }
 
+/** The card that stands in for the listing the docked playground shows (src/scripts/playground-listing-card.ts). */
+async function checkListingCard(browser, origin, colorScheme) {
+  const context = await browser.newContext({ colorScheme, viewport: { width: 1280, height: 900 } });
+  await context.addInitScript(() => localStorage.setItem("manual-playground-model", "scripted"));
+  const page = await context.newPage();
+  await openChapter(page, origin);
+  const tryIt = page.locator(".playground-try").first();
+  // The listing's whole group: its tab block, or the figure alone.
+  const card = page.locator(".playground-card");
+  const hidden = () =>
+    tryIt.evaluate(
+      (button) => getComputedStyle(button.closest(".tabs") ?? button.closest("figure")).display === "none",
+    );
+
+  assert.equal(await card.count(), 0, "no card while the panel is closed");
+  assert.equal(await hidden(), false, "the listing shows while the panel is closed");
+
+  await tryIt.click();
+  await page.waitForSelector("#playground:not([hidden])");
+  assert.equal(await card.count(), 1, "one card stands in for the listing the panel shows");
+  assert.equal(await hidden(), true, "the listing is hidden in the chapter while the panel shows it");
+  const text = (await card.textContent()) ?? "";
+  assert.match(
+    text,
+    /^Listings? [\d.]+(–[\d.]+)? · open in the playground/,
+    "the card names the listing and says where it is",
+  );
+  assert.match(text, /SDKs: /, "the card for a tab block names its tabs");
+  assert.ok((await card.boundingBox())?.height > 40, "the card takes room in the chapter");
+
+  // A link to the hidden listing scrolls to the card instead of to nothing.
+  await page.evaluate(() => {
+    const id = document.querySelector(".playground-card").nextElementSibling.querySelector("figure")?.id;
+    const link = document.createElement("a");
+    link.href = `#${id}`;
+    link.id = "check-link";
+    link.textContent = "Listing link";
+    document.querySelector("main").prepend(link);
+  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.click("#check-link");
+  assert.equal(
+    await card.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return box.bottom > 0 && box.top < window.innerHeight;
+    }),
+    true,
+    "a link to the hidden listing brings its card into view",
+  );
+
+  await card.getByRole("button", { name: /^Show here/ }).click();
+  assert.equal(await card.count(), 0, "Show here removes the card");
+  assert.equal(await hidden(), false, "Show here shows the listing");
+  assert.ok(await page.isVisible("#playground"), "Show here leaves the playground open");
+  const hide = page.locator(".playground-card__hide:visible").first();
+  assert.equal(await hide.evaluate((node) => node === document.activeElement), true, "focus moves to Hide it");
+
+  await hide.click();
+  assert.equal(await card.count(), 1, "Hide it brings the card back");
+  assert.equal(await hidden(), true, "Hide it hides the listing");
+  assert.equal(
+    await card.getByRole("button", { name: /^Show here/ }).evaluate((node) => node === document.activeElement),
+    true,
+    "focus returns to Show here",
+  );
+
+  // A folded or widened panel leaves the listing where it was, because the reader cannot see it in the panel.
+  await page.click(".playground__fold");
+  assert.equal(await card.count(), 0, "a folded panel shows no card");
+  assert.equal(await hidden(), false, "a folded panel leaves the listing in the chapter");
+  await page.click(".playground__unfold");
+  assert.equal(await card.count(), 1, "unfolding brings the card back");
+  await page.getByRole("button", { name: "Hide the chapter" }).click();
+  assert.equal(await card.count(), 0, "a panel that covers the chapter shows no card");
+  await page.getByRole("button", { name: "Show the chapter" }).click();
+  assert.equal(await card.count(), 1, "showing the chapter brings the card back");
+
+  // Closing shows the listing again, and a listing the reader asked to see is hidden again on the next open.
+  await page.click(".playground__close");
+  assert.equal(await card.count(), 0, "closing the panel removes the card");
+  assert.equal(await hidden(), false, "closing the panel shows the listing");
+  assert.equal(await page.locator(".playground-card__hide:visible").count(), 0, "closing hides Hide it");
+  await tryIt.click();
+  assert.equal(await card.count(), 1, "the next open shows the card again");
+  await page.setViewportSize({ width: 600, height: 900 });
+  assert.equal(await card.count(), 0, "a window too narrow to dock the panel shows no card");
+  assert.equal(await hidden(), false, "a window too narrow to dock the panel leaves the listing in place");
+  await context.close();
+}
+
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
 export async function checkPlaygroundPanel(playwright) {
   const { origin, close } = await serveBook(() => dist);
   const browser = await playwright.chromium.launch({ env: browserEnv });
   try {
-    for (const scheme of ["light", "dark"]) await checkTheme(browser, origin, scheme);
+    for (const scheme of ["light", "dark"]) {
+      await checkTheme(browser, origin, scheme);
+      await checkListingCard(browser, origin, scheme);
+    }
   } finally {
     await browser.close();
     close();

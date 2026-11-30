@@ -33,6 +33,7 @@ import {
 import { NODE_MARK, sdkMark } from "../playground/sdk-marks.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
+import { type CardTarget, ListingCards } from "./playground-listing-card.js";
 import { type ListingChoice, ListingPicker } from "./playground-listing-picker.js";
 import { controllerFor, LOCAL_HARNESSES, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
@@ -308,6 +309,9 @@ class Panel {
   readonly #openers = new Set<HTMLElement>();
   /** Every group of the page's listings that has a runnable one, in page order: what the listing picker offers. */
   #groups: Group[] = [];
+  /** The group the panel shows now, or undefined while it is closed. */
+  #shown: Group | undefined;
+  readonly #cards = new ListingCards();
   #opener: HTMLElement | null = null;
   #width: number;
 
@@ -455,6 +459,27 @@ class Panel {
       this.#syncModel(first);
     }
     this.#sdkGroup.hidden = group.length < 2;
+    this.#shown = group;
+    this.#syncCards();
+  }
+
+  /**
+   * While the panel sits beside the chapter with its code showing, the chapter holds a card in place of the listing it
+   * shows. A folded, widened or covering panel leaves the listing in place, because the reader then cannot see it there.
+   */
+  #syncCards(): void {
+    const root = document.documentElement;
+    const beside =
+      !this.root.hidden &&
+      root.dataset.playgroundFolded === undefined &&
+      root.dataset.playgroundWide === undefined &&
+      docks(window.innerWidth);
+    this.#cards.sync(this.#shown === undefined ? undefined : cardTarget(this.#shown), beside);
+  }
+
+  /** Scrolls to the card for a link to a listing the card stands in for; true when it did, so the page stays put. */
+  reveal(target: Element): boolean {
+    return this.#cards.reveal(target);
   }
 
   /**
@@ -470,6 +495,8 @@ class Panel {
   }
 
   close(): void {
+    this.#shown = undefined;
+    this.#cards.reset();
     this.root.hidden = true;
     delete document.documentElement.dataset.playgroundOpen;
     delete document.documentElement.dataset.playgroundWide;
@@ -603,6 +630,7 @@ class Panel {
     for (const child of document.body.children) {
       if (child !== this.root) (child as HTMLElement).inert = covers;
     }
+    this.#syncCards();
   }
 
   /** Arrow keys move the divider: left widens the playground, right narrows it; Home and End go to the limits. */
@@ -635,6 +663,19 @@ class Panel {
     this.#divider.addEventListener("pointerup", stop);
     this.#divider.addEventListener("pointercancel", stop);
   }
+}
+
+/** What the chapter's card says about `group`: the picker's number and name for it, then its file or its tabs' names. */
+function cardTarget(group: Group): CardTarget {
+  const [first, ...rest] = group;
+  const caption = first.figure.querySelector(".listing__caption") ?? first.figure;
+  const path = textOf(caption, ".listing__path") || first.file;
+  const meta =
+    rest.length === 0
+      ? [path, textOf(caption, ".listing__lines")].filter(Boolean).join(" · ")
+      : `${group.length} SDKs: ${group.map(nameOf).join(", ")}`;
+  const { number, name } = choiceOf(group);
+  return { figures: [first.figure, ...rest.map((listing) => listing.figure)], text: { number, title: name, meta } };
 }
 
 /** A "Try it" button for a runnable listing's caption; its accessible name starts with the words it shows. */
@@ -711,6 +752,21 @@ async function start(): Promise<void> {
     );
   }
   addNote(first);
+  // A link to a listing the playground shows goes to the listing's card, which stands where the listing was.
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const hash = event.target.closest("a[href^='#']")?.getAttribute("href");
+    if (!hash) return;
+    // A malformed escape in a link is not a target, so the browser handles the click.
+    let id: string;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+    const target = document.getElementById(id);
+    if (target !== null && panel.reveal(target)) event.preventDefault();
+  });
 }
 
 void start();

@@ -1156,3 +1156,74 @@ p.playground__problem {
     margin-bottom: 0.4rem;
   }
 }
+
+/* While the docked playground shows a listing, the chapter holds a card in its place (playground-listing-card.ts). The
+   card keeps the listing's margins, so the page around it reads as it did. */
+[data-playground-hidden] {
+  display: none;
+}
+
+.playground-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin: 1.75rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background-color: var(--panel-background);
+}
+
+.playground-card p {
+  margin: 0;
+}
+
+.playground-card__status {
+  color: var(--panel-terracotta);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+}
+
+.playground-card__title {
+  color: var(--panel-text);
+  font-size: var(--size-note);
+  line-height: 1.4;
+}
+
+.playground-card__meta {
+  color: var(--panel-comment);
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+  overflow-wrap: anywhere;
+}
+
+.playground-card__show,
+.playground-card__hide {
+  color: var(--color-link);
+}
+
+.playground-card__show {
+  margin-top: 0.5rem;
+}
+
+.playground-card__hide {
+  margin-left: auto;
+}
+
+.listing__pin + .playground-card__hide,
+.playground-try + .playground-card__hide {
+  margin-left: 0;
+}
+
+/* A printed page has no playground beside it, so it keeps the listing and drops the card. */
+@media print {
+  [data-playground-hidden] {
+    display: revert;
+  }
+
+  .playground-card,
+  .playground-card__hide {
+    display: none;
+  }
+}
