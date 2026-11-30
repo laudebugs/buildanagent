@@ -537,6 +537,40 @@ test("a refused push closes its connection instead of reading the rest of its bo
   assert.equal(await postPush(proxy, [body], 0), 200, "a new connection still works");
 }, 30_000);
 
+test("a refused push's answer survives a client that sends its whole body before it reads", async () => {
+  fresh();
+  const { port: proxyPort } = new URL(proxy.url);
+  const flood = 8 * 1024 * 1024;
+  const socket = net.connect(Number(proxyPort), "127.0.0.1");
+  let reply = "";
+  socket.on("data", (chunk: Buffer) => {
+    reply += chunk.toString("latin1");
+  });
+  socket.on("error", () => {});
+  const closed = new Promise<void>((done) => socket.once("close", () => done()));
+  try {
+    await new Promise<void>((done) => socket.once("connect", () => done()));
+    // The client does not read until its body is sent, so the answer waits unread in its receive queue. A proxy that
+    // closes with the body still unread resets the connection, and a reset discards that queue.
+    socket.pause();
+    socket.write(
+      `POST /git/owner/repo.git/git-receive-pack HTTP/1.1\r\nhost: proxy\r\nauthorization: ${authorized().authorization}\r\ncontent-length: ${flood * 8}\r\n\r\n`,
+    );
+    socket.write(`${command("refs/tags/v1")}0000PACK`);
+    const filler = Buffer.alloc(64 * 1024, 0x61);
+    for (let sent = 0; sent < flood; sent += filler.length) {
+      if (!socket.write(filler)) await Promise.race([new Promise((resume) => socket.once("drain", resume)), closed]);
+    }
+    await new Promise<void>((done) => socket.write("", () => done()));
+    socket.resume();
+    await closed;
+    assert.match(reply, /^HTTP\/1\.1 403 /, "the client got the refusal after sending its body");
+  } finally {
+    socket.destroy();
+  }
+  assert.equal(logs.at(-1)?.reason, "git_ref_refused");
+}, 10_000);
+
 test("a whole command list in one piece is held to the size limit, by the proxy and by an in-process fetch", async () => {
   fresh();
   const shallow = pkt(`shallow ${NEW}\n`);

@@ -138,7 +138,10 @@ const HOP_BY_HOP = new Set([
 ]);
 const DEFAULT_IDLE_MS = 120_000;
 const DEFAULT_PUSH_CHECK_MS = 60_000;
-// How long a refused request's connection waits for its client to close, while the unread body is discarded.
+// How long a refused request's connection waits for its client to close, while the unread body is discarded. There is no
+// byte cap, so a client that ignores the end of stream holds its socket for the whole second, about 12 times longer than
+// the old 1 MiB cap did (sockets were destroyed by 1.04 s in a measurement), and under 200 concurrent flooding clients
+// the proxy's memory rose to 335 to 442 MB from 224 MB on Node.
 const LINGER_MS = 1000;
 // The longest delay a timer takes; past it, `setTimeout` fires at once.
 const MAX_TIMER_MS = 2_147_483_647;
@@ -416,7 +419,8 @@ class EgressGate {
    * its length and `Connection: close`, and then the socket is half-closed: the client gets the answer and an end of
    * stream, and stops sending. Reading goes on, and discards what is in flight, until the client closes its side or
    * `LINGER_MS` passes. Closing a socket with unread bytes resets the connection, and a client that has not yet read
-   * the answer loses it, because a reset discards what the client has received but not read.
+   * the answer loses it, because a reset discards what the client has received but not read. A client that has not
+   * read the answer within `LINGER_MS` can still be reset.
    */
   private refuseAndClose(
     request: import("node:http").IncomingMessage,
@@ -427,6 +431,7 @@ class EgressGate {
     response.writeHead(reply.status, { ...reply.headers, connection: "close", "content-length": String(text.length) });
     response.write(text);
     const socket = response.socket;
+    // The socket is gone from the response when a pipelined request's response was queued behind this one.
     if (socket === null) {
       response.end();
       return;
