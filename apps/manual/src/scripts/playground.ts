@@ -98,7 +98,7 @@ const textOf = (root: Element, selector: string) => root.querySelector(selector)
 /** Whether the manifest holds an example for `listing`. */
 const hasExample = (manifest: PanelManifest, listing: Listing) => manifest.examples[listing.file] !== undefined;
 
-/** Whether `listing`'s tab runs on the reader's local model: only our SDK's and the AI SDK's listings do so far. */
+/** Whether `listing`'s tab runs on the reader's local model: a runnable listing of any of the four harnesses. */
 function usesLocalModel(manifest: PanelManifest, listing: Listing, models: ModelController): boolean {
   return hasExample(manifest, listing) && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
 }
@@ -194,18 +194,12 @@ function tabContent(listing: Listing, manifest: PanelManifest, label: string, mo
   meta.append(element("span", "playground__path", listing.file), element("span", "playground__pin", pin));
   const code = codeOf(listing, label);
   content.append(meta);
-  // Only our own SDK's and the AI SDK's listings run on a local model so far, so only their tabs use the picker in the
-  // panel's row; the other runnable tabs say which model they run on, rather than offer a choice the reader cannot use.
+  // Every runnable tab uses the picker when the build ships a local model. A build without one says which model the tab
+  // runs on, rather than offer a choice the reader cannot use.
   const local = usesLocalModel(manifest, listing, models);
   if (local) content.append(models.statusLine());
   else if (entry !== undefined) {
-    content.append(
-      element(
-        "p",
-        "playground__model",
-        "Model: the scripted model. Only our SDK's and the AI SDK's listings can use a browser model so far.",
-      ),
-    );
+    content.append(element("p", "playground__model", "Model: the scripted model. This build ships no browser model."));
   }
   content.append(code);
   const files = editorFiles(manifest, listing.file, listing.harness);

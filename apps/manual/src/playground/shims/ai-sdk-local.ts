@@ -12,12 +12,8 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import { MockLanguageModelV4 } from "ai/test";
-import { createLocalFetch, type LocalFetch } from "../local-model/fetch-shim.js";
-import { type FrameModel, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
-
-/** The `fetch` the model sends through: the local fetch shim over the frame's model, unless a test passes its own. */
-const frameFetch = (local: FrameModel): LocalFetch =>
-  createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });
+import type { LocalFetch } from "../local-model/fetch-shim.js";
+import { type FrameModel, frameFetch, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
 
 /** The frame's local model as an AI SDK model that records each request in `requests`. */
 export function localModel(

@@ -1,11 +1,12 @@
 // What the stand-ins share for a run against a local model (book plan BK25): the model the frame offers, the base URL
-// each SDK's OpenAI-compatible client is given, and the check() such a run uses. sdk-check.ts and ai-sdk-check.ts
-// both import it, so a local run behaves the same in our SDK's listings and the AI SDK's.
+// each SDK's OpenAI-compatible client is given, the `fetch` it sends through, and the check() such a run uses. Every
+// harness's stand-in imports it, so a local run behaves the same in all four harnesses' listings.
 //
 // check() comes from frame-check.ts, which every stand-in shares, except in a run against a local model, when the
 // frame offers a model (public/playground/frame.js). A check then reports without throwing, because the examples check
 // the scripted model's exact exchange, which a real model is not meant to reproduce, and a throw would end the run
 // before the reader sees what the model did.
+import { createLocalFetch, type LocalFetch } from "../local-model/fetch-shim.js";
 import type { BridgeResult, ChatRequest } from "../local-model/types.js";
 import { check as frameCheck } from "./frame-check.js";
 
@@ -27,6 +28,17 @@ export const LOCAL_BASE_URL = "http://local-model.invalid/v1";
  * it is sent nowhere.
  */
 export const LOCAL_API_KEY = "local-model";
+
+/**
+ * The options both OpenAI-based clients (OpenAI Agents' and LangChain's) are built with. The clients refuse to start in a
+ * browser unless told so; nothing leaves the frame, since every request ends in the fetch shim. No retries: a failed
+ * local call fails the same way again, and the reader should see it at once.
+ */
+export const LOCAL_CLIENT_OPTIONS = { apiKey: LOCAL_API_KEY, maxRetries: 0, dangerouslyAllowBrowser: true } as const;
+
+/** The `fetch` a local client sends through: the local fetch shim over the frame's model. */
+export const frameFetch = (local: FrameModel): LocalFetch =>
+  createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });
 
 export function check(cond: unknown, msg: string): asserts cond {
   if (frameModel() === undefined) {

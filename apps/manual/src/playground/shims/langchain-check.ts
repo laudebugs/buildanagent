@@ -4,8 +4,16 @@
 // fakeModel(), a chat model object createAgent() accepts, so the scripted model enters through LangChain's own seam.
 // kind() and text() are copies of the Node module's, which test/playground.test.ts keeps the same.
 import type { BaseMessage } from "@langchain/core/messages";
+import { attachLocalModel } from "./langchain-local.js";
+import { frameModel } from "./local-frame.js";
 
-export { check } from "./frame-check.js";
+export { check } from "./local-frame.js";
+
+// In a run against a local model (book plan BK25), every fakeModel() answers from that model, not its queue
+// (langchain-local.ts), and check() reports without throwing (local-frame.ts). The example imports this module before
+// it builds a model, so the swap is in place by then.
+const local = frameModel();
+if (local !== undefined) attachLocalModel(local);
 
 /** A message's type ("human", "ai", "tool", "system"). */
 export const kind = (m?: BaseMessage) => m?.getType();

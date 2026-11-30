@@ -6,7 +6,13 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "customConditions": [],
-    "paths": { "*": ["../../../../../verify/openai-agents-sdk/node_modules/*"] }
+    // `paths` bypasses a package's `exports`, so the testing entry, a subpath export, is mapped to its declarations.
+    "paths": {
+      "@openai/agents/testing": [
+        "../../../../../verify/openai-agents-sdk/node_modules/@openai/agents/dist/testing/index.d.ts"
+      ],
+      "*": ["../../../../../verify/openai-agents-sdk/node_modules/*"]
+    }
   },
-  "include": ["openai-agents-check.ts", "frame-check.ts"]
+  "include": ["openai-agents-check.ts", "openai-agents-testing.ts", "frame-check.ts"]
 }

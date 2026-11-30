@@ -1,7 +1,8 @@
-// Runs the tool-calling spike's runner under a memory sampler that stops it before macOS runs out of memory. On
-// 2026-11-29 a run on a 16 GB M1 Pro restarted the machine, and later runs were stopped twice when free memory fell
-// below 25%. The runner's own guard reads memory only before each run, so a sampler outside it checks every 5 seconds.
-// The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard sends SIGKILL.
+// Runs the tool-calling spike's runner, or another script named by `--runner`, under a memory sampler that stops it
+// before macOS runs out of memory. On 2026-11-29 a run on a 16 GB M1 Pro restarted the machine, and later runs were
+// stopped twice when free memory fell below 25%. The runner's own guard reads memory only before each run, so a sampler
+// outside it checks every 5 seconds. The first stop sent SIGTERM, which the runner and its Chrome ignored, so the guard
+// sends SIGKILL.
 //
 // SIGKILL reaches the runner's process group, but Playwright starts Chrome detached, in a group of its own, and a
 // killed runner cannot close it. So the guard also kills every process whose command line holds Chrome's
@@ -11,10 +12,12 @@
 // otherwise outlive it.
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
-//          [--every 5] [--notes <file>] -- <the runner's own options>
-// It exits 0 when the runner finishes, 2 when the guard stopped it, and 1 when the runner failed. macOS only: it
-// reads `memory_pressure -Q` and `sysctl vm.swapusage`. The results file keeps every finished run, and the same
-// command resumes from there.
+//          [--every 5] [--notes <file>] [--runner <script>] -- <the runner's own options>
+// `--runner` resolves against the current directory. Such a runner must take `--profile <dir>` after `--` and start
+// Chrome with `--user-data-dir=<dir>`, because the guard finds the Chrome it kills by that flag; the guard refuses a
+// `--runner` without a `--profile`. The guard exits 0 when the runner finishes, 2 when the guard stopped it, and 1 when
+// the runner failed. macOS only: it reads `memory_pressure -Q` and `sysctl vm.swapusage`. The results file keeps every
+// finished run, and the same command resumes from there.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,7 +25,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const RUNNER = fileURLToPath(new URL("./tool-calling-spike.mjs", import.meta.url));
+const SPIKE_RUNNER = fileURLToPath(new URL("./tool-calling-spike.mjs", import.meta.url));
 
 /** The runner's default Chrome profile, as tool-calling-spike.mjs sets it. */
 const DEFAULT_PROFILE = join(homedir(), "Library", "Caches", "buildanagent-tool-calling", "chrome-profile");
@@ -69,9 +72,15 @@ export function guardOptions(argv) {
       "max-swap-growth-gb": { type: "string", default: "4" },
       every: { type: "string", default: "5" },
       notes: { type: "string" },
+      runner: { type: "string" },
     },
   });
-  const profile = profileOf(passed);
+  const named = profileOf(passed);
+  const profile = named ?? DEFAULT_PROFILE;
+  if (values.runner === "") throw new Error("--runner must name a script");
+  if (values.runner !== undefined && named === undefined) {
+    throw new Error("--runner needs the runner's Chrome profile as --profile <dir> after --, so the guard can stop it");
+  }
   return {
     limits: {
       minFreePercent: positive("min-free-percent", values["min-free-percent"]),
@@ -79,18 +88,20 @@ export function guardOptions(argv) {
     },
     everyMs: positive("every", values.every) * 1000,
     notes: values.notes,
+    // Another script that drives a GPU run by hand, such as a real-model check of a built page, takes the spike's place.
+    runner: values.runner === undefined ? SPIKE_RUNNER : resolve(values.runner),
     passed,
     profile,
   };
 }
 
-/** The runner's Chrome profile from its options, `--profile <dir>` or `--profile=<dir>`, resolved as it resolves it. */
+/** The runner's Chrome profile from its options, `--profile <dir>` or `--profile=<dir>`, resolved as it resolves it, or undefined when it names none. */
 function profileOf(passed) {
   for (const [index, arg] of passed.entries()) {
     if (arg.startsWith("--profile=")) return resolve(arg.slice("--profile=".length));
     if (arg === "--profile" && passed[index + 1] !== undefined) return resolve(passed[index + 1]);
   }
-  return DEFAULT_PROFILE;
+  return undefined;
 }
 
 /**
@@ -119,7 +130,7 @@ function main() {
   const start = sample();
   note(`started ${new Date().toISOString()}: ${start.freePercent}% free, ${start.swapMb} MB swap`);
   // Detached, so the runner leads its own process group and one signal reaches it and its children.
-  const runner = spawn(process.execPath, [RUNNER, ...options.passed], { stdio: "inherit", detached: true });
+  const runner = spawn(process.execPath, [options.runner, ...options.passed], { stdio: "inherit", detached: true });
   let stopped = false;
   const stop = (reason) => {
     if (stopped) return;

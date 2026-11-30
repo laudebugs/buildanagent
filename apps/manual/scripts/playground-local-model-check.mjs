@@ -1,8 +1,8 @@
 // Drives the playground's local model on a built chapter in Chrome, with a stub engine in place of WebLLM (book plan
-// BK25). It serves the built book with public/_headers' rules, opens the chapter that lists our SDK's
-// 03-tool-loop.ts and the AI SDK's 02-tool-loop.ts with the override `?local-model=1.7b`, and runs those listings
-// through the panel, confirming the setup dialog that asks before the first download (check:playground-picker covers
-// the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
+// BK25). It serves the built book with public/_headers' rules, opens the chapters that list our SDK's
+// 03-tool-loop.ts, the AI SDK's 02-tool-loop.ts, OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts
+// with the override `?local-model=1.7b`, and runs those listings through the panel, confirming the setup dialog that
+// asks before the first download (check:playground-picker covers the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
 // scripts/lib/stub-webllm.mjs in WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
 // manual JSON bridge all run, and nothing downloads. It fails unless:
 // - a page that never runs the local model, with the override or with the scripted model chosen, requests no engine
@@ -10,6 +10,8 @@
 // - with the override, Run loads the model with progress, runs the listing to the model's final answer and says so;
 // - the AI SDK's tool loop runs to the same answer through @ai-sdk/openai's chat-completions model, its checks
 //   reported without a throw, and every request it makes goes to 127.0.0.1;
+// - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
+//   chat-completions models, every request going to 127.0.0.1;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
 //   words, and the next Run after the interruption finishes;
@@ -35,6 +37,10 @@ const CHAPTER = "/call-workflow-loop/";
 const LISTING = "packages/sdk/examples/03-tool-loop.ts";
 // The AI SDK's tool loop, a tab of the same group, which asks the same question with the same tool.
 const AI_SDK_LISTING = "verify/vercel-ai-sdk/examples/02-tool-loop.ts";
+// OpenAI Agents' one tool call (chapter "Tools") and LangChain's streamed tool call (chapter "Talking to a model"),
+// listings the book prints. The stub offers each one's own tool.
+const AGENTS_LISTING = "verify/openai-agents-sdk/examples/02-function-tool.ts";
+const LANGCHAIN_LISTING = "verify/langchain/examples/08-streaming.ts";
 const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
 const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_headers", import.meta.url)), "utf8"));
 
@@ -70,7 +76,11 @@ export async function stubWorker() {
 }
 
 /** A fresh context on the chapter, with every request recorded and any that leaves the local server blocked. */
-async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, search = "?local-model=1.7b", init }) {
+async function openPage(
+  browser,
+  origin,
+  { worker, scenario, gpu = WITH_WEBGPU, search = "?local-model=1.7b", init, chapter = CHAPTER },
+) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript(gpu);
   if (init !== undefined) await context.addInitScript(init);
@@ -101,7 +111,7 @@ async function openPage(browser, origin, { worker, scenario, gpu = WITH_WEBGPU, 
       framePolicies.push(response.headers()["content-security-policy"] ?? "");
     }
   });
-  await page.goto(`${origin}${CHAPTER}${search}`);
+  await page.goto(`${origin}${chapter}${search}`);
   await page.waitForSelector(".playground-try");
   return { context, page, requests, outside, framePolicies };
 }
@@ -120,6 +130,26 @@ async function openPanel(page, tabFile = LISTING) {
   return page
     .locator("#playground [role=tabpanel]:not([hidden]), #playground .playground__body > .playground__tab-content")
     .first();
+}
+
+/** Opens the panel on a listing of another chapter, choosing its tab first when it sits in a group. */
+async function openListing(page, file) {
+  // A listing in a tab group is hidden until its tab is chosen.
+  const panel = await page
+    .locator(`figure[data-playground-file="${file}"]`)
+    .first()
+    .evaluate((figure) => figure.closest(".tabs__panel")?.id ?? "");
+  if (panel !== "") await page.locator(`[role=tab][aria-controls="${panel}"]`).first().click();
+  await page.locator(`figure[data-playground-file="${file}"] .playground-try >> visible=true`).first().click();
+  await page.waitForSelector("#playground:not([hidden])");
+  // The panel opens on the first tab of the group, so choose the listing's own.
+  const own = page
+    .locator("#playground [role=tabpanel]", { has: page.locator(".playground__path", { hasText: file }) })
+    .first();
+  if ((await own.count()) === 0)
+    return page.locator("#playground .playground__body > .playground__tab-content").first();
+  await page.locator(`#playground [role=tab][aria-controls="${await own.getAttribute("id")}"]`).click();
+  return own;
 }
 
 /** Presses Run in the open tab, confirms the setup dialog if it asks, and waits for the result to replace "Running…". */
@@ -213,7 +243,11 @@ export async function checkLocalModel(playwright, { channel } = {}) {
         (await tab.locator(".playground__path").textContent()) ?? "",
         /vercel-ai-sdk\/examples\/02-tool-loop/,
       );
-      assert.equal(await tab.locator(".playground-models").count(), 1, "the AI SDK tab offers the picker");
+      assert.equal(
+        await session.page.locator("#playground .playground-models").count(),
+        1,
+        "the AI SDK tab offers the picker",
+      );
       const outcome = await run(tab);
       assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in 5 model calls/, outcome.report);
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
@@ -224,6 +258,31 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];
       assert.deepEqual(hosts, ["127.0.0.1"], "the AI SDK run reached only the local server");
       results.push(`AI SDK on the local model: ${outcome.status}; hosts ${hosts.join(", ")}`);
+      await finish(session);
+    }
+
+    // 2c. OpenAI Agents' and LangChain's tool loops on the same model, through OpenAIChatCompletionsModel and
+    // ChatOpenAI, each over the frame's fetch.
+    for (const [file, chapter, pattern] of [
+      [AGENTS_LISTING, "/tools/", /openai-agents-sdk\/examples\/02-function-tool/],
+      [LANGCHAIN_LISTING, "/talking-to-a-model/", /langchain\/examples\/08-streaming/],
+    ]) {
+      const session = await openPage(browser, origin, { worker, scenario: "ok", chapter });
+      const tab = await openListing(session.page, file);
+      assert.match((await tab.locator(".playground__path").textContent()) ?? "", pattern);
+      assert.equal(
+        await session.page.locator("#playground .playground-models").count(),
+        1,
+        `${file} offers the picker`,
+      );
+      const outcome = await run(tab);
+      assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in \d+ model calls/, outcome.report);
+      assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
+      assert.doesNotMatch(outcome.report, /stopped mid-loop/);
+      assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
+      const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];
+      assert.deepEqual(hosts, ["127.0.0.1"], `${file} reached only the local server`);
+      results.push(`${file} on the local model: ${outcome.status}; hosts ${hosts.join(", ")}`);
       await finish(session);
     }
 
