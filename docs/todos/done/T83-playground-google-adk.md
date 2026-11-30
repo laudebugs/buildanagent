@@ -1,4 +1,4 @@
-# T83: Run the Google ADK listings in the playground with browser shims
+# T83: Run the Google ADK listings in the playground from ADK's browser entry
 
 | Field | Value |
 | --- | --- |
@@ -70,7 +70,7 @@ Vitest for the stubs and the model class; the Playwright check extended with one
 
 ## Outcome
 
-**What changed (2026-11-29).** The playground bundles Google ADK's listed examples from `verify/google-adk`, at the pinned `@google/adk` 2.5.0. esbuild takes the package's `browser` export, `dist/web/index_web.js`, which is prebundled and imports nothing, so no Node built-in needed a stub. Six of the seven listed example files run: `01` to `05` and `08`. `09-a2a-delegation.ts` stays replay-only, because it imports `node:http` and A2A server helpers that only ADK's Node entry exports. The stand-in `shims/google-adk-check.ts` copies `ScriptedLlm` and the helpers from `lib/check.ts`, and `test/playground.test.ts` holds the copy to the original. For the local model, `ScriptedLlm`'s constructor swaps its script for `LocalLlm`, a hand-written `BaseLlm` subclass in `shims/google-adk-local.ts` that translates ADK's Gemini-format request into Chat Completions and back. ADK has no OpenAI-compatible client, so `LocalLlm` calls the frame's model directly instead of going through the fetch shim.
+**What changed (2026-11-29).** The playground bundles Google ADK's listed examples from `verify/google-adk`, at the pinned `@google/adk` 2.5.0. esbuild takes the package's `browser` export, `dist/web/index_web.js`, which is prebundled and imports nothing, so no Node built-in needed a stub. Six of the seven listed example files run: `01` to `05` and `08`. `09-a2a-delegation.ts` stays replay-only, because it imports `node:http` and A2A server helpers that only ADK's Node entry exports. The stand-in `shims/google-adk-check.ts` copies `ScriptedLlm` and the helpers from `lib/check.ts`, and `test/playground.test.ts` holds the copy to the original. For the local model, `ScriptedLlm`'s constructor swaps its script for `LocalLlm`, a hand-written `BaseLlm` subclass in `shims/google-adk-local.ts` that translates ADK's Gemini-format request into Chat Completions and back. ADK has no OpenAI-compatible client, so `LocalLlm` calls the frame's model directly instead of going through the fetch shim. Two changes reach beyond ADK: the build now reports esbuild's first error as a skipped example's reason (`failureOf()` in `build.ts`), and the local-model check waits for the first visible Try it button, because ADK's chapter has a hidden tab with one.
 
 **Evidence.**
 
