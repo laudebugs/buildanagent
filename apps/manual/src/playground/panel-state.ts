@@ -49,6 +49,40 @@ export function docks(viewport: number): boolean {
   return viewport - MIN_CHAPTER >= MIN_PANEL;
 }
 
+/** The widest window that shows the playground as a sheet rising from the bottom edge, in pixels. */
+export const SHEET_MAX = 640;
+
+/** The longest a screen's shorter edge may be, in pixels, for the device to count as a phone. */
+export const PHONE_SIDE = 600;
+
+/** Whether the playground is a bottom sheet, not a panel at the side: a window as narrow as a phone's. */
+export function sheets(viewport: number): boolean {
+  return viewport <= SHEET_MAX;
+}
+
+/**
+ * Whether the device is a phone: a touch screen whose shorter edge is `PHONE_SIDE` pixels or less. The screen decides,
+ * so a phone held sideways still counts, and a tablet or a narrow desktop window does not.
+ */
+export function isPhone(screen: { readonly width: number; readonly height: number }, coarsePointer: boolean): boolean {
+  return coarsePointer && Math.min(screen.width, screen.height) <= PHONE_SIDE;
+}
+
+/** How far down the handle must be dragged, in pixels, for the sheet to close when let go. */
+export const SHEET_CLOSE_DISTANCE = 96;
+
+/** The speed, in pixels per millisecond, at which a flick of at least `SHEET_FLICK_MIN` pixels closes the sheet. */
+export const SHEET_CLOSE_SPEED = 0.5;
+
+/** The least distance, in pixels, a flick must cover to count. */
+export const SHEET_FLICK_MIN = 32;
+
+/** Whether letting go of the handle closes the sheet, after it moved `distance` pixels down in `elapsed` milliseconds. */
+export function closesSheet(distance: number, elapsed: number): boolean {
+  if (distance >= SHEET_CLOSE_DISTANCE) return true;
+  return distance >= SHEET_FLICK_MIN && elapsed > 0 && distance / elapsed >= SHEET_CLOSE_SPEED;
+}
+
 /** The part of storage the panel uses, so a test can pass a fake one. */
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;
 

@@ -17,15 +17,18 @@ import { parseLines } from "../playground/editor/region.js";
 import {
   availabilityOf,
   clampWidth,
+  closesSheet,
   dividerRange,
   docks,
   editorFiles,
   isManifest,
+  isPhone,
   KEY_STEP,
   localCommand,
   NOTE_KEY,
   type PanelManifest,
   readStored,
+  sheets,
   storedWidth,
   WIDTH_KEY,
   writeStored,
@@ -373,6 +376,8 @@ class Panel {
   readonly #openers = new Set<HTMLElement>();
   /** Every group of the page's listings that has a runnable one, in page order: what the listing picker offers. */
   #groups: Group[] = [];
+  readonly #handle = element("div", "playground__handle");
+  readonly #scrim = element("div", "playground-scrim");
   /** The group the panel shows now, or undefined while it is closed. */
   #shown: Group | undefined;
   readonly #cards = new ListingCards();
@@ -387,6 +392,7 @@ class Panel {
       search: location.search,
       host: this.root,
       events: window,
+      phone: isPhone(screen, window.matchMedia("(pointer: coarse)").matches),
     });
     this.root.id = "playground";
     this.root.setAttribute("aria-labelledby", "playground-title");
@@ -440,8 +446,13 @@ class Panel {
     this.#inner.append(head, this.#controls, this.#body);
     const rail = element("div", "playground__rail");
     rail.append(this.#unfold);
-    this.root.append(this.#divider, rail, this.#inner);
-    document.body.append(this.root);
+    // The sheet's handle sits above the header, and its scrim behind the sheet: both show only in a narrow window.
+    this.#handle.setAttribute("aria-hidden", "true");
+    this.#handle.append(element("span", "playground__grip"));
+    this.#scrim.setAttribute("aria-hidden", "true");
+    this.#scrim.hidden = true;
+    this.root.append(this.#handle, this.#divider, rail, this.#inner);
+    document.body.append(this.#scrim, this.root);
 
     close.addEventListener("click", () => this.close());
     this.#widen.addEventListener("click", () => this.#toggleWide());
@@ -458,6 +469,8 @@ class Panel {
     });
     this.#divider.addEventListener("keydown", (event) => this.#onDividerKey(event));
     this.#divider.addEventListener("pointerdown", (event) => this.#drag(event));
+    this.#handle.addEventListener("pointerdown", (event) => this.#swipe(event));
+    this.#scrim.addEventListener("click", () => this.close());
     window.addEventListener("resize", () => this.#apply());
   }
 
@@ -746,6 +759,13 @@ class Panel {
     const root = document.documentElement;
     root.style.setProperty("--playground-width", `${width}px`);
     root.dataset.playgroundDocked = docks(viewport) ? "true" : "false";
+    root.dataset.playgroundSheet = sheets(viewport) ? "true" : "false";
+    this.#scrim.hidden = this.root.hidden || !sheets(viewport);
+    // A sheet has no rail to unfold from, so a panel folded at a wider window opens again as the window narrows.
+    if (sheets(viewport) && root.dataset.playgroundFolded !== undefined) {
+      this.#setFolded(false, false);
+      return;
+    }
     const range = dividerRange(viewport);
     this.#divider.setAttribute("aria-valuemin", String(range.min));
     this.#divider.setAttribute("aria-valuemax", String(range.max));
@@ -755,9 +775,52 @@ class Panel {
     const folded = root.dataset.playgroundFolded !== undefined;
     const covers = open && !folded && (root.dataset.playgroundWide !== undefined || !docks(viewport));
     for (const child of document.body.children) {
-      if (child !== this.root) (child as HTMLElement).inert = covers;
+      // The scrim is the sheet's own: it must take the tap that closes the sheet, so it stays out of the inert page.
+      if (child !== this.root && child !== this.#scrim) (child as HTMLElement).inert = covers;
     }
     this.#syncCards();
+  }
+
+  /**
+   * The sheet closes by a swipe down on its handle: the sheet follows the finger, and letting go closes it when it was
+   * dragged far enough or flicked fast enough (closesSheet), and otherwise settles back. Escape and Close also close it,
+   * so the swipe is never the only way.
+   */
+  #swipe(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    const sheet = this.root;
+    const startY = event.clientY;
+    const startAt = event.timeStamp;
+    this.#handle.setPointerCapture(event.pointerId);
+    sheet.dataset.dragging = "";
+    // Only the finger that started the drag moves it, and only while the window still shows a sheet.
+    const move = (moving: PointerEvent) => {
+      if (moving.pointerId !== event.pointerId) return;
+      sheet.style.setProperty("--sheet-drag", `${Math.max(0, moving.clientY - startY)}px`);
+    };
+    const end = (ending: PointerEvent) => {
+      if (ending.pointerId !== event.pointerId) return;
+      this.#handle.removeEventListener("pointermove", move);
+      this.#handle.removeEventListener("pointerup", end);
+      this.#handle.removeEventListener("pointercancel", end);
+      this.#handle.removeEventListener("lostpointercapture", end);
+      delete sheet.dataset.dragging;
+      const distance = Math.max(0, ending.clientY - startY);
+      sheet.style.removeProperty("--sheet-drag");
+      if (
+        ending.type === "pointerup" &&
+        sheets(window.innerWidth) &&
+        closesSheet(distance, ending.timeStamp - startAt)
+      ) {
+        this.close();
+      }
+    };
+    this.#handle.addEventListener("pointermove", move);
+    this.#handle.addEventListener("pointerup", end);
+    this.#handle.addEventListener("pointercancel", end);
+    // Losing the pointer capture ends the drag as a cancel and settles the sheet. It happens when the window stops
+    // showing the sheet mid-drag: the handle hides and no pointerup arrives.
+    this.#handle.addEventListener("lostpointercapture", end);
   }
 
   /** Arrow keys move the divider: left widens the playground, right narrows it; Home and End go to the limits. */

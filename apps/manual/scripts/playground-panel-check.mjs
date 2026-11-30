@@ -584,6 +584,28 @@ async function checkListingCard(browser, origin, colorScheme) {
   await context.close();
 }
 
+/** A panel folded at a wide window opens again as a sheet when the window narrows, so it is never an empty sheet. */
+async function checkFoldedThenNarrow(browser, origin, colorScheme) {
+  const context = await browser.newContext({ colorScheme, viewport: { width: 1280, height: 900 } });
+  await context.addInitScript(() => localStorage.setItem("manual-playground-model", "scripted"));
+  const page = await context.newPage();
+  await openChapter(page, origin);
+  await page.locator(".playground-try").first().click();
+  await page.waitForSelector("#playground:not([hidden])");
+  await page.click(".playground__fold");
+  assert.equal(await page.isHidden(".playground__inner"), true, "the folded panel shows its rail");
+  await page.setViewportSize({ width: 500, height: 900 });
+  assert.equal(
+    await page.isVisible(".playground__inner"),
+    true,
+    "narrowing the window opens a folded panel as a sheet",
+  );
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.playgroundFolded), undefined);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.playgroundSheet), "true");
+  await page.click(".playground__close");
+  await context.close();
+}
+
 /** Runs the check with a Playwright module (`chromium` and the rest); throws on the first failure. */
 export async function checkPlaygroundPanel(playwright) {
   const { origin, close } = await serveBook(() => dist);
@@ -592,6 +614,7 @@ export async function checkPlaygroundPanel(playwright) {
     for (const scheme of ["light", "dark"]) {
       await checkTheme(browser, origin, scheme);
       await checkListingCard(browser, origin, scheme);
+      await checkFoldedThenNarrow(browser, origin, scheme);
     }
   } finally {
     await browser.close();
