@@ -60,8 +60,8 @@ function toolCallsOf(model: ModelReport): string {
   const calls = `${count} tool ${count === 1 ? "call" : "calls"}`;
   const bad = model.badCalls;
   if (bad === undefined) return calls;
-  const validity = bad === 0 ? (count === 1 ? "valid" : "all valid") : count === 1 ? "not valid" : `${bad} not valid`;
-  return `${calls}, ${validity}`;
+  if (bad === 0) return `${calls}, ${count === 1 ? "valid" : "all valid"}`;
+  return `${calls}, ${count === 1 ? "not valid" : `${bad} not valid`}`;
 }
 
 /**
