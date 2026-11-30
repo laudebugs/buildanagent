@@ -717,7 +717,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T89](../todos/done/T89-phone-bottom-toolbar.md) | A slim phone header (the wordmark, Search and Menu) with the reading tools (Contents, Text, Theme, Try it and Notes) in a toolbar at the window's foot that slides away with the header; owner's pick, option B, 2026-11-29 | T68, T80a, T88 | M |
 | [T90a](../todos/done/T90a-playground-script-only-check-mark.md) | Playground: a mark for checks that only the script can pass, shown as "Script only" and counted apart in a local run; proved on `05-order-status-tool.ts` | T81d | M |
 | [T90b](../todos/done/T90b-playground-loop-line.md) | Playground: the summary sentence of a local run says how many tool calls the model made, whether they were valid and whether it answered | T90a | S |
-| [T90c](../todos/ready/T90c-playground-script-only-checks-in-our-sdk.md) | Playground: the script-only marks in our SDK's other examples | T90a | L |
+| [T90c](../todos/ongoing/T90c-playground-script-only-checks-in-our-sdk.md) | Playground: the script-only marks in our SDK's other examples | T90a | L |
 | [T90d](../todos/ready/T90d-playground-script-only-checks-in-the-ai-sdk.md) | Playground: the script-only marks in the AI SDK's examples | T90a | L |
 | [T90e](../todos/ready/T90e-playground-script-only-checks-in-agents-and-langchain.md) | Playground: the script-only marks in the OpenAI Agents and LangChain examples, with their stand-ins switched to the skipping `check()` | T90a, T81e | M |
 | [U18](../todos/done/U18-research-retrieval-and-long-term-memory.md) | Research: retrieval and long-term memory, for the book | None | L |
