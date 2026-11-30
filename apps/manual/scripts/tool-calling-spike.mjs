@@ -169,10 +169,10 @@ export const MORE_MODELS = {
 };
 
 /**
- * T81i's model for the native bridge's Hermes format, beside T81a's Qwen3 0.6B. Its entry is shaped as MORE_MODELS'
- * are, pinned on 2026-11-29: `vramMB` is WebLLM 0.2.89's `vram_required_MB`, and its library is at
- * MORE_LIBRARY_COMMIT. Its chat template reads `enable_thinking`. It is kept out of MORE_MODELS, so `--models more`
- * stays T81f's six, and it has no Transformers.js entry and is not in `functionCallingModelIds`.
+ * SmolLM3 3B, T81i's model for the native bridge's Hermes format, beside T81a's Qwen3 0.6B. Its entry has MORE_MODELS'
+ * shape and was pinned on 2026-11-29: `vramMB` is WebLLM 0.2.89's `vram_required_MB`, and its library is at
+ * MORE_LIBRARY_COMMIT. Its chat template reads `enable_thinking`. It stays out of MORE_MODELS, so `--models more`
+ * stays T81f's six; it has no Transformers.js entry and is not in `functionCallingModelIds`.
  */
 export const HERMES_MODELS = {
   "smollm3-3b": {

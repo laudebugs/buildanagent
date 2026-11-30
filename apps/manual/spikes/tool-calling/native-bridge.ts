@@ -22,8 +22,8 @@
 // render, character for character. Four consequences follow from the wrapping:
 //
 // - Tool results go in a user message. Three templates write them in a user turn as `<tool_response>` blocks, merging
-//   consecutive results, and SmolLM3's writes each result as its own user turn; Qwen3.5 2B's `conv_template` has no
-//   tool role, so WebLLM would refuse a `tool` message.
+//   consecutive results; SmolLM3's instead writes each result as its own user turn. Qwen3.5 2B's `conv_template` has
+//   no tool role, so WebLLM would refuse a `tool` message.
 // - Thinking is off: the bridge sends `enable_thinking: false`, and WebLLM then writes the empty think block that
 //   three templates write for it into the reply header. SmolLM3's template writes that block with one newline after
 //   it, not two, so for SmolLM3 the bridge sends no `enable_thinking` and the engine overrides the build's
@@ -808,10 +808,10 @@ export type NativeFamily = keyof typeof FAMILIES;
 // ---- Writing the prompt ----
 
 /**
- * The system turn's content, or undefined when the template writes none. Two requests without tools are ones the
- * bridge cannot match, and the book's tool loops make neither. With no system message either, Qwen3.5's and Qwen3's
- * templates write no system turn, but WebLLM then sends the build's default system message. SmolLM3's template never
- * ends its system turn without tools (its `<|im_end|>` sits inside the tools branch), and WebLLM always ends it.
+ * The system turn's content, or undefined when the template writes none. Without tools and without a system message,
+ * Qwen3.5's and Qwen3's templates write no system turn, but WebLLM then sends the build's default system message.
+ * SmolLM3's template never ends its system turn without tools (its `<|im_end|>` sits inside the tools branch), and
+ * WebLLM always ends it. The bridge cannot match either request, and the book's tool loops make neither.
  */
 function systemContent(request: ChatRequest, family: Family, today: Date): string | undefined {
   const tools = request.tools ?? [];
