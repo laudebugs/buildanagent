@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X21` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26) |
 | Round / milestone | Round X (CI) |
 | Depends on | [X14](../done/X14-harness-unresolved-bun-failures.md) |
@@ -34,17 +34,17 @@
 
 ## Tasks
 
-- [ ] Run the test alone, in parallel copies and under CPU load, under both runtimes, and record the failure rate of each.
-- [ ] Log when the client sees the 403 and when it sees the reset, and when the proxy writes and closes.
-- [ ] Write down the cause with the evidence, then fix it or record why it stays.
-- [ ] Update CI plan §3h's H3 entry and the harness row of the counts table.
+- [x] Run the test alone, in parallel copies and under CPU load, under both runtimes, and record the failure rate of each.
+- [x] Log when the client sees the 403 and when it sees the reset, and when the proxy writes and closes.
+- [x] Write down the cause with the evidence, then fix it or record why it stays.
+- [x] Update CI plan §3h's H3 entry and the harness row of the counts table.
 
 ## Acceptance criteria
 
-- [ ] The mechanism is documented from measurements.
-- [ ] The test passes 20 of 20 parallel runs under Bun, or §3h records the cause and why it stays.
-- [ ] Under Node the test still passes.
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm check:links` pass.
+- [x] The mechanism is documented from measurements.
+- [x] The test passes 20 of 20 parallel runs under Bun, or §3h records the cause and why it stays.
+- [x] Under Node the test still passes.
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm check:links` pass.
 
 ## Tests
 
@@ -60,9 +60,9 @@ The test named in Context is the evidence. Add a regression test only if the cau
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
