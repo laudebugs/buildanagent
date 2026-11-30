@@ -777,7 +777,7 @@ The writing review reworded the README's deploy and owner sections, both workflo
 | --- | --- | --- | --- | --- |
 | 443 | The reworded copy keeps the claims of rows 409–442: `resolve` runs first and gates the other three jobs, the guard's seven rules are six config settings plus the `_headers` match, and both environments allow protected branches only | README, Outcome, BK15, AGENTS.md, workflows | ✅ | Each rewritten sentence matched to its row; `needs: resolve` on `production`, `preview` and `delete-preview`; `problemsIn` in `guard-deploy.mjs` pushes six config messages and one `_headers` message; rows 434 and 436 |
 | 444 | The book sets no cookies and has no sign-in; its one stored value, the theme choice, sits in `localStorage`, which a fork's preview on its own hostname cannot read | README | ✅ | No match for `cookie` in `apps/manual/src`, `public` or `astro.config.mjs`; `public/scripts/theme.js` calls `localStorage.getItem` and `setItem`; each preview is its own `workers.dev` hostname (row 419), so its origin differs from the book's |
-| 445 | The artifact check's messages name the limits it applies: 25 MiB per asset, Cloudflare's, and the 100 MiB cap, our own | `stage-dist.mjs`, Outcome | ✅ | `LIMITS.fileBytes` is `25 * 1024 * 1024` and `LIMITS.totalBytes` is `100 * 1024 * 1024`; row 420 confirms only the per-file and file-count limits as Cloudflare's |
+| 445 | The artifact check's messages name the limits it applies: 25 MiB per asset, Cloudflare's, and the 200 MiB cap, our own | `stage-dist.mjs`, Outcome | ✅ | `LIMITS.fileBytes` is `25 * 1024 * 1024` and `LIMITS.totalBytes` is `200 * 1024 * 1024`; row 420 confirms only the per-file and file-count limits as Cloudflare's |
 
 ### T7's isometric figures
 
