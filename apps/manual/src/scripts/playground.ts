@@ -33,7 +33,13 @@ import {
 import { NODE_MARK, sdkMark } from "../playground/sdk-marks.js";
 import { element, icon, renderRun } from "./playground-dom.js";
 import { addEditorTab } from "./playground-editor-tab.js";
-import { type ExerciseRequest, exerciseButtonsIn, exerciseCard, showExerciseButton } from "./playground-exercises.js";
+import {
+  type ExerciseRequest,
+  enhanceTrays,
+  exerciseButtonsIn,
+  exerciseCard,
+  showExerciseButton,
+} from "./playground-exercises.js";
 import { type ListingChoice, ListingPicker } from "./playground-listing-picker.js";
 import { controllerFor, LOCAL_HARNESSES, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
@@ -782,6 +788,8 @@ function addNote(first: Listing): void {
 async function start(): Promise<void> {
   const listings = listingsIn(document);
   const exercises = exerciseButtonsIn(document);
+  // The tray needs only JavaScript, not the playground's manifest.
+  enhanceTrays(document, storage());
   if (listings.length === 0 && exercises.length === 0) return;
   let manifest: unknown;
   try {

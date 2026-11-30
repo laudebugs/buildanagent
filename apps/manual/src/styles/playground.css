@@ -1340,3 +1340,94 @@ p.playground__problem {
   color: var(--panel-comment);
   font-size: 0.85rem;
 }
+
+/* The tray under an exercise that names a file: three ways to run it on the reader's machine. */
+.exercise-local {
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--panel-background);
+  font-size: 0.9rem;
+}
+
+.exercise-local > summary {
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  font-family: var(--font-code);
+  font-size: 0.8rem;
+}
+
+.exercise-local__routes,
+.exercise-local__switch {
+  margin: 0 0.75rem 0.75rem;
+}
+
+.exercise-local__switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-background);
+}
+
+.exercise-local__choice {
+  flex: 1;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-text-soft);
+  font: inherit;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.exercise-local__choice[aria-pressed="true"] {
+  background: var(--color-accent);
+  color: var(--color-background);
+}
+
+/* With the switch, the route's own label is the choice's text, so the label stays for a reader without JavaScript. */
+.exercise-local--switched .exercise-local__label {
+  display: none;
+}
+
+.exercise-local__label,
+.exercise-local__file {
+  margin: 0.5rem 0 0.25rem;
+  font-family: var(--font-code);
+  font-size: var(--size-label);
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+
+.exercise-local__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.exercise-local__command {
+  margin: 0.25rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: var(--color-background);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.exercise-local__copy {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-family: var(--font-code);
+  font-size: 0.72rem;
+  text-decoration: underline;
+  cursor: pointer;
+}

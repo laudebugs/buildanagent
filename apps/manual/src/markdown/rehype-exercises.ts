@@ -4,6 +4,7 @@ import type { Element, ElementContent, Root } from "hast";
 import { SKIP, visit } from "unist-util-visit";
 import type { VFile } from "vfile";
 import type { Book } from "../book/load.js";
+import { type ExerciseTarget, type Route, routesFor, targetOf } from "../exercises/routes.js";
 import { playgroundSources, REPLAY_ONLY } from "../playground/build.js";
 import { PLAYGROUND_HARNESSES } from "../playground/bundle.js";
 import { checkedChapter } from "./chapter-file.js";
@@ -95,6 +96,67 @@ function markItem(item: Element, file: VFile, book: Book, listed: ReadonlySet<st
     return [SKIP, index + 2];
   });
   checkSteps(item, file);
+  const tray = trayOf(buttons);
+  if (tray !== undefined) item.children.push(tray);
+}
+
+const el = (tagName: string, className: string | undefined, children: ElementContent[] = [], extra = {}): Element => ({
+  type: "element",
+  tagName,
+  properties: { ...(className === undefined ? {} : { className: [className] }), ...extra },
+  children,
+});
+const text = (value: string): ElementContent => ({ type: "text", value });
+
+/**
+ * The closed disclosure under an exercise that names a file: three routes to run the exercise on the reader's machine,
+ * listed one under another, so a reader without JavaScript has every command. The page script turns them into a switch
+ * that shows one route and adds Copy buttons. A file that has no routes, such as one that is not a numbered example,
+ * gives no tray.
+ */
+function trayOf(files: readonly ExerciseFile[]): Element | undefined {
+  const targets: ExerciseTarget[] = [];
+  for (const { path } of files) {
+    const target = targetOf(path);
+    if (target !== undefined && !targets.some((each) => each.path === target.path)) targets.push(target);
+  }
+  const perTarget = targets.map((target) => ({ target, routes: routesFor(target) })).filter((x) => x.routes.length > 0);
+  if (perTarget.length === 0) return undefined;
+  const ids = [...new Set(perTarget.flatMap(({ routes }) => routes.map((route) => route.id)))];
+  const sections = ids.map((id) => {
+    const parts: ElementContent[] = [];
+    let label = "";
+    for (const { target, routes } of perTarget) {
+      const route = routes.find((each) => each.id === id);
+      if (route === undefined) continue;
+      label = route.label;
+      if (perTarget.length > 1) parts.push(el("p", "exercise-local__file", [text(target.path)]));
+      parts.push(routeSteps(route));
+    }
+    return el("section", "exercise-local__route", [el("p", "exercise-local__label", [text(label)]), ...parts], {
+      dataRoute: id,
+    });
+  });
+  return el("details", "exercise-local", [
+    el("summary", undefined, [text("Run this exercise on your machine")]),
+    el("div", "exercise-local__routes", sections),
+  ]);
+}
+
+function routeSteps(route: Route): Element {
+  return el(
+    "ol",
+    "exercise-local__steps",
+    route.steps.map((step) => {
+      const parts: ElementContent[] = [el("span", "exercise-local__text", [text(step.text.replaceAll("`", ""))])];
+      if (step.command !== undefined)
+        parts.push(el("pre", "exercise-local__command", [el("code", undefined, [text(step.command)])]));
+      if (step.href !== undefined) {
+        parts.push(el("a", "exercise-local__download", [text("Download")], { href: step.href, download: true }));
+      }
+      return el("li", undefined, parts);
+    }),
+  );
 }
 
 /** The example path an inline code span holds, or undefined for any other code. */

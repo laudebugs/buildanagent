@@ -83,7 +83,9 @@ test("a file with no bundle gets Run locally, which shows the command and copies
   exercises.showExerciseButton(entry, MANIFEST, () => assert.fail("a local example does not open the panel"));
   assert.equal(entry.button.textContent, "Run locally");
   assert.equal(entry.button.getAttribute("aria-label"), "Run 02-custom-tool.ts on your machine");
-  const group = window.document.getElementById(entry.button.getAttribute("aria-controls") ?? "");
+  const group = window.document.getElementById(
+    entry.button.getAttribute("aria-controls") ?? "",
+  ) as unknown as HTMLElement | null;
   assert.ok(group);
   assert.equal(group.hidden, true);
   assert.equal(entry.button.getAttribute("aria-expanded"), "false");
@@ -126,4 +128,77 @@ test("an exercise written as one run of text gives one step, without its bold ti
   assert.equal(card.root.querySelector(".exercise-card__title")?.textContent, "Deny it.");
   const steps = [...card.root.querySelectorAll(".exercise-card__step")].map((step) => step.textContent?.trim());
   assert.deepEqual(steps, ["In 02-custom-tool.ts, deny the tool."]);
+});
+
+const TRAY = `<details class="exercise-local"><summary>Run this exercise on your machine</summary><div class="exercise-local__routes">
+  <section class="exercise-local__route" data-route="clone"><p class="exercise-local__label">I have a clone</p><ol><li><pre class="exercise-local__command"><code>run it</code></pre></li></ol></section>
+  <section class="exercise-local__route" data-route="sparse"><p class="exercise-local__label">Clone only this</p><ol><li><pre class="exercise-local__command"><code>sparse it</code></pre></li></ol></section>
+  <section class="exercise-local__route" data-route="zip"><p class="exercise-local__label">Download zip</p><ol><li><pre class="exercise-local__command"><code>zip it</code></pre></li></ol></section>
+</div></details>`;
+
+function fakeStorage(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+  };
+}
+
+const routesShown = () =>
+  [...window.document.querySelectorAll(".exercise-local__route")]
+    .filter((section) => !(section as unknown as HTMLElement).hidden)
+    .map((section) => (section as unknown as HTMLElement).dataset.route);
+
+test("the tray shows the sparse clone first, switches by button, remembers the choice and copies a command", async () => {
+  window.document.body.innerHTML = `<ol><li class="exercise">${TRAY}</li><li class="exercise">${TRAY}</li></ol>`;
+  const store = fakeStorage();
+  exercises.enhanceTrays(window.document as unknown as Document, store);
+  assert.deepEqual(routesShown(), ["sparse", "sparse"]);
+  const choices = [...window.document.querySelectorAll<HTMLButtonElement>(".exercise-local__choice")];
+  assert.deepEqual(
+    choices.slice(0, 3).map((choice) => choice.textContent),
+    ["I have a clone", "Clone only this", "Download zip"],
+  );
+  assert.deepEqual(
+    choices.slice(0, 3).map((choice) => choice.getAttribute("aria-pressed")),
+    ["false", "true", "false"],
+  );
+  choices[2]?.click();
+  assert.deepEqual(routesShown(), ["zip", "zip"], "the choice applies to every tray");
+  assert.equal(store.data.get("manual-exercise-route"), "zip");
+  let copied = "";
+  const writeText = async (text: string): Promise<void> => {
+    copied = text;
+  };
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  window.document.querySelector<HTMLButtonElement>(".exercise-local__copy")?.click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(copied, "run it");
+});
+
+test("a stored route is shown when the tray offers it, and ignored when it does not", () => {
+  window.document.body.innerHTML = `<ol><li class="exercise">${TRAY}</li></ol>`;
+  exercises.enhanceTrays(window.document as unknown as Document, fakeStorage({ "manual-exercise-route": "clone" }));
+  assert.deepEqual(routesShown(), ["clone"]);
+  window.document.body.innerHTML = `<ol><li class="exercise">${TRAY.replace(/<section[^>]*data-route="zip".*?<\/section>/s, "")}</li></ol>`;
+  exercises.enhanceTrays(window.document as unknown as Document, fakeStorage({ "manual-exercise-route": "zip" }));
+  assert.deepEqual(routesShown(), ["sparse"]);
+});
+
+test("the tray works with storage that throws", () => {
+  window.document.body.innerHTML = `<ol><li class="exercise">${TRAY}</li></ol>`;
+  const refusing = {
+    getItem: () => {
+      throw new Error("no storage");
+    },
+    setItem: () => {
+      throw new Error("no storage");
+    },
+  };
+  exercises.enhanceTrays(window.document as unknown as Document, refusing);
+  assert.deepEqual(routesShown(), ["sparse"]);
+  window.document.querySelector<HTMLButtonElement>('.exercise-local__choice[data-route="clone"]')?.click();
+  assert.deepEqual(routesShown(), ["clone"]);
 });

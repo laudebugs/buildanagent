@@ -6,7 +6,14 @@
 // full.
 
 import { ICON_PATHS } from "../components/icons.js";
-import { localCommand, type PanelManifest } from "../playground/panel-state.js";
+import {
+  type KeyValueStore,
+  localCommand,
+  type PanelManifest,
+  ROUTE_KEY,
+  readStored,
+  writeStored,
+} from "../playground/panel-state.js";
 import { element, icon } from "./playground-dom.js";
 
 /** What the build says about one exercise button, and where it sits. */
@@ -194,4 +201,72 @@ export function exerciseCard(request: ExerciseRequest, back: () => void): Exerci
   actions.append(backButton, reset);
   root.append(summary, steps, actions);
   return { root, reset };
+}
+
+/** The route the tray shows before the reader chooses: cloning only this harness, the owner's choice of 2026-11-29. */
+const DEFAULT_ROUTE = "sparse";
+
+/**
+ * Turns each tray's routes, which the build lists one under another, into a switch that shows one route at a time, and
+ * adds a Copy button to each command. The reader's choice is kept in `storage` and applies to every tray, so it
+ * survives a reload and carries from one exercise to the next. A tray without this script keeps every route in view.
+ */
+export function enhanceTrays(root: ParentNode, storage: KeyValueStore | undefined): void {
+  const trays = [...root.querySelectorAll<HTMLElement>("details.exercise-local")];
+  const choose = (route: string) => {
+    writeStored(storage, ROUTE_KEY, route);
+    for (const tray of trays) showRoute(tray, route);
+  };
+  for (const tray of trays) {
+    const sections = [...tray.querySelectorAll<HTMLElement>(".exercise-local__route")];
+    const ids = [...new Set(sections.map((section) => section.dataset.route ?? ""))].filter(Boolean);
+    if (ids.length === 0) continue;
+    const switcher = element("div", "exercise-local__switch");
+    switcher.setAttribute("role", "group");
+    switcher.setAttribute("aria-label", "How you get the files");
+    for (const id of ids) {
+      const label = sections.find((section) => section.dataset.route === id)?.querySelector(".exercise-local__label");
+      const button = element("button", "exercise-local__choice", label?.textContent ?? id);
+      button.type = "button";
+      button.dataset.route = id;
+      button.addEventListener("click", () => choose(id));
+      switcher.append(button);
+    }
+    tray.querySelector(".exercise-local__routes")?.before(switcher);
+    const status = element("span", "visually-hidden");
+    status.setAttribute("role", "status");
+    tray.append(status);
+    for (const command of tray.querySelectorAll<HTMLElement>(".exercise-local__command")) {
+      const copy = element("button", "exercise-local__copy", "Copy");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(command.textContent ?? "");
+          status.textContent = "Copied the command";
+        } catch {
+          status.textContent = "Could not copy: select the command to copy it";
+        }
+      });
+      command.after(copy);
+    }
+    tray.classList.add("exercise-local--switched");
+  }
+  const stored = readStored(storage, ROUTE_KEY);
+  for (const tray of trays) {
+    const ids = [...tray.querySelectorAll<HTMLElement>(".exercise-local__choice")].map(
+      (button) => button.dataset.route ?? "",
+    );
+    const wanted = [stored, DEFAULT_ROUTE, ids[0]].find((id): id is string => id != null && ids.includes(id));
+    if (wanted !== undefined) showRoute(tray, wanted);
+  }
+}
+
+/** Shows one route of a tray, if the tray offers it, and marks its choice pressed. */
+function showRoute(tray: HTMLElement, route: string): void {
+  const sections = [...tray.querySelectorAll<HTMLElement>(".exercise-local__route")];
+  if (!sections.some((section) => section.dataset.route === route)) return;
+  for (const section of sections) section.hidden = section.dataset.route !== route;
+  for (const button of tray.querySelectorAll<HTMLButtonElement>(".exercise-local__choice")) {
+    button.setAttribute("aria-pressed", String(button.dataset.route === route));
+  }
 }

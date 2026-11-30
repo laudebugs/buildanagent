@@ -106,3 +106,28 @@ describe("the steps", () => {
     await assert.rejects(render("1. **Title.**\n\n   :step[predict it] text."), /one or two words/);
   });
 });
+
+describe("the tray", () => {
+  test("lists the routes one under another under an exercise that names a file, with no script needed", async () => {
+    const html = await render(`1. **Print it.** In \`${FILE}\`, print the greeting.`);
+    assert.match(html, /<details class="exercise-local"><summary>Run this exercise on your machine<\/summary>/);
+    for (const route of ["clone", "sparse", "zip"]) assert.match(html, new RegExp(`data-route="${route}"`));
+    assert.match(
+      html,
+      /pnpm --filter \.\/verify\/demo-sdk exec node scripts\/run-examples\.mjs examples --only 01-hello/,
+    );
+    assert.match(html, /href="\/starters\/buildanagent-demo-sdk\.zip" download/);
+  });
+
+  test("is absent from a paper exercise and from a file that exists nowhere", async () => {
+    const html = await render(
+      "1. **Paper.** Name three tools.\n2. **Scratch.** Create `verify/demo-sdk/examples/zz-scratch.ts`.",
+    );
+    assert.doesNotMatch(html, /exercise-local/);
+  });
+
+  test("is one per exercise, and is not copied into the steps", async () => {
+    const html = await render(`1. **Twice.** Open \`${FILE}\` and again \`${FILE}\`.`);
+    assert.equal([...html.matchAll(/<details class="exercise-local">/g)].length, 1);
+  });
+});

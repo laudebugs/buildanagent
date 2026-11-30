@@ -8,6 +8,9 @@ export const WIDTH_KEY = "manual-playground-width";
 /** Where the reader's dismissal of the playground note is kept. */
 export const NOTE_KEY = "manual-playground-note-dismissed";
 
+/** Where the reader's choice of route in the exercise tray is kept: "clone", "sparse" or "zip". */
+export const ROUTE_KEY = "manual-exercise-route";
+
 /** The narrowest panel that still shows a line of code and the Run button. */
 export const MIN_PANEL = 320;
 
