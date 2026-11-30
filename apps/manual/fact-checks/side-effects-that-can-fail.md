@@ -120,12 +120,13 @@ Each row restates one bullet of the chapter's Key points section and names the r
 | 70 | In Microsoft's saga pattern, a compensable step can be undone, the pivot is "the point of no return", and the retryable steps after it "are idempotent". In our refund example, the refund is the pivot. | § A plan of several writes | ✅ | § A plan of several writes: rows 27 and 29 (✅) and row 31 (⚠️, our step order); the ✅ covers a faithful restatement that the refund is the pivot, not proof |
 | 71 | Per-call approval breaks the saga's rule that nothing after the pivot may block: if the refund runs and a reviewer then rejects or edits the email, the plan is left past its pivot with a required step waiting on a person. | § A plan of several writes | ✅ | § A plan of several writes: row 34 (⚠️, our reasoning, which the chapter presents as a supposed case); the ✅ covers a faithful restatement, not proof |
 | 72 | We approve the whole plan up front, as one decision made before the first compensable step, and its hash covers every step's arguments. Only an eval with realistic approval delays can test this judgement. | § A plan of several writes | ✅ | § A plan of several writes: rows 34 and 36 (⚠️, our synthesis and judgement, which only an eval can test); the ✅ covers a faithful restatement, including that marking, not proof |
+| 73 | The checks in our crash-and-resume listing that read the charge end with `{ script: true }`, because the prompt "Charge it." names no order and only the script charges order 42; most of the approval gate's checks on the pause carry the mark too, because its prompt names no amount | § A crash between the write and the result; § per-call approval | ✅ | `packages/sdk/examples/11-charge-crash-resume.ts`: input `"Charge it."`, all 12 checks marked, each charge's order comes from the script's `input: { order }`. `12-approval-gate.ts`: input `"Refund order A1."`, amount 250 in the script; five of six checks marked, the sixth ("the gated tool has not executed") left |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 54 |
+| ✅ confirmed | 55 |
 | ✏️ corrected | 6 (rows 8, 38, 46, 57, 58 and 63: the Amazon claim as first drafted, the retry key after `not_applied`, the key's scope, where `crash.test.ts` kills and what the example's stand-in does, which `businessKey` names the order, and the SDK and agent-safety alpha status) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 12 |
-| Total | 72 |
+| Total | 73 |
