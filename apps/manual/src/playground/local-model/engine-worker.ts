@@ -9,11 +9,15 @@ import { hasCachedModel, removeCachedModel } from "./cache.js";
 import { createEngineService, type Engine } from "./engine-service.js";
 import type { PrebuiltRecord } from "./hosting.js";
 import type { WorkerEvent } from "./protocol.js";
+import { withoutHttpCache } from "./uncached-fetch.js";
 
 const scope = globalThis as unknown as {
   postMessage(event: WorkerEvent): void;
   addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
 };
+
+// WebLLM calls the global fetch for every file; see uncached-fetch.ts for why a retry must not reuse the HTTP cache.
+globalThis.fetch = withoutHttpCache(globalThis.fetch.bind(globalThis));
 
 const service = createEngineService(
   {
