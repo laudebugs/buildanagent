@@ -210,6 +210,8 @@ export class ModelController {
   // all its files; when they are gone, the key leaves this set and the dialog asks first.
   readonly #downloaded = new Set<string>();
   #choice: ModelKey;
+  /** Whether this device is a phone, which runs the scripted model only. */
+  readonly #phone: boolean;
   #gpu: Promise<string | undefined> | undefined;
   #gpuProblem: string | undefined;
   #dialog: SetupDialog | undefined;
@@ -224,7 +226,10 @@ export class ModelController {
     readonly host: HTMLElement;
     /** Where another tab's `storage` events arrive: the page's window. */
     readonly events?: EventTarget | undefined;
+    /** Whether the device is a phone: its models read "On a computer", and no download can start. */
+    readonly phone?: boolean | undefined;
   }) {
+    this.#phone = options.phone === true;
     this.#storage = options.storage;
     this.#host = options.host;
     const local = options.manifest.localModel;
@@ -235,7 +240,8 @@ export class ModelController {
       }
     }
     const wanted = initialChoice({ search: options.search, storage: options.storage });
-    this.#choice = this.#sessions.has(wanted) ? wanted : SCRIPTED;
+    // A phone never takes a stored local choice, which a computer made; the stored value stays for the computer.
+    this.#choice = this.#sessions.has(wanted) && !this.#phone ? wanted : SCRIPTED;
     // Another tab of the book may choose a model or download or remove one; this page follows its choice and redraws.
     // Consent stays as it was: a removal elsewhere shows at the next Run, whose cache check finds the files gone.
     options.events?.addEventListener("storage", (event) => {
@@ -268,6 +274,8 @@ export class ModelController {
 
   /** Checks for WebGPU once per page; a problem turns the local models off in every picker. */
   #checkGpu(): Promise<string | undefined> {
+    // A phone never loads a model, so it never asks the browser for a GPU.
+    if (this.#phone) return Promise.resolve(undefined);
     this.#gpu ??= webgpuProblem().then((problem) => {
       this.#gpuProblem = problem;
       this.#render();
@@ -290,7 +298,7 @@ export class ModelController {
 
   /** Makes `key` the reader's choice and stores it. */
   choose(key: ModelKey): void {
-    if (key === this.#choice) return;
+    if (key === this.#choice || (this.#phone && key !== SCRIPTED)) return;
     storeChoice(this.#storage, key);
     this.#select(key);
   }
@@ -301,7 +309,7 @@ export class ModelController {
    * another one (#freeOthers).
    */
   #select(key: ModelKey): void {
-    if (key === this.#choice) return;
+    if (key === this.#choice || (this.#phone && key !== SCRIPTED)) return;
     this.#choice = key;
     for (const [other, session] of this.#sessions) {
       if (other !== key && !session.busy && !session.loaded) session.dispose();
@@ -325,6 +333,7 @@ export class ModelController {
     if (key === SCRIPTED) return "No download";
     const session = this.#sessions.get(key);
     if (session === undefined) return "";
+    if (this.#phone) return PHONE_STATE;
     if (this.#gpuProblem !== undefined) return "Needs WebGPU";
     const state = session.state;
     if (state.kind === "loading") return `Downloading ${Math.round(state.progress * 100)}%`;
@@ -341,6 +350,11 @@ export class ModelController {
   }
 
   #renderLine(line: HTMLElement): void {
+    if (this.#phone) {
+      line.textContent = PHONE_LINE;
+      line.dataset.state = "phone";
+      return;
+    }
     const session = this.#sessions.get(this.#choice);
     if (session === undefined) {
       line.textContent = "Model: the scripted model. It replays recorded turns and downloads nothing.";
@@ -433,7 +447,7 @@ export class ModelController {
         set.append(option);
         const render = () => {
           radio.checked = this.choice === key;
-          radio.disabled = key !== SCRIPTED && this.#gpuProblem !== undefined;
+          radio.disabled = key !== SCRIPTED && (this.#phone || this.#gpuProblem !== undefined);
           const size =
             spec === undefined ? "Replays the recorded turns" : downloadSize(this.#downloads[key]?.bytes ?? 0);
           detail.textContent = `${size} · ${this.#stateOf(key)}`;
@@ -753,6 +767,7 @@ export function controllerFor(
     readonly search: string;
     readonly host: HTMLElement;
     readonly events?: EventTarget | undefined;
+    readonly phone?: boolean | undefined;
   },
 ): ModelController {
   return new ModelController({ manifest, ...options });
@@ -790,6 +805,13 @@ export async function runListing(
 }
 
 /** The words a Run's results show when the reader cancelled the download. */
+/** What the picker says of a local model on a phone, where it cannot be chosen. */
+const PHONE_STATE = "On a computer";
+
+/** The status line on a phone: which model runs, and why the local models are not offered. */
+const PHONE_LINE =
+  "Model: the scripted model. It replays recorded turns and downloads nothing. The local models are too large for a phone, so they run on a computer.";
+
 const CANCELLED = "Not run: you cancelled the download. Choose the scripted model, or press Run again.";
 
 /** The words a Run's results show when the reader chose another model before the Run got its model. */

@@ -24,6 +24,7 @@
     "check:offline": "node scripts/offline-browser-check.mjs",
     "check:playground": "node scripts/playground-check.mjs",
     "check:playground-panel": "node scripts/playground-panel-check.mjs",
+    "check:playground-phone": "node scripts/playground-phone-check.mjs",
     "check:playground-local-model": "node scripts/playground-local-model-check.mjs",
     "check:playground-picker": "node scripts/playground-picker-check.mjs",
     "check:header": "node scripts/header-check.mjs",

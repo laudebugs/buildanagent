@@ -47,6 +47,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:marks` | Build | Each underline style draws its line, Firefox 145 gets the fallback shade, the selection's popover makes an underline and a mark's popover changes it, each theme paints the first frame, and the theme list works from the keyboard | 10 s |
 | `check:playground` | Build | Every bundle of the playground runs in the sandboxed frame on a real book page, under the book's own headers, and its checks match the example's transcript | 4 s |
 | `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin and runs the open tab. Its header and the row under it stay in view as the content scrolls, and the SDK tabs fall back to marks on a narrow panel. It resizes, folds and restores, makes the page `inert` under a covering panel, and survives storage that throws and a failing manifest, in both themes. While the panel docks beside the chapter, a card replaces the listing it shows; Show here and Hide it swap them, and a folded, widened, too-narrow or closed panel leaves the listing in place | 20 s |
+| `check:playground-phone` | Build | The playground on an emulated phone (390 by 844, touch input, a coarse pointer), in both themes. Try it and the toolbar's button open a sheet from the bottom edge, with a handle and a scrim and no sideways scroll. The sheet runs the scripted model and edits a listing. The picker marks both local models "On a computer", and no model download starts. A swipe down on the handle, a tap on the scrim and Close each close it. A phone held sideways still counts as a phone, and a tablet does not | 40 s |
 | `check:playground-editor` | Build | The playground editor edits only the listing's lines, colours the eight kinds in both themes, shows a type error as a squiggle and a strip row, completes and hints, runs an edit through esbuild after the 7A notice, and loads none of it until the playground opens | 24 s |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
@@ -996,9 +997,39 @@ The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, a
 
 The check drags the divider with the mouse and with touch-type pointer events, and moves it with the keyboard. The touch drag sends synthetic pointer events, so real touch input and `touch-action` stay untested.
 
+
+#### How to run `check:playground-phone`
+
+Build the book first, then run the check. It loads Playwright through `scripts/lib/browser-check.mjs`, as the other checks do, and drives Chromium with a 390 by 844 screen, touch input and a coarse pointer. Swipes go through the DevTools protocol's `Input.dispatchTouchEvent`, so the page receives real touch events.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-phone
+```
+
+The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, with a local model stored as the reader's choice, and asserts these points:
+
+- Try it in a caption and the toolbar's button each open a sheet as wide as the screen, on the bottom edge, no taller than 90% of it, with a handle and a scrim, no fold or widen button and no sideways scroll;
+- the picker shows the scripted model as the choice, lists both local models as "On a computer" and unselectable, and the status line says they are too large for a phone, and no request fetches a local model or its worker;
+- Run finishes the open tab against the scripted model, and a tap and a keystroke in the editor change the listing;
+- a short, slow drag on the handle settles the sheet back, and a long drag and a quick flick close it;
+- a tap on the scrim closes the sheet, Close does too and returns focus to Try it;
+- a phone held sideways still lists the local models as "On a computer", and a tablet's screen lists them as on offer.
+
+The check emulates a phone's screen, pointer and touch events, not its memory, its GPU or its browser's chrome, so what a real phone's browser grants stays unmeasured.
+
 #### The panel's page must not live under `/playground/`
 
 The chapters carry the panel and fetch the manifest from `/playground/`, but no page of the book may be served from that folder. The service worker passes `/playground/` through to the network and the offline step leaves it out, so a panel page placed there would never be saved or served offline.
+
+
+### A phone gets a sheet and the scripted model
+
+A window 640 pixels wide or narrower shows the playground as a sheet that rises from the bottom edge, under a scrim. The sheet covers at most 90% of the window's height, so the top of the chapter stays in view. Its handle, a 44-pixel strip with a grip, closes it by a swipe down. The sheet follows the finger, and letting go closes it after a drag of 96 pixels, or after a flick of at least 32 pixels at 0.5 pixels per millisecond (`closesSheet()` in `src/playground/panel-state.ts`). A tap on the scrim, Escape and Close close it too, so the swipe is never the only way. The fold and widen buttons and the divider do nothing on a sheet, so they do not show.
+
+The device decides which models a reader gets, not the window. A phone is a touch screen (`(pointer: coarse)`) whose shorter edge is 600 pixels or less (`isPhone()`). A phone held sideways is still a phone, and a tablet or a narrow desktop window is not. On a phone the picker offers the scripted model and greys out Qwen3 1.7B and 4B as "On a computer", and the status line says why: "The local models are too large for a phone, so they run on a computer." A local choice that a computer stored does not apply on a phone and stays stored for the computer. The page never asks a phone's browser for a GPU, and no request fetches a model or its worker. Qwen3 0.6B, the one model small enough for a phone, failed T81a's measurement, so a phone has no local model to offer.
+
+The editor works in the sheet: a tap in the marked lines puts the cursor there, and a keystroke changes the listing. `check:playground-phone` proves that in Chrome's phone emulation. No real phone has run it.
 
 ### The playground edits the listing's lines and checks them with TypeScript
 

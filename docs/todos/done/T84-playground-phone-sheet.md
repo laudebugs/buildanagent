@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T84` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T81c](../done/T81c-playground-model-picker.md) |
@@ -33,14 +33,14 @@ Show the playground on a phone as the owner asked: "let's show it on mobile but 
 
 ## Tasks
 
-- [ ] Build the sheet with the book's tokens, a handle and a swipe-down close.
-- [ ] Gate the picker by screen and by WebGPU, and write the "On a computer" wording.
-- [ ] Add a Playwright check at a phone viewport with touch input, loaded through `scripts/lib/browser-check.mjs`.
+- [x] Build the sheet with the book's tokens, a handle and a swipe-down close.
+- [x] Gate the picker by screen (a phone never asks for WebGPU), and write the "On a computer" wording.
+- [x] Add a Playwright check at a phone viewport with touch input, loaded through `scripts/lib/browser-check.mjs`.
 
 ## Acceptance criteria
 
-- [ ] On a phone viewport the sheet opens from "Try it" and the header, runs a listing against the scripted model and has no horizontal scroll.
-- [ ] The local models read "On a computer" and cannot start a download on a phone.
+- [x] On a phone viewport the sheet opens from "Try it" and the header, runs a listing against the scripted model and has no horizontal scroll.
+- [x] The local models read "On a computer" and cannot start a download on a phone.
 
 ## Tests
 
@@ -57,9 +57,17 @@ A Playwright check at a phone viewport.
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+**What changed (2026-11-30).** A window 640 pixels wide or narrower shows the playground as a bottom sheet under a scrim. It has a handle that a swipe down closes, with the fold and widen buttons and the divider hidden. A phone, a touch screen whose shorter edge is 600 pixels or less, gets the scripted model only: the picker lists Qwen3 1.7B and 4B as "On a computer", greyed out, and the status line says they are too large for a phone. A local choice stored by a computer does not apply there, no GPU check runs, and no request fetches a model or its worker. The editor works in the sheet.
+
+**Evidence.** `check:playground-phone` passed five runs in a row in headless Chrome, in both themes, with `playwright-core` 1.64.1 from another checkout. The existing `check:playground-panel`, `check:playground-picker` (24 checks), `check:playground-local-model` (13 scenarios) and `check:playground-editor` still pass. Unit tests cover the sheet's width rule, the phone rule and the swipe's closing rule. The check found one bug while it was written: the page behind the sheet is made inert, and the scrim, a child of the body, went inert with it, so a tap on the scrim did nothing.
+
+**What did not run.** No real phone has run any of this. The check emulates a phone's screen, pointer and touch events in desktop Chrome, not its memory, its GPU or its browser's address bar. The editor works in that emulation, so the sheet does not fall back to read-only. A phone with a hardware keyboard, an on-screen keyboard that covers the sheet's lower half, and Safari on iOS are untested.

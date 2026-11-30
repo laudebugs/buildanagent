@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
-| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](../done/T83-playground-google-adk.md), [T84](T84-playground-phone-sheet.md) |
+| Depends on | [T80b](../done/T80b-playground-editor.md), [T82](../done/T82-playground-more-sdks.md), [T83](../done/T83-playground-google-adk.md), [T84](../done/T84-playground-phone-sheet.md) |
 | Size | M |
 
 ## Goal
@@ -44,7 +44,7 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - **The paragraph split.** A long exercise splits into short paragraphs, one per step, each labelled in small caps (Predict, Run, Change, Answer), with the exercise's title in bold. No step runs past 60 words, and T86b applies the same rule.
 - **The exercise card.** The playground opened from an exercise shows a collapsible card with the exercise's steps and a "Back to the exercise" link. The file is editable and has a "Reset file" button, which is the editor's Reset button from [T80b](../done/T80b-playground-editor.md) shown in the card. The results show the reader's own new checks beside the file's own.
 - **The wording of "Run `pnpm test`".** It becomes "Press Run", and the clone-and-terminal route moves to one closing line. Board 6 of the canvas shows this wording, and the owner saw it on 2026-11-28. The exact words are a proposal, and each chapter's writing review settles them.
-- **On a phone.** The button opens the playground as a sheet ([T84](T84-playground-phone-sheet.md)), and there only the small-model choices apply: the scripted model and the smallest local model. The larger models read "On a computer".
+- **On a phone.** The button opens the playground as a sheet ([T84](../done/T84-playground-phone-sheet.md)), and there only the scripted model runs. Both local models read "On a computer".
 - **Chapter 3, `tools.md`**, reworded and split as above.
 
 **Out of scope**
@@ -93,7 +93,7 @@ Vitest tests for the plugin; a Playwright check, `check:playground-exercises`, f
   - A rule over the paths already in the exercise items needs no new markup and cannot drift from the text. It also adds a button to every path it recognises, including one an exercise mentions only to warn the reader off, and the author has no opt-out unless we add one.
   - We propose the rule, limited to the first mention of each `examples/` file in an exercise item, with the directive as the opt-out and as the way to add a button the rule misses. The owner can overrule this before T86a starts, and T86b uses whichever T86a ships.
 - **"Listing" or every example file.** The owner wrote "where the exercises mention a listing". An exercise usually names the listing's file rather than its `[[lst:…]]` reference, so the button goes on both. The rule is broader than the owner's words, and the owner can narrow it.
-- **A phone may be read-only.** T84 lets the sheet run listings read-only if the editor does not work on a phone. The button still opens it there, and an exercise step that needs an edit says "On a computer" on a phone.
+- **The editor works on a phone, in emulation.** T84 found the editor works in the sheet in Chrome's phone emulation, so an exercise step that needs an edit can run there. No real phone has run it, so check one before the exercises rely on it.
 - **Scratch files.** Three exercises name a file the reader creates (see Context). Each gets no button on that file, and its reworded step says which existing example to copy. The three, re-read in the chapters: `zz-recall.ts` copies the `bm25` function from [[lst:bm25]], whose file is `verify/vercel-ai-sdk/examples/17-keyword-retrieval.ts`, so the step names that file; `zz-fork-compact.ts` copies the setup of `verify/pi/examples/06-compaction.ts`, a Node-only file that gets "Run locally"; and `10-haiku-usage.ts` copies `verify/vercel-ai-sdk/examples/10-streaming-usage.ts`, which gets "Edit & run". The panel edits an example in place, so for that last step "Reset file" replaces the clean-up. T86b rewords all three.
 - **The gateway example has no bundle.** `packages/gateway/examples/05-switch-or-stay.ts` gets "Run locally" until a follow-up todo bundles `packages/gateway` examples. Propose that todo when T86a ships, and drop the "Run locally" for the file when it lands.
 - **Exercises that need more than one file.** Some exercises touch `lib/check.ts` or read a `results/` transcript. In the playground the editable file is one example, and the transcript is the panel's result view. T86a lists any exercise this changes, and rewords it rather than leaving a step the reader cannot do.
