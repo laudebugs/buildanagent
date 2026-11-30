@@ -7,7 +7,7 @@
 // For each model and each case in spikes/tool-calling/native-cases.ts, it tokenizes the template's render whole, with
 // the real beginning-of-sequence text where the template writes one, and compares the ids with WebLLM's. It uses the
 // tokenizer WebLLM loads, @mlc-ai/web-tokenizers' `Tokenizer.fromJSON` over the build's tokenizer.json. The owner
-// decided on 2026-11-29 not to commit the tokenizers, about 23 MB, so the script downloads each one at its pinned
+// decided on 2026-11-29 not to commit the tokenizers, about 51 MB for the four, so it downloads each one at its pinned
 // revision, checks its pinned SHA-256 and keeps it in the cache folder below; a later run reads the cache. It needs the
 // network only for that first download, and it is run by hand: `pnpm --filter @buildanagent/manual native-tokens`.
 //
@@ -40,7 +40,7 @@ function cacheRoot() {
 /** Outside the repository, where a restart leaves it; on macOS, beside the spike's Chrome profile. */
 const CACHE = join(cacheRoot(), "buildanagent-tool-calling", "tokenizers");
 
-/** How long the tokenizer download may take: about 23 MB for both, so a stalled connection fails instead of hanging. */
+/** How long one tokenizer's download may take, up to 17 MB, so a stalled connection fails instead of hanging. */
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");

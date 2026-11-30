@@ -1,0 +1,14 @@
+model                                         bridge               listings runs  finished share  median s unmeasured failures
+Qwen3-0.6B-q4f16_1-MLC                        webllm-native        19       19    9        47%    6.3      0          no-tool-call 9, tool-error 1
+SmolLM3-3B-q4f16_1-MLC                        webllm-native        19       19    14       74%    9.1      0          timeout 2, no-tool-call 2, tool-error 1
+* Transformers.js, the second runtime: reported, but outside the rule's verdict.
+runs: the runs measured. unmeasured: runs the page or the browser closed before the model answered.
+Qwen3-0.6B-q4f16_1-MLC webllm-native: strictly 8/19 (42%), counting as failures the finished run with a call the gate denied.
+SmolLM3-3B-q4f16_1-MLC webllm-native: strictly 13/19 (68%), counting as failures the finished run with a call the gate denied.
+
+SmolLM3-3B-q4f16_1-MLC: fails with webllm-native (incomplete, so provisional) (the rule: at least 80% of runs finish)
+Qwen3 0.6B: fails (at least 80% of runs finished with a WebLLM bridge)
+Qwen3 1.7B: not measured (at least 80% of runs finished with a WebLLM bridge)
+Qwen3 4B: not measured (at least 80% of runs finished with a WebLLM bridge)
+Warning: the measurement is incomplete, so the outcome below is provisional.
+Outcome for the picker: the scripted model only.

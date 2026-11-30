@@ -103,9 +103,9 @@ The book's playground editor (`apps/manual/src/playground/editor/`) bundles the 
 
 TypeScript 6.0.3 runs in the editor's worker because TypeScript 7 has no JavaScript API. `esbuild-wasm` ships as a `.wasm` file that the book serves from its own site, and Prettier loads on the first press of Format.
 
-## The tool-calling spike keeps two chat templates and two chat configs, unchanged, under Apache-2.0
+## The tool-calling spike keeps four models' chat templates and chat configs, unchanged, under Apache-2.0
 
-The spike's native bridge is tested against the files that define two models' prompts, so [`apps/manual/spikes/tool-calling/native-formats/upstream/`](apps/manual/spikes/tool-calling/native-formats/upstream/) keeps byte-for-byte copies of those files, downloaded on 2026-11-29. [`pins.json`](apps/manual/spikes/tool-calling/native-formats/pins.json) beside the folder records each file's repository, commit and SHA-256, and the test fails when a copy differs from its hash. Biome skips the folder, so formatting never changes a byte. Every row is Apache-2.0: both original models' cards and MiniCPM5's mlc-ai build state it, and the Qwen build, whose card names none, is a conversion of an Apache-2.0 model. The licence text is [LICENSE-APACHE](LICENSE-APACHE). The model repositories ship no NOTICE file at these commits.
+The spike's native bridge is tested against the files that define four models' prompts, so [`apps/manual/spikes/tool-calling/native-formats/upstream/`](apps/manual/spikes/tool-calling/native-formats/upstream/) keeps byte-for-byte copies of those files, downloaded on 2026-11-29. [`pins.json`](apps/manual/spikes/tool-calling/native-formats/pins.json) beside the folder records each file's repository, commit and SHA-256, and the test fails when a copy differs from its hash. Biome skips the folder, so formatting never changes a byte. Every row is Apache-2.0: each original model's card states it, and an mlc-ai build whose own card names no licence is a conversion of that Apache-2.0 model. The licence text is [LICENSE-APACHE](LICENSE-APACHE). The model repositories ship no NOTICE file at these commits.
 
 | File here | Upstream repository and file | Commit | Licence |
 |---|---|---|---|
@@ -113,6 +113,10 @@ The spike's native bridge is tested against the files that define two models' pr
 | `qwen3.5-2b.mlc-chat-config.json` | [mlc-ai/Qwen3.5-2B-q4f16_1-MLC](https://huggingface.co/mlc-ai/Qwen3.5-2B-q4f16_1-MLC) `mlc-chat-config.json` | `dd74e9c8a20c` | Apache-2.0, as a conversion of Qwen/Qwen3.5-2B; the build's card names no licence of its own |
 | `minicpm5-2b.chat_template.jinja` | [openbmb/MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) `chat_template.jinja` | `42433e90dad9` | Apache-2.0 |
 | `minicpm5-2b.mlc-chat-config.json` | [mlc-ai/MiniCPM5-2B-q4f16_1-MLC](https://huggingface.co/mlc-ai/MiniCPM5-2B-q4f16_1-MLC) `mlc-chat-config.json` | `dde85332796a` | Apache-2.0, as the build's card states |
+| `smollm3-3b.chat_template.jinja` | [HuggingFaceTB/SmolLM3-3B](https://huggingface.co/HuggingFaceTB/SmolLM3-3B) `chat_template.jinja` | `a07cc9a04f16` | Apache-2.0 |
+| `smollm3-3b.mlc-chat-config.json` | [mlc-ai/SmolLM3-3B-q4f16_1-MLC](https://huggingface.co/mlc-ai/SmolLM3-3B-q4f16_1-MLC) `mlc-chat-config.json` | `f7d3b5969099` | Apache-2.0, as the build's card states |
+| `qwen3-0.6b.tokenizer_config.json` | [Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) `tokenizer_config.json`, whose `chat_template` is the template | `c1899de289a0` | Apache-2.0 |
+| `qwen3-0.6b.mlc-chat-config.json` | [mlc-ai/Qwen3-0.6B-q4f16_1-MLC](https://huggingface.co/mlc-ai/Qwen3-0.6B-q4f16_1-MLC) `mlc-chat-config.json` | `8c14ce481d4c` | Apache-2.0, as a conversion of Qwen/Qwen3-0.6B; the build's card names no licence of its own |
 
 The builds' tokenizers are not committed. `pnpm --filter @buildanagent/manual native-tokens` downloads them at the pinned commits into a cache outside the repository.
 
