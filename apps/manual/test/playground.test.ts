@@ -270,7 +270,7 @@ test("local-frame.ts's check() takes the arguments every harness's check() takes
         return [name === NODE_MARK ? LOCAL_MARK : name, optional === "?", type];
       });
   const node = parameters(readRepo("packages/sdk/examples/lib/check.ts"));
-  const renamed = `if either file renamed the mark parameter, update NODE_MARK and LOCAL_MARK (${NODE_MARK}, ${LOCAL_MARK})`;
+  const renamed = `if a file renamed the mark parameter, update NODE_MARK and LOCAL_MARK (${NODE_MARK}, ${LOCAL_MARK})`;
   assert.deepEqual(
     node,
     [
