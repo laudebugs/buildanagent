@@ -1544,6 +1544,6 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | --- | --- | --- | --- | --- |
 | T81i-1 | SmolLM3 3B finished 14 of 19 and Qwen3 0.6B 9 of 19 on the Hermes bridge, so neither met the go rule of 16 | BK25 | ✅ | `tool-calling-spike-run/summary-hermes-check.txt`, from `results-hermes-check.jsonl`; the rule is T81h's |
 | T81i-2 | Qwen3 0.6B had finished none of the same listings' first runs on the manual bridge | BK25 | ✅ | Run 0 of each listing for Qwen3 0.6B on the manual bridge in `results.jsonl`, last row per key: 0 of 19 finished |
-| T81i-3 | A trained format with a forced choice helped both models, where the native format alone helped one of two | BK25 | ⚠️ | Our reading of two 19-run screens, T81h's and T81i's; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81i-1 to T81i-25, gives the detail |
+| T81i-3 | A trained format with a forced choice helped Qwen3 0.6B well beyond its own earlier runs, and SmolLM3, which has no earlier runs, beat every T81f model; the forced choice also stops a model that opens with a sentence from calling | BK25 | ⚠️ | Our reading of two 19-run screens, T81h's and T81i's; the report's [fact-check log](../../research/book/fact-check-more-small-models-for-the-playground.md), rows T81i-1 to T81i-25, gives the detail |
 
 **Totals:** 935 claims: 803 ✅, 110 ✏️, 22 ⚠️.

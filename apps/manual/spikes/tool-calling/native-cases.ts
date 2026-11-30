@@ -93,7 +93,8 @@ const STRFTIME = 'strftime_now("%d %B %Y")';
  * no `string` filter for an object. Printed by Python 3 from json.loads of each tool's JSON, not by python-values.ts.
  */
 const PYTHON_TOOLS: readonly string[] = [
-  "{'type': 'function', 'function': {'name': 'get_order_status', 'description': \"Look up an order's status by its id, " +
+  "{'type': 'function', 'function': {'name': 'get_order_status', " +
+    "'description': \"Look up an order's status by its id, " +
     "such as A-1.\", 'parameters': {'$schema': 'https://json-schema.org/draft/2020-12/schema', 'type': 'object', " +
     "'properties': {'orderId': {'type': 'string', 'description': 'The order id'}}, 'required': ['orderId'], " +
     "'additionalProperties': False}}}",

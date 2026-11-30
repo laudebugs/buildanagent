@@ -754,7 +754,8 @@ const FAMILIES = {
   },
   qwen3: {
     toolsHead:
-      "# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function " +
+      "# Tools\n\nYou may call one or more functions to assist with the user query.\n\n" +
+      "You are provided with function " +
       "signatures within <tools></tools> XML tags:\n<tools>",
     toolsTail: `\n</tools>\n\n${HERMES_INSTRUCTION}`,
     toolLine: (tool) => `\n${pythonJson(tool)}`,

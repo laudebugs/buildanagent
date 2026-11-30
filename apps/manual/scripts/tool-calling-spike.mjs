@@ -1,6 +1,6 @@
 // The T81a tool-calling spike's runner: it measures whether Qwen3 0.6B, 1.7B and 4B finish the book's tool loops in a
-// browser, T81f's six other WebLLM models (MORE_MODELS) through the manual bridge, and T81i's SmolLM3 3B
-// (HERMES_MODELS) through the native bridge. It builds the harness
+// browser, T81f's six other WebLLM models (MORE_MODELS) through the manual bridge, and the models in NATIVE_FAMILIES,
+// SmolLM3 3B (HERMES_MODELS) and Qwen3 0.6B among them, through the native bridge. It builds the harness
 // (spikes/tool-calling/build.ts) into the scratch directory, serves it on a loopback port, and drives a headed Chrome
 // with WebGPU through Playwright. For each cell, a runtime, a bridge and a model, it loads the model once and runs
 // every listing the given number of times, appending one JSON line per run to the results file as soon as the run ends.
@@ -291,6 +291,12 @@ export function resolveModelSet(models, bridges, out) {
         );
       }
       if (out === undefined) throw new Error("--bridges native: pass --out to name the results file");
+    }
+    if (name === "manual" && hermes.length > 0) {
+      throw new Error(
+        `--bridges manual: ${hermes.join(", ")}'s build writes "Reasoning Mode: /think" into its system template, ` +
+          "which only the native bridge's conv_config override corrects; use --bridges native",
+      );
     }
     const refused = [...more, ...hermes];
     if (name === "tools" && refused.length > 0) {
