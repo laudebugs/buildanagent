@@ -611,8 +611,8 @@ const toolResponses = (userText: (text: string) => string) => (texts: readonly s
 ];
 
 /**
- * A past Hermes call, as both Hermes templates write it, Qwen3's and SmolLM3's: the arguments with `tojson`, and a newline before every call but
- * a first one with no text before it.
+ * A past Hermes call, as both Hermes templates write it, Qwen3's and SmolLM3's: the arguments with `tojson`, and a
+ * newline before every call but a first one with no text before it.
  */
 function writeHermesCall(call: ChatToolCall, index: number, text: string): string {
   const lead = index > 0 || text !== "" ? "\n" : "";
