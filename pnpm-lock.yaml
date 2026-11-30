@@ -608,7 +608,7 @@ importers:
         version: 0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
       '@openai/agents-extensions':
         specifier: 0.22.0
-        version: 0.22.0(@ai-sdk/provider@4.0.39)(@aws-sdk/credential-provider-node@3.972.97)(@openai/agents@0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ai@7.0.179(zod@4.6.7))(e2b@2.63.0)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
+        version: 0.22.0(@ai-sdk/provider@4.0.39)(@aws-sdk/credential-provider-node@3.972.97)(@openai/agents@0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ai@7.0.180(zod@4.6.7))(e2b@2.63.0)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
       '@openai/agents-openai':
         specifier: 0.22.0
         version: 0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
@@ -619,8 +619,8 @@ importers:
         specifier: 1.8.0
         version: 1.8.0(valibot@1.5.0(typescript@7.0.2))
       ai:
-        specifier: 7.0.179
-        version: 7.0.179(zod@4.6.7)
+        specifier: 7.0.180
+        version: 7.0.180(zod@4.6.7)
       openai:
         specifier: 7.62.0
         version: 7.62.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
@@ -10122,7 +10122,7 @@ snapshots:
       - undici
       - ws
 
-  '@openai/agents-extensions@0.22.0(@ai-sdk/provider@4.0.39)(@aws-sdk/credential-provider-node@3.972.97)(@openai/agents@0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ai@7.0.179(zod@4.6.7))(e2b@2.63.0)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)':
+  '@openai/agents-extensions@0.22.0(@ai-sdk/provider@4.0.39)(@aws-sdk/credential-provider-node@3.972.97)(@openai/agents@0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(ai@7.0.180(zod@4.6.7))(e2b@2.63.0)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)':
     dependencies:
       '@openai/agents': 0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
       '@openai/agents-core': 0.22.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
@@ -10131,7 +10131,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@ai-sdk/provider': 4.0.39
-      ai: 7.0.179(zod@4.6.7)
+      ai: 7.0.180(zod@4.6.7)
       e2b: 2.63.0
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'

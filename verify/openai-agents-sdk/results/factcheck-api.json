@@ -1,6 +1,6 @@
 {
   "package": "@openai/agents@0.22.0",
-  "checkedAt": "2026-11-29T18:00:49.822Z",
+  "checkedAt": "2026-11-30T17:25:07.307Z",
   "checks": {
     "agentConfiguration": {
       "documented": 16,
