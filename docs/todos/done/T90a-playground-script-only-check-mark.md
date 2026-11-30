@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T90a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T81d](../done/T81d-playground-local-model-for-more-sdks.md) |
@@ -45,20 +45,20 @@ A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees 
 
 ## Tasks
 
-- [ ] Pick the marking form and record the choice and the reason in this file's Outcome. Weigh how the `check` region reads in the book, and whether the formatter wraps the option form onto several lines.
-- [ ] Add the mark to the four `lib/check.ts` files, `frame-check.ts` and `local-frame.ts`. Update `COPIES` to compare the new code, and add a test of `local-frame.ts`'s skip branch, which `COPIES` does not cover.
-- [ ] Carry the kind through `PlaygroundSink`, `frame.js` and `host.ts` to `PlaygroundCheck`, and render "Script only" and the separate count in `renderRun()`. `05-order-status-tool.ts` reaches the local model through `scripted()`, which `sdk-check.ts` turns into the local adapter in a local run.
-- [ ] Mark `05-order-status-tool.ts`'s script-only checks, rewriting any that can hold on any model without losing the lesson, and re-record its transcript.
-- [ ] Update the testing chapter's `check` regions, their `book:note` anchors and the text on `check()`, with fact-check rows in the chapter's log.
-- [ ] Run `05-order-status-tool.ts` on Qwen3 1.7B by hand five times, and record what the reader sees.
+- [x] Pick the marking form and record the choice and the reason in this file's Outcome. Weigh how the `check` region reads in the book, and whether the formatter wraps the option form onto several lines.
+- [x] Add the mark to the four `lib/check.ts` files, `frame-check.ts` and `local-frame.ts`. Update `COPIES` to compare the new code, and add a test of `local-frame.ts`'s skip branch, which `COPIES` does not cover.
+- [x] Carry the kind through `PlaygroundSink`, `frame.js` and `host.ts` to `PlaygroundCheck`, and render "Script only" and the separate count in `renderRun()`. `05-order-status-tool.ts` reaches the local model through `scripted()`, which `sdk-check.ts` turns into the local adapter in a local run.
+- [x] Mark `05-order-status-tool.ts`'s script-only checks, rewriting any that can hold on any model without losing the lesson, and re-record its transcript.
+- [x] Update the testing chapter's `check` regions, their `book:note` anchors and the text on `check()`, with fact-check rows in the chapter's log.
+- [x] Run `05-order-status-tool.ts` on Qwen3 1.7B by hand five times, and record what the reader sees.
 
 ## Acceptance criteria
 
-- [ ] `pnpm test` passes in all four harnesses, with every check, marked ones included, still judged in Node.
-- [ ] A transcript changes only in its checks' messages and line numbers.
-- [ ] In the five hand-runs of `05-order-status-tool.ts`, every marked check reads "Script only", the summary counts them apart, and every unmarked check holds or is explained in the pull request.
-- [ ] On the scripted model, the playground shows every check of `05-order-status-tool.ts` as "Held", as today.
-- [ ] `check:playground`, `check:playground-local-model` and `check:book` pass.
+- [x] `pnpm test` passes in all four harnesses, with every check, marked ones included, still judged in Node.
+- [x] A transcript changes only in its checks' messages and line numbers.
+- [x] In the five hand-runs of `05-order-status-tool.ts`, every marked check reads "Script only", the summary counts them apart, and every unmarked check holds or is explained in the pull request.
+- [x] On the scripted model, the playground shows every check of `05-order-status-tool.ts` as "Held", as today.
+- [x] `check:playground`, `check:playground-local-model` and `check:book` pass.
 
 ## Tests
 
@@ -77,11 +77,23 @@ A reader who runs a listing on the playground's default model, Qwen3 1.7B, sees 
 - The mark changes a listing the book shows, so the testing chapter must explain it where `check()` first appears.
 - A check left unmarked can still fail on a weak model, sometimes. The label then reads "Not held", which is correct.
 
+## Outcome
+
+**The form is an option, `check(cond, msg, { script: true })`.** Its type is `_mark?: { script: boolean }`, identical in the four harnesses' `lib/check.ts` and in `frame-check.ts`, and `local-frame.ts` names it `mark`, since it reads it. The option beat a sibling function for two reasons. No example file needs an import change, where a sibling `checkScript` would have touched about 70 files across four harnesses. And when Biome wraps a call, it puts `{ script: true }` on a line of its own, so the message literal stays whole and the listing's `checkLine()` lookup still finds it. The type is `boolean`, not the literal `true`, because the book's code colouring read a literal `true` in a type position as a type. The leading underscore satisfies `noUnusedParameters`, since Node ignores the mark.
+
+**In a local run, `local-frame.ts` skips a marked check.** It prints `ok - <message> # SKIP script only` and reports the check as skipped, through `frame.js`, `host.ts` and `PlaygroundCheck.skipped`. The results then show a muted "Script only" label and count those checks apart: "3 checks held, 7 script only". Node, the live run and a playground run on the scripted model judge a marked check like any other. All four stand-ins already took their `check()` from `local-frame.ts`, since T81d and T81e, so T90e's task of switching two of them is already done.
+
+**`05-order-status-tool.ts` has ten checks.** Two hold on any model and are left: the tool is offered by name, and its Zod schema becomes a JSON Schema with a required string `orderId`. One was rewritten to hold on any model: "execute() ran only for valid calls" now checks that every id it ran with is a string, where it asserted the scripted run's single id. Seven are marked: the failed call comes back as an error result, the error names the field by its JSON Pointer path, it repeats the arguments sent, it tells the model not to invent a result, the retry's result is ordinary, the function's text goes back, and three model calls in all. The recorded transcript changed only in that one message and in line numbers.
+
+**Five hand-runs on the real Qwen3 1.7B matched.** In the built book, in headed Chrome with WebGPU, each run of `05-order-status-tool.ts` read "Finished against Qwen3 1.7B on this device, in 2 model calls: 3 checks held, 7 script only." The three unmarked checks held and the seven marked ones read "Script only", in every run, with the model's answer "Order A-1 has been shipped." The model sent a valid call at once and never made the script's bad first call, so the seven skipped checks would have failed. The first run took 61 seconds, mostly the 986 MB download, and the others about 5 seconds. A memory sampler, a copy of the committed guard kept outside the repository, started at 53% free memory and never stopped the runs; its lowest reading was 36%.
+
+**Checks.** The manual's Vitest tests (1,175) and script tests (184) pass, as do `check:book`, `check:unused`, `pnpm check`, both typechecks and the `verify/` harnesses' tests. `check:playground` runs 58 examples, and `check:playground-local-model`, run with `--channel chrome`, passes 12 of 12 scenarios, including a new one for 05. One test in `packages/sdk` fails on this Mac and on `main` alike: `docs-check.test.ts` expects an environment without macOS's `__CF_USER_TEXT_ENCODING`, which CI's runners do not have. The prose is in the testing chapter, its two fact-check logs and the README.
+
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
