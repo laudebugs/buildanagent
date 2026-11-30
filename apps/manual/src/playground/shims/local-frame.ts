@@ -1,6 +1,7 @@
 // What the stand-ins share for a run against a local model (book plan BK25): the model the frame offers, the base URL
-// each SDK's OpenAI-compatible client is given, the `fetch` it sends through, and the check() such a run uses. Every
-// harness's stand-in imports it, so a local run behaves the same in all four harnesses' listings.
+// each OpenAI-compatible client is given, the `fetch` it sends through, and the check() such a run uses. Google ADK has
+// no such client, so its LocalLlm (google-adk-local.ts) takes only the model and calls it directly. Every harness's
+// stand-in imports this module, so a local run behaves the same in every harness's listings.
 //
 // check() comes from frame-check.ts, which every stand-in shares, except in a run against a local model, when the
 // frame offers a model (public/playground/frame.js). A check then reports without throwing, because the examples check

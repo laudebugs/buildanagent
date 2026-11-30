@@ -1,9 +1,10 @@
 // Drives the playground's local model on a built chapter in Chrome, with a stub engine in place of WebLLM (book plan
 // BK25). It serves the built book with public/_headers' rules, opens the chapters that list our SDK's
-// 03-tool-loop.ts, the AI SDK's 02-tool-loop.ts, OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts
-// with the override `?local-model=1.7b`, and runs those listings through the panel, confirming the setup dialog that
-// asks before the first download (check:playground-picker covers the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
-// scripts/lib/stub-webllm.mjs in WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
+// 03-tool-loop.ts, the AI SDK's 02-tool-loop.ts, OpenAI Agents' 02-function-tool.ts, LangChain's 08-streaming.ts and
+// Google ADK's 04-sessions-state.ts with the override `?local-model=1.7b`, and runs those listings through the panel,
+// confirming the setup dialog that asks before the first download (check:playground-picker covers the picker and the
+// dialog themselves). The engine worker is the build's own code, bundled again with scripts/lib/stub-webllm.mjs in
+// WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
 // manual JSON bridge all run, and nothing downloads. It fails unless:
 // - a page that never runs the local model, with the override or with the scripted model chosen, requests no engine
 //   worker, no WebLLM code and nothing from the model's hosts;
@@ -11,7 +12,8 @@
 // - the AI SDK's tool loop runs to the same answer through @ai-sdk/openai's chat-completions model, its checks
 //   reported without a throw, and every request it makes goes to 127.0.0.1;
 // - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
-//   chat-completions models, every request going to 127.0.0.1;
+//   chat-completions models, and Google ADK's 04-sessions-state.ts through the playground's BaseLlm subclass, every
+//   request going to 127.0.0.1;
 // - our SDK's 05-order-status-tool.ts shows the checks its script forces as "Script only", counted apart, and holds
 //   the rest;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
@@ -46,6 +48,9 @@ const LANGCHAIN_LISTING = "verify/langchain/examples/08-streaming.ts";
 // Our SDK's order-status tool (chapter "Tools"), whose script sends a bad argument first on purpose: the checks that
 // read that exchange are marked script-only.
 const ORDER_LISTING = "packages/sdk/examples/05-order-status-tool.ts";
+// Google ADK's session state (chapter "Memory and sessions"), whose `remember` tool the stub calls. ADK has no
+// OpenAI-compatible client, so its listing reaches the frame's model through LocalLlm (shims/google-adk-local.ts).
+const ADK_LISTING = "verify/google-adk/examples/04-sessions-state.ts";
 const MODEL_HOSTS = ["huggingface.co", "hf.co", "raw.githubusercontent.com"];
 const RULES = parseHeaders(readFileSync(fileURLToPath(new URL("../public/_headers", import.meta.url)), "utf8"));
 
@@ -117,7 +122,8 @@ async function openPage(
     }
   });
   await page.goto(`${origin}${chapter}${search}`);
-  await page.waitForSelector(".playground-try");
+  // A chapter's first Try it button may sit in a tab that is not chosen, so wait for one that shows.
+  await page.locator(".playground-try >> visible=true").first().waitFor();
   return { context, page, requests, outside, framePolicies };
 }
 
@@ -266,11 +272,12 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       await finish(session);
     }
 
-    // 2c. OpenAI Agents' and LangChain's tool loops on the same model, through OpenAIChatCompletionsModel and
-    // ChatOpenAI, each over the frame's fetch.
+    // 2c. OpenAI Agents', LangChain's and Google ADK's tool loops on the same model: the first two through
+    // OpenAIChatCompletionsModel and ChatOpenAI over the frame's fetch, ADK's through LocalLlm.
     for (const [file, chapter, pattern] of [
       [AGENTS_LISTING, "/tools/", /openai-agents-sdk\/examples\/02-function-tool/],
       [LANGCHAIN_LISTING, "/talking-to-a-model/", /langchain\/examples\/08-streaming/],
+      [ADK_LISTING, "/memory-and-sessions/", /google-adk\/examples\/04-sessions-state/],
     ]) {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter });
       const tab = await openListing(session.page, file);
