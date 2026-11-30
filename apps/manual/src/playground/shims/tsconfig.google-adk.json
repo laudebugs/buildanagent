@@ -1,16 +1,17 @@
 {
-  // Checks google-adk-check.ts and google-adk-local.ts against the SDK that verify/google-adk pins: bare imports
-  // resolve from that harness's node_modules, as the playground's bundler resolves them (nodePaths in bundle.ts). `paths`
-  // bypasses the package's `exports`, so the types are those of ADK's Node entry, which re-exports everything the browser
-  // entry declares (dist/types/common.d.ts) and more. It extends the harness's own base config rather than the
-  // packages' stricter one, because google-adk-check.ts copies ScriptedLlm verbatim from the harness's lib/check.ts,
-  // whose parameter property and cast the packages' flags reject.
-  "extends": "../../../../../tsconfig.base.json",
+  // Checks google-adk-local.ts against the SDK that verify/google-adk pins: bare imports resolve from that harness's
+  // node_modules, as the playground's bundler resolves them (nodePaths in bundle.ts). Our packages' `source` condition
+  // is dropped, as the bundler drops it for third-party packages. `paths` bypasses a package's `exports`, so
+  // @google/adk is mapped to the declarations of its browser entry, the one the bundler takes: an import of a
+  // Node-only export, such as the A2A helpers, then fails here as it would fail to bundle.
+  // google-adk-check.ts has a config of its own, tsconfig.google-adk-check.json.
+  "extends": "./tsconfig.json",
   "compilerOptions": {
     "customConditions": [],
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "paths": { "*": ["../../../../../verify/google-adk/node_modules/*"] }
+    "paths": {
+      "@google/adk": ["../../../../../verify/google-adk/node_modules/@google/adk/dist/types/index_web.d.ts"],
+      "*": ["../../../../../verify/google-adk/node_modules/*"]
+    }
   },
-  "include": ["google-adk-check.ts", "google-adk-local.ts", "frame-check.ts"]
+  "include": ["google-adk-local.ts", "frame-check.ts"]
 }

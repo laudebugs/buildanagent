@@ -17,7 +17,11 @@ import type { Content, FunctionDeclaration, Part } from "@google/genai";
 import type { ChatMessage, ChatReply, ChatRequest, ChatTool, ChatToolCall, JsonObject } from "../local-model/types.js";
 import { type FrameModel, frameModel } from "./local-frame.js";
 
-/** A ScriptedLlm script: a function from the request and the call's number to the model's answer. */
+/**
+ * A ScriptedLlm script: a function from the request and the call's number to the model's answer. It restates
+ * google-adk-check.ts's `Script` instead of importing it, because that module is checked under looser flags
+ * (tsconfig.google-adk-check.json) and an import would bring it under this module's stricter ones.
+ */
 type Script = (req: LlmRequest, call: number) => LlmResponse | Promise<LlmResponse>;
 
 const isObject = (value: unknown): value is JsonObject =>
@@ -75,8 +79,9 @@ const textOf = (parts: readonly Part[]) =>
 /**
  * Ids for the function calls and results that reach the model without one. ADK strips the ids it made itself (those
  * starting `adk-`, removeClientFunctionCallId) from every request, while a Chat Completions request pairs each tool
- * message with its call by id. Each id-less call gets `call-<n>`, and the next id-less result of the same function takes
- * the oldest such id, as ADK answers a turn's calls in order.
+ * message with its call by id. Each id-less call gets `local-call-<n>`, and the next id-less result of the same function
+ * takes the oldest such id, as ADK answers a turn's calls in order. The prefix keeps a made-up id apart from the ids the
+ * request already carries, such as ScriptedLlm's `call-<n>`.
  */
 function idPairer() {
   let made = 0;
@@ -84,13 +89,13 @@ function idPairer() {
   return {
     call(id: string | undefined, name: string): string {
       if (id !== undefined && id !== "") return id;
-      const next = `call-${++made}`;
+      const next = `local-call-${++made}`;
       open.set(name, [...(open.get(name) ?? []), next]);
       return next;
     },
     result(id: string | undefined, name: string): string {
       if (id !== undefined && id !== "") return id;
-      return open.get(name)?.shift() ?? `call-${++made}`;
+      return open.get(name)?.shift() ?? `local-call-${++made}`;
     },
   };
 }

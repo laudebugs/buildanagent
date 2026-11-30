@@ -5,18 +5,16 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { type BuildOptions, build } from "esbuild";
 import { vi } from "vitest";
 import { buildOptions, harnessOf } from "../src/playground/bundle.js";
 import { MAX_OUTPUT_TOKENS } from "../src/playground/local-model/engine-service.js";
 import { manualBridge } from "../src/playground/local-model/manual-bridge.js";
-import type { BridgeResult, ChatRequest, EngineRequest } from "../src/playground/local-model/types.js";
+import type { ChatRequest, EngineRequest } from "../src/playground/local-model/types.js";
+import type { FrameModel } from "../src/playground/shims/local-frame.js";
 import { recordedToolLoop } from "./recorded-tool-loop.js";
 
 export const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-
-/** The frame's model, as a stand-in receives it. */
-export type Local = { id: string; complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> };
 
 const RECORDED = recordedToolLoop();
 /** The recorded answer's text, "The weather in Lisbon is 21°C.", which no listing's scripted answer matches. */
@@ -58,22 +56,28 @@ export interface ListingRun {
 }
 
 /**
- * Bundles an example into `work` as the playground's build bundles it, with the harness's stand-ins in place of its
- * lib/check and its testing module, and runs it against `bridge` as the frame's model.
+ * Bundles `entry` into `file` with the playground's build options for `harness`, so the harness's stand-ins take the
+ * place of its lib/check and its testing module, and imports the bundle.
  */
+export async function importBundle<T>(
+  file: string,
+  harness: string,
+  entry: Pick<BuildOptions, "entryPoints" | "stdin">,
+): Promise<T> {
+  const result = await build({ ...buildOptions(repoRoot, harness, harnessOf(harness)), ...entry, outfile: file });
+  writeFileSync(file, result.outputFiles[0]?.text ?? "");
+  return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as T;
+}
+
+/** Bundles an example into `work` as the playground's build bundles it and runs it against `bridge` as the frame's model. */
 export async function runListing(
   work: string,
   harness: string,
   name: string,
-  bridge: { complete: Local["complete"] },
+  bridge: { complete: FrameModel["complete"] },
 ): Promise<ListingRun> {
   const file = join(work, `${harness.replace("/", "-")}-${name}.mjs`);
-  const result = await build({
-    ...buildOptions(repoRoot, harness, harnessOf(harness)),
-    entryPoints: [join(repoRoot, harness, "examples", `${name}.ts`)],
-    outfile: file,
-  });
-  writeFileSync(file, result.outputFiles[0]?.text ?? "");
+  const entryPoints = [join(repoRoot, harness, "examples", `${name}.ts`)];
   const models: ChatRequest[] = [];
   const checks: { ok: boolean; message: string }[] = [];
   const frame = globalThis as { __manualPlayground?: unknown };
@@ -89,7 +93,7 @@ export async function runListing(
   };
   const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
   try {
-    await import(/* @vite-ignore */ pathToFileURL(file).href);
+    await importBundle(file, harness, { entryPoints });
     return { models, checks };
   } catch (error) {
     return { models, checks, error };

@@ -4,15 +4,14 @@
 // harness's node_modules, so the test bundles them from there with the playground's own options (the browser entry
 // included) and imports the bundle. The engine is local-listing.ts's stand-in, which replays Qwen3 1.7B's recorded
 // output; no engine runs and nothing leaves the process.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildOptions, harnessOf } from "../src/playground/bundle.js";
 import type { ChatReply, ChatRequest } from "../src/playground/local-model/types.js";
-import { type Local, RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
+import type { FrameModel } from "../src/playground/shims/local-frame.js";
+import { importBundle, RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
 
 const ADK = "verify/google-adk";
 const shims = fileURLToPath(new URL("../src/playground/shims/", import.meta.url));
@@ -30,8 +29,8 @@ interface Adk {
   jsonSchemaOf(schema: unknown): unknown;
   chatRequestOf(model: string, req: Request): ChatRequest;
   llmResponseOf(reply: ChatReply): Response & { usageMetadata?: Record<string, number> };
-  localScript(script: Script, local?: Local): Script;
-  LocalLlm: new (local: Local) => unknown;
+  localScript(script: Script, local?: FrameModel): Script;
+  LocalLlm: new (local: FrameModel) => unknown;
   LlmAgent: new (options: Record<string, unknown>) => unknown;
   FunctionTool: new (options: Record<string, unknown>) => unknown;
   InMemoryRunner: new (
@@ -52,14 +51,9 @@ const loadAdk = () =>
       `export { FunctionTool, InMemoryRunner, LlmAgent } from "@google/adk";`,
       `export { z } from "zod";`,
     ].join("\n");
-    const result = await build({
-      ...buildOptions(repoRoot, ADK, harnessOf(ADK)),
+    return importBundle<Adk>(join(work, "google-adk-local.mjs"), ADK, {
       stdin: { contents, resolveDir: join(repoRoot, ADK), loader: "ts" },
-      outfile: join(work, "google-adk-local.mjs"),
     });
-    const file = join(work, "google-adk-local.mjs");
-    writeFileSync(file, result.outputFiles[0]?.text ?? "");
-    return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Adk;
   })());
 
 // ADK makes no request of its own in these runs; a fetch would mean a model or telemetry call left the frame.
@@ -202,6 +196,22 @@ describe("the translation between ADK's request and the local model's", { timeou
     ]);
   });
 
+  it("makes up no id that a call in the same request already carries", async () => {
+    const { chatRequestOf } = await loadAdk();
+    const { messages } = chatRequestOf("m", {
+      contents: [
+        { role: "model", parts: [{ functionCall: { id: "call-1", name: "lookup", args: {} } }] },
+        { role: "user", parts: [{ functionResponse: { id: "call-1", name: "lookup", response: {} } }] },
+        { role: "model", parts: [{ functionCall: { name: "lookup", args: {} } }] },
+        { role: "user", parts: [{ functionResponse: { name: "lookup", response: {} } }] },
+      ],
+    });
+    const ids = messages.map((message) => ("tool_call_id" in message ? message.tool_call_id : undefined));
+    expect(ids[1]).toBe("call-1");
+    expect(ids[3]).toBeDefined();
+    expect(ids[3]).not.toBe("call-1");
+  });
+
   it("turns the model's answer into one model content, text first, with its calls and token counts", async () => {
     const { llmResponseOf } = await loadAdk();
     expect(
@@ -240,7 +250,7 @@ describe("LocalLlm in an ADK run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
     const sdk = await loadAdk();
     const { bridge, engineRequests } = replayBridge("get_weather");
     const sent: ChatRequest[] = [];
-    const local: Local = {
+    const local: FrameModel = {
       id: "qwen3-1.7b",
       complete: (request, signal) => {
         sent.push(request);

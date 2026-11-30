@@ -11,8 +11,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { afterAll, describe, expect, it } from "vitest";
 import { createLocalFetch, type LocalFetch } from "../src/playground/local-model/fetch-shim.js";
-import { LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
-import { type Local, RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
+import { type FrameModel, LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
+import { RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
 
 const shims = fileURLToPath(new URL("../src/playground/shims/", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "manual-agents-langchain-local-"));
@@ -25,7 +25,7 @@ const CHAT_COMPLETIONS = `POST ${LOCAL_BASE_URL}/chat/completions`;
 const BUNDLE_TIMEOUT_MS = 60_000;
 
 /** A `fetch` that records each request's method and URL, then hands it to the local fetch shim over `bridge`. */
-function recordingFetch(bridge: { complete: Local["complete"] }) {
+function recordingFetch(bridge: { complete: FrameModel["complete"] }) {
   const seen: string[] = [];
   const shim = createLocalFetch({ bridge: { name: "test", complete: bridge.complete }, baseURL: LOCAL_BASE_URL });
   const fetch: LocalFetch = async (input, init) => {
@@ -54,7 +54,7 @@ async function loadBundle<T>(harness: string, name: string, contents: string): P
 }
 
 interface Agents {
-  localAgentsModel(local: Local, fetch: LocalFetch): unknown;
+  localAgentsModel(local: FrameModel, fetch: LocalFetch): unknown;
   Agent: new (options: Record<string, unknown>) => unknown;
   Runner: new (
     options: Record<string, unknown>,
@@ -77,7 +77,7 @@ const loadAgents = () =>
 
 interface LangChain {
   localChatModel(
-    local: Local,
+    local: FrameModel,
     fetch: LocalFetch,
   ): { _generate(messages: unknown[], options: object): Promise<unknown> };
   createAgent(options: Record<string, unknown>): {
