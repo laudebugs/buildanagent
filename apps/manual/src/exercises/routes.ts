@@ -111,16 +111,23 @@ export function runCommand(target: ExerciseTarget): string {
 }
 
 /**
- * The folders a sparse clone checks out besides the root files. A harness's runner imports the root `scripts/`, and a
- * package example imports our other packages from source, so a package takes all of `packages/`.
+ * The folders a sparse clone checks out besides the root files. Every runner imports the root `scripts/`, whose
+ * transcript writer reads the book's harness table in `apps/manual/src/data/`, and a package example imports our other
+ * packages from source, so a package takes all of `packages/`.
  */
 export function sparseDirs(target: ExerciseTarget): readonly string[] {
-  return target.kind === "verify" ? [target.dir, "scripts"] : ["packages", "scripts"];
+  return [target.kind === "verify" ? target.dir : "packages", "scripts", "apps/manual/src/data"];
 }
 
-/** The install a sparse clone runs: the harness or package with its dependencies, and the root's shared tools. */
+/**
+ * The install a sparse clone runs: the harness or package with its dependencies, and the root's shared tools such as
+ * tsx. `--frozen-lockfile` installs the pins CI ran and keeps pnpm from pruning the lockfile to the folders checked out.
+ * A package installs every package: its examples load our other packages from source, and those need their own
+ * dependencies, which `<dir>...` leaves out when the link is a dev or peer dependency (the harness's link to the SDK).
+ */
 export function sparseInstallCommand(target: ExerciseTarget): string {
-  return `pnpm install --filter ./${target.dir}... --filter buildanagent`;
+  const selected = target.kind === "verify" ? `./${target.dir}...` : `"./packages/**"`;
+  return `pnpm install --frozen-lockfile --filter ${selected} --filter buildanagent`;
 }
 
 function cloneRoute(target: ExerciseTarget): Route {

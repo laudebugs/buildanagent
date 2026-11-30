@@ -58,8 +58,8 @@ test("a harness example gets the three routes, each ending in the same run", () 
   assert.deepEqual(sparse, [
     `git clone --filter=blob:none --sparse ${REPOSITORY_URL}`,
     "cd buildanagent",
-    "git sparse-checkout set verify/claude-agent-sdk scripts",
-    "pnpm install --filter ./verify/claude-agent-sdk... --filter buildanagent",
+    "git sparse-checkout set verify/claude-agent-sdk scripts apps/manual/src/data",
+    "pnpm install --frozen-lockfile --filter ./verify/claude-agent-sdk... --filter buildanagent",
     run,
   ]);
   assert.deepEqual(zip, [
@@ -81,7 +81,14 @@ test("a package example runs its one book-example test and has no starter zip", 
     routes[0]?.steps[0]?.command,
     "pnpm --filter ./packages/gateway exec vitest run test/book-examples.test.ts -t 05-switch-or-stay.ts",
   );
-  assert.ok(routes[1]?.steps.some((step) => step.command === "git sparse-checkout set packages scripts"));
+  assert.ok(
+    routes[1]?.steps.some((step) => step.command === "git sparse-checkout set packages scripts apps/manual/src/data"),
+  );
+  assert.ok(
+    routes[1]?.steps.some(
+      (step) => step.command === 'pnpm install --frozen-lockfile --filter "./packages/**" --filter buildanagent',
+    ),
+  );
 });
 
 test("a route recorded as failed is left out for its directory only", () => {
