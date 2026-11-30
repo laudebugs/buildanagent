@@ -26,6 +26,8 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 const AGENTS = "verify/openai-agents-sdk";
 const LANGCHAIN = "verify/langchain";
 const CHAT_COMPLETIONS = `POST ${LOCAL_BASE_URL}/chat/completions`;
+// Each test bundles an SDK with esbuild first, which takes longer than Vitest's 5 s default while the whole suite runs.
+const BUNDLE_TIMEOUT_MS = 60_000;
 
 type Local = { id: string; complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> };
 
@@ -133,7 +135,7 @@ const loadLangChain = () =>
     ].join("\n"),
   ));
 
-describe("the OpenAI Agents SDK's local model", () => {
+describe("the OpenAI Agents SDK's local model", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   it("sends every call as POST {baseURL}/chat/completions, never /responses, and reads the tool call and answer", async () => {
     const sdk = await loadAgents();
     const { bridge, engineRequests } = replayBridge();
@@ -164,7 +166,7 @@ describe("the OpenAI Agents SDK's local model", () => {
   });
 });
 
-describe("LangChain's local model", () => {
+describe("LangChain's local model", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   it("sends every call as POST {baseURL}/chat/completions, never /responses, and reads the tool call and answer", async () => {
     const sdk = await loadLangChain();
     const { bridge, engineRequests } = replayBridge();
@@ -242,7 +244,7 @@ async function runListing(harness: string, name: string, bridge: { complete: Loc
   }
 }
 
-describe("an OpenAI Agents listing in a local run", () => {
+describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   it("runs 02-function-tool.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(AGENTS, "02-function-tool", bridge);
@@ -258,7 +260,7 @@ describe("an OpenAI Agents listing in a local run", () => {
   });
 });
 
-describe("a LangChain listing in a local run", () => {
+describe("a LangChain listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   it("runs 02-tool-loop.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(LANGCHAIN, "02-tool-loop", bridge);
