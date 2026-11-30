@@ -46,13 +46,20 @@ const result = await run({
 // #endregion
 
 const toolNames = (call: number) => adapter.calls[call]?.context.tools.map((tool) => tool.name) ?? [];
-check(JSON.stringify(seen) === "[0,1]", "beforeModelCall runs before each model call");
+check(JSON.stringify(seen) === "[0,1]", "beforeModelCall runs before each model call", { script: true });
 check(JSON.stringify(toolNames(0)) === '["search"]', "step 0: only the active tool is offered");
-check(toolNames(1).length === 0, "step 1: activeTools [] offers no tools");
-check(result.stopReason === "done" && result.steps === 2, "the loop finishes with the model's answer after two calls");
+check(adapter.calls.length > 1 && toolNames(1).length === 0, "step 1: activeTools [] offers no tools");
+check(result.stopReason === "done" && result.steps === 2, "the loop finishes with the model's answer after two calls", {
+  script: true,
+});
 const last = result.messages.at(-1);
 check(
-  last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text === "Pi is about 3.14.",
+  last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text.length > 0,
   "the run ends on the model's text answer",
+);
+check(
+  last?.role === "assistant" && last.content[0]?.type === "text" && last.content[0].text === "Pi is about 3.14.",
+  "the run ends on the script's answer",
+  { script: true },
 );
 adapter.assertComplete();

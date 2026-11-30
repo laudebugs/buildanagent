@@ -48,23 +48,30 @@ function userTexts(messages: readonly { role: string; content: readonly { type: 
 check(
   steer?.kind === "steer" && steer.stepIndex === 1,
   "the steer was applied at step 1, after the first call's tool batch and before the second model call",
+  { script: true },
 );
 check(
   followUp?.kind === "follow_up" && followUp.stepIndex === 2,
   "the follow-up waited until the run would have ended, then took a step of its own",
+  { script: true },
 );
 check(
   applied.join() === "steer@1,follow_up@2",
   "the run emitted one steer_applied event for each, in the order they were applied",
+  { script: true },
 );
 check(
   userTexts(result.messages).join("|") === "Where is order 1?|Steer: be brief.|Follow-up: and then?",
   "the messages land in order: the prompt, the steer, the follow-up",
+  { script: true },
 );
 check(
   JSON.stringify(userTexts(adapter.calls[1]?.context.messages ?? [])) ===
     JSON.stringify(["Where is order 1?", "Steer: be brief."]),
   "the second model call is the first to read the steer, and it does not read the follow-up",
+  { script: true },
 );
-check(result.stopReason === "done" && result.steps === 3, "each queued message cost one more model call");
+check(result.stopReason === "done" && result.steps === 3, "each queued message cost one more model call", {
+  script: true,
+});
 adapter.assertComplete();

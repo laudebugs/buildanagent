@@ -26,6 +26,6 @@ function holds(assertion: () => void) {
   }
 }
 
-check(result.stopReason === "done" && answer === "", "the scripted agent answered with nothing");
+check(result.stopReason === "done" && answer === "", "the scripted agent answered with nothing", { script: true });
 check(holds(weak), "the weak check passes on an empty answer");
-check(!holds(strong), "the strong check fails on an empty answer");
+check(!holds(strong), "the strong check fails on an empty answer", { script: true });

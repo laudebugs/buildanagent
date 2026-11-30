@@ -227,12 +227,13 @@ The Key points section restates what each section of the chapter already claims,
 | 144 | Each step up from a call to a workflow to a loop gains flexibility and gives up control, and Anthropic names higher costs and the potential for compounding errors as the price of agents. | § Choose the shape | ✅ | Rows 60 and 82 back the trade and Anthropic's two quoted costs. |
 | 145 | We recommend combining the shapes: your code does what must happen the same way every time, and one capped loop handles only the steps no one could write down in advance. | § Choose the shape | ✅ | Row 63 backs the combination. Row 63 is ⚠️, our recommendation marked "we recommend combining them": the ✅ covers a faithful restatement that keeps the "we recommend" marking, not proof. |
 | 146 | Every listing runs against a mock model that plays back scripted answers, so a passing example proves that your code handles those answers, not that a real model will give them. | § How these examples run without a key (box) | ✅ | Rows 64 and 73 back the mock model and what it plays back; rows 71 and 72 back the limit of what a passing example proves. |
+| 147 | The three checks in our SDK's scripted-model listing each end with `{ script: true }`, a mark for a check that only a scripted run can pass | § How these examples run without a key (box) | ✅ | `packages/sdk/examples/04-scripted-model.ts`: all three `check(` calls take `{ script: true }`; the mark's meaning is row 76 of the testing chapter's log |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 132 |
+| ✅ confirmed | 133 |
 | ✏️ corrected | 10 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135 and 137) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 4 (rows 11, 41, 63 and 97) |
-| Total | 146 |
+| Total | 147 |

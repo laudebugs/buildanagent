@@ -115,8 +115,14 @@
     },
     {
       "kind": "check",
-      "line": 54,
+      "line": 56,
       "message": "the run ends on the model's text answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 60,
+      "message": "the run ends on the script's answer",
       "pass": true
     }
   ]

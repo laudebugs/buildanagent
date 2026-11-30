@@ -1006,13 +1006,13 @@
     },
     {
       "kind": "check",
-      "line": 88,
+      "line": 89,
       "message": "schema and rule: 3 escalate, 10 of 10 right, $0.021",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 92,
+      "line": 94,
       "message": "each slow call sent the original task alone",
       "pass": true
     },
@@ -1407,7 +1407,7 @@
     },
     {
       "kind": "check",
-      "line": 94,
+      "line": 96,
       "message": "slow only: 10 of 10 right, $0.06",
       "pass": true
     }

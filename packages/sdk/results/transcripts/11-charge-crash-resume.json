@@ -410,7 +410,7 @@
     },
     {
       "kind": "check",
-      "line": 45,
+      "line": 47,
       "message": "a decline is not sent again",
       "pass": true
     },
@@ -464,13 +464,13 @@
     },
     {
       "kind": "check",
-      "line": 61,
+      "line": 65,
       "message": "the server had already written for order 42",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 62,
+      "line": 66,
       "message": "the record says started, so the state is unknown",
       "pass": true
     },
@@ -571,13 +571,13 @@
     },
     {
       "kind": "check",
-      "line": 64,
+      "line": 70,
       "message": "while the lease is live a second run answers unknown",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 65,
+      "line": 73,
       "message": "and sends nothing",
       "pass": true
     },
@@ -677,19 +677,19 @@
     },
     {
       "kind": "check",
-      "line": 70,
+      "line": 78,
       "message": "the resume reconciles to applied",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 71,
+      "line": 79,
       "message": "the server received one write for order 42",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 72,
+      "line": 82,
       "message": "the record is settled as applied",
       "pass": true
     }

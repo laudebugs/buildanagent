@@ -41,9 +41,11 @@ const spent = result.cost.total; // book:note record-actual
 // The second call fits the budget alone, but not on top of what the first call already spent.
 if (result.stopReason !== "budget") throw new Error(`expected a budget stop, got ${result.stopReason}`);
 const { spentUsd, projectedUsd } = result; // book:note numbers
-check(projectedUsd < BUDGET_USD, `a call that fits the budget alone ($${projectedUsd}) is refused ...`);
-check(spentUsd + projectedUsd > BUDGET_USD, `... because $${spentUsd} is already spent`);
-check(adapter.calls.length === 1, "the refused call never reached the model"); // book:note refused
+check(projectedUsd < BUDGET_USD, `a call that fits the budget alone ($${projectedUsd}) is refused ...`, {
+  script: true,
+});
+check(spentUsd + projectedUsd > BUDGET_USD, `... because $${spentUsd} is already spent`, { script: true });
+check(adapter.calls.length === 1, "the refused call never reached the model", { script: true }); // book:note refused
 // #endregion
 
 // Literal checks, in nano-dollars. The first call cost 20 uncached tokens at $2, 3,960 cache-write tokens at $2.50 and
@@ -54,12 +56,14 @@ const nanos = (usd: number) => Math.round(usd * 1_000_000_000);
 check(
   spent === spentUsd && nanos(spentUsd) === 20 * 2_000 + 3_960 * 2_500 + 30 * 10_000,
   "the spend is the first call's catalog price",
+  { script: true },
 );
 check(
   nanos(projectedUsd) === 4_022 * 4_000 + MAX_OUTPUT_TOKENS * 10_000,
   "the projection is the worst case for the next call",
+  { script: true },
 );
-check(result.steps === 1, "the run made one model call");
+check(result.steps === 1, "the run made one model call", { script: true });
 
 // The same run with no cap sends the second call, so the cap is what stopped the first run.
 const open = pricedScripted([
@@ -67,4 +71,6 @@ const open = pricedScripted([
   { content: [{ type: "text", text: "Refunds take five days." }] },
 ]);
 const uncapped = await run({ model: open.model, system: POLICY, input: "Same question.", tools: [lookup] }).result;
-check(uncapped.stopReason === "done" && open.adapter.calls.length === 2, "without budgetUsd the second call goes out");
+check(uncapped.stopReason === "done" && open.adapter.calls.length === 2, "without budgetUsd the second call goes out", {
+  script: true,
+});

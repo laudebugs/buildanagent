@@ -59,16 +59,16 @@ check(
   Object.keys(schema?.properties ?? { missing: true }).length === 0,
   "the model is offered a tool with no field in which to name a customer",
 );
-check(adaRun.stopReason === "done" && adaRun.steps === 2, "the run answers after one lookup");
+check(adaRun.stopReason === "done" && adaRun.steps === 2, "the run answers after one lookup", { script: true });
 check(
   lookups[0] === "cust-42 input={}",
   "the lookup ran for the signed-in customer, and the id the model sent was dropped from its input",
 );
 const result = ada.adapter.calls[1]?.context.messages.find((message) => message.role === "tool");
 const text = result?.content.map((block) => (block.type === "text" ? block.text : "")).join("") ?? "";
-check(JSON.parse(text).name === "Ada", "the result holds the signed-in customer's record");
+check(JSON.parse(text || "null")?.name === "Ada", "the result holds the signed-in customer's record");
 check(!JSON.stringify(ada.adapter.calls).includes("Bob"), "the other customer's record never reaches the model");
-check(lookups[1] === "cust-7 input={}", "the next request's run read its own session's customer");
+check(lookups.at(-1) === "cust-7 input={}", "the next request's run read its own session's customer");
 check(
   !JSON.stringify(bob.adapter.calls).includes("Ada"),
   "the first request's customer never reaches the second request",

@@ -19,12 +19,12 @@ const ask = (system: string) => ({
 const draft = textOf(await writer.model.complete(ask("Write."))); // book:note writer
 const review = textOf(await reviewer.model.complete(ask(`Review this: ${draft}`))); // book:note reviewer
 // #endregion
-check(draft === "DRAFT-TEXT", "the writer's answer is the draft");
+check(draft === "DRAFT-TEXT", "the writer's answer is the draft", { script: true });
 check(writer.adapter.calls[0]?.context.system === "Write.", "the writer's call carries its own instruction only");
 check(
-  reviewer.adapter.calls[0]?.context.system === "Review this: DRAFT-TEXT",
+  draft.length > 0 && reviewer.adapter.calls[0]?.context.system === `Review this: ${draft}`,
   "the code pastes the draft into the reviewer's instruction",
 );
-check(review === "LGTM", "the reviewer answers last, because the code calls it second");
+check(review === "LGTM", "the reviewer answers last, because the code calls it second", { script: true });
 writer.adapter.assertComplete();
 reviewer.adapter.assertComplete();

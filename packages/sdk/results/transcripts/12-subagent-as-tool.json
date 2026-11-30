@@ -245,49 +245,49 @@
     },
     {
       "kind": "check",
-      "line": 94,
+      "line": 95,
       "message": "the subagent's tool calls and the sources it read never enter the orchestrator's transcript",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 99,
+      "line": 102,
       "message": "the subagent read both sources in its own context",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 106,
+      "line": 110,
       "message": "both models are offered only the research and read_source tools",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 117,
+      "line": 121,
       "message": "the orchestrator's result counts its own 2 model calls and the subagent's run made 3",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 121,
+      "line": 126,
       "message": "the orchestrator used 800 tokens and the subagent 2,400, so its result.usage leaves the subagent's out",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 125,
+      "line": 131,
       "message": "the code's total is 3,200 tokens, 4x the orchestrator's own",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 126,
+      "line": 134,
       "message": "the orchestrator ends done",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 127,
+      "line": 135,
       "message": "the orchestrator answers from the summary",
       "pass": true
     }

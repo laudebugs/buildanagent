@@ -36,11 +36,17 @@ const forever = (count: number): ScriptStep[] =>
     if (event.type === "warning") warnings.push(event.code); // book:note warning
   }
   const result = await started.result;
-  check(result.stopReason === "max_steps", "the cap ends the run max_steps, not done"); // book:note result
+  check(result.stopReason === "max_steps", "the cap ends the run max_steps, not done", { script: true }); // book:note result
   // #endregion
-  check(result.steps === 3 && adapter.calls.length === 3, "maxSteps: 3 lets exactly three requests reach the model");
-  check(warnings.length === 1 && warnings[0] === "max_steps", "the cap emits one warning event, coded max_steps");
-  check(result.messages.at(-1)?.role === "tool", "the last response's tool call still ran, so it has a result");
+  check(result.steps === 3 && adapter.calls.length === 3, "maxSteps: 3 lets exactly three requests reach the model", {
+    script: true,
+  });
+  check(warnings.length === 1 && warnings[0] === "max_steps", "the cap emits one warning event, coded max_steps", {
+    script: true,
+  });
+  check(result.messages.at(-1)?.role === "tool", "the last response's tool call still ran, so it has a result", {
+    script: true,
+  });
   adapter.assertComplete();
 }
 
@@ -52,6 +58,7 @@ const forever = (count: number): ScriptStep[] =>
   check(
     result.stopReason === "max_steps" && result.steps === DEFAULT_STEP_CAP,
     "default: the run stops after 20 model calls",
+    { script: true },
   );
   adapter.assertComplete();
 }

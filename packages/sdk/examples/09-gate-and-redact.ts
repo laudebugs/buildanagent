@@ -68,18 +68,23 @@ function readFor(callId: string): string {
   const message = adapter.calls[1]?.context.messages.find((m) => m.role === "tool" && m.callId === callId);
   return message?.content.map((block) => (block.type === "text" ? block.text : "")).join("") ?? "";
 }
-check(readFor("call-1").includes("Closing needs a supervisor."), "the model read the deny reason");
+check(readFor("call-1").includes("Closing needs a supervisor."), "the model read the deny reason", { script: true });
 check(
   readFor("call-2") === "ticket body (redacted)",
   "the model read the replacement, and the raw ticket body never reached it",
+  { script: true },
 );
 check(
   hooked.join() === "before:close_ticket,before:read_ticket,after:read_ticket",
   "beforeToolCall ran for both calls, and afterToolCall ran only for the call that executed",
+  { script: true },
 );
 check(
   ended.length === 2 && ended[0]?.isError === true && ended[1]?.isError === false,
   "tool_call_end still reports the denied call, as an error result",
+  { script: true },
 );
-check(result.stopReason === "done" && result.steps === 2, "the run goes on to its answer after a denial");
+check(result.stopReason === "done" && result.steps === 2, "the run goes on to its answer after a denial", {
+  script: true,
+});
 adapter.assertComplete();

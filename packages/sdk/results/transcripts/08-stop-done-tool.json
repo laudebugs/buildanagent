@@ -103,25 +103,25 @@
     },
     {
       "kind": "check",
-      "line": 41,
+      "line": 45,
       "message": "no third request is made, and the strict script would refuse one",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 42,
+      "line": 48,
       "message": "the answer is result.output, typed by the schema",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 43,
+      "line": 49,
       "message": "the first request offers both tools: the output tool is sent like any other",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 61,
+      "line": 67,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -151,7 +151,7 @@
     },
     {
       "kind": "response",
-      "line": 61,
+      "line": 67,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -168,7 +168,7 @@
     },
     {
       "kind": "request",
-      "line": 61,
+      "line": 67,
       "model": "model-2",
       "repeated": 3,
       "messages": [
@@ -191,7 +191,7 @@
     },
     {
       "kind": "response",
-      "line": 61,
+      "line": 67,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -208,13 +208,13 @@
     },
     {
       "kind": "check",
-      "line": 73,
+      "line": 79,
       "message": "a shouldStop hook ends the run stopped after two steps",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 77,
+      "line": 84,
       "message": "stoppedBy is the reason the hook gave",
       "pass": true
     }

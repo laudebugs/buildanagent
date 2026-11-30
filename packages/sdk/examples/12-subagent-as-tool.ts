@@ -90,15 +90,19 @@ const second = JSON.stringify(lead.adapter.calls[1]?.context.messages);
 check(
   second.includes(SUMMARY),
   "the subagent's summary enters the orchestrator's transcript as the research call's result",
+  { script: true },
 );
 check(
-  !second.includes("read_source") && !Object.values(SOURCES).some((source) => second.includes(source)),
+  lead.adapter.calls.length > 1 &&
+    !second.includes("read_source") &&
+    !Object.values(SOURCES).some((source) => second.includes(source)),
   "the subagent's tool calls and the sources it read never enter the orchestrator's transcript",
 );
 const researchRequest = JSON.stringify(research.adapter.calls[2]?.context.messages);
 check(
   Object.values(SOURCES).every((source) => researchRequest.includes(source)),
   "the subagent read both sources in its own context",
+  { script: true },
 );
 
 // Every tool offered to either model is one of ours: no shell, computer or file-editing tool.
@@ -117,17 +121,22 @@ console.log(`with these scripted counts, the run's total is ${runTokens / orches
 check(
   result.steps === lead.adapter.calls.length && research.adapter.calls.length === 3,
   "the orchestrator's result counts its own 2 model calls and the subagent's run made 3",
+  { script: true },
 );
 check(
   orchestratorTokens === 800 && subagentTokens === 2400,
   "the orchestrator used 800 tokens and the subagent 2,400, so its result.usage leaves the subagent's out",
+  { script: true },
 );
-check(runTokens / orchestratorTokens === 4, "the code's total is 3,200 tokens, 4x the orchestrator's own");
+check(runTokens / orchestratorTokens === 4, "the code's total is 3,200 tokens, 4x the orchestrator's own", {
+  script: true,
+});
 check(result.stopReason === "done", "the orchestrator ends done");
 check(
   result.messages.at(-1)?.role === "assistant" &&
     JSON.stringify(result.messages.at(-1)).includes(`The research found: ${SUMMARY}`),
   "the orchestrator answers from the summary",
+  { script: true },
 );
 lead.adapter.assertComplete();
 research.adapter.assertComplete();

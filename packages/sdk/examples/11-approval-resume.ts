@@ -75,11 +75,13 @@ async function decide(decision: "allow" | "deny") {
     JSON.stringify(refunded) === '["A-1"]',
     "approved: the tool runs exactly once, for the order the request signs",
   );
-  check(text.includes("refunded A-1"), "approved: the model reads the tool's result");
+  check(text.includes("refunded A-1"), "approved: the model reads the tool's result", { script: true });
 }
 {
   refunded.length = 0;
   const { text } = await decide("deny");
   check(refunded.length === 0, "denied: the tool never runs");
-  check(text.includes("was denied by the approver"), "denied: the model reads the denial and still answers");
+  check(text.includes("was denied by the approver"), "denied: the model reads the denial and still answers", {
+    script: true,
+  });
 }
