@@ -98,7 +98,7 @@ const textOf = (root: Element, selector: string) => root.querySelector(selector)
 /** Whether the manifest holds an example for `listing`. */
 const hasExample = (manifest: PanelManifest, listing: Listing) => manifest.examples[listing.file] !== undefined;
 
-/** Whether `listing`'s tab runs on the reader's local model: a runnable listing of any of the four harnesses. */
+/** Whether `listing`'s tab runs on the reader's local model: a runnable listing of any harness the playground bundles. */
 function usesLocalModel(manifest: PanelManifest, listing: Listing, models: ModelController): boolean {
   return hasExample(manifest, listing) && models.offersLocal && LOCAL_HARNESSES.has(listing.harness);
 }
