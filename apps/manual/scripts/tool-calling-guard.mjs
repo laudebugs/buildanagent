@@ -11,7 +11,7 @@
 // otherwise outlive it.
 //
 // Usage: node apps/manual/scripts/tool-calling-guard.mjs [--min-free-percent 25] [--max-swap-growth-gb 4]
-//          [--every 5] [--notes <file>] -- <the runner's own options>
+//          [--every 5] [--notes <file>] [--runner <script>] -- <the runner's own options>
 // It exits 0 when the runner finishes, 2 when the guard stopped it, and 1 when the runner failed. macOS only: it
 // reads `memory_pressure -Q` and `sysctl vm.swapusage`. The results file keeps every finished run, and the same
 // command resumes from there.
@@ -22,7 +22,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const RUNNER = fileURLToPath(new URL("./tool-calling-spike.mjs", import.meta.url));
+const SPIKE_RUNNER = fileURLToPath(new URL("./tool-calling-spike.mjs", import.meta.url));
 
 /** The runner's default Chrome profile, as tool-calling-spike.mjs sets it. */
 const DEFAULT_PROFILE = join(homedir(), "Library", "Caches", "buildanagent-tool-calling", "chrome-profile");
@@ -69,6 +69,7 @@ export function guardOptions(argv) {
       "max-swap-growth-gb": { type: "string", default: "4" },
       every: { type: "string", default: "5" },
       notes: { type: "string" },
+      runner: { type: "string" },
     },
   });
   const profile = profileOf(passed);
@@ -79,6 +80,8 @@ export function guardOptions(argv) {
     },
     everyMs: positive("every", values.every) * 1000,
     notes: values.notes,
+    // Another script that drives a GPU run by hand, such as a real-model check of a built page, takes the spike's place.
+    runner: values.runner === undefined ? SPIKE_RUNNER : resolve(values.runner),
     passed,
     profile,
   };
@@ -119,7 +122,7 @@ function main() {
   const start = sample();
   note(`started ${new Date().toISOString()}: ${start.freePercent}% free, ${start.swapMb} MB swap`);
   // Detached, so the runner leads its own process group and one signal reaches it and its children.
-  const runner = spawn(process.execPath, [RUNNER, ...options.passed], { stdio: "inherit", detached: true });
+  const runner = spawn(process.execPath, [options.runner, ...options.passed], { stdio: "inherit", detached: true });
   let stopped = false;
   const stop = (reason) => {
     if (stopped) return;

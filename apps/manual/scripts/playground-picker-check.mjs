@@ -25,8 +25,7 @@
 // - a confirmed download that was interrupted resumes at the next Run without the dialog, after an unrelated storage
 //   event from another tab;
 // - a remembered download the browser has deleted asks again, a page without localStorage still works, the scripted
-//   choice runs with no dialog, the AI SDK's tabs offer the picker, and OpenAI Agents' and LangChain's tabs show the
-//   scripted model without one;
+//   choice runs with no dialog, the AI SDK's, OpenAI Agents' and LangChain's tabs offer the picker;
 // - every text of the picker and the dialog reaches 4.5:1 on its background, and axe-core finds no violation on the
 //   page, the open picker or the dialog.
 //
@@ -658,18 +657,17 @@ async function checkEdges(browser, origin, worker) {
     assert.ok(aiSdk.length > 0, "the chapter's tabs include an AI SDK listing");
     for (const t of aiSdk) assert.ok(t.picker, `${t.path} does not use the picker`);
     await session.context.close();
-    // OpenAI Agents and LangChain tabs show the scripted model and no picker.
+    // OpenAI Agents' tabs use the picker too, and so do LangChain's.
     const other = await openPage(browser, origin, worker, { colorScheme: "light", chapter: OTHER_CHAPTER });
     await openPanel(other.page, OTHER_LISTING);
-    const others = (await runnableTabs(other.page)).filter((t) => !t.picker);
-    assert.ok(others.length > 0, "the chapter's tabs include an OpenAI Agents listing");
-    for (const t of others) {
-      assert.match(t.path, /^verify\/(openai-agents-sdk|langchain)\//);
-      assert.match(t.line, /scripted model\. Only our SDK's and the AI SDK's listings/);
-    }
+    const others = (await runnableTabs(other.page)).filter((t) =>
+      /^verify\/(openai-agents-sdk|langchain)\//.test(t.path),
+    );
+    assert.ok(others.length > 0, "the chapter's tabs include an OpenAI Agents or LangChain listing");
+    for (const t of others) assert.ok(t.picker, `${t.path} does not use the picker`);
     await other.context.close();
     results.push(
-      `scripted: no dialog, no engine; ${aiSdk.length} AI SDK tabs show the picker, ${others.length} other harness tabs the scripted model`,
+      `scripted: no dialog, no engine; ${aiSdk.length} AI SDK tabs and ${others.length} OpenAI Agents or LangChain tabs show the picker`,
     );
   }
   // Without WebGPU the local models are off and the scripted model is chosen.

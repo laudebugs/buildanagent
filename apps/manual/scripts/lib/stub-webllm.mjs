@@ -11,10 +11,16 @@
 //
 // The replies are Qwen3 1.7B's own output on packages/sdk/examples/03-tool-loop.ts, as T81a recorded it
 // (docs/research/book/tool-calling-spike-run/results.jsonl): a tool call, then, once a tool result is in the
-// conversation, the answer.
+// conversation, the answer. The weather tool of OpenAI Agents' and LangChain's listings has another name, so the
+// stub names the call after the tool the request offers.
 
 const TOOL_CALL =
   '<think>\n\n</think>\n\n{"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}';
+// The call for any other tool the request offers, named after its first listing in the prompt: OpenAI Agents' weather
+// tool is `get_weather`, LangChain's streaming listing offers `lookup`.
+const callFor = (name) =>
+  `<think>\n\n</think>\n\n${JSON.stringify({ type: "tool_call", name, arguments: name === "get_weather" ? { city: "Lisbon" } : {} })}`;
+const offeredTool = (request) => /^- (\w+)/m.exec(String(request.messages[0]?.content ?? ""))?.[1];
 const ANSWER = '<think>\n\n</think>\n\n{"type": "answer", "text": "The weather in Lisbon is 21°C."}';
 const PROSE = "I think it is sunny in Lisbon today.";
 
@@ -86,7 +92,9 @@ export async function CreateMLCEngine(modelId, { appConfig, initProgressCallback
       completions: {
         async create(request) {
           const last = request.messages.at(-1)?.content ?? "";
-          const content = scenario === "prose" ? PROSE : last.includes("<tool_response") ? ANSWER : TOOL_CALL;
+          const tool = offeredTool(request);
+          const call = tool === undefined || tool === "weather" ? TOOL_CALL : callFor(tool);
+          const content = scenario === "prose" ? PROSE : last.includes("<tool_response") ? ANSWER : call;
           return {
             choices: [{ message: { content }, finish_reason: "stop" }],
             usage: { prompt_tokens: 200, completion_tokens: 30, total_tokens: 230 },

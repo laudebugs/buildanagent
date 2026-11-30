@@ -37,6 +37,11 @@ test("guardOptions splits at --, passes the runner's options on and finds its Ch
   assert.match(guardOptions(["--"]).profile, /buildanagent-tool-calling\/chrome-profile$/);
 });
 
+test("guardOptions runs the spike's runner unless --runner names another script", () => {
+  assert.match(guardOptions(["--"]).runner, /scripts\/tool-calling-spike\.mjs$/);
+  assert.equal(guardOptions(["--runner", "/tmp/run.mjs", "--", "--profile", "/tmp/p"]).runner, "/tmp/run.mjs");
+});
+
 test("guardOptions refuses a limit or interval that is not a positive number", () => {
   assert.throws(() => guardOptions(["--min-free-percent", "lots"]), /--min-free-percent must be a positive number/);
   assert.throws(() => guardOptions(["--max-swap-growth-gb", "0"]), /--max-swap-growth-gb must be a positive number/);
