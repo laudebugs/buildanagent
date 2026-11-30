@@ -8,7 +8,7 @@ Run each from the repo root.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm --filter @buildanagent/manual build` | Builds the site into `apps/manual/dist/`, indexes the chapters with Pagefind, then bundles the playground's examples into `dist/playground/` and writes the offline worker `sw.js` and its file list `offline-manifest.json` |
+| `pnpm --filter @buildanagent/manual build` | Builds the site into `apps/manual/dist/`, indexes the chapters with Pagefind, then bundles the playground's examples into `dist/playground/`, zips one starter per harness into `dist/starters/` and writes the offline worker `sw.js` and its file list `offline-manifest.json` |
 | `pnpm --filter @buildanagent/manual dev` | Serves the site locally while you edit |
 | `pnpm --filter @buildanagent/manual test` | Runs the offline tests, including one full build into a temporary folder, made by the Vitest global setup `test/built-book.ts` and shared by `test/build.test.ts` and `test/offline-build.test.ts` |
 | `pnpm --filter @buildanagent/manual typecheck` | Type-checks the app's TypeScript with the root `tsc` setup |
@@ -25,6 +25,7 @@ Run each from the repo root.
 | `pnpm --filter @buildanagent/manual check:header` | Drives the sticky header in Chromium (and WebKit when installed), at desktop size and as an iPhone 14, against the built book; `--shots <folder>` saves screenshots; needs Playwright and a build |
 | `pnpm --filter @buildanagent/manual check:reading` | Loads the built book in Chromium with each typeface pairing and text size stored, on a desktop and as an iPhone 14, and checks fonts, requests, sizes, sideways scroll, the header and axe; `--all` checks every page, `--shots <folder>` saves screenshots; needs Playwright and a build |
 | `pnpm --filter @buildanagent/manual check:settings` | Drives the reading settings panel in Chromium on a desktop and as an iPhone 14: opening and closing by click, keyboard and Escape, each pairing and size, a reload, Reset, the phone sheet, 150% at 390 px and axe; then builds a test book and checks that a chosen pairing's fonts work offline. `--shots <folder>` saves screenshots and `--no-offline` skips the second build; needs Playwright and a build |
+| `pnpm --filter @buildanagent/manual check:exercise-routes` | Runs each route of the exercise tray end to end, with the commands the book prints, for one example of each harness and package; needs an installed checkout and the package registry, and takes about 5.5 minutes on a laptop with a warm pnpm store ([below](#how-to-run-checkexercise-routes)) |
 | `pnpm --filter @buildanagent/manual offline:verify <origin>` | Compares a deployed copy of the book with its own `/offline-manifest.json`, file by file, and reports rewritten and failed files |
 | `pnpm --filter @buildanagent/manual exec wrangler dev` | Serves the built `dist/` locally as Cloudflare would, with the `_headers` rules and the 404 page; it needs no Cloudflare login |
 
@@ -775,7 +776,7 @@ A reader's browser can run the examples that a listing shows from five harnesses
 
 ### The build bundles each runnable example once
 
-`scripts/playground-build.ts` runs after Pagefind and before the offline step, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` in `src/playground/bundle.ts`, and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-29 it bundles 64 examples and skips 12, and it prints each skipped one with its reason, which the manifest also records.
+`scripts/playground-build.ts` runs after Pagefind and before the starters and offline steps, so `build` is `astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && tsx scripts/starters-build.ts dist && node scripts/offline-build.mjs dist`. It loads the book, collects every file that a listing shows from a harness named in `PLAYGROUND_HARNESSES` in `src/playground/bundle.ts`, and bundles each runnable one with esbuild into `dist/playground/<harness>/`. As of 2026-11-29 it bundles 64 examples and skips 12, and it prints each skipped one with its reason, which the manifest also records.
 
 An example is runnable when it passes four tests.
 
@@ -1311,6 +1312,43 @@ pnpm --filter @buildanagent/manual check:playground-picker -- --channel chrome -
 ```
 
 `--shots` saves the picker and the dialog in both themes.
+
+## An exercise runs on the reader's machine by one of three routes, and each printed command has run
+
+Under an exercise that names an example file, the tray "Run this exercise on your machine" offers three routes. Every command it prints comes from one generator, `src/exercises/routes.ts`, and `check:exercise-routes` runs those same commands end to end. A route that fails that run is left out of the tray rather than shown broken.
+
+The three routes end in the same run of one example, offline against the harness's mock model:
+
+| Route | What the reader runs |
+| --- | --- |
+| I have a clone | `pnpm --filter ./verify/<sdk> exec node scripts/run-examples.mjs examples --only <id>` from the clone's root, then `git checkout -- <path>` to undo an edit. A package example runs its one test instead: `pnpm --filter ./packages/<pkg> exec vitest run test/book-examples.test.ts -t <id>.ts` |
+| Clone only this | A blobless sparse clone, `git sparse-checkout set <dir> scripts apps/manual/src/data`, `pnpm install --frozen-lockfile --filter ./<dir>... --filter buildanagent`, then the same run. A package example checks out and installs all of `packages/` (`--filter "./packages/**"`), because it loads our other packages from source |
+| Download zip | The harness's starter zip, `pnpm install`, then `pnpm run example <id>`. Package examples have no starter, because they import our other packages from source |
+
+The sparse clone needs more than the harness. Every runner imports the root `scripts/`, and its transcript writer reads the harness table in `apps/manual/src/data/`. The install also selects the root project (`--filter buildanagent`), because tsx is a root dev dependency. `--frozen-lockfile` keeps pnpm from pruning the lockfile down to the checked-out folders.
+
+### The generator
+
+`targetOf(path)` turns an example path into `{ path, dir, id, kind }`, where `kind` is `verify` or `package`. It returns `undefined` for any path no route can run, such as a file in `examples/lib/` or a package file without a number. `routesFor(target)` returns each route as `{ id, label, steps }`. Each step has its sentence, its command, and, for the download, its `href`. `starterFile(dir)` names a harness's zip and its public path, `/starters/buildanagent-<sdk>.zip`. The module has no Node import, so the browser and the build both use it.
+
+`src/exercises/routes-omitted.json` records the routes that failed their real run, by directory and route, each with its reason: `{ "verify/pi": { "zip": "…" } }`. `routesFor()` leaves those routes out, and a test fails on an entry without a reason. As of 2026-11-30 the file leaves out all three Copilot routes. The Copilot runner refuses to run without Linux user and network namespaces (`unshare -rn`), and the check has run only on macOS so far. Every other harness and package passes every route.
+
+### The starters are built from the files CI runs
+
+`scripts/starters-build.ts` runs after the playground step and writes one zip per harness into `dist/starters/`. Each zip unpacks to `buildanagent-<sdk>/`, which keeps the repository's paths, so the path an exercise names is also the starter's path. It holds the harness's tracked files without `results/`, the root `scripts/live/` and `scripts/transcripts/`, the harness table, `tsconfig.base.json`, `.npmrc` and the licences. Git's index supplies the files, so nothing untracked slips in. A generated `package.json` at the top carries the harness's pins unchanged, tsx at the root's pin, and the root's pnpm settings. It also defines `example` and `test` scripts. The build fails on a `workspace:` or `catalog:` pin. `scripts/lib/zip.mjs` writes every entry in sorted order with a fixed 1980 timestamp, so the same files always give the same bytes.
+
+As of 2026-11-30, the eight zips total 837 KiB, from 84 KiB (Pi) to 135 KiB (Cloudflare Agents). A starter carries no lockfile, so its direct dependencies are pinned and its transitive ones resolve when the reader installs. The offline list and the service worker leave `starters/` out, so a download always comes from the network.
+
+### How to run `check:exercise-routes`
+
+The check takes the first example of each harness and of each package with book examples, and runs every route with the printed commands. It needs this checkout installed, and a committed `HEAD`, because the sparse route clones that commit. It runs the clone route in this checkout. The sparse route clones this checkout through a `file://` URL whose last segment is `buildanagent.git`, so the printed `cd buildanagent` still holds. Inside that clone the check edits the example, runs the restore command, and confirms the edit is gone. The zip route unzips a starter it builds into a temporary folder; `--starters <dir>` names built ones instead.
+
+Each command runs in `sh` with an allowlisted environment: `PATH`, a temporary `HOME`, `TMPDIR`, `LANG` and pnpm's store folder, with no API key. Installs reach only the package registry, and the runners give each example a mock model. An install may take 10 minutes and a run 3. The check prints one line per route and exits 1 when a route fails that `routes-omitted.json` does not leave out. `--only verify/pi,packages/sdk` narrows the run, and `--keep` keeps the temporary folders.
+
+```sh
+pnpm --filter @buildanagent/manual check:exercise-routes
+pnpm --filter @buildanagent/manual check:exercise-routes -- --only verify/pi
+```
 
 ## The book deploys from main's workflow, and a pull request only ever gets a preview
 

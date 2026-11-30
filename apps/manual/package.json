@@ -19,10 +19,11 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && node scripts/offline-build.mjs dist",
+    "build": "astro build && pagefind --site dist && tsx scripts/playground-build.ts dist && tsx scripts/starters-build.ts dist && node scripts/offline-build.mjs dist",
     "icons": "node scripts/generate-icons.mjs",
     "check:offline": "node scripts/offline-browser-check.mjs",
     "check:playground": "node scripts/playground-check.mjs",
+    "check:exercise-routes": "node scripts/exercise-routes-check.mjs",
     "check:playground-panel": "node scripts/playground-panel-check.mjs",
     "check:playground-local-model": "node scripts/playground-local-model-check.mjs",
     "check:playground-picker": "node scripts/playground-picker-check.mjs",
