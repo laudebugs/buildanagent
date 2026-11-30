@@ -48,6 +48,7 @@ Run each as `pnpm --filter @buildanagent/manual check:<name>`. Every check drive
 | `check:playground` | Build | Every bundle of the playground runs in the sandboxed frame on a real book page, under the book's own headers, and its checks match the example's transcript | 4 s |
 | `check:playground-panel` | Build | The playground panel opens from Try it and the header button, shows the manifest's pin and runs the open tab. Its header and the row under it stay in view as the content scrolls, and the SDK tabs fall back to marks on a narrow panel. It resizes, folds and restores, makes the page `inert` under a covering panel, and survives storage that throws and a failing manifest, in both themes | 12 s |
 | `check:playground-editor` | Build | The playground editor edits only the listing's lines, colours the eight kinds in both themes, shows a type error as a squiggle and a strip row, completes and hints, runs an edit through esbuild after the 7A notice, and loads none of it until the playground opens | 24 s |
+| `check:playground-exercises` | Build | An exercise's "Edit & run" and "Run locally" buttons show once the manifest loads, the playground opens on the exercise's file with its card and the whole file editable, a check the reader adds runs beside the file's own, Reset file restores the book's file, Back to the exercise returns focus to the button, and with JavaScript off or the manifest failing no button shows, in both themes | 30 s |
 | `check:note-sheet` | Build | The phone's note sheet stays compact, on the bottom edge, with its passage in view | 18 s |
 | `check:touch-fields` | Build | Every text field is at least 16px on a phone, so iOS does not zoom the page | 2 s |
 | `check:save-offline` | Own book | The footer's save control saves the book and reads it offline | 14 s |
@@ -1078,6 +1079,41 @@ pnpm --filter @buildanagent/manual check:playground-editor -- --channel chrome
 ```
 
 In the light theme and in the dark, the check first proves the download rules: a page that never opens the playground downloads none of the editor, TypeScript or esbuild, and opening it loads the first two but not esbuild. It then checks the layout. The toolbar sits below the editor with Run, Reset, Format and Wrap lines in that order, the gutter bar marks exactly the listing's lines, the caption is present, and the editor's `aria-describedby` resolves inside its own shadow root. A focused editor shows a 2 px accent ring drawn on its host, `.playground__editor:focus-within`, so the ring surrounds the gutter. The check also requires that CodeMirror draws no second ring inside the shadow root. A separate pass checks the ring's pixels. It screenshots a strip across each of the host's four edges, and every line of pixels that crosses an edge must hold exactly 2 CSS px of the accent colour, so a thicker ring, or an accent element beside the edge, fails. That pass runs in every palette of `themes.css`, in both schemes, at device pixel ratios 1 and 2. Next it types. Only the listing's lines accept keystrokes, and an added line joins the marked lines. Keywords, strings, comments and names show four different colours, and a type error draws a squiggle and a strip row that a fix clears. Completion works with the arrow keys and Enter, and both the hover hint and the cursor hint on an error appear. The check then reads the 7A notice and the progress bar, holds the esbuild download back and presses Cancel, which must settle the run and leave Run ready. It runs an edit whose result changes, with each check labelled by its line and "outside this listing" for the checks after it. Then a missing import must appear in the strip, Reset must restore the book's text and Tab must leave the editor. Last, with the editor's script blocked, the editor-only controls must stay hidden and Run must still run the listing as printed, every check holding.
+
+### An exercise opens the playground on its file
+
+An exercise that names an example file gets a button that opens the playground on that file. The build marks the file, and the page script decides, once the playground's manifest has loaded, what the button offers. Without JavaScript, or when the manifest fails, every button stays hidden and the exercise reads as plain text.
+
+#### The markup is a rule over the exercise's text, plus a step label
+
+`src/markdown/rehype-exercises.ts` runs after the numbering plugin. It leaves a hidden `button.exercise-run` after the first mention, in each exercise, of every inline-code path such as `verify/openai-agents-sdk/examples/02-function-tool.ts`, and after every `[[lst:…]]` link to a listing of an example file. A path that exists nowhere in the repository, such as a scratch file the reader creates, gets no button. A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only what its listings show and the button would otherwise offer "Run locally" where "Edit & run" was meant. An exercise has no opt-out yet: write the path in a code block, or leave it out of the sentence.
+
+`:step[Predict]` opens a paragraph of an exercise with a small-caps label. Any one or two words with a capital first letter work, and the book's exercises use Predict, Run, Change and Answer. A label anywhere else fails the check. An exercise that has at least one label also keeps every paragraph to 60 words, the label and the bold title not counted, so a step stays short enough to follow while the reader works. An exercise with no label keeps whatever length it has until its chapter is reworded. The contract that the Exercises section holds only a list still stands, because every paragraph sits inside its list item.
+
+```md
+1. **Write an error that says what to try next.**
+
+   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw for any city but "Lisbon".
+
+   :step[Predict] Decide what the model reads after the first call, and write it as a `check()`.
+
+   :step[Run] Press Run and read your check beside the file's own.
+```
+
+#### What each button offers
+
+A file with a bundle in the manifest gets "Edit & run". Pressing it opens the playground on that file: the exercise's card sits above an editor on the whole file, because an exercise may ask for a check or a script that no listing shows, where a header-opened playground edits only the listing's lines. Any other example gets "Run locally", which shows the command that runs the harness on the reader's machine, with a Copy button that announces the copy to a screen reader. Escape closes the command and returns focus to the button.
+
+The card repeats the exercise's number, title and steps, so the reader keeps them in view beside the editor. "Back to the exercise" scrolls to the exercise and focuses the button that opened the playground. When the panel covers the page, it closes the panel, which returns focus to the same button. "Reset file" presses the editor's Reset and follows its state. The results mark a check the reader wrote, which is one whose message the book's file does not hold, with "your check".
+
+#### How to run `check:playground-exercises`
+
+Build the book first, then run the check. It needs Playwright's Chromium, as the other checks do, and loads Playwright through `scripts/lib/browser-check.mjs`.
+
+```sh
+pnpm --filter @buildanagent/manual build
+pnpm --filter @buildanagent/manual check:playground-exercises
+```
 
 ### A local model answers all five harnesses' listings on the reader's device
 
