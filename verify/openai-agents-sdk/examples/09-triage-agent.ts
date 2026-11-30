@@ -76,8 +76,13 @@ check(
   "lookup ran and the rejected escalation never did",
 );
 check(
-  done.finalOutput?.category === "bug" && done.finalOutput.priority === "high",
+  typeof done.finalOutput?.summary === "string" && done.finalOutput.summary.length > 0,
   "the run ends with a typed triage result",
+);
+check(
+  done.finalOutput?.category === "bug" && done.finalOutput.priority === "high",
+  "the triage result is the script's bug, high",
+  { script: true },
 );
 model.assertComplete();
 

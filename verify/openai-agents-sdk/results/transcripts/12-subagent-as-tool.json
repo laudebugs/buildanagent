@@ -239,49 +239,61 @@
     },
     {
       "kind": "check",
-      "line": 81,
-      "message": "the subagent's summary enters the orchestrator's transcript as the research call's result",
+      "line": 82,
+      "message": "a summary enters the orchestrator's transcript as the research call's result",
       "pass": true
     },
     {
       "kind": "check",
       "line": 86,
+      "message": "the research call's result is the script's exact summary",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 88,
       "message": "the subagent's tool calls and the sources it read never enter the orchestrator's transcript",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 91,
+      "line": 95,
       "message": "the subagent read both sources in its own context",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 98,
+      "line": 103,
       "message": "both models are offered only the research and read_source function tools",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 109,
+      "line": 114,
       "message": "each run's rawResponses hold only that run's own model responses, so each reports its own usage",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 113,
+      "line": 120,
       "message": "the orchestrator's run usage counts the subagent's tokens too",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 117,
+      "line": 124,
       "message": "the subagent's state.usage is the shared running total: the orchestrator's first call plus the subagent's calls",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 121,
+      "line": 128,
+      "message": "the orchestrator ends with a non-empty answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 132,
       "message": "the orchestrator answers from the summary",
       "pass": true
     }

@@ -61,7 +61,13 @@
     },
     {
       "kind": "check",
-      "line": 17,
+      "line": 20,
+      "message": "structuredResponse holds the script's billing, urgent",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 23,
       "message": "the structured-output tool call ends the run",
       "pass": true
     }

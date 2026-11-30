@@ -45,7 +45,10 @@ async function run(decision: "approve" | "reject", thread: string) {
 
 {
   const { executed, second } = await run("approve", "t-approve");
-  check(JSON.stringify(executed) === '["DELETE FROM old"]', "approve: the tool runs exactly once after resuming");
+  check(executed.length === 1, "approve: the tool runs exactly once after resuming");
+  check(JSON.stringify(executed) === '["DELETE FROM old"]', "approve: the tool runs the script's query", {
+    script: true,
+  });
   check(kind(second.messages.at(-1)) === "ai", "approve: the model then answers");
 }
 {

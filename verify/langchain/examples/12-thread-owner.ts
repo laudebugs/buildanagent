@@ -38,7 +38,8 @@ const bobUnknown = await chat("bob", BOB_QUESTION, "no-such-thread"); // book:no
 const adaAgain = await chat("ada", "Who am I?", ada.threadId); // book:note ada-again
 // #endregion
 
-check(ada.reply === "Nice to meet you, Ada.", "Ada's first call reaches the model");
+check(typeof ada.reply === "string" && ada.reply.length > 0, "Ada's first call reaches the model");
+check(ada.reply === "Nice to meet you, Ada.", "Ada's first reply is the script's exact text", { script: true });
 check(bobOnAdas.status === 404, "Bob's call with Ada's thread id is refused");
 check(bobUnknown.status === 404, "Bob's call with an id nobody created is refused");
 check(
@@ -46,7 +47,11 @@ check(
   "Bob's two calls get the same response, so neither tells him that Ada's thread exists",
 );
 check(model.calls.length === 2, "only Ada's two calls reached the model; Bob's never did");
-check(adaAgain.status === 200 && adaAgain.reply === "You are Ada.", "Ada's next call resumes her thread");
+check(
+  adaAgain.status === 200 && typeof adaAgain.reply === "string" && adaAgain.reply.length > 0,
+  "Ada's next call resumes her thread",
+);
+check(adaAgain.reply === "You are Ada.", "Ada's second reply is the script's exact text", { script: true });
 check(model.calls[1].messages.length === 3, "Ada's second request carries her first exchange and the new question");
 const saved = await checkpointer.getTuple({ configurable: { thread_id: ada.threadId } });
 const messages = (saved?.checkpoint.channel_values.messages ?? []) as AIMessage[];

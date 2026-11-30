@@ -42,10 +42,21 @@ const result = await createAgent({ model, tools: [restart], middleware: [freeze]
   messages: [{ role: "user", content: "Restart the api" }],
 });
 
-check(ran.length === 0, "wrapToolCall can block a tool by returning its own ToolMessage");
+check(
+  order.includes("wrapToolCall:restart_service") && ran.length === 0,
+  "wrapToolCall can block a tool by returning its own ToolMessage",
+);
 const toolMsg = result.messages.find((m) => kind(m) === "tool");
 check(toolMsg && text(toolMsg) === "Blocked: change freeze", "the model receives the middleware's message");
 check(
-  JSON.stringify(order) === '["beforeModel","wrapToolCall:restart_service","beforeModel","afterAgent"]',
+  order[0] === "beforeModel" &&
+    order.indexOf("wrapToolCall:restart_service") > 0 &&
+    order.at(-1) === "afterAgent" &&
+    order.filter((hook) => hook === "afterAgent").length === 1,
   `hooks run in loop order: ${order.join(", ")}`,
+);
+check(
+  JSON.stringify(order) === '["beforeModel","wrapToolCall:restart_service","beforeModel","afterAgent"]',
+  "the hooks ran once around the script's one tool round",
+  { script: true },
 );

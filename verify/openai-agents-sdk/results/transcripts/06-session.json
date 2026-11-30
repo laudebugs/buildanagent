@@ -86,14 +86,26 @@
     },
     {
       "kind": "check",
-      "line": 22,
+      "line": 26,
+      "message": "the second request includes the script's first answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 28,
       "message": "the session stores both turns",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 23,
-      "message": "the second run answers",
+      "line": 29,
+      "message": "the second run answers with the codeword from the session",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 30,
+      "message": "the second run's answer is the script's exact text",
       "pass": true
     }
   ]

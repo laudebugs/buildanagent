@@ -57,18 +57,24 @@
     {
       "kind": "check",
       "line": 13,
-      "message": "messages hold the user turn and the answer",
-      "pass": true
-    },
-    {
-      "kind": "check",
-      "line": 14,
-      "message": "one model call without tools",
+      "message": "the model's answer is the script's exact text",
       "pass": true
     },
     {
       "kind": "check",
       "line": 16,
+      "message": "messages hold the user turn and the answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 17,
+      "message": "one model call without tools",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 19,
       "message": "systemPrompt arrives as the system message",
       "pass": true
     }

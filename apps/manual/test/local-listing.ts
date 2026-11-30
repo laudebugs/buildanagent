@@ -51,7 +51,7 @@ export function replayBridge(toolName = "get_weather") {
 /** What a listing did in a local run: the requests its model received, its checks and the error it ended on, if any. */
 export interface ListingRun {
   readonly models: ChatRequest[];
-  readonly checks: { ok: boolean; message: string }[];
+  readonly checks: { ok: boolean; message: string; skipped?: true }[];
   readonly error?: unknown;
 }
 
@@ -79,10 +79,11 @@ export async function runListing(
   const file = join(work, `${harness.replace("/", "-")}-${name}.mjs`);
   const entryPoints = [join(repoRoot, harness, "examples", `${name}.ts`)];
   const models: ChatRequest[] = [];
-  const checks: { ok: boolean; message: string }[] = [];
+  const checks: ListingRun["checks"] = [];
   const frame = globalThis as { __manualPlayground?: unknown };
   frame.__manualPlayground = {
-    check: (ok: boolean, message: string) => checks.push({ ok, message }),
+    check: (ok: boolean, message: string, skipped?: boolean) =>
+      checks.push(skipped === true ? { ok, message, skipped: true } : { ok, message }),
     model: {
       id: "qwen3-1.7b",
       complete: (request: ChatRequest, signal?: AbortSignal) => {

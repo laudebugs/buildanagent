@@ -175,8 +175,14 @@ describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS
     expect(checks).toContainEqual({ ok: true, message: "execute() received the parsed arguments" });
     expect(checks).toContainEqual({ ok: true, message: "the tool is offered to the model" });
     expect(checks).toContainEqual({ ok: true, message: "the second request carries the tool result" });
-    // The model's answer is its own, not the script's, so the check of the scripted words is reported as failing.
-    expect(checks).toContainEqual({ ok: false, message: "the final answer follows the tool result" });
+    // The model's answer is its own, not the script's: the check that it ends with an answer holds, and the check of the
+    // scripted words is skipped, not judged.
+    expect(checks).toContainEqual({ ok: true, message: "the loop ends with a non-empty final answer" });
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the final answer is the script's exact text",
+      skipped: true,
+    });
   });
 });
 
@@ -187,10 +193,17 @@ describe("a LangChain listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, (
     expect(error).toBeUndefined();
     expect(models).toHaveLength(2);
     expect(models.every((request) => request.tools?.[0]?.function.name === "get_weather")).toBe(true);
+    // The checks that name no scripted word hold on the recorded run.
     expect(checks).toContainEqual({ ok: true, message: "the tool gets parsed input with defaults" });
-    expect(checks).toContainEqual({ ok: true, message: "human, tool call, tool result, answer" });
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the loop runs a tool call, a tool result and ends on the model's answer",
+    });
     expect(checks).toContainEqual({ ok: true, message: "the tool result reaches the next model call" });
-    expect(checks).toContainEqual({ ok: false, message: "the loop ends on the model's answer" });
+    expect(checks).toContainEqual({ ok: true, message: "the loop ends on the model's answer" });
+    // Every check of the script's exact exchange is skipped, whatever the model said.
+    expect(checks).toContainEqual({ ok: true, message: "human, tool call, tool result, answer", skipped: true });
+    expect(checks).toContainEqual({ ok: true, message: "the final answer is the script's exact text", skipped: true });
   });
 });
 
@@ -234,15 +247,18 @@ describe("a check marked script-only in a local run of each harness's stand-in",
   it.each([
     ["OpenAI Agents", AGENTS, "agents"],
     ["LangChain", LANGCHAIN, "langchain"],
-  ])("skips it in %s without judging its condition, and still judges an unmarked check", async (_name, harness, key) => {
-    const { reported, logged } = await runMarked(harness, key);
-    expect(reported).toEqual([
-      [true, "the script's exact reply", true],
-      [false, "the model offered the tool"],
-    ]);
-    expect(logged).toEqual([
-      "ok - the script's exact reply # SKIP script only",
-      "not ok - the model offered the tool",
-    ]);
-  });
+  ])(
+    "skips it in %s without judging its condition, and still judges an unmarked check",
+    async (_name, harness, key) => {
+      const { reported, logged } = await runMarked(harness, key);
+      expect(reported).toEqual([
+        [true, "the script's exact reply", true],
+        [false, "the model offered the tool"],
+      ]);
+      expect(logged).toEqual([
+        "ok - the script's exact reply # SKIP script only",
+        "not ok - the model offered the tool",
+      ]);
+    },
+  );
 });

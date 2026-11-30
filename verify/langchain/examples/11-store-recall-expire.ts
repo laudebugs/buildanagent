@@ -90,29 +90,48 @@ check(
 // #region write-run
 await writer.invoke(userTurn("Remember that deploys freeze on Fridays."), config("write"));
 // #endregion
-const written = await store.get(NAMESPACE, "deploys");
-check(written?.value.fact === "Deploys freeze on Fridays.", "the write run put the fact in the store");
-check(written?.value.source === "runbook.md#freeze", "the record carries its source");
+// The script writes the record under "deploys"; a model chooses its own subject, so the record is found by its namespace.
+const written = (await store.search(NAMESPACE))[0];
+const fact = written?.value.fact;
+check(typeof fact === "string" && fact.length > 0, "the write run put the fact in the store");
+check(fact === "Deploys freeze on Fridays.", "the stored fact is the script's exact text", { script: true });
+check(typeof written?.value.source === "string" && written.value.source.length > 0, "the record carries its source");
+check(written?.value.source === "runbook.md#freeze", "the record's source is the script's exact text", {
+  script: true,
+});
 check(written?.value.expires === written?.value.created + MEMORY_TTL_MS, "the expiry is 30 days after created");
 
 // #region recall-run
 await reader.invoke(userTurn("What do you know about deploys?"), config("read-1"));
-check(executed.join() === "remember,recall", "the recall tool ran in the second run");
+check(executed.at(-1) === "recall", "the recall tool ran in the second run");
+check(executed.join() === "remember,recall", "the agents ran remember once, then recall once", { script: true });
 const recalled = readerModel.calls[1].messages.at(-1);
 check(
-  kind(recalled) === "tool" && text(recalled).includes("Deploys freeze on Fridays."),
+  kind(recalled) === "tool" && typeof fact === "string" && text(recalled).includes(fact),
   "the second thread recalls the fact",
 );
-check(text(recalled).includes("runbook.md#freeze"), "the recalled record still names its source");
-check((await store.get(NAMESPACE, "deploys")) !== null, "recalling an unexpired record leaves it in the store");
+check(
+  typeof written?.value.source === "string" && text(recalled).includes(written.value.source),
+  "the recalled record still names its source",
+);
+check(
+  (await store.get(NAMESPACE, written?.key ?? "deploys")) !== null,
+  "recalling an unexpired record leaves it in the store",
+);
 
 nowMs += MEMORY_TTL_MS + 1; // the clock passes the expiry
 await reader.invoke(userTurn("What do you know about deploys?"), config("read-2")); // book:note after-expiry
 // #endregion
 const dropped = readerModel.calls[3].messages.at(-1);
 check(text(dropped) === "No unexpired memory.", "after the expiry the recall tool returns nothing");
-check(!readerModel.calls[3].messages.some((m) => text(m).includes("Fridays")), "the model never sees the expired fact");
-check((await store.get(NAMESPACE, "deploys")) === null, "the recall tool deleted the expired record from the store");
+check(
+  typeof fact === "string" && !readerModel.calls[3].messages.some((m) => text(m).includes(fact)),
+  "the model never sees the expired fact",
+);
+check(
+  (await store.get(NAMESPACE, written?.key ?? "deploys")) === null,
+  "the recall tool deleted the expired record from the store",
+);
 check((await store.search(NAMESPACE)).length === 0, "the store holds no record under that namespace");
 
 // #region session-log
@@ -122,8 +141,10 @@ const logged = (tuple.checkpoint.channel_values.messages as BaseMessage[]).flatM
   AIMessage.isInstance(m) ? (m.tool_calls ?? []) : [],
 );
 check(
-  logged.some((call) => call.args.fact === "Deploys freeze on Fridays."),
+  typeof fact === "string" && logged.some((call) => call.args.fact === fact),
   "the first thread's log still holds the fact",
 ); // book:note log
 // #endregion
-check(executed.join() === "remember,recall,recall", "the agents ran only remember, recall and recall");
+check(executed.join() === "remember,recall,recall", "the agents ran only remember, recall and recall", {
+  script: true,
+});

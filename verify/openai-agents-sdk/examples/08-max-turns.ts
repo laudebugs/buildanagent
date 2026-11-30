@@ -23,5 +23,5 @@ try {
   error = e;
 }
 check(error instanceof MaxTurnsExceededError, "exceeding maxTurns throws MaxTurnsExceededError");
-check((error as MaxTurnsExceededError).state !== undefined, "the error carries the run state");
+check(error instanceof MaxTurnsExceededError && error.state !== undefined, "the error carries the run state");
 check(model.calls.length === 1, "the loop stops after one model call with maxTurns: 1");

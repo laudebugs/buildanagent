@@ -26,5 +26,9 @@ const model = fakeModel()
 await createAgent({ model, tools: [remember], store }).invoke({ messages: [{ role: "user", content: "I like tea" }] });
 
 const item = await store.get(["users", "ada"], "fact");
-check(item?.value.fact === "likes tea", "runtime.store.put() wrote to the store passed to createAgent");
+check(
+  typeof item?.value.fact === "string" && item.value.fact.length > 0,
+  "runtime.store.put() wrote to the store passed to createAgent",
+);
+check(item?.value.fact === "likes tea", "the stored fact is the script's exact text", { script: true });
 check(typeof (store as any).mget !== "function", "the runtime store is LangGraph's store, which has no mget()");

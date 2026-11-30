@@ -34,4 +34,6 @@ const state = await RunState.fromString(agent, edited);
 state.approve(state.getInterruptions()[0]); // book:note approve
 await runner.run(agent, state);
 // #endregion
-check(JSON.stringify(executed) === '["Z-9"]', "the refund runs for the edited order, not the one the reviewer saw");
+check(JSON.stringify(executed) === '["Z-9"]', "the refund runs for the edited order, not the one the reviewer saw", {
+  script: true,
+});

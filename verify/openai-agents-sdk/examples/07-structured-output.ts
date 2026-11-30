@@ -10,7 +10,11 @@ const Ticket = z.object({ title: z.string(), priority: z.enum(["low", "medium", 
   const model = new ScriptedModel([[assistantMessage(JSON.stringify({ title: "Login crash", priority: "high" }))]]);
   const agent = new Agent({ name: "Ticketer", model, outputType: Ticket });
   const result = await runner.run(agent, "Safari login crashes.");
-  check(result.finalOutput?.priority === "high", "finalOutput is the parsed, typed object");
+  check(
+    typeof result.finalOutput?.title === "string" && result.finalOutput.title.length > 0,
+    "finalOutput is the parsed, typed object",
+  );
+  check(result.finalOutput?.priority === "high", "finalOutput carries the script's priority", { script: true });
   const outputType = model.firstCall?.request.outputType;
   check(outputType !== "text" && outputType?.type === "json_schema", "the model receives a JSON Schema output type");
 }
@@ -23,5 +27,7 @@ const Ticket = z.object({ title: z.string(), priority: z.enum(["low", "medium", 
   } catch (e) {
     error = e;
   }
-  check(error instanceof ModelBehaviorError, "output that fails the schema throws ModelBehaviorError");
+  check(error instanceof ModelBehaviorError, "output that fails the schema throws ModelBehaviorError", {
+    script: true,
+  });
 }

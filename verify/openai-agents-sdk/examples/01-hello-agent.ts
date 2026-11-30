@@ -8,7 +8,8 @@ const model = new ScriptedModel([[assistantMessage("Hello from the agent.")]]);
 const agent = new Agent({ name: "Greeter", instructions: "Greet the user in one sentence.", model });
 const result = await runner.run(agent, "Say hello.");
 
-check(result.finalOutput === "Hello from the agent.", "finalOutput holds the final text");
+check(typeof result.finalOutput === "string" && result.finalOutput.length > 0, "finalOutput holds the final text");
+check(result.finalOutput === "Hello from the agent.", "finalOutput is the script's exact text", { script: true });
 check(result.lastAgent?.name === "Greeter", "lastAgent is the agent that answered");
 check(model.calls.length === 1, "one model call for a text-only answer");
 check(

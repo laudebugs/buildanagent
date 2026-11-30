@@ -155,7 +155,13 @@
     },
     {
       "kind": "check",
-      "line": 92,
+      "line": 82,
+      "message": "the triage result is the script's bug, high",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 97,
       "message": "the input guardrail blocks injection before any model call",
       "pass": true
     }
