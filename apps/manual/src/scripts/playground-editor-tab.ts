@@ -150,8 +150,12 @@ export function addEditorTab(tab: EditorTab): void {
 
   // Each check is labelled with its line in the code that ran, as the recorded run labels it.
   const where = (code: string) => (message: string) => checkLine(code, message, tab.lines);
-  // A check whose message the book's file does not hold is one the reader wrote.
-  const yours = (message: string) => bookText !== undefined && !bookText.includes(message);
+  // A check the reader wrote has its message as a literal in the edited code and none in the book's file. A message the
+  // book builds at run time, such as a template with a count in it, is in neither, so it is the file's own.
+  const yours = (message: string, code: string) =>
+    bookText !== undefined &&
+    checkLine(code, message, tab.lines) !== undefined &&
+    checkLine(bookText, message, tab.lines) === undefined;
 
   const runPrebuilt = async () => {
     results.replaceChildren(element("p", "playground__status", "Running…"));
@@ -248,7 +252,7 @@ export function addEditorTab(tab: EditorTab): void {
       { frameUrl: tab.frame, container: tab.content, harness: tab.harness, models: tab.models, opener: run },
     );
     if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
-    else renderRun(results, outcome, where(code), yours);
+    else renderRun(results, outcome, where(code), (message) => yours(message, code));
   };
 
   // A run marks Run aria-disabled rather than disabled, so it keeps focus: the setup dialog returns focus to it.

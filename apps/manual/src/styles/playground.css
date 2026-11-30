@@ -1157,7 +1157,7 @@ p.playground__problem {
   }
 }
 
-/* The exercises (book plan BK25, T86a): an exercise split into steps, its inline buttons and the card the playground shows. */
+/* The exercises (book plan BK25): an exercise split into steps, its inline buttons and the card the playground shows. */
 /* Not a flex column: a list item must stay a list item, or it loses its number. */
 .exercise > p {
   margin: 0;

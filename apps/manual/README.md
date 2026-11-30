@@ -1103,7 +1103,7 @@ An exercise that names an example file gets a button that opens the playground o
 
 #### What each button offers
 
-A file with a bundle in the manifest gets "Edit & run". Pressing it opens the playground on that file: the exercise's card sits above an editor on the whole file, because an exercise may ask for a check or a script that no listing shows, where a header-opened playground edits only the listing's lines. Any other example gets "Run locally", which shows the command that runs the harness on the reader's machine, with a Copy button that announces the copy to a screen reader. Escape closes the command and returns focus to the button.
+A file with a bundle in the manifest gets "Edit & run". Pressing it opens the playground on that file: the exercise's card sits above an editor on the whole file, because an exercise may ask for a check or a script that no listing shows, where a header-opened playground edits only the listing's lines. Any other example gets "Run locally", which shows the command that runs that example on the reader's machine, the one the tray prints, with a Copy button that announces the copy to a screen reader. Escape closes the command and returns focus to the button.
 
 The card repeats the exercise's number, title and steps, so the reader keeps them in view beside the editor. "Back to the exercise" scrolls to the exercise and focuses the button that opened the playground. When the panel covers the page, it closes the panel, which returns focus to the same button. "Reset file" presses the editor's Reset and follows its state. The results mark a check the reader wrote, which is one whose message the book's file does not hold, with "your check".
 

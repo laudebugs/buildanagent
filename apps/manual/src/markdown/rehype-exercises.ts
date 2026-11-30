@@ -174,18 +174,27 @@ function listingFile(link: Element, book: Book): ExerciseFile | undefined {
 }
 
 /**
- * Fails a path under a playground harness that no listing shows. The build bundles only the files its listings show,
- * so such a path would get "Run locally" where "Edit & run" was meant. A replay-only example is the one exception: it
- * bundles, but cannot run in a browser, so it gets "Run locally" on purpose.
+ * Why a path under a playground harness cannot get its button, or undefined when it can: the build bundles only the
+ * files its listings show, so a path that no listing shows would get "Run locally" where "Edit & run" was meant. A
+ * replay-only example is the one exception: it bundles, but cannot run in a browser, so it gets "Run locally" on
+ * purpose.
  */
-function checkBundle(found: ExerciseFile, file: VFile, node: Element, listed: ReadonlySet<string>): void {
-  if (!PLAYGROUND_HARNESSES.has(found.harness) || listed.has(found.path) || REPLAY_ONLY.has(found.path)) return;
-  failAt(
-    file,
+export function bundleProblem(
+  found: ExerciseFile,
+  listed: ReadonlySet<string>,
+  harnesses: ReadonlyMap<string, unknown> = PLAYGROUND_HARNESSES,
+  replayOnly: ReadonlyMap<string, string> = REPLAY_ONLY,
+): string | undefined {
+  if (!harnesses.has(found.harness) || listed.has(found.path) || replayOnly.has(found.path)) return undefined;
+  return (
     `the exercise names ${found.path}, which the playground can run but no listing shows, so the build makes no bundle ` +
-      "for it; show it in a listing, or name a file that one shows",
-    node,
+    "for it; show it in a listing, or name a file that one shows"
   );
+}
+
+function checkBundle(found: ExerciseFile, file: VFile, node: Element, listed: ReadonlySet<string>): void {
+  const problem = bundleProblem(found, listed);
+  if (problem !== undefined) failAt(file, problem, node);
 }
 
 /** The hidden button that the page script turns into "Edit & run" or "Run locally", or removes. */

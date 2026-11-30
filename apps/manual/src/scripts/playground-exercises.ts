@@ -1,4 +1,4 @@
-// The exercises' side of the playground (book plan BK25, T86a). The build leaves a hidden button after each example
+// The exercises' side of the playground (book plan BK25). The build leaves a hidden button after each example
 // file an exercise names (src/markdown/rehype-exercises.ts). Once the playground's manifest has loaded, this module
 // shows each one as "Edit & run", which opens the playground on the file with the exercise's card above it, or as "Run
 // locally", which shows the command that runs the example on the reader's machine, for a file the playground has no
@@ -6,6 +6,7 @@
 // full.
 
 import { ICON_PATHS } from "../components/icons.js";
+import { runCommand, targetOf } from "../exercises/routes.js";
 import {
   type KeyValueStore,
   localCommand,
@@ -74,6 +75,16 @@ export function showExerciseButton(
   button.hidden = false;
 }
 
+/** Copies `text` and says, in `status`, whether it worked, for a screen reader to hear. */
+async function copyText(text: string, status: HTMLElement): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = "Copied the command";
+  } catch {
+    status.textContent = "Could not copy: select the command to copy it";
+  }
+}
+
 let groups = 0;
 
 /** The group under a "Run locally" button: the command, a Copy button and a line a screen reader hears when it copies. */
@@ -84,19 +95,15 @@ function addLocalGroup(button: HTMLButtonElement, file: string, harness: string)
   group.hidden = true;
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", `Run ${file} on your machine`);
-  const command = localCommand(harness);
+  // The one command the tray's routes use to run this example, so the check that runs them covers it; a file that is
+  // no numbered example falls back to the harness's whole test command.
+  const target = targetOf(file);
+  const command = target === undefined ? localCommand(harness) : runCommand(target);
   const copy = element("button", "exercise-pop__copy", "Copy command");
   copy.type = "button";
   const status = element("span", "visually-hidden");
   status.setAttribute("role", "status");
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-      status.textContent = "Copied the command";
-    } catch {
-      status.textContent = "Could not copy: select the command to copy it";
-    }
-  });
+  copy.addEventListener("click", () => void copyText(command, status));
   group.append(
     element("span", "exercise-pop__text", "This example does not run in the browser, so it runs on your machine:"),
     element("code", "exercise-pop__command", command),
@@ -118,7 +125,12 @@ function addLocalGroup(button: HTMLButtonElement, file: string, harness: string)
     button.focus();
   });
   document.addEventListener("pointerdown", (event) => {
-    if (!group.hidden && event.target instanceof Node && !group.contains(event.target) && event.target !== button) {
+    if (
+      !group.hidden &&
+      event.target instanceof Node &&
+      !group.contains(event.target) &&
+      !button.contains(event.target)
+    ) {
       setOpen(false);
     }
   });
@@ -134,7 +146,7 @@ function numberOf(item: HTMLElement): number {
   return [...(item.parentElement?.children ?? [])].indexOf(item) + 1;
 }
 
-/** What the exercise's title reads, without the bold's final full stop. */
+/** What the exercise's title reads: the text of the bold that opens it. */
 export function titleOf(item: HTMLElement): string {
   return (item.querySelector(".exercise-title strong, strong")?.textContent ?? "").trim();
 }
@@ -239,14 +251,9 @@ export function enhanceTrays(root: ParentNode, storage: KeyValueStore | undefine
     for (const command of tray.querySelectorAll<HTMLElement>(".exercise-local__command")) {
       const copy = element("button", "exercise-local__copy", "Copy");
       copy.type = "button";
-      copy.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(command.textContent ?? "");
-          status.textContent = "Copied the command";
-        } catch {
-          status.textContent = "Could not copy: select the command to copy it";
-        }
-      });
+      // Each button names its command, so a screen reader can tell the four of a route apart.
+      copy.setAttribute("aria-label", `Copy: ${(command.textContent ?? "").split("\n")[0]}`);
+      copy.addEventListener("click", () => void copyText(command.textContent ?? "", status));
       command.after(copy);
     }
     tray.classList.add("exercise-local--switched");

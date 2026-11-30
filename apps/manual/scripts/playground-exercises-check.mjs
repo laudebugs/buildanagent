@@ -130,7 +130,10 @@ async function checkRunLocally(page, origin) {
   await button.click();
   const group = page.locator(`#${await button.getAttribute("aria-controls")}`);
   await group.waitFor({ state: "visible" });
-  assert.match((await group.locator("code").textContent()) ?? "", /^pnpm --filter \.\/verify\/claude-agent-sdk test$/);
+  assert.match(
+    (await group.locator("code").textContent()) ?? "",
+    /^pnpm --filter \.\/verify\/claude-agent-sdk exec node scripts\/run-examples\.mjs examples --only 08-deferred-tools$/,
+  );
   await group.locator(".exercise-pop__copy").click();
   assert.match((await group.locator("[role=status]").textContent()) ?? "", /Copied|Could not copy/);
   await page.keyboard.press("Escape");

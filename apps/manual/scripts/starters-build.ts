@@ -19,7 +19,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { starterFile } from "../src/exercises/routes.js";
+import { REPOSITORY_URL, starterFile } from "../src/exercises/routes.js";
 import { zip } from "./lib/zip.mjs";
 
 /** The repository root, three levels above this script. */
@@ -30,7 +30,6 @@ const SHARED_DIRS = ["scripts/live", "scripts/transcripts"];
 const SHARED_FILES = [
   "apps/manual/src/data/harnesses.json",
   "tsconfig.base.json",
-  ".npmrc",
   "LICENSE",
   "LICENSE-APACHE",
   "LICENSE-MIT",
@@ -96,8 +95,9 @@ export function starterReadme(harnessDir: string, exampleId: string): string {
   return `# ${name}
 
 This folder runs the examples of \`${harnessDir}\` from the buildanagent manual (https://manual.buildanagent.fyi) on
-your machine. Each example runs offline against a mock model, exactly as the repository's CI runs it, so it needs no
-API key.
+your machine. Each example runs offline against a mock model, as the repository's CI runs it, so it needs no API key.
+The starter has no lockfile: it pins the harness's own packages exactly and installs only releases at least a week
+old.
 
 You need Node 22.18 or later and pnpm. Install once, then run an example by its file name without \`.ts\`:
 
@@ -109,7 +109,7 @@ pnpm run example ${exampleId}
 The examples are in \`${harnessDir}/examples/\`, at the same paths the manual names. Edit one and run it again to see
 what changed. \`pnpm test\` runs them all.
 
-The files come from https://github.com/laudebugs/buildanagent under Apache-2.0 OR MIT; see LICENSE.
+The files come from ${REPOSITORY_URL.replace(/\.git$/, "")} under Apache-2.0 OR MIT; see LICENSE.
 `;
 }
 
@@ -122,6 +122,13 @@ export function starterFiles(root: string, harnessDir: string): Map<string, Buff
     files.set(`${name}/${path}`, readFileSync(join(root, path)));
   }
   files.set(`${name}/package.json`, Buffer.from(starterManifest(root, harnessDir)));
+  // The repository's rules, plus the one that stands in for its lockfile: the starter ships none, so its transitive
+  // dependencies resolve on the reader's day. A release must be a week old before pnpm installs it (10080 minutes),
+  // as AGENTS.md's age rule asks of the repository's own pins.
+  files.set(
+    `${name}/.npmrc`,
+    Buffer.from(`${readFileSync(join(root, ".npmrc"), "utf8").trimEnd()}\nminimum-release-age=10080\n`),
+  );
   const examples = `${harnessDir}/examples/`;
   const first = harnessFiles.find(
     (path) => path.startsWith(examples) && /^[^/]+\.ts$/.test(path.slice(examples.length)),

@@ -6,6 +6,8 @@ import type { PanelManifest } from "../src/playground/panel-state.js";
 // src/scripts/playground-exercises.ts runs here on the markup the build leaves for an exercise (rehype-exercises.ts),
 // in a happy-dom window: which button each file gets, what "Run locally" shows and copies, and what the card holds.
 
+const RUN_LOCAL =
+  "pnpm --filter ./verify/claude-agent-sdk exec node scripts/run-examples.mjs examples --only 02-custom-tool";
 const RUNNABLE = "verify/vercel-ai-sdk/examples/02-tool-loop.ts";
 const LOCAL = "verify/claude-agent-sdk/examples/02-custom-tool.ts";
 const MANIFEST: PanelManifest = {
@@ -92,12 +94,20 @@ test("a file with no bundle gets Run locally, which shows the command and copies
   entry.button.click();
   assert.equal(group.hidden, false);
   assert.equal(entry.button.getAttribute("aria-expanded"), "true");
-  assert.equal(group.querySelector("code")?.textContent, "pnpm --filter ./verify/claude-agent-sdk test");
+  assert.equal(group.querySelector("code")?.textContent, RUN_LOCAL);
   group.querySelector<HTMLButtonElement>(".exercise-pop__copy")?.click();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(copied, "pnpm --filter ./verify/claude-agent-sdk test");
+  assert.equal(copied, RUN_LOCAL);
   assert.equal(group.querySelector("[role=status]")?.textContent, "Copied the command");
+  // A press on the button's own text or icon closes it, and the click that follows must not open it again.
+  const label = entry.button.querySelector("span") as unknown as HTMLElement;
+  label.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }) as unknown as Event);
+  assert.equal(group.hidden, false, "a press on the button is the button's to handle");
+  entry.button.click();
+  assert.equal(group.hidden, true);
+  entry.button.click();
+  assert.equal(group.hidden, false);
   // Escape closes the group and returns focus to the button.
   group.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event);
   assert.equal(group.hidden, true);
@@ -203,4 +213,21 @@ test("the tray works with storage that throws", () => {
   assert.deepEqual(routesShown(), ["sparse"]);
   doc().querySelector<HTMLButtonElement>('.exercise-local__choice[data-route="clone"]')?.click();
   assert.deepEqual(routesShown(), ["clone"]);
+});
+
+test("a file of each Node-only harness gets Run locally with the command of its own harness", () => {
+  const harnesses = ["claude-agent-sdk", "copilot-sdk", "cloudflare-agents", "pi"];
+  window.document.body.innerHTML = harnesses
+    .map((sdk) => `<ol><li class="exercise">${BUTTON(`verify/${sdk}/examples/01-one.ts`, "01-one.ts")}</li></ol>`)
+    .join("");
+  const found = exercises.exerciseButtonsIn(window.document as unknown as Document);
+  assert.equal(found.length, 4);
+  for (const entry of found) {
+    exercises.showExerciseButton(entry, MANIFEST, () => assert.fail("no bundle, so no panel"));
+    assert.equal(entry.button.textContent, "Run locally");
+    const group = (window.document as unknown as Document).getElementById(
+      entry.button.getAttribute("aria-controls") ?? "",
+    );
+    assert.ok(group?.querySelector("code")?.textContent?.startsWith(`pnpm --filter ./${entry.harness} exec node`));
+  }
 });

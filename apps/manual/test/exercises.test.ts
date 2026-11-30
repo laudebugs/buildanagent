@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { afterAll, describe, test } from "vitest";
 import { loadBook } from "../src/book/load.js";
+import { bundleProblem } from "../src/markdown/rehype-exercises.js";
 import { edit, fixtureInputs, mutatedFixture, removeFixture, renderLikeAstro } from "./book-fixture.js";
 
 // The exercises of a chapter as the build renders them: the hidden button after each example path that exists, the
 // step labels, and the failures the plugin keeps. The fixture book has one harness, verify/demo-sdk, which the
-// playground does not bundle, so the "no listing shows it" rule has its own test in playground-exercises.test.ts.
+// playground does not bundle, so the "no listing shows it" rule is tested on its own function, bundleProblem, below.
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -129,5 +130,26 @@ describe("the tray", () => {
   test("is one per exercise, and is not copied into the steps", async () => {
     const html = await render(`1. **Twice.** Open \`${FILE}\` and again \`${FILE}\`.`);
     assert.equal([...html.matchAll(/<details class="exercise-local">/g)].length, 1);
+  });
+});
+
+describe("the bundle rule", () => {
+  const harnesses = new Map([["verify/vercel-ai-sdk", {}]]);
+  const replayOnly = new Map([["verify/vercel-ai-sdk/examples/13-replay.ts", "why"]]);
+  const found = (name: string) => ({ path: `verify/vercel-ai-sdk/examples/${name}`, harness: "verify/vercel-ai-sdk" });
+  const listed = new Set(["verify/vercel-ai-sdk/examples/01-listed.ts"]);
+
+  test("fails a bundled harness's example that no listing shows", () => {
+    assert.match(
+      bundleProblem(found("02-unlisted.ts"), listed, harnesses, replayOnly) ?? "",
+      /02-unlisted\.ts, which the playground can run but no listing shows/,
+    );
+  });
+
+  test("passes a listed example, a replay-only example and a harness the playground does not bundle", () => {
+    assert.equal(bundleProblem(found("01-listed.ts"), listed, harnesses, replayOnly), undefined);
+    assert.equal(bundleProblem(found("13-replay.ts"), listed, harnesses, replayOnly), undefined);
+    const node = { path: "verify/pi/examples/02-x.ts", harness: "verify/pi" };
+    assert.equal(bundleProblem(node, listed, harnesses, replayOnly), undefined);
   });
 });

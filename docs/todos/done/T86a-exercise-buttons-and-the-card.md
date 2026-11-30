@@ -69,7 +69,7 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - [x] In `tools.md`, the OpenAI Agents file and its `[[lst:weather-run]]` reference each have an "Edit & run" button that opens the playground on `02-function-tool.ts` at the chapter tab's pin, and the Google ADK file has one.
 - [x] The paper exercise has no button.
 - [x] With JavaScript off, and with the manifest request failing (the Playwright check covers both), the page shows no button and the exercises read in full.
-- [x] A file that runs only in Node gets "Run locally", which shows and copies `pnpm --filter ./verify/<sdk> test`. A fixture chapter in the tests covers all four Node-only harnesses.
+- [x] A file that runs only in Node gets "Run locally", which shows and copies the tray's command for that example (`pnpm --filter ./verify/<sdk> exec node scripts/run-examples.mjs examples --only <id>`), so the check that runs the tray's routes covers it. A fixture chapter in the tests covers all four Node-only harnesses.
 - [x] The button is reachable by keyboard and its accessible name includes the file's name. "Run locally" announces the copy to a screen reader.
 - [x] In `tools.md`, each step runs to 60 words or fewer, the steps say "Press Run" in place of "run `pnpm test`", and one closing line carries the terminal route.
 - [x] The exercise card appears when the playground opens from an exercise and not when it opens from the header, and "Back to the exercise" scrolls to the exercise and returns focus to the button.
@@ -91,6 +91,7 @@ T86a shipped on 2026-11-30. These points differ from the plan above.
 - **A build rule keeps the two in step.** A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only the files its listings show. A replay-only example is the one exception.
 - **The tray's routes come from `src/exercises/routes.ts`, and `check:exercise-routes` runs them.** Copilot's three routes failed on macOS, because its runner needs Linux's `unshare`, so `routes-omitted.json` leaves them out until a Linux run passes. No CI workflow runs the check yet; add one as a follow-up.
 - **The phone sheet moved to T84** (the owner's choice), and the card keeps to what **Scope** lists. The progress ticks, the edit count, the highlighted lines and the dimmed other exercises of board 6b are a follow-up.
+- **The starters ship no lockfile.** Their `.npmrc` sets `minimum-release-age=10080`, so pnpm installs only releases a week old, as the repository's own age rule asks. A lockfile built with each starter is the alternative if that proves too loose.
 - **There is no opt-out directive yet.** The rule marks every first-mentioned path; write a path in a code block to avoid a button.
 
 ## Docs to update
