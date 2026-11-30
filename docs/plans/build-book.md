@@ -695,6 +695,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T81f](../todos/done/T81f-playground-more-models.md) | Playground: measure six more WebLLM models (LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B and 2B, SmolLM2 1.7B and Ministral 3 3B) on the book's tool loops under T81a's rule, with each one's licence and download size | T81a | M |
 | [T81g](../todos/done/T81g-playground-native-tool-formats.md) | Playground: a bridge that prompts Qwen3.5 2B and MiniCPM5 2B in their own tool-call formats, proved offline against each official chat template, as text and as tokens | T81f | M |
 | [T81h](../todos/done/T81h-playground-native-tool-formats-gpu-check.md) | Playground: the native-format bridge on the GPU, a 19-run check under the owner's go rule before any full 95-run measurement | T81g | M |
+| [T81i](../todos/ongoing/T81i-playground-hermes-forced-choice.md) | Playground: a Hermes-format bridge in which each reply must be tool calls only or a plain answer, proved offline and screened on SmolLM3 3B and Qwen3 0.6B | T81h | M |
 | [T82](../todos/done/T82-playground-more-sdks.md) | Playground: browser bundles for the AI SDK, OpenAI Agents and LangChain | T79 | M |
 | [T83](../todos/ready/T83-playground-google-adk.md) | Playground: Google ADK with browser shims and a hand-written model class | T82 | M |
 | [T84](../todos/ready/T84-playground-phone-sheet.md) | Playground phone sheet: the scripted model only | T81c | M |
