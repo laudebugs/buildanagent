@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { afterAll, describe, test } from "vitest";
+import { loadBook } from "../src/book/load.js";
+import { edit, fixtureInputs, mutatedFixture, removeFixture, renderLikeAstro } from "./book-fixture.js";
+
+// The exercises of a chapter as the build renders them: the hidden button after each example path that exists, the
+// step labels, and the failures the plugin keeps. The fixture book has one harness, verify/demo-sdk, which the
+// playground does not bundle, so the "no listing shows it" rule has its own test in playground-exercises.test.ts.
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs) removeFixture(dir);
+});
+
+/** Renders the second chapter with `exercises` as the Markdown of its Exercises list. */
+async function render(exercises: string): Promise<string> {
+  const dir = mutatedFixture((copy) =>
+    edit(copy, "chapters/second.md", (text) => text.replace("- Print something else.", exercises)),
+  );
+  dirs.push(dir);
+  return renderLikeAstro(loadBook(fixtureInputs(dir)), "second");
+}
+
+const FILE = "verify/demo-sdk/examples/01-hello.ts";
+const buttons = (html: string) => [...html.matchAll(/<button[^>]*class="exercise-run"[^>]*>/g)].map((m) => m[0]);
+
+describe("the button", () => {
+  test("follows the first mention of an example that exists, hidden until the page script shows it", async () => {
+    const html = await render(
+      `1. **Print it twice.** In \`${FILE}\`, print the greeting twice, then run \`${FILE}\` again.`,
+    );
+    const found = buttons(html);
+    assert.equal(found.length, 1);
+    assert.match(found[0] ?? "", /hidden/);
+    assert.match(found[0] ?? "", new RegExp(`data-exercise-file="${FILE}"`));
+    assert.match(found[0] ?? "", /data-exercise-harness="verify\/demo-sdk"/);
+    assert.match(found[0] ?? "", /data-exercise-name="01-hello\.ts"/);
+    assert.match(html, new RegExp(`<code>${FILE}</code><button`));
+  });
+
+  test("follows a reference to a listing of a file, and keeps the link", async () => {
+    const html = await render(`1. **Look.** Read [[lst:greet]], then change it.`);
+    assert.match(
+      html,
+      /<a href="\/second\/#lst-greet" class="xref">Listing [\d.]+<\/a><button[^>]*class="exercise-run"/,
+    );
+    assert.match(buttons(html)[0] ?? "", new RegExp(`data-exercise-file="${FILE}"`));
+  });
+
+  test("gets no button for a path that exists nowhere, for a path in a code block or for other code", async () => {
+    const html = await render(
+      [
+        "1. **Make a scratch file.** Create `verify/demo-sdk/examples/zz-scratch.ts` and print a greeting.",
+        "",
+        "   ```sh",
+        `   cat ${FILE}`,
+        "   ```",
+      ].join("\n"),
+    );
+    assert.deepEqual(buttons(html), []);
+  });
+
+  test("gets none in a paper exercise", async () => {
+    const html = await render("1. **Redesign on paper.** Name three tools and say which are read-only.");
+    assert.deepEqual(buttons(html), []);
+  });
+});
+
+describe("the steps", () => {
+  const steps = `1. **Change the greeting.**
+
+   In \`${FILE}\`, print a different greeting.
+
+   :step[Predict] Decide what the run prints.
+
+   :step[Run] Press Run and read the output.`;
+
+  test("mark each labelled paragraph and the title", async () => {
+    const html = await render(steps);
+    assert.equal([...html.matchAll(/<p class="exercise-step">/g)].length, 2);
+    assert.match(html, /<span class="exercise-step__label">Predict<\/span> Decide what the run prints\./);
+    assert.match(html, /<p class="exercise-title"><strong>Change the greeting\.<\/strong><\/p>/);
+    assert.match(html, /<li class="exercise">/);
+  });
+
+  test("fail a step that runs past 60 words", async () => {
+    const long = Array.from({ length: 61 }, () => "word").join(" ");
+    await assert.rejects(render(`${steps}\n\n   :step[Answer] ${long}`), /runs to 62 words/);
+  });
+
+  test("allow a step of 60 words", async () => {
+    const sixty = Array.from({ length: 59 }, () => "word").join(" ");
+    await render(`${steps}\n\n   :step[Answer] ${sixty}`);
+  });
+
+  test("fail a label outside an exercise's paragraph start", async () => {
+    await assert.rejects(render("1. **Title.** Text :step[Run] in the middle."), /start of a paragraph of an exercise/);
+  });
+
+  test("fail a label that is not a word", async () => {
+    await assert.rejects(render("1. **Title.**\n\n   :step[predict it] text."), /one or two words/);
+  });
+});

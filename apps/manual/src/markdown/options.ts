@@ -2,6 +2,7 @@ import type { UnifiedProcessorOptions } from "@astrojs/markdown-remark";
 import remarkDirective from "remark-directive";
 import type { Book } from "../book/load.js";
 import { rehypeAnalogyFigures } from "./rehype-analogy-figures.js";
+import { rehypeExercises } from "./rehype-exercises.js";
 import { rehypeNumbering } from "./rehype-numbering.js";
 import { rehypeUniqueIds } from "./rehype-unique-ids.js";
 import { remarkBookDirectives } from "./remark-book-directives.js";
@@ -35,6 +36,8 @@ export function markdownOptionsFor(book: Book): UnifiedProcessorOptions {
     rehypePlugins: [
       [rehypeNumbering, { book }],
       [rehypeAnalogyFigures, { book }],
+      // After the numbering plugin, so a reference to a listing is already a link to its figure.
+      [rehypeExercises, { book }],
       // Last, once every id is in place.
       rehypeUniqueIds,
     ],
