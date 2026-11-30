@@ -15,14 +15,14 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.107",
-    "@ai-sdk/harness": "1.0.190",
-    "@ai-sdk/mcp": "2.0.102",
+    "@ai-sdk/harness": "1.0.191",
+    "@ai-sdk/mcp": "2.0.104",
     "@ai-sdk/openai": "4.0.122",
-    "@ai-sdk/otel": "1.0.179",
+    "@ai-sdk/otel": "1.0.180",
     "@ai-sdk/provider": "4.0.39",
     "@ai-sdk/provider-utils": "5.0.83",
     "@opentelemetry/sdk-trace": "3.1.1",
-    "ai": "7.0.179",
+    "ai": "7.0.180",
     "zod": "4.6.7"
   }
 }

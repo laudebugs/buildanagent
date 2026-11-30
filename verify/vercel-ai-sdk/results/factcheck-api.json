@@ -1,5 +1,5 @@
 {
-  "package": "ai@7.0.179",
+  "package": "ai@7.0.180",
   "checks": {
     "generateText": {
       "documented": 51,
