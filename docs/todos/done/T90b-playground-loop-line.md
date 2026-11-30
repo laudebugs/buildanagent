@@ -11,7 +11,7 @@
 
 ## Goal
 
-After a local run, the playground's summary reads "Finished against Qwen3 1.7B on this device, in 3 model calls", then counts the checks. It says nothing about whether the model used its tools, which is what T81a's rule judges and what a reader most wants to know. The owner asked on 2026-11-29 for one line on the loop above the checks, such as "2 tool calls, all valid, answer in 3 steps". This todo extends the summary sentence with the number of tool calls and with what the loop's last model reply was, an answer or a tool call. Where a harness gives an exact signal for both refusals, a call with bad arguments and a call to a tool that does not exist, the sentence also says whether every call was valid. It comes after [T90a](../done/T90a-playground-script-only-check-mark.md), because both edit that sentence and `host.ts`: T90a added the separate count of skipped checks, and this todo owns the sentence's final wording.
+After a local run, the playground's summary reads "Finished against Qwen3 1.7B on this device, in 3 model calls", then counts the checks. It says nothing about whether the model used its tools, which is what T81a's rule judges and what a reader most wants to know. The owner asked on 2026-11-29 for one line on the loop above the checks, such as "2 tool calls, all valid, ending in an answer". This todo extends the summary sentence with the number of tool calls and with what the loop's last model reply was, an answer or a tool call. Where a harness gives an exact signal for both refusals, a call with bad arguments and a call to a tool that does not exist, the sentence also says whether every call was valid. It comes after [T90a](../done/T90a-playground-script-only-check-mark.md), because both edit that sentence and `host.ts`: T90a added the separate count of skipped checks, and this todo owns the sentence's final wording.
 
 ## Context
 
@@ -67,9 +67,9 @@ The scenario script prints these sentences for the passing scenarios. It asserts
 - "4 model calls, 2 tool calls, all valid, ending in an answer." (LangChain's `08-streaming`)
 - "2 model calls, 1 tool call, not valid, ending in an answer. 2 checks held, 1 not held, 7 script only." (our SDK's `05-order-status-tool.ts` against the stub, whose call is refused)
 
-Validity covers two refusals: a call with arguments the SDK rejected, and a call to a tool that does not exist. The sentence reads "valid" for one call with no refusal, "all valid" for several, "not valid" for one refused call and "N not valid" for several with refusals. It counts only where the next request's tool result gives an exact text for both, by distinct `tool_call_id` across requests, so the same history sent twice counts a refusal once:
+Validity covers two refusals: a call with arguments the SDK rejected, and a call to a tool that does not exist. The sentence reads "valid" for one call with no refusal, "all valid" for several, "not valid" for one refused call and "N not valid" for several with refusals. It counts a call for validity only where the next request's tool result gives an exact text for both, by distinct `tool_call_id` across requests, so the same history sent twice counts a refusal once:
 
-| Harness | Bad arguments | Unknown tool | Counted |
+| Harness | Bad arguments | Unknown tool | Counted for validity |
 | --- | --- | --- | --- |
 | Our SDK | `Error: The arguments for tool "weather" are invalid:…` | `Error: There is no tool named "forecast". The available tools are: weather.…` | Yes |
 | AI SDK | `{"error":"AI_InvalidToolInputError: Invalid input for tool weather: …"}` | `{"error":"AI_NoSuchToolError: Model tried to call unavailable tool 'forecast'. Available tools: weather."}` | Yes |
@@ -77,9 +77,7 @@ Validity covers two refusals: a call with arguments the SDK rejected, and a call
 | OpenAI Agents | `An error occurred while running the tool.`, the same text as a tool's own error | None: no result is sent, and the run throws `ModelBehaviorError` "Tool forecast not found in agent Weather." | No: the bad-arguments text matches a tool's own error |
 | Google ADK | `{"error":"Error in tool 'weather': …"}`, the same text as a tool's own error | `{"error":"Function forecast is not found in the toolsDict."}`, exact | No: counting the unknown-tool text alone would call a run with bad arguments "all valid" |
 
-A tool's own error, as each SDK wraps it, never matches these texts. Only a successful result that happened to begin with a refusal text would be miscounted, which is contrived. "All valid" appears only when every call's result reached the model.
-
-The first wording ended "and a final answer" or "and no final answer". That read oddly on a listing that ends on a deliberate one-step run, such as `03-tool-loop.ts`, so the sentence now says what the last reply was: "ending in an answer" or "ending on a tool call".
+A tool's own error, as each SDK wraps it, never matches these texts. "All valid" appears only when each call's result appears in a later request, so every refusal was visible.
 
 Known limit: a loop that ends on a tool call still shows the model's last answer from an earlier loop. The sentence explains why: it says the loop ended on a tool call.
 
