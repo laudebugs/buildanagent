@@ -955,6 +955,7 @@ The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, a
 - the manifest's pin for the first listing's file equals the caption's pin, and Try it opens the panel on that tab with the same pin, sets `aria-expanded` to true and moves focus into the panel;
 - a Node-only tab shows its code and its command, and no Run;
 - the open tab's Run ends in "Finished", every check reads Held or Failed, and the tab shows its replay;
+- with the Run's results open in a 480 pixel tall window, at 1280 and 700 pixels wide, the panel's header stays as tall as the page's (56 and 52 pixels) and the row under it leaves no gap;
 - the keyboard resizes the divider, and `aria-valuemin` and `aria-valuemax` match the limits;
 - Hide the chapter covers the page and makes it `inert`, and Show the chapter docks the panel and lifts `inert`;
 - the fold button folds the panel to the rail, and the restore button brings it back;
@@ -1190,7 +1191,7 @@ The check confirms the setup dialog before the first download, and its scripted 
 `check:playground-picker` drives the picker and the dialog on `03-tool-loop.ts`'s chapter in Chrome, in the light and the dark theme, with the same stub engine. The stub writes real Cache API entries under WebLLM's keys and requests the first weight shard from its Hugging Face address, which the check answers itself. The check therefore sees exactly when a weight would download, and no request leaves the local server. It covers:
 
 - **The picker:** its groups, marks, sizes and first choice (the scripted model), and a first Run with no choice, which runs scripted with no dialog, engine worker or weight request. Then it chooses Qwen3 1.7B and covers the keyboard: Enter opens the list on the chosen model, the arrow keys choose and store another, and Escape returns to the button.
-- **The dialog:** its facts, its focus on Cancel, Escape and the focus that returns to Run. Neither the engine worker nor a weight is requested before the reader confirms. After a confirmed download, Remove empties the cache and the picker reads "Download needed".
+- **The dialog:** its facts, its focus on Cancel, Escape and the focus that returns to Run. Neither the engine worker nor a weight is requested before the reader confirms. After a confirmed download, Remove empties the cache, the picker reads "Download needed" and focus returns to the picker's button.
 - **Other states:** a remembered download the browser deleted, a page without `localStorage`, the scripted choice and a browser without WebGPU.
 - **Which tabs offer it:** the AI SDK's tabs offer the picker, and an OpenAI Agents tab on `/tools/` shows the scripted model's line instead.
 - **Another tab**, in four cases:

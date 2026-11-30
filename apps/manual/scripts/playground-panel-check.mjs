@@ -121,14 +121,16 @@ async function checkTheme(browser, origin, colorScheme) {
   );
   // The panel puts the tabs that run first, so a tab's replay is found by its file, not by its place. Only the tab block
   // the panel opened on counts: the chapter shows the same files again in later blocks, some with a replay.
-  const replays = Object.fromEntries(
-    await tryIt.evaluate((button) =>
-      [...button.closest(".tabs").querySelectorAll("figure[data-playground-file]")].map((figure) => [
-        figure.dataset.playgroundFile,
-        figure.closest(".listing-replay") !== null,
-      ]),
-    ),
+  const block = await tryIt.evaluate((button) =>
+    button.closest(".tabs") === null
+      ? undefined
+      : [...button.closest(".tabs").querySelectorAll("figure[data-playground-file]")].map((figure) => [
+          figure.dataset.playgroundFile,
+          figure.closest(".listing-replay") !== null,
+        ]),
   );
+  assert.ok(block !== undefined, "the chapter's first Try it sits in a tab block");
+  const replays = Object.fromEntries(block);
   assert.ok(
     panels.some((panel) => panel.availability === "node-only"),
     "the tool listing has a Node-only tab",
@@ -163,21 +165,28 @@ async function checkTheme(browser, origin, colorScheme) {
   // row's headings say what each control chooses, and the listing picker names the open listing in two lines.
   // A short window, so the panel's content is taller than the panel.
   await page.setViewportSize({ width: 1280, height: 480 });
-  const chrome = await page.evaluate(() => {
-    const inner = document.querySelector("#playground .playground__inner");
-    const text = (selector) => [...document.querySelectorAll(selector)].map((node) => node.textContent);
-    return {
-      page: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")),
-      head: document.querySelector("#playground .playground__head").getBoundingClientRect().height,
-      labels: text("#playground .playground__controls-label"),
-      listing: text("#playground .playground-listings__toggle .playground-listings__lines > span"),
-      overflow: inner.scrollHeight - inner.clientHeight,
-    };
-  });
-  assert.equal(chrome.head, chrome.page, "the panel's header is as tall as the page's");
-  assert.deepEqual(chrome.labels, ["Choose an SDK", "Model to run"]);
-  assert.equal(chrome.listing.length, 2, "the listing picker shows a number and a name");
-  assert.match(chrome.listing[0], /^Listings? \d/);
+  // The page header's height, the panel header's, the space between that header and the row under it, and how far the
+  // panel's content overflows the panel. Heights compare within a pixel, since a layout can place a box at a fraction
+  // of one.
+  const headOf = () =>
+    page.evaluate(() => {
+      const inner = document.querySelector("#playground .playground__inner");
+      const head = document.querySelector("#playground .playground__head").getBoundingClientRect();
+      return {
+        page: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")),
+        head: head.height,
+        gap: document.querySelector("#playground .playground__controls").getBoundingClientRect().top - head.bottom,
+        overflow: inner.scrollHeight - inner.clientHeight,
+      };
+    });
+  const chrome = await headOf();
+  const text = (selector) => page.$$eval(selector, (all) => all.map((node) => node.textContent));
+  const labels = await text("#playground .playground__controls-label");
+  const listing = await text("#playground .playground-listings__toggle .playground-listings__lines > span");
+  assert.ok(Math.abs(chrome.head - chrome.page) < 1, `the panel's header is as tall as the page's, at ${chrome.head}`);
+  assert.deepEqual(labels, ["Choose an SDK", "Model to run"]);
+  assert.equal(listing.length, 2, "the listing picker shows a number and a name");
+  assert.match(listing[0], /^Listings? \d/);
   assert.ok(chrome.overflow > 0, "the panel's content scrolls, so the sticky rows have something to stay above");
   const stuck = await page.evaluate(() => {
     const inner = document.querySelector("#playground .playground__inner");
@@ -186,7 +195,6 @@ async function checkTheme(browser, origin, colorScheme) {
       document.querySelector(selector).getBoundingClientRect().top - inner.getBoundingClientRect().top;
     return { head: top("#playground .playground__head"), bar: top("#playground .playground__controls") };
   });
-  // Within a pixel, since a layout can place a box at a fraction of one.
   assert.ok(Math.abs(stuck.head) < 1, `the header stays at the top of the panel, at ${stuck.head}`);
   assert.ok(Math.abs(stuck.bar - chrome.page) < 1, `the row stays under the header, at ${stuck.bar}`);
   await page.evaluate(() => {
@@ -250,23 +258,19 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.ok(results.length > 0 && results.every((verdict) => verdict === "Held" || verdict === "Failed"));
   assert.match(await page.textContent("#playground .playground__status"), /^Finished:/);
 
-  // With the run's results added and a window shorter than the tab, the panel's header keeps the page header's rendered
-  // height (a flex child that shrinks loses 15 pixels and leaves a gap under it) and the row sits flush beneath it.
-  await page.setViewportSize({ width: 1280, height: 480 });
-  const tall = await page.evaluate(() => {
-    const inner = document.querySelector("#playground .playground__inner");
-    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-    const head = box("#playground .playground__head");
-    return {
-      overflow: inner.scrollHeight - inner.clientHeight,
-      page: box(".site-header").height,
-      head: head.height,
-      gap: box("#playground .playground__controls").top - head.bottom,
-    };
-  });
-  assert.ok(tall.overflow > 0, "the tab with its results is taller than the panel");
-  assert.equal(tall.head, tall.page, "the panel's header is as tall as the page's with a tall tab open");
-  assert.equal(tall.gap, 0, "no gap opens between the panel's header and its row");
+  // With the run's results added and a window shorter than the tab, the panel's header keeps the page header's height
+  // (a flex item that shrinks loses 15 pixels and leaves a gap under it) and the row sits flush beneath it. The page
+  // header is 56 pixels at 1280 and 52 at 700.
+  for (const width of [1280, 700]) {
+    await page.setViewportSize({ width, height: 480 });
+    const afterRun = await headOf();
+    assert.ok(afterRun.overflow > 0, `at ${width} the tab with its results is taller than the panel`);
+    assert.ok(
+      Math.abs(afterRun.head - afterRun.page) < 1,
+      `at ${width} the panel's header is ${afterRun.head} pixels, the page's ${afterRun.page}`,
+    );
+    assert.ok(Math.abs(afterRun.gap) < 1, `at ${width} a gap of ${afterRun.gap} opens under the panel's header`);
+  }
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // The divider moves by keyboard and reports where it is.
