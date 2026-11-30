@@ -192,11 +192,6 @@
       ]
     },
     {
-      "kind": "check",
-      "message": "a denied tool never executes",
-      "pass": true
-    },
-    {
       "kind": "response",
       "model": "model-2",
       "message": {
@@ -209,6 +204,11 @@
         ]
       },
       "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "message": "a denied tool never executes",
+      "pass": true
     }
   ]
 }

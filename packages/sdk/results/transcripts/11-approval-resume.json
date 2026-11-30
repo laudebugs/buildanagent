@@ -142,19 +142,19 @@
     },
     {
       "kind": "check",
-      "line": 69,
+      "line": 67,
       "message": "the resumed run ends with the model's answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 76,
+      "line": 74,
       "message": "approved: the tool runs exactly once, for the order the request signs",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 80,
+      "line": 78,
       "message": "approved: the model reads the tool's result",
       "pass": true
     },
@@ -295,19 +295,19 @@
     },
     {
       "kind": "check",
-      "line": 69,
+      "line": 67,
       "message": "the resumed run ends with the model's answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 85,
+      "line": 83,
       "message": "denied: the tool never runs",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 86,
+      "line": 84,
       "message": "denied: the model reads the denial and still answers",
       "pass": true
     }

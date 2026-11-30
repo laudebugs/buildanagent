@@ -54,7 +54,7 @@ check(request?.kind === "approval" && request.tool === "refund", "the gated call
 const answer = { requestId: request?.id ?? "", decision: "allow" } as const;
 const verified = await verifyResolution(request, answer, { signer, call: { callId: "call-1", tool: "refund", input } });
 check(verified.ok, "the request's signature verifies under the run's signer", { script: true }); // book:note pending
-check(refunds.length === 0, "the gated tool has not executed"); // book:note not-run
+check(refunds.length === 0, "the gated tool has not executed", { script: true }); // book:note not-run
 // #endregion
 
 check(request?.inputHash === (await canonicalInputHash(input)), "the request signs a hash of the call's exact input", {

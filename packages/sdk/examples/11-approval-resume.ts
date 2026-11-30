@@ -63,9 +63,7 @@ async function decide(decision: "allow" | "deny") {
     resolutions: [{ requestId: request.id, decision, by: "reviewer" }], // book:note answer
   }).result; // book:note resume
   // #endregion
-  check(asked.adapter.calls.length === 1 && answered.adapter.calls.length === 1, "one model call before, one after", {
-    script: true,
-  });
+  check(asked.adapter.calls.length === 1 && answered.adapter.calls.length === 1, "one model call before, one after");
   check(second.stopReason === "done", "the resumed run ends with the model's answer");
   const sent = answered.adapter.calls[0]?.context;
   return { text: toolText({ messages: sent?.messages ?? [] }, "call-1") };

@@ -42,11 +42,7 @@ async function failedCall(redactErrors: boolean) {
 }
 
 const plain = await failedCall(false);
-check(
-  plain.result.stopReason === "done" && plain.result.steps === 2,
-  "a throw does not end the run: the model answers",
-  { script: true },
-);
+check(plain.result.stopReason === "done", "a throw does not end the run: the model answers");
 check(plain.isError, "the model reads the failure as an error result");
 check(
   plain.text.startsWith('Tool "get_order_status" failed: connect ECONNREFUSED db.internal:5432\n'),
@@ -60,7 +56,7 @@ check(
 
 const hidden = await failedCall(true);
 check(
-  hidden.result.stopReason !== "error" && hidden.isError,
+  hidden.result.stopReason === "done" && hidden.isError,
   "with redactErrors the run still goes on, with an error result",
 );
 check(

@@ -118,7 +118,7 @@ The approval has to fit that shape. Every SDK the sagas report surveyed approves
 :::
 ::::
 
-The refund in both tabs is for 250, so the rule fires. In ours the run does not wait on a callback: it signs a pending request for the call and ends with `stopReason: "awaiting_approval"`. The request signs a hash of the call's exact input, so a stored pause whose input changed no longer verifies. Before the call runs, `continueRun()` checks the person's answer against that request [@buildanagent-sdk-write-pauses]. Cloudflare's turn also ends with the call saved and nothing run. The prompt in our tab names no amount, so most of its checks on the pause end with `{ script: true }`{checked=row-73} too: a real model would pick its own amount, and the rule might not fire.
+The refund in both tabs is for 250, so the rule fires. In ours the run does not wait on a callback: it signs a pending request for the call and ends with `stopReason: "awaiting_approval"`. The request signs a hash of the call's exact input, so a stored pause whose input changed no longer verifies. Before the call runs, `continueRun()` checks the person's answer against that request [@buildanagent-sdk-write-pauses]. Cloudflare's turn also ends with the call saved and nothing run. The prompt in our tab names no amount, so its checks on the pause end with `{ script: true }`{checked=row-73} too: a real model would pick its own amount, and the rule might not fire.
 
 ::::tabs
 :::listing[Our SDK]{#paused-ours file="packages/sdk/examples/12-approval-gate.ts" region="paused"}
