@@ -258,9 +258,8 @@ async function checkTheme(browser, origin, colorScheme) {
   assert.ok(results.length > 0 && results.every((verdict) => verdict === "Held" || verdict === "Failed"));
   assert.match(await page.textContent("#playground .playground__status"), /^Finished:/);
 
-  // With the run's results added and a window shorter than the tab, the panel's header keeps the page header's height
-  // (a flex item that shrinks loses 15 pixels and leaves a gap under it) and the row sits flush beneath it. The page
-  // header is 56 pixels at 1280 and 52 at 700.
+  // With the run's results added and a window shorter than the tab, the panel's header must keep the page header's
+  // height. A header that shrinks (it lost 15 pixels) leaves a gap under it, so the row beneath must sit flush.
   for (const width of [1280, 700]) {
     await page.setViewportSize({ width, height: 480 });
     // Scrolled to the end, where content showing through a gap would be visible.

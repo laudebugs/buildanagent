@@ -954,8 +954,8 @@ The check opens Chapter 3 (`/tools/`) in the light theme and then in the dark, a
 - each runnable listing gains Try it, the header shows Playground, and the note sits before the first listing;
 - the manifest's pin for the first listing's file equals the caption's pin, and Try it opens the panel on that tab with the same pin, sets `aria-expanded` to true and moves focus into the panel;
 - a Node-only tab shows its code and its command, and no Run;
-- the open tab's Run ends in "Finished", every check reads Held or Failed, and the tab shows its replay;
-- with the Run's results open in a 480 pixel tall window, at 1280 and 700 pixels wide, the panel's header stays as tall as the page's (56 and 52 pixels) and the row under it leaves no gap;
+- the open tab's Run ends in "Finished", every check reads Held or Failed, and the tab shows its replay (the check reads the replays from the tab block the panel opened on, because later blocks repeat the same files);
+- with the Run's results open in a 480 pixel tall window, at 1280 and 700 pixels wide, the panel's header stays as tall as the page's and no gap opens between it and the row below;
 - the keyboard resizes the divider, and `aria-valuemin` and `aria-valuemax` match the limits;
 - Hide the chapter covers the page and makes it `inert`, and Show the chapter docks the panel and lifts `inert`;
 - the fold button folds the panel to the rail, and the restore button brings it back;

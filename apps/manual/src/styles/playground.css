@@ -140,8 +140,8 @@ html[data-playground-wide] .playground__divider {
   inset-block-start: 0;
   z-index: 4;
   display: flex;
-  /* A fixed height on an item of the scrolling column would otherwise give way to a tall tab, down to the head's
-     content height. The row and the body size to their content, so they never shrink. */
+  /* The head has a fixed height, and a flex item shrinks below its height when a tall tab overflows the column. The
+     controls row and the body have no fixed height, so they never shrink. */
   flex-shrink: 0;
   align-items: center;
   gap: 0.5rem;
