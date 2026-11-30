@@ -11,7 +11,7 @@
 
 ## Goal
 
-[T90a](../done/T90a-playground-script-only-check-mark.md) adds a mark for a check that only the script can pass, shows a marked check as "Script only" in a local run, and marks `05-order-status-tool.ts`. `packages/sdk/examples/` holds 181 check calls in 28 example files, counting `05`'s and not counting `lib/`. This todo judges every one of them, and marks or rewrites those that depend on the script. A reader who runs any of our SDK's listings on a local model then sees "Not held" only where the model broke something any model should keep. This todo is size L because each check needs a judgement; a finer split, by chapter, would leave the harness half marked between pull requests.
+[T90a](../done/T90a-playground-script-only-check-mark.md) adds a mark for a check that only the script can pass, shows a marked check as "Script only" in a local run, and marks `05-order-status-tool.ts`. `packages/sdk/examples/` holds 181 check calls in 28 example files, counting `05`'s and not counting `lib/`. T90a already judged `05`'s ten, marking seven, so this todo judges the other 171 and marks or rewrites those that depend on the script. A reader who runs any of our SDK's listings on a local model then sees "Not held" only where the model broke something any model should keep. This todo is size L because each check needs a judgement; a finer split, by chapter, would leave the harness half marked between pull requests.
 
 ## Context
 
