@@ -164,7 +164,7 @@
     },
     {
       "kind": "check",
-      "line": 62,
+      "line": 63,
       "message": "against the cached prompt, the training run never breaks even",
       "pass": true
     }

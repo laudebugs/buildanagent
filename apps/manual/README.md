@@ -1240,12 +1240,14 @@ Qwen3 1.7B ran six of the AI SDK's tool-calling listings once each on 2026-11-29
 
 | Listing | Finished | Checks | What went wrong | Time |
 | --- | --- | --- | --- | --- |
-| `02-tool-loop.ts` | Yes, 5 model calls | 7 held, 3 not held | Nothing in the loop. The checks that failed compare the scripted text, and the invalid-input case got valid input from the model | 9.5 s |
+| `02-tool-loop.ts` | Yes, 5 model calls | 5 held, 8 script only (T90d's marks; 7 held, 3 not held on 2026-11-29) | Nothing in the loop. The checks that compared the scripted text or needed the script's bad call now read Script only, and the model sent valid input in the invalid-input case | 9.5 s |
 | `03-tool-approval.ts` | Yes, 6 model calls | 8 held, 3 not held | Nothing in the loop; the model answered differently after each approval | 9.5 s |
 | `04-prepare-step.ts` | Yes, 2 model calls | 6 held, 1 not held | The last step offers no tools, so the bridge asks for plain text, but the model still wrote the protocol's `{"type":"answer",…}` envelope, which became the answer | 6.0 s |
 | `07-agent-stop-conditions.ts` | Yes, 6 model calls | 2 held, 4 not held | The model answered in fewer steps than the script, so the step-cap checks failed | 9.7 s |
 | `08-mcp-tools.ts` | Yes, 2 model calls | 3 held, 1 not held | Nothing; only the exact-text check failed | 5.5 s |
 | `09-triage-agent.ts` | No, stopped after 3 model calls | 5 held, then the error | `AI_NoObjectGeneratedError`: the final step asks for structured output, which the bridge ignores, so the model's prose answer failed to parse | 7.5 s |
+
+On 2026-11-30, T90d reran `02-tool-loop.ts`, `03-tool-approval.ts` and `10-streaming-usage.ts` five times each on the same model, after marking the AI SDK's script-only checks. Every run of a listing read alike: `02` "5 checks held, 8 script only", `03` "10 checks held, 4 script only" and `10` "2 checks held, 9 script only".
 
 Each time runs from Run to the results, and includes loading the cached weights into a fresh engine worker, because each listing opened its own page. Only the first run showed the setup dialog. Every request went to `127.0.0.1:47181` (216 requests), because the weights, the configs and the library all came from the profile's cache; no request was blocked and Chrome logged no content security policy violation. Free memory read 44% before the runs and 29% at its lowest, and swap grew from 4,797 MB to 7,578 MB, so the guard (under 25% free, or more than 4 GB of swap growth) never fired.
 

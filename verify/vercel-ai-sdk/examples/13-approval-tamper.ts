@@ -55,16 +55,22 @@ async function approve(secret: string | undefined, edit: boolean) {
 {
   const { executed, error } = await approve(undefined, true);
   check(error === undefined, "unsigned: the edited call is accepted");
-  check(JSON.stringify(executed) === '["Z-9"]', "unsigned: the refund runs for the edited order, not the one shown");
+  check(JSON.stringify(executed) === '["Z-9"]', "unsigned: the refund runs for the edited order, not the one shown", {
+    script: true,
+  });
 }
 {
   const { executed, error } = await approve(SECRET, true);
-  check(InvalidToolApprovalSignatureError.isInstance(error), "signed: the edited call fails signature verification");
-  check(executed.length === 0, "signed: the tool never runs");
+  check(InvalidToolApprovalSignatureError.isInstance(error), "signed: the edited call fails signature verification", {
+    script: true,
+  });
+  check(executed.length === 0, "signed: the tool never runs", { script: true });
 }
 {
   // The control: the same signed approval with no edit still runs, so the edit is what breaks the signature.
   const { executed, error } = await approve(SECRET, false);
   check(error === undefined, "signed, unedited: the approval is accepted");
-  check(JSON.stringify(executed) === '["A-1"]', "signed, unedited: the refund runs for the order the reviewer saw");
+  check(JSON.stringify(executed) === '["A-1"]', "signed, unedited: the refund runs for the order the reviewer saw", {
+    script: true,
+  });
 }

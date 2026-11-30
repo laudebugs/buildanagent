@@ -98,7 +98,7 @@
     },
     {
       "kind": "request",
-      "line": 45,
+      "line": 46,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -118,7 +118,7 @@
     },
     {
       "kind": "response",
-      "line": 45,
+      "line": 46,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -135,7 +135,7 @@
     },
     {
       "kind": "check",
-      "line": 52,
+      "line": 53,
       "message": "result.output throws NoOutputGeneratedError when the last step ended on tool calls",
       "pass": true
     }

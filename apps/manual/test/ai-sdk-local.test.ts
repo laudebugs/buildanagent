@@ -234,17 +234,20 @@ function scriptedBridge(reply: (request: EngineRequest) => string) {
 }
 
 describe("an AI SDK listing in a local run", () => {
-  it("runs 02-tool-loop.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
+  it("runs 02-tool-loop.ts to the model's answer, holding the checks that name no scripted word", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing("02-tool-loop", bridge);
     expect(error).toBeUndefined();
     // Three generateText runs: one step, then two loops of a tool call and an answer.
     expect(models).toHaveLength(5);
     expect(models.every((request) => request.tools?.[0]?.function.name === "weather")).toBe(true);
-    expect(checks).toContainEqual({ ok: true, message: "two steps: tool call, then answer" });
+    expect(checks).toContainEqual({
+      ok: true,
+      message: "the loop takes another step after the tool call, one model call for each step",
+    });
     expect(checks).toContainEqual({ ok: true, message: "the tool result is sent back to the model" });
-    // The scripted model's exact words are not the real model's, so that check fails, and the run goes on.
-    expect(checks).toContainEqual({ ok: false, message: "the final step's text is the result" });
+    // The check names no word of the scripted answer, so any answer that ends the loop holds it.
+    expect(checks).toContainEqual({ ok: true, message: "the loop ends with a non-empty answer in result.text" });
     expect(checks.at(-1)?.message).toBe("invalid input: the loop continues so the model can recover");
   });
 
@@ -297,7 +300,7 @@ describe("an AI SDK listing in a local run", () => {
     });
     expect(answer?.text).toBeUndefined();
     expect(engineRequests[2]?.messages[0]?.content).toContain('"output": <a JSON object');
-    expect(checks).toContainEqual({ ok: true, message: "the agent returns a typed triage record" });
+    expect(checks).toContainEqual({ ok: true, message: "the typed triage record carries a summary" });
     expect(checks).toContainEqual({ ok: true, message: "the final call asks for JSON" });
     expect(checks.every((entry) => entry.ok)).toBe(true);
     expect(logged.at(-1)).toEqual([triage.summary]);

@@ -24,16 +24,22 @@ const nanos = costNanos(SONNET_5_5, {
 }); // book:note price-the-classes
 // #endregion
 
-check(chunks.length > 1, `the text arrives in several deltas (${chunks.length})`);
-check(chunks.join("") === ANSWER, "the deltas join to the whole answer");
-check((await result.text) === ANSWER, "result.text equals the folded deltas");
-check(usage.inputTokens === 3_000, "input tokens total the three input classes (3,000)");
-check(noCacheTokens === 1_000, "usage reports the uncached input tokens (1,000)");
-check(cacheReadTokens === 1_500, "usage reports the cache-read tokens (1,500)");
-check(cacheWriteTokens === 500, "usage reports the cache-write tokens (500)");
-check(usage.outputTokens === 200, "usage reports the output tokens (200)");
-check(nanos === 5_400_000, `the four classes cost 5,400,000 nano-dollars ($${nanos / NANOS_PER_DOLLAR})`);
+// Script only: the local stand-in answers whole, in one chunk; a real provider streams several.
+check(chunks.length > 1, `the text arrives in several deltas (${chunks.length})`, { script: true });
+const folded = await result.text;
+check(folded.length > 0 && chunks.join("") === folded, "the deltas join to result.text, which holds an answer");
+check(folded === ANSWER && chunks.join("") === ANSWER, "the deltas join to the scripted answer", { script: true });
+check(typeof usage.inputTokens === "number" && typeof usage.outputTokens === "number", "usage reports token counts");
+check(usage.inputTokens === 3_000, "input tokens total the three input classes (3,000)", { script: true });
+check(noCacheTokens === 1_000, "usage reports the uncached input tokens (1,000)", { script: true });
+check(cacheReadTokens === 1_500, "usage reports the cache-read tokens (1,500)", { script: true });
+check(cacheWriteTokens === 500, "usage reports the cache-write tokens (500)", { script: true });
+check(usage.outputTokens === 200, "usage reports the output tokens (200)", { script: true });
+check(nanos === 5_400_000, `the four classes cost 5,400,000 nano-dollars ($${nanos / NANOS_PER_DOLLAR})`, {
+  script: true,
+});
 check(
   nanos < 3_000 * SONNET_5_5.noCache + 200 * SONNET_5_5.output,
   "billing every input token at the uncached rate would cost more",
+  { script: true },
 );

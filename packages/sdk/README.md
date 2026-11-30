@@ -648,7 +648,7 @@ The tables in the [deep comparison](../../docs/comparison/deep-comparison.md#1-t
 | --- | --- | --- |
 | Our capstone, the agent alone | 83 | 2 |
 | Our capstone with its cases and backends | 596 | 2 |
-| Vercel AI SDK | 58 | |
+| Vercel AI SDK | 60 | |
 | Claude Agent SDK | 62 | |
 | LangChain.js | 73 | 2 |
 | OpenAI Agents SDK | 76 | |

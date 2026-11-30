@@ -160,13 +160,13 @@
     },
     {
       "kind": "check",
-      "line": 62,
+      "line": 64,
       "message": "signed: the edited call fails signature verification",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 63,
+      "line": 67,
       "message": "signed: the tool never runs",
       "pass": true
     },
@@ -254,13 +254,13 @@
     },
     {
       "kind": "check",
-      "line": 68,
+      "line": 72,
       "message": "signed, unedited: the approval is accepted",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 69,
+      "line": 73,
       "message": "signed, unedited: the refund runs for the order the reviewer saw",
       "pass": true
     }

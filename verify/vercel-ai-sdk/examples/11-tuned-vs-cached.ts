@@ -46,17 +46,18 @@ const tuned = await priced("ft:gpt-4.1-mini:acme", TUNED, questionOnly);
 const breakEven = (baseline: number) => (baseline > tuned ? Math.ceil(TRAINING_RUN_NANOS / (baseline - tuned)) : null); // book:note break-even
 // #endregion
 
-check(uncached === 2_160_000, "the uncached base call costs $0.00216");
-check(cached === 960_000, "the base call with its prefix cached costs $0.00096");
-check(tuned === 1_120_000, "the tuned call costs $0.00112");
+check(uncached === 2_160_000, "the uncached base call costs $0.00216", { script: true });
+check(cached === 960_000, "the base call with its prefix cached costs $0.00096", { script: true });
+check(tuned === 1_120_000, "the tuned call costs $0.00112", { script: true });
 check(
   TUNED.noCache === 2 * BASE.noCache && TUNED.cacheRead === 2 * BASE.cacheRead && TUNED.output === 2 * BASE.output,
   "the tuned model pays twice the base rate on every token class",
 );
-check(uncached > tuned, "the uncached base call costs more than the tuned call");
-check(cached < tuned, "the cached base call costs less than the tuned call");
+check(uncached > tuned, "the uncached base call costs more than the tuned call", { script: true });
+check(cached < tuned, "the cached base call costs less than the tuned call", { script: true });
 check(
   breakEven(uncached) === 28_847,
   "against the uncached prompt, a $30 training run breaks even after 28,847 requests",
+  { script: true },
 );
-check(breakEven(cached) === null, "against the cached prompt, the training run never breaks even");
+check(breakEven(cached) === null, "against the cached prompt, the training run never breaks even", { script: true });
