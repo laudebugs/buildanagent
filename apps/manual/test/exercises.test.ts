@@ -85,12 +85,17 @@ describe("the steps", () => {
 
   test("fail a step that runs past 60 words", async () => {
     const long = Array.from({ length: 61 }, () => "word").join(" ");
-    await assert.rejects(render(`${steps}\n\n   :step[Answer] ${long}`), /runs to 62 words/);
+    await assert.rejects(render(`${steps}\n\n   :step[Answer] ${long}`), /runs to 61 words/);
   });
 
   test("allow a step of 60 words", async () => {
-    const sixty = Array.from({ length: 59 }, () => "word").join(" ");
+    const sixty = Array.from({ length: 60 }, () => "word").join(" ");
     await render(`${steps}\n\n   :step[Answer] ${sixty}`);
+  });
+
+  test("leave an exercise with no labelled step alone, however long its paragraphs", async () => {
+    const long = Array.from({ length: 90 }, () => "word").join(" ");
+    await render(`1. **Title.** ${long}\n\n   ${long}`);
   });
 
   test("fail a label outside an exercise's paragraph start", async () => {

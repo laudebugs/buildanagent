@@ -150,15 +150,18 @@ function checkSteps(item: Element, file: VFile): void {
   if (title !== undefined && isElement(title.children[0], "strong")) {
     title.properties.className = [...classesOf(title), "exercise-title"];
   }
-  // An exercise in one paragraph is not split yet: the rule is for the paragraphs of a split one.
-  if (paragraphs.length < 2) return;
+  const labelled = paragraphs.filter((paragraph) =>
+    paragraph.children.some((node) => isElement(node, "span") && classesOf(node).includes(STEP_LABEL_CLASS)),
+  );
+  for (const paragraph of labelled) paragraph.properties.className = [...classesOf(paragraph), "exercise-step"];
+  // An exercise with no labelled step is not split yet, so its paragraphs keep whatever length they have.
+  if (labelled.length === 0) return;
   for (const paragraph of paragraphs) {
-    const labelled = paragraph.children.some(
-      (node) => isElement(node, "span") && classesOf(node).includes(STEP_LABEL_CLASS),
-    );
-    if (labelled) paragraph.properties.className = [...classesOf(paragraph), "exercise-step"];
-    if (paragraph === title && !labelled) continue;
-    const count = words(textOf(paragraph));
+    // The bold title and a step's label are not part of the step's text.
+    const count = paragraph.children
+      .filter((node) => !(isElement(node, "span") && classesOf(node).includes(STEP_LABEL_CLASS)))
+      .filter((node) => !(paragraph === title && node === title.children[0]))
+      .reduce((sum, node) => sum + words(textOf(node as Element)), 0);
     if (count > MAX_STEP_WORDS) {
       failAt(
         file,
