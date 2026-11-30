@@ -1,1 +1,7 @@
-{}
+{
+  "verify/copilot-sdk": {
+    "clone": "Its runner refuses to run without Linux user and network namespaces (unshare -rn); check:exercise-routes failed here on macOS on 2026-11-30 and has not yet run on Linux.",
+    "sparse": "Its runner refuses to run without Linux user and network namespaces (unshare -rn); check:exercise-routes failed here on macOS on 2026-11-30 and has not yet run on Linux.",
+    "zip": "Its runner refuses to run without Linux user and network namespaces (unshare -rn); check:exercise-routes failed here on macOS on 2026-11-30 and has not yet run on Linux."
+  }
+}
