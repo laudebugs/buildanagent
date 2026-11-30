@@ -23,6 +23,7 @@ const script = () =>
   // #endregion
   check(
     nodes[0] === "model_request" &&
+      nodes.includes("tools") &&
       nodes.at(-1) === "model_request" &&
       nodes.every((node) => node === "model_request" || node === "tools"),
     `"updates" yields one chunk per step: ${nodes.join(", ")}`,

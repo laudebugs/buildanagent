@@ -33,13 +33,8 @@ check(
     ),
   "the tool gets parsed input with defaults",
 );
-check(
-  JSON.stringify(calls) === JSON.stringify([{ city: "Lisbon", unit: "C" }]),
-  "the tool gets the script's Lisbon and C",
-  {
-    script: true,
-  },
-);
+const script = [{ city: "Lisbon", unit: "C" }];
+check(JSON.stringify(calls) === JSON.stringify(script), "the tool gets the script's Lisbon and C", { script: true });
 const kinds = result.messages.map(kind);
 check(
   kinds[0] === "human" && kinds.includes("tool") && kinds.at(-1) === "ai",

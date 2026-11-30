@@ -165,7 +165,7 @@ describe("LangChain's local model", { timeout: BUNDLE_TIMEOUT_MS }, () => {
 });
 
 describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
-  it("runs 02-function-tool.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
+  it("runs 02-function-tool.ts to an answer, holding unscripted checks and skipping the script-only one", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(work, AGENTS, "02-function-tool", bridge);
     expect(error).toBeUndefined();
@@ -175,8 +175,7 @@ describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS
     expect(checks).toContainEqual({ ok: true, message: "execute() received the parsed arguments" });
     expect(checks).toContainEqual({ ok: true, message: "the tool is offered to the model" });
     expect(checks).toContainEqual({ ok: true, message: "the second request carries the tool result" });
-    // The model's answer is its own, not the script's: the check that it ends with an answer holds, and the check of the
-    // scripted words is skipped, not judged.
+    // The model's answer is its own: the check that it ends with an answer holds, and the scripted words are skipped.
     expect(checks).toContainEqual({ ok: true, message: "the loop ends with a non-empty final answer" });
     expect(checks).toContainEqual({
       ok: true,
@@ -187,7 +186,7 @@ describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS
 });
 
 describe("a LangChain listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
-  it("runs 02-tool-loop.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
+  it("runs 02-tool-loop.ts to an answer, holding unscripted checks and skipping the script-only ones", async () => {
     const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(work, LANGCHAIN, "02-tool-loop", bridge);
     expect(error).toBeUndefined();

@@ -90,7 +90,7 @@ check(
 // #region write-run
 await writer.invoke(userTurn("Remember that deploys freeze on Fridays."), config("write"));
 // #endregion
-// The script writes the record under "deploys"; a model chooses its own subject, so the record is found by its namespace.
+// The script writes the record under "deploys"; a model picks its own subject, so find the record by its namespace.
 const written = (await store.search(NAMESPACE))[0];
 const fact = written?.value.fact;
 check(typeof fact === "string" && fact.length > 0, "the write run put the fact in the store");
@@ -115,7 +115,7 @@ check(
   "the recalled record still names its source",
 );
 check(
-  (await store.get(NAMESPACE, written?.key ?? "deploys")) !== null,
+  written !== undefined && (await store.get(NAMESPACE, written.key)) !== null,
   "recalling an unexpired record leaves it in the store",
 );
 
@@ -129,7 +129,7 @@ check(
   "the model never sees the expired fact",
 );
 check(
-  (await store.get(NAMESPACE, written?.key ?? "deploys")) === null,
+  written !== undefined && (await store.get(NAMESPACE, written.key)) === null,
   "the recall tool deleted the expired record from the store",
 );
 check((await store.search(NAMESPACE)).length === 0, "the store holds no record under that namespace");

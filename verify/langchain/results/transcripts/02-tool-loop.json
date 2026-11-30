@@ -129,43 +129,43 @@
     },
     {
       "kind": "check",
-      "line": 36,
+      "line": 37,
       "message": "the tool gets the script's Lisbon and C",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 44,
+      "line": 39,
       "message": "the loop runs a tool call, a tool result and ends on the model's answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 48,
+      "line": 43,
       "message": "human, tool call, tool result, answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 52,
+      "line": 47,
       "message": "the tool result reaches the next model call",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 56,
+      "line": 51,
       "message": "the tool result is the script's Lisbon: 21C",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 57,
+      "line": 52,
       "message": "the loop ends on the model's answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 58,
+      "line": 53,
       "message": "the final answer is the script's exact text",
       "pass": true
     }

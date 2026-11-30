@@ -125,13 +125,13 @@
     },
     {
       "kind": "check",
-      "line": 30,
+      "line": 31,
       "message": "\"updates\" yields a model, a tool and a model chunk for the script's one tool round",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 38,
+      "line": 39,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -154,7 +154,7 @@
     },
     {
       "kind": "response",
-      "line": 38,
+      "line": 39,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -178,7 +178,7 @@
     },
     {
       "kind": "request",
-      "line": 38,
+      "line": 39,
       "model": "model-2",
       "repeated": 2,
       "messages": [
@@ -200,7 +200,7 @@
     },
     {
       "kind": "response",
-      "line": 38,
+      "line": 39,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -215,13 +215,13 @@
     },
     {
       "kind": "check",
-      "line": 44,
+      "line": 45,
       "message": "\"values\" yields growing full states: 1, 2, 3, 4",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 48,
+      "line": 49,
       "message": "the last full state holds the script's four messages",
       "pass": true
     }

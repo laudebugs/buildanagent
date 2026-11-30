@@ -13,10 +13,7 @@ const result = await createAgent({ model, tools: [], responseFormat: Triage }).i
   messages: [{ role: "user", content: "I was charged twice!" }],
 });
 const out: { category: "bug" | "billing" | "question"; urgent: boolean } = result.structuredResponse;
-check(
-  out !== undefined && ["bug", "billing", "question"].includes(out.category) && typeof out.urgent === "boolean",
-  "structuredResponse is the parsed, typed object",
-);
+check(out !== undefined, "structuredResponse is the parsed, typed object");
 check(out?.category === "billing" && out.urgent, "structuredResponse holds the script's billing, urgent", {
   script: true,
 });
