@@ -270,12 +270,17 @@ test("local-frame.ts's check() takes the arguments every harness's check() takes
         return [name === NODE_MARK ? LOCAL_MARK : name, optional === "?", type];
       });
   const node = parameters(readRepo("packages/sdk/examples/lib/check.ts"));
-  assert.deepEqual(node, [
-    ["cond", false, "unknown"],
-    ["msg", false, "string"],
-    [LOCAL_MARK, true, "{ script: boolean }"],
-  ]);
-  assert.deepEqual(parameters(readShim("local-frame.ts")), node);
+  const renamed = `if either file renamed the mark parameter, update NODE_MARK and LOCAL_MARK (${NODE_MARK}, ${LOCAL_MARK})`;
+  assert.deepEqual(
+    node,
+    [
+      ["cond", false, "unknown"],
+      ["msg", false, "string"],
+      [LOCAL_MARK, true, "{ script: boolean }"],
+    ],
+    `the Node check()'s parameters changed; ${renamed}`,
+  );
+  assert.deepEqual(parameters(readShim("local-frame.ts")), node, `local-frame.ts's check() differs; ${renamed}`);
 });
 
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
