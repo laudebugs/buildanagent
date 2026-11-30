@@ -138,6 +138,7 @@ test("resolveModelSet runs SmolLM3 3B and Qwen3 0.6B on the native bridge, and k
   assert.throws(() => resolveModelSet(["smollm3-3b"], "manual", undefined), /pass --bridges and --out/);
   assert.throws(() => resolveModelSet(["smollm3-3b"], "tools", "/tmp/x.jsonl"), /refuses smollm3-3b/);
   assert.throws(() => resolveModelSet(["smollm3-3b"], "manual", "/tmp/x.jsonl"), /only the native bridge/);
+  assert.throws(() => resolveModelSet(["smollm3-3b"], "manual,native", "/tmp/x.jsonl"), /only the native bridge/);
   assert.throws(() => resolveModelSet(["smollm3-3b"], "transformers", "/tmp/x.jsonl"), /no transformers build/);
   assert.ok(!("smollm3-3b" in MORE_MODELS), "--models more stays T81f's six");
 });

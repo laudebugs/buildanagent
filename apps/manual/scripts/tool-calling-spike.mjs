@@ -16,7 +16,8 @@
 // Usage: node apps/manual/scripts/tool-calling-spike.mjs [options]
 //   --models 0.6b,1.7b,4b         the models to run: T81a's Qwen3 sizes (the default), or T81f's by key
 //                                 (lfm2.5-1.2b, minicpm5-2b, ... in MORE_MODELS), or `more` for all of T81f's,
-//                                 smallest first, or smollm3-3b (HERMES_MODELS), which needs --bridges
+//                                 smallest first, or smollm3-3b (HERMES_MODELS), which needs --bridges native
+//                                 and --out, since its build's prompt fits no other bridge
 //   --bridges tools,manual,transformers
 //                                 WebLLM's tools parameter, the manual JSON-mode bridge, and Transformers.js's tools
 //                                 (default: all three for the Qwen3 sizes, manual for T81f's models); `native`, the

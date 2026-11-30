@@ -529,8 +529,8 @@ const triggered =
 
 // The Hermes forced choice. A plain answer is any text without `<tool_call>`: the regex is the complement of "holds
 // <tool_call>", written from the string's matcher. Its states are how much of `<tool_call>` the text ends in; a `<`
-// returns to the first, and any other mismatch to none. HERMES_PREFIX is a proper prefix of `tool_call` after a `<`,
-// and HERMES_MISMATCH a prefix followed by a character that neither continues it nor opens a new `<`. Only the first
+// returns to the first, and any other mismatch to none. HERMES_PREFIX is a prefix of `tool_call` after a `<`, the whole
+// word included, and HERMES_MISMATCH a prefix followed by a character that neither continues it nor opens a new `<`. Only the first
 // character of `<tool_call>` is a `<`, which keeps the matcher this small.
 const HERMES_PREFIX = "(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?)?";
 const HERMES_MISMATCH =
@@ -611,7 +611,7 @@ const toolResponses = (userText: (text: string) => string) => (texts: readonly s
 ];
 
 /**
- * A past Hermes call, as Qwen3's template writes it: the arguments with `tojson`, and a newline before every call but
+ * A past Hermes call, as both Hermes templates write it, Qwen3's and SmolLM3's: the arguments with `tojson`, and a newline before every call but
  * a first one with no text before it.
  */
 function writeHermesCall(call: ChatToolCall, index: number, text: string): string {

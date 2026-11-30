@@ -72,7 +72,7 @@ On our reading, a trained format together with a forced choice helped Qwen3 0.6B
 
 Both models passed the offline text test and the token check before the screen. The guard ran the screen from 70% free memory and never stopped it.
 
-Evidence: [the report's section](../../research/book/more-small-models-for-the-playground.md#with-a-trained-format-and-a-forced-choice-smollm3-3b-finished-14-of-19-and-qwen3-06b-9-of-19-so-neither-gets-the-full-measurement), its fact-check rows T81i-1 to T81i-25, [`results-hermes-check.jsonl`](../../research/book/tool-calling-spike-run/results-hermes-check.jsonl) and [`summary-hermes-check.txt`](../../research/book/tool-calling-spike-run/summary-hermes-check.txt).
+Evidence: [the report's section](../../research/book/more-small-models-for-the-playground.md#with-a-trained-format-and-a-forced-choice-smollm3-3b-finished-14-of-19-and-qwen3-06b-9-of-19-so-neither-gets-the-full-measurement), its fact-check rows T81i-1 to T81i-28, [`results-hermes-check.jsonl`](../../research/book/tool-calling-spike-run/results-hermes-check.jsonl) and [`summary-hermes-check.txt`](../../research/book/tool-calling-spike-run/summary-hermes-check.txt).
 
 ## Definition of done
 
