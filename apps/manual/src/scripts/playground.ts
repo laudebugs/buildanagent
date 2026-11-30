@@ -40,6 +40,7 @@ import {
   exerciseCard,
   showExerciseButton,
 } from "./playground-exercises.js";
+import { type CardTarget, ListingCards } from "./playground-listing-card.js";
 import { type ListingChoice, ListingPicker } from "./playground-listing-picker.js";
 import { controllerFor, LOCAL_HARNESSES, type ModelController, runListing } from "./playground-model.js";
 import { nextTabIndex, selectTab } from "./tab-keys.js";
@@ -372,6 +373,10 @@ class Panel {
   readonly #openers = new Set<HTMLElement>();
   /** Every group of the page's listings that has a runnable one, in page order: what the listing picker offers. */
   #groups: Group[] = [];
+  /** The group the panel shows now, or undefined while it is closed. */
+  #shown: Group | undefined;
+  readonly #cards = new ListingCards();
+  readonly #targets = new WeakMap<HTMLElement, CardTarget>();
   #opener: HTMLElement | null = null;
   #width: number;
 
@@ -569,6 +574,39 @@ class Panel {
       this.#syncModel(first);
     }
     this.#sdkGroup.hidden = group.length < 2;
+    this.#shown = group;
+    this.#syncCards();
+  }
+
+  /**
+   * While the panel sits beside the chapter and shows a listing, the chapter holds a card in place of that listing. A
+   * folded, widened or covering panel leaves the listing in place, because the reader cannot see it in the panel then.
+   */
+  #syncCards(): void {
+    const root = document.documentElement;
+    const beside =
+      !this.root.hidden &&
+      root.dataset.playgroundFolded === undefined &&
+      root.dataset.playgroundWide === undefined &&
+      docks(window.innerWidth);
+    const group = this.#shown;
+    // Keyed by the group's first figure, which the page keeps, not by the group, which open() builds afresh.
+    let target = group === undefined ? undefined : this.#targets.get(group[0].figure);
+    if (group !== undefined && target === undefined) {
+      target = cardTarget(group);
+      this.#targets.set(group[0].figure, target);
+    }
+    this.#cards.sync(target, beside);
+  }
+
+  /** Scrolls to the card that stands in for `target` when a card does. The browser cannot scroll to a hidden listing. */
+  reveal(target: Element): boolean {
+    return this.#cards.reveal(target);
+  }
+
+  /** Whether the chapter's card now stands in for `figure`, so the listing is not on the page to see. */
+  conceals(figure: Element): boolean {
+    return this.#cards.conceals(figure);
   }
 
   /**
@@ -584,6 +622,8 @@ class Panel {
   }
 
   close(): void {
+    this.#shown = undefined;
+    this.#cards.reset();
     this.root.hidden = true;
     delete document.documentElement.dataset.playgroundOpen;
     delete document.documentElement.dataset.playgroundWide;
@@ -717,6 +757,7 @@ class Panel {
     for (const child of document.body.children) {
       if (child !== this.root) (child as HTMLElement).inert = covers;
     }
+    this.#syncCards();
   }
 
   /** Arrow keys move the divider: left widens the playground, right narrows it; Home and End go to the limits. */
@@ -749,6 +790,19 @@ class Panel {
     this.#divider.addEventListener("pointerup", stop);
     this.#divider.addEventListener("pointercancel", stop);
   }
+}
+
+/** What the chapter's card says about `group`: the picker's number and name for it, then its file or its tabs' names. */
+function cardTarget(group: Group): CardTarget {
+  const [first, ...rest] = group;
+  const caption = first.figure.querySelector(".listing__caption") ?? first.figure;
+  const path = textOf(caption, ".listing__path") || first.file;
+  const meta =
+    rest.length === 0
+      ? [path, textOf(caption, ".listing__lines")].filter(Boolean).join(" · ")
+      : `${group.length} SDKs: ${group.map(nameOf).join(", ")}`;
+  const { number, name } = choiceOf(group);
+  return { figures: [first.figure, ...rest.map((listing) => listing.figure)], text: { number, title: name, meta } };
 }
 
 /** A "Try it" button for a runnable listing's caption; its accessible name starts with the words it shows. */
@@ -823,6 +877,11 @@ async function start(): Promise<void> {
   for (const listing of runnable) {
     listing.figure.querySelector(".listing__caption")?.append(tryButton(listing, panel));
   }
+  // Whether the reader can see `figure`, or sees the selected tab of the card that stands in for its tab block: a closed
+  // tab's listing is never the one the header's button opens.
+  const onPage = (figure: HTMLElement) =>
+    figure.offsetParent !== null ||
+    (panel.conceals(figure) && figure.closest<HTMLElement>(".tabs__panel")?.hidden !== true);
   // The header's Playground button and, on a phone, the toolbar's Try it button.
   const openers =
     first === undefined ? [] : [...document.querySelectorAll<HTMLButtonElement>("[data-playground-button]")];
@@ -831,7 +890,7 @@ async function start(): Promise<void> {
     panel.register(opener);
     // The first runnable listing the reader can see, so a closed tab's listing is never the one that opens.
     opener.addEventListener("click", () => {
-      const listing = runnable.find((each) => each.figure.offsetParent !== null) ?? first;
+      const listing = runnable.find((each) => onPage(each.figure)) ?? first;
       if (listing !== undefined) panel.open(listing, opener);
     });
   }
@@ -840,6 +899,29 @@ async function start(): Promise<void> {
     if (hasExample(manifest, entry)) panel.register(entry.button);
   }
   if (first !== undefined) addNote(first);
+  // A link into this page to a listing the playground shows scrolls to the listing's card, which stands where the
+  // listing was. The browser still follows the link, so the address and history update. Clicks that open the link
+  // elsewhere, download it or were already handled by another script are left alone, as in tabs.ts.
+  const toCard = (hash: string): boolean => {
+    let id: string;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      // A malformed escape in a link is not a target.
+      return false;
+    }
+    const target = id === "" ? null : document.getElementById(id);
+    return target !== null && panel.reveal(target);
+  };
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href*='#']") : null;
+    if (!link || link.hasAttribute("download") || (link.target !== "" && link.target !== "_self")) return;
+    if (link.pathname === window.location.pathname && link.origin === window.location.origin) toCard(link.hash);
+  });
+  // Going back or forward to a listing's address, with the panel docked on it, finds the card too.
+  window.addEventListener("hashchange", () => toCard(window.location.hash));
 }
 
 void start();
