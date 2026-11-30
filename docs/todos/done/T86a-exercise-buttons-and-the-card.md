@@ -44,7 +44,7 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - **The paragraph split.** A long exercise splits into short paragraphs, one per step, each labelled in small caps (Predict, Run, Change, Answer), with the exercise's title in bold. No step runs past 60 words, and T86b applies the same rule.
 - **The exercise card.** The playground opened from an exercise shows a collapsible card with the exercise's steps and a "Back to the exercise" link. The file is editable and has a "Reset file" button, which is the editor's Reset button from [T80b](../done/T80b-playground-editor.md) shown in the card. The results show the reader's own new checks beside the file's own.
 - **The wording of "Run `pnpm test`".** It becomes "Press Run", and the clone-and-terminal route moves to one closing line. Board 6 of the canvas shows this wording, and the owner saw it on 2026-11-28. The exact words are a proposal, and each chapter's writing review settles them.
-- **On a phone: moved to T84 (the owner's choice, 2026-11-30).** T86a ships without the phone sheet, so on a narrow screen the button does what "Try it" does today. [T84](../done/T84-playground-phone-sheet.md) makes the exercise button open the sheet, where only the scripted model applies and the larger models read "On a computer".
+- **On a phone: moved to T84 (the owner's choice, 2026-11-30).** T86a ships without the phone sheet, so on a narrow screen the button does what "Try it" does today. [T84](../done/T84-playground-phone-sheet.md) found that the exercise button opens the sheet as it is, where only the scripted model applies and the larger models read "On a computer".
 - **Chapter 3, `tools.md`**, reworded and split as above.
 
 **Out of scope**

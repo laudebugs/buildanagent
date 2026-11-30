@@ -210,6 +210,51 @@ async function checkTheme(browser, origin, colorScheme) {
   await context.close();
 }
 
+/** An exercise's "Edit & run" button opens the sheet on its file, with the exercise card, and the card brings the reader back. */
+async function checkExercise(browser, origin, colorScheme) {
+  const context = await phone(browser, colorScheme);
+  const page = await context.newPage();
+  await page.goto(`${origin}${CHAPTER}`);
+  const button = page.locator("button.exercise-run:not([hidden])").first();
+  await button.waitFor();
+  await button.tap();
+  await page.waitForSelector("#playground:not([hidden])");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.playgroundSheet),
+    "true",
+    "the exercise opens the sheet",
+  );
+  const card = page.locator("#playground .exercise-card");
+  assert.match(
+    (await card.locator(".exercise-card__label").textContent()) ?? "",
+    /^Exercise 3\.1$/,
+    "the sheet shows the exercise card",
+  );
+  assert.ok((await card.locator(".exercise-card__step").count()) >= 1, "the card holds the steps");
+  await page.locator("#playground .cm-content").first().waitFor({ timeout: 30_000 });
+  assert.ok(await noSideways(page), "the sheet with the exercise has no sideways scroll");
+  await page.locator("#playground .playground-models__toggle").first().tap();
+  assert.equal(
+    (await page
+      .locator(
+        "#playground .playground-models__option[data-model]:not([data-model=scripted])[data-state='On a computer']",
+      )
+      .count()) >= 2,
+    true,
+    'the exercise\'s picker marks the local models "On a computer"',
+  );
+  await page.keyboard.press("Escape");
+  // Back to the exercise: the sheet covers the exercise, so it closes and focus returns to the button.
+  await page.locator("#playground .exercise-card__back").tap();
+  await page.waitForSelector("#playground", { state: "hidden" });
+  assert.equal(
+    await button.evaluate((node) => node === document.activeElement),
+    true,
+    "Back to the exercise returns focus to the button that opened the sheet",
+  );
+  await context.close();
+}
+
 /** The screen decides what is a phone: sideways is still a phone, and a tablet is not. */
 async function checkScreens(browser, origin) {
   const picker = async (geometry) => {
@@ -248,7 +293,10 @@ export async function checkPlaygroundPhone(playwright) {
   const { origin, close } = await serveBook(() => dist);
   const browser = await playwright.chromium.launch({ env: browserEnv });
   try {
-    for (const scheme of ["light", "dark"]) await checkTheme(browser, origin, scheme);
+    for (const scheme of ["light", "dark"]) {
+      await checkTheme(browser, origin, scheme);
+      await checkExercise(browser, origin, scheme);
+    }
     await checkScreens(browser, origin);
   } finally {
     await browser.close();

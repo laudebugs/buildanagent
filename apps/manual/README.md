@@ -1020,6 +1020,7 @@ In the light theme and then the dark, the check opens Chapter 3 (`/tools/`) with
 - Run finishes the open tab against the scripted model, and a tap and a keystroke in the editor change the listing;
 - a short, slow drag on the handle settles the sheet back, and a long drag and a quick flick close it;
 - the chapter does not scroll behind the open sheet, a tap on the scrim closes the sheet, and so does Close, which returns focus to Try it;
+- an exercise's "Edit & run" button opens the sheet with the exercise card and the editor, the picker there marks the local models "On a computer", and "Back to the exercise" closes the sheet and returns focus to the button;
 - a phone held sideways still lists the local models as "On a computer", and a tablet's screen lists them as on offer.
 
 The check does not measure a phone's memory, GPU or browser chrome. No real phone has run it.
@@ -1032,7 +1033,7 @@ The device decides which models a reader gets, not the window. A phone is a touc
 
 Qwen3 0.6B, the one model small enough for a phone, failed T81a's measurement, so a phone has no local model to offer. The picker there offers the scripted model and greys out Qwen3 1.7B and 4B as "On a computer". The status line says why: "The local models are too large for a phone, so they run on a computer." A phone ignores a local model that a computer chose, and the choice stays in storage for the computer. The page never asks a phone's browser for a GPU, and no request fetches a model or its worker.
 
-The editor works in the sheet: a tap in the marked lines puts the cursor there, and a keystroke changes the listing.
+The editor works in the sheet: a tap in the marked lines puts the cursor there, and a keystroke changes the listing. An exercise's button opens the sheet on the exercise's file, with the exercise card above the editor, and the card's "Back to the exercise" closes the sheet.
 
 ### The playground edits the listing's lines and checks them with TypeScript
 
