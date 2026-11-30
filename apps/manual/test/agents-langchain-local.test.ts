@@ -1,24 +1,19 @@
 // The OpenAI Agents SDK's and LangChain's local models (book plan BK25): the models that openai-agents-testing.ts and
 // langchain-check.ts hand an example in a run against the model on the reader's device. The code under test imports
 // packages that resolve only from each harness's node_modules, so each test bundles it with esbuild from there, as the
-// playground's build does, and imports the bundle. The engine is a stand-in that replays Qwen3 1.7B's recorded output
-// on the weather tool loop (recorded-tool-loop.ts) through the manual JSON bridge; no engine runs and nothing leaves
+// playground's build does, and imports the bundle. The engine is local-listing.ts's stand-in, which replays Qwen3
+// 1.7B's recorded output on the weather tool loop through the manual JSON bridge; no engine runs and nothing leaves
 // the process.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { buildOptions, harnessOf } from "../src/playground/bundle.js";
-import { MAX_OUTPUT_TOKENS } from "../src/playground/local-model/engine-service.js";
+import { afterAll, describe, expect, it } from "vitest";
 import { createLocalFetch, type LocalFetch } from "../src/playground/local-model/fetch-shim.js";
-import { manualBridge } from "../src/playground/local-model/manual-bridge.js";
-import type { BridgeResult, ChatRequest, EngineRequest } from "../src/playground/local-model/types.js";
-import { LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
-import { recordedToolLoop } from "./recorded-tool-loop.js";
+import { type FrameModel, LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
+import { RECORDED_ANSWER, replayBridge, repoRoot, runListing } from "./local-listing.js";
 
-const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const shims = fileURLToPath(new URL("../src/playground/shims/", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "manual-agents-langchain-local-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -29,39 +24,8 @@ const CHAT_COMPLETIONS = `POST ${LOCAL_BASE_URL}/chat/completions`;
 // Each test bundles an SDK with esbuild first, which takes longer than Vitest's 5 s default while the whole suite runs.
 const BUNDLE_TIMEOUT_MS = 60_000;
 
-type Local = { id: string; complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> };
-
-const RECORDED = recordedToolLoop();
-/** The recorded answer's text, "The weather in Lisbon is 21°C.", which no listing's scripted answer matches. */
-const RECORDED_ANSWER = (JSON.parse(RECORDED.answer.slice(RECORDED.answer.indexOf("{"))) as { text: string }).text;
-
-/**
- * The manual bridge over a stand-in engine that replays the recorded output: the tool call until a tool's result is
- * in the conversation, then the answer. The recording calls our SDK's `weather` tool, so the call is renamed to the
- * tool these listings offer; its arguments, `{ city: "Lisbon", unit: "C" }`, are the model's own. It keeps each
- * request the engine received.
- */
-function replayBridge() {
-  const call = RECORDED.call.replace('"name": "weather"', '"name": "get_weather"');
-  if (call === RECORDED.call) throw new Error("the recorded tool call no longer names the weather tool");
-  const engineRequests: EngineRequest[] = [];
-  const bridge = manualBridge(
-    async (request) => {
-      engineRequests.push(request);
-      const last = request.messages.at(-1)?.content ?? "";
-      const content = last.includes("<tool_response") ? RECORDED.answer : call;
-      return {
-        choices: [{ message: { content }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 200, completion_tokens: 30, total_tokens: 230 },
-      };
-    },
-    { maxTokens: MAX_OUTPUT_TOKENS },
-  );
-  return { bridge, engineRequests };
-}
-
 /** A `fetch` that records each request's method and URL, then hands it to the local fetch shim over `bridge`. */
-function recordingFetch(bridge: { complete: Local["complete"] }) {
+function recordingFetch(bridge: { complete: FrameModel["complete"] }) {
   const seen: string[] = [];
   const shim = createLocalFetch({ bridge: { name: "test", complete: bridge.complete }, baseURL: LOCAL_BASE_URL });
   const fetch: LocalFetch = async (input, init) => {
@@ -90,7 +54,7 @@ async function loadBundle<T>(harness: string, name: string, contents: string): P
 }
 
 interface Agents {
-  localAgentsModel(local: Local, fetch: LocalFetch): unknown;
+  localAgentsModel(local: FrameModel, fetch: LocalFetch): unknown;
   Agent: new (options: Record<string, unknown>) => unknown;
   Runner: new (
     options: Record<string, unknown>,
@@ -113,7 +77,7 @@ const loadAgents = () =>
 
 interface LangChain {
   localChatModel(
-    local: Local,
+    local: FrameModel,
     fetch: LocalFetch,
   ): { _generate(messages: unknown[], options: object): Promise<unknown> };
   createAgent(options: Record<string, unknown>): {
@@ -200,54 +164,10 @@ describe("LangChain's local model", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   });
 });
 
-/** What a listing did in a local run: the requests its model received, its checks and what it logged. */
-interface ListingRun {
-  readonly models: ChatRequest[];
-  readonly checks: { ok: boolean; message: string }[];
-  readonly error?: unknown;
-}
-
-/**
- * Bundles an example as the playground's build bundles it, with the harness's stand-ins in place of its lib/check and
- * its testing module, and runs it against `bridge` as the frame's model.
- */
-async function runListing(harness: string, name: string, bridge: { complete: Local["complete"] }): Promise<ListingRun> {
-  const file = join(work, `${harness.replace("/", "-")}-${name}.mjs`);
-  const result = await build({
-    ...buildOptions(repoRoot, harness, harnessOf(harness)),
-    entryPoints: [join(repoRoot, harness, "examples", `${name}.ts`)],
-    outfile: file,
-  });
-  writeFileSync(file, result.outputFiles[0]?.text ?? "");
-  const models: ChatRequest[] = [];
-  const checks: { ok: boolean; message: string }[] = [];
-  const frame = globalThis as { __manualPlayground?: unknown };
-  frame.__manualPlayground = {
-    check: (ok: boolean, message: string) => checks.push({ ok, message }),
-    model: {
-      id: "qwen3-1.7b",
-      complete: (request: ChatRequest, signal?: AbortSignal) => {
-        models.push(request);
-        return bridge.complete(request, signal);
-      },
-    },
-  };
-  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-  try {
-    await import(/* @vite-ignore */ pathToFileURL(file).href);
-    return { models, checks };
-  } catch (error) {
-    return { models, checks, error };
-  } finally {
-    log.mockRestore();
-    delete frame.__manualPlayground;
-  }
-}
-
 describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   it("runs 02-function-tool.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
     const { bridge } = replayBridge();
-    const { models, checks, error } = await runListing(AGENTS, "02-function-tool", bridge);
+    const { models, checks, error } = await runListing(work, AGENTS, "02-function-tool", bridge);
     expect(error).toBeUndefined();
     expect(models).toHaveLength(2);
     expect(models.every((request) => request.tools?.[0]?.function.name === "get_weather")).toBe(true);
@@ -263,7 +183,7 @@ describe("an OpenAI Agents listing in a local run", { timeout: BUNDLE_TIMEOUT_MS
 describe("a LangChain listing in a local run", { timeout: BUNDLE_TIMEOUT_MS }, () => {
   it("runs 02-tool-loop.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
     const { bridge } = replayBridge();
-    const { models, checks, error } = await runListing(LANGCHAIN, "02-tool-loop", bridge);
+    const { models, checks, error } = await runListing(work, LANGCHAIN, "02-tool-loop", bridge);
     expect(error).toBeUndefined();
     expect(models).toHaveLength(2);
     expect(models.every((request) => request.tools?.[0]?.function.name === "get_weather")).toBe(true);

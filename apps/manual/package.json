@@ -49,7 +49,7 @@
     "model-sizes": "tsx scripts/model-sizes.ts",
     "native-tokens": "tsx scripts/native-tokens-check.mjs",
     "anatomy:css": "tsx scripts/generate-anatomy-css.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p src/playground/shims/tsconfig.json && tsc -p src/playground/shims/tsconfig.vercel-ai-sdk.json && tsc -p src/playground/shims/tsconfig.openai-agents-sdk.json && tsc -p src/playground/shims/tsconfig.langchain.json && tsc -p spikes/tool-calling/example-shims/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/playground/shims/tsconfig.json && tsc -p src/playground/shims/tsconfig.vercel-ai-sdk.json && tsc -p src/playground/shims/tsconfig.openai-agents-sdk.json && tsc -p src/playground/shims/tsconfig.langchain.json && tsc -p src/playground/shims/tsconfig.google-adk.json && tsc -p src/playground/shims/tsconfig.google-adk-check.json && tsc -p spikes/tool-calling/example-shims/tsconfig.json",
     "test": "vitest run && node --test scripts/*.test.mjs && tsx scripts/switch-report.ts",
     "check:playground-editor": "node scripts/playground-editor-check.mjs"
   },

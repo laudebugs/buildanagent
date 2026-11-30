@@ -14,7 +14,14 @@ import { EXCLUDED_FOLDERS, isExcluded, listFiles } from "../scripts/offline-buil
 import { checkName, previewHeaders } from "../scripts/stage-dist.mjs";
 import { type Book, loadBook } from "../src/book/load.js";
 import { PASSED_THROUGH } from "../src/offline/worker.js";
-import { analyseAll, buildPlayground, mapLimited, playgroundSources, REPLAY_ONLY } from "../src/playground/build.js";
+import {
+  analyseAll,
+  buildPlayground,
+  failureOf,
+  mapLimited,
+  playgroundSources,
+  REPLAY_ONLY,
+} from "../src/playground/build.js";
 import {
   analyseExample,
   bundleHarness,
@@ -146,6 +153,7 @@ const STAND_INS = [
   ["ai-sdk-check.ts", "verify/vercel-ai-sdk"],
   ["openai-agents-check.ts", "verify/openai-agents-sdk"],
   ["langchain-check.ts", "verify/langchain"],
+  ["google-adk-check.ts", "verify/google-adk"],
 ] as const;
 
 test("every playground harness has a stand-in, and each is listed here", () => {
@@ -204,11 +212,12 @@ function declarationsOf(text: string, names: readonly string[]): Map<string, str
   const file = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true);
   const found = new Map<string, string>();
   for (const statement of file.statements) {
-    const declared = ts.isFunctionDeclaration(statement)
-      ? statement.name?.text
-      : ts.isVariableStatement(statement)
-        ? statement.declarationList.declarations.map((d) => (ts.isIdentifier(d.name) ? d.name.text : "")).join()
-        : undefined;
+    const declared =
+      ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isTypeAliasDeclaration(statement)
+        ? statement.name?.text
+        : ts.isVariableStatement(statement)
+          ? statement.declarationList.declarations.map((d) => (ts.isIdentifier(d.name) ? d.name.text : "")).join()
+          : undefined;
     if (declared !== undefined && names.includes(declared)) found.set(declared, tokensOf(statement, file));
   }
   return found;
@@ -216,12 +225,14 @@ function declarationsOf(text: string, names: readonly string[]): Map<string, str
 
 const readRepo = (path: string) => readFileSync(join(repoRoot, path), "utf8");
 const readShim = (name: string) => readFileSync(join(app, "src", "playground", "shims", name), "utf8");
-// The line of frame-check.ts's check() that reports to the frame, which only the browser has, and the two lines of
-// ai-sdk-check.ts's scripted() that hand a local run to the frame's model, where the Node module hands a live run on.
+// The line of frame-check.ts's check() that reports to the frame, which only the browser has, the two lines of
+// ai-sdk-check.ts's scripted() that hand a local run to the frame's model, where the Node module hands a live run on,
+// and the line of google-adk-check.ts's ScriptedLlm that swaps its script for the frame's model.
 const withoutSink = (text: string) =>
   text
     .replace(/^.*globalThis\.__manualPlayground.*\n/m, "")
-    .replace(/^.*const local = frameModel\(\);\n.*if \(local !== undefined\) return.*\n/m, "");
+    .replace(/^.*const local = frameModel\(\);\n.*if \(local !== undefined\) return.*\n/m, "")
+    .replace(/^.*this\.script = localScript\(script\);\n/m, "");
 // The AI SDK's scripted() hands a live run to a real provider, and its default usage is marked as a placeholder for
 // the transcript recorder; the browser has neither.
 const withoutLive = (text: string) =>
@@ -240,6 +251,26 @@ const COPIES = [
   ],
   ["openai-agents-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["runner"]],
   ["langchain-check.ts", "verify/langchain/examples/lib/check.ts", ["kind", "text"]],
+  ["frame-check.ts", "verify/google-adk/examples/lib/check.ts", ["check"]],
+  [
+    "google-adk-check.ts",
+    "verify/google-adk/examples/lib/check.ts",
+    [
+      "Script",
+      "ScriptedLlm",
+      "seq",
+      "callTool",
+      "say",
+      "lastParts",
+      "afterTool",
+      "offered",
+      "userText",
+      "turn",
+      "texts",
+      "calls",
+      "responses",
+    ],
+  ],
 ] as const;
 
 for (const [shim, node, names] of COPIES) {
@@ -252,6 +283,13 @@ for (const [shim, node, names] of COPIES) {
     }
   });
 }
+
+test("the picker's LOCAL_HARNESSES names every harness the playground bundles", () => {
+  const source = readFileSync(join(app, "src", "scripts", "playground-model.ts"), "utf8");
+  const list = /LOCAL_HARNESSES[^=]*= new Set\(\[([^\]]*)\]/.exec(source)?.[1] ?? "";
+  const named = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]).sort();
+  assert.deepEqual(named, [...PLAYGROUND_HARNESSES.keys()].sort());
+});
 
 test("the stand-in reports runs under the model id the Node transcripts record", () => {
   const stand = readFileSync(join(app, "src", "playground", "shims", "sdk-check.ts"), "utf8");
@@ -282,6 +320,7 @@ for (const [path, harness] of [
   ["verify/vercel-ai-sdk/examples/02-tool-loop.ts", "verify/vercel-ai-sdk"],
   ["verify/openai-agents-sdk/examples/02-function-tool.ts", "verify/openai-agents-sdk"],
   ["verify/langchain/examples/05-thread-memory.ts", "verify/langchain"],
+  ["verify/google-adk/examples/01-function-tool.ts", "verify/google-adk"],
 ] as const) {
   test(`${path} bundles with no Node built-in and with the version ${harness} pins`, async () => {
     const analysis = await analyseExample(repoRoot, { path, harness });
@@ -290,6 +329,18 @@ for (const [path, harness] of [
     assert.equal(analysis.resolvedVersion, pinnedVersion(harness, main));
   });
 }
+
+test("an example that fails to bundle is skipped with esbuild's first error, which names the cause", async () => {
+  // Google ADK's A2A example imports server helpers that only ADK's Node entry exports.
+  const example = { path: "verify/google-adk/examples/09-a2a-delegation.ts", harness: "verify/google-adk" };
+  const error = await analyseExample(repoRoot, example).then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  assert.match(failureOf(error), /^No matching export in ".*index_web\.js" for import "/);
+  assert.equal(failureOf(new Error("plain")), "plain");
+  assert.equal(failureOf("text"), "text");
+});
 
 test("an example that needs a Node built-in is found out", async () => {
   const example = { path: "packages/sdk/examples/11-charge-crash-resume.ts", harness: "packages/sdk" };

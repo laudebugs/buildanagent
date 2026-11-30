@@ -1,0 +1,17 @@
+{
+  // Checks google-adk-check.ts as tsconfig.google-adk.json checks google-adk-local.ts, but under the harness's own
+  // base config rather than the packages' stricter one: the file copies ScriptedLlm verbatim from the harness's
+  // lib/check.ts, whose parameter property and cast the packages' flags reject. google-adk-local.ts, which it imports,
+  // also passes the stricter config.
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "customConditions": [],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": {
+      "@google/adk": ["../../../../../verify/google-adk/node_modules/@google/adk/dist/types/index_web.d.ts"],
+      "*": ["../../../../../verify/google-adk/node_modules/*"]
+    }
+  },
+  "include": ["google-adk-check.ts"]
+}

@@ -88,7 +88,7 @@ Vitest tests beside the build module for the plugin, the stand-in and the `node:
 
 ## Outcome
 
-The runner works for our SDK's examples. [`apps/manual/README.md`](../../../apps/manual/README.md#the-playground-runs-four-harnesses-examples-in-a-sandboxed-frame) describes it, and the book plan's BK25 records the result.
+The runner works for our SDK's examples. [`apps/manual/README.md`](../../../apps/manual/README.md#the-playground-runs-five-harnesses-examples-in-a-sandboxed-frame) describes it, and the book plan's BK25 records the result.
 
 - **What it bundles.** As of 2026-11-28 the build bundles 26 examples of `packages/sdk` and skips 3, each with its reason in `dist/playground/manifest.json`: `11-charge-crash-resume.ts` imports `node:http`, and `charge-tool.ts` and `lib/check.ts` are helper modules. The examples share chunks of the SDK and zod, so `dist/playground/` is about 712 KB, against about 15 MB without sharing.
 - **The offline decision.** The playground is excluded. `EXCLUDED_FOLDERS` in `offline-build.mjs` lists `playground/`, so saving the book never downloads the bundles, and a test checks it.
