@@ -55,11 +55,11 @@ export interface ModelReport {
   /** How many tool calls its replies made, counted one by one. */
   readonly toolCalls: number;
   /**
-   * How many tool calls the harness refused for bad arguments. It is absent when the harness gives no exact signal for
-   * that, so the page then says nothing of whether the calls were valid.
+   * How many tool calls the harness refused, for bad arguments or a tool it does not have. It is absent when the
+   * harness gives no exact signal for both, so the page then says nothing of whether the calls were valid.
    */
   readonly badCalls?: number;
-  /** True when the loop ended on the model's answer, not on a tool call or an early stop. */
+  /** True when the model's last reply was an answer, not a tool call; `stopped` says whether the loop stopped early. */
   readonly answered: boolean;
   /** The text of the last answer that was not a tool call, when there was one. */
   readonly lastAnswer?: string;

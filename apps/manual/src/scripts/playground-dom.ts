@@ -67,11 +67,14 @@ function toolCallsOf(model: ModelReport): string {
 /**
  * What the local model did in the loop: its model calls, its tool calls and what its last reply was, such as
  * "3 model calls, 2 tool calls, all valid, ending in an answer" or "5 model calls, 5 tool calls, ending on a tool
- * call".
+ * call". A run with `stopped` set gets no ending, since its last reply need not say how the loop went: the model
+ * answered without calling a tool, or a reply was cut off or unreadable, even if a later one recovered. The report box
+ * says why instead.
  */
 function loopOf(model: ModelReport): string {
-  const ending = model.answered ? "in an answer" : "on a tool call";
-  return `${modelCalls(model.calls)}, ${toolCallsOf(model)}, ending ${ending}`;
+  const loop = `${modelCalls(model.calls)}, ${toolCallsOf(model)}`;
+  if (model.stopped !== undefined) return loop;
+  return `${loop}, ending ${model.answered ? "in an answer" : "on a tool call"}`;
 }
 
 /** The sentence for a finished run against a local model: what the model did, then how the checks went. */

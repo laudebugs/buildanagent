@@ -329,16 +329,17 @@ export async function checkLocalModel(playwright, { channel } = {}) {
     }
 
     // 2d. A listing with script-only checks: the stub calls the tool once, with arguments the schema refuses, then
-    // answers, so the summary calls that one call not valid. The checks that read the script's exchange are skipped and
-    // counted apart. Two of the rest hold, and
-    // "execute() ran, and only for valid calls" does not, since execute() never ran, so all three labels show.
+    // answers, so the summary calls that one call not valid. The checks that read the script's exchange are skipped
+    // and counted apart. Of the rest, two hold and "execute() ran, and only for valid calls" does not, since execute()
+    // never ran, so all three labels show.
     {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter: "/tools/" });
       const tab = await openListing(session.page, ORDER_LISTING);
       const outcome = await run(tab);
-      assert.match(
+      assert.equal(
         outcome.status,
-        /^Finished against Qwen3 1\.7B on this device: 2 model calls, 1 tool call, not valid, ending in an answer\. 2 checks held, 1 not held, 7 script only\.$/,
+        "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, not valid, ending in an answer. " +
+          "2 checks held, 1 not held, 7 script only.",
         outcome.report,
       );
       const verdicts = await tab.locator(".playground__check .playground__verdict").allTextContents();

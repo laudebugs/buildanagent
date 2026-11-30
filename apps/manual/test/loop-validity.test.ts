@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 // A relative import, as in local-model-engine.test.ts: `@buildanagent/gateway/testing` brings in a mock server.
 import { markMockTransport } from "../../../packages/gateway/src/request-policy.js";
 import type { ModelReport, PlaygroundRun } from "../src/playground/host.js";
-import { badArgumentsText, loopWatch } from "../src/playground/local-model/failures.js";
+import { loopWatch, refusedCallTexts } from "../src/playground/local-model/failures.js";
 import { createLocalFetch } from "../src/playground/local-model/fetch-shim.js";
 import { bridgeResultOf, idFactory } from "../src/playground/local-model/messages.js";
 import type { BridgeResult, ChatRequest, JsonObject } from "../src/playground/local-model/types.js";
@@ -49,7 +49,9 @@ type Call = { readonly name: string; readonly arguments: JsonObject };
 /** One scripted reply: the tool calls it makes, or the answer it gives. */
 type Step = readonly Call[] | string;
 
-/** A frame model that replies with `steps` in turn, through the bridges' own reply builder, and keeps every exchange. */
+/**
+ * A frame model that replies with `steps` in turn, through the bridges' own reply builder, and keeps every exchange.
+ */
 function scripted(steps: readonly Step[]) {
   const requests: ChatRequest[] = [];
   const results: BridgeResult[] = [];
@@ -79,7 +81,7 @@ function scripted(steps: readonly Step[]) {
   /** The tool results the second request carried: what the SDK told the model of the first reply's calls. */
   const toolResults = () =>
     (requests[1]?.messages ?? []).flatMap((message) => (message.role === "tool" ? [message.content] : []));
-  return { local, requests, summary, toolResults };
+  return { local, requests, results, summary, toolResults };
 }
 
 const ANSWER = "The weather in Lisbon is 21°C.";
@@ -87,6 +89,12 @@ const ANSWER = "The weather in Lisbon is 21°C.";
 const BAD_CALL: Step[] = [[{ name: "weather", arguments: { city: 5 } }], ANSWER];
 const GOOD_CALL: Step[] = [[{ name: "weather", arguments: { city: "Lisbon" } }], ANSWER];
 const TOOL_FAILURE = "the weather service is down";
+// A call to a tool no harness here has.
+const UNKNOWN_CALL: Step[] = [[{ name: "forecast", arguments: { city: "Lisbon" } }], ANSWER];
+
+/** Whether `harness`'s refusal patterns mark `text` as a refused call. */
+const refused = (harness: string, text: string) =>
+  refusedCallTexts(harness)?.some((pattern) => pattern.test(text)) ?? false;
 
 /** Our SDK's run over `local`, with a weather tool that throws when `fails`. */
 async function runOurSdk(local: FrameModel, fails = false) {
@@ -161,7 +169,9 @@ interface Adk {
   z: Zod;
 }
 
-/** A harness's local-model shim and the SDK parts these tests call, bundled from that harness as the frame runs them. */
+/**
+ * A harness's local-model shim and the SDK parts these tests call, bundled from that harness as the frame runs them.
+ */
 function loader<T>(harness: string, shim: string, sdk: string) {
   let loaded: Promise<T> | undefined;
   return () =>
@@ -279,12 +289,12 @@ async function rejectionAndFailure(harness: string, runHarness: (local: FrameMod
 describe("each harness's text for a call whose arguments fail the tool's schema", {
   timeout: BUNDLE_TIMEOUT_MS,
 }, () => {
-  it("our SDK: 'Error: The arguments for tool … are invalid:', and a tool's own error reads otherwise", async () => {
+  it("our SDK: 'Error: The arguments for tool … are invalid:', unlike a tool's own error", async () => {
     const texts = await rejectionAndFailure("packages/sdk", runOurSdk);
     expect(texts.rejection).toMatch(/^Error: The arguments for tool "weather" are invalid:\n- \/city: expected string/);
     expect(texts.failure).toMatch(new RegExp(`^Error: Tool "weather" failed: ${TOOL_FAILURE}\n`));
-    expect(badArgumentsText("packages/sdk")?.test(texts.rejection)).toBe(true);
-    expect(badArgumentsText("packages/sdk")?.test(texts.failure)).toBe(false);
+    expect(refused("packages/sdk", texts.rejection)).toBe(true);
+    expect(refused("packages/sdk", texts.failure)).toBe(false);
     expect(texts.refused).toMatchObject({ calls: 2, toolCalls: 1, badCalls: 1, answered: true });
     expect(texts.failed).toMatchObject({ calls: 2, toolCalls: 1, badCalls: 0, answered: true });
   });
@@ -293,37 +303,85 @@ describe("each harness's text for a call whose arguments fail the tool's schema"
     const texts = await rejectionAndFailure("verify/vercel-ai-sdk", runAiSdk);
     expect(texts.rejection).toMatch(/^\{"error":"AI_InvalidToolInputError: Invalid input for tool weather: /);
     expect(texts.failure).toBe(JSON.stringify({ error: `Error: ${TOOL_FAILURE}` }));
-    expect(badArgumentsText("verify/vercel-ai-sdk")?.test(texts.rejection)).toBe(true);
-    expect(badArgumentsText("verify/vercel-ai-sdk")?.test(texts.failure)).toBe(false);
+    expect(refused("verify/vercel-ai-sdk", texts.rejection)).toBe(true);
+    expect(refused("verify/vercel-ai-sdk", texts.failure)).toBe(false);
     expect(texts.refused).toMatchObject({ toolCalls: 1, badCalls: 1, answered: true });
     expect(texts.failed).toMatchObject({ toolCalls: 1, badCalls: 0, answered: true });
   });
 
-  it("LangChain: 'Error invoking tool … Please fix the error and try again.', and a tool's own error reads otherwise", async () => {
+  it("LangChain: 'Error invoking tool … try again.', unlike a tool's own error", async () => {
     const texts = await rejectionAndFailure("verify/langchain", runLangChain);
     expect(texts.rejection).toMatch(/^Error invoking tool 'weather' with kwargs \{"city":5\} with error: /);
     expect(texts.rejection).toMatch(/Received tool input did not match expected schema/);
     expect(texts.failure).toBe(`Error: ${TOOL_FAILURE}\n Please fix your mistakes.`);
-    expect(badArgumentsText("verify/langchain")?.test(texts.rejection)).toBe(true);
-    expect(badArgumentsText("verify/langchain")?.test(texts.failure)).toBe(false);
+    expect(refused("verify/langchain", texts.rejection)).toBe(true);
+    expect(refused("verify/langchain", texts.failure)).toBe(false);
     expect(texts.refused).toMatchObject({ toolCalls: 1, badCalls: 1, answered: true });
     expect(texts.failed).toMatchObject({ toolCalls: 1, badCalls: 0, answered: true });
   });
 
-  it("OpenAI Agents: one fixed text for a refused call and a failing tool alike, so no validity is claimed", async () => {
+  it("OpenAI Agents: one text for a refused call and a failing tool alike, so no validity is claimed", async () => {
     const texts = await rejectionAndFailure("verify/openai-agents-sdk", runAgents);
     expect(texts.rejection).toBe("An error occurred while running the tool.");
     expect(texts.failure).toBe(texts.rejection);
-    expect(badArgumentsText("verify/openai-agents-sdk")).toBeUndefined();
+    expect(refusedCallTexts("verify/openai-agents-sdk")).toBeUndefined();
     expect(texts.refused).toEqual({ calls: 2, toolCalls: 1, answered: true, lastAnswer: ANSWER });
   });
 
-  it("Google ADK: 'Error in tool …:' for a refused call and a failing tool alike, so no validity is claimed", async () => {
+  it("Google ADK: 'Error in tool …:' for a refused call and a failing tool alike, so no validity", async () => {
     const texts = await rejectionAndFailure("verify/google-adk", runAdk);
     expect(texts.rejection).toMatch(/^\{"error":"Error in tool 'weather': /);
     expect(texts.failure).toBe(JSON.stringify({ error: `Error in tool 'weather': ${TOOL_FAILURE}` }));
-    expect(badArgumentsText("verify/google-adk")).toBeUndefined();
+    expect(refusedCallTexts("verify/google-adk")).toBeUndefined();
     expect(texts.refused).toEqual({ calls: 2, toolCalls: 1, answered: true, lastAnswer: ANSWER });
+  });
+});
+
+/** The result `harness`'s SDK sent back for a call to a tool it does not have, and the run's summary. */
+async function unknownTool(harness: string, runHarness: (local: FrameModel) => Promise<void>) {
+  const script = scripted(UNKNOWN_CALL);
+  await runHarness(script.local);
+  const [result = ""] = script.toolResults();
+  return { result, summary: script.summary(harness) };
+}
+
+describe("each harness's text for a call to a tool it does not have", { timeout: BUNDLE_TIMEOUT_MS }, () => {
+  it("our SDK: 'Error: There is no tool named …', counted as not valid", async () => {
+    const { result, summary } = await unknownTool("packages/sdk", runOurSdk);
+    expect(result).toMatch(/^Error: There is no tool named "forecast"\. The available tools are: weather\.\n/);
+    expect(refused("packages/sdk", result)).toBe(true);
+    expect(summary).toMatchObject({ calls: 2, toolCalls: 1, badCalls: 1, answered: true });
+  });
+
+  it("the AI SDK: an AI_NoSuchToolError, counted as not valid", async () => {
+    const { result, summary } = await unknownTool("verify/vercel-ai-sdk", runAiSdk);
+    expect(result).toBe(
+      JSON.stringify({
+        error: "AI_NoSuchToolError: Model tried to call unavailable tool 'forecast'. Available tools: weather.",
+      }),
+    );
+    expect(refused("verify/vercel-ai-sdk", result)).toBe(true);
+    expect(summary).toMatchObject({ calls: 2, toolCalls: 1, badCalls: 1, answered: true });
+  });
+
+  it("LangChain: 'Error: … is not a valid tool', counted as not valid", async () => {
+    const { result, summary } = await unknownTool("verify/langchain", runLangChain);
+    expect(result).toBe("Error: forecast is not a valid tool, try one of [weather].");
+    expect(refused("verify/langchain", result)).toBe(true);
+    expect(summary).toMatchObject({ calls: 2, toolCalls: 1, badCalls: 1, answered: true });
+  });
+
+  it("OpenAI Agents: no result reaches the model, because the run throws", async () => {
+    const script = scripted(UNKNOWN_CALL);
+    await expect(runAgents(script.local)).rejects.toThrow("Tool forecast not found in agent Weather.");
+    expect(script.requests).toHaveLength(1);
+  });
+
+  it("Google ADK: an exact text, left uncounted because bad arguments give none", async () => {
+    const { result, summary } = await unknownTool("verify/google-adk", runAdk);
+    expect(result).toBe(JSON.stringify({ error: "Function forecast is not found in the toolsDict." }));
+    expect(refusedCallTexts("verify/google-adk")).toBeUndefined();
+    expect(summary).toEqual({ calls: 2, toolCalls: 1, answered: true, lastAnswer: ANSWER });
   });
 });
 
@@ -362,7 +420,60 @@ describe("loopWatch()", () => {
     expect(twice.summary("packages/sdk")).toMatchObject({ calls: 3, toolCalls: 2, badCalls: 1, answered: true });
   });
 
-  it("says it ended on a tool call, and claims no validity, for a loop that ends on a call whose result the model never saw", async () => {
+  it("counts a refusal once when a program sends the same history twice", async () => {
+    const script = scripted(BAD_CALL);
+    await runOurSdk(script.local);
+    const [first, second] = script.requests;
+    const [call, answer] = script.results;
+    expect(script.toolResults()).toHaveLength(1);
+    if (first === undefined || second === undefined || call === undefined || answer === undefined) throw new Error();
+    const watch = loopWatch("packages/sdk");
+    watch.observe(first, call);
+    watch.observe(second, answer);
+    watch.observe(second, answer);
+    expect(watch.summary()).toMatchObject({ calls: 3, toolCalls: 1, badCalls: 1, answered: true });
+  });
+
+  it("keeps a guessed answer an answer, and says why the loop stopped", async () => {
+    const guessed = scripted([ANSWER]);
+    await runOurSdk(guessed.local);
+    expect(guessed.summary("packages/sdk")).toEqual({
+      calls: 1,
+      toolCalls: 0,
+      answered: true,
+      lastAnswer: ANSWER,
+      stopped: "it answered without calling any tool, so its answer guesses what a tool would return",
+    });
+  });
+
+  it("says a reply cut off at the output limit stopped the loop, though the loop ended on its text", () => {
+    const nextId = idFactory("call_cut_");
+    const request: ChatRequest = {
+      model: "qwen3-1.7b",
+      messages: [{ role: "user", content: "Weather?" }],
+      tools: [{ type: "function", function: { name: "weather" } }],
+    };
+    const call = bridgeResultOf(
+      { calls: [{ name: "weather", arguments: { city: "Lisbon" } }], content: null },
+      "",
+      "stop",
+      {},
+      nextId,
+    );
+    const cut = bridgeResultOf({ calls: [], content: "The weather in" }, "The weather in", "length", {}, nextId);
+    const watch = loopWatch("packages/sdk");
+    watch.observe(request, call);
+    watch.observe(request, cut);
+    expect(watch.summary()).toEqual({
+      calls: 2,
+      toolCalls: 1,
+      answered: true,
+      lastAnswer: "The weather in",
+      stopped: "the reply reached its output limit before it ended",
+    });
+  });
+
+  it("ends on a tool call, and claims no validity, when the model never saw the last call's result", async () => {
     const capped = scripted([[{ name: "weather", arguments: { city: "Lisbon" } }]]);
     await runOurSdk(capped.local);
     expect(capped.requests).toHaveLength(4);
@@ -374,6 +485,8 @@ describe("loopWatch()", () => {
 describe("renderRun()'s sentence for a finished local run", () => {
   const window = new Window();
   const document = window.document as unknown as Document;
+
+  const checks3 = [1, 2, 3].map((n) => ({ ok: true, message: `check ${n}` }));
 
   function summaryOf(model: Partial<ModelReport>, checks: PlaygroundRun["checks"] = [{ ok: true, message: "a" }]) {
     vi.stubGlobal("document", document);
@@ -402,7 +515,8 @@ describe("renderRun()'s sentence for a finished local run", () => {
       "Finished against Qwen3 1.7B on this device: 1 model call, no tool calls, ending in an answer. 1 check held.",
     );
     expect(summaryOf({ calls: 2, toolCalls: 1, badCalls: 0 })).toBe(
-      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, ending in an answer. 1 check held.",
+      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid, ending in an answer. " +
+        "1 check held.",
     );
     expect(summaryOf({ calls: 2, toolCalls: 1, badCalls: 1 })).toBe(
       "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, not valid, ending in an answer. " +
@@ -410,6 +524,17 @@ describe("renderRun()'s sentence for a finished local run", () => {
     );
     expect(summaryOf({ calls: 5, toolCalls: 5, answered: false })).toBe(
       "Finished against Qwen3 1.7B on this device: 5 model calls, 5 tool calls, ending on a tool call. 1 check held.",
+    );
+  });
+
+  it("names no ending for a run that stopped, which the report box explains", () => {
+    const guessed = "it answered without calling any tool, so its answer guesses what a tool would return";
+    expect(summaryOf({ label: "Qwen3 0.6B", calls: 1, toolCalls: 0, stopped: guessed }, checks3)).toBe(
+      "Finished against Qwen3 0.6B on this device: 1 model call, no tool calls. 3 checks held.",
+    );
+    const cut = "the reply reached its output limit before it ended";
+    expect(summaryOf({ calls: 2, toolCalls: 1, badCalls: 0, stopped: cut })).toBe(
+      "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, valid. 1 check held.",
     );
   });
 
