@@ -23,8 +23,10 @@ const script = () => scripted([{ tools: [{ name: "weather", input: { city: "Lisb
   const { model, requests } = script();
   const result = await generateText({ model, tools: { weather }, prompt: "Weather in Lisbon?" });
   check(requests.length === 1, "default: one model call");
-  check(result.steps.length === 1 && result.toolResults.length === 1, "default: the tool still executes in that step");
-  check(result.text === "", "default: no final text, because the loop stopped after the tool step");
+  check(result.steps.length === 1 && result.toolResults.length === 1, "default: the tool still executes in that step", {
+    script: true,
+  });
+  check(result.text === "", "default: no final text, because the loop stopped after the tool step", { script: true });
 }
 
 // isStepCount(5): the loop continues until the model answers.
@@ -45,12 +47,19 @@ const script = () => scripted([{ tools: [{ name: "weather", input: { city: "Lisb
     "execute() gets parsed input: a string city and a unit of C or F",
   );
   check(
+    JSON.stringify(calls) === JSON.stringify([{ city: "Lisbon", unit: "C" }]),
+    "execute() gets the scripted call's parsed input, with the schema default unit applied",
+    { script: true },
+  );
+  check(
     result.steps.length >= 2 && requests.length === result.steps.length,
     "the loop takes another step after the tool call, one model call for each step",
   );
   const toolMessage = requests[1].prompt.find((m) => m.role === "tool");
   check(JSON.stringify(toolMessage).includes('"temperature":21'), "the tool result is sent back to the model");
+  check(requests.length === 2 && result.steps.length === 2, "two steps: tool call, then answer", { script: true });
   check(result.text.length > 0, "the loop ends with a non-empty answer in result.text");
+  check(result.text === "It is 21C in Lisbon.", "the final step's text is the scripted answer", { script: true });
 }
 
 // Invalid tool input never reaches execute(); the error goes back to the model as a tool error.

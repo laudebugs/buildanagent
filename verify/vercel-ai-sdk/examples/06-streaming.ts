@@ -11,9 +11,11 @@ import { check, scripted } from "./lib/check.ts";
   const chunks: string[] = [];
   for await (const chunk of result.textStream) chunks.push(chunk); // book:note deltas
   // #endregion
+  // Script only: the local stand-in answers whole, in one chunk; a real provider streams several.
   check(chunks.length > 1, `textStream yields several chunks (${chunks.length})`, { script: true });
   const full = await result.text;
   check(full.length > 0 && chunks.join("") === full, "the chunks join to result.text, which holds an answer");
+  check(full === "Streams arrive in pieces.", "result.text is the scripted answer", { script: true });
   check((await result.finishReason) === "stop", "result.finishReason resolves after the stream");
 }
 {
@@ -32,6 +34,7 @@ import { check, scripted } from "./lib/check.ts";
     "result.stream yields lifecycle and text-delta parts",
   );
   check(text.length > 0 && text === (await result.text), "text-delta parts carry the text in `text`");
+  check(text === "Typed parts.", "text-delta parts carry the scripted text", { script: true });
 }
 {
   let ended = false;

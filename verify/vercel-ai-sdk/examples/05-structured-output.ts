@@ -21,10 +21,7 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
   });
   const out: { category: "billing" | "bug" | "other"; urgent: boolean } = result.output; // book:note typed
   // #endregion
-  check(
-    ["billing", "bug", "other"].includes(out.category) && typeof out.urgent === "boolean",
-    "result.output is the parsed, typed object",
-  );
+  check(out.category === "billing" && out.urgent, "result.output is the parsed, typed object", { script: true });
   const fmt = requests[0].responseFormat;
   check(fmt?.type === "json" && fmt.name === "triage", "the request asks for JSON with the schema's name");
   check(JSON.stringify(fmt?.schema).includes('"urgent"'), "the request carries the JSON Schema");

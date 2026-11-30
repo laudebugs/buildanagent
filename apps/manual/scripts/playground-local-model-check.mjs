@@ -9,7 +9,7 @@
 // - a page that never runs the local model, with the override or with the scripted model chosen, requests no engine
 //   worker, no WebLLM code and nothing from the model's hosts;
 // - with the override, Run loads the model with progress, runs the listing to the model's final answer and says so;
-// - the AI SDK's tool loop runs to the same answer through @ai-sdk/openai's chat-completions model, its three
+// - the AI SDK's tool loop runs to the same answer through @ai-sdk/openai's chat-completions model, its eight
 //   script-only checks skipped and the others judged, and every request it makes goes to 127.0.0.1;
 // - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
 //   chat-completions models, and Google ADK's 04-sessions-state.ts through the playground's BaseLlm subclass, every
@@ -277,10 +277,10 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       );
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
       assert.doesNotMatch(outcome.report, /stopped mid-loop/);
-      // The check on the answer names no scripted word, so the stub's answer holds it. The three checks that need the
-      // script's bad call are skipped, and the run ends without a throw.
+      // The check on the answer names no scripted word, so the stub's answer holds it. The eight checks that need the
+      // script's exact replies are skipped, and the run ends without a throw.
       assert.match(outcome.report, /the loop ends with a non-empty answer in result\.text/);
-      assert.match(outcome.status, /7 checks held, 3 script only\.$/, outcome.status);
+      assert.match(outcome.status, /5 checks held, 8 script only\.$/, outcome.status);
       assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
       const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];
       assert.deepEqual(hosts, ["127.0.0.1"], "the AI SDK run reached only the local server");

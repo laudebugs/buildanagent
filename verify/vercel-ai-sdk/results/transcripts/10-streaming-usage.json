@@ -46,55 +46,67 @@
     },
     {
       "kind": "check",
-      "line": 27,
+      "line": 28,
       "message": "the text arrives in several deltas (11)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 29,
+      "line": 30,
       "message": "the deltas join to result.text, which holds an answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 30,
-      "message": "input tokens are reported and total the three input classes",
+      "line": 31,
+      "message": "the deltas join to the scripted answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 35,
+      "line": 32,
+      "message": "usage reports token counts",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 33,
+      "message": "input tokens total the three input classes (3,000)",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 34,
       "message": "usage reports the uncached input tokens (1,000)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 36,
+      "line": 35,
       "message": "usage reports the cache-read tokens (1,500)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 37,
+      "line": 36,
       "message": "usage reports the cache-write tokens (500)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 38,
+      "line": 37,
       "message": "usage reports the output tokens (200)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 39,
+      "line": 38,
       "message": "the four classes cost 5,400,000 nano-dollars ($0.0054)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 42,
+      "line": 41,
       "message": "billing every input token at the uncached rate would cost more",
       "pass": true
     }

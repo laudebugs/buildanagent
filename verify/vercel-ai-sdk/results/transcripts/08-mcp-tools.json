@@ -107,8 +107,14 @@
     },
     {
       "kind": "check",
-      "line": 61,
+      "line": 63,
       "message": "the loop completes with the model's answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 64,
+      "message": "the loop completes with the scripted answer",
       "pass": true
     }
   ]

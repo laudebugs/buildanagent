@@ -39,19 +39,25 @@
     },
     {
       "kind": "check",
-      "line": 14,
+      "line": 15,
       "message": "textStream yields several chunks (4)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 16,
+      "line": 17,
       "message": "the chunks join to result.text, which holds an answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 17,
+      "line": 18,
+      "message": "result.text is the scripted answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 19,
       "message": "result.finishReason resolves after the stream",
       "pass": true
     },
@@ -88,14 +94,20 @@
     },
     {
       "kind": "check",
-      "line": 30,
+      "line": 32,
       "message": "result.stream yields lifecycle and text-delta parts",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 34,
+      "line": 36,
       "message": "text-delta parts carry the text in `text`",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 37,
+      "message": "text-delta parts carry the scripted text",
       "pass": true
     },
     {
@@ -131,7 +143,7 @@
     },
     {
       "kind": "check",
-      "line": 47,
+      "line": 50,
       "message": "onEnd fires once the stream is consumed",
       "pass": true
     }

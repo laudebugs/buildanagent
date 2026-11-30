@@ -31,3 +31,4 @@ check(JSON.stringify(toolNames(requests[0])) === '["search"]', "step 0: only the
 check(requests[0].toolChoice?.type === "tool", "step 0: toolChoice forces the tool");
 check(toolNames(requests[1]).length === 0, "step 1: activeTools [] offers no tools");
 check(result.text.length > 0, "the loop finishes with the model's answer");
+check(result.text === "Pi is about 3.14.", "the loop finishes with the scripted answer", { script: true });

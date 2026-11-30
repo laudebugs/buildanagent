@@ -121,6 +121,12 @@
       "line": 33,
       "message": "the loop finishes with the model's answer",
       "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 34,
+      "message": "the loop finishes with the scripted answer",
+      "pass": true
     }
   ]
 }

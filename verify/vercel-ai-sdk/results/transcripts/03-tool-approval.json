@@ -102,8 +102,14 @@
     },
     {
       "kind": "check",
-      "line": 49,
+      "line": 51,
       "message": "approved: the model then answers",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 52,
+      "message": "approved: the model answers with the scripted text",
       "pass": true
     },
     {
@@ -198,25 +204,31 @@
     },
     {
       "kind": "check",
-      "line": 53,
+      "line": 56,
       "message": "denied by the user: the tool never runs",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 55,
+      "line": 58,
       "message": "denied by the user: the model sees an execution-denied result",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 59,
+      "line": 62,
       "message": "denied by the user: the model can still answer",
       "pass": true
     },
     {
+      "kind": "check",
+      "line": 63,
+      "message": "denied by the user: the model answers with the scripted text",
+      "pass": true
+    },
+    {
       "kind": "request",
-      "line": 79,
+      "line": 83,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -236,7 +248,7 @@
     },
     {
       "kind": "response",
-      "line": 79,
+      "line": 83,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -255,7 +267,7 @@
     },
     {
       "kind": "request",
-      "line": 79,
+      "line": 83,
       "model": "model-3",
       "repeated": 2,
       "messages": [
@@ -280,7 +292,7 @@
     },
     {
       "kind": "response",
-      "line": 79,
+      "line": 83,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -295,14 +307,20 @@
     },
     {
       "kind": "check",
-      "line": 80,
+      "line": 84,
       "message": "'denied' policy: the tool never runs",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 81,
+      "line": 85,
       "message": "'denied' policy: the loop continues without asking",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 86,
+      "message": "'denied' policy: the model answers with the scripted text",
       "pass": true
     }
   ]

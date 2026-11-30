@@ -13,6 +13,7 @@ import { check, scripted, systemText } from "./lib/check.ts";
     prompt: "Say hello.",
   });
   check(result.text.length > 0, "result.text holds the model's answer");
+  check(result.text === "Hello from the mock.", "result.text is the scripted answer", { script: true });
   check(result.steps.length === 1, "one step without tools");
   check(result.finishReason === "stop", "finishReason is 'stop'"); // book:note finish
   check(result.usage.inputTokens === 10 && result.usage.outputTokens === 5, "usage reports input and output tokens", {
@@ -49,5 +50,6 @@ import { check, scripted, systemText } from "./lib/check.ts";
     ],
   });
   check(ok.text.length > 0, "allowSystemInMessages: true accepts it, and the model answers");
+  check(ok.text === "A joke.", "allowSystemInMessages: true returns the scripted answer", { script: true });
   // #endregion
 }

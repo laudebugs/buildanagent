@@ -300,7 +300,7 @@ describe("an AI SDK listing in a local run", () => {
     });
     expect(answer?.text).toBeUndefined();
     expect(engineRequests[2]?.messages[0]?.content).toContain('"output": <a JSON object');
-    expect(checks).toContainEqual({ ok: true, message: "the agent returns a typed triage record" });
+    expect(checks).toContainEqual({ ok: true, message: "the typed triage record carries a summary" });
     expect(checks).toContainEqual({ ok: true, message: "the final call asks for JSON" });
     expect(checks.every((entry) => entry.ok)).toBe(true);
     expect(logged.at(-1)).toEqual([triage.summary]);

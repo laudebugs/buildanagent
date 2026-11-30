@@ -47,6 +47,7 @@ const tokens = (s: { attributes: Record<string, unknown> } | undefined, kind: "i
   s?.attributes[`gen_ai.usage.${kind}_tokens`];
 
 check(result.text.length > 0, "the run itself still answers");
+check(result.text === answer, "the run answers with the scripted text", { script: true });
 check(
   JSON.stringify(spans.map((s) => s.name).sort()) ===
     JSON.stringify([
@@ -88,6 +89,12 @@ const finish = (i: number) => JSON.stringify(calls.at(i)?.attributes["gen_ai.res
 check(
   calls.length >= 2 && finish(0) === '["tool-calls"]' && finish(-1) === '["stop"]',
   "the first model call ended asking for a tool and the last ended with an answer",
+);
+check(
+  JSON.stringify(calls.map((c) => c.attributes["gen_ai.response.finish_reasons"])) ===
+    JSON.stringify([["tool-calls"], ["stop"]]),
+  "the scripted run's two model calls ended with tool-calls, then stop",
+  { script: true },
 );
 
 // #region judge
