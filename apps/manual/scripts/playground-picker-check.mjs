@@ -44,7 +44,7 @@ import { serveBook } from "./lib/offline-site.mjs";
 import { stubWorker, WITH_WEBGPU } from "./playground-local-model-check.mjs";
 
 const CHAPTER = "/call-workflow-loop/";
-// A chapter whose runnable tabs include OpenAI Agents, which has no local model yet.
+// A chapter whose runnable tabs include OpenAI Agents listings, which use the picker since T81e.
 const OTHER_CHAPTER = "/tools/";
 const OTHER_LISTING = "verify/openai-agents-sdk/examples/02-function-tool.ts";
 const LISTING = "packages/sdk/examples/03-tool-loop.ts";
