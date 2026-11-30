@@ -100,25 +100,31 @@
     },
     {
       "kind": "check",
-      "line": 49,
+      "line": 46,
+      "message": "the run made two model calls: the failed call, then the answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 47,
       "message": "the model reads the failure as an error result",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 50,
+      "line": 48,
       "message": "by default the model reads the thrown message",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 54,
+      "line": 52,
       "message": "the error repeats the arguments the model sent",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 55,
+      "line": 53,
       "message": "the error says not to invent a result",
       "pass": true
     },
@@ -210,19 +216,19 @@
     },
     {
       "kind": "check",
-      "line": 61,
+      "line": 59,
       "message": "with redactErrors the run still goes on, with an error result",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 65,
+      "line": 63,
       "message": "with redactErrors the model reads a fixed line",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 69,
+      "line": 67,
       "message": "the thrown message stays out of the model's context",
       "pass": true
     }

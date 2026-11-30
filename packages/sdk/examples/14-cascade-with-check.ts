@@ -83,12 +83,14 @@ const one = await ask(schemaOnly, ["invalid"]);
 check(
   one.escalated === 2 && one.correct === 9 && one.cost === 15_000_000,
   "schema only: 2 escalate, 9 of 10 right, $0.015",
+  { script: true },
 );
 const two = await ask(withRule, ["invalid", "wrong"]);
 check(
   two.escalated === 3 && two.correct === 10 && two.cost === 21_000_000,
   "schema and rule: 3 escalate, 10 of 10 right, $0.021",
+  { script: true },
 );
-check(one.sentTaskOnly && two.sentTaskOnly, "each slow call sent the original task alone");
+check(one.sentTaskOnly && two.sentTaskOnly, "each slow call sent the original task alone", { script: true });
 const only = await ask(withRule, [], true);
-check(only.correct === 10 && only.cost === 60_000_000, "slow only: 10 of 10 right, $0.06");
+check(only.correct === 10 && only.cost === 60_000_000, "slow only: 10 of 10 right, $0.06", { script: true });

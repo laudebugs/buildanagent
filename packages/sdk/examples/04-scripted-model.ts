@@ -33,10 +33,11 @@ const adapter = new ScriptedModel([
 const model = createModel({ adapter, id: "scripted-model" }); // book:note gateway
 const started = run({ model, system: "You report the weather.", tools: [weather], input: "Weather in Lisbon?" });
 const result = await started.result;
-check(result.stopReason === "error", "a call past the script ends the run with an error"); // book:note strict
-check(adapter.calls.length === 1, "calls holds the one request the script answered"); // book:note calls
+check(result.stopReason === "error", "a call past the script ends the run with an error", { script: true }); // book:note strict
+check(adapter.calls.length === 1, "calls holds the one request the script answered", { script: true }); // book:note calls
 check(
   throws(() => adapter.assertComplete()),
   "assertComplete() reports the call past the script",
+  { script: true },
 );
 // #endregion

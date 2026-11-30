@@ -36,13 +36,17 @@ const reportsApplied = (text: string) => text.includes("took effect") && !text.i
 const keyOf = (order: number) => effectKey({ ...SCOPE, toolCallId: "any" }, chargeKey(order));
 
 try {
-  check(reportsApplied(await charge(7, "call-1")), "a normal write reports applied");
-  check(written() === 1, "the server wrote once");
+  check(reportsApplied(await charge(7, "call-1")), "a normal write reports applied", { script: true });
+  check(written() === 1, "the server wrote once", { script: true });
   const repeat = await charge(7, "call-2");
-  check(reportsApplied(repeat) && writeRequests() === 1, "a repeat is answered from its record");
-  check((await charge(DECLINED_ORDER, "call-3")).includes("did not take effect"), "a declined write is not_applied");
+  check(reportsApplied(repeat) && writeRequests() === 1, "a repeat is answered from its record", { script: true });
+  check((await charge(DECLINED_ORDER, "call-3")).includes("did not take effect"), "a declined write is not_applied", {
+    script: true,
+  });
   await charge(DECLINED_ORDER, "call-4");
-  check(payments.posts.filter((p) => p.order === DECLINED_ORDER).length === 1, "a decline is not sent again");
+  check(payments.posts.filter((p) => p.order === DECLINED_ORDER).length === 1, "a decline is not sent again", {
+    script: true,
+  });
 
   // #region crash
   // The store's settle() never returns once the server has answered: the process died before it recorded the result.
@@ -58,18 +62,24 @@ try {
   // This run is abandoned on purpose: its settle() never returns, as in a killed process, so it never settles or throws.
   void charge(ORDER, "call-5", dying).catch(() => {});
   await settleReached;
-  check(written() === 2, "the server had already written for order 42"); // book:note written
-  check((await stateOf(store, await keyOf(ORDER))) === "unknown", "the record says started, so the state is unknown");
+  check(written() === 2, "the server had already written for order 42", { script: true }); // book:note written
+  check((await stateOf(store, await keyOf(ORDER))) === "unknown", "the record says started, so the state is unknown", {
+    script: true,
+  });
   // #endregion
-  check((await charge(ORDER, "call-6")).includes("not known"), "while the lease is live a second run answers unknown");
-  check(writeRequests() === 3, "and sends nothing");
+  check((await charge(ORDER, "call-6")).includes("not known"), "while the lease is live a second run answers unknown", {
+    script: true,
+  });
+  check(writeRequests() === 3, "and sends nothing", { script: true });
 
   // #region resume
   // The lease has lapsed. A fresh run, with a fresh call id, finds the record and asks the server before it writes.
   clock += HOUR_MS;
-  check(reportsApplied(await charge(ORDER, "call-7")), "the resume reconciles to applied"); // book:note resume
-  check(payments.posts.filter((p) => p.order === ORDER).length === 1, "the server received one write for order 42");
-  check((await stateOf(store, await keyOf(ORDER))) === "applied", "the record is settled as applied");
+  check(reportsApplied(await charge(ORDER, "call-7")), "the resume reconciles to applied", { script: true }); // book:note resume
+  check(payments.posts.filter((p) => p.order === ORDER).length === 1, "the server received one write for order 42", {
+    script: true,
+  });
+  check((await stateOf(store, await keyOf(ORDER))) === "applied", "the record is settled as applied", { script: true });
   // #endregion
 } finally {
   await payments.close();

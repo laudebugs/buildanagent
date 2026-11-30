@@ -24,11 +24,12 @@ const adapter = new ScriptedModel([
 const model = createModel({ adapter, id: "scripted-model" });
 const result = await run({ model, system: "You answer order questions.", tools: [lookupOrder], input: "Where is A-1?" })
   .result;
-check(result.stopReason === "done" && result.steps === 2, "the run made one call per scripted turn"); // book:note records
+check(result.stopReason === "done" && result.steps === 2, "the run made one call per scripted turn", { script: true }); // book:note records
 const second = adapter.calls[1]?.context.messages.at(-1);
 check(
   second?.role === "tool" && JSON.stringify(second).includes("A-1: shipped"),
   "the second request carries the tool result",
+  { script: true },
 );
 adapter.assertComplete(); // book:note complete
 // #endregion

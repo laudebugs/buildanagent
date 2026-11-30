@@ -724,7 +724,7 @@
     },
     {
       "kind": "check",
-      "line": 75,
+      "line": 76,
       "message": "the buffer started empty and ran out once, so the slow model planned twice",
       "pass": true
     },
@@ -1630,13 +1630,13 @@
     },
     {
       "kind": "check",
-      "line": 77,
+      "line": 82,
       "message": "an invalid action costs a third slow call, and the rest of its buffer is dropped",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 81,
+      "line": 87,
       "message": "the invalid action handed control back with two actions left",
       "pass": true
     },
@@ -2650,7 +2650,7 @@
     },
     {
       "kind": "check",
-      "line": 86,
+      "line": 94,
       "message": "three steps without progress hand back, and the action behind them never runs",
       "pass": true
     },
@@ -3502,7 +3502,7 @@
     },
     {
       "kind": "check",
-      "line": 91,
+      "line": 100,
       "message": "two steps without progress do not hand back",
       "pass": true
     }

@@ -71,14 +71,22 @@ const clean = await solve([pack(0, 5), pack(5, 10)], ITEMS.length); // one fast 
 check(
   clean.slow === 2 && clean.fast === ITEMS.length && clean.packed === ITEMS.length,
   `${ITEMS.length} steps take 2 slow calls, where a slow call at every step takes ${clean.fast}`,
+  { script: true },
 );
-check(clean.why.join() === "empty,empty", "the buffer started empty and ran out once, so the slow model planned twice");
+check(
+  clean.why.join() === "empty,empty",
+  "the buffer started empty and ran out once, so the slow model planned twice",
+  { script: true },
+);
 const invalid = await solve([[...pack(0, 2), "pack unicorn", ...pack(2, 4)], pack(2, 7), pack(7, 10)], INVALID_STEPS);
 check(
   invalid.slow === 3 && invalid.fast === INVALID_STEPS,
   "an invalid action costs a third slow call, and the rest of its buffer is dropped",
+  { script: true },
 );
-check(invalid.why.join() === "empty,invalid,empty", "the invalid action handed control back with two actions left");
+check(invalid.why.join() === "empty,invalid,empty", "the invalid action handed control back with two actions left", {
+  script: true,
+});
 const stuck = await solve(
   [[...pack(0, 1), "look", "look", "look", ...pack(1, 2)], pack(1, 6), pack(6, 10)],
   STUCK_STEPS,
@@ -86,6 +94,9 @@ const stuck = await solve(
 check(
   stuck.slow === 3 && stuck.why.join() === "empty,stuck,empty" && stuck.fast === STUCK_STEPS,
   "three steps without progress hand back, and the action behind them never runs",
+  { script: true },
 );
 const twoIdle = await solve([["look", "look", ...pack(0, 5)], pack(5, 10)], TWO_IDLE_STEPS);
-check(twoIdle.slow === 2 && twoIdle.why.join() === "empty,empty", "two steps without progress do not hand back");
+check(twoIdle.slow === 2 && twoIdle.why.join() === "empty,empty", "two steps without progress do not hand back", {
+  script: true,
+});

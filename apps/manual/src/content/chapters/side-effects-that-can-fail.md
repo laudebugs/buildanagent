@@ -85,7 +85,7 @@ The example then crashes the tool on purpose. A child process runs the charge to
 :::
 ::::
 
-A fresh run of the same tool now reads the log, sees `unknown` and asks the server for the key, and the server says it has the write. The tool records `applied` and tells the model so, and it sends nothing. In ours, the record holds a lease, a window in which the first attempt may still be running; the example's lasts 60 seconds. A second run that comes inside the window is told `unknown` and sends nothing. Once the lease has lapsed, the run calls `reconcile`, which asks the server for the key.
+A fresh run of the same tool now reads the log, sees `unknown` and asks the server for the key, and the server says it has the write. The tool records `applied` and tells the model so, and it sends nothing. In ours, the record holds a lease, a window in which the first attempt may still be running; the example's lasts 60 seconds. A second run that comes inside the window is told `unknown` and sends nothing. Once the lease has lapsed, the run calls `reconcile`, which asks the server for the key. The checks in our tab end with `{ script: true }`{checked=row-73}, because the prompt "Charge it." names no order, and only the script knows to charge order 42. [[ch:testing-offline-and-a-first-agent]] explains the mark.
 
 ::::tabs
 :::listing[Our SDK]{#resume-ours file="packages/sdk/examples/11-charge-crash-resume.ts" region="resume"}
@@ -118,7 +118,7 @@ The approval has to fit that shape. Every SDK the sagas report surveyed approves
 :::
 ::::
 
-The refund in both tabs is for 250, so the rule fires. In ours the run does not wait on a callback: it signs a pending request for the call and ends with `stopReason: "awaiting_approval"`. The request signs a hash of the call's exact input, so a stored pause whose input changed no longer verifies. Before the call runs, `continueRun()` checks the person's answer against that request [@buildanagent-sdk-write-pauses]. Cloudflare's turn also ends with the call saved and nothing run.
+The refund in both tabs is for 250, so the rule fires. In ours the run does not wait on a callback: it signs a pending request for the call and ends with `stopReason: "awaiting_approval"`. The request signs a hash of the call's exact input, so a stored pause whose input changed no longer verifies. Before the call runs, `continueRun()` checks the person's answer against that request [@buildanagent-sdk-write-pauses]. Cloudflare's turn also ends with the call saved and nothing run. The refund prompt names no amount, so the checks in our tab end with `{ script: true }`{checked=row-73} too: a real model would pick its own amount, and the rule might not fire.
 
 ::::tabs
 :::listing[Our SDK]{#paused-ours file="packages/sdk/examples/12-approval-gate.ts" region="paused"}
