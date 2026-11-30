@@ -56,7 +56,8 @@ export interface ModelReport {
   readonly toolCalls: number;
   /**
    * How many tool calls the harness refused, for bad arguments or a tool it does not have. It is absent when the
-   * harness gives no exact signal for both, so the page then says nothing of whether the calls were valid.
+   * harness gives no exact signal for both, or when some call's result never reached the model and none was refused,
+   * so the page then says nothing of whether the calls were valid.
    */
   readonly badCalls?: number;
   /** True when the model's last reply was an answer, not a tool call; `stopped` says whether the loop stopped early. */
