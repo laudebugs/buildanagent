@@ -145,8 +145,10 @@ function fakeStorage(initial: Record<string, string> = {}) {
   };
 }
 
+const doc = () => window.document as unknown as Document;
+
 const routesShown = () =>
-  [...window.document.querySelectorAll(".exercise-local__route")]
+  [...doc().querySelectorAll(".exercise-local__route")]
     .filter((section) => !(section as unknown as HTMLElement).hidden)
     .map((section) => (section as unknown as HTMLElement).dataset.route);
 
@@ -155,7 +157,7 @@ test("the tray shows the sparse clone first, switches by button, remembers the c
   const store = fakeStorage();
   exercises.enhanceTrays(window.document as unknown as Document, store);
   assert.deepEqual(routesShown(), ["sparse", "sparse"]);
-  const choices = [...window.document.querySelectorAll<HTMLButtonElement>(".exercise-local__choice")];
+  const choices = [...doc().querySelectorAll<HTMLButtonElement>(".exercise-local__choice")];
   assert.deepEqual(
     choices.slice(0, 3).map((choice) => choice.textContent),
     ["I have a clone", "Clone only this", "Download zip"],
@@ -172,7 +174,7 @@ test("the tray shows the sparse clone first, switches by button, remembers the c
     copied = text;
   };
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  window.document.querySelector<HTMLButtonElement>(".exercise-local__copy")?.click();
+  doc().querySelector<HTMLButtonElement>(".exercise-local__copy")?.click();
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(copied, "run it");
@@ -199,6 +201,6 @@ test("the tray works with storage that throws", () => {
   };
   exercises.enhanceTrays(window.document as unknown as Document, refusing);
   assert.deepEqual(routesShown(), ["sparse"]);
-  window.document.querySelector<HTMLButtonElement>('.exercise-local__choice[data-route="clone"]')?.click();
+  doc().querySelector<HTMLButtonElement>('.exercise-local__choice[data-route="clone"]')?.click();
   assert.deepEqual(routesShown(), ["clone"]);
 });
