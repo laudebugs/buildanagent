@@ -4,7 +4,7 @@
   "file": "verify/cloudflare-agents/examples/11-context-memory.ts",
   "harness": "verify/cloudflare-agents",
   "pin": "agents@0.34.0",
-  "mock": "ai@7.0.179",
+  "mock": "ai@7.0.180",
   "events": [
     {
       "kind": "request",
