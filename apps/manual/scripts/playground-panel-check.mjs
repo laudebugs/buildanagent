@@ -562,6 +562,18 @@ async function checkListingCard(browser, origin, colorScheme) {
   assert.equal(await card.count(), 1, "widening the window back brings the card back");
   await page.click(".playground__close");
 
+  // The header's button, pressed while a card stands in for a tab block, keeps the tab the reader chose in the chapter.
+  await page.locator(".tabs").first().locator("[role=tab]").nth(1).click();
+  const header = page.locator("[data-playground-button]").first();
+  const chosen = () => page.locator("#playground [role=tab][aria-selected=true]").first().textContent();
+  await header.click();
+  const second = await chosen();
+  assert.match(second ?? "", /OpenAI/, "the header's button opens on the tab the reader chose");
+  assert.equal(await card.count(), 1, "the header's button opens the panel with the card in the chapter");
+  await header.click();
+  assert.equal(await chosen(), second, "the header's button keeps the tab the reader chose, not the block's first");
+  await page.click(".playground__close");
+
   // A listing outside a tab block has a card of its own, with its file and lines on the line under its title.
   const single = page.locator("figure[data-playground-file]:not(.tabs figure) .playground-try").first();
   await single.click();

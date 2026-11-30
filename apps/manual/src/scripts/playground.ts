@@ -312,7 +312,7 @@ class Panel {
   /** The group the panel shows now, or undefined while it is closed. */
   #shown: Group | undefined;
   readonly #cards = new ListingCards();
-  readonly #targets = new WeakMap<Group, CardTarget>();
+  readonly #targets = new WeakMap<HTMLElement, CardTarget>();
   #opener: HTMLElement | null = null;
   #width: number;
 
@@ -476,10 +476,11 @@ class Panel {
       root.dataset.playgroundWide === undefined &&
       docks(window.innerWidth);
     const group = this.#shown;
-    let target = group === undefined ? undefined : this.#targets.get(group);
+    // Keyed by the group's first figure, which the page keeps, not by the group, which open() builds afresh.
+    let target = group === undefined ? undefined : this.#targets.get(group[0].figure);
     if (group !== undefined && target === undefined) {
       target = cardTarget(group);
-      this.#targets.set(group, target);
+      this.#targets.set(group[0].figure, target);
     }
     this.#cards.sync(target, beside);
   }
@@ -754,16 +755,18 @@ async function start(): Promise<void> {
   for (const listing of runnable) {
     listing.figure.querySelector(".listing__caption")?.append(tryButton(listing, panel));
   }
+  // Whether the reader can see `figure`, or sees the selected tab of the card that stands in for its tab block: a closed
+  // tab's listing is never the one the header's button opens.
+  const onPage = (figure: HTMLElement) =>
+    figure.offsetParent !== null ||
+    (panel.conceals(figure) && figure.closest<HTMLElement>(".tabs__panel")?.hidden !== true);
   // The header's Playground button and, on a phone, the toolbar's Try it button.
   for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-playground-button]")) {
     opener.hidden = false;
     panel.register(opener);
     // The first runnable listing the reader can see, so a closed tab's listing is never the one that opens.
     opener.addEventListener("click", () =>
-      panel.open(
-        runnable.find((listing) => listing.figure.offsetParent !== null || panel.conceals(listing.figure)) ?? first,
-        opener,
-      ),
+      panel.open(runnable.find((listing) => onPage(listing.figure)) ?? first, opener),
     );
   }
   addNote(first);
