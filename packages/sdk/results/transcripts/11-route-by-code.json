@@ -62,7 +62,7 @@
     },
     {
       "kind": "check",
-      "line": 32,
+      "line": 29,
       "message": "the same input takes the same branch every time",
       "pass": true
     }

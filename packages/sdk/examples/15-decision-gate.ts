@@ -63,22 +63,35 @@ const gate = (client: DecideClient, state: string): Interceptors => ({
 const client = tableClient(rows);
 const go = (state: keyof typeof rows, name: string) => attempt(state, name, gate(client, state));
 
-check((await go("Where is order A1?", "lookup_order")).acted, "a lookup at 0.70 acts, above its 0.67 bar");
-check((await go("Er, order A1, maybe?", "lookup_order")).asked, "a lookup at 0.60 asks");
-check((await go("Refund order A1, bought 15 November.", "refund")).acted, "a refund at 0.95 acts, above 0.93");
+check((await go("Where is order A1?", "lookup_order")).acted, "a lookup at 0.70 acts, above its 0.67 bar", {
+  script: true,
+});
+check((await go("Er, order A1, maybe?", "lookup_order")).asked, "a lookup at 0.60 asks", { script: true });
+check((await go("Refund order A1, bought 15 November.", "refund")).acted, "a refund at 0.95 acts, above 0.93", {
+  script: true,
+});
 const unsure = await go("Refund order A2, I think, bought 2 November.", "refund");
-check(unsure.asked && !unsure.acted, "a refund at 0.90 asks and does not run");
+check(unsure.asked && !unsure.acted, "a refund at 0.90 asks and does not run", { script: true });
 const late = await go("Refund order A3, bought 20 October.", "refund");
 check(
   !late.acted && !late.asked && late.told.includes("return window"),
   "a refund at 0.97 is denied: the purchase is 39 days old",
+  { script: true },
 );
 const year = await go("Refund order A4, bought 15 December.", "refund");
-check(!year.acted && year.told.includes("return window"), "15 December means last year, so that refund is denied");
-check((await go("Refund order A5, bought 31 November.", "refund")).asked, "31 November does not exist, so it asks");
-check((await go("Refund order A6, bought in October, I think.", "refund")).asked, "a month at 0.60 asks");
+check(!year.acted && year.told.includes("return window"), "15 December means last year, so that refund is denied", {
+  script: true,
+});
+check((await go("Refund order A5, bought 31 November.", "refund")).asked, "31 November does not exist, so it asks", {
+  script: true,
+});
+check((await go("Refund order A6, bought in October, I think.", "refund")).asked, "a month at 0.60 asks", {
+  script: true,
+});
 const transfer = await go("Move my savings, yeah, go ahead I guess.", "transfer");
-check(transfer.asked && !transfer.acted && transfer.reason?.includes("0.99"), "a transfer asks even at 0.99");
+check(transfer.asked && !transfer.acted && transfer.reason?.includes("0.99"), "a transfer asks even at 0.99", {
+  script: true,
+});
 const both = [
   { id: "month", kind: "choice", ask: "Which month?", options: MONTHS },
   { id: "day", kind: "choice", ask: "Which day of {month}?", options: DAYS },
@@ -91,6 +104,6 @@ check(
   "a question that names an earlier answer throws",
 );
 check(
-  client.requests.every((r) => r.length === 1),
+  client.requests.length > 0 && client.requests.every((r) => r.length === 1),
   "each request holds one question, never a question with the one it depends on",
 );

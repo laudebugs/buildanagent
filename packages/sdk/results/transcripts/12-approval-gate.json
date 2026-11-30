@@ -69,25 +69,25 @@
     },
     {
       "kind": "check",
-      "line": 54,
+      "line": 56,
       "message": "the request's signature verifies under the run's signer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 55,
+      "line": 57,
       "message": "the gated tool has not executed",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 58,
+      "line": 60,
       "message": "the request signs a hash of the call's exact input",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 59,
+      "line": 63,
       "message": "no second model call ran while the call waits",
       "pass": true
     }

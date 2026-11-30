@@ -63,7 +63,9 @@ async function decide(decision: "allow" | "deny") {
     resolutions: [{ requestId: request.id, decision, by: "reviewer" }], // book:note answer
   }).result; // book:note resume
   // #endregion
-  check(asked.adapter.calls.length === 1 && answered.adapter.calls.length === 1, "one model call before, one after");
+  check(asked.adapter.calls.length === 1 && answered.adapter.calls.length === 1, "one model call before, one after", {
+    script: true,
+  });
   check(second.stopReason === "done", "the resumed run ends with the model's answer");
   const sent = answered.adapter.calls[0]?.context;
   return { text: toolText({ messages: sent?.messages ?? [] }, "call-1") };
@@ -75,11 +77,13 @@ async function decide(decision: "allow" | "deny") {
     JSON.stringify(refunded) === '["A-1"]',
     "approved: the tool runs exactly once, for the order the request signs",
   );
-  check(text.includes("refunded A-1"), "approved: the model reads the tool's result");
+  check(text.includes("refunded A-1"), "approved: the model reads the tool's result", { script: true });
 }
 {
   refunded.length = 0;
   const { text } = await decide("deny");
   check(refunded.length === 0, "denied: the tool never runs");
-  check(text.includes("was denied by the approver"), "denied: the model reads the denial and still answers");
+  check(text.includes("was denied by the approver"), "denied: the model reads the denial and still answers", {
+    script: true,
+  });
 }

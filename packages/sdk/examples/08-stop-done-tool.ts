@@ -37,9 +37,15 @@ const callTool = (callId: string, name: string, input: unknown): ScriptStep => (
   }).result;
   const answer = result.stopReason === "done" ? result.output?.answer : undefined; // book:note answer
   // #endregion
-  check(result.stopReason === "done" && result.steps === 2, "the output tool's call ends the run done after two steps");
-  check(adapter.calls.length === 2, "no third request is made, and the strict script would refuse one");
-  check(answer === "42", "the answer is result.output, typed by the schema");
+  check(
+    result.stopReason === "done" && result.steps === 2,
+    "the output tool's call ends the run done after two steps",
+    { script: true },
+  );
+  check(adapter.calls.length === 2, "no third request is made, and the strict script would refuse one", {
+    script: true,
+  });
+  check(answer === "42", "the answer is result.output, typed by the schema", { script: true });
   check(
     adapter.calls[0]?.context.tools.map((tool) => tool.name).join() === "ping,finalAnswer",
     "the first request offers both tools: the output tool is sent like any other",
@@ -73,6 +79,7 @@ const callTool = (callId: string, name: string, input: unknown): ScriptStep => (
   check(
     result.stopReason === "stopped" && result.steps === 2,
     "a shouldStop hook ends the run stopped after two steps",
+    { script: true },
   );
   check(
     result.stopReason === "stopped" && result.stoppedBy === "the model called finish",

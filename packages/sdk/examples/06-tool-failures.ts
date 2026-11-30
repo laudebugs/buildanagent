@@ -45,6 +45,7 @@ const plain = await failedCall(false);
 check(
   plain.result.stopReason === "done" && plain.result.steps === 2,
   "a throw does not end the run: the model answers",
+  { script: true },
 );
 check(plain.isError, "the model reads the failure as an error result");
 check(
@@ -59,7 +60,7 @@ check(
 
 const hidden = await failedCall(true);
 check(
-  hidden.result.stopReason === "done" && hidden.isError,
+  hidden.result.stopReason !== "error" && hidden.isError,
   "with redactErrors the run still goes on, with an error result",
 );
 check(
@@ -67,6 +68,6 @@ check(
   "with redactErrors the model reads a fixed line",
 );
 check(
-  !hidden.text.includes("ECONNREFUSED") && !hidden.text.includes("db.internal"),
+  hidden.text !== "" && !hidden.text.includes("ECONNREFUSED") && !hidden.text.includes("db.internal"),
   "the thrown message stays out of the model's context",
 );

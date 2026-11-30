@@ -149,7 +149,7 @@
     },
     {
       "kind": "check",
-      "line": 67,
+      "line": 69,
       "message": "a lookup at 0.60 asks",
       "pass": true
     },
@@ -242,7 +242,7 @@
     },
     {
       "kind": "check",
-      "line": 68,
+      "line": 70,
       "message": "a refund at 0.95 acts, above 0.93",
       "pass": true
     },
@@ -296,7 +296,7 @@
     },
     {
       "kind": "check",
-      "line": 70,
+      "line": 74,
       "message": "a refund at 0.90 asks and does not run",
       "pass": true
     },
@@ -390,7 +390,7 @@
     },
     {
       "kind": "check",
-      "line": 72,
+      "line": 76,
       "message": "a refund at 0.97 is denied: the purchase is 39 days old",
       "pass": true
     },
@@ -484,7 +484,7 @@
     },
     {
       "kind": "check",
-      "line": 77,
+      "line": 82,
       "message": "15 December means last year, so that refund is denied",
       "pass": true
     },
@@ -538,7 +538,7 @@
     },
     {
       "kind": "check",
-      "line": 78,
+      "line": 85,
       "message": "31 November does not exist, so it asks",
       "pass": true
     },
@@ -592,7 +592,7 @@
     },
     {
       "kind": "check",
-      "line": 79,
+      "line": 88,
       "message": "a month at 0.60 asks",
       "pass": true
     },
@@ -646,19 +646,19 @@
     },
     {
       "kind": "check",
-      "line": 81,
+      "line": 92,
       "message": "a transfer asks even at 0.99",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 86,
+      "line": 99,
       "message": "a question that names an earlier answer throws",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 93,
+      "line": 106,
       "message": "each request holds one question, never a question with the one it depends on",
       "pass": true
     }

@@ -115,7 +115,7 @@
     },
     {
       "kind": "check",
-      "line": 54,
+      "line": 56,
       "message": "the run ends on the model's text answer",
       "pass": true
     }
