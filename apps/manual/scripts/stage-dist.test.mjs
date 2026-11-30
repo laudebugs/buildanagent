@@ -177,7 +177,7 @@ test("a file over 25 MiB, too many files or too many bytes are refused", () => {
   refuses([...SITE, { name: "big.bin", data: "x", method: 0, size: LIMITS.fileBytes + 1 }], /bytes/);
   const many = Array.from({ length: LIMITS.files + 1 }, (_, i) => ({ name: `f/${i}.txt`, data: "", method: 0 }));
   assert.throws(() => readEntries(zip(many)), /entries, over 20000/);
-  const heavy = Array.from({ length: 5 }, (_, i) => ({
+  const heavy = Array.from({ length: Math.ceil(LIMITS.totalBytes / LIMITS.fileBytes) + 1 }, (_, i) => ({
     name: `h/${i}.bin`,
     data: "x",
     method: 0,
