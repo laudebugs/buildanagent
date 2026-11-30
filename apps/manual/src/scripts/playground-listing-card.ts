@@ -9,7 +9,7 @@ import { element } from "./playground-dom.js";
 export interface CardText {
   /** The caption's number, such as "Listing 16.1". */
   readonly number: string;
-  /** The listing's title, or its file for a listing without one. */
+  /** The listing's title, or its file for a listing without one; for a tab block, the heading the block sits under. */
   readonly title: string;
   /** A line under the title: the file and its lines, or the names of the tabs. */
   readonly meta: string;
@@ -59,13 +59,18 @@ export class ListingCards {
 
   /**
    * Called for a link to `target`, such as a "Listing 16.1" reference: when the target is inside a concealed listing, the
-   * card is scrolled into view in its place, and the call returns true, so the caller keeps the browser from jumping.
+   * card is scrolled into view in its place, and the call returns true.
    */
   reveal(target: Element): boolean {
-    const entry = this.#current;
-    if (entry === undefined || !entry.card.isConnected || !entry.anchor.contains(target)) return false;
-    entry.card.scrollIntoView({ block: "center" });
+    if (!this.conceals(target)) return false;
+    this.#current?.card.scrollIntoView({ block: "center" });
     return true;
+  }
+
+  /** Whether the card now stands in for `node`, a listing or something inside one: it is on the page, `node` is not. */
+  conceals(node: Element): boolean {
+    const entry = this.#current;
+    return entry !== undefined && entry.card.isConnected && entry.anchor.contains(node);
   }
 
   #entryFor(target: CardTarget): Entry {

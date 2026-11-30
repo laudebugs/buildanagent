@@ -470,25 +470,47 @@ async function checkListingCard(browser, origin, colorScheme) {
   assert.match(text, /SDKs: /, "the card for a tab block names its tabs");
   assert.ok((await card.boundingBox())?.height > 40, "the card takes room in the chapter");
 
-  // A link to the hidden listing scrolls to the card instead of to nothing.
-  await page.evaluate(() => {
-    const id = document.querySelector(".playground-card").nextElementSibling.querySelector("figure")?.id;
-    const link = document.createElement("a");
-    link.href = `#${id}`;
-    link.id = "check-link";
-    link.textContent = "Listing link";
-    document.querySelector("main").prepend(link);
-  });
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.click("#check-link");
-  assert.equal(
-    await card.evaluate((node) => {
+  // A link to the hidden listing, in the form the book writes its references, scrolls to the card instead of to
+  // nothing, and the address and history still update. The last such link is the one farthest from the card.
+  const inView = () =>
+    card.evaluate((node) => {
       const box = node.getBoundingClientRect();
       return box.bottom > 0 && box.top < window.innerHeight;
-    }),
-    true,
-    "a link to the hidden listing brings its card into view",
+    });
+  const id = await page.evaluate(
+    () => document.querySelector(".playground-card").nextElementSibling.querySelector("figure").id,
   );
+  const links = page.locator(`a[href="${CHAPTER}#${id}"]`);
+  assert.ok((await links.count()) > 1, "the chapter links to the listing the panel shows");
+  await links.last().scrollIntoViewIfNeeded();
+  assert.equal(await inView(), false, "the card is out of view before the link is followed");
+  await links.last().click();
+  assert.equal(await inView(), true, "a link to the hidden listing brings its card into view");
+  assert.equal(new URL(page.url()).hash, `#${id}`, "following the link updates the address");
+  // Arriving at the address by history, with the panel docked, finds the card as well.
+  await page.evaluate(() => {
+    history.replaceState(null, "", location.pathname);
+    window.scrollTo(0, 0);
+  });
+  assert.equal(await inView(), false);
+  await page.evaluate((target) => {
+    location.hash = target;
+  }, id);
+  assert.equal(await inView(), true, "a change of the address to the hidden listing brings its card into view");
+  // A click that opens the link elsewhere is left to the browser.
+  await page.evaluate(() => {
+    history.replaceState(null, "", location.pathname);
+    window.scrollTo(0, 0);
+  });
+  await links.last().scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await links.last().click({ modifiers: ["ControlOrMeta"] });
+  assert.equal(
+    await page.evaluate(() => window.scrollY),
+    before,
+    "a Ctrl-click or Cmd-click leaves the page where it is",
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   await card.getByRole("button", { name: /^Show here/ }).click();
   assert.equal(await card.count(), 0, "Show here removes the card");
@@ -518,15 +540,35 @@ async function checkListingCard(browser, origin, colorScheme) {
   assert.equal(await card.count(), 1, "showing the chapter brings the card back");
 
   // Closing shows the listing again, and a listing the reader asked to see is hidden again on the next open.
+  await card.getByRole("button", { name: /^Show here/ }).click();
   await page.click(".playground__close");
   assert.equal(await card.count(), 0, "closing the panel removes the card");
   assert.equal(await hidden(), false, "closing the panel shows the listing");
   assert.equal(await page.locator(".playground-card__hide:visible").count(), 0, "closing hides Hide it");
   await tryIt.click();
-  assert.equal(await card.count(), 1, "the next open shows the card again");
+  assert.equal(await card.count(), 1, "the next open shows the card again, not the listing the reader asked to see");
+  assert.equal(await hidden(), true);
+
+  // A printed page has no playground beside it, so it keeps the listing and drops the card.
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await hidden(), false, "print keeps the listing");
+  assert.equal(await card.isVisible(), false, "print drops the card");
+  await page.emulateMedia({ media: "screen" });
+
   await page.setViewportSize({ width: 600, height: 900 });
   assert.equal(await card.count(), 0, "a window too narrow to dock the panel shows no card");
   assert.equal(await hidden(), false, "a window too narrow to dock the panel leaves the listing in place");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await card.count(), 1, "widening the window back brings the card back");
+  await page.click(".playground__close");
+
+  // A listing outside a tab block has a card of its own, with its file and lines on the line under its title.
+  const single = page.locator("figure[data-playground-file]:not(.tabs figure) .playground-try").first();
+  await single.click();
+  const alone = await card.textContent();
+  assert.match(alone ?? "", /^Listing [\d.]+ · open in the playground/, "a listing alone says Listing, not Listings");
+  assert.match(alone ?? "", /examples\/.*\.ts · lines? \d/, "the card of a listing alone gives its file and its lines");
+  assert.doesNotMatch(alone ?? "", /SDKs: /);
   await context.close();
 }
 

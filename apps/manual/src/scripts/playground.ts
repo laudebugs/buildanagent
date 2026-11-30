@@ -312,6 +312,7 @@ class Panel {
   /** The group the panel shows now, or undefined while it is closed. */
   #shown: Group | undefined;
   readonly #cards = new ListingCards();
+  readonly #targets = new WeakMap<Group, CardTarget>();
   #opener: HTMLElement | null = null;
   #width: number;
 
@@ -474,12 +475,23 @@ class Panel {
       root.dataset.playgroundFolded === undefined &&
       root.dataset.playgroundWide === undefined &&
       docks(window.innerWidth);
-    this.#cards.sync(this.#shown === undefined ? undefined : cardTarget(this.#shown), beside);
+    const group = this.#shown;
+    let target = group === undefined ? undefined : this.#targets.get(group);
+    if (group !== undefined && target === undefined) {
+      target = cardTarget(group);
+      this.#targets.set(group, target);
+    }
+    this.#cards.sync(target, beside);
   }
 
-  /** Scrolls to the card for a link to a listing the card stands in for; true when it did, so the page stays put. */
+  /** Scrolls to the card that stands in for `target`, when it does; the browser cannot scroll to a hidden listing. */
   reveal(target: Element): boolean {
     return this.#cards.reveal(target);
+  }
+
+  /** Whether the chapter's card now stands in for `figure`, so the listing is not on the page to see. */
+  conceals(figure: Element): boolean {
+    return this.#cards.conceals(figure);
   }
 
   /**
@@ -748,25 +760,36 @@ async function start(): Promise<void> {
     panel.register(opener);
     // The first runnable listing the reader can see, so a closed tab's listing is never the one that opens.
     opener.addEventListener("click", () =>
-      panel.open(runnable.find((listing) => listing.figure.offsetParent !== null) ?? first, opener),
+      panel.open(
+        runnable.find((listing) => listing.figure.offsetParent !== null || panel.conceals(listing.figure)) ?? first,
+        opener,
+      ),
     );
   }
   addNote(first);
-  // A link to a listing the playground shows goes to the listing's card, which stands where the listing was.
-  document.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element)) return;
-    const hash = event.target.closest("a[href^='#']")?.getAttribute("href");
-    if (!hash) return;
-    // A malformed escape in a link is not a target, so the browser handles the click.
+  // A link into this page to a listing the playground shows scrolls to the listing's card, which stands where the
+  // listing was. The browser still follows the link, so the address and history update. A click that opens the link
+  // elsewhere, downloads it or that another script handled is left alone, as tabs.ts leaves it.
+  const toCard = (hash: string): boolean => {
     let id: string;
     try {
       id = decodeURIComponent(hash.slice(1));
     } catch {
-      return;
+      // A malformed escape in a link is not a target.
+      return false;
     }
-    const target = document.getElementById(id);
-    if (target !== null && panel.reveal(target)) event.preventDefault();
+    const target = id === "" ? null : document.getElementById(id);
+    return target !== null && panel.reveal(target);
+  };
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href*='#']") : null;
+    if (!link || link.hasAttribute("download") || (link.target !== "" && link.target !== "_self")) return;
+    if (link.pathname === window.location.pathname && link.origin === window.location.origin) toCard(link.hash);
   });
+  // Going back or forward to a listing's address, with the panel docked on it, finds the card too.
+  window.addEventListener("hashchange", () => toCard(window.location.hash));
 }
 
 void start();
