@@ -1,8 +1,9 @@
 // The OpenAI Agents SDK's and LangChain's local models (book plan BK25): the models that openai-agents-testing.ts and
 // langchain-check.ts hand an example in a run against the model on the reader's device. The code under test imports
 // packages that resolve only from each harness's node_modules, so each test bundles it with esbuild from there, as the
-// playground's build does, and imports the bundle. The engine is a stand-in that answers in the manual JSON bridge's
-// envelope; no engine runs and nothing leaves the process.
+// playground's build does, and imports the bundle. The engine is a stand-in that replays Qwen3 1.7B's recorded output
+// on the weather tool loop (recorded-tool-loop.ts) through the manual JSON bridge; no engine runs and nothing leaves
+// the process.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import { createLocalFetch, type LocalFetch } from "../src/playground/local-model
 import { manualBridge } from "../src/playground/local-model/manual-bridge.js";
 import type { BridgeResult, ChatRequest, EngineRequest } from "../src/playground/local-model/types.js";
 import { LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
+import { recordedToolLoop } from "./recorded-tool-loop.js";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const shims = fileURLToPath(new URL("../src/playground/shims/", import.meta.url));
@@ -27,19 +29,25 @@ const CHAT_COMPLETIONS = `POST ${LOCAL_BASE_URL}/chat/completions`;
 
 type Local = { id: string; complete(request: ChatRequest, signal?: AbortSignal): Promise<BridgeResult> };
 
+const RECORDED = recordedToolLoop();
+/** The recorded answer's text, "The weather in Lisbon is 21°C.", which no listing's scripted answer matches. */
+const RECORDED_ANSWER = (JSON.parse(RECORDED.answer.slice(RECORDED.answer.indexOf("{"))) as { text: string }).text;
+
 /**
- * A manual bridge over a stand-in engine: the tool call until a tool's result is in the conversation, then the answer,
- * in the envelope the bridge's prompt asks for. It keeps each request the engine received.
+ * The manual bridge over a stand-in engine that replays the recorded output: the tool call until a tool's result is
+ * in the conversation, then the answer. The recording calls our SDK's `weather` tool, so the call is renamed to the
+ * tool these listings offer; its arguments, `{ city: "Lisbon", unit: "C" }`, are the model's own. It keeps each
+ * request the engine received.
  */
-function replayBridge(call: { name: string; arguments: object }, answer: string) {
+function replayBridge() {
+  const call = RECORDED.call.replace('"name": "weather"', '"name": "get_weather"');
+  if (call === RECORDED.call) throw new Error("the recorded tool call no longer names the weather tool");
   const engineRequests: EngineRequest[] = [];
   const bridge = manualBridge(
     async (request) => {
       engineRequests.push(request);
       const last = request.messages.at(-1)?.content ?? "";
-      const content = last.includes("<tool_response")
-        ? JSON.stringify({ type: "answer", text: answer })
-        : JSON.stringify({ type: "tool_call", ...call });
+      const content = last.includes("<tool_response") ? RECORDED.answer : call;
       return {
         choices: [{ message: { content }, finish_reason: "stop" }],
         usage: { prompt_tokens: 200, completion_tokens: 30, total_tokens: 230 },
@@ -128,10 +136,7 @@ const loadLangChain = () =>
 describe("the OpenAI Agents SDK's local model", () => {
   it("sends every call as POST {baseURL}/chat/completions, never /responses, and reads the tool call and answer", async () => {
     const sdk = await loadAgents();
-    const { bridge, engineRequests } = replayBridge(
-      { name: "get_weather", arguments: { city: "Lisbon" } },
-      "It is sunny.",
-    );
+    const { bridge, engineRequests } = replayBridge();
     const { fetch, seen } = recordingFetch(bridge);
     const calls: unknown[] = [];
     const weather = sdk.tool({
@@ -154,7 +159,7 @@ describe("the OpenAI Agents SDK's local model", () => {
     expect(seen).toEqual([CHAT_COMPLETIONS, CHAT_COMPLETIONS]);
     if ("error" in outcome) throw outcome.error;
     expect(calls).toEqual([{ city: "Lisbon" }]);
-    expect(outcome.value.finalOutput).toBe("It is sunny.");
+    expect(outcome.value.finalOutput).toBe(RECORDED_ANSWER);
     expect(engineRequests[1]?.messages.at(-1)?.content).toMatch(/<tool_response name="get_weather">/);
   });
 });
@@ -162,10 +167,7 @@ describe("the OpenAI Agents SDK's local model", () => {
 describe("LangChain's local model", () => {
   it("sends every call as POST {baseURL}/chat/completions, never /responses, and reads the tool call and answer", async () => {
     const sdk = await loadLangChain();
-    const { bridge, engineRequests } = replayBridge(
-      { name: "get_weather", arguments: { city: "Lisbon" } },
-      "It is 21C.",
-    );
+    const { bridge, engineRequests } = replayBridge();
     const { fetch, seen } = recordingFetch(bridge);
     const calls: unknown[] = [];
     const weather = sdk.tool(
@@ -191,7 +193,7 @@ describe("LangChain's local model", () => {
     expect(seen).toEqual([CHAT_COMPLETIONS, CHAT_COMPLETIONS]);
     if ("error" in result) throw result.error;
     expect(calls).toEqual([{ city: "Lisbon" }]);
-    expect(result.value.messages.at(-1)?.content).toBe("It is 21C.");
+    expect(result.value.messages.at(-1)?.content).toBe(RECORDED_ANSWER);
     expect(engineRequests[1]?.messages.at(-1)?.content).toMatch(/<tool_response name="get_weather">/);
   });
 });
@@ -242,7 +244,7 @@ async function runListing(harness: string, name: string, bridge: { complete: Loc
 
 describe("an OpenAI Agents listing in a local run", () => {
   it("runs 02-function-tool.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
-    const { bridge } = replayBridge({ name: "get_weather", arguments: { city: "Lisbon" } }, "It is sunny in Lisbon.");
+    const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(AGENTS, "02-function-tool", bridge);
     expect(error).toBeUndefined();
     expect(models).toHaveLength(2);
@@ -251,13 +253,14 @@ describe("an OpenAI Agents listing in a local run", () => {
     expect(checks).toContainEqual({ ok: true, message: "execute() received the parsed arguments" });
     expect(checks).toContainEqual({ ok: true, message: "the tool is offered to the model" });
     expect(checks).toContainEqual({ ok: true, message: "the second request carries the tool result" });
-    expect(checks).toContainEqual({ ok: true, message: "the final answer follows the tool result" });
+    // The model's answer is its own, not the script's, so the check of the scripted words is reported as failing.
+    expect(checks).toContainEqual({ ok: false, message: "the final answer follows the tool result" });
   });
 });
 
 describe("a LangChain listing in a local run", () => {
   it("runs 02-tool-loop.ts to the model's answer, reporting the checks a real model fails instead of throwing", async () => {
-    const { bridge } = replayBridge({ name: "get_weather", arguments: { city: "Lisbon" } }, "It is 21C in Lisbon.");
+    const { bridge } = replayBridge();
     const { models, checks, error } = await runListing(LANGCHAIN, "02-tool-loop", bridge);
     expect(error).toBeUndefined();
     expect(models).toHaveLength(2);
@@ -265,6 +268,6 @@ describe("a LangChain listing in a local run", () => {
     expect(checks).toContainEqual({ ok: true, message: "the tool gets parsed input with defaults" });
     expect(checks).toContainEqual({ ok: true, message: "human, tool call, tool result, answer" });
     expect(checks).toContainEqual({ ok: true, message: "the tool result reaches the next model call" });
-    expect(checks).toContainEqual({ ok: true, message: "the loop ends on the model's answer" });
+    expect(checks).toContainEqual({ ok: false, message: "the loop ends on the model's answer" });
   });
 });

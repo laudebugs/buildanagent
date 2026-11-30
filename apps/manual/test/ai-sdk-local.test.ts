@@ -2,9 +2,9 @@
 // the reader's device. The code under test imports `ai` and `@ai-sdk/openai`, which resolve only from the AI SDK
 // harness's node_modules, so each test bundles it with esbuild from there, as the playground's build does, and imports
 // the bundle. The model's answers are Qwen3 1.7B's own output on the weather tool loop, as T81a recorded it
-// (docs/research/book/tool-calling-spike-run/results.jsonl), read through the manual JSON bridge the engine worker
-// uses. No engine runs and nothing leaves the process.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// (recorded-tool-loop.ts), read through the manual JSON bridge the engine worker uses. No engine runs and nothing
+// leaves the process.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,40 +16,13 @@ import { createLocalFetch, type LocalFetch } from "../src/playground/local-model
 import { manualBridge } from "../src/playground/local-model/manual-bridge.js";
 import type { BridgeResult, ChatBridge, ChatRequest, EngineRequest } from "../src/playground/local-model/types.js";
 import { LOCAL_BASE_URL } from "../src/playground/shims/local-frame.js";
+import { recordedToolLoop } from "./recorded-tool-loop.js";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const HARNESS = "verify/vercel-ai-sdk";
 const shims = fileURLToPath(new URL("../src/playground/shims/", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "manual-ai-sdk-local-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
-
-const RESULTS = fileURLToPath(
-  new URL("../../../docs/research/book/tool-calling-spike-run/results.jsonl", import.meta.url),
-);
-const QWEN_17 = "Qwen3-1.7B-q4f16_1-MLC";
-
-/** Qwen3 1.7B's raw outputs on our SDK's weather tool loop, first run: a tool call, then the answer. */
-function recordedToolLoop(): { call: string; answer: string } {
-  for (const line of readFileSync(RESULTS, "utf8").split("\n")) {
-    if (line.trim() === "") continue;
-    const record = JSON.parse(line) as {
-      cell: { bridge: string; model: string };
-      listing: string;
-      run: number;
-      exchanges: { raw?: string }[];
-    };
-    if (
-      record.cell.bridge === "manual" &&
-      record.cell.model === QWEN_17 &&
-      record.listing === "packages/sdk/examples/03-tool-loop.ts" &&
-      record.run === 0
-    ) {
-      const [call, answer] = record.exchanges.map((exchange) => exchange.raw ?? "");
-      if (call !== undefined && answer !== undefined) return { call, answer };
-    }
-  }
-  throw new Error("no recorded run of the weather tool loop on Qwen3 1.7B");
-}
 
 const RECORDED = recordedToolLoop();
 
