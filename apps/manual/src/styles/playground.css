@@ -53,6 +53,12 @@ html[data-playground-open][data-playground-docked="true"]:not([data-playground-w
   padding-inline-end: var(--playground-width);
 }
 
+/* The reading progress line is fixed to the window, so it ignores the body's padding. It stops where the chapter does. */
+html[data-playground-open][data-playground-docked="true"]:not([data-playground-wide], [data-playground-folded])
+  .reading-progress {
+  right: var(--playground-width);
+}
+
 .playground {
   position: fixed;
   z-index: 40;
@@ -628,6 +634,10 @@ html {
 
 html[data-playground-open][data-playground-folded] body {
   padding-inline-end: var(--playground-rail);
+}
+
+html[data-playground-open][data-playground-folded] .reading-progress {
+  right: var(--playground-rail);
 }
 
 html[data-playground-folded] .playground {
