@@ -1,4 +1,4 @@
-# X22: Find the pending promise that keeps `live-run.test.mjs` from exiting under Node
+# X22: Find what keeps `live-run.test.mjs` from exiting under Node
 
 | Field | Value |
 | --- | --- |
@@ -11,7 +11,7 @@
 
 ## Goal
 
-[X6](../done/X6-bun-runtime-compatibility.md) and [X15](../done/X15-live-run-bun-failures.md) both noted a Node-side bug in `scripts/ci/live-run.test.mjs`: "a promise left pending after the event loop resolves". The bug has nothing to do with Bun, and both todos left it out of scope. This todo finds the promise, fixes it, and confirms that the file exits on its own under Node.
+[X6](../done/X6-bun-runtime-compatibility.md) and [X15](../done/X15-live-run-bun-failures.md) both noted a Node-side bug in `scripts/ci/live-run.test.mjs`: "a promise left pending after the event loop resolves". The bug has nothing to do with Bun, and both todos left it out of scope. This todo finds what keeps the process alive, fixes it, and confirms that the file exits on its own under Node.
 
 ## Context
 
@@ -61,9 +61,9 @@ The file itself is the evidence.
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Outcome
 
-The leak was a stub server, not a promise. The test "a proxied example's namespace reaches only its own loopback interface" starts a stub, then `loopbackNamespace()` throws where `unshare -rn` is unavailable (macOS), so `stub.close()` never ran and the stub's listening socket kept Node alive; `lsof` showed one `TCP localhost:… (LISTEN)` in the test process, and running that test alone reproduced the hang. A `try`/`finally` around the namespace call now closes the stub. The file exits about 20 seconds after it starts, with 52 passing and the same 2 `unshare -rn` failures, and no child remains. Under Bun 1.4.4 the file already exited (46 passing, 8 failing, 4.4 seconds), so the leak does not reach Bun; X19 owns those failures.
+The leak was a stub server, not a promise. The test "a proxied example's namespace reaches only its own loopback interface" starts a stub, then `loopbackNamespace()` throws where `unshare -rn` is unavailable (macOS). `stub.close()` never ran, and the stub's listening socket kept Node alive. `lsof` showed one `TCP localhost:… (LISTEN)` in the test process, and running that test alone reproduced the hang. A `try`/`finally` around the namespace call now closes the stub. The file now exits about 20 seconds after it starts, with 52 passing and the same 2 `unshare -rn` failures, and no child remains. Under Bun 1.4.4 the file already exited (46 passing, 8 failing, 4.4 seconds), so the leak does not reach Bun; X19 owns those failures.
