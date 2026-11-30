@@ -1573,4 +1573,17 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T90b-12 | A stopped run (no tool called though offered, or a reply cut off or unparseable) omits the ending: "1 model call, no tool calls. 3 checks held." | BK25 | ✅ | `loopOf()` in `playground-dom.ts`; the `renderRun` tests for a guessed run and a cut-off reply in `loop-validity.test.ts` |
 | T90b-13 | Refusals are counted by distinct `tool_call_id` across requests, so the same history sent twice counts one refusal once | BK25 | ✅ | `loopWatch()` in `failures.ts`; the repeated-history test in `loop-validity.test.ts` |
 
-**Totals:** 952 claims: 818 ✅, 110 ✏️, 24 ⚠️.
+## T90c: the script-only marks in our SDK's examples
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T90c-1 | Of our SDK's 181 checks in 28 numbered examples, 98 carry `{ script: true }`: seven in `05-order-status-tool.ts` and 91 in 21 other files; 15 of the other 171 were rewritten and 65 left | BK25 | ✅ | `packages/sdk/examples/[0-9]*.ts`: 181 `check(` calls, 98 `script: true`; the decision table in the pull request lists every check with its reason |
+| T90c-2 | Each check in `04-scripted-model.ts` ends with `{ script: true }`, and so do the `max_steps` check in `07-stop-step-cap.ts`, all twelve in `11-charge-crash-resume.ts`, five of six in `12-approval-gate.ts` and all seven in `12-budget.ts` | BK25 | ✅ | The five files, read line by line; the four chapters' new sentences cite their rows (call-workflow-loop 147, stopping 156, side-effects 73, gateway 155) |
+| T90c-3 | `11-charge-crash-resume.ts` does not run in the playground, because it imports `node:http` | BK25 | ✅ | The playground build's log: "skipped packages/sdk/examples/11-charge-crash-resume.ts: imports node:http, which a browser does not have" |
+| T90c-4 | The prompt of `11-charge-crash-resume.ts` is "Charge it." and `12-approval-gate.ts`'s is "Refund order A1.", so neither names what the script's call carries (order 42, amount 250) | BK25 | ✅ | `packages/sdk/examples/11-charge-crash-resume.ts` line 28 and `12-approval-gate.ts` line 43 |
+| T90c-5 | Every rewritten check still passes in Node and fails when the code it covers never ran: it needs a non-empty text, a recorded call or a second model call | BK25 | ✅ | `pnpm test` in `packages/sdk` (the numbered examples run as their own offline processes); each rewritten condition holds a `length > 0`, `!== ""`, `includes` or `calls.length > 1` guard |
+| T90c-6 | Five runs each on Qwen3 1.7B read "5 checks held, 1 script only" (`03-tool-loop.ts`), "8 checks held, 1 script only" (`07-identity-tool.ts`) and "0 checks held, 5 script only" (`07-stop-step-cap.ts`); every marked check read Script only and every unmarked check held | BK25 | ⚠️ | The raw text of the runs, in the session's scratch folder, not committed, from the built book in headless Chrome under the memory guard. Our reading: the marked checks would have read Not held where the model answered after one `ping`, and the model's two-call answer to `03-tool-loop.ts` would have held its marked count check |
+| T90c-7 | Two runs each of `12-approval-tamper.ts`, `11-approval-resume.ts` and `13-triage-agent.ts` read "12 checks held", "8 checks held, 4 script only" and "5 checks held, 1 not held": the typed record of `13-triage-agent.ts` did not hold | BK25 | ⚠️ | The same scratch results; the one Not held check was left unmarked on purpose, because a model that never submits the triage has broken the example |
+
+
+**Totals:** 959 claims: 823 ✅, 110 ✏️, 26 ⚠️.
