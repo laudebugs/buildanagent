@@ -11,7 +11,7 @@
 
 ## Goal
 
-Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
+Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](../ready/T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
 
 ## Context
 
@@ -44,12 +44,12 @@ Build the mechanism that turns an exercise into work done in the playground, and
 - **The paragraph split.** A long exercise splits into short paragraphs, one per step, each labelled in small caps (Predict, Run, Change, Answer), with the exercise's title in bold. No step runs past 60 words, and T86b applies the same rule.
 - **The exercise card.** The playground opened from an exercise shows a collapsible card with the exercise's steps and a "Back to the exercise" link. The file is editable and has a "Reset file" button, which is the editor's Reset button from [T80b](../done/T80b-playground-editor.md) shown in the card. The results show the reader's own new checks beside the file's own.
 - **The wording of "Run `pnpm test`".** It becomes "Press Run", and the clone-and-terminal route moves to one closing line. Board 6 of the canvas shows this wording, and the owner saw it on 2026-11-28. The exact words are a proposal, and each chapter's writing review settles them.
-- **On a phone: moved to T84 (the owner's choice, 2026-11-30).** T86a ships without the phone sheet, so on a narrow screen the button does what "Try it" does today. [T84](T84-playground-phone-sheet.md) makes the exercise button open the sheet, where only the scripted model applies and the larger models read "On a computer".
+- **On a phone: moved to T84 (the owner's choice, 2026-11-30).** T86a ships without the phone sheet, so on a narrow screen the button does what "Try it" does today. [T84](../ready/T84-playground-phone-sheet.md) makes the exercise button open the sheet, where only the scripted model applies and the larger models read "On a computer".
 - **Chapter 3, `tools.md`**, reworded and split as above.
 
 **Out of scope**
 
-- The other 18 chapters ([T86b](T86b-exercises-rewritten-for-the-playground.md)).
+- The other 18 chapters ([T86b](../ready/T86b-exercises-rewritten-for-the-playground.md)).
 - Running a file that has no bundle. T86a and T86b do not add bundles for the Node-only harnesses or for `packages/gateway`; those exercises get "Run locally" and stay as they are. Of the 36 file exercises, 10 get only that: the 9 Node-only ones above and the gateway one, `05-switch-or-stay.ts`, until a todo adds gateway bundles. The other 26 get "Edit & run": the 24 for the AI SDK, OpenAI Agents, LangChain and Google ADK, and the 2 for `packages/sdk`.
 
 ## Tasks
