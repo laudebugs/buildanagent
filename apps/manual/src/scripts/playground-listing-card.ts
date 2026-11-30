@@ -38,7 +38,7 @@ export class ListingCards {
   readonly #entries = new Map<HTMLElement, Entry>();
 
   /**
-   * Shows the card for `target`, and the listings of every other group, when `hidden` is true; otherwise shows every
+   * When `hidden` is true, shows the card for `target` and the listings of every other group; otherwise shows every
    * listing. Calling it again with the same arguments changes nothing.
    */
   sync(target: CardTarget | undefined, hidden: boolean): void {
@@ -58,8 +58,8 @@ export class ListingCards {
   }
 
   /**
-   * Called for a link to `target`, such as a "Listing 16.1" reference: when the target is inside a concealed listing, the
-   * card is scrolled into view in its place, and the call returns true.
+   * Scrolls to the card that stands in for `target` and returns true, or returns false when `target` is not inside a
+   * concealed listing. The page calls it for a link to a listing, such as a "Listing 16.1" reference.
    */
   reveal(target: Element): boolean {
     if (!this.conceals(target)) return false;

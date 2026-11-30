@@ -1158,7 +1158,7 @@ p.playground__problem {
 }
 
 /* While the docked playground shows a listing, the chapter holds a card in its place (playground-listing-card.ts). The
-   card keeps the listing's margins, so the page around it reads as it did. */
+   card keeps the listing's margins, so the page around the card reads as before. */
 [data-playground-hidden] {
   display: none;
 }

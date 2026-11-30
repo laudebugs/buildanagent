@@ -465,8 +465,8 @@ class Panel {
   }
 
   /**
-   * While the panel sits beside the chapter with its code showing, the chapter holds a card in place of the listing it
-   * shows. A folded, widened or covering panel leaves the listing in place, because the reader then cannot see it there.
+   * While the panel sits beside the chapter and shows a listing, the chapter holds a card in place of that listing. A
+   * folded, widened or covering panel leaves the listing in place, because the reader cannot see it in the panel then.
    */
   #syncCards(): void {
     const root = document.documentElement;
@@ -485,7 +485,7 @@ class Panel {
     this.#cards.sync(target, beside);
   }
 
-  /** Scrolls to the card that stands in for `target`, when it does; the browser cannot scroll to a hidden listing. */
+  /** Scrolls to the card that stands in for `target` when a card does. The browser cannot scroll to a hidden listing. */
   reveal(target: Element): boolean {
     return this.#cards.reveal(target);
   }
@@ -771,8 +771,8 @@ async function start(): Promise<void> {
   }
   addNote(first);
   // A link into this page to a listing the playground shows scrolls to the listing's card, which stands where the
-  // listing was. The browser still follows the link, so the address and history update. A click that opens the link
-  // elsewhere, downloads it or that another script handled is left alone, as tabs.ts leaves it.
+  // listing was. The browser still follows the link, so the address and history update. Clicks that open the link
+  // elsewhere, download it or were already handled by another script are left alone, as in tabs.ts.
   const toCard = (hash: string): boolean => {
     let id: string;
     try {
