@@ -38,7 +38,7 @@ The four tabs below each end a run at a cap.
 :::
 ::::
 
-The result check in [[lst:cap-ours]] ends with `{ script: true }`{checked=row-156}, because only the script keeps calling `ping` until the cap. The playground skips that check when a real model runs the listing; [[ch:testing-offline-and-a-first-agent]] explains the mark.
+The result check in our tab ends with `{ script: true }`{checked=row-156}, because only the script keeps calling `ping` until the cap. The playground skips that check when a real model runs the listing; [[ch:testing-offline-and-a-first-agent]] explains the mark.
 
 Each SDK's cap counts its own unit:
 
