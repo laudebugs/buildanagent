@@ -263,6 +263,11 @@ async function checkTheme(browser, origin, colorScheme) {
   // header is 56 pixels at 1280 and 52 at 700.
   for (const width of [1280, 700]) {
     await page.setViewportSize({ width, height: 480 });
+    // Scrolled to the end, where content showing through a gap would be visible.
+    await page.evaluate(() => {
+      const inner = document.querySelector("#playground .playground__inner");
+      inner.scrollTop = inner.scrollHeight;
+    });
     const afterRun = await headOf();
     assert.ok(afterRun.overflow > 0, `at ${width} the tab with its results is taller than the panel`);
     assert.ok(

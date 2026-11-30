@@ -437,6 +437,8 @@ async function checkTheme(browser, origin, worker, downloads, colorScheme, shots
     assert.match((await dialog.textContent()) ?? "", /Qwen3 1\.7B is downloaded to this browser/);
     await dialog.locator(".playground-setup__remove").click();
     await page.locator("dialog.playground-setup:not([open])").waitFor({ state: "attached" });
+    // The dialog's close event, which returns focus, comes a task after the open attribute goes.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
     assert.equal(
       await reloadedToggle.evaluate((node) => node === document.activeElement),
       true,
