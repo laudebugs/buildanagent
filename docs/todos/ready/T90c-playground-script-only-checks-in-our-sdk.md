@@ -6,16 +6,16 @@
 | Status | `ready` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
-| Depends on | [T90a](T90a-playground-script-only-check-mark.md) |
+| Depends on | [T90a](../ongoing/T90a-playground-script-only-check-mark.md) |
 | Size | L |
 
 ## Goal
 
-[T90a](T90a-playground-script-only-check-mark.md) adds a mark for a check that only the script can pass, shows a marked check as "Script only" in a local run, and marks `05-order-status-tool.ts`. `packages/sdk/examples/` holds 181 check calls in 28 example files, counting `05`'s and not counting `lib/`. This todo judges every one of them, and marks or rewrites those that depend on the script. A reader who runs any of our SDK's listings on a local model then sees "Not held" only where the model broke something any model should keep. This todo is size L because each check needs a judgement; a finer split, by chapter, would leave the harness half marked between pull requests.
+[T90a](../ongoing/T90a-playground-script-only-check-mark.md) adds a mark for a check that only the script can pass, shows a marked check as "Script only" in a local run, and marks `05-order-status-tool.ts`. `packages/sdk/examples/` holds 181 check calls in 28 example files, counting `05`'s and not counting `lib/`. This todo judges every one of them, and marks or rewrites those that depend on the script. A reader who runs any of our SDK's listings on a local model then sees "Not held" only where the model broke something any model should keep. This todo is size L because each check needs a judgement; a finer split, by chapter, would leave the harness half marked between pull requests.
 
 ## Context
 
-- [T90a](T90a-playground-script-only-check-mark.md): the marking form it chose and its rule for what counts as script-only.
+- [T90a](../ongoing/T90a-playground-script-only-check-mark.md): the marking form it chose and its rule for what counts as script-only.
 - [`packages/sdk/examples/`](../../../packages/sdk/examples/) and their transcripts in `packages/sdk/results/transcripts/`.
 - [X16](../done/X16-live-run-flow-differences.md): its rewrite of `13-triage-agent.ts`'s checks, which already hold on any model.
 - [T81a's results](../../research/book/tool-calling-spike-run/results.jsonl): each run's held and failed checks for Qwen3 1.7B and 4B, which show where checks fail today.
