@@ -17,10 +17,10 @@ import type { ChatResult } from "@langchain/core/outputs";
 import { ChatOpenAI } from "@langchain/openai";
 import { fakeModel } from "langchain";
 import type { LocalFetch } from "../local-model/fetch-shim.js";
-import { type FrameModel, frameFetch, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
+import { type FrameModel, frameFetch, LOCAL_BASE_URL, LOCAL_CLIENT_OPTIONS } from "./local-frame.js";
 
 /** The private fields of fakeModel()'s class that a local call uses; attachLocalModel() checks they still exist. */
-interface FakeModel {
+interface FakeModelInternals {
   _state: { callIndex: number; calls: { messages: BaseMessage[]; options: unknown }[] };
   _tools: unknown[];
   _generate(messages: BaseMessage[], options: BaseChatModelCallOptions, runManager?: unknown): Promise<ChatResult>;
@@ -28,15 +28,13 @@ interface FakeModel {
 
 /** The frame's local model as a LangChain chat model over the chat-completions API. */
 export function localChatModel(local: FrameModel, fetch: LocalFetch = frameFetch(local)): ChatOpenAI {
-  // The `openai` client under ChatOpenAI refuses to start in a browser unless told so; nothing leaves the frame, since
-  // every request ends in the fetch shim. No retries: a failed local call fails the same way again, and the reader
-  // should see it at once.
+  const { apiKey, maxRetries, dangerouslyAllowBrowser } = LOCAL_CLIENT_OPTIONS;
   return new ChatOpenAI({
-    apiKey: LOCAL_API_KEY,
+    apiKey,
     model: local.id,
-    maxRetries: 0,
+    maxRetries,
     useResponsesApi: false,
-    configuration: { baseURL: LOCAL_BASE_URL, fetch, dangerouslyAllowBrowser: true },
+    configuration: { baseURL: LOCAL_BASE_URL, fetch, dangerouslyAllowBrowser },
   });
 }
 
@@ -45,8 +43,8 @@ export function localChatModel(local: FrameModel, fetch: LocalFetch = frameFetch
  * on the class, so call it once, before an example builds a model.
  */
 export function attachLocalModel(local: FrameModel, fetch?: LocalFetch): void {
-  const proto = Object.getPrototypeOf(fakeModel()) as FakeModel;
-  const sample = fakeModel() as unknown as FakeModel;
+  const sample = fakeModel() as unknown as FakeModelInternals;
+  const proto = Object.getPrototypeOf(sample) as FakeModelInternals;
   if (
     typeof proto._generate !== "function" ||
     typeof sample._state?.callIndex !== "number" ||
@@ -56,7 +54,7 @@ export function attachLocalModel(local: FrameModel, fetch?: LocalFetch): void {
     throw new Error("local model: fakeModel()'s _generate, _state or _tools has changed");
   }
   const real = localChatModel(local, fetch);
-  proto._generate = async function (this: FakeModel, messages, options) {
+  proto._generate = async function (this: FakeModelInternals, messages, options) {
     this._state.calls.push({ messages: [...messages], options });
     this._state.callIndex += 1;
     const sent = { ...options, tools: this._tools } as BaseChatModelCallOptions;

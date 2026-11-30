@@ -29,6 +29,13 @@ export const LOCAL_BASE_URL = "http://local-model.invalid/v1";
  */
 export const LOCAL_API_KEY = "local-model";
 
+/**
+ * The options both OpenAI-based clients (OpenAI Agents' and LangChain's) are built with. The clients refuse to start in a
+ * browser unless told so; nothing leaves the frame, since every request ends in the fetch shim. No retries: a failed
+ * local call fails the same way again, and the reader should see it at once.
+ */
+export const LOCAL_CLIENT_OPTIONS = { apiKey: LOCAL_API_KEY, maxRetries: 0, dangerouslyAllowBrowser: true } as const;
+
 /** The `fetch` a local client sends through: the local fetch shim over the frame's model. */
 export const frameFetch = (local: FrameModel): LocalFetch =>
   createLocalFetch({ bridge: { name: "frame", complete: local.complete }, baseURL: LOCAL_BASE_URL });

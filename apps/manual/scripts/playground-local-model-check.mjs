@@ -1,7 +1,7 @@
 // Drives the playground's local model on a built chapter in Chrome, with a stub engine in place of WebLLM (book plan
-// BK25). It serves the built book with public/_headers' rules, opens the chapter that lists our SDK's
-// 03-tool-loop.ts and the AI SDK's 02-tool-loop.ts with the override `?local-model=1.7b`, and runs those listings
-// through the panel, confirming the setup dialog that asks before the first download (check:playground-picker covers
+// BK25). It serves the built book with public/_headers' rules, opens the chapters that list our SDK's
+// 03-tool-loop.ts, the AI SDK's 02-tool-loop.ts, OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts
+// with the override `?local-model=1.7b`, and runs those listings through the panel, confirming the setup dialog that asks before the first download (check:playground-picker covers
 // the picker and the dialog themselves). The engine worker is the build's own code, bundled again with
 // scripts/lib/stub-webllm.mjs in WebLLM's place, so the frame's fetch shim, the page, the worker's protocol and the
 // manual JSON bridge all run, and nothing downloads. It fails unless:

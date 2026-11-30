@@ -50,6 +50,8 @@ test("guardOptions refuses a --runner with no script, or without the --profile i
   assert.throws(() => guardOptions(["--runner"]), /argument missing/);
   assert.throws(() => guardOptions(["--runner=", "--", "--profile", "/tmp/p"]), /--runner must name a script/);
   assert.throws(() => guardOptions(["--runner", "/tmp/run.mjs", "--"]), /--runner needs the runner's Chrome profile/);
+  const spikeProfile = guardOptions(["--"]).profile;
+  assert.equal(guardOptions(["--runner", "/tmp/run.mjs", "--", "--profile", spikeProfile]).profile, spikeProfile);
 });
 
 test("guardOptions refuses a limit or interval that is not a positive number", () => {

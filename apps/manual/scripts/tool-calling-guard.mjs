@@ -75,9 +75,10 @@ export function guardOptions(argv) {
       runner: { type: "string" },
     },
   });
-  const profile = profileOf(passed);
+  const named = profileOf(passed);
+  const profile = named ?? DEFAULT_PROFILE;
   if (values.runner === "") throw new Error("--runner must name a script");
-  if (values.runner !== undefined && profile === DEFAULT_PROFILE) {
+  if (values.runner !== undefined && named === undefined) {
     throw new Error("--runner needs the runner's Chrome profile as --profile <dir> after --, so the guard can stop it");
   }
   return {
@@ -94,13 +95,13 @@ export function guardOptions(argv) {
   };
 }
 
-/** The runner's Chrome profile from its options, `--profile <dir>` or `--profile=<dir>`, resolved as it resolves it. */
+/** The runner's Chrome profile from its options, `--profile <dir>` or `--profile=<dir>`, resolved as it resolves it, or undefined when it names none. */
 function profileOf(passed) {
   for (const [index, arg] of passed.entries()) {
     if (arg.startsWith("--profile=")) return resolve(arg.slice("--profile=".length));
     if (arg === "--profile" && passed[index + 1] !== undefined) return resolve(passed[index + 1]);
   }
-  return DEFAULT_PROFILE;
+  return undefined;
 }
 
 /**

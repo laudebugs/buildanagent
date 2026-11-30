@@ -9,19 +9,10 @@
 import { type Model, OpenAIChatCompletionsModel } from "@openai/agents";
 import OpenAI from "openai";
 import type { LocalFetch } from "../local-model/fetch-shim.js";
-import { type FrameModel, frameFetch, LOCAL_API_KEY, LOCAL_BASE_URL } from "./local-frame.js";
+import { type FrameModel, frameFetch, LOCAL_BASE_URL, LOCAL_CLIENT_OPTIONS } from "./local-frame.js";
 
 /** The frame's local model as an OpenAI Agents SDK model, over the chat-completions API. */
 export function localAgentsModel(local: FrameModel, fetch: LocalFetch = frameFetch(local)): Model {
-  // The client refuses to start in a browser unless told so. Nothing leaves the frame: the key goes nowhere, and every
-  // request ends in the fetch shim. No retries: a failed local call fails the same way again, and the reader should
-  // see it at once.
-  const client = new OpenAI({
-    apiKey: LOCAL_API_KEY,
-    baseURL: LOCAL_BASE_URL,
-    fetch,
-    maxRetries: 0,
-    dangerouslyAllowBrowser: true,
-  });
+  const client = new OpenAI({ ...LOCAL_CLIENT_OPTIONS, baseURL: LOCAL_BASE_URL, fetch });
   return new OpenAIChatCompletionsModel(client, local.id);
 }
