@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T90b` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-29 |
 | Depends on | [T90a](../done/T90a-playground-script-only-check-mark.md) |
