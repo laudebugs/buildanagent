@@ -32,6 +32,11 @@ export interface EditorTab {
   readonly harness: string;
   /** The page's model choice (playground-model.ts). */
   readonly models?: ModelController | undefined;
+  /**
+   * True when the playground was opened from an exercise: the whole file is editable, because an exercise may ask for a
+   * check or a script that sits outside any listing, and Reset puts the book's file back. The caption then says so.
+   */
+  readonly wholeFile?: boolean;
 }
 
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
@@ -91,7 +96,12 @@ export function addEditorTab(tab: EditorTab): void {
   const mark = element("span", "playground__locked-mark");
   mark.setAttribute("aria-hidden", "true");
   // The editor describes the same lines in words for a reader who cannot see the bar (describeEditable in editor.ts).
-  lockedNote.append(mark, "Edit the marked lines. The rest is the book's example, locked so its checks still hold.");
+  lockedNote.append(
+    mark,
+    tab.wholeFile === true
+      ? "Edit any line. Reset puts the book's example back."
+      : "Edit the marked lines. The rest is the book's example, locked so its checks still hold.",
+  );
   // These show once the editor has loaded; until then the tab shows the book's code, which nobody can edit, and Run
   // runs it as printed.
   for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = true;
@@ -140,6 +150,12 @@ export function addEditorTab(tab: EditorTab): void {
 
   // Each check is labelled with its line in the code that ran, as the recorded run labels it.
   const where = (code: string) => (message: string) => checkLine(code, message, tab.lines);
+  // A check the reader wrote has its message as a literal in the edited code and none in the book's file. A message the
+  // book builds at run time, such as a template with a count in it, is in neither, so it is the file's own.
+  const yours = (message: string, code: string) =>
+    bookText !== undefined &&
+    checkLine(code, message, tab.lines) !== undefined &&
+    checkLine(bookText, message, tab.lines) === undefined;
 
   const runPrebuilt = async () => {
     results.replaceChildren(element("p", "playground__status", "Running…"));
@@ -236,7 +252,7 @@ export function addEditorTab(tab: EditorTab): void {
       { frameUrl: tab.frame, container: tab.content, harness: tab.harness, models: tab.models, opener: run },
     );
     if (typeof outcome === "string") results.replaceChildren(element("p", "playground__status", outcome));
-    else renderRun(results, outcome, where(code));
+    else renderRun(results, outcome, where(code), (message) => yours(message, code));
   };
 
   // A run marks Run aria-disabled rather than disabled, so it keeps focus: the setup dialog returns focus to it.

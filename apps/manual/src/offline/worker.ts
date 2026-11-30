@@ -79,9 +79,10 @@ const NEVER_CACHED = new Set(["/sw.js", "/offline-manifest.json"]);
  * build leaves off the list (EXCLUDED_FOLDERS in scripts/offline-build.mjs, which a test keeps in step). The runner is
  * framed by a page, so its load reaches the worker as a navigation; answered from the cache, an offline reader would
  * get the offline page inside the frame instead of a failed load. The folder is the runner's alone: a page of the book
- * placed under it would never be saved or served offline.
+ * placed under it would never be saved or served offline. The starter zips an exercise offers for download are off the
+ * list too, so a download always comes from the network.
  */
-export const PASSED_THROUGH = ["/playground/"];
+export const PASSED_THROUGH = ["/playground/", "/starters/"];
 
 // Files whose names carry a hash of their content: a name always means the same bytes, so a saved copy is used without
 // asking the network. Astro hashes everything under /_astro/, and Pagefind names its index chunks and fragments by hash.
