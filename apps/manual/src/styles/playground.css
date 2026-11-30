@@ -140,6 +140,9 @@ html[data-playground-wide] .playground__divider {
   inset-block-start: 0;
   z-index: 4;
   display: flex;
+  /* The head has a fixed height, and a flex item shrinks below its height when a tall tab overflows the column. The
+     controls row and the body have no fixed height, so they never shrink. */
+  flex-shrink: 0;
   align-items: center;
   gap: 0.5rem;
   box-sizing: border-box;

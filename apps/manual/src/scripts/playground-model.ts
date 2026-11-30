@@ -446,7 +446,9 @@ export class ModelController {
     about.type = "button";
     about.addEventListener("click", () => {
       const spec = localModelOf(this.#choice);
-      if (spec !== undefined) void this.#manage(spec, about);
+      // The dialog takes focus out of the picker. That closes the list and hides this button, so focus returns to the
+      // list's toggle, which stays visible.
+      if (spec !== undefined) void this.#manage(spec, toggle);
     });
     list.append(about);
     this.#watch(root, () => {
