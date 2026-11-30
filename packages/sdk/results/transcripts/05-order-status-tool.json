@@ -172,7 +172,7 @@
     {
       "kind": "check",
       "line": 70,
-      "message": "execute() ran only for valid calls",
+      "message": "execute() ran, and only for valid calls",
       "pass": true
     },
     {

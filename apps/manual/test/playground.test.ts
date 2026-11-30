@@ -253,13 +253,29 @@ for (const [shim, node, names] of COPIES) {
   });
 }
 
-// local-frame.ts's check() is not a copy, since it skips a marked check in a local run, but it takes the same arguments,
-// so an example's `{ script: true }` type-checks against the stand-ins as it does in Node.
+// local-frame.ts's check() is not a copy, since it skips a marked check in a local run, but it takes the same
+// arguments, so an example's `{ script: true }` type-checks against the stand-ins as it does in Node.
+// Node's check() ignores its mark and names the parameter `_mark`; the stand-in reads it as `mark`.
+const NODE_MARK = "_mark";
+const LOCAL_MARK = "mark";
+
 test("local-frame.ts's check() takes the arguments every harness's check() takes", () => {
-  const signature = (text: string) => text.match(/^export function check\((.*)\): asserts cond \{$/m)?.[1];
-  const node = signature(readRepo("packages/sdk/examples/lib/check.ts"));
-  assert.equal(node, "cond: unknown, msg: string, _mark?: { script: boolean }");
-  assert.equal(signature(readShim("local-frame.ts"))?.replace("mark?", "_mark?"), node);
+  // Each parameter as [name, optional, type], from `export function check(...): asserts cond {`.
+  const parameters = (text: string) =>
+    text
+      .match(/^export function check\((.*)\): asserts cond \{$/m)?.[1]
+      ?.split(/, (?=\w+\??:)/)
+      .map((parameter) => {
+        const [, name, optional, type] = parameter.match(/^(\w+)(\??): (.+)$/) ?? [];
+        return [name === NODE_MARK ? LOCAL_MARK : name, optional === "?", type];
+      });
+  const node = parameters(readRepo("packages/sdk/examples/lib/check.ts"));
+  assert.deepEqual(node, [
+    ["cond", false, "unknown"],
+    ["msg", false, "string"],
+    [LOCAL_MARK, true, "{ script: boolean }"],
+  ]);
+  assert.deepEqual(parameters(readShim("local-frame.ts")), node);
 });
 
 test("the stand-in reports runs under the model id the Node transcripts record", () => {

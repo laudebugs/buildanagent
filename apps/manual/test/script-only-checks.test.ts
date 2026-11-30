@@ -193,7 +193,7 @@ describe("05-order-status-tool.ts in a local run", () => {
     expect(judged).toEqual([
       [true, "the model is offered the tool by name"],
       [true, "the Zod schema becomes a JSON Schema whose orderId field is a required string"],
-      [true, "execute() ran only for valid calls"],
+      [true, "execute() ran, and only for valid calls"],
     ]);
     expect(reported.filter(([, , skipped]) => skipped === true)).toHaveLength(7);
     expect(logged).toContain("ok - three model calls in all: the bad call, the retry, the answer # SKIP script only");

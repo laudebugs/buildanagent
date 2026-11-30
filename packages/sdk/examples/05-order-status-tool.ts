@@ -66,10 +66,10 @@ check(
   "the error ends by telling the model not to invent a result",
   { script: true },
 );
-// Holds on any model: whatever calls it made, execute() saw only arguments that passed the schema.
+// Holds on any model that makes a valid call: execute() ran, and saw only arguments that passed the schema.
 check(
-  executed.every((orderId) => typeof orderId === "string"),
-  "execute() ran only for valid calls",
+  executed.length > 0 && executed.every((orderId) => typeof orderId === "string"),
+  "execute() ran, and only for valid calls",
 );
 const fixed = adapter.calls[2]?.context.messages.at(-1);
 check(

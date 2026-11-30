@@ -292,19 +292,21 @@ export async function checkLocalModel(playwright, { channel } = {}) {
     }
 
     // 2d. A listing with script-only checks: the stub calls the tool once, with arguments the schema refuses, then
-    // answers. The checks that read the script's exchange are skipped and counted apart; the rest hold.
+    // answers. The checks that read the script's exchange are skipped and counted apart. Two of the rest hold, and
+    // "execute() ran, and only for valid calls" does not, since execute() never ran, so all three labels show.
     {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter: "/tools/" });
       const tab = await openListing(session.page, ORDER_LISTING);
       const outcome = await run(tab);
       assert.match(
         outcome.status,
-        /^Finished against Qwen3 1\.7B on this device, in \d+ model calls: 3 checks held, 7 script only\.$/,
+        /^Finished against Qwen3 1\.7B on this device, in \d+ model calls: 2 checks held, 1 not held, 7 script only\.$/,
         outcome.report,
       );
       const verdicts = await tab.locator(".playground__check .playground__verdict").allTextContents();
       assert.equal(verdicts.filter((verdict) => verdict === "Script only").length, 7, verdicts.join(", "));
-      assert.equal(verdicts.filter((verdict) => verdict === "Held").length, 3, verdicts.join(", "));
+      assert.equal(verdicts.filter((verdict) => verdict === "Held").length, 2, verdicts.join(", "));
+      assert.equal(verdicts.filter((verdict) => verdict === "Not held").length, 1, verdicts.join(", "));
       assert.match(outcome.report, /are marked Script only and skipped; the rest are judged\./);
       results.push(`${ORDER_LISTING} on the local model: ${outcome.status}`);
       await finish(session);

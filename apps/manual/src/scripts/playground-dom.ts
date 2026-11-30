@@ -45,6 +45,11 @@ export function closeWhenLeft(root: HTMLElement, isOpen: () => boolean, close: (
   });
 }
 
+/** "1 model call" or "n model calls". */
+function modelCalls(count: number): string {
+  return `${count} model ${count === 1 ? "call" : "calls"}`;
+}
+
 /**
  * What a run reported, as a list a screen reader reads in order: every check says "held", "failed" or "not held" in
  * words, or "script only" when a run against a local model skipped it, then, where `where` finds it, the line it sits
@@ -62,13 +67,14 @@ export function renderRun(
   const model = run.model;
   const checks = `${held} ${held === 1 ? "check" : "checks"} held`;
   const scriptOnly = skipped ? `, ${skipped} script only` : "";
+  const localCounts = `${checks}${failed ? `, ${failed} not held` : ""}${scriptOnly}`;
   const summary =
     run.status === "done"
       ? model === undefined
         ? `Finished: ${checks}${failed ? `, ${failed} failed and caught` : ""}.`
-        : `Finished against ${model.label} on this device, in ${model.calls} model ${model.calls === 1 ? "call" : "calls"}: ${checks}${failed ? `, ${failed} not held` : ""}${scriptOnly}.`
+        : `Finished against ${model.label} on this device, in ${modelCalls(model.calls)}: ${localCounts}.`
       : model !== undefined && model.calls > 0 && run.status === "error"
-        ? `The example stopped after ${model.calls} model ${model.calls === 1 ? "call" : "calls"} to ${model.label}: ${run.error ?? "unknown"}. Its code expects the scripted model's exact replies, which a real model need not give.`
+        ? `The example stopped after ${modelCalls(model.calls)} to ${model.label}: ${run.error ?? "unknown"}. Its code expects the scripted model's exact replies, which a real model need not give.`
         : run.status === "timeout"
           ? "Stopped: the example did not finish in time."
           : `Stopped with an error: ${run.error ?? "unknown"}`;
@@ -135,7 +141,8 @@ function renderModel(target: HTMLElement, model: ModelReport): void {
       element(
         "p",
         "playground__note",
-        "Checks written for the scripted model's exact replies are marked Script only and skipped; the rest are judged.",
+        "Checks written for the scripted model's exact replies are marked Script only and skipped; " +
+          "the rest are judged.",
       ),
     );
   }
