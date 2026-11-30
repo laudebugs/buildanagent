@@ -87,8 +87,11 @@ function markItem(item: Element, file: VFile, book: Book, listed: ReadonlySet<st
     if (node.tagName === "pre") return SKIP;
     const found = node.tagName === "code" ? pathOf(node) : node.tagName === "a" ? listingFile(node, book) : undefined;
     if (found === undefined) return undefined;
-    const repeat = node.tagName === "code" && named.has(found.path);
-    if (node.tagName === "code") named.add(found.path);
+    // A path in code counts once per exercise, and so does a listing's link: the same file may carry both buttons, one
+    // after its name and one after the listing's link, as the design shows.
+    const key = node.tagName === "code" ? found.path : `listing:${found.path}`;
+    const repeat = named.has(key);
+    named.add(key);
     if (repeat || !existsSync(join(book.inputs.repoRoot, found.path))) return undefined;
     checkBundle(found, file, node, listed);
     buttons.push(found);

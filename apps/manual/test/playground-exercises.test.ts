@@ -123,6 +123,7 @@ test("the card names the exercise, copies its steps without buttons, ids or the 
   assert.equal(card.root.querySelector(".exercise-card__title")?.textContent, "Print it twice.");
   const steps = [...card.root.querySelectorAll(".exercise-card__step")].map((step) => step.textContent?.trim());
   assert.deepEqual(steps, ["In 02-tool-loop.ts print the greeting twice.", "Predict Decide what it prints."]);
+  assert.equal(card.root.querySelector("a"), null, "a link to the page would scroll it behind the panel");
   assert.equal(card.root.querySelector(".exercise-run"), null);
   assert.equal(card.root.querySelector("[id]"), null);
   assert.equal(card.reset.disabled, true);

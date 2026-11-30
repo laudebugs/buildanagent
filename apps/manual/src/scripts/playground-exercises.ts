@@ -6,7 +6,7 @@
 // full.
 
 import { ICON_PATHS } from "../components/icons.js";
-import { runCommand, targetOf } from "../exercises/routes.js";
+import { type RouteId, runCommand, targetOf } from "../exercises/routes.js";
 import {
   type KeyValueStore,
   localCommand,
@@ -165,6 +165,8 @@ function stepsOf(item: HTMLElement): HTMLElement[] {
     const copy = block.cloneNode(true) as HTMLElement;
     for (const extra of copy.querySelectorAll(".exercise-run, .exercise-pop, .glossary-card, details")) extra.remove();
     for (const withId of copy.querySelectorAll("[id]")) withId.removeAttribute("id");
+    // A link to a listing on the page would scroll the page behind the panel and take focus out of the card.
+    for (const link of copy.querySelectorAll("a")) link.replaceWith(...link.childNodes);
     copy.removeAttribute("id");
     // The title is the bold that opens the item; what follows it in the same paragraph is the first step.
     const lead = copy.firstElementChild;
@@ -216,7 +218,7 @@ export function exerciseCard(request: ExerciseRequest, back: () => void): Exerci
 }
 
 /** The route the tray shows before the reader chooses: cloning only this harness, the owner's choice of 2026-11-29. */
-const DEFAULT_ROUTE = "sparse";
+const DEFAULT_ROUTE: RouteId = "sparse";
 
 /**
  * Turns each tray's routes, which the build lists one under another, into a switch that shows one route at a time, and

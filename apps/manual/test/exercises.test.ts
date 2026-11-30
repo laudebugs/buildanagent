@@ -48,6 +48,11 @@ describe("the button", () => {
     assert.match(buttons(html)[0] ?? "", new RegExp(`data-exercise-file="${FILE}"`));
   });
 
+  test("follows a listing's link once per exercise, however often the exercise cites it", async () => {
+    const html = await render("1. **Look.** Read [[lst:greet]], then read [[lst:greet]] again.");
+    assert.equal(buttons(html).length, 1);
+  });
+
   test("gets no button for a path that exists nowhere, for a path in a code block or for other code", async () => {
     const html = await render(
       [
