@@ -530,8 +530,8 @@ const triggered =
 // The Hermes forced choice. A plain answer is any text without `<tool_call>`: the regex is the complement of "holds
 // <tool_call>", written from the string's matcher. Its states are how much of `<tool_call>` the text ends in; a `<`
 // returns to the first, and any other mismatch to none. HERMES_PREFIX is a prefix of `tool_call` after a `<`, the whole
-// word included, and HERMES_MISMATCH a prefix followed by a character that neither continues it nor opens a new `<`. Only the first
-// character of `<tool_call>` is a `<`, which keeps the matcher this small.
+// word included, and HERMES_MISMATCH a prefix followed by a character that neither continues it nor opens a new `<`.
+// Only the first character of `<tool_call>` is a `<`, which keeps the matcher this small.
 const HERMES_PREFIX = "(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?)?";
 const HERMES_MISMATCH =
   "([^<t]|t[^<o]|to[^<o]|too[^<l]|tool[^<_]|tool_[^<c]|tool_c[^<a]|tool_ca[^<l]|tool_cal[^<l]|tool_call[^<>])";
