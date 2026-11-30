@@ -88,12 +88,14 @@ function finishedLocally(model: ModelReport, counts: string): string {
  * What a run reported, as a list a screen reader reads in order: every check says "held", "failed" or "not held" in
  * words, or "script only" when a run against a local model skipped it, then, where `where` finds it, the line it sits
  * on, as the recorded run labels it. The summary says what a local model did in the loop, then counts skipped checks
- * apart from the judged ones.
+ * apart from the judged ones. A check that `yours` says the reader wrote carries the words "your check", so a reader who
+ * adds one can find it among the file's own.
  */
 export function renderRun(
   target: HTMLElement,
   run: PlaygroundRun,
   where: (message: string) => string | undefined = () => undefined,
+  yours: (message: string) => boolean = () => false,
 ): void {
   target.replaceChildren();
   const skipped = run.checks.filter((check) => check.skipped === true).length;
@@ -123,6 +125,7 @@ export function renderRun(
       item.append(element("span", "playground__verdict", verdict), ` ${check.message}`);
       const line = where(check.message);
       if (line !== undefined) item.append(element("span", "playground__where", ` · ${line}`));
+      if (yours(check.message)) item.append(element("span", "playground__yours", " · your check"));
       list.append(item);
     }
     target.append(list);
