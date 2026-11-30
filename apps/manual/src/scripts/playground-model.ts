@@ -786,7 +786,7 @@ export async function runListing(
   if (prepared.kind === "cancelled") return CANCELLED;
   if (prepared.kind === "superseded") return SUPERSEDED_RUN;
   if (prepared.kind === "scripted") return runInFrame(program, rest);
-  return runInFrame(program, { timeoutMs: LOCAL_TIMEOUT_MS, ...rest, model: prepared.model });
+  return runInFrame(program, { timeoutMs: LOCAL_TIMEOUT_MS, ...rest, model: prepared.model, harness });
 }
 
 /** The words a Run's results show when the reader cancelled the download. */

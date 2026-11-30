@@ -51,9 +51,44 @@ function modelCalls(count: number): string {
 }
 
 /**
+ * The tool calls of a local run, with whether the harness took them as valid when it says: "no tool calls",
+ * "1 tool call, valid" or "3 tool calls, 1 not valid".
+ */
+function toolCallsOf(model: ModelReport): string {
+  const count = model.toolCalls;
+  if (count === 0) return "no tool calls";
+  const calls = `${count} tool ${count === 1 ? "call" : "calls"}`;
+  const bad = model.badCalls;
+  if (bad === undefined) return calls;
+  if (bad === 0) return `${calls}, ${count === 1 ? "valid" : "all valid"}`;
+  return `${calls}, ${count === 1 ? "not valid" : `${bad} not valid`}`;
+}
+
+/**
+ * What the local model did in the loop: its model calls, its tool calls and what its last reply was, such as
+ * "3 model calls, 2 tool calls, all valid, ending in an answer" or "5 model calls, 5 tool calls, ending on a tool
+ * call". A run with `stopped` set gets no ending, since its last reply need not say how the loop went: the model
+ * answered without calling a tool, or a reply was cut off or unreadable, even if a later one recovered. The report box
+ * says why instead.
+ */
+function loopOf(model: ModelReport): string {
+  const loop = `${modelCalls(model.calls)}, ${toolCallsOf(model)}`;
+  if (model.stopped !== undefined) return loop;
+  return `${loop}, ending ${model.answered ? "in an answer" : "on a tool call"}`;
+}
+
+/** The sentence for a finished run against a local model: what the model did, then how the checks went. */
+function finishedLocally(model: ModelReport, counts: string): string {
+  // A run that never asked the model has no loop to describe; renderModel() says why.
+  if (model.calls === 0) return `Finished against ${model.label} on this device, in ${modelCalls(0)}: ${counts}.`;
+  return `Finished against ${model.label} on this device: ${loopOf(model)}. ${counts}.`;
+}
+
+/**
  * What a run reported, as a list a screen reader reads in order: every check says "held", "failed" or "not held" in
  * words, or "script only" when a run against a local model skipped it, then, where `where` finds it, the line it sits
- * on, as the recorded run labels it. The summary counts skipped checks apart from the judged ones.
+ * on, as the recorded run labels it. The summary says what a local model did in the loop, then counts skipped checks
+ * apart from the judged ones.
  */
 export function renderRun(
   target: HTMLElement,
@@ -72,7 +107,7 @@ export function renderRun(
     run.status === "done"
       ? model === undefined
         ? `Finished: ${checks}${failed ? `, ${failed} failed and caught` : ""}.`
-        : `Finished against ${model.label} on this device, in ${modelCalls(model.calls)}: ${localCounts}.`
+        : finishedLocally(model, localCounts)
       : model !== undefined && model.calls > 0 && run.status === "error"
         ? `The example stopped after ${modelCalls(model.calls)} to ${model.label}: ${run.error ?? "unknown"}. Its code expects the scripted model's exact replies, which a real model need not give.`
         : run.status === "timeout"

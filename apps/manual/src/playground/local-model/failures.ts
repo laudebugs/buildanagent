@@ -96,31 +96,113 @@ export function midLoopStop(request: ChatRequest, result: BridgeResult): string 
   return undefined;
 }
 
-/** What a run's model calls showed, for the panel's report: how many there were, the last answer and any early stop. */
+/**
+ * What a run's model calls showed, for the panel's report: how many there were, how many tool calls they made and how
+ * many of those the harness refused, whether the last reply was an answer, the last answer and any early stop.
+ */
 export interface LoopSummary {
   readonly calls: number;
+  /** Tool calls the model made, counted one by one: a reply may make several. */
+  readonly toolCalls: number;
+  /**
+   * How many tool calls the harness refused, because their arguments failed the tool's schema or they named no tool it
+   * has. It is absent when the harness gives no exact signal for both, or when it found none but some calls' results
+   * never reached the model.
+   */
+  readonly badCalls?: number;
+  /** True when the last reply was an answer, not a tool call. `stopped` says whether the loop stopped early. */
+  readonly answered: boolean;
   readonly lastAnswer?: string;
   readonly stopped?: string;
+}
+
+// The texts each harness sends back to the model, as a tool result's content on the wire, when it refuses a call: its
+// arguments fail the tool's schema, or it names a tool the harness does not have. Each starts with the SDK's own fixed
+// text and differs from what a tool's own error turns into, so a match marks a refused call. Read from the pinned
+// packages; test/loop-validity.test.ts makes each SDK produce every text and checks them:
+// - packages/sdk: DEFAULTS.toolErrors.invalidInput and unknownTool in packages/sdk/src/defaults.ts, after the "Error: "
+//   our gateway's openai-chat adapter puts before a failed result (TOOL_ERROR_PREFIX in its request.ts). A tool's own
+//   error reads 'Error: Tool "<name>" failed: …' (executionError).
+// - verify/vercel-ai-sdk (ai 7.0.179, @ai-sdk/openai 4.0.122): ai's InvalidToolInputError ("Invalid input for
+//   tool <name>: …") and NoSuchToolError ("Model tried to call unavailable tool '<name>'. …"), as @ai-sdk/openai
+//   encodes an error result: {"error":"<error name>: <message>"}. A tool's own error reads
+//   {"error":"Error: <its message>"}.
+// - verify/langchain (langchain 1.6.7): ToolNode wraps @langchain/core's ToolInputParsingException, and only that, in
+//   a ToolInvocationError: "Error invoking tool '<name>' with kwargs <args> with error: …\n Please fix the error and
+//   try again." For an unknown tool it answers "Error: <name> is not a valid tool, try one of [<names>]." A tool's own
+//   error reads "Error: <its message>\n Please fix your mistakes.", so its ending sets it apart from both.
+// Two harnesses give no exact signal for both refusals, so the panel says nothing of validity for them:
+// - verify/openai-agents-sdk (@openai/agents-core 0.22.0): the default errorFunction answers "An error occurred while
+//   running the tool." for bad arguments and for a tool's own error alike. A call to an unknown tool sends no result:
+//   the run throws ModelBehaviorError ("Tool <name> not found in agent <agent>."), so the run fails instead.
+// - verify/google-adk (@google/adk 2.5.0): FunctionTool.runAsync wraps bad arguments and a tool's own error alike as
+//   {"error":"Error in tool '<name>': …"}, and only the message after it, a ZodError's or the tool's own, tells them
+//   apart. Its unknown-tool text, {"error":"Function <name> is not found in the toolsDict."}, is exact, but counting
+//   only those would call a run with bad arguments all valid.
+// A match is a refusal by the harness, not by the tool: a tool's own error, as each SDK above wraps it, never matches.
+// Only a tool whose successful result happened to begin with one of these texts would be miscounted, which no listing
+// does.
+const REFUSED_CALLS: Readonly<Record<string, readonly RegExp[]>> = {
+  "packages/sdk": [/^Error: The arguments for tool ".*" are invalid:/, /^Error: There is no tool named ".*"\. /],
+  "verify/vercel-ai-sdk": [
+    /^\{"error":"AI_InvalidToolInputError: Invalid input for tool /,
+    /^\{"error":"AI_NoSuchToolError: Model tried to call unavailable tool /,
+  ],
+  "verify/langchain": [
+    /^Error invoking tool '[^']*' with kwargs [\s\S]*\n Please fix the error and try again\.$/,
+    /^Error: \S+ is not a valid tool, try one of \[.*\]\.$/,
+  ],
+};
+
+/** The patterns that mark a refused call in `harness`'s tool results, or undefined when the harness gives none. */
+export function refusedCallTexts(harness: string | undefined): readonly RegExp[] | undefined {
+  return harness === undefined ? undefined : REFUSED_CALLS[harness];
+}
+
+/**
+ * The tool results a request adds to its conversation, as [call id, text] pairs: the tool messages after its last
+ * assistant message. Every tool message carries the id of the call it answers (the wire requires one, and
+ * google-adk-local.ts makes one for ADK's id-less results), so a caller counts each id once.
+ */
+function newToolResults(request: ChatRequest): [string, string][] {
+  const results: [string, string][] = [];
+  for (const message of request.messages) {
+    if (message.role === "assistant") results.length = 0;
+    else if (message.role === "tool") results.push([message.tool_call_id, message.content]);
+  }
+  return results;
 }
 
 /**
  * Watches one run's model calls and says how the loop went. Besides midLoopStop()'s cases, a run whose requests
  * offered tools but whose model never called one stopped too: its answer guesses what a tool would have returned,
  * which is how Qwen3 0.6B failed the tool-calling measurement
- * (docs/research/book/tool-calling-on-small-browser-models.md).
+ * (docs/research/book/tool-calling-on-small-browser-models.md). `harness` is the listing's harness, such as
+ * "packages/sdk", which decides how a refused call reads: each request carries the results of the calls before it.
  */
-export function loopWatch() {
+export function loopWatch(harness?: string) {
+  const refusals = refusedCallTexts(harness);
   let calls = 0;
   let toolCalls = 0;
+  // The call ids whose results the model saw, and those the harness refused, each counted once however many requests
+  // carry it, as every request after it does and as a program that sends the same history twice would.
+  const results = new Set<string>();
+  const bad = new Set<string>();
   let offered = false;
+  let endedOnAnswer = false;
   let lastAnswer: string | undefined;
   let stopped: string | undefined;
   return {
     observe(request: ChatRequest, result: BridgeResult): void {
       calls += 1;
+      for (const [id, text] of newToolResults(request)) {
+        results.add(id);
+        if (refusals?.some((pattern) => pattern.test(text))) bad.add(id);
+      }
       toolCalls += result.reply.toolCalls.length;
       offered ||= (request.tools ?? []).length > 0;
-      if (result.reply.toolCalls.length === 0 && result.reply.content) lastAnswer = result.reply.content;
+      endedOnAnswer = result.reply.toolCalls.length === 0;
+      if (endedOnAnswer && result.reply.content) lastAnswer = result.reply.content;
       stopped ??= midLoopStop(request, result);
     },
     summary(): LoopSummary {
@@ -129,8 +211,14 @@ export function loopWatch() {
           ? "it answered without calling any tool, so its answer guesses what a tool would return"
           : undefined;
       const why = stopped ?? guessed;
+      // "All valid" needs every call's result seen; a refusal seen is enough to say some were not.
+      const judged = refusals !== undefined && toolCalls > 0 && (bad.size > 0 || results.size >= toolCalls);
       return {
         calls,
+        toolCalls,
+        // The cap holds only against tool messages a program wrote itself, with ids no call of this model made.
+        ...(judged ? { badCalls: Math.min(bad.size, toolCalls) } : {}),
+        answered: calls > 0 && endedOnAnswer,
         ...(lastAnswer === undefined ? {} : { lastAnswer }),
         ...(why === undefined ? {} : { stopped: why }),
       };

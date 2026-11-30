@@ -14,8 +14,10 @@
 // - OpenAI Agents' 02-function-tool.ts and LangChain's 08-streaming.ts run to the same answer through the SDKs' own
 //   chat-completions models, and Google ADK's 04-sessions-state.ts through the playground's BaseLlm subclass, every
 //   request going to 127.0.0.1;
-// - our SDK's 05-order-status-tool.ts shows the checks its script forces as "Script only", counted apart, and holds
-//   the rest;
+// - our SDK's 05-order-status-tool.ts shows the checks its script forces as "Script only", counted apart, holds the
+//   rest, and says the tool call the schema refused was not valid;
+// - each finished run's summary says how many model and tool calls the run made and whether it ended on an answer,
+//   and says "all valid" only for a harness whose refusal text the page can tell apart;
 // - without WebGPU, the panel says so plainly and the run uses the scripted model, whose checks all hold;
 // - a download that fails, one that is interrupted and then resumes, and an out-of-memory load are each said in
 //   words, and the next Run after the interruption finishes;
@@ -232,7 +234,13 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       const line = (await tab.locator(".playground__model").textContent()) ?? "";
       assert.ok(line.includes(`Qwen3 1.7B. Run asks before it downloads ${size}`), line);
       const outcome = await run(tab);
-      assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in \d+ model calls/, outcome.report);
+      // The listing's second run stops at maxSteps: 1 on purpose, after a tool call whose result the model never reads,
+      // so the run ends on that call and the sentence claims no validity for it.
+      assert.match(
+        outcome.status,
+        /^Finished against Qwen3 1\.7B on this device: 3 model calls, 2 tool calls, ending on a tool call\. /,
+        outcome.report,
+      );
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
       assert.doesNotMatch(outcome.report, /stopped mid-loop/);
       assert.equal(outcome.state, "ready", outcome.line);
@@ -260,7 +268,13 @@ export async function checkLocalModel(playwright, { channel } = {}) {
         "the AI SDK tab offers the picker",
       );
       const outcome = await run(tab);
-      assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in 5 model calls/, outcome.report);
+      // The listing's first generateText() stops after one step, so one call's result never reaches the model and the
+      // sentence claims no validity.
+      assert.match(
+        outcome.status,
+        /^Finished against Qwen3 1\.7B on this device: 5 model calls, 3 tool calls, ending in an answer\. /,
+        outcome.report,
+      );
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
       assert.doesNotMatch(outcome.report, /stopped mid-loop/);
       // The scripted model's exact words are not the real model's, so a check fails without ending the run.
@@ -274,10 +288,26 @@ export async function checkLocalModel(playwright, { channel } = {}) {
 
     // 2c. OpenAI Agents', LangChain's and Google ADK's tool loops on the same model: the first two through
     // OpenAIChatCompletionsModel and ChatOpenAI over the frame's fetch, ADK's through LocalLlm.
-    for (const [file, chapter, pattern] of [
-      [AGENTS_LISTING, "/tools/", /openai-agents-sdk\/examples\/02-function-tool/],
-      [LANGCHAIN_LISTING, "/talking-to-a-model/", /langchain\/examples\/08-streaming/],
-      [ADK_LISTING, "/memory-and-sessions/", /google-adk\/examples\/04-sessions-state/],
+    // OpenAI Agents and ADK give no exact signal for a refused call, so only LangChain's sentence says "all valid".
+    for (const [file, chapter, pattern, loop] of [
+      [
+        AGENTS_LISTING,
+        "/tools/",
+        /openai-agents-sdk\/examples\/02-function-tool/,
+        "2 model calls, 1 tool call, ending in an answer",
+      ],
+      [
+        LANGCHAIN_LISTING,
+        "/talking-to-a-model/",
+        /langchain\/examples\/08-streaming/,
+        "4 model calls, 2 tool calls, all valid, ending in an answer",
+      ],
+      [
+        ADK_LISTING,
+        "/memory-and-sessions/",
+        /google-adk\/examples\/04-sessions-state/,
+        "4 model calls, 2 tool calls, ending in an answer",
+      ],
     ]) {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter });
       const tab = await openListing(session.page, file);
@@ -288,7 +318,7 @@ export async function checkLocalModel(playwright, { channel } = {}) {
         `${file} offers the picker`,
       );
       const outcome = await run(tab);
-      assert.match(outcome.status, /^Finished against Qwen3 1\.7B on this device, in \d+ model calls/, outcome.report);
+      assert.ok(outcome.status.startsWith(`Finished against Qwen3 1.7B on this device: ${loop}. `), outcome.report);
       assert.match(outcome.report, /The model's last answer: The weather in Lisbon is 21°C\./);
       assert.doesNotMatch(outcome.report, /stopped mid-loop/);
       assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
@@ -299,15 +329,17 @@ export async function checkLocalModel(playwright, { channel } = {}) {
     }
 
     // 2d. A listing with script-only checks: the stub calls the tool once, with arguments the schema refuses, then
-    // answers. The checks that read the script's exchange are skipped and counted apart. Two of the rest hold, and
-    // "execute() ran, and only for valid calls" does not, since execute() never ran, so all three labels show.
+    // answers, so the summary calls that one call not valid. The checks that read the script's exchange are skipped
+    // and counted apart. Of the rest, two hold and "execute() ran, and only for valid calls" does not, since execute()
+    // never ran, so all three labels show.
     {
       const session = await openPage(browser, origin, { worker, scenario: "ok", chapter: "/tools/" });
       const tab = await openListing(session.page, ORDER_LISTING);
       const outcome = await run(tab);
-      assert.match(
+      assert.equal(
         outcome.status,
-        /^Finished against Qwen3 1\.7B on this device, in \d+ model calls: 2 checks held, 1 not held, 7 script only\.$/,
+        "Finished against Qwen3 1.7B on this device: 2 model calls, 1 tool call, not valid, ending in an answer. " +
+          "2 checks held, 1 not held, 7 script only.",
         outcome.report,
       );
       const verdicts = await tab.locator(".playground__check .playground__verdict").allTextContents();
