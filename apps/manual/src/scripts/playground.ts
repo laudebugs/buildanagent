@@ -689,6 +689,7 @@ class Panel {
       this.#handle.removeEventListener("pointermove", move);
       this.#handle.removeEventListener("pointerup", end);
       this.#handle.removeEventListener("pointercancel", end);
+      this.#handle.removeEventListener("lostpointercapture", end);
       delete sheet.dataset.dragging;
       const distance = Math.max(0, ending.clientY - startY);
       sheet.style.removeProperty("--sheet-drag");
@@ -703,6 +704,9 @@ class Panel {
     this.#handle.addEventListener("pointermove", move);
     this.#handle.addEventListener("pointerup", end);
     this.#handle.addEventListener("pointercancel", end);
+    // A window that stops showing the sheet mid-drag hides the handle and takes the capture with it, so no pointerup
+    // arrives: losing the capture ends the drag as a cancel, which settles the sheet.
+    this.#handle.addEventListener("lostpointercapture", end);
   }
 
   /** Arrow keys move the divider: left widens the playground, right narrows it; Home and End go to the limits. */
