@@ -33,7 +33,7 @@ const warnings: string[] = [];
   });
   // #endregion
   check(result.steps.length === 3, "isStepCount(3) stops after 3 steps", { script: true });
-  check(warnings.length === 0, "an explicit stopWhen logs no warning", { script: true });
+  check(warnings.length === 0, "an explicit stopWhen logs no warning");
 }
 {
   const finalAnswer = tool({ inputSchema: z.object({ answer: z.string() }), execute: async ({ answer }) => answer });

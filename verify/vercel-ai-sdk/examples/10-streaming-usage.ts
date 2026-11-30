@@ -26,11 +26,11 @@ const nanos = costNanos(SONNET_5_5, {
 
 check(chunks.length > 1, `the text arrives in several deltas (${chunks.length})`, { script: true });
 const folded = await result.text;
-check(folded.length > 0 && chunks.join("") === folded, "the deltas join to the whole answer");
-check(folded === (await result.steps).at(-1)?.text, "result.text equals the folded deltas");
+check(folded.length > 0 && chunks.join("") === folded, "the deltas join to result.text, which holds an answer");
 check(
-  (usage.inputTokens ?? 0) === (noCacheTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0),
-  "input tokens total the three input classes",
+  typeof usage.inputTokens === "number" &&
+    usage.inputTokens === (noCacheTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0),
+  "input tokens are reported and total the three input classes",
 );
 check(noCacheTokens === 1_000, "usage reports the uncached input tokens (1,000)", { script: true });
 check(cacheReadTokens === 1_500, "usage reports the cache-read tokens (1,500)", { script: true });

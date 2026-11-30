@@ -160,7 +160,7 @@
     {
       "kind": "check",
       "line": 43,
-      "message": "execute() gets parsed input, with the schema's default unit where the model sent none",
+      "message": "execute() gets parsed input: a string city and a unit of C or F",
       "pass": true
     },
     {
@@ -178,7 +178,7 @@
     {
       "kind": "check",
       "line": 53,
-      "message": "the final step's text is the result",
+      "message": "the loop ends with a non-empty answer in result.text",
       "pass": true
     },
     {

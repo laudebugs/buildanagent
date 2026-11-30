@@ -157,7 +157,7 @@ const passed = await grade(judge, "Where is order 42?", answer);
 check(passed.score === 0.9 && passed.grade === "pass", "a well-formed pass is parsed into its score and grade", {
   script: true,
 });
-check(passed.reason.length > 0, "the verdict keeps the judge's reason", { script: true });
+check(passed.reason.length > 0, "the verdict keeps the judge's reason");
 const failed = await grade(judge, "Where is order 42?", "Probably somewhere.");
 check(failed.score === 0.3 && failed.grade === "fail", "a well-formed fail is parsed too", { script: true });
 const atMark = await grade(judge, "Where is order 42?", answer);

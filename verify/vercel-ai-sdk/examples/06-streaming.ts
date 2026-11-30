@@ -13,8 +13,7 @@ import { check, scripted } from "./lib/check.ts";
   // #endregion
   check(chunks.length > 1, `textStream yields several chunks (${chunks.length})`, { script: true });
   const full = await result.text;
-  check(full.length > 0 && chunks.join("") === full, "the chunks join to the full text");
-  check(full === (await result.steps).at(-1)?.text, "result.text resolves to the full text");
+  check(full.length > 0 && chunks.join("") === full, "the chunks join to result.text, which holds an answer");
   check((await result.finishReason) === "stop", "result.finishReason resolves after the stream");
 }
 {

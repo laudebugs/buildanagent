@@ -66,6 +66,8 @@ check(
   Triage.safeParse(second.output).success && second.output.summary.length > 0,
   "the agent returns a typed triage record",
 );
-check(requests.length === 3, "three model calls in all: lookup, refund request, final answer", { script: true }); // book:note count
+check(requests.length === 3, "three model calls in all: lookup, refund request, final answer", {
+  script: true,
+}); // book:note count
 check(requests.at(-1)?.responseFormat?.type === "json", "the final call asks for JSON");
 console.log(second.output.summary);

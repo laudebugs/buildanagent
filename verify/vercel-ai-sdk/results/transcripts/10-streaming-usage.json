@@ -53,19 +53,13 @@
     {
       "kind": "check",
       "line": 29,
-      "message": "the deltas join to the whole answer",
+      "message": "the deltas join to result.text, which holds an answer",
       "pass": true
     },
     {
       "kind": "check",
       "line": 30,
-      "message": "result.text equals the folded deltas",
-      "pass": true
-    },
-    {
-      "kind": "check",
-      "line": 31,
-      "message": "input tokens total the three input classes",
+      "message": "input tokens are reported and total the three input classes",
       "pass": true
     },
     {

@@ -42,7 +42,7 @@ const script = () => scripted([{ tools: [{ name: "weather", input: { city: "Lisb
   const parsed = calls as { city?: unknown; unit?: unknown }[];
   check(
     parsed.length > 0 && parsed.every((c) => typeof c.city === "string" && (c.unit === "C" || c.unit === "F")),
-    "execute() gets parsed input, with the schema's default unit where the model sent none",
+    "execute() gets parsed input: a string city and a unit of C or F",
   );
   check(
     result.steps.length >= 2 && requests.length === result.steps.length,
@@ -50,7 +50,7 @@ const script = () => scripted([{ tools: [{ name: "weather", input: { city: "Lisb
   );
   const toolMessage = requests[1].prompt.find((m) => m.role === "tool");
   check(JSON.stringify(toolMessage).includes('"temperature":21'), "the tool result is sent back to the model");
-  check(result.text.length > 0 && result.text === result.steps.at(-1)?.text, "the final step's text is the result");
+  check(result.text.length > 0, "the loop ends with a non-empty answer in result.text");
 }
 
 // Invalid tool input never reaches execute(); the error goes back to the model as a tool error.

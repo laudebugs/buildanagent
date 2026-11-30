@@ -279,7 +279,7 @@ export async function checkLocalModel(playwright, { channel } = {}) {
       assert.doesNotMatch(outcome.report, /stopped mid-loop/);
       // The check on the answer names no scripted word, so the stub's answer holds it. The three checks that need the
       // script's bad call are skipped, and the run ends without a throw.
-      assert.match(outcome.report, /the final step's text is the result/);
+      assert.match(outcome.report, /the loop ends with a non-empty answer in result\.text/);
       assert.match(outcome.status, /7 checks held, 3 script only\.$/, outcome.status);
       assert.equal(workerRequests(session.requests, worker).length, 1, "the engine worker loads once");
       const hosts = [...new Set(session.requests.map((url) => new URL(url).hostname))];

@@ -247,7 +247,7 @@ describe("an AI SDK listing in a local run", () => {
     });
     expect(checks).toContainEqual({ ok: true, message: "the tool result is sent back to the model" });
     // The check names no word of the scripted answer, so any answer that ends the loop holds it.
-    expect(checks).toContainEqual({ ok: true, message: "the final step's text is the result" });
+    expect(checks).toContainEqual({ ok: true, message: "the loop ends with a non-empty answer in result.text" });
     expect(checks.at(-1)?.message).toBe("invalid input: the loop continues so the model can recover");
   });
 

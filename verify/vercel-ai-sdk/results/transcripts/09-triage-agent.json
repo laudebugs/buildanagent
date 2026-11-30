@@ -191,7 +191,7 @@
     },
     {
       "kind": "check",
-      "line": 70,
+      "line": 72,
       "message": "the final call asks for JSON",
       "pass": true
     }

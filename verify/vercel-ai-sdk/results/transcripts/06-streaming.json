@@ -46,18 +46,12 @@
     {
       "kind": "check",
       "line": 16,
-      "message": "the chunks join to the full text",
+      "message": "the chunks join to result.text, which holds an answer",
       "pass": true
     },
     {
       "kind": "check",
       "line": 17,
-      "message": "result.text resolves to the full text",
-      "pass": true
-    },
-    {
-      "kind": "check",
-      "line": 18,
       "message": "result.finishReason resolves after the stream",
       "pass": true
     },
@@ -94,13 +88,13 @@
     },
     {
       "kind": "check",
-      "line": 31,
+      "line": 30,
       "message": "result.stream yields lifecycle and text-delta parts",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 35,
+      "line": 34,
       "message": "text-delta parts carry the text in `text`",
       "pass": true
     },
@@ -137,7 +131,7 @@
     },
     {
       "kind": "check",
-      "line": 48,
+      "line": 47,
       "message": "onEnd fires once the stream is consumed",
       "pass": true
     }
