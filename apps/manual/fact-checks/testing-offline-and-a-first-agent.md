@@ -131,11 +131,18 @@ The owner's live run of 2026-11-22 on OpenAI failed our capstone's check of exac
 | 74 | Corrects row 49: our capstone's count check now reads "the model was called before the pause and after it, no more often than the script's three turns", and `assertComplete()` on the next line confirms that all three scripted turns played | § A complete agent (note `count`, the paragraph after the tabs) | ✏️ | `packages/sdk/examples/13-triage-agent.ts`, lines 60 and 67 to 75: `callsBeforeApproval` is read after the paused run, and the check asks for at least one call before and one after and at most `script.length`, three, in all; `ScriptedModel` throws on a call past its script and `assertComplete()` throws while steps remain (`packages/sdk/src/testing/scripted-model.ts`, its header), so the mock still makes exactly three calls. |
 | 75 | A live model may ask for the lookup and the escalation in one answer, so a check of exactly three calls fails on it | § A complete agent (note `count`) | ✅ | Issue #358's report: our capstone on `gpt-5.4-mini` made two model calls and failed "the run made exactly the three model calls the script holds"; the live transcript that #359 committed, `packages/sdk/results/live/openai/13-triage-agent.json`, holds `lookup_customer` and `escalate` in its first response |
 
+## The script-only mark (T90a, 2026-11-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 76 | Our helper and the AI SDK, OpenAI and LangChain helpers take an optional third argument, `{ script: true }`, for a check that holds only because of the scripted model's exact replies; Node ignores it, so a marked check prints `ok` when it holds and throws when it fails; the playground's scripted model judges it the same way; our order-status example marks its check that the failed call came back as an error, because the script's first call sends a bad argument | § A check proves the rule you wrote | ✅ | `check(cond, msg, _mark?: { script: boolean })` in `packages/sdk/examples/lib/check.ts:19`, `verify/vercel-ai-sdk/examples/lib/check.ts:14`, `verify/openai-agents-sdk/examples/lib/check.ts:12` and `verify/langchain/examples/lib/check.ts:11`; the comment above ours says the mark means "holds only because the scripted model's replies force it" and "Node judges a marked check like any other". `apps/manual/test/script-only-checks.test.ts`, "is judged on the scripted model: it prints ok when it holds and throws when it fails". `packages/sdk/examples/05-order-status-tool.ts:47-51`: "the failed call comes back to the model as an error result" carries `{ script: true }`; the script's first call sends `{"orderId":42}`. The other four harnesses (ADK, Cloudflare, Claude Agent SDK, Copilot) have no third argument yet; the sentence names only the four |
+| 77 | In a run on a local model the playground does not judge a marked check: the console prints `ok - <message> # SKIP script only` and the results list it as Script only, apart from the checks that held | § A check proves the rule you wrote | ✅ | `apps/manual/src/playground/shims/local-frame.ts`, `check()`: when `mark?.script === true` it reports the check as skipped and logs `ok - ${msg} # SKIP script only` without reading `cond`. `apps/manual/src/scripts/playground-dom.ts:101` labels a skipped check "Script only" and line 64 counts it apart (", N script only"). `script-only-checks.test.ts`, "is skipped in a local run" and "labels a local run's checks Held, Not held or Script only, and counts the skipped ones apart" |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 64 |
+| ✅ confirmed | 66 |
 | ✏️ corrected | 7 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 75 |
+| Total | 77 |
