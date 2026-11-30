@@ -116,7 +116,7 @@ function headingBefore(node: Element): string | undefined {
     for (let sibling = up.previousElementSibling; sibling !== null; sibling = sibling.previousElementSibling) {
       // A tab's own heading names its SDK, not the part of the chapter the tabs belong to.
       if (/^H[2-4]$/.test(sibling.tagName) && !sibling.classList.contains("tabs__heading")) {
-        return sibling.textContent?.replace(/^[\d.]+\s*/, "").trim() || undefined;
+        return sibling.textContent?.replace(/^\d+(\.\d+)*\s+/, "").trim() || undefined;
       }
     }
   }
@@ -131,7 +131,8 @@ function headingBefore(node: Element): string | undefined {
 function choiceOf(group: Group): ListingChoice {
   const [first] = group;
   const numbers = group.map((member) => textOf(member.figure, ".listing__number").replace(/^Listing\s+/, ""));
-  const range = numbers.length > 1 ? `Listings ${numbers[0]}–${numbers.at(-1)}` : `Listing ${numbers[0]}`;
+  const last = numbers.at(-1);
+  const range = numbers.length > 1 && last ? `Listings ${numbers[0]}–${last}` : `Listing ${numbers[0]}`;
   const title = titleOf(first.figure);
   const tabs = tabsOf(first);
   const name = tabs !== null ? (headingBefore(tabs) ?? title) : title;
@@ -409,13 +410,13 @@ class Panel {
     this.#openers.add(opener);
   }
 
-  /** Opens the panel on `listing`, with every tab of its group, the listing's own tab selected. */
   /** Records the button that opened the panel and marks it, and no other opener, as expanded. */
   #markOpener(opener: HTMLElement): void {
     this.#opener = opener;
     for (const each of this.#openers) each.setAttribute("aria-expanded", String(each === opener));
   }
 
+  /** Opens the panel on `listing`, with every tab of its group, the listing's own tab selected. */
   open(listing: Listing, opener: HTMLElement): void {
     this.#markOpener(opener);
     const group = groupOf(listing);
