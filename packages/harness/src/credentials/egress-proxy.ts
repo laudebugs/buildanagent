@@ -138,8 +138,10 @@ const HOP_BY_HOP = new Set([
 ]);
 const DEFAULT_IDLE_MS = 120_000;
 const DEFAULT_PUSH_CHECK_MS = 60_000;
-// How much of a refused request's unread body is discarded, and for how long, before its connection is closed.
-const LINGER_BYTES = 1024 * 1024;
+// How long a refused request's connection waits for its client to close while the unread body is discarded. With no byte
+// cap, a client that ignores the end of stream holds its socket for the whole second, about 12 times longer than the old
+// 1 MiB cap did (measured: destroyed by 1.04 s). Under 200 concurrent flooding clients, memory on Node rose from 224 MB
+// to between 335 and 442 MB.
 const LINGER_MS = 1000;
 // The longest delay a timer takes; past it, `setTimeout` fires at once.
 const MAX_TIMER_MS = 2_147_483_647;
@@ -414,9 +416,11 @@ class EgressGate {
   /**
    * Refuses a request whose body has not been read to its end, and closes its connection. Node would otherwise read and
    * discard the rest of the body, a whole pack perhaps, to keep the connection alive. The answer is written whole, with
-   * its length and `Connection: close`, and the response is ended, which closes the socket, only after the bytes already
-   * on their way are discarded, up to `LINGER_BYTES` or for `LINGER_MS`. Closing a socket with unread bytes resets the
-   * connection, and a client that has not yet read the answer would lose it.
+   * its length and `Connection: close`, and then the socket is half-closed: the client gets the answer and an end of
+   * stream, and stops sending. Reading goes on, and discards what is in flight, until the client closes its side or
+   * `LINGER_MS` passes. Closing a socket with unread bytes resets the connection, and a client that has not yet read
+   * the answer loses it, because a reset discards what the client has received but not read. A client that has not
+   * read the answer within `LINGER_MS` can still be reset.
    */
   private refuseAndClose(
     request: import("node:http").IncomingMessage,
@@ -426,24 +430,16 @@ class EgressGate {
     const text = `${reply.reason ?? "refused"}\n`;
     response.writeHead(reply.status, { ...reply.headers, connection: "close", "content-length": String(text.length) });
     response.write(text);
-    let discarded = 0;
-    const done = () => {
-      clearTimeout(timer);
-      request.off("data", onData);
-      request.off("end", done);
-      request.off("close", done);
-      request.pause();
+    const socket = response.socket;
+    // The socket is gone from the response when a pipelined request's response was queued behind this one.
+    if (socket === null) {
       response.end();
-    };
-    const onData = (chunk: Uint8Array) => {
-      discarded += chunk.length;
-      if (discarded >= LINGER_BYTES) done();
-    };
-    const timer = setTimeout(done, LINGER_MS);
-    request.on("data", onData);
-    request.once("end", done);
-    request.once("close", done);
+      return;
+    }
+    const timer = setTimeout(() => socket.destroy(), LINGER_MS);
+    socket.once("close", () => clearTimeout(timer));
     request.resume();
+    socket.end();
   }
 
   /**
