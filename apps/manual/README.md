@@ -1223,6 +1223,8 @@ ADK has no OpenAI-compatible client, so the playground writes the model class th
 - A user content becomes one tool message for each function result, then one user message for its text.
 - Each function declaration becomes a function tool. ADK writes the parameters as a Gemini Schema, with each type in capitals (`OBJECT`, `STRING`), and `jsonSchemaOf()` lowers them to JSON Schema's.
 
+ADK strips the ids it made itself, those starting `adk-`, from every request, while a Chat Completions request pairs each tool message with its call by id. `LocalLlm` therefore names an id-less call `call-<n>` and gives each id-less result the oldest open id of its function, because ADK answers a turn's calls in order.
+
 The answer returns as one model content, its text first and then its function calls, with the token counts as `usageMetadata`. Generation settings and a response schema are not sent. No listed example sets generation settings. ADK sets a response schema for an agent with an output schema only when the agent has no tools, or when its model is Gemini 2 or later on Vertex AI (`canUseOutputSchemaWithTools()`). `08-triage-agent.ts` has both an output schema and tools, so ADK offers its model a `set_model_response` tool instead.
 
 The model enters where the examples build theirs. In a local run, the stand-in's `ScriptedLlm` constructor replaces the script with `localScript(script)`, which asks `LocalLlm`. The class still records each request in `requests`, so a listing's checks of what the model was offered still read them, and `check()` reports without throwing, as in the other harnesses.

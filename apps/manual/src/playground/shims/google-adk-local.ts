@@ -73,10 +73,33 @@ const textOf = (parts: readonly Part[]) =>
     .join("");
 
 /**
+ * Ids for the function calls and results that reach the model without one. ADK strips the ids it made itself (those
+ * starting `adk-`, removeClientFunctionCallId) from every request, while a Chat Completions request pairs each tool
+ * message with its call by id. Each id-less call gets `call-<n>`, and the next id-less result of the same function takes
+ * the oldest such id, as ADK answers a turn's calls in order.
+ */
+function idPairer() {
+  let made = 0;
+  const open = new Map<string, string[]>();
+  return {
+    call(id: string | undefined, name: string): string {
+      if (id !== undefined && id !== "") return id;
+      const next = `call-${++made}`;
+      open.set(name, [...(open.get(name) ?? []), next]);
+      return next;
+    },
+    result(id: string | undefined, name: string): string {
+      if (id !== undefined && id !== "") return id;
+      return open.get(name)?.shift() ?? `call-${++made}`;
+    },
+  };
+}
+
+/**
  * One ADK content as Chat Completions messages. A model content is one assistant message with its function calls. A
  * user content is one tool message for each function result, in order, then one user message with its text, if any.
  */
-function messagesOf(content: Content): ChatMessage[] {
+function messagesOf(content: Content, ids: ReturnType<typeof idPairer>): ChatMessage[] {
   const parts = content.parts ?? [];
   if (content.role === "model") {
     const toolCalls: ChatToolCall[] = parts.flatMap((part) =>
@@ -84,7 +107,7 @@ function messagesOf(content: Content): ChatMessage[] {
         ? []
         : [
             {
-              id: part.functionCall.id ?? part.functionCall.name ?? "",
+              id: ids.call(part.functionCall.id, part.functionCall.name ?? ""),
               type: "function" as const,
               function: { name: part.functionCall.name ?? "", arguments: JSON.stringify(part.functionCall.args ?? {}) },
             },
@@ -105,7 +128,7 @@ function messagesOf(content: Content): ChatMessage[] {
       : [
           {
             role: "tool" as const,
-            tool_call_id: part.functionResponse.id ?? part.functionResponse.name ?? "",
+            tool_call_id: ids.result(part.functionResponse.id, part.functionResponse.name ?? ""),
             content: JSON.stringify(part.functionResponse.response ?? {}),
           },
         ],
@@ -120,11 +143,12 @@ export function chatRequestOf(model: string, req: LlmRequest): ChatRequest {
   const declarations = (req.config?.tools ?? []).flatMap((tool) =>
     "functionDeclarations" in tool ? (tool.functionDeclarations ?? []) : [],
   );
+  const ids = idPairer();
   return {
     model,
     messages: [
       ...(system === "" ? [] : [{ role: "system" as const, content: system }]),
-      ...req.contents.flatMap(messagesOf),
+      ...req.contents.flatMap((content) => messagesOf(content, ids)),
     ],
     ...(declarations.length > 0 ? { tools: declarations.map(toolOf) } : {}),
   };

@@ -182,6 +182,26 @@ describe("the translation between ADK's request and the local model's", { timeou
     });
   });
 
+  it("pairs calls and results that ADK sent without ids, in order, so two calls of one function stay apart", async () => {
+    const { chatRequestOf } = await loadAdk();
+    const lookup = (orderId: string) => ({ functionCall: { name: "lookup", args: { orderId } } });
+    const result = (status: string) => ({ functionResponse: { name: "lookup", response: { status } } });
+    const { messages } = chatRequestOf("m", {
+      contents: [
+        { role: "user", parts: [{ text: "Check A-1 and B-2." }] },
+        { role: "model", parts: [lookup("A-1"), lookup("B-2")] },
+        { role: "user", parts: [result("shipped"), result("open")] },
+      ],
+    });
+    const assistant = messages[1] as { tool_calls?: { id: string }[] };
+    const ids = assistant.tool_calls?.map((call) => call.id) ?? [];
+    expect(new Set(ids).size).toBe(2);
+    expect(messages.slice(2)).toEqual([
+      { role: "tool", tool_call_id: ids[0], content: '{"status":"shipped"}' },
+      { role: "tool", tool_call_id: ids[1], content: '{"status":"open"}' },
+    ]);
+  });
+
   it("turns the model's answer into one model content, text first, with its calls and token counts", async () => {
     const { llmResponseOf } = await loadAdk();
     expect(
