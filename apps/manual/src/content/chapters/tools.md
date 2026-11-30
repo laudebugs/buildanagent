@@ -219,11 +219,11 @@ The contract this chapter set out to write has four clauses. The model reads a n
 
 1. **Write an error that says what to try next, and watch the retry.**
 
-   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw for any city but "Lisbon", before it records the call in `calls`. Script the model to call `get_weather` with "Lisboa", then "Lisbon", then to answer.
+   In `verify/openai-agents-sdk/examples/02-function-tool.ts`, make `execute` throw for any city but "Lisbon" before it records the call in `calls`. Script the model to call `get_weather` with "Lisboa", then "Lisbon", then to answer.
 
-   :step[Predict] What does the model read after the first call? Log `model.calls[1].request.input.at(-1)`{checked=row-168} with `console.log` to see the real answer. Then write your prediction as a `check()` on the model's second request.
+   :step[Predict] What does the model read after the first call? Write your prediction as a `check()` on the model's second request, at the end of the file. Just above it, add a `console.log` of `model.calls[1].request.input.at(-1)`{checked=row-168}, so Run shows the real answer even when your check fails.
 
-   :step[Run] Press Run and open Console under the results. A wrong prediction stops the run: it is listed last as Failed, and the checks after it do not run. To compare with the unedited run, see [[lst:weather-run]].
+   :step[Run] Press Run and open Console under the results. A wrong prediction stops the run. Run lists your check last as Failed, and the checks after it do not run. To compare with the unedited run, see [[lst:weather-run]].
 
    :step[Change] Add an `errorFunction`{checked=row-31} that returns the error's message and the advice to use the city's English name. Update your check and press Run again.
 

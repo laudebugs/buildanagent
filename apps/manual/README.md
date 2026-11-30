@@ -1089,7 +1089,7 @@ An exercise that names an example file gets a button that opens the playground o
 
 `src/markdown/rehype-exercises.ts` runs after the numbering plugin. In each exercise it leaves a hidden `button.exercise-run` after the first mention of every inline-code path, such as `verify/openai-agents-sdk/examples/02-function-tool.ts`. It does the same after every `[[lst:…]]` link to a listing of an example file. A path that exists nowhere in the repository, such as a scratch file the reader creates, gets no button. A path under a bundled harness that no listing shows fails `check:book`, because the build bundles only what its listings show and the button would otherwise offer "Run locally" where "Edit & run" was meant. An exercise has no opt-out yet: write the path in a code block, or leave it out of the sentence.
 
-`:step[Predict]` opens a paragraph of an exercise with a small-caps label. Use one or two capitalised words; the book's exercises use Predict, Run, Change and Answer. A label anywhere else fails `check:book`. An exercise that has at least one label also keeps every paragraph to 60 words, the label and the bold title not counted, so a step stays short enough to follow while the reader works. An exercise with no label keeps whatever length it has until its chapter is reworded. The contract that the Exercises section holds only a list still stands, because every paragraph sits inside its list item.
+`:step[Predict]` opens a paragraph of an exercise with a small-caps label. Use one or two capitalised words; the book's exercises use Predict, Run, Change and Answer. A label outside an exercise, or not at the start of a paragraph, fails `check:book`. An exercise that has at least one label also keeps every paragraph to 60 words, the label and the bold title not counted, so a step stays short enough to follow while the reader works. An exercise with no label keeps whatever length it has until its chapter is reworded. The contract that the Exercises section holds only a list still stands, because every paragraph sits inside its list item.
 
 ```md
 1. **Write an error that says what to try next.**
@@ -1105,7 +1105,7 @@ An exercise that names an example file gets a button that opens the playground o
 
 A file with a bundle in the manifest gets "Edit & run". Pressing it opens the playground on that file: the exercise's card sits above an editor on the whole file, because an exercise may ask for a check or a script that no listing shows, where a header-opened playground edits only the listing's lines. Any other example gets "Run locally", which shows the command that runs that example on the reader's machine, the one the tray prints, with a Copy button that announces the copy to a screen reader. Escape closes the command and returns focus to the button.
 
-The card repeats the exercise's number, title and steps, so the reader keeps them in view beside the editor. "Back to the exercise" scrolls to the exercise and focuses the button that opened the playground. When the panel covers the page, Back to the exercise closes the panel, and focus returns to the same button. "Reset file" presses the editor's Reset, and it is disabled whenever that button is. The results mark a check the reader wrote, which is one whose message the book's file does not hold, with "your check".
+The card repeats the exercise's number, title and steps, so the reader keeps them in view beside the editor. "Back to the exercise" scrolls to the exercise and focuses the button that opened the playground. When the panel covers the page, Back to the exercise closes the panel, and focus returns to the same button. "Reset file" presses the editor's Reset and is disabled whenever the editor's Reset is. The results mark a check the reader wrote, which is one whose message the book's file does not hold, with "your check".
 
 #### How to run `check:playground-exercises`
 
@@ -1315,7 +1315,7 @@ pnpm --filter @buildanagent/manual check:playground-picker -- --channel chrome -
 
 ## An exercise runs on the reader's machine by one of three routes, and each printed command has run
 
-Under an exercise that names an example file, the tray "Run this exercise on your machine" offers up to three routes: a package example has no zip. Every command it prints comes from one generator, `src/exercises/routes.ts`, and `check:exercise-routes` runs those same commands end to end. A route that fails that run is left out of the tray rather than shown broken.
+Under an exercise that names an example file, the tray "Run this exercise on your machine" offers up to three routes. A package example has no zip, so it gets two, and a route that fails `check:exercise-routes` is left out. Every command it prints comes from one generator, `src/exercises/routes.ts`, and `check:exercise-routes` runs those same commands end to end. A route that fails that run is left out of the tray rather than shown broken.
 
 The three routes end in the same run of one example, offline against the harness's mock model:
 

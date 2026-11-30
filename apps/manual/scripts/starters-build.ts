@@ -95,11 +95,11 @@ export function starterReadme(harnessDir: string, exampleId: string): string {
   return `# ${name}: run the manual's examples offline
 
 This folder runs the examples of \`${harnessDir}\` on your machine. They come from the buildanagent manual:
-https://manual.buildanagent.fyi. Each example runs offline against a mock model, as the repository's CI runs it, so it
+https://manual.buildanagent.fyi. Each example runs offline against a mock model, as the buildanagent repository's CI runs it, so it
 needs no API key.
 
-The starter has no lockfile. It pins the harness's own packages exactly, but their dependencies resolve on the day you
-install, so a newer release may behave differently from the one the book's checks ran against.
+The starter has no lockfile. It pins the harness's own packages exactly, but those packages' dependencies resolve on the
+day you install, so a newer release may behave differently from the one the manual's checks ran against.
 
 You need Node 22.18 or later and pnpm. Install, then run an example by file name (no \`.ts\`):
 
