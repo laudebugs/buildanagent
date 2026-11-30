@@ -313,7 +313,7 @@ The owner asked whether the repository supports Bun. It didn't: `package.json`'s
 | [X19](../todos/ready/X19-live-run-bun-source-condition.md) | Give `live-run.test.mjs`'s and the SDK runner's child processes a Bun-compatible source condition (§3h gap 9) | X8, X15 |
 | [X20](../todos/ready/X20-pi-docs-mirror-1-7-0.md) | Re-mirror the Pi docs at v1.7.0 and re-verify them (Pi reference) | None |
 | [X21](../todos/ready/X21-harness-git-route-flake.md) | Find why `harness`'s refused-push test sometimes loses its 403 under Bun (§3h, H3) | X14 |
-| [X22](../todos/ready/X22-live-run-node-hang.md) | Find the pending promise that keeps `live-run.test.mjs` from exiting under Node (§3h gap 9) | X15 |
+| [X22](../todos/ongoing/X22-live-run-node-hang.md) | Find the pending promise that keeps `live-run.test.mjs` from exiting under Node (§3h gap 9) | X15 |
 
 ## 5. Risks
 
