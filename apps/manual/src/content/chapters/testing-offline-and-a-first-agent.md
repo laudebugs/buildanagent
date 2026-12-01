@@ -176,11 +176,11 @@ Five of the eight other capstones set no step cap in the file, so those runs end
 
    :step[Run] Press Run and confirm that your check holds.
 
-   :step[Predict] Suppose the scripted refund call named `orderId: "A-2"`. Which check fails first? Would the check on the refund list have caught the wrong order before the approval?
+   :step[Predict] Suppose the scripted refund call named `orderId: "A-2"`. Which check fails first?
 
    :step[Change] Change the scripted refund call to `orderId: "A-2"` and press Run. Read the failure.
 
-   :step[Answer] Which of the file's existing checks would still have passed with the wrong order? Press Reset file in the card to put the file back, then press Run a last time.
+   :step[Answer] Would the check on the refund list have caught the wrong order before the approval, and which other existing checks would still have passed? Press Reset file in the card to put the file back, then press Run a last time.
 
    Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk` after each edit, and restore the folder with `git checkout -- examples results` when you are done.
 2. **Ask what a do-nothing agent does to your check.**

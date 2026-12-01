@@ -288,7 +288,7 @@ An SDK that keeps the session for you keeps these blocks for you too. The Copilo
 
    :step[Check] Replace the check that the four classes cost 5,400,000 nano-dollars with a `check()` of your own answer. That old check states Sonnet's price, and `check()` throws at the first check that fails, so a run that kept it would stop before reaching yours.
 
-   :step[Predict] Which of the file's other checks still pass?
+   :step[Predict again] Which of the file's other checks still pass?
 
    :step[Run] Press Run and explain each result. What do the checks that pass tell you about whether Haiku would answer this question as well as Sonnet? Press Reset file in the card to put the example back.
 
@@ -306,6 +306,6 @@ An SDK that keeps the session for you keeps these blocks for you too. The Copilo
    Working in a clone instead? Run the harness's tests with `pnpm test` in `verify/vercel-ai-sdk`, and restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
 3. **Find the change that breaks the thinking.**
 
-   A conversation on Claude Sonnet 5.5 holds several turns with thinking blocks. Between two calls, your code makes one of these changes: it appends a user message that states today's date; it rewrites the system prompt to include today's date; it raises `max_tokens`{checked=row-96}; it removes a tool from `tools`; it fixes a typo in the user's first message.
+   A conversation on Claude Sonnet 5.5 holds several turns with thinking blocks. Between two calls, your code makes one of these changes: it raises `max_tokens`{checked=row-96}; it removes a tool from `tools`; it fixes a typo in the user's first message; it appends a user message that states today's date; it rewrites the system prompt to include today's date.
 
    For each change, say whether the next request passes the prefix check, using the three habits and the prefix-check page's list of what counts as a change.

@@ -187,15 +187,15 @@ Retrieval and memory turn out to be one discipline. Carry a small, stable core i
 
    :step[Recall] Give the reader model a recall of "hotfixes" on a new thread before the clock moves and another after it passes the expiry.
 
-   :step[Predict] Predict what each recall returns, what the store holds at the end, and whether the write thread's checkpoint still holds both facts. Write each prediction as a check, as the file's own checks do.
+   :step[Predict] Say what each recall returns, what the store holds at the end, and whether the write thread's checkpoint still holds both facts. Write each answer as a check, as the file's own checks do.
 
    :step[Run] Press Run and read each check as Held or Failed. A failed check stops the run, and the file's own checks assume one fact, so update the ones that fail. Press Reset file in the card before the next part.
 
    :step[Change] Make recall renew a record's `expires` to 30 days after `clock()` whenever a stand-in source check passes: a function that returns true while a flag of yours says the runbook still agrees.
 
-   :step[Run] Move the clock 20 days and recall, then 20 more and recall again. Press Run once with the flag true and once with it false.
+   :step[Try] Move the clock 20 days and recall, then 20 more and recall again. Press Run once with the flag true and once with it false.
 
-   :step[Answer] Which recalls return the fact, and what would change if reading a record renewed it, which Copilot's rule forbids?
+   :step[Answer] Which recalls return the fact, and what would change if any read renewed a record, something Copilot's rule forbids?
 
    Working in a clone instead? Run `pnpm test` in `verify/langchain`, read the new runs in `results/transcripts/11-store-recall-expire.json`, and restore the folder with `git checkout -- examples results`.
 2. **Measure recall@3 on a labelled set.**
@@ -212,7 +212,7 @@ Retrieval and memory turn out to be one discipline. Carry a small, stable core i
 
    :step[Run] From the repository root, run `pnpm --filter ./verify/vercel-ai-sdk exec tsx examples/zz-recall.ts`. It needs no network.
 
-   :step[Answer] Which misses would a vector retriever fix, and which empty queries did BM25 still answer, and why?
+   :step[Answer] Which misses would a vector retriever fix, and which of the other eight queries did BM25 still answer, and why?
 
    Keep the scratch file for Exercise 3.
 3. **Fuse two lists by hand.**

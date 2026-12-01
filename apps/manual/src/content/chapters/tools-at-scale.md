@@ -284,16 +284,16 @@ That GitHub token now sits in a process's environment, so the questions that fol
 
    :step[Predict] Before you run anything, put the three first-request sizes in order.
 
-   :step[Run] Run the same prompt against each configuration. Compare `JSON.stringify(first.tools).length` for the first request of each run, add two `check`{checked=row-93} calls that assert your prediction and run `pnpm test` in `verify/claude-agent-sdk`. A wrong prediction makes the example fail, so read which check broke. Which size surprised you?
+   :step[Run] Run the same prompt against each configuration and compare `JSON.stringify(first.tools).length` for each run's first request. Add two `check`{checked=row-93} calls that assert your prediction, then run `pnpm test` in `verify/claude-agent-sdk`. A wrong prediction fails the example, so read which check broke. Which size surprised you?
 
    :step[Change] Lengthen each tool's description to a paragraph and run again. Does the order change?
 
-   :step[Answer] What does that tell you about the SDK's advice to load everything upfront below about ten tools?
+   :step[Answer] What does the result tell you about the SDK's advice to load everything upfront below about ten tools?
 
    Restore the folder with `git checkout -- examples results` when you are done.
 2. **Sort forty tools into the registry's three exposures on paper.**
 
-   An agent holds an orders lookup that nearly every run uses, eleven Slack tools that one run in twenty touches, a refund tool, a delete-account tool and twenty-six read-only reporting tools from a vendor's MCP server.
+   An agent holds a refund tool, a delete-account tool, an orders lookup that nearly every run uses, eleven Slack tools that one run in twenty touches and twenty-six read-only reporting tools from a vendor's MCP server.
 
    Using [[fig:one-registry]], give each group one of `direct`{checked=row-13}, `deferred`{checked=row-13} or `hidden`{checked=row-13}, and say which group's output you mark untrusted and which calls you send through an approval.
 

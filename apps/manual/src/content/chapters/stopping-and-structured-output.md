@@ -225,7 +225,7 @@ Set the cap yourself, in the unit your SDK counts, because a default cap is size
 
    The run in [[lst:stop-on-done]] needs two steps: one to call `ping` and one to call `finalAnswer`. In `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts`, change that agent's `isStepCount(10)` to `isStepCount(1)`.
 
-   :step[Predict] Before you run, predict three things: the run's step count, its last finish reason, and the output of its last tool result.
+   :step[Predict] Before you run, write down three things: the run's step count, its last finish reason, and the output of its last tool result.
 
    :step[Change] The example's two checks after that agent assume the old cap, and a failing `check()` stops the run at the first failure. Replace them with checks of your three predictions.
 
@@ -249,9 +249,7 @@ Set the cap yourself, in the unit your SDK counts, because a default cap is size
    Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, find the second request in `results/transcripts/05-structured-output.json`, and restore the files with `git checkout verify/vercel-ai-sdk` when you are done.
 3. **Write a stop policy on paper.**
 
-   A support agent may refund an order: it looks up the order, checks the refund rules, and either issues a refund or hands the ticket to a person.
-
-   It reports a structured outcome with `"decision"`, `"amount"` and `"reason"` fields.
+   A support agent may refund an order: it looks up the order, checks the refund rules, and either issues a refund or hands the ticket to a person. The agent reports a structured outcome with `"decision"`, `"amount"` and `"reason"` fields.
 
    For the SDK you know best, choose a cap and say which unit it counts and why that number. List every way a run can end and what your code tells the customer for each.
 
