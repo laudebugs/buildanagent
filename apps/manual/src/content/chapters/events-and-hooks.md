@@ -202,6 +202,6 @@ Start each job as an observer, and promote it to an interceptor only when it nee
    :step[Answer] Which event should a log treat as the end of the run, and why is the other the wrong choice? Restore the folder with `git checkout -- examples results` when you are done.
 4. **Sort five jobs.**
 
-   Count tokens for each run, deny `delete_account`{checked=row-73}, post to a chat channel when a run ends, mask card numbers in tool results, and stop a run after five refunds. For each job, name the weakest hook that does it and the moment it needs.
+   Take five jobs: count tokens for each run; deny `delete_account`{checked=row-73}; post to a chat channel when a run ends; mask card numbers in tool results; stop a run after five refunds. For each job, name the weakest hook that does it and the moment it needs.
 
    Which of the five could an observer alone do, and what does each of the others need that an observer lacks?

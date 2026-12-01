@@ -239,7 +239,7 @@ Until then, treat the session as the chart for the task in hand. Your server kee
 
    :step[Run] Run `pnpm test` in `verify/claude-agent-sdk` to find out. Then replace every line after `// #endregion` with `console.log(JSON.stringify(second.result));` and run the tests again.
 
-   :step[Answer] Read the resumed run's result in the example's entry in `results/run-examples.json`. What does it say, and what would your server see if it resumed an id whose transcript a container restart had deleted? Restore the folder with `git checkout -- examples results` when you are done.
+   :step[Answer] Read the resumed run's result in the example's entry in `results/run-examples.json`. What does it say, and what would your server see if a container restart had deleted the transcript of the id it resumed? Restore the folder with `git checkout -- examples results` when you are done.
 3. **Check whose session it is.**
 
    In `verify/google-adk/examples/04-sessions-state.ts`, look at the three checks on Alice's first session.

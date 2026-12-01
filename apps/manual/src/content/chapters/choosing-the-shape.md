@@ -166,7 +166,7 @@ Subagents pay when the work is wide, and they lose when it is narrow. Anthropic 
 
    :step[Run] Change the script to match your prediction and press Run.
 
-   :step[Answer] How many model calls did the router save, and what must your code now know that the triage model knew? Press Reset file in the card to put the file back.
+   :step[Answer] How many model calls did the router save, and what must your code now know that the triage model knew? Press Reset file in the card.
 
    Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the file with `git checkout`.
 2. **Turn the specialist into a subagent.**

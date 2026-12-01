@@ -198,7 +198,7 @@ Mocks part company with simulators where a simulator is at its best. A flight si
 
 1. **Turn the workflow into a loop.**
 
-   In `verify/google-adk/examples/02-workflow-agents.ts`, copy the block that [[lst:workflow]] lists to the file's end. Replace `SequentialAgent` with a `LoopAgent` with the same writer and reviewer, stopping after `maxIterations: 3`{checked=row-74}.
+   In `verify/google-adk/examples/02-workflow-agents.ts`, copy the block that [[lst:workflow]] lists to the file's end. Replace `SequentialAgent` with a `LoopAgent` that keeps the same writer and reviewer and stops after `maxIterations: 3`{checked=row-74}.
 
    :step[Change] Give the reviewer ADK's built-in `EXIT_LOOP`{checked=row-75} tool. Script its model to call `exit_loop` when it approves a draft and to ask for a new draft otherwise; the loop test in the same file shows how.
 

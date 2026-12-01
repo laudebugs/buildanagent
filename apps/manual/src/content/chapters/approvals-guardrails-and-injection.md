@@ -205,7 +205,7 @@ Willison names the combination that turns an injection into a leak: an agent wit
 
    :step[Run] Press Run. Edit the check you named until the file passes.
 
-   :step[Answer] Open `verify/vercel-ai-sdk/examples/13-approval-tamper.ts`. Which of the four things a safe SDK does does your comparison cover, and which does it leave to the AI SDK's secret?
+   :step[Answer] Open `verify/vercel-ai-sdk/examples/13-approval-tamper.ts`. Which of a safe SDK's four duties does your comparison cover, and which does it leave to the AI SDK's secret?
 
    :step[Place] Where must your copy of the arguments live for the comparison to mean anything? Press Reset file in the card to put the file back.
 

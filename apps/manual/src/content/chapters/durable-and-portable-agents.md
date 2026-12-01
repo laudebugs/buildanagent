@@ -114,7 +114,7 @@ But the stamp and the task must be written in one atomic step, such as a DynamoD
 
    :step[Run] Run `pnpm test` in `verify/cloudflare-agents`{checked=row-53}.
 
-   :step[Answer] Is dropping the second delivery silently what you want? What would you change to reject a mismatch?
+   :step[Answer] Do you want the second delivery dropped silently? What would you change to reject a mismatch?
 3. **Pick the AWS parts on paper.**
 
-   For each of the eight seams, name the AWS service you would put behind it, say which of them the figure's cells are inference for, and which one is already built in `agent-safety`.
+   For each of the eight seams, name the AWS service you would put behind it. Then say for which seams the figure's cells are inference, and which seam `agent-safety` already builds.

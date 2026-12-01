@@ -186,7 +186,7 @@ Pick a fixed tier first, then measure what a router adds, because we found no pa
 
    In `packages/sdk/examples/15-decision-gate.ts`, change the refund's entry in `ACT_ABOVE`{checked=row-97} from 0.93 to 0.96.
 
-   :step[Predict] Which of the file's checks fails first? Which refund calls now go to a person that did not before, and which later refund checks still pass for the same reason as before?
+   :step[Predict] Which of the file's checks fails first? Which refund calls newly go to a person, and which later refund checks still pass for the same reason as before?
 
    :step[Run] Press Run and compare the failed check with your prediction.
 
@@ -206,4 +206,4 @@ Pick a fixed tier first, then measure what a router adds, because we found no pa
 
    For one role in your own agent, write down its model, its effort, the check that decides whether its answer stands, and what one solved task costs today.
 
-   Then say what evidence would make you add a model router. Which of this chapter's three measures, a fixed-tier baseline, a priced cache and a result on your own traffic, would you run first, and what result would make you keep the fixed tier?
+   Then say what evidence would make you add a model router. Which of this chapter's three measures would you run first: a fixed-tier baseline, a priced cache or a result on your own traffic? What result would make you keep the fixed tier?

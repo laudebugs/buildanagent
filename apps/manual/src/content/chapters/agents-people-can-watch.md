@@ -140,7 +140,7 @@ The click on Pay shows what the chapter built. A person who watches sees the pag
 
    :step[Predict] What must the chat view equal, and how many steps does a one-answer run have? Write both as `check()` calls before you press Run.
 
-   :step[Run] Press Run and read which of your two checks pass beside the file's own, with `result.text`{checked=row-81} as the answer to compare.
+   :step[Run] Press Run and read which of your two checks pass. Compare the chat view with `result.text`{checked=row-81}, the file's own answer.
 
    :step[Replay] Apply both functions to the log a second time and check that they return the same two views. Press Reset file in the card to put the file back.
 
@@ -158,4 +158,4 @@ The click on Pay shows what the chapter built. A person who watches sees the pag
 
    Write the three log entries that record a takeover: the agent pausing, the person taking the controls, and the person handing back.
 
-   Say what each carries, how the agent knows not to send input in between, and which view of the log would show a reviewer that a person, and not the agent, made a click.
+   Say what each carries, how the agent knows to hold its input in between, and which view of the log shows a reviewer that a person made a click, not the agent.
