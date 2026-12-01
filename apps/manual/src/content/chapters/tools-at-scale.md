@@ -290,7 +290,7 @@ That GitHub token now sits in a process's environment, so the questions that fol
 
    :step[Answer] What does that tell you about the SDK's advice to load everything upfront below about ten tools?
 
-   :step[Restore] Restore the folder with `git checkout -- examples results` when you are done.
+   Restore the folder with `git checkout -- examples results` when you are done.
 2. **Sort forty tools into the registry's three exposures on paper.**
 
    An agent holds an orders lookup that nearly every run uses, eleven Slack tools that one run in twenty touches, a refund tool, a delete-account tool and twenty-six read-only reporting tools from a vendor's MCP server.

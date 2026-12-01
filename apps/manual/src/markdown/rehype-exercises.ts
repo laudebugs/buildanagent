@@ -29,7 +29,8 @@ const words = (text: string): number => text.split(/\s+/).filter(Boolean).length
 
 /**
  * The words a step holds: text that sits in separate elements, such as a glossary link and the card behind it, counts
- * as separate words.
+ * as separate words. Each text node counts on its own, so in-word emphasis such as `**a**b` counts as two, which can
+ * only over-count a step.
  */
 function wordsIn(node: Element | ElementContent): number {
   if (node.type === "text") return words(node.value);

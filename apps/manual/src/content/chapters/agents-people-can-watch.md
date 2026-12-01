@@ -140,7 +140,7 @@ The click on Pay shows what the chapter built. A person who watches sees the pag
 
    :step[Predict] What must the chat view equal, and how many steps does a one-answer run have? Write both as `check()` calls before you press Run.
 
-   :step[Run] Press Run. The chat view should equal `result.text`{checked=row-81}, and the step view should hold your count.
+   :step[Run] Press Run and read which of your two checks pass beside the file's own, with `result.text`{checked=row-81} as the answer to compare.
 
    :step[Replay] Apply both functions to the log a second time and check that they return the same two views. Press Reset file in the card to put the file back.
 
