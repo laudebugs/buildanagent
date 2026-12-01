@@ -229,11 +229,19 @@ The Key points section restates what each section of the chapter already claims,
 | 146 | Every listing runs against a mock model that plays back scripted answers, so a passing example proves that your code handles those answers, not that a real model will give them. | § How these examples run without a key (box) | ✅ | Rows 64 and 73 back the mock model and what it plays back; rows 71 and 72 back the limit of what a passing example proves. |
 | 147 | The three checks in our SDK's scripted-model listing each end with `{ script: true }`, a mark for a check that only a scripted run can pass | § How these examples run without a key (box) | ✅ | `packages/sdk/examples/04-scripted-model.ts`: all three `check(` calls take `{ script: true }`; the mark's meaning is row 76 of the testing chapter's log |
 
+## Exercises, rewritten for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 148 | Exercise 2: with the model scripted to call `weather` for Lisbon, then for Porto, then to answer "Both are 21C.", the loop makes 3 model calls under `isStepCount(5)`, and `result.text` is the empty string under `isStepCount(2)`, which stops after 2 steps | § Exercises, 2 | ✅ | A scratch addition to `verify/vercel-ai-sdk/examples/02-tool-loop.ts` run with `node --import tsx` on 2026-11-30, then restored: `requests.length` was 3 and `text` "Both are 21C." under 5; 2 and `""` under 2 |
+| 149 | Exercise 1: the loop in the exercise (writer and reviewer, the reviewer with `EXIT_LOOP`, `maxIterations: 3`) makes 2, 4 and 6 model calls when the reviewer approves the first draft, the second draft or none; calling `exit_loop` ends the iteration with no further model call, and the workflow's sequential run makes 2 | § Exercises, 1 | ✅ | A scratch block appended to `verify/google-adk/examples/02-workflow-agents.ts` run on 2026-11-30, then restored: writer and reviewer requests were 1+1, 2+2 and 3+3. Confirms row 76 |
+| 150 | The copy of the block that the `workflow` listing shows goes to the end of the file, below the file's own checks, and the loop test is elsewhere in the same file, so the step says "the loop test in the same file" and not "further down" | § Exercises, 1 | ✅ | `verify/google-adk/examples/02-workflow-agents.ts`: the `sequential` region comes first and the loop test after the parallel block, so a copy at the end of the file lies below both |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 133 |
+| ✅ confirmed | 136 |
 | ✏️ corrected | 10 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135 and 137) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 4 (rows 11, 41, 63 and 97) |
-| Total | 147 |
+| Total | 150 |

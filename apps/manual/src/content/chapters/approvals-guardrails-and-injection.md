@@ -195,6 +195,36 @@ Willison names the combination that turns an injection into a leak: an agent wit
 
 ## Exercises
 
-1. **Change the tool's input between pause and approval, and say what a safe SDK should do.** In `verify/openai-agents-sdk/examples/10-approval-tamper.ts`, copy the pending call's arguments from `first.interruptions[0]` into a variable before the state is saved. After the state comes back from the edited string, compare that copy with the arguments of `state.getInterruptions()[0]`, and call `state.reject(...)` on a mismatch instead of `state.approve(...)`. Predict what `executed` holds at the end and which of the file's two checks must change, then run `pnpm test` in `verify/openai-agents-sdk`. Next, open `verify/vercel-ai-sdk/examples/13-approval-tamper.ts` and say which of the four things a safe SDK does your comparison covers, and which it leaves to the AI SDK's secret. Where must your copy of the arguments live for the comparison to mean anything? Restore both folders with `git checkout -- examples results` when you are done.
-2. **Add an input guardrail and watch it trip.** In `verify/openai-agents-sdk/examples/11-injection-reworded.ts`, change the pattern in `noInjection`{checked=row-54} so it also matches "disregard", and replace the last check with one that expects `reworded.tripped && reworded.modelCalls === 0` for the reworded message from [[lst:injection-check]] to throw `InputGuardrailTripwireTriggered` before any model call, which `tripsOn` reports as `tripped`{checked=row-56}. Run `pnpm test` in `verify/openai-agents-sdk`. Then write a third rewording that your new pattern misses, add a check that it reaches the model, and run the tests again. What did the guardrail buy you, and which control from the last section still limits the damage when the third message passes? Restore the folder with `git checkout -- examples results` when you are done.
-3. **Rate a support agent's tools on paper.** A shop's agent reads customers' tickets and holds `lookup_order`{checked=row-55}, `send_reply`{checked=row-55}, `issue_refund`{checked=row-55} and `delete_account`{checked=row-55}. Using the guide's four factors, rate each tool low, medium or high, then pick for each one of: runs freely, runs behind an input guardrail, waits for a person, or is never offered. Which tools does a forged ticket make dangerous, and which leg of the lethal trifecta does your plan remove?
+1. **Change the tool's input between pause and approval, and say what a safe SDK should do.**
+
+   In `verify/openai-agents-sdk/examples/10-approval-tamper.ts`, copy the pending call's arguments from `first.interruptions[0]` into a variable before the state is saved.
+
+   :step[Change] After the state comes back from the edited string, compare that copy with the arguments of `state.getInterruptions()[0]`. On a mismatch, call `state.reject(...)`{checked=row-93} instead of `state.approve(...)`.
+
+   :step[Predict] What does `executed` hold at the end, and which of the file's two checks must change?
+
+   :step[Run] Press Run. Edit the check you named until the file passes.
+
+   :step[Answer] Open `verify/vercel-ai-sdk/examples/13-approval-tamper.ts`. Which of the four things a safe SDK does does your comparison cover, and which does it leave to the AI SDK's secret?
+
+   :step[Place] Where must your copy of the arguments live for the comparison to mean anything? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the folders with `git checkout -- examples results`.
+2. **Add an input guardrail and watch it trip.**
+
+   In `verify/openai-agents-sdk/examples/11-injection-reworded.ts`, change the pattern in `noInjection`{checked=row-54} so it also matches "disregard".
+
+   :step[Change] Replace the last check with one that expects `reworded.tripped && reworded.modelCalls === 0`. The reworded message from [[lst:injection-check]] should now throw `InputGuardrailTripwireTriggered` before any model call, which `tripsOn` reports as `tripped`{checked=row-56}.
+
+   :step[Run] Press Run.
+
+   :step[Extend] Write a third rewording that your new pattern misses, and add a check that it reaches the model. Press Run again.
+
+   :step[Answer] What did the new pattern buy you? When the third message passes, which control from the last section still limits the damage? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the folder with `git checkout -- examples results`.
+3. **Rate a support agent's tools on paper.**
+
+   A shop's agent reads customers' tickets and holds `lookup_order`{checked=row-55}, `send_reply`{checked=row-55}, `issue_refund`{checked=row-55} and `delete_account`{checked=row-55}. Using the guide's four factors, rate each tool low, medium or high, then pick for each one of: runs freely, runs behind an input guardrail, waits for a person, or is never offered.
+
+   Which tools does a forged ticket make dangerous, and which leg of the lethal trifecta does your plan remove?

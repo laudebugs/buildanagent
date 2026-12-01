@@ -97,6 +97,24 @@ But the stamp and the task must be written in one atomic step, such as a DynamoD
 
 ## Exercises
 
-1. **Add a field, evict the agent, and list what it must reload.** In `verify/cloudflare-agents/examples/10-durable-wake.ts`{checked=row-1}, add a second in-memory field to `Reminders`{checked=row-1} and a second key to its state, then run the example. Before you run it, write down which of the two survive the eviction and which checks you must add. Say what an agent on any host must reload on every start, and which of those things sit in the table of seams.
-2. **Send the same trigger twice, with different goals.** In `verify/cloudflare-agents/examples/12-trigger-dedup.ts`{checked=row-36}, send `delivery-1` a second time with a different goal. Predict the task count and which goal the task holds, run `pnpm test` in `verify/cloudflare-agents`, and decide whether dropping the second delivery silently is what you want. What would you change to reject a mismatch?
-3. **Pick the AWS parts on paper.** For each of the eight seams, name the AWS service you would put behind it, say which of them the figure's cells are inference for, and which one is already built in `agent-safety`.
+1. **Add a field, evict the agent, and list what it must reload.**
+
+   In `verify/cloudflare-agents/examples/10-durable-wake.ts`{checked=row-1}, add a second in-memory field to `Reminders`{checked=row-1} and a second key to its state.
+
+   :step[Predict] Which of your two new fields survives the eviction, and which checks must you add?
+
+   :step[Run] Add the checks, then run `pnpm test` in `verify/cloudflare-agents`{checked=row-52}.
+
+   :step[Answer] What must an agent on any host reload on every start, and which of those things sit in the table of seams?
+2. **Send the same trigger twice, with different goals.**
+
+   In `verify/cloudflare-agents/examples/12-trigger-dedup.ts`{checked=row-36}, send `delivery-1` a second time with a different goal. Add a method to `Intake` that returns a task's goal, so that you can read it.
+
+   :step[Predict] How many tasks exist afterwards, and which goal does the task hold?
+
+   :step[Run] Run `pnpm test` in `verify/cloudflare-agents`{checked=row-53}.
+
+   :step[Answer] Is dropping the second delivery silently what you want? What would you change to reject a mismatch?
+3. **Pick the AWS parts on paper.**
+
+   For each of the eight seams, name the AWS service you would put behind it, say which of them the figure's cells are inference for, and which one is already built in `agent-safety`.
