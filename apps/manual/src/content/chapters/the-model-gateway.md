@@ -247,7 +247,7 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 
    In `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts`, take the usage in [[lst:cache-hit]].
 
-   :step[Read] The first call wrote 3,973 tokens to the cache, used 14 uncached and wrote 20 of output. The second read the prefix back.
+   :step[Read] The first call wrote 3,973 tokens to the cache, used 14 uncached input tokens and produced 20 output tokens. The second read the prefix back.
 
    :step[Predict] Work out by hand the projection for the second call: the prefix priced as a cache write, 12 question tokens and the 500-token answer limit.
 
@@ -255,7 +255,7 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 
    :step[Run] Print `ledger.projected`{checked=row-101} right after the `second` call and press Run. The console shows nano-dollars, so compare it with your figure: 14956500 is $0.0149565.
 
-   :step[Predict] Set `BUDGET_NANOS`{checked=row-101} to `25_000_000`{checked=row-101}. Which `ask` does the budget refuse first, and which of the example's checks then fails?
+   :step[Predict again] Set `BUDGET_NANOS`{checked=row-101} to `25_000_000`{checked=row-101}. Which `ask` does the budget refuse first, and which of the example's checks then fails?
 
    :step[Answer] Press Run. The budget refuses the call after the first, and the check "an error that is not retryable fails at once" fails, because the budget refused it before the model could fail. Press Reset file in the card to put the file back.
 
@@ -281,4 +281,4 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 
    For each, say whether it is retried, who waits, and what cost the call records.
 
-   Then, for your own agent, list which of the five jobs in this chapter (one streaming method, retries, prompt caching, reasoning replay, cost and budget) your loop does today, and which of them need a view of the provider's terms that your loop lacks.
+   Then list which of the chapter's five jobs your own agent's loop does today: one streaming method, retries, prompt caching, reasoning replay, and cost and budget. Which of them need a view of the provider's terms that your loop lacks?
