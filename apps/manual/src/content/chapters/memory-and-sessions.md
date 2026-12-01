@@ -252,7 +252,7 @@ Until then, treat the session as the chart for the task in hand. Your server kee
 
    :step[Run] Press Run and look for your two checks, marked as yours, among the file's own. Then press Reset file in the card to put the file back.
 
-   :step[Change] On paper, write the function a server would call before LangChain's `agent.invoke`, given the signed-in user and the thread id a request names. Apply this chapter's four rules, remembering that `MemorySaver` checks no user.
+   :step[Write] On paper, write the function a server would call before LangChain's `agent.invoke`, given the signed-in user and the thread id a request names. Apply this chapter's four rules, remembering that `MemorySaver` checks no user.
 
    :step[Answer] What does your function return when Bob names Ada's thread, and when he names a thread that does not exist?
 

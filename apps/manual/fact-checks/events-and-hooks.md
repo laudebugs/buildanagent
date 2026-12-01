@@ -177,7 +177,7 @@ The chapter's Key points section restates claims the sections above already back
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 101 |
+| ✅ confirmed | 102 |
 | ✏️ corrected | 6 (rows 30, 42, 74, 75, 76 and 84) |
 | ⚠️ unverified, an illustration marked as ours in the text | 4 (rows 1, 3, 52 and 69) |
-| Total | 111 |
+| Total | 112 |

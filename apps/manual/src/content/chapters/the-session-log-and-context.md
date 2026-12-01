@@ -155,7 +155,7 @@ Our plan carries the idea into the harness: a plan and progress file convention 
 
    :step[Predict] Do they hold the summary or the original answers?
 
-   :step[Predict] What happened to the compaction entry?
+   :step[Trace] What happened to the compaction entry?
 
    :step[Run] Run the scratch file again, compare it with your prediction, and delete the file.
 

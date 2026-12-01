@@ -186,7 +186,7 @@ Subagents pay when the work is wide, and they lose when it is narrow. Anthropic 
 
    Give every scripted answer a token count of your choosing, as `answer()`{checked=row-88} does in `verify/openai-agents-sdk/examples/12-subagent-as-tool.ts`.
 
-   :step[Subagent] In that file, total the tokens of the scripted answers and print the total with `console.log`. Press Run to see it.
+   :step[Subagent] Press Run and read the totals the file prints for the orchestrator, the subagent and the whole run.
 
    :step[Router] On paper, give the router's scripted answers token counts of your choosing and total them.
 

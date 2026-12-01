@@ -29,7 +29,7 @@ const words = (text: string): number => text.split(/\s+/).filter(Boolean).length
 
 /**
  * The words a step holds: text that sits in separate elements, such as a glossary link and the card behind it, counts
- * as separate words, and a lone mark of punctuation after a code span counts as none.
+ * as separate words.
  */
 function wordsIn(node: Element | ElementContent): number {
   if (node.type === "text") return words(node.value);

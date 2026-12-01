@@ -222,6 +222,6 @@ The chapter's Key points section restates claims the sections above already back
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 130 |
-| ✏️ corrected | 3 (rows 11, 27 and 36) |
+| ✏️ corrected | 4 (rows 11, 27, 36 and 127) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 143 |
+| Total | 144 |

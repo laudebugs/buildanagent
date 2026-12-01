@@ -172,7 +172,9 @@ Five of the eight other capstones set no step cap in the file, so those runs end
 
 1. **Add one assertion to the capstone, make it fail, then make it pass.**
 
-   In `verify/vercel-ai-sdk/examples/09-triage-agent.ts`, add `check(JSON.stringify(asks[0].toolCall.input).includes("A-1"), "the approval request names the order the customer mentioned");` after the check that no refund ran before approval. Press Run and confirm that your check holds.
+   In `verify/vercel-ai-sdk/examples/09-triage-agent.ts`, add `check(JSON.stringify(asks[0].toolCall.input).includes("A-1"), "the approval request names the order the customer mentioned");` after the check that no refund ran before approval.
+
+   :step[Run] Press Run and confirm that your check holds.
 
    :step[Predict] Suppose the scripted refund call named `orderId: "A-2"`. Which check fails first? Would the check on the refund list have caught the wrong order before the approval?
 

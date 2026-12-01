@@ -278,9 +278,9 @@ That GitHub token now sits in a process's environment, so the questions that fol
 
    In `verify/claude-agent-sdk/examples/08-deferred-tools.ts`, add three tools to `stationTools` so that the server holds six, and list them in `allowedTools`{checked=row-188}.
 
-   :step[Change] Change the `3` in the check that counts the `alwaysLoad` definitions to `6`.
+   :step[Fix] Change the `3` in the check that counts the `alwaysLoad` definitions to `6`.
 
-   :step[Change] Build three configurations from the same six: an `alwaysLoad` server, a deferred server, and an eager and a deferred server of three each.
+   :step[Build] Build three configurations from the same six: an `alwaysLoad` server, a deferred server, and an eager and a deferred server of three each.
 
    :step[Predict] Before you run anything, put the three first-request sizes in order.
 
