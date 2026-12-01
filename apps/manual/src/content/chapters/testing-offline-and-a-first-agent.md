@@ -170,6 +170,28 @@ Five of the eight other capstones set no step cap in the file, so those runs end
 
 ## Exercises
 
-1. **Add one assertion to the capstone, make it fail, then make it pass.** In `verify/vercel-ai-sdk/examples/09-triage-agent.ts`, add `check(JSON.stringify(asks[0].toolCall.input).includes("A-1"), "the approval request names the order the customer mentioned");` after the check that no refund ran before approval. Run `pnpm test` in `verify/vercel-ai-sdk` and confirm that it passes. Then change the scripted refund call to `orderId: "A-2"` and run the tests again. Before you run them, predict which check fails first, and whether the check on the refund list would have caught the wrong order before the approval. Read the failure, restore the file, and run the tests a last time. Which of the file's existing checks would still have passed with the wrong order? Restore the folder with `git checkout -- examples results` when you are done.
-2. **Ask what a do-nothing agent does to your check.** In `verify/vercel-ai-sdk/examples/14-weak-check.ts`, write a third check on the empty answer that holds for it and tells you nothing, and a fourth that fails for it. Then pick any check in the capstone and script the model to answer with nothing. Does the check still pass? If so, name the check that would have caught it.
-3. **Place a mock for a new SDK.** An SDK you have not used starts a program of its own to call the model, and its docs offer a setting for the base URL. Using [[fig:mock-seams]], say which of the three seams you would use, what would run for real in your test, and which bug would pass your test unnoticed.
+1. **Add one assertion to the capstone, make it fail, then make it pass.**
+
+   In `verify/vercel-ai-sdk/examples/09-triage-agent.ts`, add `check(JSON.stringify(asks[0].toolCall.input).includes("A-1"), "the approval request names the order the customer mentioned");` after the check that no refund ran before approval. Press Run and confirm that your check holds.
+
+   :step[Predict] Suppose the scripted refund call named `orderId: "A-2"`. Which check fails first? Would the check on the refund list have caught the wrong order before the approval?
+
+   :step[Change] Change the scripted refund call to `orderId: "A-2"` and press Run. Read the failure.
+
+   :step[Answer] Which of the file's existing checks would still have passed with the wrong order? Press Reset file in the card to put the file back, then press Run a last time.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk` after each edit, and restore the folder with `git checkout -- examples results` when you are done.
+2. **Ask what a do-nothing agent does to your check.**
+
+   In `verify/vercel-ai-sdk/examples/14-weak-check.ts`, the agent under test answers with nothing.
+
+   :step[Change] At the end of the file, write a third check on the empty answer that holds for it and tells you nothing, and a fourth that fails for it. Press Run and read both beside the file's own checks.
+
+   :step[Answer] Pick any check in the capstone and script the model to answer with nothing. Does the check still pass? If so, name the check that would have caught it. Press Reset file in the card when you are done.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, and restore the folder with `git checkout -- examples results`.
+3. **Place a mock for a new SDK.**
+
+   An SDK you have not used starts a program of its own to call the model, and its docs offer a setting for the base URL.
+
+   Using [[fig:mock-seams]], say which of the three seams you would use, what would run for real in your test, and which bug would pass your test unnoticed.
