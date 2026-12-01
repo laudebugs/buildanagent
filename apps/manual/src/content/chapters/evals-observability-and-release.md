@@ -112,7 +112,7 @@ A handoff to a person is a designed outcome and not a failure. The agent flags t
 
    :step[Predict] How many spans does the run produce, and which are children of which? If each model call reports 100 input and 20 output tokens, what do the agent span's token totals become?
 
-   :step[Run] Just above the file's first `check(`, add `console.log(spans.length, tokens(agentSpan, "input"), tokens(agentSpan, "output"))`{checked=row-61}. Press Run and compare the console with your prediction. The file's own check of the span names fails, because it still lists the old six.
+   :step[Run] Above the file's first `check(`, add `console.log(spans.length, tokens(agentSpan, "input"), tokens(agentSpan, "output"))`{checked=row-61}. Press Run and compare the console with your prediction. The file's own check of the span names fails, because it still lists the old six.
 
    :step[Answer] Which count, if any, did you get wrong, and why? Press Reset file in the card to put the file back.
 

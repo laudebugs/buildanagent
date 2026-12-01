@@ -188,7 +188,7 @@ The chapter's Key points section restates claims the sections above already back
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 99 |
-| ✏️ corrected | 7 |
-| ⚠️ unverified, our argument or an inference marked as such | 13 |
-| Total | 119 |
+| ✅ confirmed | 102 |
+| ✏️ corrected | 7 (rows 21, 44, 73, 100, 104, 105 and 109) |
+| ⚠️ unverified, our argument or an inference marked as such | 13 (rows 1, 2, 12, 31, 33, 38, 52, 53, 67, 85, 88, 93 and 95) |
+| Total | 122 |

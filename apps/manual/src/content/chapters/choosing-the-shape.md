@@ -179,18 +179,18 @@ Subagents pay when the work is wide, and they lose when it is narrow. Anthropic 
 
    :step[Run] Press Run. The script's completeness check, `model.assertComplete()`{checked=row-90}, confirms your count.
 
-   :step[Answer] Who writes the final answer now, and where does the billing agent's text go? Press Reset file in the card to put the file back.
+   :step[Answer] Who writes the final answer now, and where does the billing agent's text go? Press Reset file in the card.
 
    Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the file with `git checkout`.
 3. **Compare the three shapes in tokens.**
 
    Give every scripted answer a token count of your choosing, as `answer()`{checked=row-88} does in `verify/openai-agents-sdk/examples/12-subagent-as-tool.ts`.
 
-   :step[Router] Total the tokens of the router. Print the total with `console.log`, so that Run shows it.
+   :step[Subagent] In that file, total the tokens of the scripted answers and print the total with `console.log`. Press Run to see it.
 
-   :step[Handoff] Do the same for the handoff.
+   :step[Router] On paper, give the router's scripted answers token counts of your choosing and total them.
 
-   :step[Subagent] Do the same for the subagent.
+   :step[Handoff] Do the same on paper for the handoff.
 
    :step[Answer] Which shape is cheapest, and why does your ranking depend on numbers you chose?
 

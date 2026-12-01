@@ -358,10 +358,10 @@ The Key points section restates the chapter's thesis and each section's main cla
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 197 |
+| ✅ confirmed | 205 |
 | ✏️ corrected | 15 (rows 12, 17, 24, 38, 49, 91, 93, 103, 108, 116, 133, 140, 146, 205 and 217) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 15 (rows 16, 31, 57, 75, 164, 168, 171, 174, 177, 178, 188, 191, 196, 197 and 214) |
-| Total | 227 |
+| Total | 235 |
 
 A row corrected in place (140 and 133) is ✏️, and so is the correction row that records the change (146 and 205), as in Chapter 1's rows 134 and 135, so each correction counts as two ✏️ rows.
 

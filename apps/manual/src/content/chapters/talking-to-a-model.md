@@ -280,7 +280,7 @@ An SDK that keeps the session for you keeps these blocks for you too. The Copilo
 
    Open `verify/vercel-ai-sdk/examples/10-streaming-usage.ts`, which prices a recorded run at Sonnet's rates, and move the run to Haiku. Start by importing the `Rates` type from `./lib/rates.ts`.
 
-   :step[Price] Write Haiku's four rates from the Haiku 5.5 row of [[tbl:claude-rates]] as a `Rates` object in nano-dollars per token, as [[lst:sonnet-rates]] does for Sonnet.
+   :step[Price] Write Haiku's rates from the Haiku 5.5 row of [[tbl:claude-rates]] as a `Rates` object in nano-dollars per token, like [[lst:sonnet-rates]].
 
    :step[Predict] Before you run anything, price the recorded usage by hand: 1,000 uncached, 1,500 cache-read and 500 cache-write input tokens, and 200 output tokens.
 

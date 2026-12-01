@@ -247,9 +247,9 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 
    In `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts`, take the usage in [[lst:cache-hit]].
 
-   :step[Read] The first call wrote 3,973 tokens to the cache, used 14 uncached and wrote 20. The second read the prefix back.
+   :step[Read] The first call wrote 3,973 tokens to the cache, used 14 uncached and wrote 20 of output. The second read the prefix back.
 
-   :step[Predict] Work out by hand the example's projection for the second call: the prefix priced as a cache write, 12 question tokens and the 500-token answer limit.
+   :step[Predict] Work out by hand the projection for the second call: the prefix priced as a cache write, 12 question tokens and the 500-token answer limit.
 
    :step[Decide] At [[lst:sonnet-rates]], does the $0.03 budget allow that call after the first call's $0.01016?
 

@@ -136,7 +136,7 @@ Each row restates one bullet of the chapter's Key points section and names the r
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 55 |
-| ✏️ corrected | 6 (rows 8, 38, 46, 57, 58 and 63: the Amazon claim as first drafted, the retry key after `not_applied`, the key's scope, where `crash.test.ts` kills and what the example's stand-in does, which `businessKey` names the order, and the SDK and agent-safety alpha status) |
-| ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 12 |
-| Total | 73 |
+| ✅ confirmed | 60 |
+| ✏️ corrected | 6 (rows 8, 38, 46, 57, 58 and 63) |
+| ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 12 (rows 3, 10, 17, 18, 19, 26, 28, 30, 31, 32, 34 and 36) |
+| Total | 78 |

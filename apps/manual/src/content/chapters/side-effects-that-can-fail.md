@@ -154,7 +154,7 @@ Our `@buildanagent/agent-safety` builds that up-front approval into code, but th
 
 1. **Kill the run earlier, and say which outcome the resume reports.**
 
-   In `verify/vercel-ai-sdk/examples/15-write-crash-idempotency.ts`{checked=row-37}, move the `process.kill` line in `chargeTool`{checked=row-37} to just before the `fetch` call.
+   In `verify/vercel-ai-sdk/examples/15-write-crash-idempotency.ts`{checked=row-37}, move the `process.kill` line in `chargeTool`{checked=row-37} to the line before the `fetch` call.
 
    :step[Predict] What does the server hold for order 42 after the child dies, what is the log's state, and what does the resume's tool result say?
 

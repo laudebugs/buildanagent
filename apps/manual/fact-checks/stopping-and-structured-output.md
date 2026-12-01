@@ -270,7 +270,7 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 137 |
+| ✅ confirmed | 142 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 156 |
+| Total | 161 |

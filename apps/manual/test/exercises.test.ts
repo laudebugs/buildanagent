@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, test } from "vitest";
 import { loadBook } from "../src/book/load.js";
 import { bundleProblem } from "../src/markdown/rehype-exercises.js";
@@ -53,6 +55,28 @@ describe("the button", () => {
     assert.equal(buttons(html).length, 1);
   });
 
+  test("gets no button for a listing of a helper under examples/lib, which is not an example to run", async () => {
+    const dir = mutatedFixture((copy) => {
+      mkdirSync(join(copy, "verify/demo-sdk/examples/lib"), { recursive: true });
+      writeFileSync(
+        join(copy, "verify/demo-sdk/examples/lib/rates.ts"),
+        "// #region rates\nexport const RATE = 1;\n// #endregion\n",
+      );
+      edit(copy, "chapters/second.md", (text) =>
+        text
+          .replace(
+            "## Exercises",
+            '::listing[The rates]{#rates file="verify/demo-sdk/examples/lib/rates.ts" region="rates"}\n\n## Exercises',
+          )
+          .replace("- Print something else.", "1. **Look.** Read [[lst:rates]], then read [[lst:greet]]."),
+      );
+    });
+    dirs.push(dir);
+    const html = await renderLikeAstro(loadBook(fixtureInputs(dir)), "second");
+    assert.equal(buttons(html).length, 1);
+    assert.match(buttons(html)[0] ?? "", new RegExp(`data-exercise-file="${FILE}"`));
+  });
+
   test("gets no button for a path that exists nowhere, for a path in a code block or for other code", async () => {
     const html = await render(
       [
@@ -92,6 +116,11 @@ describe("the steps", () => {
   test("fail a step that runs past 60 words", async () => {
     const long = Array.from({ length: 61 }, () => "word").join(" ");
     await assert.rejects(render(`${steps}\n\n   :step[Answer] ${long}`), /runs to 61 words/);
+  });
+
+  test("count words that sit in separate elements of a step, such as a glossary link and its card", async () => {
+    const nested = Array.from({ length: 31 }, () => "**a*b***").join(" ");
+    await assert.rejects(render(`${steps}\n\n   :step[Answer] ${nested}`), /runs to 62 words/);
   });
 
   test("allow a step of 60 words", async () => {

@@ -151,11 +151,9 @@ The click on Pay shows what the chapter built. A person who watches sees the pag
 
    :step[Predict] Which calls pause? What does `asked`{checked=row-82} hold when the first pause comes, and how many times must you approve before the invoice is paid?
 
-   :step[Run] Press Run. The file approves once and expects one pause, so its own checks fail. Change the approvals and the checks until they match your prediction.
+   :step[Run] Run `pnpm test` in `verify/openai-agents-sdk`. The file approves once and expects one pause, so its own checks fail. Change the approvals and the checks until they match your prediction.
 
-   :step[Answer] What would a person watching gain and lose by this rule? Press Reset file in the card to put the file back.
-
-   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the file with `git checkout`.
+   :step[Answer] What would a person watching gain and lose by this rule? Restore the file with `git checkout`.
 3. **Design a takeover record.**
 
    Write the three log entries that record a takeover: the agent pausing, the person taking the controls, and the person handing back.

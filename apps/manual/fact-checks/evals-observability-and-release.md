@@ -108,7 +108,7 @@ Each row below restates one bullet of the chapter's Key points section and names
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 41 |
-| ✏️ corrected | 2 |
-| ⚠️ unverified, our design or an abstract-only paper claim, marked as ours in the text | 15 |
-| Total | 58 |
+| ✅ confirmed | 44 |
+| ✏️ corrected | 2 (rows 47 and 48) |
+| ⚠️ unverified, our design or an abstract-only paper claim, marked as ours in the text | 15 (rows 4, 7, 8, 9, 16, 17, 18, 19, 28, 29, 33, 39, 40, 42 and 46) |
+| Total | 61 |

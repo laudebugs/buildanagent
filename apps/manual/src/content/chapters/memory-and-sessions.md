@@ -220,7 +220,7 @@ Until then, treat the session as the chart for the task in hand. Your server kee
 
    :step[Change] Before the second run, save the items as a string: `const saved = JSON.stringify(await session.getItems());`{checked=row-81}.
 
-   :step[Build] Make a new session from that string, `const restored = new MemorySession({ initialItems: JSON.parse(saved) });`{checked=row-81}.
+   :step[Build] Restore a session from it, `const restored = new MemorySession({ initialItems: JSON.parse(saved) });`{checked=row-81}.
 
    :step[Resume] Give the second run `{ session: restored }`{checked=row-170} in place of `{ session }`.
 
@@ -244,7 +244,7 @@ Until then, treat the session as the chart for the task in hand. Your server kee
 
    In `verify/google-adk/examples/04-sessions-state.ts`, look at the three checks on Alice's first session.
 
-   :step[Add] After them, add a check that fetching her first session with Bob's user id returns `undefined`.
+   :step[Add] After them, add a check that fetching it with Bob's user id returns `undefined`.
 
    :step[Pair] Add a second check that fetching it with Alice's user id returns the session.
 

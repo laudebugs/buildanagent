@@ -202,7 +202,7 @@ Retrieval and memory turn out to be one discipline. Carry a small, stable core i
 
    Copy `verify/vercel-ai-sdk/examples/17-keyword-retrieval.ts` to a scratch file, `verify/vercel-ai-sdk/examples/zz-recall.ts`.
 
-   Keep the `bm25` function of [[lst:bm25]] and change the fixture's path to `fixtures/support-docs.json`, because `pnpm exec` runs in the harness folder.
+   :step[Prepare] Keep the `bm25` function of [[lst:bm25]] and change the fixture's path to `fixtures/support-docs.json`, because `pnpm exec` runs in the harness folder.
 
    :step[Write] Write 20 queries for the fixture's fourteen articles. Twelve are Acme questions, each labelled with the ids that answer it, with exact identifiers and paraphrases among them. Four should return nothing, such as a question about a product the company does not sell. Four are Globex questions run as Acme.
 
