@@ -173,7 +173,10 @@ function listingFile(link: Element, book: Book): ExerciseFile | undefined {
   const href = typeof link.properties.href === "string" ? link.properties.href : "";
   const id = /#lst-([a-z0-9-]+)$/.exec(href)?.[1];
   const source = id === undefined ? undefined : book.index.blocks.get(`lst:${id}`)?.source;
-  return source === undefined ? undefined : { path: source.path, harness: source.harness };
+  // A helper under `examples/lib/` is not an example to run, so its listing gets no button, as a path in code gets none.
+  return source === undefined || !EXAMPLE_PATH.test(source.path)
+    ? undefined
+    : { path: source.path, harness: source.harness };
 }
 
 /**
