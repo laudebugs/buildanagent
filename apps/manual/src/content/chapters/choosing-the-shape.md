@@ -158,6 +158,42 @@ Subagents pay when the work is wide, and they lose when it is narrow. Anthropic 
 
 ## Exercises
 
-1. **Replace the handoff with a router in code.** In `verify/openai-agents-sdk/examples/03-handoff.ts`, give the billing agent the question directly with `runner.run(billing, "Where is my refund?")`, as a router that sends every refund question to billing would. Predict how many scripted answers the run needs, change the script to match, and run `pnpm test` in `verify/openai-agents-sdk`. How many model calls did the router save compared with the handoff, and what must your code now know that the triage model knew?
-2. **Turn the specialist into a subagent.** Make `billing` a tool of the triage agent with `asTool()`, a `toolName` and a `toolDescription`, and script the answers the triage agent needs: one that calls the tool and one that answers from its result. The billing agent needs an answer of its own. Predict the number of model calls in all, then check it with the script's completeness check. Who writes the final answer now, and where does the billing agent's text go?
-3. **Compare the three shapes in tokens.** Give every scripted answer a token count of your choosing, as `answer()`{checked=row-88} does in `verify/openai-agents-sdk/examples/12-subagent-as-tool.ts`, and total the tokens of the handoff, the router and the subagent. Which is cheapest, and why does your ranking depend on numbers you chose? Then say which of Anthropic's two figures, about 4× or about 15× the tokens of a chat, your totals could support.
+1. **Replace the handoff with a router in code.**
+
+   In `verify/openai-agents-sdk/examples/03-handoff.ts`, give `billing` the question directly with `runner.run(billing, "Where is my refund?")`, as a router that sends every refund question to billing would.
+
+   :step[Predict] How many scripted answers does the run need, compared with the handoff?
+
+   :step[Run] Change the script to match your prediction and press Run.
+
+   :step[Answer] How many model calls did the router save, and what must your code now know that the triage model knew? Press Reset file in the card.
+
+   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the file with `git checkout`.
+2. **Turn the specialist into a subagent.**
+
+   In `verify/openai-agents-sdk/examples/03-handoff.ts`, make `billing` a tool of `triage` with `asTool()`, a `toolName` and a `toolDescription`, and take it out of `handoffs`.
+
+   :step[Change] Script the answers `triage` needs: one that calls the tool and one that answers from its result. `billing` needs an answer of its own. The two share one model, so list the answers in call order.
+
+   :step[Predict] How many model calls does the run make in all?
+
+   :step[Run] Press Run. The script's completeness check, `model.assertComplete()`{checked=row-90}, confirms your count.
+
+   :step[Answer] Who writes the final answer now, and where does the billing agent's text go? Press Reset file in the card.
+
+   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the file with `git checkout`.
+3. **Compare the three shapes in tokens.**
+
+   Give every scripted answer a token count of your choosing, as `answer()`{checked=row-88} does in `verify/openai-agents-sdk/examples/12-subagent-as-tool.ts`.
+
+   :step[Subagent] Press Run and read the totals the file prints for the orchestrator, the subagent and the whole run.
+
+   :step[Router] On paper, give the router's scripted answers token counts of your choosing and total them.
+
+   :step[Handoff] Do the same on paper for the handoff.
+
+   :step[Answer] Which shape is cheapest, and why does your ranking depend on numbers you chose?
+
+   :step[Compare] Which of Anthropic's two figures, about 4× or 15× the tokens of a chat, could your totals support? Press Reset file in the card.
+
+   Working in a clone instead? Run `pnpm test` in `verify/openai-agents-sdk` and restore the file with `git checkout`.

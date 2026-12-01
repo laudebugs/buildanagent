@@ -163,11 +163,19 @@ The chapter's Key points section restates claims the sections above already back
 | 113 | A subagent keeps its reading out of its parent's context, but every subagent's tokens still land on the bill, so the saving is in context, not in cost. | § A subagent keeps its reading out | ✅ | § A subagent keeps its reading out; rows 1, 69–72, 74 and 84. Row 84 (⚠️) for the saving in context, not in cost. The ✅ covers that the bullet restates the chapter faithfully, not that the point is independently proven: it stays ours, as row 84 records |
 | 114 | We recommend adding a subagent when one context cannot hold the reading or the reading can run in parallel, and when the answer is worth several times the tokens of a chat. | § When they pay | ✅ | § When they pay, last paragraph; rows 79–83. The ✅ covers that the bullet restates the chapter faithfully, including its "we recommend" marking, not that the recommendation is independently proven: it stays ours, as row 83 (⚠️) records |
 
+## Exercises, rewritten for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 115 | Exercise 1: running `runner.run(billing, "Where is my refund?")` with a script of one answer makes 1 model call and ends with the billing agent's text; the handoff makes 2 | § Exercises, 1 | ✅ | A scratch file in `verify/openai-agents-sdk/examples/` run on 2026-11-30, then deleted: `model.calls.length` was 1 and `model.assertComplete()` passed. Confirms row 89 |
+| 116 | Exercise 2: with `billing.asTool({ toolName, toolDescription })` as the triage agent's tool in place of the handoff, and one shared `ScriptedModel` whose script lists the triage call to the tool, then the billing answer, then the triage answer, the run makes 3 model calls, `lastAgent` is the triage agent, and the billing text is the tool's result in the triage agent's last request | § Exercises, 2 | ✅ | The same scratch file: `model.calls.length` was 3, `lastAgent.name` "Triage agent", and the last request held a `function_call_result` for `ask_billing` with the billing text; `assertComplete()` passed. Confirms row 90. The script must list the answers in the order the calls happen, because the two agents share the one model in `03-handoff.ts` |
+| 117 | Exercise 3: `12-subagent-as-tool.ts` already prints its token totals with `console.log`, and the exercise has the reader press Run to read the subagent's totals, then total the router's and the handoff's on paper | § Exercises, 3 | ✅ | `verify/openai-agents-sdk/examples/12-subagent-as-tool.ts`, region `usage`: `console.log("orchestrator … tokens")`; the playground's Console view is row 172 of [`tools.md`'s log](tools.md) |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 94 |
+| ✅ confirmed | 97 |
 | ✏️ corrected | 1 (rows 22) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 19 |
-| Total | 114 |
+| Total | 117 |

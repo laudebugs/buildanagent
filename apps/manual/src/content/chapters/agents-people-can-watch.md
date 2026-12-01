@@ -134,6 +134,28 @@ The click on Pay shows what the chapter built. A person who watches sees the pag
 
 ## Exercises
 
-1. **Replay a run's event log into two views, and show they agree.** In `verify/vercel-ai-sdk/examples/06-streaming.ts`, collect every part of `result.stream` into one array, the log. Build two views from that array alone: a chat view that joins the `text-delta` parts, and a step view that counts the `finish-step` parts. Before you run it, say what the chat view must equal and how many steps a one-answer run has. Then run `pnpm test` in `verify/vercel-ai-sdk` and check that the chat view equals `result.text` and the log replays to the same two views a second time.
-2. **Ask about every click, and predict what pauses.** In `verify/openai-agents-sdk/examples/13-computer-use-approval.ts`, change the approval rule so that it returns true for every click, not only the click on Pay. Predict which calls pause, what `asked` holds when the first pause comes, and how many times you must approve before the invoice is paid. Run the example, change its checks to match your prediction, and say what a person watching would gain and lose by this rule.
-3. **Design a takeover record.** Write the three log entries that record a takeover: the agent pausing, the person taking the controls, and the person handing back. Say what each carries, how the agent knows not to send input in between, and which view of the log would show a reviewer that a person, and not the agent, made a click.
+1. **Replay a run's event log into two views, and show they agree.**
+
+   In `verify/vercel-ai-sdk/examples/06-streaming.ts`, collect every part of `result.stream` into one array, the log. Write two views as functions of that array alone: a chat view that joins the `text-delta` parts, and a step view that counts the `finish-step` parts.
+
+   :step[Predict] What must the chat view equal, and how many steps does a one-answer run have? Write both as `check()` calls before you press Run.
+
+   :step[Run] Press Run and read which of your two checks pass. Compare the chat view with `result.text`{checked=row-81}, the file's own answer.
+
+   :step[Replay] Apply both functions to the log a second time and check that they return the same two views. Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk` and restore the file with `git checkout`.
+2. **Ask about every click, and predict what pauses.**
+
+   In `verify/openai-agents-sdk/examples/13-computer-use-approval.ts`, change the approval rule in `needsApproval` so that it returns true for every click, not only the click on Pay.
+
+   :step[Predict] Which calls pause? What does `asked`{checked=row-82} hold when the first pause comes, and how many times must you approve before the invoice is paid?
+
+   :step[Run] Run `pnpm test` in `verify/openai-agents-sdk`. The file approves once and expects one pause, so its own checks fail. Change the approvals and the checks until they match your prediction.
+
+   :step[Answer] What would a person watching gain and lose by this rule? Restore the file with `git checkout`.
+3. **Design a takeover record.**
+
+   Write the three log entries that record a takeover: the agent pausing, the person taking the controls, and the person handing back.
+
+   Say what each carries, how the agent knows to hold its input in between, and which view of the log shows a reviewer that a person made a click, not the agent.

@@ -196,6 +196,30 @@ Mocks part company with simulators where a simulator is at its best. A flight si
 
 ## Exercises
 
-1. **Turn the workflow into a loop.** In `verify/google-adk/examples/02-workflow-agents.ts`, copy the block that [[lst:workflow]] lists. Replace `SequentialAgent` with a `LoopAgent` that holds the same writer and reviewer and stops after `maxIterations: 3`{checked=row-74}. Give the reviewer ADK's built-in `EXIT_LOOP` tool, and script its model to call `exit_loop` when it approves a draft and to ask for a new draft otherwise; the loop test further down the same file shows how. Before you run anything, predict how many model calls the loop makes if the reviewer approves the first draft, the second draft, or none, and write each prediction as a `check()`, as the file's own tests do. Run `pnpm test` in `verify/google-adk`, fix your reasoning wherever a check fails, and compare the counts with the workflow's two. Which of the two programs knows its number of calls before it runs?
-2. **Give the loop a second lookup.** In `verify/vercel-ai-sdk/examples/02-tool-loop.ts`, script the model to call `weather` twice, for Lisbon and then for Porto, before it answers. Predict how many model calls the loop makes under `isStepCount(5)`, and what `result.text` holds under `isStepCount(2)`. Write both predictions as checks, run `pnpm test` in `verify/vercel-ai-sdk`, and explain any check that fails.
-3. **Sort three tasks.** For each task, name its shape and who decides the next step: translating every product description into French; a nightly job that collects yesterday's orders, summarises them and emails the summary to the team; and answering a developer who asks why a test fails in a repository the agent has never seen. For the third task, list the steps you would still keep in code.
+1. **Turn the workflow into a loop.**
+
+   In `verify/google-adk/examples/02-workflow-agents.ts`, copy the block that [[lst:workflow]] lists to the file's end. Replace `SequentialAgent` with a `LoopAgent` that keeps the same writer and reviewer and stops after `maxIterations: 3`{checked=row-74}.
+
+   :step[Change] Give the reviewer ADK's built-in `EXIT_LOOP`{checked=row-75} tool. Script its model to call `exit_loop` when it approves a draft and to ask for a new draft otherwise; the loop test in the same file shows how.
+
+   :step[Predict] How many model calls does the loop make if the reviewer approves the first draft, the second draft, or none? Write each prediction as a `check()`{checked=row-76}, as the file's own tests do.
+
+   :step[Run] Press Run and fix your reasoning wherever a check fails. Compare the counts with the workflow's two.
+
+   :step[Answer] Which of the two programs knows its number of calls before it runs? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/google-adk` and restore the file with `git checkout`.
+2. **Give the loop a second lookup.**
+
+   In `verify/vercel-ai-sdk/examples/02-tool-loop.ts`, script the model to call `weather` twice, for Lisbon and then for Porto, before it answers.
+
+   :step[Predict] How many model calls does the loop make under `isStepCount(5)`, and what does `result.text` hold under `isStepCount(2)`{checked=row-148}? Write both predictions as checks.
+
+   :step[Run] Press Run and explain any check that fails. Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk` and restore the file with `git checkout`.
+3. **Sort three tasks.**
+
+   For each task, name its shape and who decides the next step: translating every product description into French; a nightly job that collects yesterday's orders, summarises them and emails the summary to the team; and answering a developer who asks why a test fails in a repository the agent has never seen.
+
+   For the third task, list the steps you would still keep in code.

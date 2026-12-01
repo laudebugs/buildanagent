@@ -171,7 +171,37 @@ Start each job as an observer, and promote it to an interceptor only when it nee
 
 ## Exercises
 
-1. **Move one hook from an interceptor to an observer, and say what it can no longer do.** In `verify/copilot-sdk/examples/08-hooks.ts`, change `onPostToolUse` so that it only logs the tool's name and returns `null`, as an observer would. Predict which check fails and what the model now reads for `read_ticket`, then run `pnpm test` in `verify/copilot-sdk`. Say what the hook can still do and what it lost. Restore the folder with `git checkout -- examples results` when you are done.
-2. **Turn a gate into a logger.** In `verify/langchain/examples/07-middleware.ts`, delete the `if` block in `wrapToolCall` so that it only records the call and returns `handler(request)`. Run `pnpm test` in `verify/langchain` and name the first check that fails. Which sentence of the chapter says what stands between the model and `restart_service` now? Restore the folder with `git checkout -- examples results` when you are done.
-3. **Read the last event.** In `verify/pi/examples/01-hello-session.ts`, print `events` after the prompt returns. Which event comes last, and which event closes the model's message? Say which one a log should treat as the end of the run, and why the other is the wrong choice. Restore the folder when you are done.
-4. **Sort five jobs.** Count tokens for each run, deny `delete_account`{checked=row-73}, post to a chat channel when a run ends, mask card numbers in tool results, and stop a run after five refunds. For each job, name the weakest hook that does it and the moment it needs. Which of the five could an observer alone do, and what does each of the others need that an observer lacks?
+1. **Move one hook from an interceptor to an observer, and say what it can no longer do.**
+
+   In `verify/copilot-sdk/examples/08-hooks.ts`, change `onPostToolUse` so that it only logs the tool's name and returns `null`, as an observer would.
+
+   :step[Predict] Which of the file's checks fails, and what does the model now read for `read_ticket`?
+
+   :step[Run] Run `pnpm test` in `verify/copilot-sdk`, and compare the failing check with your prediction.
+
+   :step[Answer] What can the hook still do, and what did it lose? Restore the folder with `git checkout -- examples results` when you are done.
+2. **Turn a gate into a logger.**
+
+   In `verify/langchain/examples/07-middleware.ts`, delete the `if` block in `wrapToolCall` so that it only records the call and returns `handler(request)`.
+
+   :step[Predict] Which check fails first?
+
+   :step[Run] Press Run and read the first check that Run lists as Failed.
+
+   :step[Answer] Which sentence of the chapter says what stands between the model and `restart_service` now? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/langchain`, and restore the folder with `git checkout -- examples results`.
+3. **Read the last event.**
+
+   In `verify/pi/examples/01-hello-session.ts`, print `events` after the prompt returns, with `console.log(events)`.
+
+   :step[Predict] Which event comes last, and which event closes the model's message?
+
+   :step[Run] Run `pnpm test` in `verify/pi`, and read the printed list.
+
+   :step[Answer] Which event should a log treat as the end of the run, and why is the other the wrong choice? Restore the folder with `git checkout -- examples results` when you are done.
+4. **Sort five jobs.**
+
+   Take five jobs: count tokens for each run; deny `delete_account`{checked=row-73}; post to a chat channel when a run ends; mask card numbers in tool results; stop a run after five refunds. For each job, name the weakest hook that does it and the moment it needs.
+
+   Which of the five could an observer alone do, and what does each of the others need that an observer lacks?

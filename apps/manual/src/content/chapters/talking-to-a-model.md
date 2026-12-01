@@ -276,6 +276,36 @@ An SDK that keeps the session for you keeps these blocks for you too. The Copilo
 
 ## Exercises
 
-1. **Price a recorded run, then move it to a smaller model.** Copy `verify/vercel-ai-sdk/examples/10-streaming-usage.ts` to `verify/vercel-ai-sdk/examples/10-haiku-usage.ts`. In the copy, import the `Rates` type from `./lib/rates.ts`. Next, write Haiku's four rates from the Haiku 5.5 row of [[tbl:claude-rates]] as a `Rates` object in nano-dollars per token, as [[lst:sonnet-rates]] does for Sonnet. Before you run anything, price the recorded usage by hand: 1,000 uncached, 1,500 cache-read and 500 cache-write input tokens, and 200 output tokens. Then make three changes to the copy. Pass your Haiku rates to `costNanos` instead of `SONNET_5_5`, pass `modelId: "claude-haiku-5-5"` to `scripted`, and replace the check that the four classes cost 5,400,000 nano-dollars with a `check()` of your own answer. That old check states Sonnet's price, so it has to go: `check()` throws at the first check that fails, and a run that kept it would stop before reaching yours. Predict which of the file's other checks still pass, run `pnpm test` in `verify/vercel-ai-sdk`, and explain each result. What do the checks that pass tell you about whether Haiku would answer this question as well as Sonnet? To clean up, delete the copy and the transcript its run wrote, `verify/vercel-ai-sdk/results/transcripts/10-haiku-usage.json`, then restore the results the run rewrote with `git checkout -- verify/vercel-ai-sdk/results` from the repository root.
-2. **Count the deltas.** In the `stream-parts` block of `verify/vercel-ai-sdk/examples/06-streaming.ts`, count the `"text-delta"` parts the loop sees. Predict the count for the scripted answer "Typed parts." from how the mock splits text, write the prediction as a check, and run the harness's tests. Then change the answer to one with five words and predict again. When you are done, restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
-3. **Find the change that breaks the thinking.** A conversation on Claude Sonnet 5.5 holds several turns with thinking blocks. Between two calls, your code makes one of these changes: it appends a user message that states today's date; it rewrites the system prompt to include today's date; it raises `max_tokens`{checked=row-96}; it removes a tool from `tools`; it fixes a typo in the user's first message. For each change, say whether the next request passes the prefix check, using the three habits and the prefix-check page's list of what counts as a change.
+1. **Price a recorded run, then move it to a smaller model.**
+
+   Open `verify/vercel-ai-sdk/examples/10-streaming-usage.ts`, which prices a recorded run at Sonnet's rates, and move the run to Haiku. Start by importing the `Rates` type from `./lib/rates.ts`.
+
+   :step[Price] Write Haiku's rates from the Haiku 5.5 row of [[tbl:claude-rates]] as a `Rates` object in nano-dollars per token, like [[lst:sonnet-rates]].
+
+   :step[Predict] Before you run anything, price the recorded usage by hand: 1,000 uncached, 1,500 cache-read and 500 cache-write input tokens, and 200 output tokens.
+
+   :step[Change] Pass your Haiku rates to `costNanos` instead of `SONNET_5_5`, and pass `modelId: "claude-haiku-5-5"` to `scripted`.
+
+   :step[Check] Replace the check that the four classes cost 5,400,000 nano-dollars with a `check()` of your own answer. That old check states Sonnet's price, and `check()` throws at the first check that fails, so a run that kept it would stop before reaching yours.
+
+   :step[Predict again] Which of the file's other checks still pass?
+
+   :step[Run] Press Run and explain each result. What do the checks that pass tell you about whether Haiku would answer this question as well as Sonnet? Press Reset file in the card to put the example back.
+
+   Working in a clone instead? Copy the file to `verify/vercel-ai-sdk/examples/10-haiku-usage.ts`, make the same changes there and run `pnpm test` in `verify/vercel-ai-sdk`. To clean up, delete the copy and the transcript its run wrote, `verify/vercel-ai-sdk/results/transcripts/10-haiku-usage.json`, then restore the results the run rewrote with `git checkout -- verify/vercel-ai-sdk/results` from the repository root.
+2. **Count the deltas.**
+
+   In the `stream-parts` block of `verify/vercel-ai-sdk/examples/06-streaming.ts`, count the `"text-delta"` parts the loop sees.
+
+   :step[Predict] Predict the count for the scripted answer "Typed parts." from how the mock splits text, and write the prediction as a check.
+
+   :step[Run] Press Run and read your check.
+
+   :step[Change] Change the answer to one with five words. The file's check on "Typed parts." then fails and stops the run, so update it, predict again and press Run. Press Reset file in the card when you are done.
+
+   Working in a clone instead? Run the harness's tests with `pnpm test` in `verify/vercel-ai-sdk`, and restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
+3. **Find the change that breaks the thinking.**
+
+   A conversation on Claude Sonnet 5.5 holds several turns with thinking blocks. Between two calls, your code makes one of these changes: it raises `max_tokens`{checked=row-96}; it removes a tool from `tools`; it fixes a typo in the user's first message; it appends a user message that states today's date; it rewrites the system prompt to include today's date.
+
+   For each change, say whether the next request passes the prefix check, using the three habits and the prefix-check page's list of what counts as a change.

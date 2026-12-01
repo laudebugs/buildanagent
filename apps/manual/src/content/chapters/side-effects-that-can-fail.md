@@ -152,6 +152,30 @@ Our `@buildanagent/agent-safety` builds that up-front approval into code, but th
 
 ## Exercises
 
-1. **Kill the run earlier, and say which outcome the resume reports.** In `verify/vercel-ai-sdk/examples/15-write-crash-idempotency.ts`{checked=row-37}, move the `process.kill` line in `chargeTool`{checked=row-37} to just before the `fetch` call. Predict what the server holds for order 42 after the child dies, what the log's state is, and what the resume's tool result says. Then change the file's checks to match your prediction and run `pnpm test` in `verify/vercel-ai-sdk`. Which branch of the tool did the resume take this time?
-2. **Move the kill to after the log entry, and show nothing repeats.** Put the `process.kill` line after the last `appendEntry`{checked=row-37} instead. Predict the state of `charge:42` and whether the resume sends a request, run it, and explain why this crash leaves no unknown outcome.
-3. **Order a plan on paper.** A support agent can update an order, refund a card, post a public comment on the ticket and email the customer. Name each step compensable, pivot or retryable, put them in an order that never leaves a false statement, and mark where the single approval goes and what its hash covers.
+1. **Kill the run earlier, and say which outcome the resume reports.**
+
+   In `verify/vercel-ai-sdk/examples/15-write-crash-idempotency.ts`{checked=row-37}, move the `process.kill` line in `chargeTool`{checked=row-37} to the line before the `fetch` call.
+
+   :step[Predict] What does the server hold for order 42 after the child dies, what is the log's state, and what does the resume's tool result say?
+
+   :step[Change] Change the file's checks to match your prediction.
+
+   :step[Run] Run `pnpm test` in `verify/vercel-ai-sdk`. Which branch of the tool did the resume take this time?
+
+   Restore the example and its results with `git checkout verify/vercel-ai-sdk` when you are done.
+2. **Move the kill to after the log entry, and show nothing repeats.**
+
+   Put the `process.kill` line after the last `appendEntry`{checked=row-37} instead.
+
+   :step[Predict] What is the state of `charge:42`, and does the resume send a request?
+
+   :step[Run] Change the file's checks to match, then run `pnpm test` in `verify/vercel-ai-sdk`.
+
+   :step[Answer] Why does this crash leave the outcome known?
+
+   Restore the example and its results with `git checkout verify/vercel-ai-sdk` when you are done.
+3. **Order a plan on paper.**
+
+   A support agent can update an order, refund a card, post a public comment on the ticket and email the customer. Name each step compensable, pivot or retryable, and put them in an order that never leaves a false statement.
+
+   Mark where the single approval goes and what its hash covers.

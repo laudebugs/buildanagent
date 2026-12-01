@@ -301,11 +301,19 @@ The chapter's new Key points section restates claims its sections already back, 
 | 168 | The OpenAI tab's file, `06-session.ts`, holds six checks on lines 19 to 32; the checks on line 19 and on lines 20 to 26 name the first run's user message and its answer | § A session keeps the conversation | ✅ | `verify/openai-agents-sdk/examples/06-session.ts`: `check(` on lines 19, 20, 26, 28, 29 and 32 (a comment-skipping grep); line 19 tests the message, lines 20 to 25 test that the second request carries the first run's own answer, and line 26 tests the script's "Noted: PELICAN." |
 | 169 | Lines 26, 29 and 32 of `06-session.ts` end in `{ script: true }`, the checks on lines 19, 20 and 28 do not, and the file stops at its second run in a local run | § A session keeps the conversation | ✅ | The file: three of the six `check(` calls take the mark (the exact script text, the codeword pattern and the exact answer); `protocol.ts`'s `isMessage` rejects the replayed assistant message's content blocks (T90e-9) |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 170 | Exercise 1: with `saved` and `restored` as the exercise writes them and the second run given `{ session: restored }`, the first three of the file's six checks pass and "the session stores both turns" fails first, because the check still reads the original session; reading `restored.getItems()` instead, the last three pass and the session holds four items (user, assistant, user, assistant) | Exercise 1 | ✏️ | Corrects row 82, which counted two checks before the failure: the file has since gained a check on the script's first answer, so three pass. `verify/openai-agents-sdk/examples/06-session.ts`, edited and run with `tsx` on 2026-11-30: three `ok` lines, then `ASSERTION FAILED: the session stores both turns`; with the check reading `restored`, `4 user,assistant,user,assistant` and every check `ok`. Restored with `git checkout` |
+| 171 | Exercise 2: with `persistSession: false` in the first query's options, the example fails; with the lines after `// #endregion` replaced by a `console.log` of `second.result`, it runs | Exercise 2 | ✅ | `verify/claude-agent-sdk/examples/06-resume-session.ts`, edited and run with `node scripts/run-examples.mjs examples --only 06-resume-session` on 2026-11-30: `error` with the option alone, `ran` with the lines replaced. Which check fails first and the resumed result's error text rest on row 83, not re-read. Restored with `git checkout` |
+| 172 | Exercise 3: after the three checks on Alice's first session, a check that `get("bob", s1.id)` is `undefined` and one that `get("alice", s1.id)` returns the session both hold | Exercise 3 | ✅ | `verify/google-adk/examples/04-sessions-state.ts`, two checks added after line 37 and run with `tsx` on 2026-11-30: both `ok`, then the file's other checks `ok`. Restored with `git checkout`. Row 85 agrees |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 141 |
-| ✏️ corrected | 22 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158 and 159) |
+| ✅ confirmed | 143 |
+| ✏️ corrected | 23 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158, 159 and 170) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 6 (rows 45, 74, 98, 101, 151 and 152) |
-| Total | 169 |
+| Total | 172 |

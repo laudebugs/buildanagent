@@ -96,11 +96,19 @@ Each row below restates one bullet of the chapter's Key points section and names
 | 57 | In our agent guide, the kill switch can stop one tool, one tier, one tenant or everything. The pipeline reads it on every call, so it acts in the middle of a run without a deploy, and the agent falls back to human-only triage. | § Four stages | ✅ | Row 38: the kill switch levels, the per-call read and the human-only fallback; our design, not a vendor feature, as row 38 says; the chapter frames the release plan, kill switch included, as our agent guide's. The ✅ covers a faithful restatement, not proof |
 | 58 | Each incident returns to the suite as a new task, so the next release has to pass it on every attempt. | § Four stages | ✅ | Rows 34 and 46: every incident ends with a new regression task, and the task must pass on every attempt; row 46 is ⚠️ (the settled-call link), which this claim does not use. The ✅ covers a faithful restatement, not proof |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 59 | Exercise 1: a second scripted judge with four pass verdicts and one fail, graded five times with `grade` on the same question, runs without error and leaves the file's own checks passing; a malformed fifth verdict would make `grade` throw, not count as a fail | Exercise 1 | ✅ | `verify/vercel-ai-sdk/examples/16-tracing-and-judge.ts`, with five lines added at the end (a `scripted` judge named `judge-five`, a loop of five `grade` calls, a `console.log` of the grades), run with `pnpm test` in `verify/vercel-ai-sdk` on 2026-11-30: 17 examples ran. The throw on a malformed verdict is row 43. The file was restored with `git checkout` |
+| 60 | Exercise 2: with a second tool call scripted before the answer, the run makes three model calls and nine spans (one agent span, three steps, three model calls, two tool calls); the agent span's totals are 300 input and 60 output tokens; the first failing check is "one agent span, two steps, two model calls and one tool call, named for what they did" | Exercise 2 | ✅ | `verify/vercel-ai-sdk/examples/16-tracing-and-judge.ts`, edited and run with `tsx` on 2026-11-30: a `console.log` printed `SPANS 9` with the span names and `300 60`, then `ASSERTION FAILED` on the span-name check. Restored with `git checkout` |
+| 61 | Exercise 2: `agentSpan` and `tokens` are defined before the file's first `check(`, so a `console.log` placed just above it can read the span count and the agent span's token attributes | Exercise 2 | ✅ | The same file: `agentSpan` on line 42 and `tokens` on line 46, the first `check(` on line 49; the scratch run above printed the values |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 41 |
-| ✏️ corrected | 2 |
-| ⚠️ unverified, our design or an abstract-only paper claim, marked as ours in the text | 15 |
-| Total | 58 |
+| ✅ confirmed | 44 |
+| ✏️ corrected | 2 (rows 47 and 48) |
+| ⚠️ unverified, our design or an abstract-only paper claim, marked as ours in the text | 15 (rows 4, 7, 8, 9, 16, 17, 18, 19, 28, 29, 33, 39, 40, 42 and 46) |
+| Total | 61 |

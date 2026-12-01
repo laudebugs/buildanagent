@@ -27,6 +27,17 @@ function textOf(node: Element | ElementContent | Root): string {
 
 const words = (text: string): number => text.split(/\s+/).filter(Boolean).length;
 
+/**
+ * The words a step holds: text that sits in separate elements, such as a glossary link and the card behind it, counts
+ * as separate words. Each text node counts on its own, so in-word emphasis such as `**a**b` counts as two, which can
+ * only over-count a step.
+ */
+function wordsIn(node: Element | ElementContent): number {
+  if (node.type === "text") return words(node.value);
+  if (!("children" in node)) return 0;
+  return node.children.reduce((sum, child) => sum + wordsIn(child as ElementContent), 0);
+}
+
 const classesOf = (node: Element): readonly string[] =>
   Array.isArray(node.properties.className) ? node.properties.className.map(String) : [];
 
@@ -173,7 +184,10 @@ function listingFile(link: Element, book: Book): ExerciseFile | undefined {
   const href = typeof link.properties.href === "string" ? link.properties.href : "";
   const id = /#lst-([a-z0-9-]+)$/.exec(href)?.[1];
   const source = id === undefined ? undefined : book.index.blocks.get(`lst:${id}`)?.source;
-  return source === undefined ? undefined : { path: source.path, harness: source.harness };
+  // A helper under `examples/lib/` is not an example to run, so its listing gets no button, as a path in code gets none.
+  return source === undefined || !EXAMPLE_PATH.test(source.path)
+    ? undefined
+    : { path: source.path, harness: source.harness };
 }
 
 /**
@@ -235,7 +249,7 @@ function checkSteps(item: Element, file: VFile): void {
     const count = paragraph.children
       .filter((node) => !(isElement(node, "span") && classesOf(node).includes(STEP_LABEL_CLASS)))
       .filter((node) => !(paragraph === title && node === title.children[0]))
-      .reduce((sum, node) => sum + words(textOf(node as Element)), 0);
+      .reduce((sum, node) => sum + wordsIn(node as Element), 0);
     if (count > MAX_STEP_WORDS) {
       failAt(
         file,

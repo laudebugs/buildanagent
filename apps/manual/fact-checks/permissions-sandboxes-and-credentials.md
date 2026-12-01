@@ -104,11 +104,18 @@ The chapter's Key points section restates claims the sections above already back
 | 61 | A permission pipeline that trusts a tool's declared contract inherits the gap between its description and its code, so only a sandbox and a credential boundary hold when the contract is wrong. | § Prompt injection (closing) | ✅ | § Prompt injection, closing paragraph; rows 43 and 51. The ACaM caveat, restated with the chapter's own conclusion |
 | 62 | Keep the permission pipeline, the sandbox and the credential boundary together. | § Prompt injection (closing) | ✅ | § Prompt injection, last sentence; row 51. A recommendation, so the ✅ covers a faithful restatement, including the advice marking, not proof. The "cut the outbound leg first" half of the chapter's sentence is left to row 59, which already carries it. Replaces the first draft's bullet on "the chapter's closing advice", which counted the containments and mixed advice with the caveat (first code review) |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 63 | Exercise 1: with `disallowedTools: [NAME]` added to query a) of example 03, `state` ends as `{ handler: 0, canUseTool: [] }`, and the two checks that must change are "a) unlisted tool reaches canUseTool" and "a) canUseTool 'allow' lets the tool run" | Exercise 1 | ✅ | `verify/claude-agent-sdk/examples/03-permission-order.ts`, edited and run with `node scripts/run-examples.mjs examples --only 03-permission-order` on 2026-11-30: a probe wrote `{"handler":0,"canUseTool":[]}` and the example ended in `error`. The two checks are the first two `check(` calls of query a). Restored with `git checkout`. Row 46 agrees |
+| 64 | Exercise 2: with only the `notes` server and `allowedTools: ["mcp__notes__read_notes"]` on the first query of example 10, `ran.send` is 0, `permission_denials` is empty, and no request lists `mcp__mail__send_email`; the requests list the built-in tools and then `mcp__notes__read_notes` | Exercise 2 | ✅ | `verify/claude-agent-sdk/examples/10-refusals-are-recorded.ts`, edited and run with `node scripts/run-examples.mjs examples --only 10-refusals-are-recorded` on 2026-11-30: a probe wrote `0`, `[]` and three tool lists, the first with no `mcp__` name and the others ending in `mcp__notes__read_notes`; the example then failed its check that the result records one refused call. Restored with `git checkout`. Row 45 agrees. The example's own `ran` and `result` are in scope below the first query, so the exercise's `console.log` can read them |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 59 |
+| ✅ confirmed | 61 |
 | ✏️ corrected | 2 (rows 11 and 49) |
 | ⚠️ unverified, our reading, marked as ours in the text | 1 (row 42) |
-| Total | 62 |
+| Total | 64 |

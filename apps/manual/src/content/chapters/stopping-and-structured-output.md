@@ -221,6 +221,36 @@ Set the cap yourself, in the unit your SDK counts, because a default cap is size
 
 ## Exercises
 
-1. **Set a cap one step below what the task needs, and read the stop reason.** The run in [[lst:stop-on-done]] needs two steps: one to call `ping` and one to call `finalAnswer`. In `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts`, change that agent's `isStepCount(10)` to `isStepCount(1)`. Before you run anything, predict three things: how many steps the run takes, the run's last finish reason, and the output of its last tool result. The example's two checks after that agent assume the old cap, and a failing `check()` stops the run at the first failure, so replace them with checks of your three predictions. Run `pnpm test` in `verify/vercel-ai-sdk`, then read the events for `model-3` in `results/transcripts/07-agent-stop-conditions.json`. How many requests reached the model, and which field of the result, if any, tells you that the cap ended the run rather than the model? `pnpm test` rewrites the transcripts and `results/run-examples.json`, so restore the example and its results with `git checkout verify/vercel-ai-sdk` when you are done.
-2. **Give a structured answer room to arrive.** The last block of `verify/vercel-ai-sdk/examples/05-structured-output.ts` asks for `Output.object` with a tool and the default cap of one step, and reading `result.output` throws. Script a second model answer after the tool call, the JSON text of `{ category: "bug", urgent: false }`, and pass `stopWhen: isStepCount(2)` to `generateText`, importing `isStepCount` from "ai". Replace the block's `try` and its check with a check of what you predict `result.output` holds, then run `pnpm test` in `verify/vercel-ai-sdk` and find the second request in `results/transcripts/05-structured-output.json`. The prompt was only "?": the answer passed the schema, but what in the run tells you whether it is right? Restore the files with `git checkout verify/vercel-ai-sdk` when you are done.
-3. **Write a stop policy on paper.** A support agent may refund an order: it looks up the order, checks the refund rules, and either issues a refund or hands the ticket to a person, and it reports a structured outcome with `"decision"`, `"amount"` and `"reason"` fields. For the SDK you know best, choose a cap and say which unit it counts and why that number; list every way a run can end and what your code tells the customer for each; and write the schema, then three checks your code must make that the schema cannot, one of them on `"amount"`.
+1. **Set a cap one step below what the task needs, and read the stop reason.**
+
+   The run in [[lst:stop-on-done]] needs two steps: one to call `ping` and one to call `finalAnswer`. In `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts`, change that agent's `isStepCount(10)` to `isStepCount(1)`.
+
+   :step[Predict] Before you run, write down three things: the run's step count, its last finish reason, and the output of its last tool result.
+
+   :step[Change] The example's two checks after that agent assume the old cap, and a failing `check()` stops the run at the first failure. Replace them with checks of your three predictions.
+
+   :step[Run] Press Run. To count the requests that reached the model, take `requests`{checked=row-159} from `scripted`{checked=row-159} and log its `length`{checked=row-159}.
+
+   :step[Answer] How many requests reached the model, and which field of the result, if any, tells you that the cap ended the run rather than the model? Press Reset file in the card to put the example back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, then read the events for `model-3` in `results/transcripts/07-agent-stop-conditions.json`. `pnpm test` rewrites the transcripts and `results/run-examples.json`, so restore the example and its results with `git checkout verify/vercel-ai-sdk` when you are done.
+2. **Give a structured answer room to arrive.**
+
+   The last block of `verify/vercel-ai-sdk/examples/05-structured-output.ts` asks for `Output.object` with a tool and the default cap of one step, and reading `result.output` throws.
+
+   :step[Change] Script a second model answer after the call: the JSON text of `{ category: "bug", urgent: false }`. Pass `stopWhen: isStepCount(2)` to `generateText`, importing `isStepCount` from "ai".
+
+   :step[Predict] Replace the block's `try` and its check with a check of what you predict `result.output` holds.
+
+   :step[Run] Press Run. To find the second request, take `requests`{checked=row-159} from `scripted`{checked=row-159} and log `requests[1].prompt`{checked=row-159}.
+
+   :step[Answer] The prompt was only "?": the answer passed the schema, but what in the run tells you whether it is right? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, find the second request in `results/transcripts/05-structured-output.json`, and restore the files with `git checkout verify/vercel-ai-sdk` when you are done.
+3. **Write a stop policy on paper.**
+
+   A support agent may refund an order: it looks up the order, checks the refund rules, and either issues a refund or hands the ticket to a person. The agent reports a structured outcome with `"decision"`, `"amount"` and `"reason"` fields.
+
+   For the SDK you know best, choose a cap and say which unit it counts and why that number. List every way a run can end and what your code tells the customer for each.
+
+   Write the schema, then three checks your code must make that the schema cannot, one of them on `"amount"`.

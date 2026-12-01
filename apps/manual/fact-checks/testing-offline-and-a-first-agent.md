@@ -139,11 +139,22 @@ The owner's live run of 2026-11-22 on OpenAI failed our capstone's check of exac
 | 77 | In a run on a local model the playground does not judge a marked check: the console prints `ok - <message> # SKIP script only` and the results list it as Script only, apart from the checks that held | § A check proves the rule you wrote | ✅ | `apps/manual/src/playground/shims/local-frame.ts`, `check()`: when `mark?.script === true` it reports the check as skipped and logs `ok - ${msg} # SKIP script only` without reading `cond`. `apps/manual/src/scripts/playground-dom.ts`: `verdictOf()` labels a skipped check "Script only", and `renderRun()` counts it apart (", N script only"). `script-only-checks.test.ts`, "is skipped in a local run" and "labels a local run's checks Held, Not held or Script only, and counts the skipped ones apart" |
 | 78 | Across our SDK's 28 numbered examples, 105 of 188 checks carry `{ script: true }` | § A check proves the rule you wrote | ✅ | Counted in `packages/sdk/examples/*.ts` (not `lib/`): 188 `check(` calls in 28 files, of which 105 end in `{ script: true }`: seven in `05-order-status-tool.ts` (T90a) and 98 in 23 other files (T90c). The pull request's decision table lists every check |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 79 | Exercise 1: with `check(JSON.stringify(asks[0].toolCall.input).includes("A-1"), …)` added after "no refund before approval", the example passes; with the scripted refund call changed to `orderId: "A-2"`, the new check is the first to fail, after five `ok` lines | § Exercises, 1 | ✅ | A scratch edit of `verify/vercel-ai-sdk/examples/09-triage-agent.ts` run with `npx tsx` on 2026-11-30, then restored with `git checkout -- examples results`: the output ended `ASSERTION FAILED: the approval request names the order the customer mentioned` |
+| 80 | Exercise 1: without the new check, the wrong order passes the five checks before the approval and the file's own refund-list check, "after approval the refund runs exactly once", fails only after the refund has run | § Exercises, 1 | ✅ | The same file with only the `A-2` edit, run on 2026-11-30: five `ok` lines, then `ASSERTION FAILED: after approval the refund runs exactly once`. The `issueRefund` tool pushes to `refunds` in `execute`, which runs after the approval turn |
+| 81 | Exercise 2: a third check on the empty answer that holds (`result.text.length >= 0`) and a fourth that fails (`result.text.length > 0`), added at the end of `14-weak-check.ts`, print `ok` for the file's own checks and the third, and the fourth stops the run | § Exercises, 2 | ✅ | A scratch edit of `verify/vercel-ai-sdk/examples/14-weak-check.ts` run on 2026-11-30, then restored: the output ended `ok - the answer has a length` and `ASSERTION FAILED: the answer is not empty` |
+| 82 | Exercise 2: a capstone scripted to answer with nothing in its last turn does not reach its later checks, because `agent.generate` throws an `AI_NoObjectGeneratedError` for the empty typed answer | § Exercises, 2 | ✅ | `09-triage-agent.ts` with the third scripted reply changed to `""`, run with `npx tsx` on 2026-11-30, then restored: the run ended with the error carrying `Symbol(vercel.ai.error.AI_NoObjectGeneratedError)`. The chapter does not print this answer |
+| 83 | Exercise 3 asks the reader to place a mock among the three seams; it states no new fact | § Exercises, 3 | ✅ | It rests on rows 11 and 12 and on [[fig:mock-seams]]. The answer depends on the SDK the reader picks |
+| 84 | In a clone, `pnpm test` in `verify/vercel-ai-sdk` type-checks and runs the examples, and `git checkout -- examples results` restores an edited example and its transcripts; in the playground Reset file puts the file back | § Exercises, 1 and 2 | ✅ | `verify/vercel-ai-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`; `git status --short` was clean after each scratch run above. Reset: `tools.md` row 172 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 67 |
+| ✅ confirmed | 73 |
 | ✏️ corrected | 7 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 78 |
+| Total | 84 |

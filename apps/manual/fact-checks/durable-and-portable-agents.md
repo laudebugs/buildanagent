@@ -83,11 +83,19 @@ The chapter's Key points section restates claims the sections above already back
 | 50 | Every trigger carries an id from its sender, and the agent writes that id before starting work, so a repeated delivery starts nothing. This is our own pattern, not an SDK feature, and the control plane is a ready todo, not code, as of November 2026. | § Every trigger | ✅ | § Every trigger carries an id; rows 29, 34, 35, 36 and 38. Row 29 for the sender's id, row 35 for writing the id before starting a task, row 36 for a repeat starting nothing, row 38 (⚠️) for "our own pattern, not an SDK feature", row 34 for the control plane as a ready todo as of November 2026. The ✅ covers a faithful restatement, including the marking, not proof of row 38 |
 | 51 | The stamp and the task must be written in one atomic step. Without that, a crash between them leaves a stamped id whose task never began, and a redelivery of that id is dropped for good. | § Every trigger | ✅ | § Every trigger, the closing paragraph; rows 40 and 41. Row 40 for the atomic step in the Durable Object, row 41 (⚠️) for the crash between stamp and task. The ✅ covers a faithful restatement, not proof: row 41 is our reasoning, untested on DynamoDB or Postgres |
 
+## Exercises, rewritten for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 52 | Exercise 1: with a second in-memory field (set in `plan`) and a second state key added to `Reminders`, the field is empty after the eviction and the state key is still set; the file's own checks still pass | § Exercises, 1 | ✅ | A scratch edit of `verify/cloudflare-agents/examples/10-durable-wake.ts` run with `node scripts/run-examples.mjs examples --only 10-durable-wake` on 2026-11-30, then restored with `git checkout examples results`: before eviction the pair was `["hot","ana"]`, after it `["","ana"]` |
+| 53 | Exercise 2: sending `delivery-1` a second time with a different goal returns `{ started: false }`, leaves the task count at 1 and leaves the first goal ("fix the failing test") in the task; the example has no accessor for the goal, so the exercise asks for one | § Exercises, 2 | ✅ | A scratch edit of `verify/cloudflare-agents/examples/12-trigger-dedup.ts` with a `goalOf(id)` method (`SELECT goal FROM tasks WHERE id = …`), run on 2026-11-30, then restored: the second call returned `{"started":false}`, the count was 1 and the goal "fix the failing test" |
+| 54 | Exercises 1 and 2 name Node-only files, which have no playground bundle, so they keep `pnpm test` in `verify/cloudflare-agents`, which `package.json` defines as `tsc` and then `scripts/run-examples.mjs examples` | § Exercises, 1 and 2 | ✅ | `verify/cloudflare-agents/package.json` line 13, read on 2026-11-30; the Node-only list is in `apps/manual/README.md` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 44 |
+| ✅ confirmed | 47 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our inference or an absence, marked as ours in the text | 7 |
-| Total | 51 |
+| Total | 54 |
