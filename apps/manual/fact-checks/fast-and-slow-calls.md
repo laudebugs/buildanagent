@@ -176,6 +176,14 @@ The chapter's Key points section restates claims the sections above already back
 | 118 | A verifier has to cost far less than the slow call, or the cascade saves nothing. | § A cascade escalates | ✅ | § A cascade escalates; row 64, the cookbook's "the verifier has to cost far less than the reasoning rung, or the cascade saves nothing" |
 | 119 | In our view, a model router needs a baseline it can beat, a priced cache and a result on your own traffic. | § A router needs a baseline | ✅ | § A router needs a baseline; rows 74, 75, 76, 86, 91 and 95. Rows 74 to 76 for the weak baselines; rows 86 and 91 for the cache; row 95 (⚠️) for the own-traffic test, our recommendation, marked so in the bullet, so the ✅ covers a faithful restatement, not proof |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 120 | Exercise 1: with a `console.log(two)` right under the second `ask`, the edited file prints `{ escalated: 2, correct: 9, cost: 15000000, sentTaskOnly: true }` (the cost in nanodollars, $0.015), and the first failing check is "schema and rule: 3 escalate, 10 of 10 right, $0.021" | Exercise 1 | ✅ | `packages/sdk/examples/14-cascade-with-check.ts`, edited as the exercise says and run with `tsx` on 2026-11-30 after `pnpm --filter @buildanagent/sdk build`: the logged object, then `ASSERTION FAILED: schema and rule: 3 escalate, 10 of 10 right, $0.021`. Restored with `git checkout`. Row 96 agrees |
+| 121 | Exercise 2: with the refund's entry in `ACT_ABOVE` at 0.96, the first failing check is "a refund at 0.95 acts, above 0.93"; the two lookup checks before it pass | Exercise 2 | ✅ | `packages/sdk/examples/15-decision-gate.ts`, edited and run with `tsx` on 2026-11-30: two `ok` lookup lines, then `ASSERTION FAILED: a refund at 0.95 acts, above 0.93`. Restored with `git checkout`. Row 97 agrees |
+| 122 | Exercise 3: with `TURN_GAP_SECONDS` at 301, the first failing check is "Sonnet throughout costs $0.0790 (0.2950)" | Exercise 3 | ✅ | `packages/gateway/examples/05-switch-or-stay.ts`, edited and run with `tsx` on 2026-11-30: `ASSERTION FAILED: Sonnet throughout costs $0.0790 (0.2950)`. Restored with `git checkout`. Row 98 agrees. This file has no playground bundle, so its exercise keeps the command |
+
 ## Tally
 
 | Verdict | Rows |
