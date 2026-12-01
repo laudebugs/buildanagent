@@ -171,7 +171,7 @@ Our `@buildanagent/agent-safety` builds that up-front approval into code, but th
 
    :step[Run] Change the file's checks to match, then run `pnpm test` in `verify/vercel-ai-sdk`.
 
-   :step[Answer] Why does this crash leave no unknown outcome?
+   :step[Answer] Why does this crash leave the outcome known?
 
    Restore the example and its results with `git checkout verify/vercel-ai-sdk` when you are done.
 3. **Order a plan on paper.**
