@@ -241,11 +241,23 @@ The chapter's Key points section restates claims the sections above already back
 | 186 | A skill costs a name and a description until the model opens it, and its body then stays in the context for the rest of the run. | § Skills | ✅ | § Skills; rows 71, 75 and 76. Name and description at startup (row 71); body in every later request (row 76) |
 | 187 | Signing in to a remote MCP server is a credential problem, so it belongs after the credential boundary, the line between the model and its credentials. | § Signing in | ✅ | § Signing in; rows 89, 90 and 107. The heading's claim, with the credential boundary in the permissions chapter (rows 91 and 98 are ✏️ corrections about that chapter's scope; the ✅ covers the restatement, not those rows) |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 188 | `allowedTools` in the example's `query()` options names the MCP tools a run may call, as `mcp__<server>__<tool>`; a tool that is not listed is not run | § Exercises, 1 | ✅ | `verify/claude-agent-sdk/examples/08-deferred-tools.ts`, the `options` helper: `allowedTools: ["mcp__weather__get_forecast", …]`. A scratch edit of 2026-11-30 with three added tools left out of the list failed the example's check "only the loaded tool's handler ran" with an empty `handled` list: the mock model loaded `mcp__weather__get_alerts` first and the call did not reach its handler |
+| 189 | Exercise 1: with the six tools in one server, the first request's tool list measures 1,385 characters of JSON with all six eager, 1,646 with all six deferred and 2,361 with three eager and three deferred, so the order is eager, deferred, mixed | § Exercises, 1 | ✅ | A scratch edit of `verify/claude-agent-sdk/examples/08-deferred-tools.ts` run with `node scripts/run-examples.mjs examples --only 08-deferred-tools` on `@anthropic-ai/claude-agent-sdk@0.3.327` on 2026-11-30, then restored with `git checkout`: the sizes were written to a file by the scratch edit. They match row 93 (1,646 and 2,361), and the eager size differs by one character (1,386 there) with other names. The chapter does not print them |
+| 190 | Exercise 1: with each description lengthened to about 480 characters, the sizes become 1,646 deferred, 3,804 mixed and 4,271 eager, so the order reverses: the deferred run stays the smallest and the eager run becomes the largest | § Exercises, 1 | ✅ | The same scratch edit with a three-sentence paragraph appended to every tool's description: the deferred run's first request names the tools and holds no definition, so its size did not move. The chapter does not print the numbers |
+| 191 | Exercise 1: the example's own check "alwaysLoad: all three definitions are in the first request" fails once the server holds six tools, so the exercise changes its `3` to `6`; the example then runs to the end | § Exercises, 1 | ✏️ | The same scratch edit: with six tools and the check at `=== 3` the run stopped at `ASSERTION FAILED: alwaysLoad: all three definitions are in the first request`; with `=== 6` and the six names in `allowedTools` the runner printed `ran 08-deferred-tools`. Row 93's exercise did not say so. The reworded step does |
+| 192 | The SDK's documentation advises loading everything upfront for fewer than about ten tools whose definitions fit comfortably | § Exercises, 1 | ✅ | Rows 27 and 94 |
+| 193 | Exercises 2 and 3 keep their text and split into paragraphs; they state no new fact | § Exercises, 2 and 3 | ✅ | Rows 95 and 96 and their sources: rows 13, 14, 16 and 49 to 52 |
+| 194 | `verify/claude-agent-sdk` has no playground bundle, so exercise 1 gets "Run locally" and its step keeps `pnpm test`, which runs `tsc -p tsconfig.json` and then `scripts/run-examples.mjs examples`; `git checkout -- examples results` restores the example and its transcript | § Exercises, 1 | ✅ | `apps/manual/README.md`, "An exercise opens the playground on its file": five harnesses are bundled and `verify/claude-agent-sdk` is not one of them. `verify/claude-agent-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`; `git status` was clean after each scratch run |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 155 |
-| ✏️ corrected | 21 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172) |
+| ✅ confirmed | 161 |
+| ✏️ corrected | 22 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172 and 191) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 187 |
+| Total | 194 |
