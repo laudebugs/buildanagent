@@ -11,7 +11,7 @@
 
 ## Goal
 
-Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](../ready/T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
+Build the mechanism that turns an exercise into work done in the playground, and prove it on one chapter. On 2026-11-28 the owner asked for exactly this: "After this work is done, we'll go through all the exercises in the book, and where the exercises mention a listing, let's add a button to Edit & Run listing next to it (like an inline button within the line), and format those exercises to be in paragraphs if they are long so that they can be readable. In other words, we want the readers to be able to use the playground to do their exercises." The owner wrote "After this work is done", so this todo waits for the playground's last piece, the phone sheet (T84). T86a is the first half. [T86b](../ongoing/T86b-exercises-rewritten-for-the-playground.md) rewrites the other 18 chapters.
 
 ## Context
 
@@ -49,7 +49,7 @@ Build the mechanism that turns an exercise into work done in the playground, and
 
 **Out of scope**
 
-- The other 18 chapters ([T86b](../ready/T86b-exercises-rewritten-for-the-playground.md)).
+- The other 18 chapters ([T86b](../ongoing/T86b-exercises-rewritten-for-the-playground.md)).
 - Running a file that has no bundle. T86a and T86b do not add bundles for the Node-only harnesses or for `packages/gateway`; those exercises get "Run locally" and stay as they are. Of the 36 file exercises, 10 get only that: the 9 Node-only ones above and the gateway one, `05-switch-or-stay.ts`, until a todo adds gateway bundles. The other 26 get "Edit & run": the 24 for the AI SDK, OpenAI Agents, LangChain and Google ADK, and the 2 for `packages/sdk`.
 
 ## Tasks
