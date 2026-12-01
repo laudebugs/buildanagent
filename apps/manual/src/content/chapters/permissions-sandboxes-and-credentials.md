@@ -161,20 +161,24 @@ One caveat limits all of this. A permission pipeline decides from what a tool ca
 
    :step[Run] Run `pnpm test` in `verify/claude-agent-sdk`, and compare the first failed check with your prediction.
 
-   :step[Answer] Where in the six-step order do the approval and the deny rule each sit? Restore the folder with `git checkout -- examples results` when you are done.
+   :step[Answer] Where in the six-step order do the approval and the deny rule each sit?
+
+   Restore the folder with `git checkout -- examples results` when you are done.
 2. **Remove the outbound tool, and show that the injected instruction has nowhere to go.**
 
-   In `verify/claude-agent-sdk/examples/10-refusals-are-recorded.ts`{checked=row-45}, give the first query both the `mail`{checked=row-45} and `notes`{checked=row-45} servers, so that it holds the private-data leg and the outbound leg. Add `allowedTools: ["mcp__notes__read_notes"]`{checked=row-45}.
+   In `verify/claude-agent-sdk/examples/10-refusals-are-recorded.ts`{checked=row-45}, give the first query both the `mail`{checked=row-45} and `notes`{checked=row-45} servers, so that it holds the private-data leg and the outbound leg. Then add `allowedTools: ["mcp__notes__read_notes"]`{checked=row-45}.
 
-   :step[Change] Take `mail` out again, leaving only `notes`{checked=row-45}.
+   :step[Change] Now take `mail` out, leaving only `notes`{checked=row-45}.
 
-   :step[Predict] What does `ran.send`{checked=row-45} hold, and what does `permission_denials`{checked=row-12} list? Which tools will the model's request list?
+   :step[Predict] What does `ran.send`{checked=row-45} hold, and what does `permission_denials`{checked=row-12} list? Which tools will the model's request name?
 
    :step[Run] Below the first query, add `console.log(ran.send, result?.permission_denials, modelRequests().map((r) => r.tools.map((t) => t.name)))`{checked=row-64}. Run `pnpm test` in `verify/claude-agent-sdk` and read the example's entry in `results/run-examples.json`.
 
-   :step[Answer] Which of the three legs does the agent still hold, and which containment of this chapter would you still want on it? Restore the folder with `git checkout -- examples results` when you are done.
+   :step[Answer] Which of the three legs does the agent still hold, and which containment of this chapter would you still want on it?
+
+   Restore the folder with `git checkout -- examples results` when you are done.
 3. **Name the legs and the containments for a coding agent.**
 
    A coding agent can read a repository, run its tests, install packages and open a pull request. List the private data it reaches, the untrusted content it reads and the ways data can leave.
 
-   Choose a permission rule, a sandbox setting and a credential route for each way out. Say which one you would cut first, and what the agent could no longer do.
+   Choose a permission rule, a sandbox setting and a credential route for each way out. Say which way out you would cut first, and what the agent could no longer do.
