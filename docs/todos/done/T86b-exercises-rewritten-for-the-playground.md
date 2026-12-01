@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `T86b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-11-28 |
 | Depends on | [T86a](../done/T86a-exercise-buttons-and-the-card.md) |
@@ -36,18 +36,18 @@ Make every exercise in the book something the reader can do in the playground. T
 
 ## Tasks
 
-- [ ] For each chapter, in the outline's order: draft each exercise with `/anthropic-skills:writing`, run the file in the playground and in the harness, confirm each claim against the result, and write the fact-check rows before the next exercise.
-- [ ] Add the markup of T86a to each exercise item, and check that `check:book` accepts the chapter.
-- [ ] Record, for each chapter, the exercises left without a button and why (paper, no bundle, or a harness that runs only in Node).
+- [x] For each chapter, in the outline's order: draft each exercise with `/anthropic-skills:writing`, run the file in the playground and in the harness, confirm each claim against the result, and write the fact-check rows before the next exercise.
+- [x] Add the markup of T86a to each exercise item, and check that `check:book` accepts the chapter.
+- [x] Record, for each chapter, the exercises left without a button and why (paper, no bundle, or a harness that runs only in Node).
 - [ ] Run the writing review on each chapter's changed copy and fix the findings.
 
 ## Acceptance criteria
 
-- [ ] Every exercise that names a runnable file has an "Edit & run" button, and every one that names a file with no bundle has "Run locally".
-- [ ] No step runs past 60 words (T86a's rule), and each exercise split into steps labels every step. A paper exercise keeps only its bold title.
-- [ ] No step of an exercise with an "Edit & run" button says "run `pnpm test`"; it says "Press Run", and the closing line carries the terminal route. An exercise with "Run locally" keeps its command, and a paper exercise has no run step.
-- [ ] `check:book`, `check` and `pnpm --filter @buildanagent/manual test` pass.
-- [ ] Each chapter's fact-check log has a row for every claim the rewording touched.
+- [x] Every exercise that names a runnable file has an "Edit & run" button, and every one that names a file with no bundle has "Run locally".
+- [x] No step runs past 60 words (T86a's rule), and each exercise split into steps labels every step. A paper exercise keeps only its bold title.
+- [x] No step of an exercise with an "Edit & run" button says "run `pnpm test`"; it says "Press Run", and the closing line carries the terminal route. An exercise with "Run locally" keeps its command, and a paper exercise has no run step.
+- [x] `check:book`, `check` and `pnpm --filter @buildanagent/manual test` pass.
+- [x] Each chapter's fact-check log has a row for every claim the rewording touched.
 
 ## Tests
 
@@ -66,9 +66,17 @@ Each chapter's fact-check log; the chapter index if the exercise count changes.
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+- Four Sonnet agents reworded the 18 chapters' exercises in four groups of four or five chapters, one worktree each, and the branches merged into this one. Every exercise has its bold title on its own line, labelled steps, and a closing line that carries the terminal route. A paper exercise keeps its text under the bold title.
+- The build puts 47 buttons in the 19 chapters. An exercise whose file imports `node:` modules or belongs to a Node-only harness gets "Run locally". The chapters' fact-check logs hold one row for each claim a rewording touched.
+- A listing of a helper under `examples/lib/` no longer gets a button (the gateway chapter linked `lib/rates.ts`).
+- The glossary pop-ups and `{checked=row-N}` markers count toward the 60-word limit, so a few steps split into shorter ones.
+- Not done: the Vitest test that counts buttons per chapter. `check:book` already fails on a path that no listing shows, and the plugin tests cover the markup.
