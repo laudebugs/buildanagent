@@ -39,7 +39,7 @@ Make every exercise in the book something the reader can do in the playground. T
 - [x] For each chapter, in the outline's order: draft each exercise with `/anthropic-skills:writing`, run the file in the playground and in the harness, confirm each claim against the result, and write the fact-check rows before the next exercise.
 - [x] Add the markup of T86a to each exercise item, and check that `check:book` accepts the chapter.
 - [x] Record, for each chapter, the exercises left without a button and why (paper, no bundle, or a harness that runs only in Node).
-- [ ] Run the writing review on each chapter's changed copy and fix the findings.
+- [x] Run the writing review on each chapter's changed copy and fix the findings.
 
 ## Acceptance criteria
 
@@ -70,8 +70,8 @@ Each chapter's fact-check log; the chapter index if the exercise count changes.
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Outcome
 
@@ -81,3 +81,4 @@ Each chapter's fact-check log; the chapter index if the exercise count changes.
 - The glossary pop-ups and `{checked=row-N}` markers count toward the 60-word limit, so a few steps split into shorter ones.
 - The Vitest test of the Tests section is `test/exercise-paths.test.ts`: it reads each chapter's Exercises section and fails on a path in code that names an example the repository lacks, because a mistyped path would leave its exercise with no button and no error. The button itself comes from the plugin, so a count per chapter would only repeat the plugin tests.
 - Review fixes: the counter for the 60-word rule now counts the text of separate elements as separate words (T86a's counter ran words together), nine chapter logs' tallies were brought up to date, and `agents-people-can-watch` 2 now runs in the terminal, because `13-computer-use-approval.ts` is replay-only and has no bundle.
+- Reviews: the high review had 13 findings, the medium 8 and the low 8, each fixed or explained in its commit. Two Sonnet agents then ran the writing review on the 18 Exercises sections, and their fixes changed wording only.
