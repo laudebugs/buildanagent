@@ -95,6 +95,30 @@ A handoff to a person is a designed outcome and not a failure. The agent flags t
 
 ## Exercises
 
-1. **Grade five answers and compute pass^5 by hand.** In `verify/vercel-ai-sdk/examples/16-tracing-and-judge.ts`, call `grade`{checked=row-43} five times on the same question, with five scripted verdicts: four passes and one fail. Before you run it, say whether the task counts under pass@5 and under pass^5, and what each number would be for a suite of one task. Then add the calls, run `pnpm test` in `verify/vercel-ai-sdk`, and check your prediction. What would change if the fifth verdict were malformed instead of a fail?
-2. **Predict the spans of a longer run.** In the same file's `tracing`{checked=row-20} region, script a second tool call in a second step, before the answer, so the run makes three model calls. Predict how many spans the run produces and which of them are children of which. If each model call reports 100 input and 20 output tokens, what do the agent span's token totals become? Run it and compare.
-3. **Walk a triage agent through the four stages.** For a support agent that proposes a priority and can escalate a ticket, write what the shadow stage records, which queue you would pick for the canary and why, and what each level of the kill switch would stop. Which incident would you turn into a regression task first?
+1. **Grade five answers and compute pass^5 by hand.**
+
+   At the end of `verify/vercel-ai-sdk/examples/16-tracing-and-judge.ts`, script a second judge with five verdicts: four passes and one fail. Call `grade`{checked=row-43} five times on the same question, one call for each verdict, and log the five grades.
+
+   :step[Predict] For a suite of one task, does the task count under pass@5, and does it count under pass^5? What would each number be? Write your answers down before you run anything.
+
+   :step[Run] Press Run and read the five grades in Console under the results. Check your prediction against them.
+
+   :step[Answer] What would change if the fifth verdict were malformed instead of a fail? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, and restore the folder with `git checkout -- examples results`.
+2. **Predict the spans of a longer run.**
+
+   In the `tracing`{checked=row-20} region of `verify/vercel-ai-sdk/examples/16-tracing-and-judge.ts`, script a second tool call in a second step, before the answer, so the run makes three model calls.
+
+   :step[Predict] How many spans does the run produce, and which are children of which? If each model call reports 100 input and 20 output tokens, what do the agent span's token totals become?
+
+   :step[Run] Just above the file's first `check(`, add `console.log(spans.length, tokens(agentSpan, "input"), tokens(agentSpan, "output"))`{checked=row-61}. Press Run and compare the console with your prediction. The file's own check of the span names fails, because it still lists the old six.
+
+   :step[Answer] Which count, if any, did you get wrong, and why? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, and restore the folder with `git checkout -- examples results`.
+3. **Walk a triage agent through the four stages.**
+
+   For a support agent that proposes a priority and can escalate a ticket, write what the shadow stage records, which queue you would pick for the canary and why, and what each level of the kill switch would stop.
+
+   Which incident would you turn into a regression task first?

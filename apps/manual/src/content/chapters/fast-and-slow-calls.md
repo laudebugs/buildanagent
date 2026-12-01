@@ -171,7 +171,39 @@ Pick a fixed tier first, then measure what a router adds, because we found no pa
 
 ## Exercises
 
-1. **Take the rule out of the check, and predict who escalates.** In `packages/sdk/examples/14-cascade-with-check.ts`, delete `&& !task.busy.includes(slot.start)`{checked=row-96} from `withRule`{checked=row-96}, and change the second `ask`{checked=row-96} call's list to `["invalid"]`{checked=row-96}, because the slow model now has only two answers to give. Before you run it, predict how many tasks escalate, how many answers are right and what the run costs. Run `tsx examples/14-cascade-with-check.ts` in `packages/sdk`, and name the first check that fails. Then name one kind of wrong answer that the hours test in the edited check of [[lst:cascade-checks]] still catches and the schema check misses. Restore the file with `git checkout -- examples` when you are done.
-2. **Raise a bar, and predict which call stops acting.** In `packages/sdk/examples/15-decision-gate.ts`, change the refund's entry in `ACT_ABOVE`{checked=row-97} from 0.93 to 0.96. Predict which of the example's checks fails first, which refund calls now go to a person that did not before, and which of the refund checks that follow it still pass for the same reason as before. Run it, then say what the higher bar costs you in confirmations and what it buys. Restore the file when you are done.
-3. **Stretch the gap one second past the cache lifetime.** In `packages/gateway/examples/05-switch-or-stay.ts`, change `TURN_GAP_SECONDS`{checked=row-98} from 30 to 301. Predict the total that the first schedule now shows, using the numbers in this section, and say whether the switch from Haiku to Sonnet still costs more than staying on Haiku. Run `tsx examples/05-switch-or-stay.ts` in `packages/gateway` to check your figure. Restore the file when you are done.
-4. **Name the baseline a router would have to beat.** For one role in your own agent, write down its model, its effort, the check that decides whether its answer stands, and what one solved task costs today. Then say what evidence would make you add a model router: which of this chapter's three measures, a fixed-tier baseline, a priced cache and a result on your own traffic, would you run first, and what result would make you keep the fixed tier?
+1. **Take the rule out of the check, and predict who escalates.**
+
+   In `packages/sdk/examples/14-cascade-with-check.ts`, delete `&& !task.busy.includes(slot.start)`{checked=row-96} from `withRule`{checked=row-96}. Change the second `ask`{checked=row-96} call's list to `["invalid"]`{checked=row-96}, because the slow model now has only two answers to give. Right under that call, add `console.log(two)`{checked=row-120}.
+
+   :step[Predict] How many tasks escalate, how many answers are right, and what does the run cost?
+
+   :step[Run] Press Run and compare the logged object with your prediction. Name the first check that Run lists as Failed.
+
+   :step[Answer] Name one kind of wrong answer that the hours test in the edited check of [[lst:cascade-checks]] still catches and the schema check misses. Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `tsx examples/14-cascade-with-check.ts` in `packages/sdk`, and restore the file with `git checkout -- examples`.
+2. **Raise a bar, and predict which call stops acting.**
+
+   In `packages/sdk/examples/15-decision-gate.ts`, change the refund's entry in `ACT_ABOVE`{checked=row-97} from 0.93 to 0.96.
+
+   :step[Predict] Which of the file's checks fails first? Which refund calls now go to a person that did not before, and which later refund checks still pass for the same reason as before?
+
+   :step[Run] Press Run and compare the failed check with your prediction.
+
+   :step[Answer] What does the higher bar cost you in confirmations, and what does it buy? Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `tsx examples/15-decision-gate.ts` in `packages/sdk`, and restore the file with `git checkout -- examples`.
+3. **Stretch the gap one second past the cache lifetime.**
+
+   In `packages/gateway/examples/05-switch-or-stay.ts`, change `TURN_GAP_SECONDS`{checked=row-98} from 30 to 301.
+
+   :step[Predict] Using the numbers in this section, what total does the first schedule now show?
+
+   :step[Run] Run `tsx examples/05-switch-or-stay.ts` in `packages/gateway`, and check your figure against the first failed check.
+
+   :step[Answer] Does the switch from Haiku to Sonnet still cost more than staying on Haiku? Restore the file with `git checkout -- examples` when you are done.
+4. **Name the baseline a router would have to beat.**
+
+   For one role in your own agent, write down its model, its effort, the check that decides whether its answer stands, and what one solved task costs today.
+
+   Then say what evidence would make you add a model router. Which of this chapter's three measures, a fixed-tier baseline, a priced cache and a result on your own traffic, would you run first, and what result would make you keep the fixed tier?

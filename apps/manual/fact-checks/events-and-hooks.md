@@ -165,6 +165,14 @@ The chapter's Key points section restates claims the sections above already back
 | 108 | We default to failing closed: a failed gate denies its call, and a failed hook after a tool call withholds the result. | § Six interceptors, failure | ✅ | § Six interceptors, "We default to that rule"; rows 44 and 45. Row 45 for the denied call and the withheld result; row 44 for Pi's rule that gates fail closed. The ✅ covers a faithful restatement of the chapter's default, including its "we default to" marking |
 | 109 | We recommend starting each job as an observer and promoting it to an interceptor only when it needs a veto or a replacement. | § Observers only watch, closing paragraph | ✅ | § Observers only watch, last paragraph; rows 68 and 59. Row 68 for the weakest hook that does each job. The ✅ covers a faithful restatement of the chapter's recommendation, including its "we recommend" marking, not proof that it is right: it stays ours |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 110 | Exercise 1: in `08-hooks.ts`, an `onPostToolUse` that only logs and returns `null` leaves the check "onPostToolUse replaced the result" as the one that fails, because the model reads the raw ticket body | Exercise 1 | ✅ | Row 70, run on an earlier date, and the file read on 2026-11-30: the replacement is the `read_ticket` branch of `onPostToolUse`, and the check at the end of the file looks for "ticket body (redacted)". Not re-run on 2026-11-30: `scripts/run-examples.mjs` in `verify/copilot-sdk` refuses to run without `unshare -rn`, which this macOS machine lacks |
+| 111 | Exercise 2: with the `if` block removed from `wrapToolCall`, the first failing check is "wrapToolCall can block a tool by returning its own ToolMessage" | Exercise 2 | ✅ | `verify/langchain/examples/07-middleware.ts`, edited and run with `tsx` on 2026-11-30: `ASSERTION FAILED: wrapToolCall can block a tool by returning its own ToolMessage`. Restored with `git checkout`. Row 71 agrees |
+| 112 | Exercise 3: after the prompt returns, `console.log(events)` prints `agent_start turn_start message_start message_end message_start message_end message_start message_update message_update message_update message_end turn_end agent_end agent_settled`, so `agent_settled` is last and `message_end` closes the model's message; the file's own checks still pass | Exercise 3 | ✅ | `verify/pi/examples/01-hello-session.ts`, edited and run with `tsx` on 2026-11-30: the printed list above, then every `ok` line. Restored with `git checkout`. Row 72 agrees |
+
 ## Tally
 
 | Verdict | Rows |
