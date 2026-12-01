@@ -179,9 +179,46 @@ Retrieval and memory turn out to be one discipline. Carry a small, stable core i
 
 ## Exercises
 
-1. **Store a fact, recall it, expire it, and find it in the log.** In `verify/langchain/examples/11-store-recall-expire.ts`, work in three steps, then restore the folder with `git checkout -- examples results`.
-   - **Add a second fact.** Script the writer model to call remember twice in its one run: the deploy fact, and a second fact with the subject "hotfixes", the fact "Hotfixes need two reviewers." and the source "CONTRIBUTING.md#hotfixes". Give the reader model a recall of "hotfixes" on a new thread before the clock moves and another after it passes the expiry.
-   - **Predict, then run.** Before you run anything, predict what each recall returns, what the store holds at the end, and whether the write thread's checkpoint still holds both facts, and write each prediction as a check, as the file's own checks do. Run `pnpm test` in `verify/langchain` and read the new runs in `results/transcripts/11-store-recall-expire.json`.
-   - **Renew on a source check.** Make the recall tool renew a record's `expires` to 30 days after `clock()` whenever a stand-in source check passes, a function that returns true while a flag of yours says the runbook still agrees. Move the clock 20 days and recall, then 20 more and recall again, once with the flag true and once with it false. Which recalls return the fact, and what would change if reading a record renewed it, which Copilot's rule forbids?
-2. **Measure recall@3 on a labelled set.** Write 20 queries for the fourteen articles in `verify/vercel-ai-sdk/fixtures/support-docs.json`: twelve Acme questions, each labelled with the ids that answer it, four that should return nothing, such as a question about a product the company does not sell, and four Globex questions run as Acme. Include exact identifiers and paraphrases among the twelve. In a scratch file, `verify/vercel-ai-sdk/examples/zz-recall.ts`, copy the `bm25` function from [[lst:bm25]], read the fixture by its path, filter to Acme first, and print recall@3 over the twelve answerable queries and the number of the other eight that return anything. Predict both numbers, then run `pnpm --filter ./verify/vercel-ai-sdk exec tsx examples/zz-recall.ts`, which needs no network. Keep the file for Exercise 3. Which misses would a vector retriever fix, and which empty queries did BM25 still answer, and why?
-3. **Fuse two lists by hand.** For Acme's query "my export stopped, quota full", write down the order BM25 gives, as you can compute with Exercise 2's script, and suppose a vector retriever over the same nine Acme articles returns kb-01, kb-09 and kb-10, in that order. Fuse the two lists with reciprocal rank fusion at k = 60, then at k = 0. Does any article change place, how far apart are the first and third scores in each case, and why does a larger k shrink that gap? Where must the tenant filter run when there are two retrievers, and what would a planted article have to do to rank first in the fused list? Delete `examples/zz-recall.ts` when you finish.
+1. **Store a fact, recall it, expire it, and find it in the log.**
+
+   In `verify/langchain/examples/11-store-recall-expire.ts`, work in three parts: add a second fact, predict what the file does with it, and make a recall renew a record.
+
+   :step[Add] Script the writer model to call remember twice in its one run: the deploy fact, and a second fact with the subject "hotfixes", the fact "Hotfixes need two reviewers." and the source "CONTRIBUTING.md#hotfixes".
+
+   :step[Recall] Give the reader model a recall of "hotfixes" on a new thread before the clock moves and another after it passes the expiry.
+
+   :step[Predict] Predict what each recall returns, what the store holds at the end, and whether the write thread's checkpoint still holds both facts. Write each prediction as a check, as the file's own checks do.
+
+   :step[Run] Press Run and read each check as Held or Failed. A failed check stops the run, and the file's own checks assume one fact, so update the ones that fail. Press Reset file in the card before the next part.
+
+   :step[Change] Make recall renew a record's `expires` to 30 days after `clock()` whenever a stand-in source check passes: a function that returns true while a flag of yours says the runbook still agrees.
+
+   :step[Run] Move the clock 20 days and recall, then 20 more and recall again. Press Run once with the flag true and once with it false.
+
+   :step[Answer] Which recalls return the fact, and what would change if reading a record renewed it, which Copilot's rule forbids?
+
+   Working in a clone instead? Run `pnpm test` in `verify/langchain`, read the new runs in `results/transcripts/11-store-recall-expire.json`, and restore the folder with `git checkout -- examples results`.
+2. **Measure recall@3 on a labelled set.**
+
+   Copy `verify/vercel-ai-sdk/examples/17-keyword-retrieval.ts` to a scratch file, `verify/vercel-ai-sdk/examples/zz-recall.ts`.
+
+   Keep the `bm25` function of [[lst:bm25]] and change the fixture's path to `fixtures/support-docs.json`, because `pnpm exec` runs in the harness folder.
+
+   :step[Write] Write 20 queries for the fixture's fourteen articles. Twelve are Acme questions, each labelled with the ids that answer it, with exact identifiers and paraphrases among them. Four should return nothing, such as a question about a product the company does not sell. Four are Globex questions run as Acme.
+
+   :step[Print] Filter to Acme first. Print recall@3 over the twelve answerable queries, and the number of the other eight that return anything.
+
+   :step[Predict] Predict both numbers before you run anything.
+
+   :step[Run] From the repository root, run `pnpm --filter ./verify/vercel-ai-sdk exec tsx examples/zz-recall.ts`. It needs no network.
+
+   :step[Answer] Which misses would a vector retriever fix, and which empty queries did BM25 still answer, and why?
+
+   Keep the scratch file for Exercise 3.
+3. **Fuse two lists by hand.**
+
+   For Acme's query "my export stopped, quota full", write down the order BM25 gives, as Exercise 2's script computes it. Suppose a vector retriever over the same nine Acme articles returns kb-01, kb-09 and kb-10, in that order.
+
+   Fuse the two lists with reciprocal rank fusion at k = 60, then at k = 0. Does any article change place, how far apart are the first and third scores in each case, and why does a larger k shrink that gap?
+
+   Where must the tenant filter run when there are two retrievers, and what would a planted article have to do to rank first in the fused list? Delete `examples/zz-recall.ts` when you finish.
