@@ -144,14 +144,14 @@ Our plan carries the idea into the harness: a plan and progress file convention 
 
    :step[Compact] Go back to the Japan leaf, record `JSON.stringify(sm.getBranch())` and the entry count, return to the Italy leaf and call `session.compact()`. Read the Italy branch's messages now, before you move HEAD.
 
-   :step[Predict] Decide whether three checks hold: the count rose by one; the recorded Japan branch is identical; and, after you branch back to the Japan leaf, the messages of `sm.buildSessionContext()`{checked=row-62} contain "Tokyo" and no summary, where Italy's contain the summary.
+   :step[Predict] Say whether three checks hold. The count rose by one. The recorded Japan branch is identical. After you branch back to the Japan leaf, the messages of `sm.buildSessionContext()`{checked=row-62} contain "Tokyo" and no summary, while Italy's contain the summary.
 
    :step[Run] Run `pnpm --filter ./verify/pi exec tsx examples/zz-fork-compact.ts`, which needs no network. Keep the file for the next exercise.
 
    :step[Answer] Which of the checks would fail if Pi rewrote entries instead of appending one?
 2. **Undo the compaction by moving HEAD.**
 
-   Extend the scratch file: after `compact()`, call `sm.branch()` with the id of the Italy answer you saved before it, and read the messages of `sm.buildSessionContext()`{checked=row-62} again.
+   Extend the scratch file: after `compact()`, call `sm.branch()` with the id of the Italy answer you saved before compacting, and read the messages of `sm.buildSessionContext()`{checked=row-62} again.
 
    :step[Predict] Do they hold the summary or the original answers?
 
@@ -159,7 +159,7 @@ Our plan carries the idea into the harness: a plan and progress file convention 
 
    :step[Run] Run the scratch file again, compare it with your prediction, and delete the file.
 
-   :step[Answer] Answer from the second section: Pi's `branch()` writes nothing, so which entry type would our harness append to make that move survive a restart, and what would Pi find in the file when it loads it again?
+   :step[Answer] Use the chapter's second section. Pi's `branch()` writes nothing, so which entry type would our harness append to make that move survive a restart, and what would Pi find when it loads the file again?
 3. **Write the files for a long task.**
 
    Pick a task of your own that needs more than one session, such as migrating a service's tests. Write the feature list as JSON with three to five features, every one failing, and a progress file of four lines.
