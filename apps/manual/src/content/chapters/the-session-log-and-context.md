@@ -134,6 +134,36 @@ Our plan carries the idea into the harness: a plan and progress file convention 
 
 ## Exercises
 
-1. **Fork a session, compact one branch, and show the other is unchanged.** Make a scratch file, `verify/pi/examples/zz-fork-compact.ts`, and copy the setup of `06-compaction.ts` into it, down to the `try`. Script five answers: one capital each for France, Japan and Italy, then two summaries, because the example's tiny `keepRecentTokens`{checked=row-45} makes Pi send two summary requests. Ask about France and save `sm.getLeafId()` as `firstAnswerId`, as [[lst:session-tree-pi]] does. Ask about Japan and save that leaf too. Call `sm.branch(firstAnswerId)`, ask about Italy and save its leaf. Now go back to the Japan leaf, record `JSON.stringify(sm.getBranch())` and the entry count, return to the Italy leaf and call `session.compact()`. Check that the count rose by one, that the recorded Japan branch is identical, and that after you branch back to the Japan leaf, the messages of `sm.buildSessionContext()`{checked=row-62} contain "Tokyo" and no summary, while the Italy branch's contain the summary. Predict each check, then run `pnpm --filter ./verify/pi exec tsx examples/zz-fork-compact.ts`, which needs no network, and delete the file. Which of the checks would fail if compaction rewrote entries instead of appending one?
-2. **Undo the compaction by moving HEAD.** Extend the scratch file: after the compaction, call `sm.branch()` with the id of the Italy answer you saved before it, and read the messages of `sm.buildSessionContext()`{checked=row-62} again. Predict whether they hold the summary or the original answers, and what happened to the compaction entry. Then answer from the second section: Pi's `branch()` writes nothing, so which entry type would our harness append to make that move survive a restart, and what would Pi find in the file when it loads it again?
-3. **Write the files for a long task.** Pick a task of your own that needs more than one session, such as migrating a service's tests, and write the feature list as JSON with three to five features, every one failing, and a progress file of four lines. Match each of Anthropic's four failures in [[tbl:long-running-failures]] to the line of your files that prevents it, and mark the failure that none of your lines prevents. Then say which of your lines a compaction summary would have to carry if you had no files, and how likely a model is to carry each one exactly.
+1. **Fork a session, compact one branch, and show the other is unchanged.**
+
+   Make a scratch file, `verify/pi/examples/zz-fork-compact.ts`, and copy the setup of `verify/pi/examples/06-compaction.ts` into it, down to the `try`.
+
+   :step[Script] Script five answers: one capital each for France, Japan and Italy, then two summaries, because the example's tiny `keepRecentTokens`{checked=row-45} makes Pi send two summary requests.
+
+   :step[Fork] Ask about France and save `sm.getLeafId()` as `firstAnswerId`, as [[lst:session-tree-pi]] does. Ask about Japan and save that leaf too. Call `sm.branch(firstAnswerId)`, ask about Italy and save its leaf.
+
+   :step[Compact] Go back to the Japan leaf, record `JSON.stringify(sm.getBranch())` and the entry count, return to the Italy leaf and call `session.compact()`. Read the Italy branch's messages now, before you move HEAD.
+
+   :step[Predict] Decide whether three checks hold: the count rose by one; the recorded Japan branch is identical; and, after you branch back to the Japan leaf, the messages of `sm.buildSessionContext()`{checked=row-62} contain "Tokyo" and no summary, where Italy's contain the summary.
+
+   :step[Run] Run `pnpm --filter ./verify/pi exec tsx examples/zz-fork-compact.ts`, which needs no network. Keep the file for the next exercise.
+
+   :step[Answer] Which of the checks would fail if Pi rewrote entries instead of appending one?
+2. **Undo the compaction by moving HEAD.**
+
+   Extend the scratch file: after `compact()`, call `sm.branch()` with the id of the Italy answer you saved before it, and read the messages of `sm.buildSessionContext()`{checked=row-62} again.
+
+   :step[Predict] Do they hold the summary or the original answers?
+
+   :step[Predict] What happened to the compaction entry?
+
+   :step[Run] Run the scratch file again, compare it with your prediction, and delete the file.
+
+   :step[Answer] Answer from the second section: Pi's `branch()` writes nothing, so which entry type would our harness append to make that move survive a restart, and what would Pi find in the file when it loads it again?
+3. **Write the files for a long task.**
+
+   Pick a task of your own that needs more than one session, such as migrating a service's tests. Write the feature list as JSON with three to five features, every one failing, and a progress file of four lines.
+
+   Match each of Anthropic's four failures in [[tbl:long-running-failures]] to the line of your files that prevents it, and mark the failure that none of your lines prevents.
+
+   Then say which of your lines a compaction summary would have to carry if you had no files, and how likely a model is to carry each one exactly.

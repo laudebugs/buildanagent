@@ -209,11 +209,22 @@ The chapter's Key points section restates claims the sections above already back
 | 154 | In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap. | § Every message carries its cost | ✅ | § Cost; rows 89, 90 and 133. Rows 89 and 90 for the pre-call projection and the stop, row 133 for `run()` making the check. The chapter says "our loop"; the bullet keeps that scope |
 | 155 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✅ | `packages/sdk/examples/12-budget.ts`: all seven checks carry the mark; the stop needs the scripted usage of 3,960 cache-write tokens on the first call, and the example throws `expected a budget stop` otherwise |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 156 | Exercise 1: the first call's usage is 14 uncached, 0 cache-read and 3,973 cache-write input tokens and 20 output tokens; the second call's is 12 uncached, 3,973 cache-read and 0 cache-write | § Exercises, 1 | ✅ | A scratch print in `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts` run with `npx tsx` on 2026-11-30, then restored: `{"noCacheTokens":14,"cacheReadTokens":0,"cacheWriteTokens":3973}` with 20 output tokens, then `{"noCacheTokens":12,"cacheReadTokens":3973,"cacheWriteTokens":0}` |
+| 157 | Exercise 1: `ledger.projected` printed right after the `second` call is 14956500 nano-dollars, which is $0.0149565, and the first call had spent 10160500 ($0.01016); $0.01016 plus $0.0149565 stays under the $0.03 budget | § Exercises, 1 | ✅ | The same scratch run printed `PROJ 14956500 SPENT 10160500`; the arithmetic is row 101's. `ledger.projected` holds the latest call's projection, so it is the second call's at that line. Rows 101 and 105 |
+| 158 | Exercise 1: with `BUDGET_NANOS = 25_000_000` the run stops at the check "an error that is not retryable fails at once", because the budget refuses the call after the first | § Exercises, 1 | ✅ | The same file edited on 2026-11-30 and run: the output printed `ok - a retryable error costs one retry (1)`, then `ASSERTION FAILED: an error that is not retryable fails at once, with no retry`. Restored with `git checkout -- examples results` |
+| 159 | Exercise 2: with the reordered policy appended at the end of the file, the third call reports 0 cache-read and 3,973 cache-write tokens; a fresh `withBudget(scripted)` reads 3,973 tokens from the cache and writes none; a call on the first `model` is refused, with $0.0216 spent | § Exercises, 2 | ✅ | A scratch edit run on 2026-11-30, then restored: `REORDER 0 3973`, `AGAIN 3973 0 SPENT 21551600` and `REFUSED true` for `ask(model, "And for exchanges?")` on the first ledger. The examples print through `console.log`, which the playground's Console shows (`tools.md` row 172). Rows 102 and 106 |
+| 160 | Exercise 3 keeps its text and splits into three paragraphs; its answers rest on the rows it already had | § Exercises, 3 | ✅ | Rows 31, 35, 38, 74, 85 and 103; no claim of the exercise changed |
+| 161 | In a clone, `pnpm test` in `verify/vercel-ai-sdk` runs the example, and `git checkout -- verify/vercel-ai-sdk` from the repository root restores the example and its transcript | § Exercises, 1 and 2 | ✅ | Row 109; `verify/vercel-ai-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`. Reset file in the playground: `tools.md` row 172 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 131 |
+| ✅ confirmed | 137 |
 | ✏️ corrected | 13 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 155 |
+| Total | 161 |

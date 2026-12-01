@@ -243,6 +243,42 @@ Cost accounting is the fifth job that needs the gateway's view of both sides. Th
 
 ## Exercises
 
-1. **Project the next call, then let the budget decide.** In `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts`, take the usage in the replay of [[lst:cache-hit]]: the first call wrote 3,973 tokens to the cache, used 14 uncached tokens and wrote 20 of output, and the second call read the prefix back. Work out by hand what the example's projection says for the second call: the prefix priced as a cache write, 12 uncached question tokens, and the 500-token answer limit, all at the rates in [[lst:sonnet-rates]]. Then print `ledger.projected`{checked=row-101} right after the `second` call and compare it with your figure (the answer is $0.0149565). Decide whether the $0.03 budget allows that call after the first call's $0.01016. Finally set `BUDGET_NANOS`{checked=row-101} to `25_000_000`{checked=row-101} and predict which `ask` the budget refuses first and which of the example's checks then fails. The refused call is the one after the first, and the check "an error that is not retryable fails at once" fails, because the budget refused it before the model could fail. When you are done, restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
-2. **Reorder the prefix and watch the plate reset.** At the end of the same file, add `const reordered = policy.split("\n").reverse().join("\n");`{checked=row-102} and `const third = await ask(model, "And for exchanges?", reordered);`{checked=row-102}. Before you run it, predict `third.usage.inputTokenDetails.cacheReadTokens`{checked=row-102} and `cacheWriteTokens`{checked=row-102}, and whether the call costs nearer $0.0006 or $0.0102. Run it with `pnpm test` in `verify/vercel-ai-sdk`. Then give the original prefix a fresh budget, with `const fresh = withBudget(scripted);`{checked=row-106} and `await ask(fresh.model, "And for exchanges?")`{checked=row-106}, and check that it still reads from the cache. The first ledger has spent $0.0216 by now, so a call on `model` would be refused. The scripted model decides a hit with one line, `seen.has(prefix)`{checked=row-102}, so this exercise shows our model of the exact-match rule and not a provider's behavior. Name one change to a real request, besides a reordered tool, that would reset a provider's cache in the same way. When you are done, restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
-3. **Sort ten failures, then place five jobs.** Write down what the gateway does with each of these failures, using [[tbl:error-kinds]]: a 529 `overloaded_error`{checked=row-31}; a 429 that carries `retry-after: 3`{checked=row-38}; a 429 that carries `retry-after: 300`{checked=row-38}; a 429 with `enforced_spend_limit_reached`{checked=row-31}; a 401; a 413; a dropped connection before any output; a dropped connection after half the answer has streamed; a 400 that says a thinking block "is bound to a different conversation"; and a streamed call whose usage never arrived. For each, say whether it is retried, who waits, and what cost the call records. Then, for your own agent, list which of the five jobs in this chapter (one streaming method, retries, prompt caching, reasoning replay, cost and budget) your loop does today, and which of them need a view of the provider's terms that your loop lacks.
+1. **Project the next call, then let the budget decide.**
+
+   In `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts`, take the usage in [[lst:cache-hit]].
+
+   :step[Read] The first call wrote 3,973 tokens to the cache, used 14 uncached and wrote 20. The second read the prefix back.
+
+   :step[Predict] Work out by hand the example's projection for the second call: the prefix priced as a cache write, 12 question tokens and the 500-token answer limit.
+
+   :step[Decide] At [[lst:sonnet-rates]], does the $0.03 budget allow that call after the first call's $0.01016?
+
+   :step[Run] Print `ledger.projected`{checked=row-101} right after the `second` call and press Run. The console shows nano-dollars, so compare it with your figure: 14956500 is $0.0149565.
+
+   :step[Predict] Set `BUDGET_NANOS`{checked=row-101} to `25_000_000`{checked=row-101}. Which `ask` does the budget refuse first, and which of the example's checks then fails?
+
+   :step[Answer] Press Run. The budget refuses the call after the first, and the check "an error that is not retryable fails at once" fails, because the budget refused it before the model could fail. Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, and restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
+2. **Reorder the prefix and watch the plate reset.**
+
+   At the end of `verify/vercel-ai-sdk/examples/12-retries-caching-budget.ts`, add `const reordered = policy.split("\n").reverse().join("\n");`{checked=row-102} and `const third = await ask(model, "And for exchanges?", reordered);`{checked=row-102}.
+
+   :step[Predict] Which values do `third.usage.inputTokenDetails.cacheReadTokens`{checked=row-102} and `cacheWriteTokens`{checked=row-102} hold? Does the call cost nearer $0.0006 or $0.0102?
+
+   :step[Run] Log both counts with `console.log`, then press Run.
+
+   :step[Change] Give the original prefix a fresh budget, with `const fresh = withBudget(scripted);`{checked=row-106} and `await ask(fresh.model, "And for exchanges?")`{checked=row-106}, and check that it still reads from the cache. The first ledger has spent $0.0216 by now, so a call on `model` would be refused.
+
+   :step[Answer] The scripted model decides a hit with one line, `seen.has(prefix)`{checked=row-102}, so this exercise shows our model of the exact-match rule and not a provider's behavior. Name one change to a real request, besides a reordered tool, that would reset a provider's cache in the same way. Press Reset file in the card to put the file back.
+
+   Working in a clone instead? Run `pnpm test` in `verify/vercel-ai-sdk`, and restore the example and its results with `git checkout -- verify/vercel-ai-sdk` from the repository root.
+3. **Sort ten failures, then place five jobs.**
+
+   Write down what the gateway does with each of ten failures, using [[tbl:error-kinds]].
+
+   The failures: a 529 `overloaded_error`{checked=row-31}; a 429 that carries `retry-after: 3`{checked=row-38}; a 429 that carries `retry-after: 300`{checked=row-38}; a 429 with `enforced_spend_limit_reached`{checked=row-31}; a 401; a 413; a dropped connection before any output; a dropped connection after half the answer has streamed; a 400 that says a thinking block "is bound to a different conversation"; and a streamed call whose usage never arrived.
+
+   For each, say whether it is retried, who waits, and what cost the call records.
+
+   Then, for your own agent, list which of the five jobs in this chapter (one streaming method, retries, prompt caching, reasoning replay, cost and budget) your loop does today, and which of them need a view of the provider's terms that your loop lacks.

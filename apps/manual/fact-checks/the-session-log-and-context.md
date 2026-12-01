@@ -168,11 +168,22 @@ The chapter's Key points section restates claims the sections above already back
 | 102 | A task too big for one window keeps its state in files, such as a progress file and a feature list, because, in our reading, a file is exact where a summary is a model's memory of the work. | § A progress file | ✅ | § A progress file; rows 53, 55, 59 and 60. Row 59 is ⚠️ (our reading), so the bullet carries "in our reading" and the ✅ covers a faithful restatement, including the marking, not proof |
 | 103 | The evidence for the progress-file pattern is thin: Anthropic's post reports no success rates or measured comparisons. | § A progress file | ✅ | § A progress file; row 58, whose ✅ the bullet restates |
 
+## Exercises reworded for the playground (T86b, 2026-11-30)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 104 | Exercise 1: with a scratch file that copies `06-compaction.ts`'s setup, scripts five answers (three capitals, two summaries), forks at the first answer and compacts the Italy branch, the entry count rises by one, the summary is in the Italy context read right after `compact()`, the recorded Japan branch is identical, and the Japan context holds "Tokyo" and no summary | § Exercises, 1 | ✏️ | A scratch file `verify/pi/examples/zz-fork-compact.ts` run with `pnpm exec tsx` in `verify/pi` on `@earendil-works/pi-coding-agent@1.5.2` on 2026-11-30, then deleted: `ok - the count rose by one`, `ok - Italy has the summary`, `ok - the Japan branch is identical`, `ok - Japan has Tokyo and no summary`. Corrected from row 62's reading: after `compact()` the leaf is the new compaction entry, so the Italy answer saved before it no longer gives the summary (row 105). The step now says to read the Italy messages right after `compact()` |
+| 105 | Exercise 2: after the compaction, `sm.branch()` to the Italy answer saved before it gives messages that hold "Rome" and no summary, with 10 entries before and after, and the compaction entry still in the file | § Exercises, 2 | ✅ | The same scratch file, printed `EX2 summary false Rome true entries 10 10 compaction true` on 2026-11-30. Rows 63 and 64 hold the rest |
+| 106 | The file the reader makes in exercise 1 is the file exercise 2 extends, so it is kept after exercise 1 and deleted at the end of exercise 2 | § Exercises, 1 and 2 | ✏️ | Exercise 1 used to end with "delete the file" and exercise 2 to begin with "Extend the scratch file", so the file was gone when the second exercise needed it. Layout is not the only change: the deletion moved |
+| 107 | `pnpm --filter ./verify/pi exec tsx examples/zz-fork-compact.ts` runs the scratch file with no network, because the faux provider answers every request | § Exercises, 1 | ✅ | The scratch run above used the same file under `verify/pi`; `verify/pi/examples/lib/faux.ts` scripts the provider. The chapter's "makes Pi send two summary requests" is row 45 |
+| 108 | The Pi harness has no playground bundle, so exercise 1's `06-compaction.ts` gets "Run locally" and the steps keep their command | § Exercises, 1 | ✅ | `apps/manual/README.md`, "An exercise opens the playground on its file": the playground bundles five harnesses (`packages/sdk`, `verify/vercel-ai-sdk`, `verify/openai-agents-sdk`, `verify/langchain`, `verify/google-adk`); `verify/pi` is not among them |
+| 109 | Exercise 3 keeps its text and splits into three paragraphs; it states no new fact | § Exercises, 3 | ✅ | Row 65, which rests on row 55 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 90 |
-| ✏️ corrected | 11 (rows 44, 46, 74, 75, 76, 81, 82, 86, 94, 95 and 96) |
+| ✅ confirmed | 94 |
+| ✏️ corrected | 13 (rows 44, 46, 74, 75, 76, 81, 82, 86, 94, 95, 96, 104 and 106) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 2 (rows 17 and 59) |
-| Total | 103 |
+| Total | 109 |

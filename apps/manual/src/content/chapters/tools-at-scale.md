@@ -274,16 +274,32 @@ That GitHub token now sits in a process's environment, so the questions that fol
 
 ## Exercises
 
-1. **Defer half the tools and measure the first request before and after.** Work in `verify/claude-agent-sdk/examples/08-deferred-tools.ts`.
+1. **Defer half the tools and measure the first request before and after.**
 
-   (a) Add three tools to `stationTools` so that the server holds six. Build three configurations from the same six: one server with `alwaysLoad`, one deferred server, and two servers, one eager with three tools and one deferred with the other three.
+   In `verify/claude-agent-sdk/examples/08-deferred-tools.ts`, add three tools to `stationTools` so that the server holds six, and list them in `allowedTools`{checked=row-188}.
 
-   (b) Run the same prompt against each configuration, and predict the order of the three first-request sizes before you run anything.
+   :step[Change] Change the `3` in the check that counts the `alwaysLoad` definitions to `6`.
 
-   (c) Compare `JSON.stringify(first.tools).length` for the first request of each run, add two `check`{checked=row-93} calls that assert your prediction and run `pnpm test` in `verify/claude-agent-sdk`. A wrong prediction makes the example fail, so read which check broke. Which size surprised you?
+   :step[Change] Build three configurations from the same six: one `alwaysLoad` server, one deferred server, and two servers, one eager and one deferred, with three tools each.
 
-   (d) Lengthen each tool's description to a paragraph and find out whether the order changes. Then say what that tells you about the SDK's advice to load everything upfront below about ten tools.
+   :step[Predict] Before you run anything, put the three first-request sizes in order.
 
-   (e) Restore the folder with `git checkout -- examples results` when you are done.
-2. **Sort forty tools into the registry's three exposures on paper.** An agent holds an orders lookup that nearly every run uses, eleven Slack tools that one run in twenty touches, a refund tool, a delete-account tool and twenty-six read-only reporting tools from a vendor's MCP server. Using [[fig:one-registry]], give each group one of `direct`{checked=row-13}, `deferred`{checked=row-13} or `hidden`{checked=row-13}, and say which group's output you mark untrusted and which calls you send through an approval. After a week of logs shows that the reporting tools are used on one run in ten, which group do you move, and in which direction? Which of your choices depends on the model finding the tool by its name and description alone?
-3. **Plan the pause for an `input_required`{checked=row-49} result.** An MCP tool call returns `input_required`{checked=row-49} and asks for a GitHub username, and your agent runs in a process that can restart before the person answers. Write down what you store, who signs it, and what the second request carries back. Then go through the four things a safe SDK does in [[ch:approvals-guardrails-and-injection]] and mark which ones the MCP specification's rules for `requestState`{checked=row-51} already cover and which are still yours. What does your agent do when the person never answers?
+   :step[Run] Run the same prompt against each configuration. Compare `JSON.stringify(first.tools).length` for the first request of each run, add two `check`{checked=row-93} calls that assert your prediction and run `pnpm test` in `verify/claude-agent-sdk`. A wrong prediction makes the example fail, so read which check broke. Which size surprised you?
+
+   :step[Change] Lengthen each tool's description to a paragraph and run again. Does the order change?
+
+   :step[Answer] What does that tell you about the SDK's advice to load everything upfront below about ten tools?
+
+   :step[Restore] Restore the folder with `git checkout -- examples results` when you are done.
+2. **Sort forty tools into the registry's three exposures on paper.**
+
+   An agent holds an orders lookup that nearly every run uses, eleven Slack tools that one run in twenty touches, a refund tool, a delete-account tool and twenty-six read-only reporting tools from a vendor's MCP server.
+
+   Using [[fig:one-registry]], give each group one of `direct`{checked=row-13}, `deferred`{checked=row-13} or `hidden`{checked=row-13}, and say which group's output you mark untrusted and which calls you send through an approval.
+
+   After a week of logs shows that the reporting tools are used on one run in ten, which group do you move, and in which direction? Which of your choices depends on the model finding the tool by its name and description alone?
+3. **Plan the pause for an `input_required`{checked=row-49} result.**
+
+   An MCP tool call returns `input_required`{checked=row-49} and asks for a GitHub username, and your agent runs in a process that can restart before the person answers. Write down what you store, who signs it, and what the second request carries back.
+
+   Then go through the four things a safe SDK does in [[ch:approvals-guardrails-and-injection]] and mark which ones the MCP specification's rules for `requestState`{checked=row-51} already cover and which are still yours. What does your agent do when the person never answers?
