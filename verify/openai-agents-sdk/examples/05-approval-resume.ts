@@ -4,7 +4,7 @@
 import { Agent, RunState, tool } from "@openai/agents";
 import { assistantMessage, functionCall, ScriptedModel } from "@openai/agents/testing";
 import { z } from "zod";
-import { check, runner } from "./lib/check.ts";
+import { check, onBadReply, runner } from "./lib/check.ts";
 
 function setup() {
   const executed: string[] = [];
@@ -34,36 +34,35 @@ function setup() {
 {
   const { agent, model, executed } = setup();
   // #region approve-resume
-  const first = await runner.run(agent, "Refund order A-1"); // book:note pause
-  const pending = first.interruptions[0]; // undefined if the model answered without asking for the refund
-  check(first.interruptions.length === 1 && pending?.name === "issue_refund", "the run pauses with one interruption");
+  const first = await runner.run(agent, "Refund order A-1").catch(onBadReply); // book:note pause
+  const pending = first?.interruptions[0]; // undefined unless the model asked for the refund
+  check(first?.interruptions.length === 1 && pending?.name === "issue_refund", "the run pauses with one interruption");
   check(executed.length === 0, "the tool does not execute before approval");
-  const saved = JSON.stringify(first.state); // book:note save
-  const state = await RunState.fromString(agent, saved);
-  if (pending !== undefined) state.approve(pending); // book:note resume
-  const resumed = pending === undefined ? undefined : await runner.run(agent, state);
+  let answer: unknown; // the resumed run's final output; it stays undefined when there is nothing to resume
+  if (first !== undefined && pending !== undefined) {
+    const saved = JSON.stringify(first.state); // book:note save
+    const state = await RunState.fromString(agent, saved);
+    state.approve(pending); // book:note resume
+    answer = (await runner.run(agent, state).catch(onBadReply))?.finalOutput;
+  }
   // #endregion
   check(JSON.stringify(executed) === JSON.stringify(["A-1"]), "after approve() and resume, the tool executes once");
-  check(typeof resumed?.finalOutput === "string" && resumed.finalOutput.length > 0, "the resumed run finishes");
-  check(resumed?.finalOutput === "Done.", "the resumed run's final output is the script's exact text", {
-    script: true,
-  });
+  check(typeof answer === "string" && answer.length > 0, "the resumed run finishes");
+  check(answer === "Done.", "the resumed run's final output is the script's exact text", { script: true });
   model.assertComplete();
 }
 // b) Reject.
 {
   const { agent, executed } = setup();
-  const first = await runner.run(agent, "Refund order A-1");
-  const pending = first.interruptions[0];
-  const state = await RunState.fromString(agent, JSON.stringify(first.state));
-  if (pending !== undefined) state.reject(pending);
-  const resumed = pending === undefined ? undefined : await runner.run(agent, state);
+  const first = await runner.run(agent, "Refund order A-1").catch(onBadReply);
+  const pending = first?.interruptions[0];
+  let answer: unknown;
+  if (first !== undefined && pending !== undefined) {
+    const state = await RunState.fromString(agent, JSON.stringify(first.state));
+    state.reject(pending);
+    answer = (await runner.run(agent, state).catch(onBadReply))?.finalOutput;
+  }
   check(pending !== undefined && executed.length === 0, "the run pauses, and after reject() the tool never executes");
-  check(
-    typeof resumed?.finalOutput === "string" && resumed.finalOutput.length > 0,
-    "the model receives the rejection and still finishes",
-  );
-  check(resumed?.finalOutput === "Done.", "the rejected run's final output is the script's exact text", {
-    script: true,
-  });
+  check(typeof answer === "string" && answer.length > 0, "the model receives the rejection and still finishes");
+  check(answer === "Done.", "the rejected run's final output is the script's exact text", { script: true });
 }

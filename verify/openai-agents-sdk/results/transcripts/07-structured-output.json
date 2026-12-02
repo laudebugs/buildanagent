@@ -8,7 +8,7 @@
   "events": [
     {
       "kind": "request",
-      "line": 13,
+      "line": 14,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -26,7 +26,7 @@
     },
     {
       "kind": "response",
-      "line": 13,
+      "line": 14,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -41,25 +41,25 @@
     },
     {
       "kind": "check",
-      "line": 17,
+      "line": 15,
       "message": "finalOutput is the parsed, typed object",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 21,
+      "line": 19,
       "message": "finalOutput carries the script's priority",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 23,
+      "line": 21,
       "message": "the model receives a JSON Schema output type",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 30,
+      "line": 28,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -77,7 +77,7 @@
     },
     {
       "kind": "response",
-      "line": 30,
+      "line": 28,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -92,7 +92,7 @@
     },
     {
       "kind": "check",
-      "line": 34,
+      "line": 32,
       "message": "output that fails the schema throws ModelBehaviorError",
       "pass": true
     }

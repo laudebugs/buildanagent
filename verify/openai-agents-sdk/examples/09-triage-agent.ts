@@ -4,17 +4,10 @@
 //   - typed output through a Zod outputType
 //   - a human rejects the escalation, and the run still finishes with a typed result
 // Docs: guides/tools.mdx, guides/human-in-the-loop.mdx, guides/guardrails.mdx, guides/agents.mdx
-import {
-  Agent,
-  type InputGuardrail,
-  InputGuardrailTripwireTriggered,
-  ModelBehaviorError,
-  RunState,
-  tool,
-} from "@openai/agents";
+import { Agent, type InputGuardrail, InputGuardrailTripwireTriggered, RunState, tool } from "@openai/agents";
 import { assistantMessage, functionCall, ScriptedModel } from "@openai/agents/testing";
 import { z } from "zod";
-import { check, runner } from "./lib/check.ts";
+import { check, onBadReply, runner } from "./lib/check.ts";
 
 const executed: string[] = [];
 const lookupCustomer = tool({
@@ -73,20 +66,17 @@ const model = new ScriptedModel([
   [assistantMessage(JSON.stringify({ category: "bug", priority: "high", summary: "Checkout returns 500." }))],
 ]);
 const agent = triageAgent(model);
-// A reply that fails the schema throws ModelBehaviorError; the run is then undefined and the checks report it.
-const schemaMiss = (error: unknown) => {
-  if (error instanceof ModelBehaviorError) return undefined;
-  throw error;
-};
+// A reply that fails the schema, calls a tool the agent lacks or sends bad arguments throws ModelBehaviorError;
+// onBadReply turns it into undefined, so the checks report it.
 const first = await runner
   .run(agent, "Customer user@example.com says checkout fails with a 500. Triage it.")
-  .catch(schemaMiss);
+  .catch(onBadReply);
 const pending = first?.interruptions[0]; // undefined if the model never asked to escalate
 check(first?.interruptions.length === 1 && pending?.name === "escalate", "escalation pauses for approval");
 const state = first === undefined ? undefined : await RunState.fromString(agent, JSON.stringify(first.state));
-if (pending !== undefined) state?.reject(pending);
+if (state !== undefined && pending !== undefined) state.reject(pending);
 // A run that never paused has already ended, so its result is the one to check.
-const done = state === undefined || pending === undefined ? first : await runner.run(agent, state).catch(schemaMiss);
+const done = state === undefined || pending === undefined ? first : await runner.run(agent, state).catch(onBadReply);
 check(
   pending !== undefined && JSON.stringify(executed) === JSON.stringify(["lookup_customer"]),
   "lookup ran and the rejected escalation never did",

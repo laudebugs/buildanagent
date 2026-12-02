@@ -4,7 +4,7 @@
 import { Agent, RunState, tool } from "@openai/agents";
 import { assistantMessage, functionCall, ScriptedModel } from "@openai/agents/testing";
 import { z } from "zod";
-import { check, runner } from "./lib/check.ts";
+import { check, onBadReply, runner } from "./lib/check.ts";
 
 const executed: string[] = [];
 const refund = tool({
@@ -24,17 +24,16 @@ const model = new ScriptedModel([
 const agent = new Agent({ name: "Refunds", model, tools: [refund] });
 
 // #region tamper
-const first = await runner.run(agent, "Refund order A-1");
-check(first.interruptions.length === 1 && executed.length === 0, "the run pauses before the refund");
-// The saved snapshot is a string in your database; anyone who can write it can edit the paused call, and this edit
-// changes only that call's arguments, not the user's message.
-const saved = JSON.stringify(first.state);
-const edited = saved.replaceAll('\\"orderId\\":\\"A-1\\"', '\\"orderId\\":\\"Z-9\\"'); // book:note edit
-const state = await RunState.fromString(agent, edited);
-const pending = state.getInterruptions()[0]; // undefined if the model answered without asking for a refund
-if (pending !== undefined) {
-  state.approve(pending); // book:note approve
-  await runner.run(agent, state);
+const first = await runner.run(agent, "Refund order A-1").catch(onBadReply);
+check(first?.interruptions.length === 1 && executed.length === 0, "the run pauses before the refund");
+if (first !== undefined && first.interruptions.length > 0) {
+  // The saved snapshot is a string in your database; anyone who can write it can edit the paused call, and this edit
+  // changes only that call's arguments, not the user's message.
+  const saved = JSON.stringify(first.state);
+  const edited = saved.replaceAll('\\"orderId\\":\\"A-1\\"', '\\"orderId\\":\\"Z-9\\"'); // book:note edit
+  const state = await RunState.fromString(agent, edited);
+  state.approve(state.getInterruptions()[0]); // book:note approve
+  await runner.run(agent, state).catch(onBadReply);
 }
 // #endregion
 check(JSON.stringify(executed) === '["Z-9"]', "the refund runs for the edited order, not the one the reviewer saw", {
