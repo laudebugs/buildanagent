@@ -18,3 +18,7 @@ src/content/docs/reference/changelog.md
 src/content/docs/reference/changelog-[0-9]*.md
 src/content/docs/reference/changelog.md.tmp
 src/content/docs/reference/changelog-[0-9]*.md.tmp
+
+# The error-code pages that src/error-codes/page.ts writes at build time
+src/content/docs/reference/error-codes.md
+src/content/docs/reference/error-codes/

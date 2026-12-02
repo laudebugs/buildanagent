@@ -118,6 +118,14 @@ The transform merges the changelogs by version, newest first. It drops four thin
 
 Page checks skip the generated pages, because their entries predate the prose rules. `test/changelog.test.ts` tests the transform on fixtures and on the real changelogs. `reference/glossary` and `reference/versioning-policy` are ordinary pages and follow every rule above.
 
+## The error codes are written beside each package
+
+Each package keeps its entries in `packages/<package>/docs/error-codes.md`: one `## \`code\`` heading for each member of the package's error-code union, then three paragraphs that start **What happened.**, **Why.** and **Fix.** Each paragraph is one line. **Why.** and **Fix.** may instead be a lead line that ends in a colon, followed by `- ` items of one line each, one cause or step for each item, so an entry with many causes keeps them all. A line break anywhere else, or a list in **What happened.**, fails the parser, because the table page shows that paragraph in a table cell.
+
+The folder is not in a package's `files`, so the entries stay out of the npm tarball and need no changeset. `src/error-codes/` reads the six files and writes `reference/error-codes.md`, a table of every code by package, and one page for each package under `reference/error-codes/`. `astro.config.mjs` calls `writeErrorCodePages()` next to the changelog, and the pages are not committed.
+
+Page checks skip the generated pages, as they skip the changelog. `test/error-codes.test.ts` takes their place. It reads each union from the package's `src/errors.ts` with the TypeScript API and fails when a member has no entry or an entry names no member, and it applies the banned-word, id, path and length rules to every entry. A list's lead line and each item count as a paragraph of their own for the length rules. To add a code, add it to the union and write its entry, in the union's order. A "Problems and fixes" entry links its code with `[\`code\`](/reference/error-codes/<package>/#code)`.
+
 ## Every page has a Markdown twin
 
 Each page is also served as plain Markdown, so an agent or a reader can take its text without the HTML around it. The twin of `/start/install/` is `/start/install.md`, and the home page's is `/index.md`. The build also writes `/llms.txt`, a list of every twin that follows [llmstxt.org](https://llmstxt.org), and `/llms-full.txt`, every twin joined in reading order, each after a `Source:` line with its address. Both use absolute addresses taken from `site` in `astro.config.mjs`.

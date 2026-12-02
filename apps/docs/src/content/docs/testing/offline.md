@@ -12,7 +12,7 @@ Start each test file with one import. It blocks every request to a host other th
 ```ts file="packages/sdk/examples/offline-setup.ts" region="setup"
 ```
 
-An adapter that tries to send a request anyway throws an error with the code `model_requests_disabled` before it sends anything.
+An adapter that tries to send a request anyway throws an error with the code [`model_requests_disabled`](/reference/error-codes/gateway/#model_requests_disabled) before it sends anything.
 
 ## Test a wire format with a mock transport
 

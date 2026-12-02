@@ -12,6 +12,7 @@ import { githubLink } from "./src/chrome.js";
 import { cspHeaders } from "./src/csp/integration.js";
 import { CODE_STYLE_OVERRIDES, codeThemes } from "./src/design/theme.js";
 import { SITE_ORIGIN, shareImageHead } from "./src/discoverability.js";
+import { writeErrorCodePages } from "./src/error-codes/page.js";
 import { exampleFile } from "./src/plugins/example-file.js";
 import { figureDirective } from "./src/plugins/figure.js";
 import { renderInputFiles } from "./src/plugins/render-inputs.js";
@@ -40,6 +41,8 @@ if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== digest) {
 
 // The changelog page is written from the packages' changelogs before any page is read, as the API reference is.
 writeChangelogPages();
+// The error-code pages are written from the packages' `docs/error-codes.md` files, the same way.
+writeErrorCodePages();
 
 // One TypeDoc plugin, sidebar group and sidebar topic for each package, from the package's own exports and TSDoc. The
 // pages are written under src/content/docs/reference/ at build time and are not committed.
