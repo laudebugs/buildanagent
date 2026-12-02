@@ -2,7 +2,12 @@
 
 **What happened.** A tool was refused before the run started.
 
-**Why.** The tool breaks a rule. Its name is not a string or does not fit the canonical rule. Its description is not a string, or `execute` is not a function. `exposure` is not `direct`, `deferred` or `hidden`, or `executionMode` is not `parallel` or `sequential`. `resourceKey` or `progressKey` is not a function. Its input schema is not draft 2020-12 or draft 7, does not compile, or a Standard Schema cannot describe it as JSON Schema. Or two tools share a name.
+**Why.** The tool breaks a rule:
+- Its name is not a string or does not fit the canonical rule.
+- Its description is not a string, or `execute` is not a function.
+- `exposure` is not `direct`, `deferred` or `hidden`, or `executionMode` is not `parallel` or `sequential`. `resourceKey` or `progressKey` is not a function.
+- Its input schema is not draft 2020-12 or draft 7, does not compile, or a Standard Schema cannot describe it as JSON Schema.
+- Two tools share a name.
 
 **Fix.** Read the message, which names the tool and the field. Rename or repair the tool. A `resourceKey` function that throws, or returns anything but a string, throws this code when the tool is called.
 
@@ -18,7 +23,13 @@
 
 **What happened.** `run()` or `continueRun()`, or a helper next to them, refused an option.
 
-**Why.** An option has the wrong type or range. The model is not from `createModel()`. `maxSteps`, `turnRetries`, `turnRetryDelayMs`, `budgetUsd`, `depth` or `maxDepth` is out of range. `signer`, `sleep`, an observer or an interceptor is not what it must be. `app` has no canonical JSON form. A steering message is empty. Or `continueRun()` got a context it cannot resume, such as two pending requests with one id.
+**Why.** An option has the wrong type or range:
+- The model is not from `createModel()`.
+- `maxSteps`, `turnRetries`, `turnRetryDelayMs`, `budgetUsd`, `depth` or `maxDepth` is out of range.
+- `signer`, `sleep`, an observer or an interceptor is not what it must be.
+- `app` has no canonical JSON form.
+- A steering message is empty.
+- `continueRun()` got a context it cannot resume, such as two pending requests with one id.
 
 **Fix.** The message names the option. Pass a model from `createModel()`, keep numbers in range, and give `app` plain JSON. For `continueRun()`, pass the `context` that the earlier run returned, unedited.
 
@@ -42,7 +53,11 @@
 
 **What happened.** An interceptor returned something its hook does not allow, and the run threw.
 
-**Why.** A hook broke its return rule. `beforeToolCall` returned no decision, a decision other than `allow`, `deny` or `ask`, `deny` without a reason, or a replacement input that the tool's schema rejects. `beforeModelCall` returned a stop or patch with a wrong field, or `activeTools` that names a tool the run lacks. `afterModelCall` returned a message that is not an assistant message, and `afterToolCall` returned content that is not a list of text and image blocks.
+**Why.** A hook broke its return rule:
+- `beforeToolCall` returned no decision, a decision other than `allow`, `deny` or `ask`, `deny` without a reason, or a replacement input that the tool's schema rejects.
+- `beforeModelCall` returned a stop or patch with a wrong field, or `activeTools` that names a tool the run lacks.
+- `afterModelCall` returned a message that is not an assistant message.
+- `afterToolCall` returned content that is not a list of text and image blocks.
 
 **Fix.** Return what the hook's type states. The message names the hook and the field.
 
@@ -74,7 +89,7 @@
 
 **What happened.** A `ScriptedModel` was called more often than its script allows.
 
-**Why.** Each call takes the next response in the script. The code under test made more model calls than the script lists, which is a `UnexpectedModelCallError`.
+**Why.** Each call takes the next response in the script. The code under test made more model calls than the script lists, which is an `UnexpectedModelCallError`.
 
 **Fix.** Add the missing response to the script, or fix the code under test so it makes the calls you meant. See [test with ScriptedModel](/testing/scripted-model/).
 

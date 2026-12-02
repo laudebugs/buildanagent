@@ -2,7 +2,12 @@
 
 **What happened.** A write outcome was refused when it was built, before anything was recorded.
 
-**Why.** The outcome breaks a rule. Its `reason` is not upper snake case of 63 characters or fewer, or its `operation` starts or ends with a space. A text field is blank. The kind is unknown. A kind lists effects it cannot have. Or `retry` is a value the kind does not allow, such as `same_key` with no `effectKey`.
+**Why.** The outcome breaks a rule:
+- Its `reason` is not upper snake case of 63 characters or fewer, or its `operation` starts or ends with a space.
+- A text field is blank.
+- The kind is unknown.
+- A kind lists effects it cannot have.
+- `retry` is a value the kind does not allow, such as `same_key` with no `effectKey`.
 
 **Fix.** Read the message, which names the field and the kind. Give `reason` a value such as `PAYMENT_DECLINED`, and give each text field real content. A failed write is an outcome you build with the right kind, never a thrown error.
 
@@ -10,7 +15,9 @@
 
 **What happened.** The package could not hash a tool input, or a tool's context failed its schema.
 
-**Why.** Two things throw this code. The input has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance. Or a tool's context fails its `contextSchema` in the AI SDK adapter.
+**Why.** Two things throw this code:
+- The input has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance.
+- A tool's context fails its `contextSchema` in the AI SDK adapter.
 
 **Fix.** For a hashing failure, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
 
@@ -81,7 +88,10 @@
 
 **What happened.** A guarded write's scope, business key or options were refused.
 
-**Why.** An effect scope is not an object or has a blank field. A business key is blank. Or the options are wrong: a blank `operation`, an unknown `dedupe`, `dedupe: "reconcile"` with no `reconcile` hook, `dedupe: "unknown_only"` with one, or a `leaseMs` that is not a positive integer.
+**Why.** These are the causes:
+- An effect scope is not an object or has a blank field.
+- A business key is blank.
+- The options are wrong: a blank `operation`, an unknown `dedupe`, `dedupe: "reconcile"` with no `reconcile` hook, `dedupe: "unknown_only"` with one, or a `leaseMs` that is not a positive integer.
 
 **Fix.** Fix the field the message names. A write that dedupes by `reconcile` needs the hook, and one that dedupes by `unknown_only` must not have it.
 

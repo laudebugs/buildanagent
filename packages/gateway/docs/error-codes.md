@@ -18,7 +18,10 @@
 
 **What happened.** The gateway refused an option you passed.
 
-**Why.** Three things throw this code. `createModel()` got something that is not an adapter object, such as a bare model id, or a retry setting that is not a non-negative integer. A tool-name rule is malformed: its length limit is not an integer above 9, its characters are not a plain character class or leave out `_`, `0-9` or `a-f`, or a range joins unlike characters. A mock was set up wrongly: `mockTransport()` got an unknown wire API, or `startMockServer()` was asked to bind to an address that is not loopback.
+**Why.** Three things throw this code:
+- `createModel()` got something that is not an adapter object, such as a bare model id, or a retry setting that is not a non-negative integer.
+- A tool-name rule is malformed: its length limit is not an integer above 9, its characters are not a plain character class or leave out `_`, `0-9` or `a-f`, or a range joins unlike characters.
+- A mock was set up wrongly: `mockTransport()` got an unknown wire API, or `startMockServer()` was asked to bind to an address that is not loopback.
 
 **Fix.** Read the message, which names the function and the field. Pass an adapter object such as `anthropic({ apiKey })`, correct the rule or the setting, or bind the mock server to `127.0.0.1`, another `127.0.0.0/8` address or `::1`.
 
@@ -58,7 +61,7 @@
 
 **What happened.** `assertStreamContract()` found an event that breaks the stream rule, and threw a `StreamContractError`.
 
-**Why.** The rule needs `start` first, once; each content index to go from `start` through `delta` events to `end` with one kind per index; and exactly one `done` or `error` event last. A retry is allowed only before any output. The message gives the event's position.
+**Why.** A stream must open with `start` once, take each content index from `start` through `delta` events to `end` with one kind per index, and close with exactly one `done` or `error` event. A retry is allowed only before any output. The message gives the event's position.
 
 **Fix.** Fix the adapter or test model that produced the stream. Read `position` on the error to find the first event that broke the rule.
 

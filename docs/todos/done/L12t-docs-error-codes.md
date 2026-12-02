@@ -74,7 +74,7 @@ L12's split table and a "L12t progress" paragraph, the plan's count of L12 sub-t
 ## Risks and open questions
 
 - Each entry claims a cause. Every claim is checked against the code that throws the code, and the outcome records it.
-- **Owner decision (judgment call):** `ModelErrorCode` and `RecordingErrorCode` get no entries of their own; see the Outcome. Reverse it by adding an entry file section and widening the test.
+- **Owner decision (judgment call):** `ModelErrorCode` and `RecordingErrorCode` get no entries of their own; see the Outcome. Reverse it by adding an entry to the source file and widening the test.
 - The generated pages are not committed, as the changelog's are not, so a page can pass the build and fail a rule. The test applies the prose rules to the source files directly.
 
 ## Definition of done
@@ -83,5 +83,5 @@ L12's split table and a "L12t progress" paragraph, the plan's count of L12 sub-t
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and the docs tests pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed
+- [x] Code review run on the pull request in three rounds (high: 13 findings, medium: 10, low: 8), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed (25 findings, all fixed)

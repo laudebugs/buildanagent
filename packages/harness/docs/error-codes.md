@@ -2,7 +2,7 @@
 
 **What happened.** A sandbox backend could not start, so no command or file call ran.
 
-**Why.** The message names the backend and the reason it cannot run, such as a missing runtime or a service that is down. This is a `SandboxUnavailableError`.
+**Why.** The message names the backend and the reason it cannot run, such as a missing runtime or a service that is down. The error is a `SandboxUnavailableError`.
 
 **Fix.** Install or start what the message names, such as the Docker daemon, or pick a backend this host supports. A conformance run reports a backend in this state as skipped.
 
@@ -10,7 +10,7 @@
 
 **What happened.** The sandbox policy refused a file read or a file write.
 
-**Why.** The error carries a `denial` with the kind (`filesystem_read` or `filesystem_write`), the target and the reason. The built-in tools return it to the model as an error result. It is a `SandboxDeniedError`, thrown for these causes:
+**Why.** The error carries a `denial` with the kind (`filesystem_read` or `filesystem_write`), the target and the reason. The built-in tools return it to the model as an error result. The error is a `SandboxDeniedError`, thrown for these causes:
 - The path is outside `readRoots` or `writeRoots`, or a link leads outside them.
 - A write targets a `denyWrite` folder, a path the backend keeps read-only, or a protected file.
 - The operating system refused the call.
@@ -41,7 +41,7 @@
 
 **What happened.** A call to a sandbox failed for a reason that is neither a missing file nor a policy denial.
 
-**Why.** A hosted backend's own call failed: a command ran and exited with an error, the service could not be reached, or a sandbox could not be deleted. The local backends throw it too. A file is larger than the size cap, a path is not a regular file, or the operating system gave another error. The message names the call, and `cause` holds the backend's error with secrets removed.
+**Why.** A hosted backend's own call failed: a command ran and exited with an error, the service could not be reached, or a sandbox could not be deleted. The local backends throw it too: a file is larger than the size cap, a path is not a regular file, or the operating system gave another error. The message names the call, and `cause` holds the backend's error with secrets removed.
 
 **Fix.** Read the message and `cause`. Retry if a hosted service was unreachable, and delete a sandbox that could not be deleted in the provider's dashboard, as the message says. For a local file call, use a file under the size cap and a regular file.
 
@@ -49,7 +49,7 @@
 
 **What happened.** A backend gave back a sandbox whose policy differs from the one you asked for, and the harness refused it.
 
-**Why.** After it provisioned or resumed a sandbox, the harness read the policy back and found a difference. The error names the field: `readRoots`, `writeRoots`, `network.allow`, `network.deny`, `stops`, `readBack` or `settings`. It never names a path or host. After `provision()` the sandbox is disposed before the error is thrown. After `resumeSandbox()` the sandbox is left running, and you decide whether to dispose it. This is a `SandboxPolicyMismatchError`.
+**Why.** After it provisioned or resumed a sandbox, the harness read the policy back and found a difference. The error names the field: `readRoots`, `writeRoots`, `network.allow`, `network.deny`, `stops`, `readBack` or `settings`. It never names a path or host. After `provision()` the sandbox is disposed before the error is thrown. After `resumeSandbox()` the sandbox is left running, and you decide whether to dispose it. The error is a `SandboxPolicyMismatchError`.
 
 **Fix.** Check that the backend supports every part of the policy you set. Use a policy the backend can enforce, or a different backend. After a failed resume, dispose the sandbox yourself unless you mean to keep it.
 
@@ -57,7 +57,7 @@
 
 **What happened.** A sandbox was asked to do something its backend cannot do.
 
-**Why.** The backend lacks the capability, such as resume, snapshot or pause, and the error names the capability and the backend's tier. This is a `SandboxUnsupportedError`.
+**Why.** The backend lacks the capability, such as resume, snapshot or pause, and the error names the capability and the backend's tier. The error is a `SandboxUnsupportedError`.
 
 **Fix.** Choose a backend that supports the capability. A retry on the same backend gives the same error.
 
@@ -65,7 +65,7 @@
 
 **What happened.** A hosted backend refused to start a sandbox because a secret its egress rules name does not exist.
 
-**Why.** An egress rule names a credential whose secret is not set on the backend. Starting the sandbox would send requests without the credential, so the backend starts none. This is a `SandboxSecretUnresolvedError`; the message names the secret and the credential.
+**Why.** An egress rule names a credential whose secret is not set on the backend. Starting the sandbox would send requests without the credential, so the backend starts none. The error is a `SandboxSecretUnresolvedError`; the message names the secret and the credential.
 
 **Fix.** Create the secret on the backend under the name the message gives, then start the sandbox again.
 
@@ -87,7 +87,7 @@
 
 **What happened.** A Vercel sandbox was not provisioned, because a credential an egress route names could not be read.
 
-**Why.** The host's `secret` function could not supply the credential, or what it supplied cannot be used as a header value. This is a `VercelSecretError`. The error names the credential and the reason, never its value.
+**Why.** The host's `secret` function could not supply the credential, or what it supplied cannot be used as a header value. The error is a `VercelSecretError`. The error names the credential and the reason, never its value.
 
 **Fix.** Make the credential available to the `secret` function, and give it a value that is valid in a header. Then provision the sandbox again.
 
@@ -95,7 +95,12 @@
 
 **What happened.** An egress policy, route or allow list was refused before any sandbox started.
 
-**Why.** An entry cannot be used as written. An allow-list entry is not a host name such as `example.com` or `*.example.com`, or has a bad port. A route name is unusable or used twice. A route lacks its methods or its `secret` function, or carries its credential in a header that is not allowed. A git route uses a header other than `authorization`, methods other than `GET` and `POST`, or a host that is also on the allow list or in another route. A hosted backend that matches hosts as written refuses wildcards, upper case and ports.
+**Why.** An entry cannot be used as written:
+- An allow-list entry is not a host name such as `example.com` or `*.example.com`, or has a bad port.
+- A route name is unusable or used twice.
+- A route lacks its methods or its `secret` function, or carries its credential in a header that is not allowed.
+- A git route uses a header other than `authorization`, methods other than `GET` and `POST`, or a host that is also on the allow list or in another route.
+- A hosted backend that matches hosts as written refuses wildcards, upper case and ports.
 
 **Fix.** Read the message, which names the entry. Write hosts as plain lower-case names, and give each route a unique name, its methods and a `secret` function. See [the sandbox page](/harness/sandbox/).
 
@@ -119,7 +124,11 @@
 
 **What happened.** `spawnEnv()` refused a name or a value for a child process's environment.
 
-**Why.** Four things throw this code. A name is not a valid variable name, or a value is not a string or holds a NUL character. An `allow` name is reserved (`PATH`, `HOME`, `TMPDIR` or `LANG`), because the function always sets those. An `allow` name changes what a program loads, such as `NODE_OPTIONS` or `LD_PRELOAD`. Or an `allow` name looks like a credential: a part of it is `KEY`, `TOKEN`, `SECRET` or `PASSWORD`, or it is a connection string such as `DATABASE_URL`.
+**Why.** Four things throw this code:
+- A name is not a valid variable name, or a value is not a string or holds a NUL character.
+- An `allow` name is reserved (`PATH`, `HOME`, `TMPDIR` or `LANG`), because the function always sets those.
+- An `allow` name changes what a program loads, such as `NODE_OPTIONS` or `LD_PRELOAD`.
+- An `allow` name looks like a credential: a part of it is `KEY`, `TOKEN`, `SECRET` or `PASSWORD`, or it is a connection string such as `DATABASE_URL`.
 
 **Fix.** Read the message, which names the variable. A credential or loader name cannot be copied from the parent through `allow`. If the child needs it, pass it in `extra`, which holds values you write yourself. A project's MCP config that names such a variable fails differently, with `invalid_mcp_config`.
 
@@ -127,7 +136,7 @@
 
 **What happened.** A tool registry refused a tool because its name is already taken.
 
-**Why.** A tool or an alias already holds the name, or an extension's tool has the name of a registered tool. This is a `DuplicateToolError`, and its `toolName` field names the tool. The message adds why.
+**Why.** A tool or an alias already holds the name, or an extension's tool has the name of a registered tool. The error is a `DuplicateToolError`, and its `toolName` field names the tool. The message adds why.
 
 **Fix.** Rename the new tool, or remove the one that holds the name. Give each extension tool a unique name. See [extensions](/harness/extensions/).
 
@@ -151,7 +160,7 @@
 
 **What happened.** The permission setup was refused before any call.
 
-**Why.** An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. This is a `PermissionConfigError`. A quorum whose number of approvers is not a whole number of at least 1 throws this code too.
+**Why.** An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. The error is a `PermissionConfigError`. A quorum whose number of approvers is not a whole number of at least 1 throws this code too.
 
 **Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Give a quorum a whole number of approvers. See [permissions](/harness/permissions/).
 
@@ -206,7 +215,11 @@
 
 **What happened.** A turn was refused before it started, or a hook broke a rule in the middle of one.
 
-**Why.** The turn's options cannot be used. A tool allowlist names a tool that is not registered. A hook changed the model inside a turn. The session waits on tool calls that have no result, so another turn cannot start. Or a re-run starts from an entry that follows calls with no result.
+**Why.** The turn's options cannot be used:
+- A tool allowlist names a tool that is not registered.
+- A hook changed the model inside a turn.
+- The session waits on tool calls that have no result, so another turn cannot start.
+- A re-run starts from an entry that follows calls with no result.
 
 **Fix.** Read the message. Register the tool or fix the allowlist. Set `TurnOptions.model` for the next turn rather than changing the model in a hook. Resolve the waiting calls first, or pass `history`, and re-run from an entry that follows finished calls.
 
@@ -328,7 +341,7 @@
 
 **What happened.** An escalation or one of its calls was refused.
 
-**Why.** An approval policy is not `on-request`, `granular` or `never`. A granular policy has no rules, or a rule is unusable. Escalation rules are given to a policy that is not granular. There is no permission pipeline to decide a rerun again, or the escalation asks for an edge its table does not list.
+**Why.** An approval policy is not `on-request`, `granular` or `never`. A granular policy has no rules, or a rule is unusable. Escalation rules are given to a policy that is not granular. No permission pipeline exists to decide a rerun again, or the escalation asks for an edge its table does not list.
 
 **Fix.** Read the message. Use one of the three policies, give a granular policy a non-empty list of rules, and create the escalation from the approvals `createApprovals()` made.
 
@@ -352,7 +365,9 @@
 
 **What happened.** The store refused a write because the session files are not in the state the write expects.
 
-**Why.** Two things throw this code. An append found the log not as the caller expected: `expectedLastId` is stale, an entry id is already stored with different content, or a batch is partly stored out of order. Nothing is written. This is a `ConflictError`. Or a purge was refused because other files continue a file that the purge would delete. A retention run raises it too, and keeps the session, when a file was written during the run.
+**Why.** Two things throw this code:
+- An append found the log not as the caller expected: `expectedLastId` is stale, an entry id is already stored with different content, or a batch is partly stored out of order. Nothing is written. The error is a `ConflictError`.
+- A purge was refused because other files continue a file that the purge would delete. A retention run raises it too, and keeps the session, when a file was written during the run.
 
 **Fix.** For an append, reload the log and decide again, as a caller that lost a race does. If it repeats, look for a second writer that holds no lock. For a purge, purge the files the message lists first.
 
@@ -360,7 +375,7 @@
 
 **What happened.** The store refused an entry because it is too big.
 
-**Why.** The entry's JSON is over the store's size bound, 64 KiB unless the store sets another. This is an `EntryTooLargeError`, and the message gives the size and the bound.
+**Why.** The entry's JSON is over the store's size bound, 64 KiB unless the store sets another. The error is an `EntryTooLargeError`, and the message gives the size and the bound.
 
 **Fix.** Spill large content to a file and keep a reference to it in the entry, as the message says. See [context](/harness/context/).
 
@@ -392,7 +407,12 @@
 
 **What happened.** A session log, pointer or archive is damaged, or a check on a rewritten file failed.
 
-**Why.** A log file has a bad line that ends in a newline. Only a last line without a newline, torn by a crash, is tolerated. A hosted store's row is unusable, or a session pointer or an archive cannot be read. The entries or files of a session form a cycle. A migrated or purged file does not match what was written, so the pointer stays or the purge stops. Retention found an archive that differs from the live file, or a live file that changed while it was archived. It keeps the original in both cases.
+**Why.** A session file is damaged or fails a check, for one of these causes:
+- A log file has a bad line that ends in a newline. Only a last line without a newline, torn by a crash, is tolerated.
+- A hosted store's row is unusable, or a session pointer or an archive cannot be read.
+- The entries or files of a session form a cycle.
+- A migrated or purged file does not match what was written, so the pointer stays or the purge stops.
+- Retention found an archive that differs from the live file, or a live file that changed while it was archived. It keeps the original in both cases.
 
 **Fix.** Read the message, which names the file and the line, row or file. For a damaged log or pointer, restore it from a backup. After a failed migrate, purge or archive check, read what the message says was kept before you run the operation again. A change during archiving means the file was written during the run and the original was kept, so a restore is not needed.
 
@@ -442,7 +462,7 @@
 
 **What happened.** An MCP server did not connect.
 
-**Why.** The server did not start, did not finish the handshake in time, or closed before it did. The manager can also be closed while a server connects. This is an `McpError`, and its `server` field names the server.
+**Why.** The server did not start, did not finish the handshake in time, or closed before it did. The manager can also be closed while a server connects. The error is an `McpError`, and its `server` field names the server.
 
 **Fix.** Run the server's command yourself to see why it fails, and check its path, arguments and environment. Raise the timeout if it starts slowly.
 
@@ -450,7 +470,7 @@
 
 **What happened.** The harness registered none of an MCP server's tools.
 
-**Why.** The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`. These are the causes:
+**Why.** The harness refuses the whole list, not only the bad tool. The error is an `McpError`. These are the causes:
 - The tool list could not be read, or it runs past the page limit of 8 pages.
 - The list holds two tools with one name, or more tools than `maxTools`.
 - The registry already holds tools from the same `mcp:<server>` source, for example when two managers on one registry use one server name.
@@ -465,15 +485,15 @@
 
 **What happened.** An MCP tool call ended without a result.
 
-**Why.** The server's channel closed, the call timed out, the server asked for input, or it answered with an error. A tool that is new or changed since it was pinned is disabled until a person approves it, and calling it fails this way too. This is an `McpError`.
+**Why.** The server's channel closed, the call timed out, the server asked for input, or it answered with an error. A tool that is new or changed since it was pinned is disabled until a person approves it, and calling it fails this way too. The error is an `McpError`.
 
-**Fix.** Read the message and the server's output. Restart a server that closed. A tool disabled for a changed definition stays so until a person approves it.
+**Fix.** Read the message and the server's output. Restart a server that closed. A tool disabled for a changed definition stays disabled until a person approves it.
 
 ## `invalid_memory_options`
 
 **What happened.** The memory extension was refused its settings.
 
-**Why.** The project root is not an absolute path, in `memoryExtension()` or `fileMemoryFiles()`.
+**Why.** In `memoryExtension()` or `fileMemoryFiles()`, the project root is not an absolute path.
 
 **Fix.** Pass an absolute path to the project root.
 

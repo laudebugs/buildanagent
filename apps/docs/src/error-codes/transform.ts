@@ -21,7 +21,7 @@ export interface ErrorPage {
 
 const LABELS = ["What happened.", "Why.", "Fix."] as const;
 
-/** The `-` list items of a paragraph's lines after its first line, or `undefined` when the paragraph is one line. */
+/** A list item: a dash, a space and text. */
 const BULLET = /^- \S/;
 
 /** The blocks of prose in a paragraph: its one line, or its lead line and then each list item. */
@@ -135,9 +135,9 @@ function tablePage(sources: readonly Source[]): ErrorPage {
     );
   }
   lines.push(
-    "## Two narrower unions",
+    "## Two unions have no entries of their own",
     "",
-    "The gateway's `ModelErrorCode` and the SDK's `RecordingErrorCode` have no entries of their own. `ModelErrorCode` is the field `code` on a failed model message, and no error class carries it, so nothing is thrown with it. Its one member, `thinking_prefix_mismatch`, says the provider rejected a reasoning block because the transcript before it changed. `RecordingErrorCode` is a subset of the SDK's codes, `invalid_recording`, `recording_expired` and `recording_mismatch`, which the SDK page covers.",
+    "The gateway's `ModelErrorCode` and the SDK's `RecordingErrorCode` have no entries of their own. `ModelErrorCode` is the field `code` on a failed model message, and no error class carries it, so nothing is thrown with it. Its one member, `thinking_prefix_mismatch`, means the provider rejected a reasoning block because the transcript before it changed. `RecordingErrorCode` is a subset of the SDK's codes: `invalid_recording`, `recording_expired` and `recording_mismatch`. The SDK page covers them.",
     "",
     `Next, see [the ${ERROR_PACKAGES[0]?.label.toLowerCase()} error codes](/${ERROR_PACKAGES[0]?.slug}/).`,
     "",
