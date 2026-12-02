@@ -12,19 +12,31 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The folders under which a path names a machine: a home, a temporary folder, or a CI runner's workspace. */
+const HOME = String.raw`(?:Users|home|root)/[\w.@-]+/`;
+const SCRATCH = String.raw`(?:tmp|private/(?:tmp|var)|var/folders|run/user|mnt|builds|__w|github/workspace|opt/(?:homebrew|hostedtoolcache))/[\w.@~-]`;
+
 /**
  * What makes an output differ between machines or runs, and how the failure names it. Each pattern is narrow enough
- * that the example's own fixed values pass: the sandbox example's policy names `/opt/tool-cache`, so only the `/opt`
- * folders a machine installs tools in count, and a cache lifetime such as `"5m"` is no duration.
+ * that the examples' own fixed values pass. A path counts only from its root, so `/work/tmp/x` passes, and a home
+ * folder only with a folder below it, so `see /home/page` passes. The sandbox example's policy names `/opt/tool-cache`,
+ * so only the `/opt` folders a machine installs tools in count, and a cache lifetime such as `"5m"` is no duration.
  */
 const UNSTABLE: readonly (readonly [RegExp, string])[] = [
-  [/\/(?:Users|home|root|tmp|private|var\/folders|run\/user|opt\/(?:homebrew|hostedtoolcache))\//, "a machine's path"],
+  [new RegExp(String.raw`(?<![\w/.~-])/(?:${HOME}|${SCRATCH})`), "a machine's path"],
   [/(?<![\w\\])[A-Za-z]:\\/, "a Windows path"],
-  [/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, "a timestamp"],
+  [/\b\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/, "a timestamp"],
+  [/\b\d{2}:\d{2}:\d{2}\b/, "a clock time"],
+  [
+    /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}\b/,
+    "a date",
+  ],
   // Unix time in seconds or milliseconds, from 2017 to 2033, standing alone.
   [/(?<![\d.,])1[5-9]\d{8}(?:\d{3})?(?![\d.,])/, "a Unix time"],
   [/"\w*(?:[Tt]ime|[Dd]uration|[Ee]lapsed|[Ll]atency|At|Ms)"\s*:\s*-?\d/, "a time value"],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i, "a UUID"],
+  // Short units such as `3 s` are refused on purpose, though a fixed value can look the same: a missed measured time
+  // costs more than rewording a fixed one.
   [/\b\d+(?:\.\d+)? ?(?:ms|s|secs?|seconds?|mins?|minutes?)\b/, "a duration"],
 ];
 

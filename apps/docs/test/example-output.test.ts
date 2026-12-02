@@ -60,7 +60,7 @@ function writtenBy(name: string): Set<string> {
   return new Set(
     readdirSync(dir, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".ts"))
-      .flatMap((file) => [...writtenOutputs(readFileSync(join(dir, file), "utf8"))]),
+      .flatMap((file) => [...writtenOutputs(readFileSync(join(dir, file), "utf8"), `packages/${name}/test/${file}`)]),
   );
 }
 
@@ -112,41 +112,82 @@ test("every committed output file is written by a test of its package that alway
 });
 
 const CALL = 'checkExampleOutput(new URL("../examples/output/order-agent.txt", import.meta.url), text)';
+const TEST_FILE = "packages/sdk/test/examples.test.ts";
+const written = (source: string) => [...writtenOutputs(source, TEST_FILE)];
 
-test("a checkExampleOutput() call inside a test that always runs writes its file", () => {
-  assert.deepEqual([...writtenOutputs(`test("a", () => { ${CALL}; });`)], ["order-agent"]);
-  assert.deepEqual([...writtenOutputs(`it("a", async () => { await x; ${CALL}; });`)], ["order-agent"]);
+test("a checkExampleOutput() statement directly in a plain test writes its file", () => {
+  for (const source of [
+    `test("a", () => { ${CALL}; });`,
+    `it("a", async () => { await x; ${CALL}; });`,
+    `test("a", async () => { await ${CALL}; });`,
+    `test("a", () => ${CALL});`,
+    `test.each([1])("a", () => { ${CALL}; });`,
+    `describe("all", () => { test("a", () => { ${CALL}; }); });`,
+    'test("a", () => { checkExampleOutput("packages/sdk/examples/output/order-agent.txt", text); });',
+  ]) {
+    assert.deepEqual(written(source), ["order-agent"], source);
+  }
 });
 
-test("a call in a skipped, todo or conditional test, or under an if, writes nothing", () => {
+test("a call in a test with a modifier, or in a skipped group, writes nothing", () => {
+  for (const modifier of ["skip", "todo", "only", "fails", "skipIf(ci)", "runIf(local)", "concurrent"]) {
+    const source = `test.${modifier}("a", () => { ${CALL}; });`;
+    assert.deepEqual(written(source), [], source);
+  }
+  assert.deepEqual(written(`describe.skip("all", () => { test("a", () => { ${CALL}; }); });`), []);
+});
+
+test("a call nested in any other statement, expression or function inside the test writes nothing", () => {
   for (const source of [
-    `test.skip("a", () => { ${CALL}; });`,
-    `test.todo("a", () => { ${CALL}; });`,
-    `it.skipIf(ci)("a", () => { ${CALL}; });`,
-    `test.runIf(local)("a", () => { ${CALL}; });`,
-    `describe.skip("all", () => { test("a", () => { ${CALL}; }); });`,
     `test("a", () => { if (flag) ${CALL}; });`,
     `test("a", () => (flag ? ${CALL} : undefined));`,
+    `test("a", () => { flag && ${CALL}; });`,
+    `test("a", () => { for (const x of list) ${CALL}; });`,
+    `test("a", () => { while (more()) { ${CALL}; } });`,
+    `test("a", () => { try { ${CALL}; } catch {} });`,
+    `test("a", () => { const later = () => { ${CALL}; }; });`,
+    `test("a", () => { if (done) return; ${CALL}; });`,
+    `test("a", () => { return; ${CALL}; });`,
     `${CALL};`,
   ]) {
-    assert.deepEqual([...writtenOutputs(source)], [], source);
+    assert.deepEqual(written(source), [], source);
+  }
+});
+
+test("a call through an alias, a helper, a variable or a template path writes nothing", () => {
+  for (const source of [
+    `const check = checkExampleOutput; test("a", () => { check(new URL("../examples/output/order-agent.txt", import.meta.url), t); });`,
+    'test("a", () => { checkExampleOutput(path, text); });',
+    // A template path, written in two parts so the linter reads no placeholder in a plain string.
+    'test("a", () => { checkExampleOutput(`../examples/output/$' + "{name}.txt`, text); });",
+    `beforeAll(() => { ${CALL}; });`,
+  ]) {
+    assert.deepEqual(written(source), [], source);
+  }
+});
+
+test("a path into another package's output folder writes nothing", () => {
+  for (const path of [
+    "packages/cli/examples/output/order-agent.txt",
+    "../../cli/examples/output/order-agent.txt",
+    "../examples/order-agent.txt",
+  ]) {
+    const source = `test("a", () => { checkExampleOutput(new URL("${path}", import.meta.url), text); });`;
+    assert.deepEqual(written(source), [], path);
   }
 });
 
 test("a stray string that holds an output's name writes nothing", () => {
   const source =
     'const name = "quick-start"; const path = "../examples/output/quick-start.txt"; test("quick-start", f);';
-  assert.deepEqual([...writtenOutputs(source)], []);
+  assert.deepEqual(written(source), []);
 });
 
 test("the book-example runner's outputs option writes its files, unless the call may not run", () => {
   const define = 'defineBookExamples({ packageDir, tempPrefix: "gateway", outputs: ["02-stream-usage"] })';
-  assert.deepEqual([...writtenOutputs(`${define};`)], ["02-stream-usage"]);
-  assert.deepEqual([...writtenOutputs(`if (flag) ${define};`)], []);
-  assert.deepEqual(
-    [...writtenOutputs('defineBookExamples({ packageDir, tempPrefix: "x" }); const a = "02-stream-usage";')],
-    [],
-  );
+  assert.deepEqual(written(`${define};`), ["02-stream-usage"]);
+  assert.deepEqual(written(`if (flag) ${define};`), []);
+  assert.deepEqual(written('defineBookExamples({ packageDir, tempPrefix: "x" }); const a = "02-stream-usage";'), []);
 });
 
 test("each quick start, and at least one other page for each package, shows an output", () => {
@@ -245,6 +286,15 @@ test("an output file that is a regular file inside its package reads", () => {
   assert.equal(outputSource("packages/demo/examples/output/real.txt", fakeRepo), "ok");
 });
 
+test("a missing output or example file fails with a message that names it", () => {
+  assert.throws(() => outputSource("packages/demo/examples/output/gone.txt", fakeRepo), {
+    message: "packages/demo/examples/output/gone.txt, which a fence names, does not exist",
+  });
+  assert.throws(() => exampleSource({ file: "packages/demo/examples/gone.ts" }, fakeRepo), {
+    message: "packages/demo/examples/gone.ts, which a fence names, does not exist",
+  });
+});
+
 test("an output file that is a symbolic link is refused", () => {
   assert.throws(() => outputSource("packages/demo/examples/output/link.txt", fakeRepo), /symbolic link/);
 });
@@ -270,13 +320,34 @@ test("the output check refuses values that change between machines or runs, and 
     '"startedAt":5': "a time value",
     '"durationMs": 12': "a time value",
     "a7d945c8-8de8-4c16-8455-8b9a7d5597aa": "a UUID",
+    "/tmp/sdk-book-x1/a.ts": "a machine's path",
+    "/github/workspace/packages": "a machine's path",
+    "/__w/buildanagent/x": "a machine's path",
+    "/mnt/data/x": "a machine's path",
+    "/builds/group/x": "a machine's path",
+    "2026-12-02 06:16": "a timestamp",
+    "at 06:16:12 today": "a clock time",
+    "Mon Dec 2 2026": "a date",
+    "Tuesday, December 2": "a date",
     "took 12 ms": "a duration",
+    "took 3 s": "a duration",
     "took 1.2s": "a duration",
     "in 3 seconds": "a duration",
     "after 2 min": "a duration",
   };
   for (const [text, what] of Object.entries(refused)) assert.equal(unstableValue(text), what, text);
-  for (const text of ["/opt/tool-cache", '{"5m":0,"1h":0}', "costs $0.0054 (0.0054)", "3 tests fail", "5400000"]) {
+  for (const text of [
+    "/opt/tool-cache",
+    "/work/tmp/x",
+    "see /home/page",
+    "/work/shop",
+    "https://example.com/tmp/x",
+    "deliver it on Friday.",
+    '{"5m":0,"1h":0}',
+    "costs $0.0054 (0.0054)",
+    "3 tests fail",
+    "5400000",
+  ]) {
     assert.equal(unstableValue(text), undefined, text);
   }
 });

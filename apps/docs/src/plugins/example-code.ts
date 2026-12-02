@@ -49,14 +49,23 @@ export function parseOutputRef(meta: string | null | undefined): string | undefi
 /** Whether `path` is `dir` or sits under it. */
 const isInside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
 
+/** The real path of `file`, a path from `root`, with a message that names the file when it does not exist. */
+function realPathOf(root: string, file: string): string {
+  try {
+    return realpathSync(resolve(root, file.split("/").join(sep)));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    throw new Error(`${file}, which a fence names, does not exist`);
+  }
+}
+
 /**
  * Reads `file`, a path from `root`, after checking that the file it reaches stays under `within`, a folder below
  * `root`. A path's text can name a file inside the repository while a symbolic link on the way leads outside it, so the
  * check reads the real path, with every link resolved.
  */
 function readInside(root: string, file: string, within: string): string {
-  const path = resolve(root, file.split("/").join(sep));
-  const real = realpathSync(path);
+  const real = realPathOf(root, file);
   const folder = realpathSync(resolve(root, within.split("/").join(sep)));
   if (!isInside(real, folder)) throw new Error(`${file} leads outside ${within}/ through a symbolic link`);
   return readFileSync(real, "utf8");
@@ -70,6 +79,8 @@ function readInside(root: string, file: string, within: string): string {
 export function outputSource(file: string, root = REPO_ROOT): string {
   const pkg = OUTPUT_PATH.exec(file)?.[1];
   if (pkg === undefined) throw new Error(`${file} is not a .txt file under a package's examples/output/ folder`);
+  // Checked first, so a missing file gets the message that names it rather than lstat's own error.
+  realPathOf(root, file);
   if (lstatSync(resolve(root, file.split("/").join(sep))).isSymbolicLink()) {
     throw new Error(`${file} is a symbolic link; an output file must be the file the test wrote`);
   }
