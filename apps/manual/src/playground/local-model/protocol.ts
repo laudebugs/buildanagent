@@ -65,7 +65,8 @@ function isMessage(value: unknown): value is ChatMessage {
       return isContent(value.content);
     case "assistant":
       return (
-        (value.content === null || isText(value.content)) &&
+        // A replayed assistant message may carry its text as parts, as the OpenAI Agents SDK sends one.
+        (value.content === null || isContent(value.content)) &&
         optional(value.tool_calls, (calls) => Array.isArray(calls) && calls.every(isToolCall))
       );
     case "tool":

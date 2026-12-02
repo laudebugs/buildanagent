@@ -83,6 +83,30 @@ export function closesSheet(distance: number, elapsed: number): boolean {
   return distance >= SHEET_FLICK_MIN && elapsed > 0 && distance / elapsed >= SHEET_CLOSE_SPEED;
 }
 
+/** How much of the window's height an open sheet covers at rest, as a fraction. */
+export const SHEET_REST = 0.75;
+
+/** How much of the window's height a stretched sheet covers, as a fraction. */
+export const SHEET_STRETCHED = 0.95;
+
+/**
+ * Where the handle's drag puts the sheet: its height, and how far it sits below its resting place. A drag up from the
+ * rest grows the sheet to `SHEET_STRETCHED`, and a drag down shrinks a stretched sheet back to `SHEET_REST`. Only the
+ * part of a drag down that goes below the resting height moves the sheet off the bottom edge, and only that part can
+ * close it. `down` is how far the finger moved down, negative for up, and `window` the window's height in pixels.
+ */
+export function sheetDrag(stretched: boolean, down: number, window: number): { height: number; drag: number } {
+  const rest = window * SHEET_REST;
+  const top = window * SHEET_STRETCHED;
+  const wanted = (stretched ? top : rest) - down;
+  return { height: Math.min(top, Math.max(rest, wanted)), drag: Math.max(0, rest - wanted) };
+}
+
+/** Whether a sheet let go at `height` pixels stays stretched: it passed halfway from its resting height. */
+export function staysStretched(height: number, window: number): boolean {
+  return height > window * ((SHEET_REST + SHEET_STRETCHED) / 2);
+}
+
 /** The part of storage the panel uses, so a test can pass a fake one. */
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;
 

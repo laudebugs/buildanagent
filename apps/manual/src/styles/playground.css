@@ -1526,19 +1526,29 @@ html[data-playground-sheet="true"] .playground {
   inset-block: auto 0;
   flex-direction: column;
   width: 100vw;
-  height: min(90vh, calc(100vh - 3rem));
+  height: var(--sheet-height, 75vh);
   border-inline-start: 0;
   border-block-start: 1px solid var(--panel-border);
-  border-radius: 14px 14px 0 0;
+  border-radius: 6px 6px 0 0;
   box-shadow: 0 -8px 24px color-mix(in srgb, var(--color-text) 18%, transparent);
   transform: translateY(var(--sheet-drag, 0));
-  transition: transform 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    height 0.2s ease;
+}
+
+html[data-playground-sheet="true"] .playground[data-stretched] {
+  height: var(--sheet-height, 95vh);
 }
 
 /* The dynamic viewport height leaves out a phone's address bar, where the browser knows it. */
 @supports (height: 1dvh) {
   html[data-playground-sheet="true"] .playground {
-    height: min(90dvh, calc(100dvh - 3rem));
+    height: var(--sheet-height, 75dvh);
+  }
+
+  html[data-playground-sheet="true"] .playground[data-stretched] {
+    height: var(--sheet-height, 95dvh);
   }
 }
 

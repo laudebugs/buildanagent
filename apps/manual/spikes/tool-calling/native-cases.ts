@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Template } from "@huggingface/jinja";
-import { argumentsOf } from "../../src/playground/local-model/messages.js";
+import { argumentsOf, textOf } from "../../src/playground/local-model/messages.js";
 import type { ChatRequest, ChatTool, ChatToolCall } from "../../src/playground/local-model/types.js";
 import { type NativeFamily, nativeEngineSettings, nativeMessages } from "./native-bridge.js";
 import { type ConvTemplate, webllmPromptArray } from "./webllm-conversation.js";
@@ -195,12 +195,16 @@ function templateMessages(request: ChatRequest, family: NativeFamily, item: Nati
         return {
           role: "assistant",
           content: smolLm3Content(
-            message.content ?? "",
+            textOf(message.content),
             calls.map((call) => call.function),
           ),
         };
       }
-      return { role: "assistant", content: message.content ?? "", ...(calls.length > 0 ? { tool_calls: calls } : {}) };
+      return {
+        role: "assistant",
+        content: textOf(message.content),
+        ...(calls.length > 0 ? { tool_calls: calls } : {}),
+      };
     }
     return { role: message.role === "developer" ? "system" : message.role, content: message.content };
   });

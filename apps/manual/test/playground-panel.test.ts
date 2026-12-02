@@ -19,7 +19,9 @@ import {
   readStored,
   SHEET_CLOSE_DISTANCE,
   SHEET_MAX,
+  sheetDrag,
   sheets,
+  staysStretched,
   storedWidth,
   WIDTH_KEY,
   writeStored,
@@ -135,4 +137,22 @@ test("letting go of the handle closes the sheet after a long drag or a quick fli
   assert.equal(closesSheet(10, 5), false, "a twitch is not a flick");
   assert.equal(closesSheet(0, 0), false);
   assert.equal(closesSheet(-30, 100), false, "an upward drag never closes it");
+});
+
+test("a drag up stretches the sheet to 95% of the window, and a drag down shrinks it before it moves", () => {
+  const rest = { height: 750, drag: 0 };
+  assert.deepEqual(sheetDrag(false, 0, 1000), rest);
+  assert.deepEqual(sheetDrag(false, -100, 1000), { height: 850, drag: 0 });
+  assert.deepEqual(sheetDrag(false, -500, 1000), { height: 950, drag: 0 }, "no taller than 95%");
+  assert.deepEqual(sheetDrag(true, 0, 1000), { height: 950, drag: 0 });
+  assert.deepEqual(sheetDrag(true, 100, 1000), { height: 850, drag: 0 });
+  assert.deepEqual(sheetDrag(true, 300, 1000), { height: 750, drag: 100 }, "past the rest it moves down");
+  assert.deepEqual(sheetDrag(false, 40, 1000), { height: 750, drag: 40 });
+});
+
+test("a sheet let go past halfway between its two heights stays stretched", () => {
+  assert.equal(staysStretched(950, 1000), true);
+  assert.equal(staysStretched(860, 1000), true);
+  assert.equal(staysStretched(850, 1000), false);
+  assert.equal(staysStretched(750, 1000), false);
 });

@@ -7,7 +7,7 @@
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-11-22) |
 | Depends on | [L5](../done/L5-docs-app.md), [L6](../done/L6-api-reference.md), [L8](../done/L8-cloudflare-deploys.md) |
-| Size | L (the umbrella: it stays `ongoing` and closes when every sub-todo in the [split table](#tasks) is done, the proposed ones only if the owner accepts them) |
+| Size | L (the umbrella: it stays `ongoing` and closes when every sub-todo in the [split table](#tasks) is done, L12t to L12z included, as the owner accepted them on 2026-12-01) |
 
 ## Goal
 
@@ -34,7 +34,7 @@ The current tab carries `aria-current="page"`, added by a route middleware (`app
 
 ## Scope
 
-L12 is the umbrella for the redesign. It stays `ongoing`, no pull request closes it, and it moves to `done/` when every sub-todo in the split table under Tasks is done. A proposed sub-todo (L12t to L12z) counts only once the owner accepts it. Each sub-todo gets its own file, made from [TEMPLATE.md](../TEMPLATE.md) when someone starts it, so this change creates none.
+L12 is the umbrella for the redesign. It stays `ongoing`, no pull request closes it, and it moves to `done/` when every sub-todo in the split table under Tasks is done. The owner accepted L12t to L12z on 2026-12-01 ("L12w first, then the rest in order"), so they count toward closing L12. Each sub-todo gets its own file, made from [TEMPLATE.md](../TEMPLATE.md) when someone starts it, so this change creates none.
 
 **In scope** (the sub-todo table under Tasks says who delivers each part)
 
@@ -85,17 +85,17 @@ The first two tasks are done: the study is the plan, and the table below is the 
 | L12q | The new tested examples the docs pages need: protocol, a harness sandbox and compaction, and an agent-safety bring-your-own-key guard (added 2026-11-23; [done](../done/L12q-docs-examples.md)) | L12k | M | Sonnet |
 | L12r | Body text in Inter, titles in Instrument Serif, after the owner's decision of 2026-11-24 | L12a | S | Sonnet |
 | L12s | Body text in IBM Plex Sans in place of Inter, after the owner's decision of 2026-11-24 | L12r | S | Sonnet |
-| L12t | **Proposed.** An error-code reference: one entry for each code in each package's error-code union, and a table page | L12f | M | Sonnet |
-| L12u | **Proposed.** An Output view beside the code, from a committed file that the example's test rewrites and compares | L12k; L12g to L12j for the four packages' quick starts | M | Opus (design tooling: a fence attribute, the twin rule and the output files) |
-| L12v | **Proposed.** Docs for coding agents: an `AGENTS.md` snippet per package, a "Use with a coding agent" page and the guides' Markdown inside each tarball | L12l; L12g to L12j for the four packages' content | M | Opus for the tarball change (it reaches npm); Sonnet for the page and the snippets |
-| L12w | **Proposed.** Reader-facing checks on package READMEs and `package.json` metadata, and a check that every example is shown or listed as unused | None | M | Sonnet |
-| L12x | **Proposed.** A changelog page, a versioning-policy page and a glossary | L12c | S | Sonnet |
-| L12y | **Proposed.** Browser checks for the docs in headless Chrome; the owner commits the workflow change | L12b, L12l | M | Opus (the workflow hand-over and the browser tooling) |
-| L12z | **Proposed.** `robots.txt`, a sitemap check, one share image, JSON-LD on the home page and a redirect guard | L12e | S to M | Sonnet |
+| L12t | An error-code reference: one entry for each code in each package's error-code union, and a table page | L12f | M | Sonnet |
+| L12u | An Output view beside the code, from a committed file that the example's test rewrites and compares | L12k; L12g to L12j for the four packages' quick starts | M | Opus (design tooling: a fence attribute, the twin rule and the output files) |
+| L12v | Docs for coding agents: an `AGENTS.md` snippet per package, a "Use with a coding agent" page and the guides' Markdown inside each tarball | L12l; L12g to L12j for the four packages' content | M | Opus for the tarball change (it reaches npm); Sonnet for the page and the snippets |
+| L12w | Reader-facing checks on package READMEs and `package.json` metadata, and a check that every example is shown or listed as unused | None | M | Sonnet |
+| L12x | A changelog page, a versioning-policy page and a glossary | L12c | S | Sonnet |
+| L12y | Browser checks for the docs in headless Chrome; the owner commits the workflow change | L12b, L12l | M | Opus (the workflow hand-over and the browser tooling) |
+| L12z | `robots.txt`, a sitemap check, one share image, JSON-LD on the home page and a redirect guard | L12e | S to M | Sonnet |
 
-**Where the order stands (2026-11-26).** The order was L12n and L12a first, then L12b to L12d in parallel, then L12e, L12f and L12p, then L12g to L12i in sequence with L12j, L12k and L12o beside them, and L12l and L12m last. Every sub-todo from L12a to L12s is merged except L12m. L12g merged on 2026-11-26 as #433, L12h as #435, L12i as #437 and L12j as #438. L12m started once the owner answered yes to question 9b on 2026-11-26, and is done in pull request #447. After L12m, only the proposed sub-todos L12t to L12z remain, and none counts until the owner accepts it.
+**Where the order stands (2026-11-26).** The order was L12n and L12a first, then L12b to L12d in parallel, then L12e, L12f and L12p, then L12g to L12i in sequence with L12j, L12k and L12o beside them, and L12l and L12m last. Every sub-todo from L12a to L12s is merged except L12m. L12g merged on 2026-11-26 as #433, L12h as #435, L12i as #437 and L12j as #438. L12m started once the owner answered yes to question 9b on 2026-11-26, and is done in pull request #447. After L12m, only L12t to L12z remain, and the owner accepted all seven on 2026-12-01.
 
-**Order of the proposed sub-todos, for those the owner accepts.** L12w comes first, because it depends on nothing and fixes pages readers already see. L12x and L12z can follow at any time. L12h to L12j write their "Problems and fixes" entries with the error code named, and each entry links its code's page once L12t exists. L12u and L12v wait for the package pages, and L12y waits for the owner to commit the workflow step. A dropped sub-todo changes nothing in this order.
+**Order of the accepted sub-todos L12t to L12z (2026-12-01).** The owner asked for them one at a time: each goes through the review rounds and merges before the next starts. L12w comes first, because it depends on nothing and fixes pages readers already see. L12x and L12z can follow at any time. L12h to L12j write their "Problems and fixes" entries with the error code named, and each entry links its code's page once L12t exists. L12u and L12v wait for the package pages, and L12y waits for the owner to commit the workflow step.
 
 **L12b, L12c and L12o are merged without a file in `done/`.** L12b merged as #377 (`b3a72c9b`), L12o as #382 (`25cdbd41`) and L12c as #387 (`44981c48`). Their outcomes are recorded here: the "Status of L12o" and "Status of L12c" paragraphs under Goal, and "L12b progress" below. Every other merged sub-todo has its own file in [`done/`](../done/).
 
@@ -145,51 +145,51 @@ A direct read of the Lamina PDF repository ([the comparison](#the-lamina-pdf-com
 
 **L12f is merged, so its two follow-ups sit here.**
 
-- **Reference pages link to their guides.** Nothing links the generated reference to a written page today. Lamina PDF wrote usage pages for its two main types and linked them from its reference. L12g to L12j each link their package's reference index to its quick start. The gateway's and the SDK's links have no todo; L12x takes them if the owner accepts it.
+- **Reference pages link to their guides.** Nothing links the generated reference to a written page today. Lamina PDF wrote usage pages for its two main types and linked them from its reference. L12g to L12j each link their package's reference index to its quick start. The gateway's and the SDK's links have no todo; L12x takes them.
 - **`@since` stays deferred.** The todo that makes the first stable release adds `@since` to every export and a `check:api-docs` rule for a missing one. Lamina PDF did the same after its alphas: every item that existed took the first release after them.
 
-### Seven sub-todos are proposed and await the owner (2026-11-25)
+### Seven sub-todos were proposed on 2026-11-25 and the owner accepted them on 2026-12-01
 
-L12t to L12z come from the same direct read. The owner has seen the list and has neither accepted nor dropped any of them, so each is **Proposed (2026-11-25), awaiting the owner**, and none has a todo file. This change checked every gap below against `main` at `c25b00db`.
+L12t to L12z come from the same direct read. The owner accepted all seven on 2026-12-01 and asked for them one at a time, L12w first (the order is under Tasks), so each is **Accepted (owner, 2026-12-01)**. Each gets a todo file when its work starts. This change checked every gap below against `main` at `c25b00db`.
 
-**L12t: an error-code reference. Proposed (2026-11-25), awaiting the owner.**
+**L12t: an error-code reference. Accepted (owner, 2026-12-01).**
 
 - **Gap.** Each of the six published packages exports an error-code union: `GatewayErrorCode`, `SdkErrorCode`, `SafetyErrorCode`, `ProtocolErrorCode`, `HarnessErrorCode` and `CliErrorCode`. No page lists the codes or explains each one. Only `testing/offline.md` names one, `model_requests_disabled`, so a reader meets the rest only as a union in the generated reference.
 - **Done when.** Every member of each union has an entry that says what happened, why and how to fix it. No entry names a code its union lacks. One table page lists the codes by package, and the entries' sources live beside each package.
 - **Enforced by.** A test reads each union's members from the package's declaration files and compares them with the entries, in both directions. The Markdown twins cover the new pages.
 - **Open.** The todo decides whether the two narrower unions, the gateway's `ModelErrorCode` and the SDK's `RecordingErrorCode`, get entries.
 
-**L12u: output beside the code. Proposed (2026-11-25), awaiting the owner.**
+**L12u: output beside the code. Accepted (owner, 2026-12-01).**
 
 - **Gap.** No page shows what an example prints or streams. The earlier comparison deferred this practice as "Adapt later".
 - **Done when.** Each quick start, and at least one guide for each package, shows its example's output from a committed file. A stale output file fails a test.
 - **Enforced by.** The package's example test writes the output file and compares it. The twin flattener gets a rule for the new fence attribute or component, because it treats an unknown component as an error.
 
-**L12v: docs for coding agents. Proposed (2026-11-25), awaiting the owner.**
+**L12v: docs for coding agents. Accepted (owner, 2026-12-01).**
 
 - **Gap.** Each tarball holds only `package.json`, the README, the changelog, `llms.txt`, the licences and `dist/`, so an agent that reads `node_modules` finds no guide. No package offers an `AGENTS.md` snippet, and the docs have no page for readers who work with a coding agent.
 - **Done when.** `pnpm pack` lists a `docs/` folder of the package's guides as Markdown, stamped with the package's version. Each package has a short `AGENTS.md` snippet for a user's own repository. A "Use with a coding agent" page shows the snippet, and the snippet's points match the page.
 - **Enforced by.** `scripts/ci/packages-pack.test.mjs` and the `llms.txt` check in `scripts/package-docs.mjs`, both extended. The change needs a changeset, because the tarball changes.
 
-**L12w: reader-facing checks on READMEs, metadata and examples. Proposed (2026-11-25), awaiting the owner.**
+**L12w: reader-facing checks on READMEs, metadata and examples. Accepted (owner, 2026-12-01).**
 
 - **Gap.** [docs-writing.md](../../guidelines/docs-writing.md) covers each package's README, yet `scripts/package-docs.mjs` runs no prose rule on one, and `packages/harness/README.md` names internal ids today (`HD15`, `HD16` and `N54` at `c5772662`). Also, none of the seven `package.json` files has `keywords` or `bugs`, and the content test checks only that a page has a description. Last, no check finds an example file that no page shows, and the only line-limit check found is the capstone's (`packages/sdk/test/capstone.test.ts`).
 - **Done when.** The READMEs pass the docs pages' rules for banned words and internal ids, with sentence and paragraph limits where a measurement shows they fit a README. No `package.json` description holds an internal id, every published package has `keywords` and `bugs`, and page descriptions stay within 160 characters. Every file in `packages/*/examples/` is shown on a page or listed with a reason, stays within 100 lines and imports only public entry points.
 - **Enforced by.** `scripts/package-docs.mjs`, which each published package's `test` already runs, and one new docs test for unused examples. The todo first counts the violations and fixes them, then turns each rule strict, the order Lamina PDF followed. The metadata change needs a changeset.
 
-**L12x: a changelog page, a versioning-policy page and a glossary. Proposed (2026-11-25), awaiting the owner.**
+**L12x: a changelog page, a versioning-policy page and a glossary. Accepted (owner, 2026-12-01).**
 
 - **Gap.** The docs site has none of the three. Each package has a `CHANGELOG.md`, and the 0.x rule is written only in `.changeset/README.md`.
-- **Done when.** The changelog page renders the six packages' changelog entries by version, without commit hashes. The policy page states the 0.x rule. Each term the concept pages define has a glossary entry. If the owner accepts L12x, it also links the gateway's and the SDK's reference indexes to their guides.
+- **Done when.** The changelog page renders the six packages' changelog entries by version, without commit hashes. The policy page states the 0.x rule. Each term the concept pages define has a glossary entry. L12x also links the gateway's and the SDK's reference indexes to their guides.
 - **Enforced by.** A unit test for the changelog transform; the existing content tests cover the pages.
 
-**L12y: browser checks for the docs. Proposed (2026-11-25), awaiting the owner.**
+**L12y: browser checks for the docs. Accepted (owner, 2026-12-01).**
 
 - **Gap.** `docs-build.yml` runs no browser. `test/logo.test.ts` draws the favicon only where Playwright is installed, which CI lacks, and `test/copy-markdown.test.ts` uses a fake clipboard. `book-build.yml` already installs a pinned Chrome for Testing build (157.0.8103.78).
 - **Done when.** In headless Chrome, axe reports no violation on a home, a written and a reference page, in both themes at 390 and 1280 px. The banner shows on a `next.` hostname, the favicon reads at 16 px, and "Copy as Markdown" writes the twin's text to the real clipboard. Every figure label is at least 12 px at a 358 px width, Lamina PDF's narrowest check. These checks close "Browser checks" under Tests and the favicon item under "Unverified items".
 - **Enforced by.** One browser suite and one step in `docs-build.yml`. Sessions never edit `.github/workflows/`, so the session hands the step to the owner, who commits it.
 
-**L12z: discoverability basics and a redirect guard. Proposed (2026-11-25), awaiting the owner.**
+**L12z: discoverability basics and a redirect guard. Accepted (owner, 2026-12-01).**
 
 - **Gap.** A build from `c25b00db` writes `sitemap-index.xml` and no `robots.txt`. Its pages carry no `og:image` and no JSON-LD, `astro.config.mjs` has no `redirects`, and no test guards a published path. The earlier comparison marked `redirects` "Adopt", but nothing implements them.
 - **Done when.** `robots.txt` allows crawling and names the sitemap index. The `next.` host serves the same file and keeps its `X-Robots-Tag: noindex` header, because a crawler reads `noindex` only on a page it may fetch. A test fails when the sitemap and the built pages disagree. Every page names one share image in `og:image`, and the home page carries JSON-LD for the project and its repository. A committed list of published paths fails a test when a path disappears without an entry in `redirects`.
@@ -197,7 +197,7 @@ L12t to L12z come from the same direct read. The owner has seen the list and has
 
 ## Acceptance criteria
 
-L12 is done when every accepted sub-todo in the split table is done and these hold on `main`. Today that means L12a to L12s. Each proposed row, L12t to L12z, counts only once the owner accepts it, and a dropped row leaves the table:
+L12 is done when every sub-todo in the split table, L12a to L12z, is done and these hold on `main`. The owner accepted L12t to L12z on 2026-12-01, so those rows count:
 
 - [x] `pnpm --filter @buildanagent/docs test` and `pnpm check:api-docs` pass, with the tests covering all six packages.
 - [ ] `apps/docs/src/styles/tokens.css` is generated from `docs/design/book-tokens.json`, and a test fails when it is stale.
