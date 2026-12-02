@@ -1,0 +1,7 @@
+model                                         bridge               listings runs  finished share  median s unmeasured failures
+SmolLM3-3B-q4f16_1-MLC                        webllm-native        19       95    54       57%    12.3     0          no-tool-call 25, timeout 11, unparseable-call 3, runtime-error 1, unknown-tool 1
+* Transformers.js, the second runtime: reported, but outside the rule's verdict.
+runs: the runs measured. unmeasured: runs the page or the browser closed before the model answered.
+SmolLM3-3B-q4f16_1-MLC webllm-native: strictly 52/95 (55%), counting as failures the 2 finished runs with a call the gate denied.
+
+SmolLM3-3B-q4f16_1-MLC: fails with webllm-native (the rule: at least 80% of runs finish)
