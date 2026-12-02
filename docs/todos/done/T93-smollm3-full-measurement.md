@@ -61,9 +61,7 @@ The report and its fact-check log, BK25's result paragraph and the plan's todo t
 
 ## Outcome
 
-SmolLM3 3B finished 54 of 95 runs (57%), and 52 strictly, so it fails T81a's rule, which asks for 76. Its 41 failures are `no-tool-call` 25, `timeout` 11, `unparseable-call` 3, `runtime-error` 1 and `unknown-tool` 1, and five listings that it never finished hold 25 of them. On the manual JSON bridge, Qwen3 1.7B finished 94 of 95 and Qwen3 4B 81, at medians of 2.4 and 5.3 seconds against SmolLM3 3B's 12.3. The screen's 74% did not hold: three listings that finished on it finished at most two of five here. The numbers give no case for adding SmolLM3 3B to the picker, which keeps Qwen3 1.7B and 4B unless the owner decides otherwise.
-
-The token check and the offline text test passed before the first run. The guard started at 61% free memory, never stopped the run, and the runner's own memory check stopped it once after 42 runs, when swap grew by 1.4 GB. The same command resumed it, and no run was lost.
+SmolLM3 3B finished 54 of 95 runs (57%), so it fails T81a's rule, which asks for 76; Qwen3 1.7B and 4B finished 94 and 81. The picker keeps Qwen3 1.7B and 4B, and adding SmolLM3 3B stays the owner's decision.
 
 Evidence: [the report's section](../../research/book/more-small-models-for-the-playground.md#on-the-full-95-runs-smollm3-3b-finished-54-so-it-fails-t81as-rule-and-stays-far-behind-qwen3-17b-and-4b), its fact-check rows T93-1 to T93-23, [`results-smollm3-full.jsonl`](../../research/book/tool-calling-spike-run/results-smollm3-full.jsonl), [`summary-smollm3-full.txt`](../../research/book/tool-calling-spike-run/summary-smollm3-full.txt) and [`run-notes-smollm3-full.txt`](../../research/book/tool-calling-spike-run/run-notes-smollm3-full.txt).
 
@@ -71,7 +69,7 @@ Evidence: [the report's section](../../research/book/more-small-models-for-the-p
 
 - [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`). Not done: the todo was filed and finished in one pull request
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [x] `pnpm check`, `pnpm check:links`, `pnpm fact-check-logs`, the manual's `check:book` and its tests (1,275 Vitest and 188 script tests) pass locally. No code changed, so `pnpm typecheck` was not rerun
+- [x] `pnpm check`, `pnpm check:links`, `pnpm fact-check-logs`, the manual's `check:book` and `pnpm --filter @buildanagent/manual test` pass locally (its output on 2026-12-01 read 61 Vitest files, 1,275 tests passed, and 188 script tests passed, 0 failed). No code changed, so `pnpm typecheck` was not rerun
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message. The pull request changes no code, so in their place the lead ran a number-verification review against the results file and a writing review (5Cs), and every finding is fixed in the second commit
 - [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
