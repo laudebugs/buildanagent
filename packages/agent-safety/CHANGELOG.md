@@ -1,5 +1,12 @@
 # @buildanagent/agent-safety
 
+## 0.1.0-alpha.52
+
+### Patch Changes
+
+- Updated dependencies [7d39762]
+  - @buildanagent/gateway@0.1.0-alpha.52
+
 ## 0.1.0-alpha.51
 
 ### Patch Changes

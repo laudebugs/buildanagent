@@ -1,7 +1,20 @@
 {
   "name": "@buildanagent/gateway",
-  "version": "0.1.0-alpha.51",
+  "version": "0.1.0-alpha.52",
   "description": "Model gateway for the buildanagent SDK: provider adapters, streaming, retries and cost accounting.",
+  "keywords": [
+    "ai",
+    "llm",
+    "agent",
+    "model-gateway",
+    "anthropic",
+    "openai",
+    "streaming",
+    "typescript"
+  ],
+  "bugs": {
+    "url": "https://github.com/laudebugs/buildanagent/issues"
+  },
   "license": "Apache-2.0 OR MIT",
   "repository": {
     "type": "git",

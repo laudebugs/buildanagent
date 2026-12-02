@@ -1,7 +1,18 @@
 {
   "name": "@buildanagent/cli",
-  "version": "0.1.0-alpha.51",
+  "version": "0.1.0-alpha.52",
   "description": "The buildanagent command line: runs the harness in a terminal.",
+  "keywords": [
+    "ai",
+    "llm",
+    "agent",
+    "cli",
+    "terminal",
+    "typescript"
+  ],
+  "bugs": {
+    "url": "https://github.com/laudebugs/buildanagent/issues"
+  },
   "license": "Apache-2.0 OR MIT",
   "repository": {
     "type": "git",

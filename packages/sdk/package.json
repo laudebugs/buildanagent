@@ -1,7 +1,19 @@
 {
   "name": "@buildanagent/sdk",
-  "version": "0.1.0-alpha.51",
+  "version": "0.1.0-alpha.52",
   "description": "The buildanagent SDK: the agent loop, tools, hooks, signed pauses and budgets over the gateway.",
+  "keywords": [
+    "ai",
+    "llm",
+    "agent",
+    "agent-sdk",
+    "tool-calling",
+    "agent-loop",
+    "typescript"
+  ],
+  "bugs": {
+    "url": "https://github.com/laudebugs/buildanagent/issues"
+  },
   "license": "Apache-2.0 OR MIT",
   "repository": {
     "type": "git",

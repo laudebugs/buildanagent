@@ -10,7 +10,7 @@
 // probability here is one the example chose, and the example depends on none of those APIs.
 import type { Interceptors } from "@buildanagent/sdk";
 import { check } from "./lib/check.js";
-import { attempt, DAYS, MONTHS, rows } from "./lib/decision-fixtures.js";
+import { attempt, checkOneQuestionAtATime, DAYS, MONTHS, rows } from "./lib/decision-fixtures.js";
 import { type Answer, type DecideClient, probabilityOf, tableClient, topOption } from "./lib/decision-table.js";
 
 const NEVER = Number.POSITIVE_INFINITY;
@@ -92,18 +92,4 @@ const transfer = await go("Move my savings, yeah, go ahead I guess.", "transfer"
 check(transfer.asked && !transfer.acted && transfer.reason?.includes("0.99"), "a transfer asks even at 0.99", {
   script: true,
 });
-const both = [
-  { id: "month", kind: "choice", ask: "Which month?", options: MONTHS },
-  { id: "day", kind: "choice", ask: "Which day of {month}?", options: DAYS },
-] as const;
-check(
-  await client.decide("x", [...both]).then(
-    () => false,
-    () => true,
-  ),
-  "a question that names an earlier answer throws",
-);
-check(
-  client.requests.length > 0 && client.requests.every((r) => r.length === 1),
-  "each request holds one question, never a question with the one it depends on",
-);
+await checkOneQuestionAtATime(client);

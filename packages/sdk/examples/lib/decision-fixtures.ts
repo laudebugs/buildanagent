@@ -3,8 +3,8 @@
 import { ephemeralSigner } from "@buildanagent/agent-safety";
 import { defineTool, type Interceptors, run } from "@buildanagent/sdk";
 import { z } from "zod";
-import { scripted } from "./check.js";
-import type { Row } from "./decision-table.js";
+import { check, scripted } from "./check.js";
+import type { DecideClient, Question, Row } from "./decision-table.js";
 
 const tool = (name: string, writes: boolean, ran: string[]) =>
   defineTool({
@@ -71,4 +71,21 @@ export async function attempt(state: keyof typeof rows, name: string, intercepto
     reason: asked ? result.pending[0]?.reason : undefined,
     told: told.map((b) => (b.type === "text" ? b.text : "")).join(),
   };
+}
+
+/** Checks the two rules of the table client: a question never names an earlier answer, and each request holds one. */
+export async function checkOneQuestionAtATime(client: DecideClient & { requests: Question[][] }) {
+  const both = [
+    { id: "month", kind: "choice", ask: "Which month?", options: MONTHS },
+    { id: "day", kind: "choice", ask: "Which day of {month}?", options: DAYS },
+  ] as const;
+  const threw = await client.decide("x", [...both]).then(
+    () => false,
+    () => true,
+  );
+  check(threw, "a question that names an earlier answer throws");
+  check(
+    client.requests.length > 0 && client.requests.every((r) => r.length === 1),
+    "each request holds one question, never a question with the one it depends on",
+  );
 }

@@ -5,9 +5,9 @@
 // 4x the orchestrator's own tokens, and no model measured them. The book's Chapter 8 lists it beside the OpenAI
 // Agents SDK's agent.asTool().
 import { defineTool, nestedRunDepth, run } from "@buildanagent/sdk";
-import type { AssistantScript } from "@buildanagent/sdk/testing";
 import { z } from "zod";
-import { check, scripted } from "./lib/check.js";
+import { scripted } from "./lib/check.js";
+import { answer, call, checkSubagentRun, text, tokens } from "./lib/subagent-run.js";
 
 const SOURCES: Record<string, string> = {
   "a.md": "Source A: the 2024 survey found that 61% of teams log every tool call.",
@@ -24,21 +24,6 @@ const readSource = defineTool({
     return { content: [{ type: "text", text: SOURCES[name] ?? "" }] };
   },
 });
-
-/** A scripted answer that reports the given token counts, as a real model's response would. */
-const answer = (content: AssistantScript["content"], input: number, output: number): AssistantScript => ({
-  content,
-  usage: { uncachedInput: input, output },
-});
-const call = (callId: string, name: string, input: unknown) => [{ type: "tool_call" as const, callId, name, input }];
-const text = (words: string) => [{ type: "text" as const, text: words }];
-/** The tokens a run used. */
-const tokens = (usage: {
-  uncachedInput: number;
-  cacheRead: number;
-  cacheWrite: { "5m": number; "1h": number };
-  output: number;
-}) => usage.uncachedInput + usage.cacheRead + usage.cacheWrite["5m"] + usage.cacheWrite["1h"] + usage.output;
 
 // #region subagent
 const research = scripted([
@@ -85,58 +70,19 @@ const result = await run({
 }).result;
 // #endregion
 
-// The orchestrator's second request holds the summary as the tool's output, and nothing else from the subagent.
-const second = JSON.stringify(lead.adapter.calls[1]?.context.messages ?? []);
-check(
-  second.includes(SUMMARY),
-  "the subagent's summary enters the orchestrator's transcript as the research call's result",
-  { script: true },
-);
-check(
-  lead.adapter.calls.length > 1 &&
-    !second.includes("read_source") &&
-    !Object.values(SOURCES).some((source) => second.includes(source)),
-  "the subagent's tool calls and the sources it read never enter the orchestrator's transcript",
-);
-const researchRequest = JSON.stringify(research.adapter.calls[2]?.context.messages ?? []);
-check(
-  Object.values(SOURCES).every((source) => researchRequest.includes(source)),
-  "the subagent read both sources in its own context",
-  { script: true },
-);
-
-// Every tool offered to either model is one of ours: no shell, computer or file-editing tool.
-const offered = [...lead.adapter.calls, ...research.adapter.calls].flatMap((request) => request.context.tools);
-check(
-  offered.every((tool) => ["research", "read_source"].includes(tool.name)),
-  "both models are offered only the research and read_source tools",
-);
-
 // #region usage
 const orchestratorTokens = tokens(result.usage); // book:note run-usage
 const runTokens = orchestratorTokens + subagentTokens;
 console.log(`orchestrator ${orchestratorTokens}, subagent ${subagentTokens}, run ${runTokens} tokens`);
 console.log(`with these scripted counts, the run's total is ${runTokens / orchestratorTokens}x the orchestrator's own`);
 // #endregion
-check(
-  result.steps === lead.adapter.calls.length && research.adapter.calls.length === 3,
-  "the orchestrator's result counts its own 2 model calls and the subagent's run made 3",
-  { script: true },
-);
-check(
-  orchestratorTokens === 800 && subagentTokens === 2400,
-  "the orchestrator used 800 tokens and the subagent 2,400, so its result.usage leaves the subagent's out",
-  { script: true },
-);
-check(runTokens / orchestratorTokens === 4, "the code's total is 3,200 tokens, 4x the orchestrator's own", {
-  script: true,
+checkSubagentRun({
+  lead,
+  research,
+  result,
+  sources: SOURCES,
+  summary: SUMMARY,
+  orchestratorTokens,
+  subagentTokens,
+  runTokens,
 });
-check(result.stopReason === "done", "the orchestrator ends done");
-check(
-  result.messages.at(-1)?.role === "assistant" &&
-    JSON.stringify(result.messages.at(-1)).includes(`The research found: ${SUMMARY}`),
-  "the orchestrator answers from the summary",
-  { script: true },
-);
-lead.adapter.assertComplete();
-research.adapter.assertComplete();

@@ -1,5 +1,11 @@
 # @buildanagent/gateway
 
+## 0.1.0-alpha.52
+
+### Patch Changes
+
+- 7d39762: Add `keywords` and a `bugs` link to every published package's `package.json`, and tighten the wording of the READMEs (shorter sentences, no filler words or internal ids).
+
 ## 0.1.0-alpha.51
 
 No changes in this release.

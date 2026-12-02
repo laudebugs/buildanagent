@@ -50,4 +50,4 @@ The docs generate a page for each export from its TSDoc, so every page matches t
 - [Harness API](/reference/harness/) (`@buildanagent/harness`)
 - [CLI API](/reference/cli/) (`@buildanagent/cli`)
 
-Start with [your first agent](/start/first-agent/) if you have not built one yet.
+Next, see [the glossary](/reference/glossary/).

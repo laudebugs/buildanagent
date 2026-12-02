@@ -51,6 +51,15 @@ A book example is a file under `packages/*/examples/` whose name starts with two
 
 The exception rests on one trade. A reader who copies a listing may copy a `scripted()` call or a `check()` along with the agent code. The book accepts that cost because a listing that stays green when its claim is false is the worse outcome. Where a chapter adds a `// book:note` marker, the page also labels the model as scripted. The tabs beside our listings run mock models as well, because the book checks its third-party examples offline. An example without the two-digit prefix gets none of this.
 
+## A test checks the rules a program can check
+
+`apps/docs/test/examples.test.ts` runs over every `.ts` file under `packages/*/examples/`, `lib/` helpers included, and fails on each of these:
+
+- An example that no docs page or manual chapter shows with a `file="…"` attribute and that `apps/docs/test/unused-examples.ts` does not list with a reason. A new example fails until a page shows it or the list names it.
+- A file over 100 lines. `LONG_HELPERS` in `unused-examples.ts` excuses a recorder helper, with a reason.
+- A function over 40 lines, counting arrow functions, methods, constructors and accessors.
+- An import that is not a public entry point of a published package, a third-party package or a file of the example's own folder. Only a `lib/` helper may also import the shared recorder and live runner under `scripts/`.
+
 ## Reviewer checklist
 
 - Does it do one thing, top to bottom?

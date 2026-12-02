@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, test } from "vitest";
+import {
+  BANNED,
+  descriptionTooLong,
+  IDS,
+  LEAKS,
+  MAX_DESCRIPTION_CHARACTERS,
+  MAX_PARAGRAPH_WORDS,
+  MAX_SENTENCE_WORDS,
+  plain,
+  sentencesOf,
+  words,
+  // @ts-expect-error: the rule module is plain JavaScript and ships no types.
+} from "../../../scripts/reader-rules.mjs";
 import { API_PACKAGES } from "../src/api/packages.js";
+import { changelogPageFiles } from "../src/changelog/page.js";
 import { exampleSource, parseExampleRef } from "../src/plugins/example-code.js";
 import { type Page, readPages } from "../src/plugins/pages.js";
 import { type TopicItem, topics, WRITTEN_TOPICS } from "../src/topics.js";
@@ -10,27 +22,10 @@ import { type TopicItem, topics, WRITTEN_TOPICS } from "../src/topics.js";
 // The rules of docs/guidelines/docs-writing.md that a program can check, run over every page.
 const pages = readPages();
 const MAX_OPENING_WORDS = 50;
-const MAX_SENTENCE_WORDS = 40;
-const MAX_PARAGRAPH_WORDS = 100;
 const MAX_INLINE_CODE_LINES = 5;
 
-const BANNED = /\b(simply|just|easy|easily|obviously|please|utilize|via|etc)\b|note that|!/i;
 // A word that may start with a capital in the middle of a sentence-case heading.
 const PROPER_NOUNS = new Set(["Node", "Zod", "JSON", "Standard", "TypeScript", "OpenTelemetry", "Anthropic", "OpenAI"]);
-
-/** Every todo id, from the file names of the todo board, so a page that names one is caught. */
-function todoIds(): string[] {
-  const root = fileURLToPath(new URL("../../../docs/todos/", import.meta.url));
-  return readdirSync(root, { recursive: true })
-    .map((name) => /^(?:\w+\/)?([A-Z]+\d+[a-z]?)-/.exec(String(name))?.[1])
-    .filter((id): id is string => id !== undefined);
-}
-
-const IDS = new RegExp(`\\b(?:${[...new Set(todoIds())].join("|")})\\b|\\bADR\\b|\\b(?:D|HD|BK|DS|PB)\\d+\\b`);
-const LEAKS = /\b(?:packages|apps|docs|scripts)\/|\bCI\b/;
-
-const words = (text: string) => text.split(/\s+/).filter((word) => word !== "");
-const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
 
 /** The paragraphs of a page's prose: blocks separated by blank lines, and each list item on its own. */
 function paragraphs(page: Page): string[] {
@@ -41,12 +36,18 @@ function paragraphs(page: Page): string[] {
     .filter((block) => block !== "" && !block.startsWith("#"));
 }
 
-const sentencesOf = (paragraph: string) => paragraph.split(/(?<=[.?!])\s+(?=[A-Z`*])/);
-
 describe.each(pages.map((page) => [page.path, page] as const))("%s", (_path, page) => {
   test("has a title and a description", () => {
     assert.ok(page.frontmatter.title, "title");
     assert.ok(page.frontmatter.description, "description");
+  });
+
+  test("keeps the description to 160 characters, which a search result shows", () => {
+    const description = page.frontmatter.description ?? "";
+    assert.ok(
+      !descriptionTooLong(description),
+      `${description.length} characters, over ${MAX_DESCRIPTION_CHARACTERS}: ${description}`,
+    );
   });
 
   test("opens with a paragraph of 50 words or fewer", () => {
@@ -85,7 +86,7 @@ describe.each(pages.map((page) => [page.path, page] as const))("%s", (_path, pag
       const rest = heading.replace(/^#+\s+/, "").replace(/`[^`]*`/g, "x");
       const wrong = words(rest)
         .slice(1)
-        .filter((word) => /^[A-Z][a-z]/.test(word) && !PROPER_NOUNS.has(word));
+        .filter((word: string) => /^[A-Z][a-z]/.test(word) && !PROPER_NOUNS.has(word));
       assert.deepEqual(wrong, [], heading);
     }
   });
@@ -122,7 +123,10 @@ describe("the sidebar", () => {
   const slugs = topicList.flatMap((topic) => slugsOf(topic.items));
 
   test("names every page except the home page in exactly one topic, and no page that is missing", () => {
-    const expected = pages.map((page) => page.path.replace(/\.mdx?$/, "")).filter((slug) => slug !== "index");
+    // The pages written at build time are not in `pages`, but they have a place in the sidebar too.
+    const expected = [...pages.map((page) => page.path), ...changelogPageFiles()]
+      .map((path) => path.replace(/\.mdx?$/, ""))
+      .filter((slug) => slug !== "index");
     assert.deepEqual([...slugs].sort(), expected.sort());
   });
 
@@ -170,6 +174,8 @@ describe("the sidebar", () => {
     for (const topic of topicList.slice(0, WRITTEN_TOPICS.length)) {
       const order = slugsOf(topic.items);
       for (const slug of order) {
+        // A generated page ends with the same kind of link, written by the generator and checked by its own test.
+        if (changelogPageFiles().includes(`${slug}.md`)) continue;
         const page = pages.find((candidate) => candidate.path.replace(/\.mdx?$/, "") === slug);
         const closer =
           page?.body

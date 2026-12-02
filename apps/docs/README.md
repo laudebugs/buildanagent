@@ -8,6 +8,7 @@ Pages live in `src/content/docs/`, and the explicit sidebar in `src/topics.ts` n
 
 - The first paragraph has 50 words or fewer, a sentence has 40 or fewer, and a paragraph has 100 or fewer.
 - No todo, decision or round id, repository path or banned word appears, and headings are in sentence case.
+- The `description` in the front matter has 160 characters or fewer.
 - Each code block follows a sentence that introduces it, and every TypeScript block comes from a tested example file (see the next section).
 - Every page except the home page is in exactly one sidebar topic and ends with a link to the next page.
 
@@ -21,6 +22,8 @@ A fence with a `file` attribute takes its code from a file under a package's `ex
 ````
 
 The build replaces the fence's body with the region and titles the block with the file's name. A path outside an `examples/` or `transcripts/` folder, or a region that is missing, fails the build. Every `ts` block on a page needs this fence, even a one-line import. `test/fences.test.ts` fails on a block without it, unless `test/exceptions.ts` names the block with its reason (empty today). A `<Code lang="ts">` component is no fence, so a second test fails on one. Add an example file under a package's `examples/` folder, with a test in that package, when no file holds the code.
+
+`test/examples.test.ts` then checks every file under `packages/*/examples/`, `lib/` helpers included. Each example is shown on a page or a manual chapter, or `test/unused-examples.ts` lists it with a reason, so a new example fails until one of the two happens. Each file stays within 100 lines, and `LONG_HELPERS` in the same file excuses a recorder helper, with a reason. No function runs past 40 lines. The imports are public entry points, third-party packages and files of the example's own folder. Only a `lib/` helper may import the shared recorder and live runner under `scripts/`.
 
 ## Show a terminal session from a transcript
 
@@ -106,6 +109,14 @@ TypeDoc 0.28 reads TypeScript only up to 6.0, so this app pins TypeScript 6.0.3 
 TypeDoc stays on a minimatch version that has a known advisory, and `pnpm audit` accepts the advisory. As of November 2026, `typedoc@0.28.20`, the latest release, asks for minimatch `^10.2.5`, so it gets 10.2.6. That version carries GHSA-g3hv-75wg-m249, a denial of service through crafted glob patterns, and no 10.x release has the fix. Overriding it to 11 crashes TypeDoc, which calls `Minimatch#matchOne`, a method that 11 made private. We judge the risk small: TypeDoc runs only at build time, on the entry points this app's config gives it. To clear the advisory, remove its `auditConfig.ignoreGhsas` entry in `pnpm-workspace.yaml` once TypeDoc depends on minimatch 11.0.1 or later.
 
 Each entry file names its module for its import path with an `@module` tag, so the reference shows `@buildanagent/gateway/anthropic`, not the path of a source file.
+
+## The changelog is generated
+
+`src/changelog/` turns the six packages' `CHANGELOG.md` files into pages at build time. `astro.config.mjs` calls `writeChangelogPages()` in the config body, so the pages exist before Astro reads the content folder. The pages (`src/content/docs/reference/changelog.md`, then `changelog-2.md` and on) are not committed. TypeDoc writes the API reference in a different step, from its plugin.
+
+The transform merges the changelogs by version, newest first. It drops four things: the commit hash that starts each entry, the "Updated dependencies" entries, the lines that name a dependency's new version, and any version in which no package changed. It cuts the pages between releases at 45,000 characters, so no page passes the 200 KiB budget above. The sidebar lists the pages the transform makes.
+
+Page checks skip the generated pages, because their entries predate the prose rules. `test/changelog.test.ts` tests the transform on fixtures and on the real changelogs. `reference/glossary` and `reference/versioning-policy` are ordinary pages and follow every rule above.
 
 ## Every page has a Markdown twin
 
@@ -242,6 +253,16 @@ A pull request's preview gets main's `_headers`, not one from its own build, bec
 - The file keeps the one `/*` rule and no `X-Robots-Tag`, which the preview deploy needs.
 
 No test loads a page in a browser, because the docs' CI runs no browser. A manual check on 2026-11-26 served the build through `wrangler dev`, which applied the header, and opened it in Chrome 158. Five pages reported no violation, and neither did `/favicon.svg`. On those pages, code kept its colours, search returned results, and tabs and the theme select worked. An injected inline script was blocked.
+
+## Crawlers, link previews and moved pages
+
+`public/robots.txt` allows every crawler and names `https://docs.buildanagent.fyi/sitemap-index.xml`, which Starlight writes. `next.docs.buildanagent.fyi` serves the same file and keeps `X-Robots-Tag: noindex`, because a crawler reads `noindex` only on a page it may fetch: never add a `Disallow` line. `test/discoverability.test.ts` also fails when the sitemap and the built pages disagree.
+
+Every page names one share image, `public/share.png` (1200 by 630), in `og:image` and `twitter:image`, with alt text. `src/discoverability.ts` holds the tags and the alt text, and `astro.config.mjs` passes them to Starlight's `head` option. The image is committed. `pnpm --filter @buildanagent/docs share-image` draws it from the book's colours, the Instrument Serif and IBM Plex Sans files and the prompt mark, in a local Chrome or Chromium (set `CHROME` when it is not found), and records the hash of those inputs in `scripts/share-image.json`. After you change one of those inputs, the test fails until you draw the image again.
+
+The home page, and no other page, carries JSON-LD for the project and its repository (`src/components/Head.astro`). A browser never runs a `<script type="application/ld+json">` block, so the content security policy gives it no hash, and `<` is escaped in its text so it cannot end the element early.
+
+`test/published-paths.txt` lists every page we publish, one path a line, except TypeDoc's member pages, which follow the API. When a listed path stops being built, `test/published-paths.test.ts` fails until `src/redirects.ts` has an entry for it, and a new page fails until you add it to the list. A `redirects` key is lower-case and ends in a slash, like the address the build writes (`/start/old/`). Deleting a line of the list hides a missing page, so a reviewer reads any deletion in that file's diff; `src/redirects.ts` says why this guard is our own design.
 
 ## Versions, the banner and the install-line rule
 

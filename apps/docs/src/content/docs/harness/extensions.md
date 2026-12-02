@@ -1,6 +1,6 @@
 ---
 title: Extensions add hooks and tools to a harness
-description: How an extension adds hooks, observers and tools, how a project's extensions load only when you trust them, and how skills and project context files reach the model.
+description: How an extension adds hooks, observers and tools, when a project's extensions load, and how skills and project context files reach the model.
 ---
 
 You will add your own hooks and tools to a harness with an extension, and decide which of a project's extensions may load. You need this when a project must change how an agent behaves.
