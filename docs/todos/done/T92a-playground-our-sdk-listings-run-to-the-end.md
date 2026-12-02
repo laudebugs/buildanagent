@@ -11,7 +11,7 @@
 
 ## Goal
 
-T90c marked the checks in our SDK's examples that only the scripted model can pass, and listed five listings whose code outside a check still needs the scripted exchange. On a local model that never calls a tool, those listings stopped early with a TypeError or the example's own error, or would have waited forever, and the page then said "Its code expects the scripted model's exact replies". This todo replaces each such read with a guard that records a check and carries on, so the run reaches its end and its checks say what went wrong.
+T90c marked the checks in our SDK's examples that only the scripted model can pass, and listed five listings whose code outside a check still needs the scripted exchange. On a local model that never calls a tool, those listings stopped early with a TypeError or the example's own error, or would have waited forever, and the page then said "Its code expects the scripted model's exact replies". This todo replaces each such read with a guard that records a check and carries on. The run then reaches its end, and its checks say what went wrong.
 
 ## Context
 
@@ -23,7 +23,8 @@ T90c marked the checks in our SDK's examples that only the scripted model can pa
 
 **In scope**
 
-- `12-budget.ts`, `12-approval-tamper.ts`, `11-approval-resume.ts`, `13-triage-agent.ts` and `11-charge-crash-resume.ts`, two more that a model which never calls a tool stopped (`09-stop-triage-output.ts` and `12-subagent-as-tool.ts`), and `07-identity-tool.ts`, which a call to a missing tool stopped.
+- `12-budget.ts`, `12-approval-tamper.ts`, `11-approval-resume.ts`, `13-triage-agent.ts` and `11-charge-crash-resume.ts`, and two more that a model which never calls a tool stopped: `09-stop-triage-output.ts` and `12-subagent-as-tool.ts`.
+- `07-identity-tool.ts`, which a call to a missing tool stopped (found in review).
 - Their transcripts, and the chapter count of marked checks with its fact-check rows.
 
 **Out of scope**
@@ -60,7 +61,7 @@ A model that pauses but asks for a different order still runs the tamper block, 
 
 **Seven of our SDK's 28 numbered examples stopped early on a model that never calls a tool, and an eighth on a model that calls a tool the agent lacks; all 28 now run to the end.** We bundled each example as the playground's build does and ran it through the manual bridge against a stand-in model that answers every request in text. The eighth, `07-identity-tool.ts`, came from review and is in the list of guards below. Before the change, five stopped with an error: `12-approval-tamper.ts`, `11-approval-resume.ts`, `12-budget.ts`, `09-stop-triage-output.ts` and `12-subagent-as-tool.ts`. A sixth, `11-charge-crash-resume.ts`, waited until the test's 20-second timeout. The seventh, `13-triage-agent.ts`, finished but resumed a run that had never paused. T90c had not listed `09-stop-triage-output.ts` and `12-subagent-as-tool.ts`; both called `includes()` on `JSON.stringify(undefined)`.
 
-**Each read now has a guard that records a check and goes on, or skips a block behind a check that says why.**
+**Each read has a guard that records a check and goes on, or skips a block behind a check that says why.**
 
 - `12-approval-tamper.ts`: `pause()` returns the request only from a paused run. The edit block runs only when the check "the pause has a request, which every edit below needs" holds, and the unedited control resumes only a paused run.
 - `11-approval-resume.ts`: the request comes only from a paused run. When there is none, `decide()` records the check "a run that did not pause has no request to answer, so the resume is skipped" and returns before the resume.
@@ -70,7 +71,7 @@ A model that pauses but asks for a different order still runs the tamper block, 
 - `07-identity-tool.ts`: review found that a call to a tool the agent lacks gives an error result that is not JSON, and `JSON.parse` threw. The parse now yields `undefined` for such a result, so the record check fails as Not held.
 - `09-stop-triage-output.ts` and `12-subagent-as-tool.ts`: an undefined request reads as `null` or `[]`, so the checks fail as Not held.
 
-**The stand-in run now ends every listing, and each listing's checks say what the model failed to do.**
+**The stand-in run ends every listing, and each listing's checks say what the model failed to do.**
 
 | Listing | Held | Not held | Script only |
 | --- | --- | --- | --- |
