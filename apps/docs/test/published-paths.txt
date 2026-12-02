@@ -28,7 +28,6 @@
 /protocol/quick-start/
 /protocol/session-files/
 /reference/agent-safety/
-/reference/changelog-2/
 /reference/changelog/
 /reference/cli/
 /reference/error-codes/
