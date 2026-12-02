@@ -24,9 +24,9 @@
 
 ## `invalid_model_stream`
 
-**What happened.** The run stopped because a model's stream ended without a final message.
+**What happened.** A model call threw because the model's stream ended without a final message.
 
-**Why.** The stream closed without a `done` or an `error` event. The stream rule requires exactly one of them last.
+**Why.** The stream closed with neither a `done` nor an `error` event. The stream rule requires exactly one of them last.
 
 **Fix.** Make the model end its stream with `done` or `error`. Check a custom model with `assertStreamContract()` from the gateway's testing export.
 
@@ -50,7 +50,7 @@
 
 **What happened.** An interceptor threw, and the run failed closed.
 
-**Why.** A hook threw while `interceptors.onFailure` was `fail_closed`, which is the default. A failed `beforeToolCall` denies the call, and a failed `afterToolCall` withholds the result. A failed model-moment hook or `shouldStop` ends the run with an `error` result whose `error.kind` is `hook`. The run catches this error, so your code never sees it thrown.
+**Why.** A hook threw while `interceptors.onFailure` was `fail_closed`, which is the default. Only four hooks raise this code: `transformContext`, `beforeModelCall`, `afterModelCall` and `shouldStop`. The run catches it and ends with an `error` result whose `error.kind` is `hook`, so your code never sees it thrown. If an abort caused the failure, the run ends `aborted` instead. A failed `beforeToolCall` denies the call, and a failed `afterToolCall` withholds the result. Neither creates this code, and the run goes on.
 
 **Fix.** Fix the hook; the `hook_error` event and the result's message say which one failed and why. For a hook that is only advisory, such as logging, set `onFailure` to `continue`, which skips a failed hook and goes on.
 
@@ -82,9 +82,9 @@
 
 **What happened.** `recordPairs()` or `replayPairs()` refused a recording.
 
-**Why.** The options or the pairs are malformed. `recordPairs()` has no `providerVersion`, or an `expiresAt` that is not an ISO 8601 time or is not later than the recording time. `replayPairs()` got an empty list, or a pair lacking a stamp, a request or response events.
+**Why.** The options or the pairs are malformed. `recordPairs()` has no `providerVersion`, or an `expiresAt` that is not an ISO 8601 time or is not later than the recording time. `replayPairs()` got an empty list, a pair lacking a stamp, a request or response events, or a stamp whose `expiresAt` is not a time.
 
-**Fix.** Pass a `providerVersion` and a future `expiresAt` when you record, and pass the whole recorded list when you replay. A hand-edited recording file is the usual cause of the second case.
+**Fix.** Pass a `providerVersion` and a future `expiresAt` when you record, and pass the whole recorded list when you replay. A hand-edited recording file is the usual cause of the replay cases, so record it again.
 
 ## `recording_expired`
 

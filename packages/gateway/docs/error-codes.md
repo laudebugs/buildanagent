@@ -50,9 +50,9 @@
 
 **What happened.** A mock transport or the mock server got a request that its script did not expect.
 
-**Why.** Either the request went to a different path or origin than the mock serves, or the script has no response left for it, because the code under test made more model calls than the script lists.
+**Why.** Three checks throw it. The request went to another path than the one the mock serves. The script has no response left, because the code under test made more model calls than the script lists. Or the mock server's transport got a URL on another origin. Each message names only what differed: the expected path and the URL, the request number and the script's length, or the URL and the origin. The mock server also answers a bad request with a 400 whose error type is `unexpected_request`.
 
-**Fix.** Add the missing response to the script, or fix the code under test so it makes the calls you meant. The message gives the path expected and the number of requests so far. The mock server also answers a bad request with a 400 whose error type is `unexpected_request`.
+**Fix.** Add the missing response to the script, or fix the code under test so it makes the calls you meant. Point the request at the mock's own path and origin.
 
 ## `stream_contract`
 

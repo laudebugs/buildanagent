@@ -36,8 +36,10 @@ export function parseEntries(markdown: string, where = "error-codes.md"): Entry[
       .filter((paragraph) => paragraph !== "");
     const values = LABELS.map((label, index) => {
       const paragraph = paragraphs[index] ?? "";
-      if (!paragraph.startsWith(`**${label}**`))
-        throw new Error(`${where}: ${code} needs paragraph ${index + 1} to start **${label}**`);
+      if (!paragraph.startsWith(`**${label}** `))
+        throw new Error(`${where}: ${code} needs paragraph ${index + 1} to start **${label}** and a space`);
+      // A line break would split a table row on the table page, so each paragraph stays on one line.
+      if (paragraph.includes("\n")) throw new Error(`${where}: ${code} paragraph ${index + 1} must be one line`);
       return paragraph;
     });
     if (paragraphs.length !== LABELS.length) throw new Error(`${where}: ${code} must have exactly three paragraphs`);

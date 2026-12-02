@@ -128,6 +128,10 @@ describe("the entry parser", () => {
     assert.throws(() => parseEntries(ok.replace("`a_b`", "A b")), /must be a code/);
     assert.throws(() => parseEntries(`Intro.\n\n${ok}`), /before the first entry/);
   });
+  test("requires a space after each label, and one line for each paragraph", () => {
+    assert.throws(() => parseEntries(ok.replace("**Fix.** Three.", "**Fix.**Three.")), /and a space/);
+    assert.throws(() => parseEntries(ok.replace("**Why.** Two.", "**Why.** Two\ncut.")), /must be one line/);
+  });
 });
 
 describe("the pages", () => {

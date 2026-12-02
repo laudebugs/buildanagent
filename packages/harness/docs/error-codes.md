@@ -8,17 +8,17 @@
 
 ## `sandbox_denied`
 
-**What happened.** The sandbox policy refused a file read, a file write or a network request.
+**What happened.** The sandbox policy refused a file read or a file write.
 
-**Why.** The target is outside the policy's allowed roots, or the host is not on its allow list. The error carries a `denial` with the kind (`filesystem_read`, `filesystem_write` or `network`), the target and the reason. This is a `SandboxDeniedError`. The built-in tools return it to the model as an error result.
+**Why.** The target is outside the policy's roots, a link leads outside them, or the operating system refused the call. The error carries a `denial` with the kind (`filesystem_read` or `filesystem_write`), the target and the reason. This is a `SandboxDeniedError`. The built-in tools return it to the model as an error result. A command's network denial is not thrown. It comes back in the command's `ExecResult` as `denied`.
 
-**Fix.** Read `denial` to see what was refused. If the model should reach it, widen the policy's `readRoots`, `writeRoots` or network allow list. Otherwise let the model adapt to the refusal.
+**Fix.** Read `denial` to see what was refused. If the model should reach it, widen the policy's `readRoots` or `writeRoots`. Otherwise let the model adapt to the refusal. For a network denial, read `denied` on the result and widen the network allow list.
 
 ## `sandbox_disposed`
 
 **What happened.** A call reached a sandbox that was already disposed.
 
-**Why.** The sandbox's `dispose()` ran earlier, and a policy mismatch disposes the sandbox too. A command still running when `dispose()` runs is rejected with this code too.
+**Why.** The sandbox's `dispose()` ran earlier. A failed `provision()` that ends in a policy mismatch disposes the sandbox before it throws. A command still running when `dispose()` runs is rejected with this code too.
 
 **Fix.** Create a new sandbox for the next call, and do not use a handle after you dispose it. Wait for running commands before you dispose.
 
@@ -34,17 +34,17 @@
 
 **What happened.** A call to a sandbox failed for a reason that is neither a missing file nor a policy denial.
 
-**Why.** The hosted backend's own call failed: a command ran and exited with an error, the service could not be reached, or a sandbox could not be deleted. The message names the call, and `cause` holds the backend's error with secrets removed.
+**Why.** A hosted backend's own call failed: a command ran and exited with an error, the service could not be reached, or a sandbox could not be deleted. The local backends throw it too. A file is larger than the size cap, a path is not a regular file, or the operating system gave another error. The message names the call, and `cause` holds the backend's error with secrets removed.
 
-**Fix.** Read `cause` and the message. Retry if the service was unreachable. For a sandbox that could not be deleted, delete it in the provider's dashboard, as the message says.
+**Fix.** Read the message and `cause`. Retry if a hosted service was unreachable, and delete a sandbox that could not be deleted in the provider's dashboard, as the message says. For a local file call, use a file under the size cap and a regular file.
 
 ## `sandbox_policy_mismatch`
 
 **What happened.** A backend gave back a sandbox whose policy differs from the one you asked for, and the harness refused it.
 
-**Why.** After it provisioned or resumed a sandbox, the harness read the policy back and found a difference. The error names the field, such as `network.allow`, but not the host, so a message never leaks one. The sandbox is disposed. This is a `SandboxPolicyMismatchError`.
+**Why.** After it provisioned or resumed a sandbox, the harness read the policy back and found a difference. The error names the field: `readRoots`, `writeRoots`, `network.allow`, `network.deny`, `stops`, `readBack` or `settings`. It never names a path or host. After `provision()` the sandbox is disposed before the error is thrown. After `resumeSandbox()` the sandbox is left running, and you decide whether to dispose it. This is a `SandboxPolicyMismatchError`.
 
-**Fix.** Check that the backend supports every part of the policy you set. Use a policy the backend can enforce, or a different backend.
+**Fix.** Check that the backend supports every part of the policy you set. Use a policy the backend can enforce, or a different backend. After a failed resume, dispose the sandbox yourself unless you mean to keep it.
 
 ## `sandbox_unsupported`
 
@@ -104,11 +104,11 @@
 
 ## `invalid_spawn_env`
 
-**What happened.** `spawnEnv()` refused a name or value for a child process's environment.
+**What happened.** `spawnEnv()` refused a name or a value for a child process's environment.
 
-**Why.** A name or value cannot be part of a clean environment, or the name is protected. The names that would replace `PATH`, `HOME`, `TMPDIR` or `LANG`, or that change where a program reads code or settings, such as `NODE_OPTIONS` or `DYLD_INSERT_LIBRARIES`, are refused when a project's config sets them.
+**Why.** Four things throw this code. A name is not a valid variable name, or a value is not a string or holds a NUL character. An `allow` name is reserved (`PATH`, `HOME`, `TMPDIR` or `LANG`), because the function always sets those. An `allow` name changes what a program loads, such as `NODE_OPTIONS` or `LD_PRELOAD`. Or an `allow` name looks like a credential: a part of it is `KEY`, `TOKEN`, `SECRET` or `PASSWORD`, or it is a connection string such as `DATABASE_URL`.
 
-**Fix.** Pick another name. Pass a protected name only through the host's `extra` option, which the host writes and accepts these names from.
+**Fix.** Read the message, which names the variable. A credential or loader name cannot be copied from the parent through `allow`. If the child needs it, pass it in `extra`, which holds values you write yourself. A project's MCP config that names such a variable fails differently, with `invalid_mcp_config`.
 
 ## `duplicate_tool`
 
@@ -180,7 +180,7 @@
 
 **Why.** The log's format is not one this harness reads: its header names no format, no migration takes its version towards the current one, or the store cannot read the log as it was written.
 
-**Fix.**Open the log with a harness version that supports its format, or migrate it with a version that has the migration.
+**Fix.** Open the log with a harness version that supports its format, or migrate it with a version that has the migration.
 
 ## `invalid_turn_options`
 
@@ -224,11 +224,11 @@
 
 ## `invalid_extension`
 
-**What happened.** An extension, or the file that trusts projects, was refused.
+**What happened.** An extension, its folder, the lock file or the file that trusts projects was refused.
 
-**Why.** An extension has no name or version, or two share a name. A project extension's module does not export one. The trust file is not a regular file, is writable by others, or is not a `{ "trusted": [paths] }` object.
+**Why.** An extension has no name or version, two share a name, or a project extension's module does not export one. An extension folder holds a link or a special file, or has no `index.mjs` or `index.js`. The lock file is not valid JSON, is a link, is over 1 MiB, is not an `extensions.lock.json` of version 1, or pins a name or a tool to no hash. The trust file is not a regular file, is writable by others, or is not a `{ "trusted": [paths] }` object.
 
-**Fix.** Give each extension a unique name and a version, and export one from the project module. Make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
+**Fix.** Give each extension a unique name and a version, and export one from the project module. Keep links out of an extension folder, and give it an `index.mjs`. Regenerate or repair the lock file, and make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
 
 ## `extension_hash_mismatch`
 
@@ -320,11 +320,11 @@
 
 ## `session_conflict`
 
-**What happened.** An append found the session log in a state it did not expect, so it wrote nothing.
+**What happened.** The store refused a write because the session files are not in the state the write expects.
 
-**Why.** The log is not as the caller expected: `expectedLastId` is stale, an entry id is already stored with different content, or a batch is partly stored out of order. Nothing is written. This is a `ConflictError`. A retention run raises it too, and keeps the session, when a file was written during the run.
+**Why.** Two things throw this code. An append found the log not as the caller expected: `expectedLastId` is stale, an entry id is already stored with different content, or a batch is partly stored out of order. Nothing is written. This is a `ConflictError`. Or a purge was refused because other files continue a file that the purge would delete. A retention run raises it too, and keeps the session, when a file was written during the run.
 
-**Fix.** Reload the log and decide again, as a caller that lost a race does. If it repeats, look for a second writer that holds no lock.
+**Fix.** For an append, reload the log and decide again, as a caller that lost a race does. If it repeats, look for a second writer that holds no lock. For a purge, purge the files the message lists first.
 
 ## `entry_too_large`
 
@@ -360,11 +360,11 @@
 
 ## `session_corrupt`
 
-**What happened.** A session log is damaged, so the store could not read it.
+**What happened.** A session log, pointer or archive is damaged, or a check on a rewritten file failed.
 
-**Why.** A log file has a bad line before its last line, or a row in a hosted store has no usable value or is not a valid entry. The check applies to a bad line before the last one.
+**Why.** A log file has a bad line that ends in a newline. Only a last line without a newline, torn by a crash, is tolerated. A hosted store's row is unusable, or a session pointer or an archive cannot be read. The entries or files of a session form a cycle. A migrated or purged file does not match what was written, so the pointer stays or the purge stops. Retention found an archive that differs from the live file, or a live file that changed while it was archived. It keeps the original in both cases.
 
-**Fix.** Restore the log from a backup. Do not try to repair a line by hand without a copy. The message gives the sequence number or column that is bad.
+**Fix.** Read the message, which names the file and the line, row or file. For a damaged log or pointer, restore it from a backup. After a failed migrate, purge or archive check, read what the message says was kept before you run the operation again. A change during archiving means the file was written during the run and the original was kept, so a restore is not needed.
 
 ## `invalid_completion_config`
 
@@ -376,11 +376,11 @@
 
 ## `invalid_mcp_config`
 
-**What happened.** An MCP server's configuration was refused.
+**What happened.** An MCP server's configuration or approval was refused.
 
-**Why.** A setting cannot be used. The server list is not a list, a name has characters that are not allowed, or two servers share a name in some letter case. A timeout is not a whole number of milliseconds within the limit. Or the MCP manager was already closed.
+**Why.** The server list is not a list, a name has disallowed characters, or two names match in some letter case. A timeout is not whole milliseconds in range, `probeTimeoutMs` is not below `connectTimeoutMs`, `maxTools` is under 1, or the transport is unknown. A project's MCP config file has an unknown member, a type other than `stdio`, a missing `command` or `args`, or a protected or credential-like env name such as `NODE_OPTIONS`. It may lead through a link out of the project, or its server changed since it was shown. The manager was closed, or an approval's hash is stale.
 
-**Fix.** Name each server uniquely, with allowed characters, and give timeouts as whole milliseconds. Do not use a manager after you close it.
+**Fix.** Read the message, which names the file, server or setting. Name each server uniquely, give timeouts as whole milliseconds, and correct the config file. For an approval, call `pending()` again and approve the hash it shows now. Do not use a manager after you close it.
 
 ## `mcp_connect_failed`
 
@@ -394,9 +394,9 @@
 
 **What happened.** The harness registered none of an MCP server's tools.
 
-**Why.** The server's tool list holds something the harness refuses, such as two tools with one name, or a name the registry already holds from another source. The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`.
+**Why.** The tool list could not be read, runs past the page limit of 8 pages, or holds something the harness refuses, such as two tools with one name or more tools than `maxTools`. A name the registry already holds from another source fails too. The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`.
 
-**Fix.** Fix the server's list, or the registry's clash, as the message says.
+**Fix.** Read the message, which gives the reason. Fix the server's list, or the registry's clash, or raise `maxTools` if the server legitimately lists more.
 
 ## `mcp_call_failed`
 
@@ -440,11 +440,11 @@
 
 ## `budget_unknown`
 
-**What happened.** A turn was refused because the session's spend is unknown.
+**What happened.** A budget meter could not say how much budget is left.
 
-**Why.** The session has a cap, and a call's price is unknown, so the meter cannot say what is left. The harness fails closed, as the agent-safety cost guard does.
+**Why.** `remainingUsd()` on a budget meter throws this code when the meter's spend is unknown. The spend becomes unknown when a recorded call's cost is `null`, which means its price was unknown, and it stays unknown for the rest of the meter's life. A meter rebuilt from entries that hold such a call starts unknown. No harness code calls `remainingUsd()`, so only your own code that reads it throws this code.
 
-**Fix.** Use a model with a catalog price, or add the model to the catalog, then start the turn again. See [the cost cap](/agent-safety/cost-cap/).
+**Fix.** Use a model whose price is in the catalog, so each call has a cost. Treat an unknown spend as unspent budget you cannot count, and stop or ask a person, as the agent-safety cost guard does. See [the cost cap](/agent-safety/cost-cap/).
 
 ## `invalid_store_options`
 

@@ -34,9 +34,9 @@
 
 **What happened.** A plan could not be signed, shown or run.
 
-**Why.** The plan's steps are not an array, or fail `lintPlan()`, for example because they are out of order. A step lacks an id, tool or summary, or has a class other than `compensable`, `pivot` or `retryable`. The state reads repeat a source and key. `expiresInMs` is under 1 or not finite. At run time, the steps passed to `runPlan()` differ from the ones signed, or a compensable step has no `compensate` function.
+**Why.** The steps are not an array, fail `lintPlan()`, or lack an id, tool or summary, or have a class other than `compensable`, `pivot` or `retryable`. The state reads repeat a source and key, or `expiresInMs` is under 1. A ledger's step index is not a whole number from 0 to 2147483647. `runPlan()` got a different number of steps than the plan signs, or a step that differs in id, tool, class or business key. A compensable step lacks `compensate`, a pivot or retryable step has one, or a stored decision names a missing step.
 
-**Fix.** Read the message, which names the step or field. Run `lintPlan()` on the steps and fix what it reports, and pass `runPlan()` the same steps you signed.
+**Fix.** Read the message, which names the step or field. Run `lintPlan()` on the steps and fix what it reports, and pass `runPlan()` the same steps you signed, with `compensate` only on compensable steps.
 
 ## `invalid_byok_config`
 
