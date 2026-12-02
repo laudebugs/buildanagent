@@ -34,14 +34,12 @@ The `scope` says who asked: the tenant (one user), the session, the branch of th
 
 This function asks for the same refund twice, as a regenerated turn does, and returns the text the model reads each time. Pass it your payment API, or a stub with a `refund()` method:
 
-```ts file="packages/agent-safety/examples/quick-start.ts" region="run"
+```ts file="packages/agent-safety/examples/quick-start.ts" region="run" output="packages/agent-safety/examples/output/quick-start.txt"
 ```
 
 ## See what the model reads
 
-For a refund that works, the model reads this text, and the tool result also carries the outcome's fields as a payload and `isError: false`, the flag that tells the provider whether the call failed:
-
-> The refund_create call took effect. Next: Tell the user refund re_1 is issued. Do not run it again for the same request.
+The output above shows the two texts that `refundTwice()` returns when the payment API issues refund `re_1`. Each is what the model reads for a refund that works. The tool result also carries the outcome's fields as a payload and `isError: false`, the flag that tells the provider whether the call failed.
 
 A regenerated turn asks for the same refund under a fresh tool call id. The business key maps both calls to one effect key, so `guardedWrite()` finds the first record, sends nothing and returns the first outcome. The payment API sees one request. A business key names one operation for good, so a second legitimate refund of the same order needs a new business key.
 
@@ -49,7 +47,8 @@ A regenerated turn asks for the same refund under a fresh tool call id. The busi
 
 The payment API throws `RefundDeclined` when the card issuer says no. The tool's `onError` turns that into a `not_applied` outcome, one whose write changed nothing, and the model reads this text with `isError: true`:
 
-> The refund_create call did not take effect, and nothing changed. Next: Ask the requester for another payment method. Retrying this same call is safe; it takes effect at most once. Do not say that it happened.
+```text output="packages/agent-safety/examples/output/quick-start-declined.txt"
+```
 
 Any other error from `run` reaches `onError`, which rethrows it, so the tool throws too. The record still settles as `unknown`, the outcome for a write whose result nobody knows. A later call for the same order then sends nothing and returns that `unknown` outcome, because the first attempt may have refunded the order.
 

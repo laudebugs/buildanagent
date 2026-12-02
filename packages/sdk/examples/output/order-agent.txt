@@ -1,0 +1,1 @@
+Order 42 has shipped. The courier expects to deliver it on Friday.

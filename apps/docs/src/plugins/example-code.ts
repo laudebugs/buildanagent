@@ -6,6 +6,11 @@
  * ([examples guideline](../../../../docs/guidelines/examples.md)) and a transcript under its `transcripts/` folder. A
  * ` ```console file="packages/cli/transcripts/help.txt" ` fence shows a transcript of a terminal session, which a test of
  * that package re-runs and compares.
+ *
+ * A fence may also name an output file, ` ```ts file="…" output="packages/sdk/examples/output/order-agent.txt" `, and
+ * the page then shows what the example printed or returned below its code (example-file.ts). The package's example test
+ * writes that file and fails while the committed copy differs (scripts/example-output.ts). An empty fence with only an
+ * `output` attribute shows the output alone, for a page that already showed the code.
  */
 import { readFileSync } from "node:fs";
 import { basename, dirname, resolve, sep } from "node:path";
@@ -19,6 +24,33 @@ export interface ExampleRef {
   readonly file: string;
   readonly region?: string;
 }
+
+/** An output file: what an example printed, under its package's `examples/output/` folder. */
+const OUTPUT_PATH = /^packages\/[\w-]+\/examples\/output\/[\w-]+\.txt$/;
+/** The title of the panel that shows an output, which labels it for a screen reader and heads it in a twin. */
+export const OUTPUT_TITLE = "Output";
+
+/** The output file a fence's meta string names, or `undefined` when it names none. */
+export function parseOutputRef(meta: string | null | undefined): string | undefined {
+  return /(?:^|\s)output="([^"]+)"/.exec(meta ?? "")?.[1];
+}
+
+/**
+ * The text of the output file `file`, without its final newline. Throws when the path is not under a package's
+ * `examples/output/` folder.
+ */
+export function outputSource(file: string): string {
+  if (!OUTPUT_PATH.test(file)) throw new Error(`${file} is not a .txt file under a package's examples/output/ folder`);
+  const text = readFileSync(resolve(REPO_ROOT, file.split("/").join(sep)), "utf8").replace(/\n$/, "");
+  if (text.trim() === "") throw new Error(`${file} is empty`);
+  return text;
+}
+
+/**
+ * The meta string of the panel that shows an output: a terminal frame, whose title labels it, with long lines
+ * wrapped, so a narrow screen and a printed page show every character without a scroll bar.
+ */
+export const OUTPUT_META = `frame="terminal" title="${OUTPUT_TITLE}" wrap`;
 
 const EXAMPLE_FILE = "examples/[\\w./-]+\\.ts";
 const TRANSCRIPT_FILE = "transcripts/[\\w-]+\\.txt";
@@ -91,6 +123,7 @@ export function rewriteMeta(meta: string | null | undefined, ref: ExampleRef): s
   const rest = (meta ?? "")
     .replace(/(?:^|\s)file="[^"]*"/, " ")
     .replace(/(?:^|\s)region="[^"]*"/, " ")
+    .replace(/(?:^|\s)output="[^"]*"/, " ")
     .trim();
   // A transcript is a terminal session, which a title such as `help.txt` would only mislabel.
   if (isTranscript(ref.file) || /(?:^|\s)title=/.test(rest)) return rest;

@@ -15,8 +15,10 @@ Every message is a JSON-RPC 2.0 message, the standard way to call methods with J
 
 A client sends `initialize`, then `session/create` or `session/open`, then `turn/start`. The client waits for each response before it sends a command that depends on it, because the server may answer commands out of order. These functions write the last two requests:
 
-```ts file="packages/protocol/examples/client-requests.ts" region="requests"
+```ts file="packages/protocol/examples/client-requests.ts" region="requests" output="packages/protocol/examples/output/client-requests.txt"
 ```
+
+The output shows the two lines that `requestLines("/work/shop", "s1", "Why does the login test fail?")` returns.
 
 `turn/start` answers with a disposition, which says whether the server took the turn: `{ accepted: true, turn }`, or `{ accepted: false, reason }` with a reason of `busy`, `locked` or `invalid`. Every accepted turn ends with a `turn/settled` notification that carries the stop reason.
 

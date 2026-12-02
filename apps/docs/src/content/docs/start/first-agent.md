@@ -25,8 +25,10 @@ The loop needs a model, which binds one adapter to one model id. You make the ad
 
 `run()` starts the loop. It sends your system prompt and the question, runs each tool the model calls and sends the results back. It goes on until the model answers without calling a tool. Iterate the run to read its events as they stream:
 
-```ts file="packages/sdk/examples/order-agent.ts" region="run"
+```ts file="packages/sdk/examples/order-agent.ts" region="run" output="packages/sdk/examples/output/order-agent.txt"
 ```
+
+The output above comes from the example's test, which runs the agent on a scripted model in place of a real one. That model calls `lookup_order` for order 42 and then answers, and the text it streams reaches your `write` function piece by piece.
 
 ## Read why the run stopped
 

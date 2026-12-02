@@ -12,13 +12,16 @@ import { DOCS_DIR, pagePaths } from "./pages.js";
 
 const PLUGINS_DIR = fileURLToPath(new URL(".", import.meta.url));
 
-/** Every plugin file, every example file that a page's `file=` fence names and every figure SVG, sorted. */
+/**
+ * Every plugin file, every example and output file that a page's `file=` or `output=` attribute names and every figure
+ * SVG, sorted.
+ */
 export function renderInputFiles(): string[] {
   const plugins = readdirSync(PLUGINS_DIR)
     .filter((name) => name.endsWith(".ts"))
     .map((name) => join(PLUGINS_DIR, name));
   const examples = pagePaths(DOCS_DIR).flatMap((page) =>
-    [...readFileSync(page, "utf8").matchAll(/(?:^|\s)file="([^"]+)"/g)].map((match) =>
+    [...readFileSync(page, "utf8").matchAll(/(?:^|\s)(?:file|output)="([^"]+)"/g)].map((match) =>
       resolve(REPO_ROOT, (match[1] ?? "").split("/").join(sep)),
     ),
   );

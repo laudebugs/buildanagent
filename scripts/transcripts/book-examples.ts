@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
+import { checkExampleOutput } from "../example-output.js";
 // @ts-expect-error: package-docs.mjs is plain JavaScript and ships no types.
 import { entryPoints } from "../package-docs.mjs";
 // @ts-expect-error: the transcript writer is plain JavaScript and ships no types.
@@ -65,6 +66,11 @@ export interface BookExamplesOptions {
   readonly packageDir: string;
   /** Names the package's temporary directories, such as `sdk`. */
   readonly tempPrefix: string;
+  /**
+   * The examples whose printed lines a docs page shows, by file name without `.ts`. Each one's output is committed in
+   * `examples/output/<name>.txt` and compared on every run (scripts/example-output.ts).
+   */
+  readonly outputs?: readonly string[];
 }
 
 /** The book's examples: the numbered files, such as `01-one-call.ts`. The other files are imported modules. */
@@ -127,6 +133,7 @@ export function defineBookExamples(options: BookExamplesOptions): void {
 
   test("the book's examples exist", () => {
     assert.ok(examples.length > 0, "no numbered example in examples/");
+    for (const name of options.outputs ?? []) assert.ok(examples.includes(`${name}.ts`), `no book example ${name}.ts`);
   });
 
   for (const file of examples) {
@@ -135,6 +142,8 @@ export function defineBookExamples(options: BookExamplesOptions): void {
       const { exit, out } = await runExample(options, examplesDir, file);
       assert.equal(exit, 0, out);
       assert.match(out, /^ok - /m, "the example ran no check");
+      const name = file.replace(/\.ts$/, "");
+      if (options.outputs?.includes(name)) checkExampleOutput(join(examplesDir, "output", `${name}.txt`), out);
     });
   }
 }

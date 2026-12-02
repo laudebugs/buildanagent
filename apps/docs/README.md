@@ -76,6 +76,21 @@ Four test files guard the figures:
 - `test/figure-directive.test.ts` renders the directive through Astro's Markdown processor and requires each broken form to fail.
 - `test/figure-build.test.ts` requires each placed figure inline on its page, with its alt text, its caption and the scrolling stage.
 
+## Show what an example printed, from an output file
+
+An output is never typed into a page either. An `output` attribute on a `file` fence names a file under the same package's `examples/output/` folder, and the page shows that file's text in a panel below the code:
+
+````md
+```ts file="packages/sdk/examples/order-agent.ts" region="run" output="packages/sdk/examples/output/order-agent.txt"
+```
+````
+
+The panel is a terminal frame titled "Output", which names it for a screen reader, and it wraps long lines, so a phone and a printed page show every character. `src/plugins/example-file.ts` adds it inside a `<div class="example-output">` that `src/styles/starlight.css` places close under the code; it needs no script, so the content security policy is unchanged. An empty `text` fence with only an `output` attribute shows the panel alone, for a page that already showed the code. In the page's twin, the output follows the code under a bold "Output" label, in a `text` fence.
+
+A test of the example's package writes the file: it runs the example on a scripted model and passes the text to `checkExampleOutput()` from `scripts/example-output.ts`, which fails while the committed file differs. A numbered book example's printed lines are compared through the `outputs` option of the shared book-example runner. The check refuses a machine's path, a timestamp, a UUID and a duration, so the test replaces such a value with a placeholder first. To accept a changed output, rerun the test with `REWRITE_OUTPUT=1`, for example `REWRITE_OUTPUT=1 pnpm --filter @buildanagent/sdk exec vitest run test/examples.test.ts`, and commit the file.
+
+`test/example-output.test.ts` fails on an `output` attribute that names a missing file, a file of another package or a transcript, which shows its own output. It also fails on an output file that no page shows or no test of its package writes, and on a quick start, or a package with no other page, that shows no output.
+
 ## How the docs tests share one build
 
 Eleven tests read the built site: the figure build test, the favicon test, the API reference test, the twins test, the version test, the install-line test, the home test, the topics test, the chrome test, the reference-links test and the content security policy test. They share one build, made once per run by `test/built-site.ts`, a Vitest global setup. The build goes into a temporary folder. Separate builds at the same time can fail, because TypeDoc rewrites `src/content/docs/reference/` while each one runs. The setup runs before any test, so even a run of one test file waits for the build. When the build fails, the setup removes its folder and hands the tests the error, so only the tests that read built pages fail, with the build's output in their message.

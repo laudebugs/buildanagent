@@ -1,0 +1,12 @@
+ok - the text arrives in several deltas (11)
+ok - the deltas join to the whole answer
+ok - total input is the three input classes together (3,000)
+ok - usage reports the uncached input tokens (1,000)
+ok - usage reports the cache-read tokens (1,500)
+ok - usage reports the cache-write tokens, by lifetime (500, 0)
+ok - usage reports the output tokens (200)
+ok - the price comes from the catalog, since the provider billed no total
+ok - the shipped catalog lists Claude Sonnet 5.5
+ok - each class times its own catalog rate is 5,400,000 nano-dollars (5400000)
+ok - the message's cost is the same $0.0054 (0.0054)
+ok - billing every input token at the uncached rate would cost more
