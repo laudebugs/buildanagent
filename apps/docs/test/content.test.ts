@@ -81,7 +81,7 @@ describe.each(pages.map((page) => [page.path, page] as const))("%s", (_path, pag
       const rest = heading.replace(/^#+\s+/, "").replace(/`[^`]*`/g, "x");
       const wrong = words(rest)
         .slice(1)
-        .filter((word) => /^[A-Z][a-z]/.test(word) && !PROPER_NOUNS.has(word));
+        .filter((word: string) => /^[A-Z][a-z]/.test(word) && !PROPER_NOUNS.has(word));
       assert.deepEqual(wrong, [], heading);
     }
   });
