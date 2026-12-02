@@ -1,6 +1,6 @@
 # Crawling is allowed everywhere. next.docs.buildanagent.fyi serves this same file and stays out of search results
-# through its X-Robots-Tag: noindex header, which a crawler reads only on a page it may fetch, so never add a Disallow
-# line here. Run `pnpm --filter @buildanagent/docs test` after a change: test/discoverability.test.ts checks this file.
+# through its X-Robots-Tag: noindex header. A crawler reads that header only on a page it may fetch, so never add a
+# Disallow line here. Run `pnpm --filter @buildanagent/docs test` after a change: test/discoverability.test.ts checks this file.
 User-agent: *
 Allow: /
 
