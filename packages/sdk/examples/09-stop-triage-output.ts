@@ -38,7 +38,9 @@ const sent = adapter.calls[1]?.context.messages.find((message) => message.role =
 check(sent?.role === "tool" && sent.isError === true, "the second request carries the failed call as an error result", {
   script: true,
 });
-check(JSON.stringify(sent).includes("/category"), "the error result names the field that failed", { script: true });
+check(JSON.stringify(sent ?? null).includes("/category"), "the error result names the field that failed", {
+  script: true,
+});
 check(
   JSON.stringify(adapter.calls[0]?.context.tools[0]?.inputSchema).includes('"urgent"'),
   "the request carries the schema as the output tool's input schema",
