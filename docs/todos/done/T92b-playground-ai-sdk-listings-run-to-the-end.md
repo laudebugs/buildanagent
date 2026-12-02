@@ -39,7 +39,7 @@ T90d listed eight AI SDK listings whose code outside a check needs the scripted 
 
 ## Acceptance criteria
 
-- [x] `pnpm test` passes in `verify/vercel-ai-sdk`. The transcripts change only in line numbers and three added check events.
+- [x] `pnpm test` passes in `verify/vercel-ai-sdk`. The transcripts change only in line numbers and five added check events.
 - [x] No listing throws on either stand-in model.
 - [x] `pnpm -C apps/manual test`, `check:book` and `packages/sdk/test/capstone.test.ts` pass.
 
@@ -49,7 +49,7 @@ The examples' own runs in `pnpm test`, and a scratch run through `test/local-lis
 
 ## Docs to update
 
-The book plan's todo table and result paragraph, the fact-check rows on `05`'s lines and `09`'s replay, and `packages/sdk/README.md`'s capstone row.
+The book plan's todo table and result paragraph, the fact-check rows on `05`'s lines, `09`'s replay and the testing chapter's second exercise (row 82), and `packages/sdk/README.md`'s capstone row.
 
 ## Risks and open questions
 
@@ -57,7 +57,7 @@ None.
 
 ## Outcome
 
-**All eight listings now run to their end on a model that never calls a tool and on one that answers in prose.** Before the change, each of the eight threw on a model that never calls a tool, and `05`, `09` and `16` also threw on prose. The scripted run keeps its exchange: the transcripts change only in line numbers and in five added check events, one each in `04`, `05` and `16` and two in `09`. Each guard records a check and lets the rest of the listing run:
+**All eight listings now run to their end on a model that never calls a tool and on one that answers in prose.** Before the change, all eight threw on prose. Seven threw on a model that never calls a tool; `05` ran to its end there, because that model answers with a valid object. The scripted run keeps its exchange: the transcripts change only in line numbers and in five added check events, one each in `04`, `05` and `16` and two in `09`. Each guard records a check and lets the rest of the listing run:
 
 | Listing | The read that threw | The guard |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ None.
 
 The stand-in bridge (`test/local-listing.ts`'s `runListing()`) ran each listing against two models. The first answers every request and never calls a tool, with a valid triage object where the request asks for one. The second answers every request with "Looks good to me!".
 
-| Listing | Never calls a tool: held / not held / script only | Answers in prose |
+| Listing | Model that never calls a tool: held / not held / script only | Model that answers in prose: held / not held / script only |
 | --- | --- | --- |
 | `02` | 2 / 3 / 8 | 2 / 3 / 8 |
 | `03` | 6 / 4 / 4 | 6 / 4 / 4 |
@@ -83,20 +83,20 @@ The stand-in bridge (`test/local-listing.ts`'s `runListing()`) ran each listing 
 | `13` | 0 / 5 / 4 | 0 / 5 / 4 |
 | `16` | 3 / 8 / 15 | 3 / 8 / 15 |
 
-**Sixteen hand-runs on Qwen3 1.7B, two of each listing, all reached the end, and each pair matched.** They ran in headless Chrome under `tool-calling-guard.mjs`, one model run at a time, on port 47292 with a fresh profile that downloaded the model once. The guard stopped the first attempts at `08`, `09`, `13` and `16` when another session's model run took free memory below 25%, and the driver's first attempt at `04` never found its listing's button. All five ran again once the other run ended, with free memory at their starts between 43% and 66%.
+**Sixteen hand-runs on Qwen3 1.7B, two of each listing, all reached the end, and each pair matched.** They ran in headless Chrome under `tool-calling-guard.mjs`, one model run at a time. The guard stopped the first attempts at `08`, `09`, `13` and `16` while another session's model run held memory, and the driver's first attempt at `04` missed its listing's button, so all five ran again.
 
 | Listing | Summary, both runs |
 | --- | --- |
 | `02` | 5 model calls, 3 tool calls, ending in an answer. 5 checks held, 8 script only |
 | `03` | 6 model calls, 3 tool calls, all valid, ending in an answer. 10 checks held, 4 script only |
-| `04` | 2 model calls, 1 tool call, valid, ending in an answer. 7 checks held, 1 script only |
+| `04` | 2 model calls, 1 tool call, valid, ending in an answer. 7 checks held, 1 script only (both runs came before the forced-call check, and the model made the forced call in each) |
 | `05` | 3 model calls, 1 tool call, ending on a tool call. 3 checks held, 3 script only |
 | `08` | 2 model calls, 1 tool call, valid, ending in an answer. 3 checks held, 2 script only |
 | `09` | 2 model calls, 1 tool call, valid, ending in an answer. 8 checks held, 1 not held, 2 script only |
 | `13` | 5 model calls, 3 tool calls, ending in an answer. 5 checks held, 4 script only |
 | `16` | 11 model calls, 1 tool call, valid, ending in an answer. 5 checks held, 6 not held, 15 script only |
 
-In `09` the model asked for the refund without a lookup, so "step 1 looks up the order" read Not held, and turn 2 ran. In `16` the judge's first reply did not parse, so the run that used to stop there reported "the judge's first answer parses into a verdict" and "the verdict keeps the judge's reason" as Not held and went on to the end. The other four Not held checks in `16` read the span tree, which T90d left unmarked. `02` and `03` read as T90d's second set did. After the review's fixes, one more run of `09` read "2 model calls, 1 tool call, valid, ending in an answer. 9 checks held, 1 not held, 2 script only": the new check on the triage record held. The `04` runs above predate its new check on the forced call, which the model made in both.
+In `09` the model asked for the refund without a lookup, so "step 1 looks up the order" read Not held, and turn 2 ran. In `16` the judge's first reply did not parse, so the run that used to stop there reported "the judge's first answer parses into a verdict" and "the verdict keeps the judge's reason" as Not held and went on to the end. The other four Not held checks in `16` read the span tree, which T90d left unmarked. `02` and `03` read as T90d's second set did. After the review's fixes, one more run of `09` read "2 model calls, 1 tool call, valid, ending in an answer. 9 checks held, 1 not held, 2 script only": the new check on the triage record held.
 
 **Checks.** `pnpm test` passes in `verify/vercel-ai-sdk`. The manual's Vitest run passes 1,271 tests, and `check:book` and `check:playground-local-model` pass. `packages/sdk/test/capstone.test.ts` passes after the README's AI SDK row moved from 60 to 80 code lines. The review's harness ran all 17 examples against seven stand-in models, among them a model that keeps calling one tool, and every run reached its end. With the testing chapter's second exercise applied, the capstone now fails at "turn 2 ends in a triage record that fits the schema", and fact-check row 82 says so. No chapter sentence quotes a line of the eight listings, so no chapter changed. Four fact-check rows on `05` and one on `09`'s replay follow the moved lines and events.
 

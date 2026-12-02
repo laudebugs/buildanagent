@@ -13,7 +13,7 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
 
 {
   const { model, requests } = scripted([JSON.stringify({ category: "billing", urgent: true })]);
-  // A reply that is not JSON, or does not fit the schema, makes generateText throw; the check below reports it.
+  // A reply that is not JSON, or does not fit the schema, makes generateText throw; "the reply parses" reports it.
   let parsed: z.infer<typeof schema> | undefined;
   try {
     // #region output-object
