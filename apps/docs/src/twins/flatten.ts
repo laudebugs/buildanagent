@@ -24,14 +24,7 @@ import type {} from "remark-mdx";
 import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import {
-  exampleSource,
-  OUTPUT_TITLE,
-  outputSource,
-  parseExampleRef,
-  parseOutputRef,
-  rewriteMeta,
-} from "../plugins/example-code.js";
+import { exampleSource, OUTPUT_TITLE, outputSource, parseShownFence, rewriteMeta } from "../plugins/example-code.js";
 
 /** A node of any kind the tree can hold, with the position the parser gives every node it reads. */
 type AnyNode = Root | RootContent;
@@ -228,11 +221,13 @@ class Flattener {
       case "html":
         return /^<!--[\s\S]*-->\s*$/.test(node.value) ? "" : undefined;
       case "code": {
-        const ref = parseExampleRef(node.meta);
-        const output = parseOutputRef(node.meta);
-        const shown = output === undefined ? [] : [`**${OUTPUT_TITLE}**`, fenceOf(outputSource(output), "text", "")];
-        if (ref === undefined) return output === undefined ? undefined : shown.join("\n\n");
-        return [fenceOf(exampleSource(ref), node.lang, rewriteMeta(node.meta, ref)), ...shown].join("\n\n");
+        const shown = parseShownFence(node.meta, node.value);
+        if (shown === undefined) return undefined;
+        const output =
+          shown.output === undefined ? [] : [`**${OUTPUT_TITLE}**`, fenceOf(outputSource(shown.output), "text", "")];
+        if (shown.ref === undefined) return output.join("\n\n");
+        const code = fenceOf(exampleSource(shown.ref), node.lang, rewriteMeta(node.meta, shown.ref));
+        return [code, ...output].join("\n\n");
       }
       case "mdxJsxFlowElement":
       case "mdxJsxTextElement":

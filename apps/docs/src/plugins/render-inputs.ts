@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIGURE_IDS, svgOf } from "../../figures/registry.js";
-import { REPO_ROOT } from "./example-code.js";
+import { attributePattern, REPO_ROOT } from "./example-code.js";
 import { DOCS_DIR, pagePaths } from "./pages.js";
 
 const PLUGINS_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -20,11 +20,14 @@ export function renderInputFiles(): string[] {
   const plugins = readdirSync(PLUGINS_DIR)
     .filter((name) => name.endsWith(".ts"))
     .map((name) => join(PLUGINS_DIR, name));
-  const examples = pagePaths(DOCS_DIR).flatMap((page) =>
-    [...readFileSync(page, "utf8").matchAll(/(?:^|\s)(?:file|output)="([^"]+)"/g)].map((match) =>
-      resolve(REPO_ROOT, (match[1] ?? "").split("/").join(sep)),
-    ),
-  );
+  const examples = pagePaths(DOCS_DIR).flatMap((page) => {
+    const text = readFileSync(page, "utf8");
+    return (["file", "output"] as const).flatMap((name) =>
+      [...text.matchAll(attributePattern(name, "g"))].map((match) =>
+        resolve(REPO_ROOT, (match[1] ?? "").split("/").join(sep)),
+      ),
+    );
+  });
   // A file that does not exist is left out, so the plugin that fills the fence reports the real error with the path.
   const figures = FIGURE_IDS.map(svgOf);
   return [...new Set([...plugins, ...examples, ...figures].filter((file) => existsSync(file)))].sort();

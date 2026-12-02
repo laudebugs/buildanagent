@@ -6,15 +6,7 @@
  */
 import type { Blockquote, Code, Root } from "mdast";
 import { visit } from "unist-util-visit";
-import {
-  exampleSource,
-  isTranscript,
-  OUTPUT_META,
-  outputSource,
-  parseExampleRef,
-  parseOutputRef,
-  rewriteMeta,
-} from "./example-code.js";
+import { exampleSource, OUTPUT_META, outputSource, parseShownFence, rewriteMeta } from "./example-code.js";
 
 /** The class of the element that holds an output panel. */
 export const OUTPUT_CLASS = "example-output";
@@ -31,23 +23,17 @@ function outputNode(file: string): Blockquote {
 export function exampleFile() {
   return (tree: Root) => {
     visit(tree, "code", (node: Code, index, parent) => {
-      const ref = parseExampleRef(node.meta);
-      const output = parseOutputRef(node.meta);
-      if (ref === undefined && output === undefined) return;
+      const shown = parseShownFence(node.meta, node.value);
+      if (shown === undefined) return;
       if (parent === undefined || index === undefined) throw new Error("a file= or output= fence has no parent");
-      if (ref === undefined) {
-        // An output alone: the fence is a placeholder, so any code written in it would be lost without a sign.
-        if (node.value.trim() !== "") throw new Error(`the output-only fence for ${output} must be empty`);
-        parent.children.splice(index, 1, outputNode(output as string));
+      if (shown.ref === undefined) {
+        parent.children.splice(index, 1, outputNode(shown.output));
         return index + 1;
       }
-      if (output !== undefined && isTranscript(ref.file)) {
-        throw new Error(`${ref.file} is a transcript, which shows its own output; it takes no output= attribute`);
-      }
-      node.value = exampleSource(ref);
-      node.meta = rewriteMeta(node.meta, ref);
-      if (output === undefined) return;
-      parent.children.splice(index + 1, 0, outputNode(output));
+      node.value = exampleSource(shown.ref);
+      node.meta = rewriteMeta(node.meta, shown.ref);
+      if (shown.output === undefined) return;
+      parent.children.splice(index + 1, 0, outputNode(shown.output));
       // Past the panel, whose own code block names no file.
       return index + 2;
     });
