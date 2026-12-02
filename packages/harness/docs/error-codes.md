@@ -10,9 +10,15 @@
 
 **What happened.** The sandbox policy refused a file read or a file write.
 
-**Why.** The target is outside the policy's roots, a link leads outside them, or the operating system refused the call. The error carries a `denial` with the kind (`filesystem_read` or `filesystem_write`), the target and the reason. This is a `SandboxDeniedError`. The built-in tools return it to the model as an error result. A command's network denial is not thrown. It comes back in the command's `ExecResult` as `denied`.
+**Why.** The error carries a `denial` with the kind (`filesystem_read` or `filesystem_write`), the target and the reason. The built-in tools return it to the model as an error result. It is a `SandboxDeniedError`, thrown for these causes:
+- The path is outside `readRoots` or `writeRoots`, or a link leads outside them.
+- A write targets a `denyWrite` folder, a path the backend keeps read-only, or a protected file.
+- The operating system refused the call.
 
-**Fix.** Read `denial` to see what was refused. If the model should reach it, widen the policy's `readRoots` or `writeRoots`. Otherwise let the model adapt to the refusal. For a network denial, read `denied` on the result and widen the network allow list.
+**Fix.** Read `denial` to see what was refused, then:
+- For a path outside the roots, widen `readRoots` or `writeRoots` if the model should reach it.
+- For a read-only or protected path, choose another path, because widening `writeRoots` does not lift the denial.
+- A command's denial is not thrown. It comes back as `denied` on the command's `ExecResult`, as a `filesystem_read` denial when the `cwd` is outside the roots, and as a network denial for a blocked host.
 
 ## `sandbox_disposed`
 
@@ -66,9 +72,15 @@
 
 **What happened.** The egress proxy refused a request, or could not complete one.
 
-**Why.** The proxy records a refused fetch as a 403. A request is refused when it is not `https`, goes to an address literal such as `10.0.0.1`, or names a host and port that the allow list lacks. The proxy also throws it when it cannot reach the host, or when the upstream answers with a status HTTP does not define. The message gives the host and the reason.
+**Why.** The message gives the host and the reason. These are the causes:
+- The proxy refuses a fetch, and records it as a 403, when the URL is not `https`, names an address literal such as `10.0.0.1`, or names a host and port that the allow list lacks.
+- The proxy could not reach the host: the connection timed out or failed, or the reason is `address_refused`, because the host resolves to a private or loopback address.
+- The upstream answered with a status HTTP does not define.
 
-**Fix.** Use an `https` URL with a host name, and add the host and port to the allow list if the agent may reach it. See [the sandbox page](/harness/sandbox/).
+**Fix.** Match the request to the policy:
+- Use an `https` URL with a host name, and add the host and port to the allow list if the agent may reach it.
+- For `address_refused`, point the request at a public address. If you mean to reach a private address, such as a test server, list its address in `unsafeAllowAddresses`.
+- For a timeout or a failed connection, check that the host is up. See [the sandbox page](/harness/sandbox/).
 
 ## `egress_secret_unresolved`
 
@@ -178,9 +190,16 @@
 
 **What happened.** The harness cannot read or migrate a session log.
 
-**Why.** The log's format is not one this harness reads: its header names no format, no migration takes its version towards the current one, or the store cannot read the log as it was written.
+**Why.** The log's format is not one this harness reads. These are the causes:
+- The log's header names no format, or no migration takes its version towards the current one.
+- The log is a newer format than this harness reads.
+- The file continues a parent file, which would stay in the old format and make the session unreadable.
+- The store cannot read the log as it was written.
 
-**Fix.** Open the log with a harness version that supports its format, or migrate it with a version that has the migration.
+**Fix.** Match the harness to the log:
+- For a newer log, open it with a harness version that reads that format. Do not migrate it down.
+- For an older log, use a harness version that has a migration for it.
+- For a file that continues a parent file, migrate the parent's session first, then fork again.
 
 ## `invalid_turn_options`
 
@@ -226,9 +245,15 @@
 
 **What happened.** An extension, its folder, the lock file or the file that trusts projects was refused.
 
-**Why.** An extension has no name or version, two share a name, or a project extension's module does not export one. An extension folder holds a link or a special file, or has no `index.mjs` or `index.js`. The lock file is not valid JSON, is a link, is over 1 MiB, is not an `extensions.lock.json` of version 1, or pins a name or a tool to no hash. The trust file is not a regular file, is writable by others, or is not a `{ "trusted": [paths] }` object.
+**Why.** The message names the extension or file. These are the causes:
+- An extension has no name or version, two share a name, or a project extension's module does not export one.
+- An extension tool needs a name and a definition, or an extension has interceptors, observers or tools of the wrong shape.
+- An extension folder holds a link or a special file, or has no `index.mjs` or `index.js`.
+- The lock file is not valid JSON, is a link, is over 1 MiB, or is not an `extensions.lock.json` of version 1.
+- The lock file pins an extension to no hash, lacks tool pins for an MCP server, or pins a tool or a config to something that is not a hash.
+- The trust file is not a regular file, is writable by others, or is not a `{ "trusted": [paths] }` object.
 
-**Fix.** Give each extension a unique name and a version, and export one from the project module. Keep links out of an extension folder, and give it an `index.mjs`. Regenerate or repair the lock file, and make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
+**Fix.** Give each extension a unique name and a version, with tools as `{ name, definition }`, and keep links out of its folder. Regenerate or repair the lock file, and make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
 
 ## `extension_hash_mismatch`
 
@@ -376,11 +401,29 @@
 
 ## `invalid_mcp_config`
 
-**What happened.** An MCP server's configuration or approval was refused.
+**What happened.** An MCP server's configuration, a pin or an approval was refused.
 
-**Why.** The server list is not a list, a name has disallowed characters, or two names match in some letter case. A timeout is not whole milliseconds in range, `probeTimeoutMs` is not below `connectTimeoutMs`, `maxTools` is under 1, or the transport is unknown. A project's MCP config file has an unknown member, a type other than `stdio`, a missing `command` or `args`, or a protected or credential-like env name such as `NODE_OPTIONS`. It may lead through a link out of the project, or its server changed since it was shown. The manager was closed, or an approval's hash is stale.
+**Why.** The message names the server, file or setting. These are the causes:
+- The server list is not a list, a name has disallowed characters, or two names match in some letter case.
+- A timeout is not a whole number of milliseconds in range, `probeTimeoutMs` is not below `connectTimeoutMs`, or `maxTools` is under 1.
+- The transport is not `stdio`, `in_process`, `http` or `sse`, or an `in_process` channel has no `send()`.
+- A `stdio` server has no `command`, `args` that are not strings, a `cwd` that is not a string, a NUL character, an `env` that is not a list of variable names, or an environment that cannot be used.
+- An `http` or `sse` server has a `url` that is not `https` (plain `http` passes only with `unsafeAllowLoopback`), is too long, or holds a control character, a user name, a password or a fragment.
+- A `url` query parameter has a name that looks like a credential.
+- `headers` is not an object, or holds a name that is not an HTTP token, a header the transport sets itself, a header twice, or a value that is not a short string without control characters.
+- `allowAddresses` is not a list of address ranges, or holds a range that allows every address, or an IPv6 range that wraps IPv4 addresses.
+- A `proxy` has no `fetch()` or the `url` is not `https`, `resolve` is not a function, `ca` is not PEM text, or `unsafeAllowLoopback` is not a boolean.
+- A project's MCP config file has an unknown member, a type other than `stdio`, no `command` or `args`, or a protected or credential-like env name such as `NODE_OPTIONS`. It may lead through a link out of the project, or its server changed since it was shown.
+- `createMcpManager()` got a registry without `register()`, `registerAll()` and `list()`, or a pin store without `read()` and `write()`.
+- A pins file is not an object, or holds a hash that is not sha256.
+- The manager was closed, or an approval names a hash that is no longer the tool's current hash.
 
-**Fix.** Read the message, which names the file, server or setting. Name each server uniquely, give timeouts as whole milliseconds, and correct the config file. For an approval, call `pending()` again and approve the hash it shows now. Do not use a manager after you close it.
+**Fix.** Correct the setting the message names:
+- For a remote server, use an `https` URL with no credentials in it, send any credential in `headers`, and list only the address ranges the server needs.
+- For a `stdio` server, give a `command`, string `args` and a list of variable names in `env`. Pass a protected or credential name only where the message allows it.
+- Name each server uniquely, and give timeouts as whole milliseconds.
+- For an approval, call `pending()` again and approve the hash it shows now.
+- Do not use a manager after you close it.
 
 ## `mcp_connect_failed`
 
@@ -394,9 +437,13 @@
 
 **What happened.** The harness registered none of an MCP server's tools.
 
-**Why.** The tool list could not be read, runs past the page limit of 8 pages, or holds something the harness refuses, such as two tools with one name or more tools than `maxTools`. A name the registry already holds from another source fails too. The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`.
+**Why.** The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`. These are the causes:
+- The tool list could not be read, or it runs past the page limit of 8 pages.
+- The list holds two tools with one name, or more tools than `maxTools`.
+- The registry already holds tools from the same `mcp:<server>` source, for example when a second manager uses the same registry.
+- A tool clashes with a tool from another source, and the registry refuses the registration.
 
-**Fix.** Read the message, which gives the reason. Fix the server's list, or the registry's clash, or raise `maxTools` if the server legitimately lists more.
+**Fix.** Read the message, which gives the reason. Fix the server's list, raise `maxTools` if the server lists more tools than it allows, or use one manager for each registry.
 
 ## `mcp_call_failed`
 

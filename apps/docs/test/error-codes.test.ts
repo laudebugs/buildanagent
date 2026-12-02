@@ -17,7 +17,7 @@ import {
 } from "../../../scripts/reader-rules.mjs";
 import { ERROR_PACKAGES } from "../src/error-codes/packages.js";
 import { errorCodePages, PACKAGES_DIR, readSources, writeErrorCodePages } from "../src/error-codes/page.js";
-import { GENERATED_MARKER, parseEntries, renderErrorPages } from "../src/error-codes/transform.js";
+import { GENERATED_MARKER, parseEntries, proseBlocks, renderErrorPages } from "../src/error-codes/transform.js";
 
 // Each package exports a union of its error codes, and docs/error-codes.md beside the package holds one entry for each
 // member. The test reads the union with the TypeScript API from the package's src/errors.ts, so it needs no build, and
@@ -71,8 +71,9 @@ describe("the entries and the unions", () => {
 
       test("keeps each entry to the reader rules", () => {
         for (const { code, happened, why, fix } of entries) {
-          for (const paragraph of [happened, why, fix]) {
-            const text = plain(paragraph);
+          // A list's lead line and each of its items count as a paragraph of their own.
+          for (const block of [happened, why, fix].flatMap(proseBlocks)) {
+            const text = plain(block);
             assert.equal(BANNED.exec(text)?.[0], undefined, `${code}: a banned word`);
             assert.equal(IDS.exec(text)?.[0], undefined, `${code}: an id leaked`);
             assert.equal(LEAKS.exec(text)?.[0], undefined, `${code}: a path leaked`);
@@ -127,6 +128,19 @@ describe("the entry parser", () => {
     assert.throws(() => parseEntries(`${ok}\nMore.\n`), /exactly three paragraphs/);
     assert.throws(() => parseEntries(ok.replace("`a_b`", "A b")), /must be a code/);
     assert.throws(() => parseEntries(`Intro.\n\n${ok}`), /before the first entry/);
+  });
+  test("reads a list in Why and Fix, and refuses a list in What happened or a loose line", () => {
+    const list = "## `a_b`\n\n**What happened.** One.\n\n**Why.** Two:\n- a\n- b\n\n**Fix.** Three:\n- c\n";
+    const [entry] = parseEntries(list);
+    assert.equal(entry?.why, "**Why.** Two:\n- a\n- b");
+    assert.deepEqual(proseBlocks(entry?.why ?? ""), ["**Why.** Two:", "a", "b"]);
+    assert.throws(() => parseEntries(list.replace("One.", "One:\n- x")), /must be one line/);
+    assert.throws(() => parseEntries(list.replace("- a\n- b", "- a\nloose")), /lead line followed/);
+    assert.throws(() => parseEntries(list.replace("Two:\n- a", "Two:\ntext\n- a")), /lead line followed/);
+    const page = renderErrorPages([
+      { pkg: ERROR_PACKAGES[0] as (typeof ERROR_PACKAGES)[number], entries: [entry as never] },
+    ]);
+    assert.ok(page[1]?.text.includes("**Why.** Two:\n\n- a\n- b\n"));
   });
   test("requires a space after each label, and one line for each paragraph", () => {
     assert.throws(() => parseEntries(ok.replace("**Fix.** Three.", "**Fix.**Three.")), /and a space/);

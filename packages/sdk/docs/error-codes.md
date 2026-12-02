@@ -82,9 +82,12 @@
 
 **What happened.** `recordPairs()` or `replayPairs()` refused a recording.
 
-**Why.** The options or the pairs are malformed. `recordPairs()` has no `providerVersion`, or an `expiresAt` that is not an ISO 8601 time or is not later than the recording time. `replayPairs()` got an empty list, a pair lacking a stamp, a request or response events, or a stamp whose `expiresAt` is not a time.
+**Why.** The options or the pairs are malformed. These are the causes:
+- `recordPairs()` has a `providerVersion` that is missing or blank.
+- `expiresAt` is not an ISO 8601 time or is not later than the recording time, or a custom clock returns a time that is not ISO 8601.
+- `replayPairs()` got an empty list, a pair lacking a stamp, a request or response events, or a stamp whose `expiresAt` is not a time.
 
-**Fix.** Pass a `providerVersion` and a future `expiresAt` when you record, and pass the whole recorded list when you replay. A hand-edited recording file is the usual cause of the replay cases, so record it again.
+**Fix.** Pass a `providerVersion` and a future `expiresAt` when you record, and a clock that returns ISO 8601 times. Pass the whole recorded list when you replay. A hand-edited recording file is the usual cause of the replay cases, so record it again.
 
 ## `recording_expired`
 

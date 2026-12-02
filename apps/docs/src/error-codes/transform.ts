@@ -21,6 +21,31 @@ export interface ErrorPage {
 
 const LABELS = ["What happened.", "Why.", "Fix."] as const;
 
+/** The `-` list items of a paragraph's lines after its first line, or `undefined` when the paragraph is one line. */
+const BULLET = /^- \S/;
+
+/** The blocks of prose in a paragraph: its one line, or its lead line and then each list item. */
+export function proseBlocks(paragraph: string): string[] {
+  return paragraph.split("\n").map((line) => line.replace(/^- /, ""));
+}
+
+/**
+ * A paragraph is one line, because a line break would split a row of the table page. Why and Fix may instead be a lead
+ * line followed by list items, each `- ` and one line. What happened is always one line, since the table shows it.
+ */
+function checkShape(paragraph: string, index: number, where: string): void {
+  const lines = paragraph.split("\n");
+  if (lines.length === 1) return;
+  if (index === 0) throw new Error(`${where} must be one line`);
+  const [lead = "", ...items] = lines;
+  if (BULLET.test(lead) || !items.every((item) => BULLET.test(item))) {
+    throw new Error(`${where} must be one line, or a lead line followed by one-line "- " items`);
+  }
+}
+
+/** Puts a blank line between a lead line and its list, so every Markdown reader starts the list. */
+const spaced = (paragraph: string): string => paragraph.replace(/\n(?=- )/, "\n\n");
+
 /** Reads a source file: one `## \`code\`` heading for each entry, then a paragraph for each of the three labels. */
 export function parseEntries(markdown: string, where = "error-codes.md"): Entry[] {
   const chunks = markdown.split(/^## /m);
@@ -38,8 +63,7 @@ export function parseEntries(markdown: string, where = "error-codes.md"): Entry[
       const paragraph = paragraphs[index] ?? "";
       if (!paragraph.startsWith(`**${label}** `))
         throw new Error(`${where}: ${code} needs paragraph ${index + 1} to start **${label}** and a space`);
-      // A line break would split a table row on the table page, so each paragraph stays on one line.
-      if (paragraph.includes("\n")) throw new Error(`${where}: ${code} paragraph ${index + 1} must be one line`);
+      checkShape(paragraph, index, `${where}: ${code} paragraph ${index + 1}`);
       return paragraph;
     });
     if (paragraphs.length !== LABELS.length) throw new Error(`${where}: ${code} must have exactly three paragraphs`);
@@ -76,7 +100,8 @@ function packagePage({ pkg, entries }: Source): ErrorPage {
     `\`${pkg.name}\` throws a \`${pkg.errorClass}\` and sets \`code\` to one of these ${entries.length} values. Read \`error.code\` to tell the causes apart, and test for the class with \`${pkg.guard}\`, which also works across two copies of the package. The [table of all error codes](/${TABLE_SLUG}/) lists every package.`,
     "",
   ];
-  for (const { code, happened, why, fix } of entries) lines.push(`## \`${code}\``, "", happened, "", why, "", fix, "");
+  for (const { code, happened, why, fix } of entries)
+    lines.push(`## \`${code}\``, "", happened, "", spaced(why), "", spaced(fix), "");
   lines.push(`Next, see [${pkg.next.label}](/${pkg.next.slug}/).`, "");
   return { slug: pkg.slug, text: lines.join("\n") };
 }
