@@ -11,7 +11,7 @@
 
 ## Goal
 
-Check the text and metadata that readers see before they reach a docs page. Today the content test checks the docs pages, but no program checks a package's README for banned words or internal ids, no `package.json` has `keywords` or `bugs`, and nothing finds an example that no page shows. Following the order Lamina PDF used, this todo first counts the violations of each rule, then fixes them, and only then turns each rule strict.
+Check the text and metadata that readers see before they reach a docs page. Today the content test checks the docs pages. No program checks a package's README for banned words or internal ids, no `package.json` has `keywords` or `bugs`, and nothing finds an example that no page shows. Following the order Lamina PDF used, this todo first counts the violations of each rule, then fixes them, and only then turns each rule strict.
 
 ## Context
 
@@ -75,7 +75,7 @@ The paragraph limit stays out: 170 README paragraphs break it, and a README is a
 - The README check reads a banned word outside inline code, so `/etc`, `!` and `just` inside backticks pass; an id is read everywhere, so a backticked `HD16` fails. It joins wrapped lines, so `note` and `that` on two lines still match, and it skips fenced blocks (backtick or tilde, indented or not), HTML comments and images. Two docs-page rules are left out. Paragraph length: 170 README paragraphs run over 100 words. CI and repository paths: 11 README lines name them, in sections for contributors, who run the live checks. `docs-writing.md` says which README rules a program checks.
 - `scripts/reader-rules.mjs` takes its todo ids from `todoIds()` in `scripts/ci/todo-ids.mjs`, so the id list has one source.
 - Examples count as shown when a docs page or a manual chapter names them in a `file="…"` attribute. `examples/lib/` holds helpers and is exempt.
-- The three long examples shrank by moving scripted-run helpers and claim checks into `examples/lib/`, and the claims are still checked on every run. To keep that code from going unchecked, the example test also covers every `.ts` helper under `lib/`: 100 lines (three recorder files are listed as long, with a reason), functions of at most 40 lines (read with the TypeScript parser) and public imports only. A helper may also import the shared recorder and live runner under `scripts/`, through a named allowlist. `checkSubagentRun()` came to 50 lines, so it is split in two. `require()` and template-literal imports are read, and a private package such as `@buildanagent/evals` offers no public entry point.
+- The three long examples shrank by moving scripted-run helpers and claim checks into `examples/lib/`, and the claims are still checked on every run. So that this code does not go unchecked, the example test also covers every `.ts` helper under `lib/`. A helper may run to 100 lines (three recorder files are listed as long, with a reason), a function to 40 lines (read with the TypeScript parser), and its imports must be public. A helper may also import the shared recorder and live runner under `scripts/`, through a named allowlist. `checkSubagentRun()` came to 50 lines, so it is split in two. `require()` and template-literal imports are read, and a private package such as `@buildanagent/evals` offers no public entry point.
 - Known limits of the README check: it does not read indented (four-space) code blocks, which would count as prose, and an id pattern such as `D3` could match an unrelated word, so a false positive is fixed by rewording the README.
 - Transcripts: `12-subagent-as-tool.json` and `17-plan-buffer.json` changed only in their `line` fields, because the code moved. In `15-decision-gate.json` both checks now report line 95, the call to `checkOneQuestionAtATime()` in the example, since a transcript's `line` is the example file's call site; that is the right outcome. The seven `verify/*/results/run-examples.json` files that a full test run rewrote were reverted to `main`.
 - Unresolved: 14 examples have no page yet. Each has a reason, and the test fails when a page starts to show one, so the list shrinks as pages land.
@@ -99,5 +99,7 @@ L12's split table and a "L12w progress" paragraph, the plan's DS5 sub-todo count
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [x] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
-- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed
+- [x] Code review round one (high): 7 findings confirmed, all fixed
+- [x] Code review round two (medium): 2 findings confirmed, plus small rule gaps, all fixed
+- [x] Code review (low): 0 findings confirmed
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed (commit `docs: apply writing review to L12w`)
