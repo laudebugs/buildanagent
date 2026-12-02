@@ -178,7 +178,7 @@
 
 **Why.** Opening the session found a lock that another process or turn holds. A session that held the lock can also lose it and must then stop writing. Migrating or purging a session fails the same way. A server answers this to a client as a `locked` disposition.
 
-**Fix.** Wait for the other writer to finish. If the process that held the lock died, a lock outlives a crash only by its lease. When you know the writer is gone, `buildanagent session unlock <session> --force` removes the lock. Use it only then, because two writers in one log break it.
+**Fix.** Wait for the other writer to finish. A writer renews its lock while it runs, with a lease of 30 seconds unless you set another. When the writer crashes, the lock stays until the lease lapses. Then a new writer on the same host takes it over, if the old process no longer exists. A lock from another host is never taken over. When you know the writer is gone, `buildanagent session unlock <session> --force` removes the lock. Use it only then, because two writers in one log break it.
 
 ## `session_read_only`
 
@@ -341,9 +341,9 @@
 
 **What happened.** An escalation or one of its calls was refused.
 
-**Why.** An approval policy is not `on-request`, `granular` or `never`. A granular policy has no rules, or a rule is unusable. Escalation rules are given to a policy that is not granular. No permission pipeline exists to decide a rerun again, or the escalation asks for an edge its table does not list.
+**Why.** An approval policy is not `on-request`, `granular` or `never`. A granular policy has no rules, or a rule is unusable. Escalation rules are given to a policy that is not granular. The harness has no permission pipeline, which must check the tool call a second time before the approved command reruns. Or the escalation asks to move between two states its table does not connect.
 
-**Fix.** Read the message. Use one of the three policies, give a granular policy a non-empty list of rules, and create the escalation from the approvals `createApprovals()` made.
+**Fix.** Read the message. Use one of the three policies, give a granular policy a non-empty list of rules, and create the escalation from the approvals `createApprovals()` made, on a harness that has a permission pipeline.
 
 ## `invalid_key_store`
 
@@ -501,7 +501,7 @@
 
 **What happened.** The memory extension refused a path.
 
-**Why.** The name is not a valid memory name. The path is a link, the folder follows none, or it is not a regular file or folder. The project root does not exist. A file is longer than the read limit. The memory tool returns this to the model as an error, and the extension reads no memory.
+**Why.** The name is not a valid memory name. The path is a symbolic link, which the memory folder never follows. Or it is not a regular file where a file belongs, or not a folder where a folder belongs. The project root does not exist. A file is longer than the read limit. The memory tool returns this to the model as an error, and the extension reads no memory.
 
 **Fix.** Use plain names for memory files, and keep links out of the memory folder. Create the project root first.
 
@@ -527,7 +527,7 @@
 
 **Why.** `remainingUsd()` on a budget meter throws this code when the meter's spend is unknown. The spend becomes unknown when a recorded call's cost is `null`, which means its price was unknown, and it stays unknown for the rest of the meter's life. A meter rebuilt from entries that hold such a call starts unknown. No harness code calls `remainingUsd()`, so only your own code that reads it throws this code.
 
-**Fix.** Use a model whose price is in the catalog, so each call has a cost. Treat an unknown spend as unspent budget you cannot count, and stop or ask a person, as the agent-safety cost guard does. See [the cost cap](/agent-safety/cost-cap/).
+**Fix.** Add the model's price to the catalog so each new call has a cost. A meter whose spend is already unknown stays unknown, so start a new session, or rebuild the meter from a branch that holds no call without a cost. Until then, do not start a budgeted turn, as the agent-safety cost guard refuses a call it cannot price. See [the cost cap](/agent-safety/cost-cap/).
 
 ## `invalid_store_options`
 
@@ -565,6 +565,6 @@
 
 **What happened.** `deliverWake()` or `parseWakeEvent()` refused an event.
 
-**Why.** The event is not a wake, or it is a wake that arrived far earlier than any schedule fires, beyond `maxEarlyMs`.
+**Why.** The event is not a wake, or it is a wake that arrived too early. `deliverWake()` subtracts this host's clock time from the time the wake asks for, and refuses the wake when the result is more than `maxEarlyMs`, which is 70 seconds unless you set another.
 
-**Fix.** Pass only the wake events your scheduler sent. Raise `maxEarlyMs` if your scheduler delivers early on purpose.
+**Fix.** Pass only the wake events your scheduler sent. Check this host's clock against the scheduler's, and raise `maxEarlyMs` if your scheduler delivers earlier than 70 seconds on purpose.
