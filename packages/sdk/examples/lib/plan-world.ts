@@ -18,7 +18,7 @@ export function makeWorld() {
   const reply = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
   const plan = defineTool({
     name: "plan",
-    description: "Put the next actions, such as `pack bread`, in the executor's buffer",
+    description: "Put the next actions in the executor's buffer",
     inputSchema: PlanInput,
     async execute({ actions }) {
       return reply(`Buffered ${actions.length} actions.`);
@@ -26,7 +26,7 @@ export function makeWorld() {
   });
   const act = defineTool({
     name: "act",
-    description: "Run one action: `pack <item>` with an item's name, such as `pack bread`, or `look`",
+    description: "Run one action: `pack <item>` or `look`",
     inputSchema: z.object({ action: z.string() }),
     async execute({ action }) {
       const item = ITEMS.find((name) => action === `pack ${name}`);

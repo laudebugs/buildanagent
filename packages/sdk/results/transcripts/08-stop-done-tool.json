@@ -17,7 +17,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Call ping to check the service, then call finalAnswer with your answer."
+              "text": "Ping the service, then answer."
             }
           ]
         },
@@ -26,7 +26,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Is the service up?"
+              "text": "Answer."
             }
           ]
         }

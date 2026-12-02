@@ -29,11 +29,11 @@ const callTool = (callId: string, name: string, input: unknown): ScriptStep => (
   ]);
   const result = await run({
     model,
-    system: "Call ping to check the service, then call finalAnswer with your answer.",
+    system: "Ping the service, then answer.",
     tools: [ping],
     output: finalAnswer, // book:note done-tool
     maxSteps: STEP_CAP, // book:note either
-    input: "Is the service up?",
+    input: "Answer.",
   }).result;
   const answer = result.stopReason === "done" ? result.output?.answer : undefined; // book:note answer
   // #endregion
