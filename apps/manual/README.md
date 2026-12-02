@@ -1014,7 +1014,7 @@ pnpm --filter @buildanagent/manual check:playground-phone
 
 In the light theme and then the dark, the check opens Chapter 3 (`/tools/`) with a local model stored as the reader's choice. It confirms:
 
-- Try it in a caption and the toolbar's button each open a sheet as wide as the screen, on the bottom edge, no taller than 90% of it, with a handle and a scrim, no fold or widen button and no sideways scroll;
+- Try it in a caption and the toolbar's button each open a sheet as wide as the screen, on the bottom edge, 75% of its height, with a handle and a scrim, no fold or widen button and no sideways scroll;
 - the picker shows the scripted model as the choice and lists both local models as "On a computer", unselectable;
 - the status line says they are too large for a phone, and no request fetches a local model or its worker;
 - Run finishes the open tab against the scripted model, and a tap and a keystroke in the editor change the listing;
@@ -1027,7 +1027,7 @@ The check does not measure a phone's memory, GPU or browser chrome. No real phon
 
 ### A phone gets a sheet and the scripted model
 
-A window 640 pixels wide or narrower shows the playground as a sheet that rises from the bottom edge, under a scrim. The sheet covers at most 90% of the window's height, and always leaves 3 rem of the chapter in view above it. Its handle, a 2.75 rem strip with a grip, closes it by a swipe down. The sheet follows the finger. Letting go closes it after a drag of 96 pixels, or after a flick of at least 32 pixels at 0.5 pixels per millisecond; `closesSheet()` in `src/playground/panel-state.ts` holds the rule. A tap on the scrim, Escape and Close close it too, so the swipe is never the only way. The sheet hides the fold and widen buttons and the divider.
+A window 640 pixels wide or narrower shows the playground as a sheet that rises from the bottom edge, under a scrim. The sheet opens at 75% of the window's height, with corners rounded by 6 pixels. Its handle, a 2.75 rem strip with a grip, stretches it: a drag up grows the sheet to 95% of the window, and a drag down shrinks a stretched sheet back to 75%. A drag down from 75% closes it. The sheet follows the finger, and `sheetDrag()` and `staysStretched()` in `src/playground/panel-state.ts` hold the sizes. Letting go closes it after a drag of 96 pixels, or after a flick of at least 32 pixels at 0.5 pixels per millisecond; `closesSheet()` in `src/playground/panel-state.ts` holds the rule. A tap on the scrim, Escape and Close close it too, so the swipe is never the only way. The sheet hides the fold and widen buttons and the divider.
 
 The device decides which models a reader gets, not the window. A phone is a touch screen (`(pointer: coarse)`) whose shorter edge is 600 pixels or less (`isPhone()`). A phone held sideways still counts, and a tablet or a narrow desktop window does not.
 
