@@ -89,7 +89,7 @@ The first two tasks are done: the study is the plan, and the table below is the 
 | L12u | An Output view beside the code, from a committed file that the example's test rewrites and compares | L12k; L12g to L12j for the four packages' quick starts | M | Opus (design tooling: a fence attribute, the twin rule and the output files) |
 | L12v | Docs for coding agents: an `AGENTS.md` snippet per package, a "Use with a coding agent" page and the guides' Markdown inside each tarball | L12l; L12g to L12j for the four packages' content | M | Opus for the tarball change (it reaches npm); Sonnet for the page and the snippets |
 | L12w | Reader-facing checks on package READMEs and `package.json` metadata, and a check that every example is shown or listed as unused ([done](../done/L12w-docs-reader-checks.md)) | None | M | Sonnet |
-| L12x | A changelog page, a versioning-policy page and a glossary | L12c | S | Sonnet |
+| L12x | A changelog page, a versioning-policy page and a glossary ([done](../done/L12x-docs-changelog-policy-glossary.md)) | L12c | S | Sonnet |
 | L12y | Browser checks for the docs in headless Chrome; the owner commits the workflow change | L12b, L12l | M | Opus (the workflow hand-over and the browser tooling) |
 | L12z | `robots.txt`, a sitemap check, one share image, JSON-LD on the home page and a redirect guard | L12e | S to M | Sonnet |
 
@@ -123,6 +123,8 @@ Setting `sidebar: "modules"` on `@buildanagent/harness` keeps all 965 built page
 
 **L12w progress (2026-12-01).** L12w is done in [its own todo](../done/L12w-docs-reader-checks.md): each published package's README now passes the docs pages' rules for banned words, internal ids and sentences over 40 words, through one shared rule module, `scripts/reader-rules.mjs`, that the content test also uses. The count found 15 banned-word lines, 7 internal-id lines and 86 long sentences, all fixed; the paragraph limit stays out, because 170 README paragraphs break it. All six published packages gained `keywords` and `bugs`, and three page descriptions were shortened to 160 characters or fewer. A new docs test checks every file in `packages/*/examples/`. Each must be shown on a page or listed with a reason (14 are), stay within 100 lines (three were over) and import only public entry points.
 
+**L12x progress (2026-12-01).** L12x is done in [its own todo](../done/L12x-docs-changelog-policy-glossary.md). A build-time transform, `apps/docs/src/changelog/`, merges the six packages' changelogs by version, drops each commit hash, the dependency-update entries and any version in which no package changed, and writes the result as generated pages under `reference/`. One page of 217 KiB broke the 200 KiB budget, so the transform cuts the changelog between releases at 45,000 characters, which gives two pages today. A versioning-policy page states the 0.x rule, the shared version and the alpha tag as `.changeset/README.md` and `config.json` give them, and a glossary has one entry for each of 17 terms the concept pages define. The gateway's and the SDK's reference indexes now link their guides, through the same README files the harness and agent-safety use. The generated pages are exempt from the prose rules, because the changelog entries predate them; the transform has its own unit test.
+
 **L12p progress (2026-11-24).** L12p is done in [its own todo](../done/L12p-shared-header-source.md). `apps/manual` exports `./site-chrome` from `src/design/site-chrome.json`, holding the brand, repository URL, cross-site links (Docs, Manual, Site, GitHub), site wordmarks and inline prompt mark. `apps/manual`, `apps/docs` and `apps/site` all render their headers from that single source and test the built header against it. Claims are in [the fact-check log](../../plans/reviews/fact-check-publish-and-docs.md), rows `L12p-1` to `L12p-4`.
 
 ### Amendments to the sub-todos (2026-11-25)
@@ -147,7 +149,7 @@ A direct read of the Lamina PDF repository ([the comparison](#the-lamina-pdf-com
 
 **L12f is merged, so its two follow-ups sit here.**
 
-- **Reference pages link to their guides.** Nothing links the generated reference to a written page today. Lamina PDF wrote usage pages for its two main types and linked them from its reference. L12g to L12j each link their package's reference index to its quick start. The gateway's and the SDK's links have no todo; L12x takes them.
+- **Reference pages link to their guides.** Nothing links the generated reference to a written page today. Lamina PDF wrote usage pages for its two main types and linked them from its reference. L12g to L12j each link their package's reference index to its quick start. The gateway's and the SDK's links have no todo; L12x took them.
 - **`@since` stays deferred.** The todo that makes the first stable release adds `@since` to every export and a `check:api-docs` rule for a missing one. Lamina PDF did the same after its alphas: every item that existed took the first release after them.
 
 ### Seven sub-todos were proposed on 2026-11-25 and the owner accepted them on 2026-12-01

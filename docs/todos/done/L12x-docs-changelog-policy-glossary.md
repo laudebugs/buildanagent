@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `L12x` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, accepted 2026-12-01) |
 | Depends on | L12c (done, a part of [L12](../ongoing/L12-docs-redesign.md)) |
@@ -25,7 +25,7 @@ Give the docs site three pages it lacks: a changelog that shows what changed in 
 
 **In scope**
 
-- A build-time transform, in `apps/docs/src/changelog/`, that merges the six changelogs by version and drops commit hashes. A generated page, `reference/changelog`, holds the result.
+- A build-time transform, in `apps/docs/src/changelog/`, that merges the six changelogs by version and drops commit hashes. Generated pages, `reference/changelog` and its continuations, hold the result.
 - A written `reference/versioning-policy` page and a written `reference/glossary` page.
 - The three pages in the sidebar, each with a Markdown twin through the existing twin step.
 - Links from the gateway's and the SDK's generated reference indexes to their guides.
@@ -38,19 +38,28 @@ Give the docs site three pages it lacks: a changelog that shows what changed in 
 ## Tasks
 
 - [x] Claim the todo.
-- [ ] Write the changelog transform and its unit test, and generate the page at build time.
-- [ ] Write the versioning-policy page, checking each claim against `.changeset/README.md` and `config.json`.
-- [ ] Write the glossary, one entry for each term the concept pages define, each linking its page.
-- [ ] Add the three pages to the sidebar and link the gateway and SDK reference indexes to their guides.
-- [ ] Update L12 and the plan; move this file to `done/`.
+- [x] Write the changelog transform and its unit test, and generate the page at build time.
+- [x] Write the versioning-policy page, checking each claim against `.changeset/README.md` and `config.json`.
+- [x] Write the glossary, one entry for each term the concept pages define, each linking its page.
+- [x] Add the three pages to the sidebar and link the gateway and SDK reference indexes to their guides.
+- [x] Update L12 and the plan; move this file to `done/`.
 
 ## Acceptance criteria
 
-- [ ] The changelog page renders the six packages' changelog entries by version, without commit hashes.
-- [ ] The policy page states the 0.x rule as `.changeset/README.md` states it today.
-- [ ] Each term the concept pages define has one glossary entry that links to the page defining it.
-- [ ] The gateway's and the SDK's reference indexes link their guides.
-- [ ] The three pages pass the docs tests, have Markdown twins and appear in `llms.txt`, and the content security policy test still passes.
+- [x] The changelog page renders the six packages' changelog entries by version, without commit hashes.
+- [x] The policy page states the 0.x rule as `.changeset/README.md` states it today.
+- [x] Each term the concept pages define has one glossary entry that links to the page defining it.
+- [x] The gateway's and the SDK's reference indexes link their guides.
+- [x] The three pages pass the docs tests, have Markdown twins and appear in `llms.txt`, and the content security policy test still passes.
+
+## Outcome
+
+- The transform drops the commit hash, the "Updated dependencies" entries, the lines that name a dependency's new version and any version in which no package changed. Of the 51 alphas, most changed nothing but the gateway dependency.
+- One page came to 217,654 bytes of HTML, over the 200 KiB budget, so the transform cuts the changelog between releases at 45,000 characters. Today that gives two pages, `reference/changelog` and `reference/changelog-2`, and the sidebar lists whatever pages the transform makes.
+- The generated pages sit in `.gitignore` and are skipped by the content test, as the API reference is, because the changelog entries predate the prose rules. The sidebar test counts them, and the Markdown twin step reads them like any page.
+- The policy page restates `.changeset/README.md` and `config.json` as they stand today: the fixed group of six, alpha releases under the `alpha` tag, `latest` on the deprecated placeholder `0.0.0-bootstrap.0`, the minor bump for a breaking change under 0.x, and `DEFAULTS_HASH`.
+- The glossary has 17 entries, one for each term the concept pages define, each linking the heading that defines it.
+- The gateway's and the SDK's reference indexes link their guides through `src/api/readmes/`, with no change to a package file, so no changeset is needed.
 
 ## Tests
 
@@ -68,6 +77,6 @@ L12's split table and a "L12x progress" paragraph, the plan's count of L12 sub-t
 ## Definition of done
 
 - [x] Claimed: the first commit made this file under `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and the docs tests pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and the docs tests pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
