@@ -12,3 +12,7 @@ src/content/docs/reference/agent-safety/
 src/content/docs/reference/protocol/
 src/content/docs/reference/harness/
 src/content/docs/reference/cli/
+
+# The changelog page that src/changelog/page.ts writes at build time
+src/content/docs/reference/changelog.md
+src/content/docs/reference/changelog-*.md

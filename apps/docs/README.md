@@ -110,6 +110,10 @@ TypeDoc stays on a minimatch version that has a known advisory, and `pnpm audit`
 
 Each entry file names its module for its import path with an `@module` tag, so the reference shows `@buildanagent/gateway/anthropic`, not the path of a source file.
 
+## The changelog is generated
+
+`src/changelog/` turns the six packages' `CHANGELOG.md` files into pages at build time. `astro.config.mjs` calls `writeChangelogPages()` while it loads, as TypeDoc writes the API reference, and the pages (`src/content/docs/reference/changelog.md`, then `changelog-2.md` and on) are not committed. The transform merges the changelogs by version, newest first. It drops the commit hash that starts each entry, the "Updated dependencies" entries, the lines that name a dependency's new version and any version in which no package changed. It cuts the pages between releases at 45,000 characters, so that no page passes the 200 KiB budget above. The sidebar lists the pages the transform makes. Page checks skip them, because the entries predate the prose rules, and `test/changelog.test.ts` tests the transform on fixtures and on the real changelogs. `reference/glossary` and `reference/versioning-policy` are ordinary pages and follow every rule above.
+
 ## Every page has a Markdown twin
 
 Each page is also served as plain Markdown, so an agent or a reader can take its text without the HTML around it. The twin of `/start/install/` is `/start/install.md`, and the home page's is `/index.md`. The build also writes `/llms.txt`, a list of every twin that follows [llmstxt.org](https://llmstxt.org), and `/llms-full.txt`, every twin joined in reading order, each after a `Source:` line with its address. Both use absolute addresses taken from `site` in `astro.config.mjs`.

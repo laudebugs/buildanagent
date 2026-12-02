@@ -18,6 +18,18 @@ for (const folder of ["agent-safety", "harness", "protocol", "cli"]) {
   });
 }
 
+// The gateway and the SDK have no quick start of their own, so their indexes lead to the guide that fits each one.
+for (const [folder, page] of [
+  ["gateway", "concepts/the-gateway"],
+  ["sdk", "start/first-agent"],
+] as const) {
+  test(`the ${folder} reference index links the ${page} page, which is a page of these docs`, () => {
+    assert.ok(existsSync(`${DOCS_DIR}${page}.md`) || existsSync(`${DOCS_DIR}${page}.mdx`), `${page} has no page`);
+    const index = readFileSync(`${builtSite()}/reference/${folder}/index.html`, "utf8");
+    assert.ok(index.includes(`href="${SITE}/${page}/"`), `the ${folder} reference index lacks the ${page} link`);
+  });
+}
+
 // The harness has many entry points, so its index lists modules and takes its link from a README file. The package's own
 // module page carries the same link through its `@module` comment.
 test("the harness module page links the harness quick start through its @module comment", () => {

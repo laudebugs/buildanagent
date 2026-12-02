@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "vitest";
 import { API_PACKAGES, moduleSidebarGroup } from "../src/api/packages.js";
+import { generatedPages } from "../src/changelog/page.js";
 import { readPages } from "../src/plugins/pages.js";
 import { WRITTEN_TOPICS } from "../src/topics.js";
 import { builtSite } from "./built.js";
@@ -111,7 +112,7 @@ describe("the topics", () => {
     const first = html("start/what-the-sdk-is");
     assert.doesNotMatch(first, /rel="prev"/);
     assert.match(first, /rel="next"/);
-    const last = html("reference/packages");
+    const last = html(generatedPages().at(-1)?.replace(/\.md$/, "") ?? "");
     assert.match(last, /rel="prev"/);
     assert.doesNotMatch(last, /rel="next"/);
     // A page in the middle links to its neighbours, and both stay inside the SDK topic.
