@@ -40,6 +40,6 @@ export function isApiMemberPage(path: string): boolean {
  * changelog between releases at a size limit (src/changelog/page.ts), so each release can add a page and the count
  * cannot be listed ahead of time. The first page, `/reference/changelog/`, is listed like any other.
  */
-export function isGeneratedChangelogPage(path: string): boolean {
+export function isLaterChangelogPage(path: string): boolean {
   return /^\/reference\/changelog-\d+\/$/.test(path);
 }
