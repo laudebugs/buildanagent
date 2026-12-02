@@ -24,6 +24,18 @@ const CANDIDATES = [
 const chrome = CANDIDATES.find((path) => path !== undefined && existsSync(path));
 if (chrome === undefined) throw new Error("no Chrome or Chromium found: set CHROME to its path");
 
+/** The last 12 bytes of every whole PNG: an empty IEND chunk and its checksum. */
+const IEND = Buffer.from("0000000049454e44ae426082", "hex");
+
+let running: number | undefined;
+/** Kills Chrome's whole process group, helpers included; a group that has already gone is no error. */
+function killChrome(): void {
+  if (running === undefined) return;
+  try {
+    process.kill(-running, "SIGKILL");
+  } catch {}
+}
+
 /**
  * Runs Chrome in its own process group and resolves when it exits. Chrome writes the PNG and then, on some machines,
  * hangs in its teardown until its own watchdog ends it with status 2, so the caller judges the file, not the status. On
@@ -32,25 +44,35 @@ if (chrome === undefined) throw new Error("no Chrome or Chromium found: set CHRO
 function run(args: readonly string[], env: Record<string, string>): Promise<void> {
   return new Promise((resolve) => {
     const child = spawn(chrome as string, args, { env, stdio: "ignore", detached: true });
-    const timer = setTimeout(() => {
-      try {
-        process.kill(-(child.pid as number), "SIGKILL");
-      } catch {}
-    }, TIMEOUT_MS);
-    child.on("close", () => {
+    running = child.pid;
+    const timer = setTimeout(killChrome, TIMEOUT_MS);
+    const done = () => {
       clearTimeout(timer);
       resolve();
-    });
-    child.on("error", () => {
-      clearTimeout(timer);
-      resolve();
-    });
+    };
+    child.on("close", done);
+    child.on("error", done);
   });
 }
 
 const work = mkdtempSync(join(tmpdir(), "docs-share-"));
-// The new PNG goes beside the old one and replaces it only when it is whole, so a failed run leaves the committed file.
+// The new PNG and record go beside the old ones and replace them only when whole, so a failed run leaves the
+// committed files.
 const staged = `${OUT}.tmp`;
+const stagedRecord = `${RECORD}.tmp`;
+const cleanUp = () => {
+  killChrome();
+  rmSync(staged, { force: true });
+  rmSync(stagedRecord, { force: true });
+  rmSync(work, { recursive: true, force: true });
+};
+// A signal does not reach Chrome's own process group and skips `finally`, so the handler does both jobs.
+const onSignal = (signal: NodeJS.Signals) => {
+  cleanUp();
+  process.exit(128 + (signal === "SIGINT" ? 2 : 15));
+};
+process.on("SIGINT", onSignal);
+process.on("SIGTERM", onSignal);
 try {
   const page = join(work, "share.html");
   const shot = join(work, "share.png");
@@ -61,15 +83,22 @@ try {
     env,
   );
   if (!existsSync(shot) || statSync(shot).size === 0) throw new Error("Chrome wrote no screenshot");
-  writeFileSync(staged, readFileSync(shot));
-  const png = readFileSync(staged);
+  const png = readFileSync(shot);
   const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
   if (width !== SHARE_IMAGE.width || height !== SHARE_IMAGE.height) throw new Error(`rendered ${width}x${height}`);
+  // A kill in the middle of the write leaves a PNG with a valid header and no end, so check the end too.
+  if (!png.subarray(-IEND.length).equals(IEND)) throw new Error("the screenshot is cut short: it has no IEND chunk");
+  // Both files are written beside their targets first, so the two renames below are all that can fail between them.
+  writeFileSync(staged, png);
+  writeFileSync(
+    stagedRecord,
+    `${JSON.stringify({ inputsSha256: shareImageInputsHash(), pngSha256: pngHash(png) }, null, 2)}\n`,
+  );
   renameSync(staged, OUT);
-  const record = { inputsSha256: shareImageInputsHash(), pngSha256: pngHash(png) };
-  writeFileSync(RECORD, `${JSON.stringify(record, null, 2)}\n`);
+  renameSync(stagedRecord, RECORD);
   console.log(`Wrote public${SHARE_IMAGE.path} (${width}x${height}, ${png.length} bytes).`);
 } finally {
-  rmSync(staged, { force: true });
-  rmSync(work, { recursive: true, force: true });
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+  cleanUp();
 }
