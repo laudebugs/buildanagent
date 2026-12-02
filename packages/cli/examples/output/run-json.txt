@@ -1,0 +1,4 @@
+status: 0
+{"type":"session","session":"<session-id>","preambleTokens":35,"tools":0}
+… 25 lines of {"type":"event",…}
+{"type":"settled","session":"<session-id>","result":{"stopReason":"done","steps":1,"costUsd":null},"meter":{"costUsd":0,"unpriced":1,"fill":{"tokens":34,"budget":183616}}}

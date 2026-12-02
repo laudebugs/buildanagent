@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"session/create","params":{"session":"s1","cwd":"/work/shop"}}
+{"jsonrpc":"2.0","id":2,"method":"turn/start","params":{"session":"s1","input":[{"type":"text","text":"Why does the login test fail?"}]}}

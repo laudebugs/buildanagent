@@ -94,8 +94,10 @@ The cost's `basis` says where the number came from. `"provider"` means the adapt
 
 This code reads a closing message's usage and cost, priced at Claude Sonnet 5.5's rates:
 
-```ts file="packages/gateway/examples/02-stream-usage.ts" region="stream-usage"
+```ts file="packages/gateway/examples/02-stream-usage.ts" region="stream-usage" output="packages/gateway/examples/output/02-stream-usage.txt"
 ```
+
+The example then checks what the stream returned and prints one line for each check: first the text deltas, then the usage numbers, the catalog and the price. The scripted model reports 1,000 uncached input tokens, 1,500 cache-read tokens, 500 cache-write tokens and 200 output tokens, so the catalog prices the answer at $0.0054.
 
 The [gateway's API reference](/reference/gateway/) lists every export of the package.
 

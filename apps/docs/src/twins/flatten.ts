@@ -3,7 +3,8 @@
  * an `.mdx` page and the `::figure` directive for both), and the twin is the page's own text with each part that only
  * makes sense in the rendered site replaced by plain Markdown:
  *
- * - a `file=` fence by the code it names (example-code.ts, the code the page shows);
+ * - a `file=` fence by the code it names (example-code.ts, the code the page shows), and an `output=` attribute by a
+ *   bold "Output" label and a `text` fence of the output file's text, after the code when the fence names a file;
  * - a `::figure` by a line with its caption and alt text, without the drawing;
  * - Starlight's MDX components by Markdown: tabs by a bold label and the code, an aside by a blockquote, link cards
  *   and buttons by list items;
@@ -23,7 +24,7 @@ import type {} from "remark-mdx";
 import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { exampleSource, parseExampleRef, rewriteMeta } from "../plugins/example-code.js";
+import { exampleSource, OUTPUT_TITLE, outputSource, parseShownFence, rewriteMeta } from "../plugins/example-code.js";
 
 /** A node of any kind the tree can hold, with the position the parser gives every node it reads. */
 type AnyNode = Root | RootContent;
@@ -220,9 +221,13 @@ class Flattener {
       case "html":
         return /^<!--[\s\S]*-->\s*$/.test(node.value) ? "" : undefined;
       case "code": {
-        const ref = parseExampleRef(node.meta);
-        if (ref === undefined) return undefined;
-        return fenceOf(exampleSource(ref), node.lang, rewriteMeta(node.meta, ref));
+        const shown = parseShownFence(node.meta, node.value);
+        if (shown === undefined) return undefined;
+        const output =
+          shown.output === undefined ? [] : [`**${OUTPUT_TITLE}**`, fenceOf(outputSource(shown.output), "text", "")];
+        if (shown.ref === undefined) return output.join("\n\n");
+        const code = fenceOf(exampleSource(shown.ref), node.lang, rewriteMeta(node.meta, shown.ref));
+        return [code, ...output].join("\n\n");
       }
       case "mdxJsxFlowElement":
       case "mdxJsxTextElement":

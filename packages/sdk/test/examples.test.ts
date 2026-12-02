@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultCatalog, findCatalogEntry } from "@buildanagent/gateway";
 import { test } from "vitest";
+import { checkExampleOutput } from "../../../scripts/example-output.js";
 import { lookupOrderTool } from "../examples/lookup-order-tool.js";
 import { answerOrderQuestion } from "../examples/order-agent.js";
-import { refundTool } from "../examples/refund-tool.js";
+import { type RefundReply, refundTool } from "../examples/refund-tool.js";
 import { runToolCall } from "../src/tools/pipeline.js";
 import { scripted, text, toolCall } from "./run-helpers.js";
 import { call, pipelineContext, textOf } from "./tool-helpers.js";
@@ -159,4 +160,39 @@ test("the offline-setup example stops the run when a provider key is set", { tim
   const result = runOfflineExample(script, { ANTHROPIC_API_KEY: "sk-test" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Refusing to run tests with provider credentials set \(ANTHROPIC_API_KEY\)/);
+});
+
+// The docs show what these examples stream or return beside their code, so each output is compared with its file in
+// examples/output/ (scripts/example-output.ts).
+test("the order agent's streamed answer is the output the first-agent page shows", async () => {
+  const { model } = scripted([
+    toolCall("lookup_order", { order: 42 }),
+    text("Order 42 has shipped. The courier expects to deliver it on Friday."),
+  ]);
+  let streamed = "";
+  await answerOrderQuestion(
+    model,
+    async (id) => ({ id, status: "shipped" }),
+    "Where is order 42?",
+    (piece) => {
+      streamed += piece;
+    },
+  );
+  checkExampleOutput(new URL("../examples/output/order-agent.txt", import.meta.url), streamed);
+});
+
+test("what the model reads from a refund and from a declined refund is the output the add-a-tool page shows", async () => {
+  const read = async (reply: RefundReply) => {
+    const result = await runToolCall(
+      call("refund_create", { order: 42 }),
+      [refundTool(async () => reply)],
+      pipelineContext(),
+    );
+    return textOf(result.content);
+  };
+  const lines = [
+    await read({ status: "refunded", refundId: "re_1" }),
+    await read({ status: "declined", code: "CARD_DECLINED" }),
+  ];
+  checkExampleOutput(new URL("../examples/output/refund-tool.txt", import.meta.url), lines.join("\n\n"));
 });

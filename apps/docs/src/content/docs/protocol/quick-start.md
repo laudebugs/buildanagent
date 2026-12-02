@@ -17,8 +17,10 @@ pnpm add @buildanagent/protocol@alpha
 
 A client opens every conversation with `initialize`, which says who the client is and which experimental methods it opts into. This function builds that request and turns it into one line of JSON:
 
-```ts file="packages/protocol/examples/quick-start.ts" region="request"
+```ts file="packages/protocol/examples/quick-start.ts" region="request" output="packages/protocol/examples/output/quick-start.txt"
 ```
+
+The output is the line that `initializeLine("my-editor", "1.0.0")` returns.
 
 `encode()` checks the message's envelope, the fields every JSON-RPC message carries, such as `jsonrpc`. A request without `"jsonrpc": "2.0"` therefore never reaches the wire. The line ends in a newline, because the protocol carries one message per line.
 
