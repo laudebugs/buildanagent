@@ -180,6 +180,7 @@ export class Chrome {
     const page = new Page(this, sessionId);
     await page.send("Page.enable");
     await page.send("Runtime.enable");
+    await page.send("Network.enable");
     return page;
   }
 
@@ -191,7 +192,9 @@ export class Chrome {
     if (this.#child.pid !== undefined) {
       try {
         process.kill(-this.#child.pid, "SIGKILL");
-      } catch {}
+      } catch {
+        // The group has already gone, which is the state this wants.
+      }
     }
     rmSync(this.#profile, { recursive: true, force: true });
   }
@@ -235,12 +238,20 @@ export class Page {
     return reply.result.value as T;
   }
 
-  /** Loads `url` and resolves once its load event has fired and its fonts are ready. */
-  async goto(url: string): Promise<void> {
+  /**
+   * Loads `url` and resolves with the HTTP status of its document once its load event has fired and its fonts are
+   * ready. The status is `undefined` when no response came, as for a page served from no network.
+   */
+  async goto(url: string): Promise<number | undefined> {
     let stop = (): void => {};
+    // Responses can arrive before Page.navigate answers with the navigation's loader, so all are kept until then.
+    const statuses = new Map<string, number>();
     const loaded = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`${url} did not load within 30 s`)), 30_000);
-      stop = this.listen((method) => {
+      stop = this.listen((method, params) => {
+        if (method === "Network.responseReceived" && params.type === "Document") {
+          statuses.set(params.loaderId as string, (params.response as { status: number }).status);
+        }
         if (method === "Page.loadEventFired") {
           clearTimeout(timer);
           resolve();
@@ -249,14 +260,17 @@ export class Page {
     });
     // A navigation that fails first leaves `loaded` unawaited, and its later timeout must not crash the run.
     loaded.catch(() => {});
+    let loaderId: string | undefined;
     try {
-      const { errorText } = (await this.send("Page.navigate", { url })) as { errorText?: string };
-      if (errorText !== undefined) throw new Error(`${url} failed to load: ${errorText}`);
+      const reply = (await this.send("Page.navigate", { url })) as { errorText?: string; loaderId?: string };
+      if (reply.errorText !== undefined) throw new Error(`${url} failed to load: ${reply.errorText}`);
+      loaderId = reply.loaderId;
       await loaded;
     } finally {
       stop();
     }
     await this.evaluate("document.fonts.ready.then(() => true)");
+    return loaderId === undefined ? undefined : statuses.get(loaderId);
   }
 
   /** Polls `expression` every 100 ms until it is truthy, and returns its value; rejects after `timeoutMs`. */

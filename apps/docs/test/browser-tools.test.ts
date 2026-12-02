@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import { chooseChrome } from "../scripts/browser/chrome.js";
+import { ALLOWED_INCOMPLETE, loadProblem, sortUndecided } from "../scripts/browser/guard.js";
 import { headersFor, parseHeaders } from "../scripts/browser/serve.js";
+import { type CodeRegion, nameCodeRegion } from "../src/components/code-regions.js";
 import { codeBlockLabel } from "../src/design/code-labels.js";
 
 // The parts of the browser checks (scripts/browser-check.ts) that need no browser: how they pick Chrome, how they read
-// _headers to serve the built site as Cloudflare would, and the names the code blocks get for assistive technology.
+// _headers to serve the built site as Cloudflare would, how they tell a loaded page from the 404 page, which of axe's
+// undecided results they accept, and the names the code blocks get for assistive technology.
 
 describe("choosing Chrome", () => {
   const nowhere = () => false;
@@ -73,6 +76,60 @@ describe("serving _headers", () => {
   });
 });
 
+describe("a loaded page", () => {
+  const page = {
+    url: "http://127.0.0.1:1/concepts/the-gateway/",
+    status: 200,
+    title: "The gateway | x",
+    h1: "The gateway",
+  };
+
+  test("passes when it answers 200 with the heading asked for", () => {
+    assert.equal(loadProblem(page, "The gateway"), undefined);
+    assert.equal(loadProblem(page), undefined);
+  });
+
+  test("fails on any other status, naming the address and the status", () => {
+    assert.equal(loadProblem({ ...page, status: 404 }), `${page.url} answered HTTP 404, not 200`);
+    assert.equal(loadProblem({ ...page, status: undefined }), `${page.url} answered HTTP with no response, not 200`);
+  });
+
+  test("fails on the 404 page even when it answers 200, and on another page's heading", () => {
+    assert.match(loadProblem({ ...page, title: "404 | buildanagent", h1: "404" }) ?? "", /served the 404 page/);
+    assert.match(loadProblem({ ...page, h1: "404" }) ?? "", /served the 404 page/);
+    assert.match(loadProblem(page, "run") ?? "", /has the heading "The gateway", not "run"/);
+  });
+});
+
+describe("axe's undecided results", () => {
+  test("are counted by rule, and the ones the allow-list misses are picked out", () => {
+    const { counts, unexpected } = sortUndecided([
+      { rule: "color-contrast", target: "text", allowed: true },
+      { rule: "color-contrast", target: "p", allowed: false },
+      { rule: "aria-prohibited-attr", target: "pre", allowed: false },
+    ]);
+    assert.deepEqual(
+      [...counts],
+      [
+        ["color-contrast", 2],
+        ["aria-prohibited-attr", 1],
+      ],
+    );
+    assert.deepEqual(
+      unexpected.map((result) => result.target),
+      ["p", "pre"],
+    );
+  });
+
+  test("the allow-list names a rule, the element it covers and the reason for each entry", () => {
+    assert.ok(ALLOWED_INCOMPLETE.length > 0);
+    for (const entry of ALLOWED_INCOMPLETE) {
+      assert.equal(entry.rule, "color-contrast", "only contrast that axe cannot measure is accepted");
+      assert.ok(entry.within !== "" && entry.why.length > 40, `${entry.within} needs a reason`);
+    }
+  });
+});
+
 describe("code block names", () => {
   test("a block is named by its place on the page and its title", () => {
     const block = (title: string | undefined, groupIndex?: number) => ({
@@ -83,5 +140,27 @@ describe("code block names", () => {
     assert.equal(codeBlockLabel(block(undefined, 4)), "Code block 5");
     assert.equal(codeBlockLabel(block("  ", 2)), "Code block 3");
     assert.equal(codeBlockLabel(block("Output")), "Code block: Output");
+  });
+
+  test("a block takes its name only while it is a region, because ARIA forbids naming one with no role", () => {
+    const attributes = new Map<string, string>();
+    const pre: CodeRegion = {
+      dataset: { regionLabel: "Code block 1: a.ts" },
+      getAttribute: (name) => attributes.get(name) ?? null,
+      setAttribute: (name, value) => {
+        attributes.set(name, value);
+      },
+      removeAttribute: (name) => {
+        attributes.delete(name);
+      },
+    };
+    nameCodeRegion(pre);
+    assert.equal(attributes.get("aria-label"), undefined);
+    attributes.set("role", "region");
+    nameCodeRegion(pre);
+    assert.equal(attributes.get("aria-label"), "Code block 1: a.ts");
+    attributes.delete("role");
+    nameCodeRegion(pre);
+    assert.equal(attributes.get("aria-label"), undefined);
   });
 });

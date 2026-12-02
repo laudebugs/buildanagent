@@ -1,7 +1,9 @@
 // Checks the built docs in headless Chrome, where the unit tests cannot look:
 //
 // - axe-core finds no violation on the home page, a written page and a reference page, in light and dark at 390 and
-//   1280 px, and on the home page served from a `next.` host, where the banner shows;
+//   1280 px, and on the home page served from a `next.` host, where the banner shows; every result axe leaves
+//   undecided is on an allow-list (scripts/browser/guard.ts), and every code block that scrolls has its own name;
+// - every page it loads answers 200 with the page asked for, never the 404 page;
 // - the "Unreleased docs for main" banner shows on `next.localhost` and stays hidden on 127.0.0.1;
 // - the favicon, as the site serves it, reads at 16 px in light and dark;
 // - "Copy as Markdown" puts the page's Markdown twin on the browser's clipboard after a real click;
@@ -17,14 +19,23 @@ import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Chrome, chooseChrome, type Page } from "./browser/chrome.js";
+import { ALLOWED_INCOMPLETE, loadProblem, sortUndecided, type Undecided } from "./browser/guard.js";
 import { serveDist } from "./browser/serve.js";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const NEXT_HOST = "next.localhost";
 const RUN_LIMIT_MS = 10 * 60_000;
 
-/** The pages axe reads: the home page, a written page with a figure and code, and a generated reference page. */
-const AXE_PAGES = ["/", "/concepts/the-gateway/", "/reference/sdk/buildanagent/sdk/functions/run/"] as const;
+/**
+ * The pages axe reads, each with the heading that proves it loaded: the home page, a written page with a figure and
+ * code, and a generated reference page.
+ */
+const AXE_PAGES = [
+  { path: "/", h1: "Build An Agent docs" },
+  { path: "/concepts/the-gateway/", h1: "The gateway" },
+  { path: "/reference/sdk/buildanagent/sdk/functions/run/", h1: "run" },
+] as const;
+const [HOME, GATEWAY] = AXE_PAGES;
 const SCHEMES = ["light", "dark"] as const;
 const WIDTHS = [390, 1280] as const;
 /** The narrowest width Lamina PDF checks its figure labels at, and the smallest label it allows there. */
@@ -39,6 +50,26 @@ const failures: string[] = [];
 function check(condition: boolean, message: string): void {
   console.log(`${condition ? "ok" : "NOT OK"} - ${message}`);
   if (!condition) failures.push(message);
+}
+
+/** Checks that `found` is empty, and lists what it holds under the failed check. */
+function checkNone(found: readonly string[], message: string): void {
+  check(found.length === 0, message);
+  for (const item of found) console.log(`    ${item}`);
+}
+
+/**
+ * Loads `url` and throws unless it answered 200 with the page asked for, so a page that moved fails the run instead of
+ * letting every check pass on the 404 page.
+ */
+async function open(page: Page, url: string, expectedH1?: string): Promise<void> {
+  const status = await page.goto(url);
+  const { title, h1 } = await page.evaluate<{ title: string; h1: string }>(`({
+    title: document.title,
+    h1: (document.querySelector("h1")?.textContent ?? "").replace(/\\s+/g, " ").trim(),
+  })`);
+  const problem = loadProblem({ url, status, title, h1 }, expectedH1);
+  if (problem !== undefined) throw new Error(problem);
 }
 
 /** The built pages that hold a figure, from their HTML, so a new figure is checked without a change here. */
@@ -100,16 +131,47 @@ async function watchProblems(page: Page): Promise<() => string[]> {
 const codeSettled = (page: Page) =>
   page.waitFor<boolean>(
     `Array.from(document.querySelectorAll(".expressive-code pre")).every((pre) =>
-      pre.scrollWidth <= pre.clientWidth || pre.getClientRects().length === 0 || pre.hasAttribute("tabindex"))`,
-    "the code blocks' keyboard scrolling",
+      (pre.scrollWidth <= pre.clientWidth || pre.getClientRects().length === 0 || pre.hasAttribute("tabindex")) &&
+      (pre.getAttribute("role") === "region") === pre.hasAttribute("aria-label"))`,
+    "the code blocks' keyboard scrolling and names",
   );
 
-async function axeViolations(page: Page, axeSource: string): Promise<string[]> {
+/**
+ * The names of the page's code blocks: a block that is a region must have a name no other block shares, and a block
+ * that is not one must have none, because ARIA forbids naming an element with no role. Returns what breaks that.
+ */
+const codeNameProblems = (page: Page) =>
+  page.evaluate<string[]>(`(() => {
+    const problems = [];
+    const seen = new Set();
+    for (const pre of document.querySelectorAll(".expressive-code pre")) {
+      const name = pre.getAttribute("aria-label");
+      if (pre.getAttribute("role") !== "region") {
+        if (name !== null) problems.push("a block with no role is named " + name);
+      } else if (!name) problems.push("a region has no name");
+      else if (seen.has(name)) problems.push("two regions are named " + name);
+      else seen.add(name);
+    }
+    return problems;
+  })()`);
+
+/** All undecided axe results across the run, for the summary at its end. */
+const undecidedSeen: Undecided[] = [];
+
+/** Runs axe and returns its violations, and its undecided results marked by whether the allow-list covers them. */
+async function runAxe(page: Page, axeSource: string): Promise<{ violations: string[]; undecided: Undecided[] }> {
   await codeSettled(page);
   await page.evaluate(`${axeSource};0`);
-  return page.evaluate<string[]>(`axe.run(document, { runOnly: ${JSON.stringify(AXE_TAGS)} }).then((result) =>
-    result.violations.flatMap((rule) => rule.nodes.map((node) =>
-      rule.id + ": " + node.target.join(" ") + " (" + (node.failureSummary ?? "").split("\\n").slice(1).join(" ").trim() + ")")))`);
+  const allowed = JSON.stringify(ALLOWED_INCOMPLETE.map(({ rule, within }) => ({ rule, within })));
+  return page.evaluate(`axe.run(document, { runOnly: ${JSON.stringify(AXE_TAGS)}, elementRef: true }).then((result) => ({
+    violations: result.violations.flatMap((rule) => rule.nodes.map((node) =>
+      rule.id + ": " + node.target.join(" ") + " (" + (node.failureSummary ?? "").split("\\n").slice(1).join(" ").trim() + ")")),
+    undecided: result.incomplete.flatMap((rule) => rule.nodes.map((node) => ({
+      rule: rule.id,
+      target: node.target.join(" "),
+      allowed: ${allowed}.some((entry) => entry.rule === rule.id && node.element?.closest(entry.within) != null),
+    }))),
+  }))`);
 }
 
 const bannerShown = (page: Page) =>
@@ -119,33 +181,39 @@ const bannerShown = (page: Page) =>
   })()`);
 
 async function checkAxe(page: Page, origin: string, nextOrigin: string, axeSource: string, problems: () => string[]) {
-  const runs: { url: string; label: string; scheme: Scheme; width: number }[] = [];
-  for (const path of AXE_PAGES) {
+  const runs: { url: string; label: string; h1: string; scheme: Scheme; width: number }[] = [];
+  for (const { path, h1 } of AXE_PAGES) {
     for (const scheme of SCHEMES) {
-      for (const width of WIDTHS) runs.push({ url: origin + path, label: path, scheme, width });
+      for (const width of WIDTHS) runs.push({ url: origin + path, label: path, h1, scheme, width });
     }
   }
   // The banner adds its own colours to the page, so axe also reads the home page as next.docs shows it.
-  for (const scheme of SCHEMES) runs.push({ url: `${nextOrigin}/`, label: `${NEXT_HOST}/`, scheme, width: 390 });
-  for (const { url, label, scheme, width } of runs) {
+  for (const scheme of SCHEMES) {
+    runs.push({ url: `${nextOrigin}/`, label: `${NEXT_HOST}/`, h1: HOME.h1, scheme, width: 390 });
+  }
+  for (const { url, label, h1, scheme, width } of runs) {
+    const at = `${label} ${scheme} ${width}px`;
     await emulate(page, scheme, width);
-    await page.goto(url);
+    await open(page, url, h1);
     const theme = await page.evaluate<string>("document.documentElement.dataset.theme");
-    check(theme === scheme, `${label} ${scheme} ${width}px: the page follows the system theme (got ${theme})`);
-    const violations = await axeViolations(page, axeSource);
-    check(violations.length === 0, `${label} ${scheme} ${width}px: axe finds no violation`);
-    for (const violation of violations) console.log(`    ${violation}`);
-    const found = problems();
-    check(found.length === 0, `${label} ${scheme} ${width}px: no CSP violation, exception or console error`);
-    for (const problem of found) console.log(`    ${problem}`);
+    check(theme === scheme, `${at}: the page follows the system theme (got ${theme})`);
+    const { violations, undecided } = await runAxe(page, axeSource);
+    checkNone(violations, `${at}: axe finds no violation`);
+    undecidedSeen.push(...undecided);
+    checkNone(
+      sortUndecided(undecided).unexpected.map((result) => `${result.rule}: ${result.target}`),
+      `${at}: axe leaves ${undecided.length} results undecided, all on the allow-list`,
+    );
+    checkNone(await codeNameProblems(page), `${at}: each scrolling code block has its own name, and no other has one`);
+    checkNone(problems(), `${at}: no CSP violation, exception or console error`);
   }
 }
 
 async function checkBanner(page: Page, origin: string, nextOrigin: string) {
   await emulate(page, "light", 1280);
-  await page.goto(`${nextOrigin}/concepts/the-gateway/`);
+  await open(page, `${nextOrigin}${GATEWAY.path}`, GATEWAY.h1);
   check(await bannerShown(page), `the banner shows on ${NEXT_HOST}`);
-  await page.goto(`${origin}/concepts/the-gateway/`);
+  await open(page, `${origin}${GATEWAY.path}`, GATEWAY.h1);
   check(!(await bannerShown(page)), "the banner stays hidden on 127.0.0.1");
 }
 
@@ -158,7 +226,7 @@ async function checkFavicon(page: Page, origin: string) {
   const drawn: number[][] = [];
   for (const scheme of SCHEMES) {
     await emulate(page, scheme, 1280);
-    await page.goto(`${origin}/`);
+    await open(page, `${origin}/`, HOME.h1);
     const icon = await page.evaluate<string | null>(
       `document.querySelector('link[rel~="icon"]')?.getAttribute("href")`,
     );
@@ -187,8 +255,8 @@ async function checkFavicon(page: Page, origin: string) {
     // At 16 px one pixel is 4 units of the 64-unit viewBox. The frame's inner edge is 9.5 units in, the chevron spans
     // x 18.5 to 36.5 and the caret sits at y 40.5 to 45.5, so pixel (11, 4), the point (46, 18), is at least 1.5 px
     // from every stroke, and the ground shows there.
-    const window = pixels[4 * 16 + 11] ?? [0, 0, 0];
-    check(Math.abs(luminance(window) - background) < 0.1, `${scheme}: the favicon's frame stays open inside`);
+    const inside = pixels[4 * 16 + 11] ?? [0, 0, 0];
+    check(Math.abs(luminance(inside) - background) < 0.1, `${scheme}: the favicon's frame stays open inside`);
     check(
       pixels.some(([r, , b]) => r - b >= 40),
       `${scheme}: the caret keeps its accent colour at 16 px`,
@@ -209,9 +277,9 @@ async function checkClipboard(page: Page, origin: string) {
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
   });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await page.goto(`${origin}/concepts/the-gateway/`);
+  await open(page, `${origin}${GATEWAY.path}`, GATEWAY.h1);
   await page.evaluate(`navigator.clipboard.writeText("before the click")`);
-  const point = await page.waitFor<{ x: number; y: number } | null>(
+  const point = await page.waitFor<{ x: number; y: number }>(
     `(() => {
       const button = document.querySelector(".twin-copy");
       if (button === null || button.hidden) return null;
@@ -221,7 +289,6 @@ async function checkClipboard(page: Page, origin: string) {
     })()`,
     "the Copy as Markdown button",
   );
-  if (point === null) return;
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
     await page.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
   }
@@ -244,7 +311,7 @@ async function checkFigureLabels(page: Page, origin: string) {
   for (const scheme of SCHEMES) {
     await emulate(page, scheme, FIGURE_WIDTH);
     for (const path of pages) {
-      await page.goto(origin + path);
+      await open(page, origin + path);
       const labels = await page.evaluate<{ figure: string; text: string; px: number }[]>(`
         Array.from(document.querySelectorAll(".docs-figure svg.fig text"), (text) => {
           const matrix = text.getScreenCTM();
@@ -270,7 +337,7 @@ async function checkFigureLabels(page: Page, origin: string) {
 async function checkCodeAndSearch(page: Page, origin: string, problems: () => string[]) {
   for (const scheme of SCHEMES) {
     await emulate(page, scheme, 1280);
-    await page.goto(`${origin}/concepts/the-gateway/`);
+    await open(page, `${origin}${GATEWAY.path}`, GATEWAY.h1);
     const colours = await page.evaluate<number>(`new Set(Array.from(
       document.querySelectorAll(".expressive-code pre code span"), (span) => getComputedStyle(span).color)).size`);
     check(colours >= 3, `${scheme}: code shows ${colours} token colours under the policy`);
@@ -287,9 +354,7 @@ async function checkCodeAndSearch(page: Page, origin: string, problems: () => st
       20_000,
     );
     check(results > 0, `${scheme}: search for "approval" lists ${results} results`);
-    const found = problems();
-    check(found.length === 0, `${scheme}: search runs with no CSP violation, exception or console error`);
-    for (const problem of found) console.log(`    ${problem}`);
+    checkNone(problems(), `${scheme}: search runs with no CSP violation, exception or console error`);
   }
 }
 
@@ -344,9 +409,10 @@ async function main(): Promise<number> {
     await checkFigureLabels(page, origin);
     console.log("# code colours and search under the policy");
     await checkCodeAndSearch(page, origin, problems);
-    const late = problems();
-    check(late.length === 0, "no other page logged a CSP violation, exception or console error");
-    for (const problem of late) console.log(`    ${problem}`);
+    checkNone(problems(), "no other page logged a CSP violation, exception or console error");
+    const { counts } = sortUndecided(undecidedSeen);
+    console.log(`# axe left ${undecidedSeen.length} results undecided over all runs, by rule:`);
+    for (const [rule, count] of counts) console.log(`#   ${rule}: ${count}`);
   } catch (error) {
     failures.push(error instanceof Error ? error.message : String(error));
     console.error(`NOT OK - ${failures.at(-1)}`);
