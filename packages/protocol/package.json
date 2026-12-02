@@ -2,6 +2,18 @@
   "name": "@buildanagent/protocol",
   "version": "0.1.0-alpha.51",
   "description": "The wire types of the buildanagent harness: the session entry union, the client and server messages and their JSONL framing.",
+  "keywords": [
+    "ai",
+    "llm",
+    "agent",
+    "protocol",
+    "json-rpc",
+    "jsonl",
+    "typescript"
+  ],
+  "bugs": {
+    "url": "https://github.com/laudebugs/buildanagent/issues"
+  },
   "license": "Apache-2.0 OR MIT",
   "repository": {
     "type": "git",

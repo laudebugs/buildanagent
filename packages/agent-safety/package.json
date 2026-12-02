@@ -2,6 +2,19 @@
   "name": "@buildanagent/agent-safety",
   "version": "0.1.0-alpha.51",
   "description": "Safety core for buildanagent agents: typed write outcomes the model can read, a canonical input hash, signed approvals, model calls on the user's own key and a USD cap checked before each model call.",
+  "keywords": [
+    "ai",
+    "llm",
+    "agent",
+    "agent-safety",
+    "approvals",
+    "idempotency",
+    "budget",
+    "typescript"
+  ],
+  "bugs": {
+    "url": "https://github.com/laudebugs/buildanagent/issues"
+  },
   "license": "Apache-2.0 OR MIT",
   "repository": {
     "type": "git",

@@ -20,6 +20,7 @@ import { type TopicItem, topics, WRITTEN_TOPICS } from "../src/topics.js";
 const pages = readPages();
 const MAX_OPENING_WORDS = 50;
 const MAX_INLINE_CODE_LINES = 5;
+const MAX_DESCRIPTION_CHARACTERS = 160;
 
 // A word that may start with a capital in the middle of a sentence-case heading.
 const PROPER_NOUNS = new Set(["Node", "Zod", "JSON", "Standard", "TypeScript", "OpenTelemetry", "Anthropic", "OpenAI"]);
@@ -37,6 +38,11 @@ describe.each(pages.map((page) => [page.path, page] as const))("%s", (_path, pag
   test("has a title and a description", () => {
     assert.ok(page.frontmatter.title, "title");
     assert.ok(page.frontmatter.description, "description");
+  });
+
+  test("keeps the description to 160 characters, which a search result shows", () => {
+    const description = page.frontmatter.description ?? "";
+    assert.ok(description.length <= MAX_DESCRIPTION_CHARACTERS, `${description.length} characters: ${description}`);
   });
 
   test("opens with a paragraph of 50 words or fewer", () => {

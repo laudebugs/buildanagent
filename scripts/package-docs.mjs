@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prose, slugify } from "./markdown-text.mjs";
-import { readmeProblems } from "./reader-rules.mjs";
+import { IDS, readmeProblems } from "./reader-rules.mjs";
 
 export { prose, slugify };
 
@@ -359,6 +359,20 @@ export function blocksNotFromExamples(packageDir, blocks) {
     );
 }
 
+/**
+ * Lists what a published package's `package.json` lacks for a reader on npm: `keywords`, a `bugs` URL, and a
+ * `description` free of internal ids (a todo, an ADR or a decision id that only contributors can look up).
+ */
+export function metadataProblems(packageDir) {
+  const manifest = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));
+  const found = [];
+  if (!Array.isArray(manifest.keywords) || manifest.keywords.length === 0) found.push("package.json has no keywords");
+  if (typeof manifest.bugs?.url !== "string") found.push("package.json has no bugs.url");
+  if (IDS.test(manifest.description ?? ""))
+    found.push(`package.json description holds the id ${IDS.exec(manifest.description)[0]}`);
+  return found;
+}
+
 /** GitHub's heading anchor: `slugify`'s slug (imported from `./markdown-text.mjs`), with `-1`, `-2` … for a repeat. */
 export function headingAnchors(markdown) {
   const counts = new Map();
@@ -445,6 +459,7 @@ export function checkPackage(packageDir, config) {
       notExports: config.notExports,
     }),
     ...experimentalViolations(own),
+    ...metadataProblems(packageDir),
     ...readmeProblems(prose(readme)).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];

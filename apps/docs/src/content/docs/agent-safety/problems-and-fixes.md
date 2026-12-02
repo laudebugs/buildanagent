@@ -1,6 +1,6 @@
 ---
 title: Problems and fixes
-description: Problems you may hit with write outcomes, signed approvals, guarded writes, the own-key guard and the cost cap, each from what you see, to its cause, to its fix.
+description: Problems you may hit with write outcomes, signed approvals, guarded writes, the own-key guard and the cost cap, each from what you see to its cause and fix.
 ---
 
 You will find fourteen problems, each written from what you see to why it happens and how to fix it. You need this page when an agent-safety call throws, or when a write or an approval does not behave as you expected.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { CAPABILITIES } from "@buildanagent/sdk";
 import { test } from "vitest";
@@ -11,6 +12,7 @@ import {
   experimentalViolations,
   exportsOf,
   headingAnchors,
+  metadataProblems,
   missingNames,
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
@@ -245,4 +247,19 @@ test("the README rules flag a banned word, an internal id and a sentence over 40
   assert.match(problems[0], /^line 1: banned word or mark "easy"$/);
   assert.match(problems[1], /^line 2: internal id "ADR"$/);
   assert.match(problems[2], /^line 5: a sentence of 43 words/);
+});
+
+test("the metadata check flags a package without keywords or a bugs URL, and a description with an id", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "metadata-"));
+  try {
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ description: "Built in L12w, see ADR 0001." }));
+    assert.deepEqual(metadataProblems(dir), [
+      "package.json has no keywords",
+      "package.json has no bugs.url",
+      "package.json description holds the id L12w",
+    ]);
+    assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
