@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "vitest";
+// @ts-expect-error: the CI script is plain JavaScript and ships no types.
 import { headersFor } from "../../../scripts/ci/site-stage-dist.mjs";
 import { RECORD, shareImageInputsHash } from "../scripts/share-image-source.js";
 import { builtPages, scriptElements } from "../src/csp/policy.js";

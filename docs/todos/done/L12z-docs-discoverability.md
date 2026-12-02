@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `L12z` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, accepted 2026-12-01) |
 | Depends on | L12e (done, a part of [L12](../ongoing/L12-docs-redesign.md)) |
@@ -40,22 +40,31 @@ Make the docs easy for search engines and link previews to read, and make a move
 ## Tasks
 
 - [x] Claim the todo.
-- [ ] Add `public/robots.txt` and a test for it, including the `next.` host's header.
-- [ ] Add the sitemap test.
-- [ ] Add the share-image script, the PNG, the head tags and their tests.
-- [ ] Add the home page's JSON-LD and make the CSP tests cover it.
-- [ ] Add the published-paths list, the `redirects` option and the guard test.
-- [ ] Check the Markdown twins, `llms.txt`, the page-size budget, the content tests and Pagefind.
-- [ ] Update L12, the plan and `apps/docs/README.md`; move this file to `done/`.
+- [x] Add `public/robots.txt` and a test for it, including the `next.` host's header.
+- [x] Add the sitemap test.
+- [x] Add the share-image script, the PNG, the head tags and their tests.
+- [x] Add the home page's JSON-LD and make the CSP tests cover it.
+- [x] Add the published-paths list, the `redirects` option and the guard test.
+- [x] Check the Markdown twins, `llms.txt`, the page-size budget, the content tests and Pagefind.
+- [x] Update L12, the plan and `apps/docs/README.md`; move this file to `done/`.
 
 ## Acceptance criteria
 
-- [ ] `robots.txt` allows crawling and names the sitemap index. The `next.` host serves the same file and keeps `X-Robots-Tag: noindex`, because a crawler reads `noindex` only on a page it may fetch.
-- [ ] A test fails when the sitemap and the built pages disagree.
-- [ ] Every page names one share image, a PNG at 1200 by 630, in `og:image` and `twitter:image`, with alt text.
-- [ ] The home page, and no other page, carries JSON-LD for the project and its repository.
-- [ ] A committed list of published paths fails a test when a path disappears without an entry in `redirects`.
-- [ ] The CSP derivation adds no hash for the JSON-LD block, and the CSP tests still fail for an executable script that has no hash.
+- [x] `robots.txt` allows crawling and names the sitemap index. The `next.` host serves the same file and keeps `X-Robots-Tag: noindex`, because a crawler reads `noindex` only on a page it may fetch.
+- [x] A test fails when the sitemap and the built pages disagree.
+- [x] Every page names one share image, a PNG at 1200 by 630, in `og:image` and `twitter:image`, with alt text.
+- [x] The home page, and no other page, carries JSON-LD for the project and its repository.
+- [x] A committed list of published paths fails a test when a path disappears without an entry in `redirects`.
+- [x] The CSP derivation adds no hash for the JSON-LD block, and the CSP tests still fail for an executable script that has no hash.
+
+## Outcome
+
+- `public/robots.txt` allows every crawler and names the sitemap index. The `next.` host serves the same file. `scripts/ci/site-stage-dist.mjs --noindex` adds `X-Robots-Tag: noindex` to its `/*` rule, so the header stays and a crawler reads it on a page it may fetch.
+- The sitemap test compares the sitemap's 1,176 addresses with the built pages. Astro leaves the stub of a `redirects` entry out of the sitemap, so the test leaves stubs out too.
+- `public/share.png` (1200 by 630, 61 KB) is drawn by `scripts/render-share-image.ts` in a local Chrome from the book's colours, the Instrument Serif and IBM Plex Sans files and the prompt mark. Chrome writes the PNG and then hangs in its teardown until a watchdog ends it with status 2, so the script treats the new file as the result. `scripts/share-image.json` records a hash of the inputs, and a test fails when they change without a new render.
+- Every page carries `og:image`, `og:image:type`, `og:image:width`, `og:image:height`, `og:image:alt`, `twitter:image` and `twitter:image:alt`, from Starlight's `head` option. The URL is the production address on every host.
+- The home page carries one JSON-LD block with a `WebSite` and a `SoftwareSourceCode` node. `src/csp/policy.ts` already treated `application/ld+json` as a data block that runs nothing, so L12m's derivation needed no change. New cases in `csp.test.ts` pin that: JSON-LD adds no hash, an executable script beside it still does, and `_headers` is unchanged.
+- `test/published-paths.txt` lists the 45 pages we publish. It leaves out TypeDoc's member pages, over 1,100 of them, which follow the API. `src/redirects.ts` holds the `redirects` map, empty today, and a test fails for a listed path that is neither built nor redirected. This guard is our own design.
 
 ## Tests
 
@@ -74,8 +83,8 @@ L12's split table, its Lamina-comparison rows and an "L12z progress" paragraph, 
 ## Definition of done
 
 - [x] Claimed: the first commit made this file under `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and the docs tests pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and the docs tests pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes
