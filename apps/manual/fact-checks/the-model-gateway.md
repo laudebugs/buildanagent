@@ -220,11 +220,17 @@ The chapter's Key points section restates claims the sections above already back
 | 160 | Exercise 3 keeps its text and splits into three paragraphs; its answers rest on the rows it already had | § Exercises, 3 | ✅ | Rows 31, 35, 38, 74, 85 and 103; no claim of the exercise changed |
 | 161 | In a clone, `pnpm test` in `verify/vercel-ai-sdk` runs the example, and `git checkout -- verify/vercel-ai-sdk` from the repository root restores the example and its transcript | § Exercises, 1 and 2 | ✅ | Row 109; `verify/vercel-ai-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`. Reset file in the playground: `tools.md` row 172 |
 
+## Code outside a check runs to the end (T92a, 2026-12-01)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 162 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✅ | Re-checks row 155 after T92a. `packages/sdk/examples/12-budget.ts` now records the stop as a marked check, "the run stops on the budget", in place of the line that threw `expected a budget stop`, and reads `spentUsd` and `projectedUsd` only after a budget stop; all eight checks carry the mark |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 137 |
+| ✅ confirmed | 138 |
 | ✏️ corrected | 13 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 161 |
+| Total | 162 |

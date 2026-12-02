@@ -62,43 +62,49 @@
     },
     {
       "kind": "check",
-      "line": 44,
+      "line": 42,
+      "message": "the run stops on the budget",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 46,
       "message": "a call that fits the budget alone ($0.021088) is refused ...",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 47,
+      "line": 49,
       "message": "... because $0.01024 is already spent",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 48,
+      "line": 51,
       "message": "the refused call never reached the model",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 56,
+      "line": 60,
       "message": "the spend is the first call's catalog price",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 61,
+      "line": 65,
       "message": "the projection is the worst case for the next call",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 66,
+      "line": 71,
       "message": "the run made one model call",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 73,
+      "line": 78,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -127,7 +133,7 @@
     },
     {
       "kind": "response",
-      "line": 73,
+      "line": 78,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -147,7 +153,7 @@
     },
     {
       "kind": "request",
-      "line": 73,
+      "line": 78,
       "model": "model-2",
       "repeated": 3,
       "messages": [
@@ -169,7 +175,7 @@
     },
     {
       "kind": "response",
-      "line": 73,
+      "line": 78,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -185,7 +191,7 @@
     },
     {
       "kind": "check",
-      "line": 74,
+      "line": 79,
       "message": "without budgetUsd the second call goes out",
       "pass": true
     }

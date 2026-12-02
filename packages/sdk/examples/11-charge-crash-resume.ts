@@ -60,8 +60,9 @@ try {
     },
   };
   // This run is abandoned on purpose: its settle() never returns, as in a killed process, so it never settles or throws.
-  void charge(ORDER, "call-5", dying).catch(() => {});
-  await settleReached;
+  const abandoned = charge(ORDER, "call-5", dying).catch(() => "");
+  // A model that never charges ends the run without reaching settle(), so the wait stops there too.
+  await Promise.race([settleReached, abandoned]);
   check(written() === 2, "the server had already written for order 42", { script: true }); // book:note written
   check((await stateOf(store, await keyOf(ORDER))) === "unknown", "the record says started, so the state is unknown", {
     script: true,

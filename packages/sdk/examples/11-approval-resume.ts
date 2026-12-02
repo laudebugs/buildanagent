@@ -48,11 +48,12 @@ async function decide(decision: "allow" | "deny") {
     signer: processSigner(),
   }).result; // book:note pause
   check(first.stopReason === "awaiting_approval" && first.pending.length === 1, "the run ends with one request");
-  const [request] = first.pending;
+  const [request] = first.stopReason === "awaiting_approval" ? first.pending : [];
   check(
     request !== undefined && refunded.length === 0 && asked.adapter.calls.length === 1,
     "the tool has not run, and the model was called once",
   );
+  if (request === undefined) return { text: "" }; // A run that did not pause has no request to answer.
   const stored = JSON.stringify(first.context); // book:note save
   const answered = scripted([{ content: [{ type: "text", text: "Done." }] }]); // book:note mock2
   const second = await continueRun(JSON.parse(stored), {
