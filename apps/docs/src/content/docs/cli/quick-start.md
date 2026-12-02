@@ -29,9 +29,9 @@ The command line names its model with `--model`, but a program hands `runCli()` 
 
 ## Read the result
 
-The output above comes from the example's test, which asks "How many tests fail?" of a scripted model that answers "Three tests fail.". It shows the exit status, then the first and the last line in full. The first line is `{"type":"session",...}` with the session's id. Each event of the turn follows, and the last line is `{"type":"settled",...}` with the reason the turn stopped and its cost. The scripted model reports no usage, so the cost is `null`.
+The first line is `{"type":"session",...}` with the session's id. Each event of the turn follows, and the last line is `{"type":"settled",...}` with the reason the turn stopped and its cost. The exit status says how the turn ended: 0 for `done`, 1 for any other reason and 3 when the turn waits for a person.
 
-The event lines hold ids and times that change on every run, so the output counts them instead of showing them, and it shows the session's id as `<session-id>`. The exit status says how the turn ended: 0 for `done`, 1 for any other reason and 3 when the turn waits for a person.
+The output above comes from the example's test, which asks "How many tests fail?" of a scripted model that answers "Three tests fail.". The test writes four lines from what `askOnce()` returned. The first, `status: 0`, gives the exit status. The second and fourth are the first and last JSON lines, with the session's id replaced by `<session-id>`, because the id changes on every run. The third line counts the event lines between them in place of showing them, because each holds ids and times. The scripted model reports no usage, so the turn's cost is `null`.
 
 ## See why a command refuses to run
 
