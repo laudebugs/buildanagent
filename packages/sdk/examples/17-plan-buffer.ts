@@ -1,11 +1,9 @@
 // A slow model plans and a fast one executes. One slow call returns a buffer of actions, and the fast model runs them
 // as tool calls. A ten-step task then takes two slow calls, where a slow call at every step takes ten. Three rules in
 // code hand control back: the buffer is empty, the last action was invalid, or three steps in a row made no progress.
-// The book's fast-and-slow-calls chapter lists it.
-//
-// The pattern is SwiftSage's (Lin et al., 2023), whose evidence is one simulator, ScienceWorld, with hand-written
-// rules. SwiftSage waits for five steps without reward; three keeps this run short. Progress here is the number of
-// items packed, a signal this task defines; a real agent needs one its own task defines. Both models are scripted.
+// The book's fast-and-slow-calls chapter lists it. The pattern is SwiftSage's (Lin et al., 2023), whose evidence is one
+// simulator with hand-written rules. SwiftSage waits for five steps without reward; three keeps this run short.
+// Progress here is the number of items packed, a signal this task defines. Both models are scripted.
 import type { Model } from "@buildanagent/gateway";
 import { type Interceptors, run } from "@buildanagent/sdk";
 import { check, scripted } from "./lib/check.js";
@@ -53,10 +51,9 @@ async function solve(plans: string[][], acts: number) {
   const slow = scripted(slowSteps(plans));
   const fast = scripted(fastSteps(acts, () => state.buffer[0]));
   const hooks = interceptors(state, () => world.packed.size, slow.model, why);
-  const system = "Pack every item.";
   await run({
     model: fast.model,
-    system,
+    system: "Pack every item.",
     input: "Pack the items.",
     tools: world.tools,
     maxSteps: MAX_STEPS,

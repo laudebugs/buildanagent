@@ -1,6 +1,6 @@
 ---
 title: A sandbox confines commands and keeps credentials out
-description: How a sandbox policy limits the folders and hosts a command may touch, what each backend stops, and how the egress proxy keeps credentials on the host where you use it.
+description: How a sandbox policy limits the folders and hosts a command may touch, what each backend stops, and how the egress proxy keeps credentials on the host.
 ---
 
 You will run an agent's commands in a confined workspace and keep credentials out of it. You need this when an agent runs shell commands, installs packages or reaches the web.

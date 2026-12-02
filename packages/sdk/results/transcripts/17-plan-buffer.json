@@ -8,7 +8,7 @@
   "events": [
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -38,7 +38,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -63,7 +63,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -123,7 +123,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -142,7 +142,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 5,
       "messages": [
@@ -165,7 +165,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -184,7 +184,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 7,
       "messages": [
@@ -207,7 +207,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -226,7 +226,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 9,
       "messages": [
@@ -249,7 +249,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -268,7 +268,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 11,
       "messages": [
@@ -291,7 +291,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -310,7 +310,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-1",
       "repeated": 3,
       "messages": [
@@ -453,7 +453,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -478,7 +478,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 13,
       "messages": [
@@ -531,7 +531,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -550,7 +550,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 17,
       "messages": [
@@ -573,7 +573,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -592,7 +592,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 19,
       "messages": [
@@ -615,7 +615,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -634,7 +634,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 21,
       "messages": [
@@ -657,7 +657,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -676,7 +676,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "repeated": 23,
       "messages": [
@@ -699,7 +699,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -718,19 +718,19 @@
     },
     {
       "kind": "check",
-      "line": 71,
+      "line": 68,
       "message": "10 steps take 2 slow calls, where a slow call at every step takes 10",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 76,
+      "line": 73,
       "message": "the buffer started empty and ran out once, so the slow model planned twice",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -760,7 +760,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -785,7 +785,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 0,
       "messages": [
@@ -845,7 +845,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -864,7 +864,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 5,
       "messages": [
@@ -887,7 +887,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -906,7 +906,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 7,
       "messages": [
@@ -929,7 +929,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -948,7 +948,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-3",
       "repeated": 3,
       "messages": [
@@ -1044,7 +1044,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -1069,7 +1069,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 9,
       "messages": [
@@ -1123,7 +1123,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1142,7 +1142,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 13,
       "messages": [
@@ -1165,7 +1165,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1184,7 +1184,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 15,
       "messages": [
@@ -1207,7 +1207,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1226,7 +1226,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 17,
       "messages": [
@@ -1249,7 +1249,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1268,7 +1268,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 19,
       "messages": [
@@ -1291,7 +1291,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1310,7 +1310,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-3",
       "repeated": 11,
       "messages": [
@@ -1453,7 +1453,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -1476,7 +1476,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 21,
       "messages": [
@@ -1527,7 +1527,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1546,7 +1546,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 25,
       "messages": [
@@ -1569,7 +1569,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1588,7 +1588,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "repeated": 27,
       "messages": [
@@ -1611,7 +1611,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -1630,19 +1630,19 @@
     },
     {
       "kind": "check",
-      "line": 82,
+      "line": 79,
       "message": "an invalid action costs a third slow call, and the rest of its buffer is dropped",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 87,
+      "line": 84,
       "message": "the invalid action handed control back with two actions left",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-5",
       "repeated": 0,
       "messages": [
@@ -1672,7 +1672,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-5",
       "message": {
         "role": "assistant",
@@ -1697,7 +1697,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 0,
       "messages": [
@@ -1757,7 +1757,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -1776,7 +1776,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 5,
       "messages": [
@@ -1799,7 +1799,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -1818,7 +1818,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 7,
       "messages": [
@@ -1841,7 +1841,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -1860,7 +1860,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 9,
       "messages": [
@@ -1883,7 +1883,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -1902,7 +1902,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-5",
       "repeated": 3,
       "messages": [
@@ -2021,7 +2021,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-5",
       "message": {
         "role": "assistant",
@@ -2046,7 +2046,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 11,
       "messages": [
@@ -2099,7 +2099,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2118,7 +2118,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 15,
       "messages": [
@@ -2141,7 +2141,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2160,7 +2160,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 17,
       "messages": [
@@ -2183,7 +2183,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2202,7 +2202,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 19,
       "messages": [
@@ -2225,7 +2225,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2244,7 +2244,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 21,
       "messages": [
@@ -2267,7 +2267,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2286,7 +2286,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-5",
       "repeated": 13,
       "messages": [
@@ -2429,7 +2429,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-5",
       "message": {
         "role": "assistant",
@@ -2453,7 +2453,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 23,
       "messages": [
@@ -2505,7 +2505,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2524,7 +2524,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 27,
       "messages": [
@@ -2547,7 +2547,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2566,7 +2566,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 29,
       "messages": [
@@ -2589,7 +2589,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2608,7 +2608,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "repeated": 31,
       "messages": [
@@ -2631,7 +2631,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-6",
       "message": {
         "role": "assistant",
@@ -2650,13 +2650,13 @@
     },
     {
       "kind": "check",
-      "line": 94,
+      "line": 91,
       "message": "three steps without progress hand back, and the action behind them never runs",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-7",
       "repeated": 0,
       "messages": [
@@ -2686,7 +2686,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-7",
       "message": {
         "role": "assistant",
@@ -2713,7 +2713,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 0,
       "messages": [
@@ -2775,7 +2775,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -2794,7 +2794,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 5,
       "messages": [
@@ -2817,7 +2817,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -2836,7 +2836,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 7,
       "messages": [
@@ -2859,7 +2859,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -2878,7 +2878,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 9,
       "messages": [
@@ -2901,7 +2901,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -2920,7 +2920,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 11,
       "messages": [
@@ -2943,7 +2943,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -2962,7 +2962,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 13,
       "messages": [
@@ -2985,7 +2985,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3004,7 +3004,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 15,
       "messages": [
@@ -3027,7 +3027,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3046,7 +3046,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-7",
       "repeated": 3,
       "messages": [
@@ -3237,7 +3237,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-7",
       "message": {
         "role": "assistant",
@@ -3262,7 +3262,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 17,
       "messages": [
@@ -3315,7 +3315,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3334,7 +3334,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 21,
       "messages": [
@@ -3357,7 +3357,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3376,7 +3376,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 23,
       "messages": [
@@ -3399,7 +3399,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3418,7 +3418,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 25,
       "messages": [
@@ -3441,7 +3441,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3460,7 +3460,7 @@
     },
     {
       "kind": "request",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "repeated": 27,
       "messages": [
@@ -3483,7 +3483,7 @@
     },
     {
       "kind": "response",
-      "line": 57,
+      "line": 54,
       "model": "model-8",
       "message": {
         "role": "assistant",
@@ -3502,7 +3502,7 @@
     },
     {
       "kind": "check",
-      "line": 100,
+      "line": 97,
       "message": "two steps without progress do not hand back",
       "pass": true
     }

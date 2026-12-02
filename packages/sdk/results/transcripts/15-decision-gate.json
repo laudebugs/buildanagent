@@ -652,13 +652,13 @@
     },
     {
       "kind": "check",
-      "line": 99,
+      "line": 95,
       "message": "a question that names an earlier answer throws",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 106,
+      "line": 95,
       "message": "each request holds one question, never a question with the one it depends on",
       "pass": true
     }

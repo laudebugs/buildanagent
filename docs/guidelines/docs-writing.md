@@ -1,6 +1,6 @@
 # Docs people enjoy reading: plain English, a real task, an early result
 
-Our docs exist so people can build agents with our packages. These rules apply to every page a user of the packages reads: each package's `README.md` today, and a docs site once we have one. Contributor documents under `docs/` (plans, ADRs, todos, research) follow [AGENTS.md](../../AGENTS.md#every-document-is-drafted-fact-checked-and-reviewed-before-it-merges) instead, because their readers are contributors and agents who need the ids and citations these rules ban. The rules adapt Lamina PDF's `docs-writing.md`.
+Our docs exist so people can build agents with our packages. These rules apply to every page a user of the packages reads: each package's `README.md` today, and a docs site once we have one. Contributor documents under `docs/` (plans, ADRs, todos, research) follow [AGENTS.md](../../AGENTS.md#every-document-is-drafted-fact-checked-and-reviewed-before-it-merges) instead, because their readers are contributors and agents who need the ids and citations these rules ban. The rules adapt Lamina PDF's `docs-writing.md`. A program checks a README for the banned words, the internal ids and the 40-word sentence limit (`scripts/reader-rules.mjs`, run by each package's `docs-check`). The paragraph limit and the rule on CI and repository paths stay with the reviewer for READMEs, because a README is a scanned reference and keeps sections for contributors.
 
 Draft with `/anthropic-skills:writing` and review with `/anthropic-skills:writing-review`, as AGENTS.md requires for all copy. Where a writing finding conflicts with a rule here, the rule here wins; say so in the fix commit.
 
@@ -21,6 +21,7 @@ Draft with `/anthropic-skills:writing` and review with `/anthropic-skills:writin
 - **MUST:** keep every sentence to 40 words or fewer, and **SHOULD** keep it to 30.
 - **MUST:** keep paragraphs to 100 words or fewer.
 - **MUST NOT:** mention ADR numbers, decision ids (`D3`), todo ids (`B4`), round names, CI or repository paths in reader text. Contributors find those in `docs/`.
+- **MUST:** keep a docs page's `description` to 160 characters or fewer, the length a search result shows. `apps/docs/test/content.test.ts` checks it.
 - **MUST:** use one term per thing. A model call that fails ends in an "error terminal" on every page; the strict test model is "`ScriptedModel`", never "the mock".
 - **MUST:** explain a term where it first appears on a page, or link it to where it is explained.
 - **MUST:** write headings in sentence case.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { CAPABILITIES } from "@buildanagent/sdk";
 import { test } from "vitest";
@@ -11,6 +12,7 @@ import {
   experimentalViolations,
   exportsOf,
   headingAnchors,
+  metadataProblems,
   missingNames,
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
@@ -228,4 +230,31 @@ test("an exported const enum is listed under its own name, not as an export call
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const withManifest = (manifest: object, check: (dir: string) => void) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "metadata-"));
+  try {
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
+    check(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("the metadata check flags a package without keywords or a bugs URL", () => {
+  withManifest({ description: "A package." }, (dir) => {
+    assert.deepEqual(metadataProblems(dir), ["package.json has no keywords", "package.json has no bugs.url"]);
+  });
+});
+
+test("the metadata check flags a description that holds an internal id", () => {
+  const complete = { keywords: ["ai"], bugs: { url: "https://example.com/issues" } };
+  withManifest({ ...complete, description: "Built in L12w, see ADR 0001." }, (dir) => {
+    assert.deepEqual(metadataProblems(dir), ["package.json description holds the id L12w"]);
+  });
+});
+
+test("the SDK's own metadata passes the check", () => {
+  assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
 });

@@ -4,6 +4,7 @@
 import { type Context, canonicalInputHash, continueRun, defineTool, hmacSigner, run } from "@buildanagent/sdk";
 import { z } from "zod";
 import { check, scripted } from "./lib/check.js";
+import { CALL, gate } from "./lib/refund-pause.js";
 
 const KEY = new Uint8Array(32).fill(7); // A demo key. A real one comes from your secret store.
 const signer = () => hmacSigner({ keys: { k1: new Uint8Array(KEY) }, current: "k1" });
@@ -17,10 +18,6 @@ const issueRefund = defineTool({
     return { content: [{ type: "text", text: `refunded ${orderId}` }] };
   },
 });
-const gate = { beforeToolCall: () => ({ decision: "ask" as const }) };
-const CALL = {
-  content: [{ type: "tool_call" as const, callId: "call-1", name: "issue_refund", input: { orderId: "A-1" } }],
-};
 
 /** Pauses at the refund for A-1 and returns what a store would keep: the context, as JSON, and the request, if any. */
 async function pause() {

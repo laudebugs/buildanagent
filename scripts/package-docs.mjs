@@ -2,7 +2,8 @@
 // type-checks against the packages, and every export name the README documents is in the package's declaration files.
 // Public unstable names carry `experimental_`. The package's llms.txt is built from the same README and declarations,
 // so it can't describe another commit. Each package's scripts/docs-check.mjs configures these checks, and its
-// test/docs-check.test.ts runs them under `pnpm test`.
+// test/docs-check.test.ts runs them under `pnpm test`. The README's prose follows the docs pages' rules for banned
+// words, internal ids and sentence length (reader-rules.mjs), so a reader of npm sees what a reader of the docs sees.
 //
 // Everything here reads the working tree, never a branch or a published package, so the docs it checks and writes
 // describe the commit they sit in. It runs the workspace's pinned TypeScript and needs no network and no build: the
@@ -14,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prose, slugify } from "./markdown-text.mjs";
+import { IDS, readmeProblems } from "./reader-rules.mjs";
 
 export { prose, slugify };
 
@@ -357,6 +359,20 @@ export function blocksNotFromExamples(packageDir, blocks) {
     );
 }
 
+/**
+ * Lists what a published package's `package.json` lacks for a reader on npm: `keywords`, a `bugs` URL, and a
+ * `description` free of internal ids (a todo, an ADR or a decision id that only contributors can look up).
+ */
+export function metadataProblems(packageDir) {
+  const manifest = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));
+  const found = [];
+  if (!Array.isArray(manifest.keywords) || manifest.keywords.length === 0) found.push("package.json has no keywords");
+  if (typeof manifest.bugs?.url !== "string") found.push("package.json has no bugs.url");
+  if (IDS.test(manifest.description ?? ""))
+    found.push(`package.json description holds the id ${IDS.exec(manifest.description)[0]}`);
+  return found;
+}
+
 /** GitHub's heading anchor: `slugify`'s slug (imported from `./markdown-text.mjs`), with `-1`, `-2` … for a repeat. */
 export function headingAnchors(markdown) {
   const counts = new Map();
@@ -443,6 +459,8 @@ export function checkPackage(packageDir, config) {
       notExports: config.notExports,
     }),
     ...experimentalViolations(own),
+    ...metadataProblems(packageDir),
+    ...readmeProblems(readme).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];
   return { problems, llms: renderLlmsTxt({ packageDir, readme, entries: own }), blocks: blocks.length };
