@@ -17,8 +17,6 @@ import {
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
 } from "../../../scripts/package-docs.mjs";
-// @ts-expect-error: the rule module is plain JavaScript and ships no types.
-import { readmeProblems } from "../../../scripts/reader-rules.mjs";
 // @ts-expect-error: the check script is plain JavaScript and ships no types.
 import { CONFIG, PACKAGE_DIR } from "../scripts/docs-check.mjs";
 
@@ -234,32 +232,29 @@ test("an exported const enum is listed under its own name, not as an export call
   }
 });
 
-test("the README rules flag a banned word, an internal id and a sentence over 40 words, and skip code", () => {
-  const prosed = [
-    "This is easy.",
-    "See ADR 0036 and HD16.",
-    "`just` and `/etc` and `!` sit in code.",
-    "",
-    `${"word ".repeat(41)}ends here.`,
-  ];
-  const problems: string[] = readmeProblems(prosed);
-  assert.equal(problems.length, 3);
-  assert.match(problems[0] ?? "", /^line 1: banned word or mark "easy"$/);
-  assert.match(problems[1] ?? "", /^line 2: internal id "ADR"$/);
-  assert.match(problems[2] ?? "", /^line 5: a sentence of 43 words/);
-});
-
-test("the metadata check flags a package without keywords or a bugs URL, and a description with an id", () => {
+const withManifest = (manifest: object, check: (dir: string) => void) => {
   const dir = mkdtempSync(path.join(tmpdir(), "metadata-"));
   try {
-    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ description: "Built in L12w, see ADR 0001." }));
-    assert.deepEqual(metadataProblems(dir), [
-      "package.json has no keywords",
-      "package.json has no bugs.url",
-      "package.json description holds the id L12w",
-    ]);
-    assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
+    check(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+};
+
+test("the metadata check flags a package without keywords or a bugs URL", () => {
+  withManifest({ description: "A package." }, (dir) => {
+    assert.deepEqual(metadataProblems(dir), ["package.json has no keywords", "package.json has no bugs.url"]);
+  });
+});
+
+test("the metadata check flags a description that holds an internal id", () => {
+  const complete = { keywords: ["ai"], bugs: { url: "https://example.com/issues" } };
+  withManifest({ ...complete, description: "Built in L12w, see ADR 0001." }, (dir) => {
+    assert.deepEqual(metadataProblems(dir), ["package.json description holds the id L12w"]);
+  });
+});
+
+test("the SDK's own metadata passes the check", () => {
+  assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
 });

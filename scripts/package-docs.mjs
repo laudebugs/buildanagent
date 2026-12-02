@@ -460,7 +460,7 @@ export function checkPackage(packageDir, config) {
     }),
     ...experimentalViolations(own),
     ...metadataProblems(packageDir),
-    ...readmeProblems(prose(readme)).map((problem) => `README ${problem}`),
+    ...readmeProblems(readme).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];
   return { problems, llms: renderLlmsTxt({ packageDir, readme, entries: own }), blocks: blocks.length };

@@ -33,9 +33,8 @@ interface SubagentRun {
   readonly runTokens: number;
 }
 
-/** Checks the claims the listing makes about the run: what the orchestrator saw, who read what, and the token sums. */
-export function checkSubagentRun(run: SubagentRun) {
-  const { lead, research, result, sources, summary } = run;
+/** Checks what the orchestrator saw of the subagent, and what each model was offered. */
+function checkIsolation({ lead, research, sources, summary }: SubagentRun) {
   // The orchestrator's second request holds the summary as the tool's output, and nothing else from the subagent.
   const second = JSON.stringify(lead.adapter.calls[1]?.context.messages);
   check(
@@ -61,17 +60,21 @@ export function checkSubagentRun(run: SubagentRun) {
     offered.every((tool) => ["research", "read_source"].includes(tool.name)),
     "both models are offered only the research and read_source tools",
   );
+}
+
+/** Checks the model-call counts, the token sums and the answer. */
+function checkUsage({ lead, research, result, summary, orchestratorTokens, subagentTokens, runTokens }: SubagentRun) {
   check(
     result.steps === lead.adapter.calls.length && research.adapter.calls.length === 3,
     "the orchestrator's result counts its own 2 model calls and the subagent's run made 3",
     { script: true },
   );
   check(
-    run.orchestratorTokens === 800 && run.subagentTokens === 2400,
+    orchestratorTokens === 800 && subagentTokens === 2400,
     "the orchestrator used 800 tokens and the subagent 2,400, so its result.usage leaves the subagent's out",
     { script: true },
   );
-  check(run.runTokens / run.orchestratorTokens === 4, "the code's total is 3,200 tokens, 4x the orchestrator's own", {
+  check(runTokens / orchestratorTokens === 4, "the code's total is 3,200 tokens, 4x the orchestrator's own", {
     script: true,
   });
   check(result.stopReason === "done", "the orchestrator ends done");
@@ -83,4 +86,10 @@ export function checkSubagentRun(run: SubagentRun) {
   );
   lead.adapter.assertComplete();
   research.adapter.assertComplete();
+}
+
+/** Checks the claims the listing makes about the run: what the orchestrator saw, who read what, and the token sums. */
+export function checkSubagentRun(run: SubagentRun) {
+  checkIsolation(run);
+  checkUsage(run);
 }

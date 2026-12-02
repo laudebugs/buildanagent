@@ -46,3 +46,13 @@ export const UNUSED_EXAMPLES: ReadonlyMap<string, string> = new Map([
     "the SDK capstone that its README describes; test/capstone.test.ts runs it, and no page shows its code",
   ],
 ]);
+
+/**
+ * A helper under `examples/lib/` that may run past 100 lines, with the reason. The recorder files are plumbing that
+ * examples.md lets a book example's `lib/` carry, and no reader copies them.
+ */
+export const LONG_HELPERS: ReadonlyMap<string, string> = new Map([
+  ["packages/gateway/examples/lib/transcript.ts", "records the transcript of a book example"],
+  ["packages/harness/examples/lib/transcript.ts", "records the transcript of a book example"],
+  ["packages/sdk/examples/lib/transcript.ts", "records the transcript of a book example"],
+]);

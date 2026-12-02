@@ -72,9 +72,11 @@ The paragraph limit stays out: 170 README paragraphs break it, and a README is a
 ## Outcome
 
 - The prose rules moved from `apps/docs/test/content.test.ts` into `scripts/reader-rules.mjs`. The content test and the README check in `scripts/package-docs.mjs` both import it. The sentence splitter now ends a sentence after a bold lead-in (`**Lead.** Next`), as a reader sees it.
-- The README check ignores inline code, so `/etc`, `!` and `just` inside backticks pass. Paragraph length is not checked, as the count above shows.
+- The README check reads a banned word outside inline code, so `/etc`, `!` and `just` inside backticks pass; an id is read everywhere, so a backticked `HD16` fails. It joins wrapped lines, so `note` and `that` on two lines still match, and it skips fenced blocks (backtick or tilde, indented or not), HTML comments and images. Two docs-page rules are left out. Paragraph length: 170 README paragraphs run over 100 words. CI and repository paths: 11 README lines name them, in sections for contributors, who run the live checks. `docs-writing.md` says which README rules a program checks.
+- `scripts/reader-rules.mjs` takes its todo ids from `todoIds()` in `scripts/ci/todo-ids.mjs`, so the id list has one source.
 - Examples count as shown when a docs page or a manual chapter names them in a `file="…"` attribute. `examples/lib/` holds helpers and is exempt.
-- The three long examples shrank by moving scripted-run helpers and claim checks into `examples/lib/`; the claims are still checked on every run.
+- The three long examples shrank by moving scripted-run helpers and claim checks into `examples/lib/`, and the claims are still checked on every run. To keep that code from going unchecked, the example test also covers every `.ts` helper under `lib/`: 100 lines (three recorder files are listed as long, with a reason), functions of at most 40 lines (read with the TypeScript parser) and public imports only. A helper may also import the shared recorder and live runner under `scripts/`, through a named allowlist. `checkSubagentRun()` came to 50 lines, so it is split in two. `require()` and template-literal imports are read, and a private package such as `@buildanagent/evals` offers no public entry point.
+- Transcripts: `12-subagent-as-tool.json` and `17-plan-buffer.json` changed only in their `line` fields, because the code moved. In `15-decision-gate.json` both checks now report line 95, the call to `checkOneQuestionAtATime()` in the example, since a transcript's `line` is the example file's call site; that is the right outcome. The seven `verify/*/results/run-examples.json` files that a full test run rewrote were reverted to `main`.
 - Unresolved: 14 examples have no page yet. Each has a reason, and the test fails when a page starts to show one, so the list shrinks as pages land.
 
 ## Tests
@@ -83,7 +85,7 @@ The paragraph limit stays out: 170 README paragraphs break it, and a README is a
 
 ## Docs to update
 
-L12's split table and a "L12w progress" paragraph, and the plan's L12 text.
+L12's split table and a "L12w progress" paragraph, the plan's DS5 sub-todo count, and `docs-writing.md`.
 
 ## Risks and open questions
 
