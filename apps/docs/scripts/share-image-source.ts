@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { logoMark } from "../src/chrome.js";
-import { SHARE_IMAGE, SHARE_TAGLINE } from "../src/discoverability.js";
+import { SHARE_FOOTER, SHARE_IMAGE, SHARE_TAGLINE } from "../src/discoverability.js";
 
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const TOKENS = fileURLToPath(new URL("../../../docs/design/book-tokens.json", import.meta.url));
@@ -49,11 +49,33 @@ footer { font: 600 28px/1 "IBM Plex Sans", sans-serif; color: ${c.text}; }
 </style></head><body><main>
 ${mark}
 <div><h1>Build An Agent <em>docs</em></h1><p>${SHARE_TAGLINE}</p></div>
-<footer>docs.buildanagent.fyi</footer>
+<footer>${SHARE_FOOTER}</footer>
 </main></body></html>`;
 }
 
-/** The SHA-256 of the page above, which holds every input: tokens, fonts, mark and wording. Lowercase hex. */
+/**
+ * The Chrome switches that shape the picture or keep the render offline. The page is local, so the network switches
+ * change no pixel: they hold the render's "no network" promise (the proxy points at the discard port, so a request
+ * that slipped through would fail). The render script adds the profile, output and page, which vary by run.
+ */
+export const CHROME_FLAGS: readonly string[] = [
+  "--headless=new",
+  "--disable-gpu",
+  "--hide-scrollbars",
+  "--force-device-scale-factor=1",
+  "--disable-background-networking",
+  "--disable-component-update",
+  "--no-first-run",
+  "--proxy-server=127.0.0.1:9",
+  `--window-size=${SHARE_IMAGE.width},${SHARE_IMAGE.height}`,
+];
+
+const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+/** The SHA-256 of everything that makes the picture: the page above, which holds tokens, fonts, mark and wording, and Chrome's switches. */
 export function shareImageInputsHash(): string {
-  return createHash("sha256").update(shareImageHtml()).digest("hex");
+  return sha256(`${shareImageHtml()}\n${JSON.stringify(CHROME_FLAGS)}`);
 }
+
+/** The SHA-256 of a PNG's bytes, which the record keeps beside the inputs' hash so a hand edit of the PNG shows. */
+export const pngHash = (png: Uint8Array): string => sha256(png);

@@ -18,10 +18,12 @@ export const isRedirectStub = (html: string) => /<meta http-equiv="refresh"/i.te
  * its own: Astro leaves it out of the sitemap too.
  */
 export function builtPagePaths(dist: string): string[] {
-  return readdirSync(dist, { recursive: true, encoding: "utf8" })
-    .filter((file) => urlPathOf(file) !== undefined && !isRedirectStub(readFileSync(join(dist, file), "utf8")))
-    .map((file) => urlPathOf(file) as string)
-    .sort();
+  const paths: string[] = [];
+  for (const file of readdirSync(dist, { recursive: true, encoding: "utf8" })) {
+    const path = urlPathOf(file);
+    if (path !== undefined && !isRedirectStub(readFileSync(join(dist, file), "utf8"))) paths.push(path);
+  }
+  return paths.sort();
 }
 
 /**

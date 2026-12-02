@@ -10,9 +10,8 @@ import { builtPagePaths, isApiMemberPage, isRedirectStub } from "./site-paths.js
 // test/published-paths.txt lists every page we publish, one path a line. A listed path that the build no longer writes
 // needs an entry in src/redirects.ts, and a page that the file lacks fails too, so the list stays complete.
 //
-// The guard is our own design: neither Astro nor Starlight checks that a moved page keeps its old address. Deleting a
-// line from the file would hide a missing page, but the deletion shows in the pull request's diff, which is where a
-// reviewer catches it. TypeDoc's member pages are left out (see isApiMemberPage), because they follow the API.
+// The guard is our own design; src/redirects.ts says how to read it. TypeDoc's member pages are left out (see
+// isApiMemberPage), because they follow the API.
 const LIST = fileURLToPath(new URL("./published-paths.txt", import.meta.url));
 
 /** The listed paths, without blank lines. */
@@ -45,6 +44,10 @@ describe("the published paths", () => {
       true,
     );
     assert.equal(isRedirectStub("<!doctype html><title>A page</title>"), false);
+  });
+
+  test("every redirect key is lower-case and ends in a slash, as a built path does", () => {
+    for (const from of Object.keys(REDIRECTS)) assert.match(from, /^\/([a-z0-9][a-z0-9._-]*\/)*$/, from);
   });
 
   test("every redirect leads to a page the build writes", () => {

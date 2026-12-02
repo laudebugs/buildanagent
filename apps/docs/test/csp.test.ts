@@ -79,15 +79,33 @@ test("only scripts whose own text runs are hashed: no src, no data block", () =>
   assert.deepEqual(inlineScriptHashes(html), [scriptHash("a()")]);
 });
 
-test("a JSON-LD block adds no hash, and an executable script beside it still does", () => {
-  const ld = `<script is:inline type="application/ld+json">{"a":"\\u003c/script>"}</script>`.replace(" is:inline", "");
+test("a JSON-LD block adds no hash, whatever its type's case or spacing", () => {
+  const ld = `<script type="application/ld+json">{"a":"\\u003c/script>"}</script>`;
   assert.deepEqual(inlineScriptHashes(ld), []);
-  assert.deepEqual(inlineScriptHashes(`${ld}<script>run()</script>`), [scriptHash("run()")]);
-  // The type is read without regard to case or surrounding space, as a browser reads it.
   assert.deepEqual(inlineScriptHashes(`<script type=" Application/LD+JSON ">{}</script>`), []);
-  // An unhashed executable script is still a problem: its hash is missing from a policy built without it.
-  assert.ok(!policyFor(inlineScriptHashes(ld)).includes(scriptHash("run()")));
-  assert.ok(policyFor(inlineScriptHashes(`${ld}<script>run()</script>`)).includes(scriptHash("run()")));
+});
+
+test("the built home page's JSON-LD adds no hash, and an executable script beside it changes the derived _headers", () => {
+  const home = readFileSync(join(builtSite(), "index.html"), "utf8");
+  const [ld] = scriptElements(home).filter((script) => script.attributes.get("type") === "application/ld+json");
+  assert.ok(ld, "the built home page has no JSON-LD block");
+  // The same derivation as the build's, over a folder that holds only the home page.
+  const derive = (html: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "docs-ld-"));
+    try {
+      writeFileSync(join(dir, "index.html"), html);
+      return siteHeaders(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const plain = derive(home);
+  assert.equal(plain.problems.length, 0);
+  assert.ok(!plain.hashes.includes(scriptHash(ld.text)), "the JSON-LD text got a hash");
+  assert.ok(!plain.headers.includes(scriptHash(ld.text)));
+  const withScript = derive(home.replace("</body>", "<script>run()</script></body>"));
+  assert.ok(withScript.hashes.includes(scriptHash("run()")), "an inline executable script got no hash");
+  assert.notEqual(withScript.headers, plain.headers);
 });
 
 test("a script the policy cannot judge fails loudly", () => {

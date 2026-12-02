@@ -3,20 +3,29 @@
 // checks both against the built site.
 import { githubLink } from "./chrome.js";
 
-/** The production address. The share image and the JSON-LD name it on every host, because a preview needs an absolute URL. */
+/**
+ * The production address, the one definition: astro.config.mjs reads it for `site`. The share image and the JSON-LD
+ * name it on every host, because a preview needs an absolute URL.
+ */
 export const SITE_ORIGIN = "https://docs.buildanagent.fyi";
 
-/** The one share image. `path` is a file under public/; scripts/render-share-image.ts draws it. */
+/** The line on the share image, the start of the home page's tagline (test/discoverability.test.ts checks both). */
+export const SHARE_TAGLINE = "Build an agent with six packages, from a model gateway to a command line.";
+
+/** The address the share image prints in its footer. */
+export const SHARE_FOOTER = "docs.buildanagent.fyi";
+
+/**
+ * The one share image. `path` is a file under public/; scripts/render-share-image.ts draws it. The alt text is made
+ * from the same two constants as the picture, so the words on the image and the words that describe it cannot drift.
+ */
 export const SHARE_IMAGE = {
   path: "/share.png",
   type: "image/png",
   width: 1200,
   height: 630,
-  alt: "Build An Agent docs: the prompt mark beside the words Build An Agent docs and the line “Build an agent with six packages, from a model gateway to a command line.”",
+  alt: `Build An Agent docs. The prompt mark sits above the title “Build An Agent docs”, with the line “${SHARE_TAGLINE}” and the address ${SHARE_FOOTER} below it.`,
 } as const;
-
-/** The line on the share image, the same sentence as the home page's tagline. */
-export const SHARE_TAGLINE = "Build an agent with six packages, from a model gateway to a command line.";
 
 /** The `<head>` entries that name the share image, in Starlight's `head` format. Every page gets them. */
 export function shareImageHead() {
@@ -33,11 +42,35 @@ export function shareImageHead() {
   ];
 }
 
+/** The home page's JSON-LD: a `@graph` of the docs site and the project's source repository. */
+export interface HomeJsonLd {
+  readonly "@context": "https://schema.org";
+  readonly "@graph": readonly [
+    {
+      readonly "@type": "WebSite";
+      readonly "@id": string;
+      readonly name: string;
+      readonly url: string;
+      readonly description: string;
+      readonly about: { readonly "@id": string };
+    },
+    {
+      readonly "@type": "SoftwareSourceCode";
+      readonly "@id": string;
+      readonly name: string;
+      readonly description: string;
+      readonly codeRepository: string;
+      readonly programmingLanguage: string;
+      readonly url: string;
+    },
+  ];
+}
+
 /**
  * The home page's JSON-LD: the docs site, about the project, and the project's repository. `description` is the home
  * page's own description.
  */
-export function homeJsonLd(description: string): object {
+export function homeJsonLd(description: string): HomeJsonLd {
   return {
     "@context": "https://schema.org",
     "@graph": [
