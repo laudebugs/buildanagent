@@ -244,9 +244,9 @@ test("the README rules flag a banned word, an internal id and a sentence over 40
   ];
   const problems: string[] = readmeProblems(prosed);
   assert.equal(problems.length, 3);
-  assert.match(problems[0], /^line 1: banned word or mark "easy"$/);
-  assert.match(problems[1], /^line 2: internal id "ADR"$/);
-  assert.match(problems[2], /^line 5: a sentence of 43 words/);
+  assert.match(problems[0] ?? "", /^line 1: banned word or mark "easy"$/);
+  assert.match(problems[1] ?? "", /^line 2: internal id "ADR"$/);
+  assert.match(problems[2] ?? "", /^line 5: a sentence of 43 words/);
 });
 
 test("the metadata check flags a package without keywords or a bugs URL, and a description with an id", () => {
