@@ -1,4 +1,5 @@
 import type { StarlightUserConfig } from "@astrojs/starlight/types";
+import { changelogSidebar } from "./changelog/page.js";
 
 /**
  * The sidebar topics. A topic is one tab at the top of the sidebar, and a page embeds only its own topic's links, so a
@@ -92,7 +93,12 @@ export function topics(apis: readonly ApiTopic[]): Topic[] {
         },
         {
           label: "Reference",
-          items: [{ label: "Packages and entry points", slug: "reference/packages" }],
+          items: [
+            { label: "Packages and entry points", slug: "reference/packages" },
+            { label: "Glossary", slug: "reference/glossary" },
+            { label: "Versioning policy", slug: "reference/versioning-policy" },
+            ...changelogSidebar().map(({ slug, title }) => ({ label: title, slug })),
+          ],
         },
       ],
     },

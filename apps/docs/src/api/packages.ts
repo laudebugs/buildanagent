@@ -44,8 +44,14 @@ export interface ApiPackage extends CheckedPackage {
 
 /** The packages the reference covers, in the order the sidebar lists them. */
 export const API_PACKAGES: readonly ApiPackage[] = [
-  { name: "@buildanagent/gateway", folder: "gateway", label: "Gateway API", output: "reference/gateway" },
-  { name: "@buildanagent/sdk", folder: "sdk", label: "SDK API", output: "reference/sdk" },
+  {
+    name: "@buildanagent/gateway",
+    folder: "gateway",
+    label: "Gateway API",
+    output: "reference/gateway",
+    readme: "readmes/gateway.md",
+  },
+  { name: "@buildanagent/sdk", folder: "sdk", label: "SDK API", output: "reference/sdk", readme: "readmes/sdk.md" },
   // Its tsconfig.json includes its tests, and TypeScript 6 reads the AI SDK's tool approval types in them differently
   // from TypeScript 7, so TypeDoc reads its sources alone.
   {
