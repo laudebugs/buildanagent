@@ -2,7 +2,8 @@
 // type-checks against the packages, and every export name the README documents is in the package's declaration files.
 // Public unstable names carry `experimental_`. The package's llms.txt is built from the same README and declarations,
 // so it can't describe another commit. Each package's scripts/docs-check.mjs configures these checks, and its
-// test/docs-check.test.ts runs them under `pnpm test`.
+// test/docs-check.test.ts runs them under `pnpm test`. The README's prose follows the docs pages' rules for banned
+// words, internal ids and sentence length (reader-rules.mjs), so a reader of npm sees what a reader of the docs sees.
 //
 // Everything here reads the working tree, never a branch or a published package, so the docs it checks and writes
 // describe the commit they sit in. It runs the workspace's pinned TypeScript and needs no network and no build: the
@@ -14,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prose, slugify } from "./markdown-text.mjs";
+import { readmeProblems } from "./reader-rules.mjs";
 
 export { prose, slugify };
 
@@ -443,6 +445,7 @@ export function checkPackage(packageDir, config) {
       notExports: config.notExports,
     }),
     ...experimentalViolations(own),
+    ...readmeProblems(prose(readme)).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];
   return { problems, llms: renderLlmsTxt({ packageDir, readme, entries: own }), blocks: blocks.length };

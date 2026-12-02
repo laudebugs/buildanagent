@@ -15,6 +15,8 @@ import {
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
 } from "../../../scripts/package-docs.mjs";
+// @ts-expect-error: the rule module is plain JavaScript and ships no types.
+import { readmeProblems } from "../../../scripts/reader-rules.mjs";
 // @ts-expect-error: the check script is plain JavaScript and ships no types.
 import { CONFIG, PACKAGE_DIR } from "../scripts/docs-check.mjs";
 
@@ -228,4 +230,19 @@ test("an exported const enum is listed under its own name, not as an export call
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the README rules flag a banned word, an internal id and a sentence over 40 words, and skip code", () => {
+  const prosed = [
+    "This is easy.",
+    "See ADR 0036 and HD16.",
+    "`just` and `/etc` and `!` sit in code.",
+    "",
+    `${"word ".repeat(41)}ends here.`,
+  ];
+  const problems: string[] = readmeProblems(prosed);
+  assert.equal(problems.length, 3);
+  assert.match(problems[0], /^line 1: banned word or mark "easy"$/);
+  assert.match(problems[1], /^line 2: internal id "ADR"$/);
+  assert.match(problems[2], /^line 5: a sentence of 43 words/);
 });
