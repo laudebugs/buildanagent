@@ -8,7 +8,7 @@
   "events": [
     {
       "kind": "request",
-      "line": 49,
+      "line": 65,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -38,7 +38,7 @@
     },
     {
       "kind": "response",
-      "line": 49,
+      "line": 65,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -57,7 +57,7 @@
     },
     {
       "kind": "request",
-      "line": 49,
+      "line": 65,
       "model": "model-1",
       "repeated": 3,
       "messages": [
@@ -83,7 +83,7 @@
     },
     {
       "kind": "response",
-      "line": 49,
+      "line": 65,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -103,43 +103,43 @@
     },
     {
       "kind": "check",
-      "line": 50,
+      "line": 66,
       "message": "instructions are the system message",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 51,
+      "line": 67,
       "message": "both tools are offered",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 53,
+      "line": 69,
       "message": "step 1 looks up the order",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 55,
+      "line": 71,
       "message": "the refund waits for approval",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 56,
+      "line": 72,
       "message": "no refund before approval",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 60,
+      "line": 76,
       "message": "turn 1 paused at a refund, so turn 2 has an approval to send",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 66,
+      "line": 82,
       "model": "model-1",
       "repeated": 5,
       "messages": [
@@ -164,7 +164,7 @@
     },
     {
       "kind": "response",
-      "line": 66,
+      "line": 82,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -179,31 +179,37 @@
     },
     {
       "kind": "check",
-      "line": 67,
+      "line": 86,
       "message": "after approval the refund runs exactly once",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 68,
+      "line": 87,
+      "message": "turn 2 ends in a triage record that fits the schema",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 88,
       "message": "the typed triage record carries a summary",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 69,
+      "line": 89,
       "message": "the agent returns the scripted triage record",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 74,
+      "line": 94,
       "message": "three model calls: lookup, refund, answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 75,
+      "line": 95,
       "message": "the final call asks for JSON",
       "pass": true
     }

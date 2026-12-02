@@ -13,6 +13,7 @@ const seen: number[] = [];
 // A model that answers instead of making the forced call makes generateText throw ToolChoiceViolationError. The catch
 // keeps the run going, so the checks below report it.
 let answer: string | undefined;
+let searched = false;
 try {
   // #region prepare-step
   const result = await generateText({
@@ -30,6 +31,7 @@ try {
   });
   // #endregion
   answer = result.text;
+  searched = result.steps[0].toolCalls.some((call) => call.toolName === "search");
 } catch (error) {
   if (!ToolChoiceViolationError.isInstance(error)) throw error;
 }
@@ -37,6 +39,7 @@ try {
 check(JSON.stringify(seen) === "[0,1]", "prepareStep runs before each step");
 check(JSON.stringify(toolNames(requests[0])) === '["search"]', "step 0: only the active tool is offered");
 check(requests[0].toolChoice?.type === "tool", "step 0: toolChoice forces the tool");
-check(requests.length > 1 && toolNames(requests[1]).length === 0, "step 1: activeTools [] offers no tools");
+check(searched, "step 0: the model makes the forced search call");
+check(requests[1] !== undefined && toolNames(requests[1]).length === 0, "step 1: activeTools [] offers no tools");
 check(answer !== undefined && answer.length > 0, "the loop finishes with the model's answer");
 check(answer === "Pi is about 3.14.", "the loop finishes with the scripted answer", { script: true });

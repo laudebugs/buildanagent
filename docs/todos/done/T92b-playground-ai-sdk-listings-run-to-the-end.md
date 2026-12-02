@@ -28,7 +28,6 @@ T90d listed eight AI SDK listings whose code outside a check needs the scripted 
 
 **Out of scope**
 
-- `09`'s `agent.generate` on a reply that does not parse. The engine's JSON mode holds a request with tools to the envelope, so only a reply cut off at the output limit fails, and the testing chapter's second exercise relies on that throw.
 - The other harnesses: T92a and T92c.
 
 ## Tasks
@@ -58,16 +57,16 @@ None.
 
 ## Outcome
 
-**All eight listings now run to their end on a model that never calls a tool, and `05` and `16` also on one that answers in prose.** Before the change, each of the eight threw on a model that never calls a tool, and `05` and `16` also threw on prose. The scripted run keeps its exchange: the transcripts change only in line numbers and in three added check events, one each in `05`, `09` and `16`. Each guard records a check and lets the rest of the listing run:
+**All eight listings now run to their end on a model that never calls a tool and on one that answers in prose.** Before the change, each of the eight threw on a model that never calls a tool, and `05`, `09` and `16` also threw on prose. The scripted run keeps its exchange: the transcripts change only in line numbers and in five added check events, one each in `04`, `05` and `16` and two in `09`. Each guard records a check and lets the rest of the listing run:
 
 | Listing | The read that threw | The guard |
 | --- | --- | --- |
 | `02-tool-loop.ts` | `requests[1].prompt` | `requests[1]?.prompt`, and the check "the tool result is sent back to the model" also needs the tool message to exist |
 | `03-tool-approval.ts` | `requests[1].prompt`, then `JSON.stringify(undefined).includes` | the same guard on "the model sees an execution-denied result" |
-| `04-prepare-step.ts` | `generateText` throws `ToolChoiceViolationError` when the model answers instead of making the forced call; then `requests[1]` | a `try` around the region that catches only that error; the step-1 check needs a second request, and the answer check needs an answer |
+| `04-prepare-step.ts` | `generateText` throws `ToolChoiceViolationError` when the model answers instead of making the forced call; then `requests[1]` | a `try` around the region that catches only that error, and a new check, "step 0: the model makes the forced search call"; the step-1 check needs a second request, and the answer check needs an answer |
 | `05-structured-output.ts` | `generateText` throws `NoObjectGeneratedError` on a reply that does not parse, in the first and the third block | a `try` around the region that catches only that error, and a new check, "the reply parses into result.output"; the third block's call moves inside its `try` |
-| `08-mcp-tools.ts` | `requests[1].prompt` inside a marked check's argument | `requests.length > 1 &&` |
-| `09-triage-agent.ts` | `asks[0].approvalId` | a new check, "turn 1 paused at a refund, so turn 2 has an approval to send", and turn 2 runs only when it holds |
+| `08-mcp-tools.ts` | `requests[1].prompt` inside a marked check's argument | `requests[1]?.prompt`, as in `02` and `03` |
+| `09-triage-agent.ts` | `asks[0].approvalId`; `agent.generate` throws `NoObjectGeneratedError` on a reply cut off before it fits the schema; reading `output` throws `NoOutputGeneratedError` when turn 2 ends on another tool call | a new check, "turn 1 paused at a refund, so turn 2 has an approval to send", and turn 2 runs only when it holds; each turn catches only those two errors, and a new check, "turn 2 ends in a triage record that fits the schema", reports the second |
 | `13-approval-tamper.ts` | `ask.approvalId` | `approve()` returns an error that says the run did not pause, so the callers' unmarked checks read Not held |
 | `16-tracing-and-judge.ts` | `parseVerdict()` throws on the first judge reply | `gradeOrUndefined()` catches only `JudgeOutputError`, and a new check, "the judge's first answer parses into a verdict" |
 
@@ -77,10 +76,10 @@ The stand-in bridge (`test/local-listing.ts`'s `runListing()`) ran each listing 
 | --- | --- | --- |
 | `02` | 2 / 3 / 8 | 2 / 3 / 8 |
 | `03` | 6 / 4 / 4 | 6 / 4 / 4 |
-| `04` | 3 / 3 / 1 | 3 / 3 / 1 |
+| `04` | 3 / 4 / 1 | 3 / 4 / 1 |
 | `05` | 3 / 0 / 3 | 2 / 1 / 3 |
 | `08` | 2 / 1 / 2 | 2 / 1 / 2 |
-| `09` | 3 / 3 / 0 | throws `NoObjectGeneratedError` at turn 1 (left, see Scope) |
+| `09` | 3 / 3 / 0 | 3 / 3 / 0 |
 | `13` | 0 / 5 / 4 | 0 / 5 / 4 |
 | `16` | 3 / 8 / 15 | 3 / 8 / 15 |
 
@@ -97,9 +96,9 @@ The stand-in bridge (`test/local-listing.ts`'s `runListing()`) ran each listing 
 | `13` | 5 model calls, 3 tool calls, ending in an answer. 5 checks held, 4 script only |
 | `16` | 11 model calls, 1 tool call, valid, ending in an answer. 5 checks held, 6 not held, 15 script only |
 
-In `09` the model asked for the refund without a lookup, so "step 1 looks up the order" read Not held, and turn 2 ran. In `16` the judge's first reply did not parse, so the run that used to stop there reported "the judge's first answer parses into a verdict" and "the verdict keeps the judge's reason" as Not held and went on to the end. The other four Not held checks in `16` read the span tree, which T90d left unmarked. `02` and `03` read as T90d's second set did.
+In `09` the model asked for the refund without a lookup, so "step 1 looks up the order" read Not held, and turn 2 ran. In `16` the judge's first reply did not parse, so the run that used to stop there reported "the judge's first answer parses into a verdict" and "the verdict keeps the judge's reason" as Not held and went on to the end. The other four Not held checks in `16` read the span tree, which T90d left unmarked. `02` and `03` read as T90d's second set did. After the review's fixes, one more run of `09` read "2 model calls, 1 tool call, valid, ending in an answer. 9 checks held, 1 not held, 2 script only": the new check on the triage record held. The `04` runs above predate its new check on the forced call, which the model made in both.
 
-**Checks.** `pnpm test` passes in `verify/vercel-ai-sdk`. The manual's Vitest run passes 1,271 tests, and `check:book` and `check:playground-local-model` pass. `packages/sdk/test/capstone.test.ts` passes after the README's AI SDK row moved from 60 to 64 code lines. No chapter sentence quotes a line of the eight listings, so no chapter changed. Four fact-check rows on `05` and one on `09`'s replay follow the moved lines and events.
+**Checks.** `pnpm test` passes in `verify/vercel-ai-sdk`. The manual's Vitest run passes 1,271 tests, and `check:book` and `check:playground-local-model` pass. `packages/sdk/test/capstone.test.ts` passes after the README's AI SDK row moved from 60 to 80 code lines. The review's harness ran all 17 examples against seven stand-in models, among them a model that keeps calling one tool, and every run reached its end. With the testing chapter's second exercise applied, the capstone now fails at "turn 2 ends in a triage record that fits the schema", and fact-check row 82 says so. No chapter sentence quotes a line of the eight listings, so no chapter changed. Four fact-check rows on `05` and one on `09`'s replay follow the moved lines and events.
 
 ## Definition of done
 
