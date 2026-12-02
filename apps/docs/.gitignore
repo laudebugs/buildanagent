@@ -15,4 +15,4 @@ src/content/docs/reference/cli/
 
 # The changelog page that src/changelog/page.ts writes at build time
 src/content/docs/reference/changelog.md
-src/content/docs/reference/changelog-*.md
+src/content/docs/reference/changelog-[0-9]*.md

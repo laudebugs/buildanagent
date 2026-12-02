@@ -14,7 +14,7 @@ import {
   // @ts-expect-error: the rule module is plain JavaScript and ships no types.
 } from "../../../scripts/reader-rules.mjs";
 import { API_PACKAGES } from "../src/api/packages.js";
-import { generatedPages } from "../src/changelog/page.js";
+import { changelogPageFiles } from "../src/changelog/page.js";
 import { exampleSource, parseExampleRef } from "../src/plugins/example-code.js";
 import { type Page, readPages } from "../src/plugins/pages.js";
 import { type TopicItem, topics, WRITTEN_TOPICS } from "../src/topics.js";
@@ -124,7 +124,7 @@ describe("the sidebar", () => {
 
   test("names every page except the home page in exactly one topic, and no page that is missing", () => {
     // The pages written at build time are not in `pages`, but they have a place in the sidebar too.
-    const expected = [...pages.map((page) => page.path), ...generatedPages()]
+    const expected = [...pages.map((page) => page.path), ...changelogPageFiles()]
       .map((path) => path.replace(/\.mdx?$/, ""))
       .filter((slug) => slug !== "index");
     assert.deepEqual([...slugs].sort(), expected.sort());
@@ -175,7 +175,7 @@ describe("the sidebar", () => {
       const order = slugsOf(topic.items);
       for (const slug of order) {
         // A generated page ends with the same kind of link, written by the generator and checked by its own test.
-        if (generatedPages().includes(`${slug}.md`)) continue;
+        if (changelogPageFiles().includes(`${slug}.md`)) continue;
         const page = pages.find((candidate) => candidate.path.replace(/\.mdx?$/, "") === slug);
         const closer =
           page?.body

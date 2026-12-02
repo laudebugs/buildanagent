@@ -31,6 +31,6 @@ Read the entries marked "Breaking Changes" before you move to a new minor versio
 
 A change to a default value, a built-in prompt or a tool description changes what the model reads or how a run stops. It appears in the changelog even when no type changed.
 
-The SDK hashes all of them into `DEFAULTS_HASH`, and every `run_start` event carries the hash as `defaultsHash`. A change to any default changes the hash and is named in the changelog.
+The SDK hashes all of them into one value, `DEFAULTS_HASH`. The `run_start` event, which opens each run, carries that value as `defaultsHash`, so a stored run shows whether a change in behaviour came with new defaults. A change to any default changes the hash and is named in the changelog.
 
 Next, see [the changelog](/reference/changelog/).

@@ -58,7 +58,7 @@ Give the docs site three pages it lacks: a changelog that shows what changed in 
 - One page came to 217,654 bytes of HTML, over the 200 KiB budget, so the transform cuts the changelog between releases at 45,000 characters. Today that gives two pages, `reference/changelog` and `reference/changelog-2`, and the sidebar lists whatever pages the transform makes.
 - The generated pages sit in `.gitignore` and are skipped by the content test, as the API reference is, because the changelog entries predate the prose rules. The sidebar test counts them, and the Markdown twin step reads them like any page.
 - The policy page restates `.changeset/README.md` and `config.json` as they stand today: the fixed group of six, alpha releases under the `alpha` tag, `latest` on the deprecated placeholder `0.0.0-bootstrap.0`, the minor bump for a breaking change under 0.x, and `DEFAULTS_HASH`.
-- The glossary has 17 entries, one for each term the concept pages define, each linking the heading that defines it.
+- The glossary has 22 entries, one for each term the concept pages define, each linking the heading that defines it.
 - The gateway's and the SDK's reference indexes link their guides through `src/api/readmes/`, with no change to a package file, so no changeset is needed.
 
 ## Tests

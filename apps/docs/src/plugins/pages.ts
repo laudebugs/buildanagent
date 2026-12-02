@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { API_PACKAGES } from "../api/packages.js";
-import { generatedPages } from "../changelog/page.js";
+import { changelogPageFiles } from "../changelog/page.js";
 
 export const DOCS_DIR = fileURLToPath(new URL("../content/docs/", import.meta.url));
 
@@ -40,7 +40,7 @@ export interface Page {
 const GENERATED = [
   ...API_PACKAGES.map((pkg) => join(DOCS_DIR, pkg.output)),
   // The changelog page is written from the packages' changelogs, whose entries predate the prose rules.
-  ...generatedPages().map((page) => join(DOCS_DIR, page)),
+  ...changelogPageFiles().map((page) => join(DOCS_DIR, page)),
 ];
 
 /**

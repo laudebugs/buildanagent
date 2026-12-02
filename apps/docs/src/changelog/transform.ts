@@ -13,7 +13,7 @@ export interface PackageChangelog {
   readonly markdown: string;
 }
 
-/** The entries of one kind (`Minor Changes` or `Patch Changes`) that one package made in one version. */
+/** The entries of one kind (`Major Changes`, `Minor Changes` or `Patch Changes`) that one package made in one version. */
 export interface ChangeGroup {
   readonly kind: "minor" | "patch" | "major";
   /** Each entry's Markdown, without its leading `- ` and without the commit hash; later lines keep their indent. */
@@ -72,7 +72,10 @@ export function parseChangelog(markdown: string): Map<string, ChangeGroup[]> {
       if (version !== undefined && !versions.has(version)) versions.set(version, []);
     } else if (heading?.[1] === "###") {
       flush();
-      kind = KINDS[(heading[2] ?? "") as keyof typeof KINDS];
+      const title = heading[2] ?? "";
+      if (!Object.hasOwn(KINDS, title))
+        throw new Error(`the changelog of version ${version} has an unknown section "${title}"`);
+      kind = KINDS[title as keyof typeof KINDS];
     } else {
       buffer.push(line);
     }
@@ -84,8 +87,10 @@ export function parseChangelog(markdown: string): Map<string, ChangeGroup[]> {
 /** Orders two versions, newest first: numbers compare as numbers, and a release comes after its prereleases. */
 export function compareNewestFirst(a: string, b: string): number {
   const split = (version: string) => {
-    const [core = "", pre] = version.split("-", 2);
-    return { core: core.split(".").map(Number), pre: pre === undefined ? undefined : pre.split(".") };
+    // The prerelease part is everything after the first hyphen, so `1.0.0-rc-1` keeps its `rc-1`.
+    const dash = version.indexOf("-");
+    const core = dash === -1 ? version : version.slice(0, dash);
+    return { core: core.split(".").map(Number), pre: dash === -1 ? undefined : version.slice(dash + 1).split(".") };
   };
   const left = split(a);
   const right = split(b);
@@ -99,8 +104,11 @@ export function compareNewestFirst(a: string, b: string): number {
     const x = left.pre[i];
     const y = right.pre[i];
     if (x === undefined || y === undefined) return x === undefined ? 1 : -1;
-    const numeric = /^\d+$/.test(x) && /^\d+$/.test(y);
-    const diff = numeric ? Number(y) - Number(x) : y < x ? -1 : y > x ? 1 : 0;
+    // Semver: numeric identifiers compare as numbers and rank below alphanumeric ones, which compare as text.
+    const xNumeric = /^\d+$/.test(x);
+    const yNumeric = /^\d+$/.test(y);
+    if (xNumeric !== yNumeric) return xNumeric ? 1 : -1;
+    const diff = xNumeric ? Number(y) - Number(x) : y < x ? -1 : y > x ? 1 : 0;
     if (diff !== 0) return diff;
   }
   return 0;
@@ -125,8 +133,15 @@ const LABELS: Record<ChangeGroup["kind"], string> = {
   patch: "patch changes",
 };
 
-/** The most Markdown characters on one page. At the measured 2.7 HTML bytes for each, a page stays under the 200 KiB budget. */
+/**
+ * The most Markdown characters on one page. A page of 44,225 characters built to 133,957 bytes of HTML, a ratio of 3.03,
+ * so 45,000 characters give about 136,000 bytes, a third under the 204,800-byte budget. The margin covers the sidebar
+ * and a page whose entries hold more code spans, which cost more HTML.
+ */
 export const MAX_PAGE_CHARACTERS = 45_000;
+
+/** The first line after the front matter of a generated page, which marks it as ours to rewrite and delete. */
+export const GENERATED_MARKER = "<!-- Generated from the packages' changelogs by src/changelog/. Do not edit. -->";
 
 /** One page of the changelog, as the content folder holds it. */
 export interface ChangelogPage {
@@ -157,6 +172,9 @@ export function paginate(releases: readonly Release[], limit = MAX_PAGE_CHARACTE
   let size = 0;
   for (const release of releases) {
     const length = renderRelease(release).length;
+    if (length > limit) {
+      throw new Error(`the changelog of ${release.version} is ${length} characters, over the ${limit} a page may hold`);
+    }
     if (pages.length === 0 || size + length > limit) {
       pages.push([]);
       size = 0;
@@ -174,7 +192,7 @@ const titleOfPage = (index: number) => (index === 0 ? "Changelog" : `Changelog, 
 export function changelogSlugs(
   releases: readonly Release[],
   limit = MAX_PAGE_CHARACTERS,
-): { slug: string; title: string }[] {
+): Pick<ChangelogPage, "slug" | "title">[] {
   return paginate(releases, limit).map((_, index) => ({ slug: slugOfPage(index), title: titleOfPage(index) }));
 }
 
@@ -203,6 +221,8 @@ export function renderChangelogPages(releases: readonly Release[], limit = MAX_P
       `title: ${titleOfPage(index)}`,
       `description: What changed in versions ${newest} to ${oldest} of the six @buildanagent packages, newest first.`,
       "---",
+      "",
+      GENERATED_MARKER,
       "",
       ...intro,
       ...run.map(renderRelease),

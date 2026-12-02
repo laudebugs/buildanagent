@@ -9,7 +9,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { API_PACKAGES } from "../api/packages.js";
-import { generatedPages } from "../changelog/page.js";
+import { changelogPageFiles } from "../changelog/page.js";
 import { hasTwin, normalizeSlug, twinUrl } from "./rule.js";
 
 /** The folder that holds every docs page, and the folders TypeDoc fills during a build. */
@@ -120,7 +120,7 @@ export function twinPages(fresh = false): readonly TwinPage[] {
   if (cached !== undefined && !fresh) return cached;
   const generated = [
     ...API_PACKAGES.map((pkg) => join(CONTENT_DIR, ...pkg.output.split("/")) + sep),
-    ...generatedPages().map((page) => join(CONTENT_DIR, ...page.split("/"))),
+    ...changelogPageFiles().map((page) => join(CONTENT_DIR, ...page.split("/"))),
   ];
   cached = readPages(CONTENT_DIR, generated);
   return cached;
