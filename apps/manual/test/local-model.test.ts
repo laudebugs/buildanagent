@@ -286,6 +286,20 @@ describe("the WebLLM tools bridge", () => {
     expect(result.reply).toMatchObject({ content: "It is 21C.", finishReason: "stop" });
   });
 
+  it("reads an assistant message's text parts as one string, and drops a refusal part", () => {
+    const request: ChatRequest = {
+      model: "m",
+      messages: [
+        { role: "user", content: "Weather?" },
+        { role: "assistant", content: [{ type: "text", text: "It is 21C." }, { type: "refusal" }] },
+      ],
+    };
+    expect(engineMessagesOf(request)).toEqual([
+      { role: "user", content: "Weather?" },
+      { role: "assistant", content: "It is 21C." },
+    ]);
+  });
+
   it("reports WebLLM's tool-call parse error as unparseable output, not an engine error", async () => {
     const error = Object.assign(new Error("not JSON"), { name: "ToolCallOutputParseError" });
     const bridge = webllmToolsBridge(

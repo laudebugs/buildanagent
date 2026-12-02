@@ -79,10 +79,7 @@ async function checkTheme(browser, origin, colorScheme) {
   const box = await sheetBox(page);
   assert.equal(Math.round(box.width), 390, "the sheet is as wide as the screen");
   assert.equal(Math.round(box.y + box.height), 844, "the sheet sits on the bottom edge");
-  assert.ok(
-    box.height <= 844 * 0.9 + 1 && box.height > 844 * 0.5,
-    `the sheet leaves the top of the chapter in view (${box.height} tall)`,
-  );
+  assert.ok(Math.abs(box.height - 844 * 0.75) <= 1, `the sheet rests at 75% of the screen (${box.height} tall)`);
   assert.ok(await page.isVisible(".playground__handle"), "the handle shows");
   assert.ok(await page.isVisible(".playground-scrim"), "the scrim shows");
   assert.ok(await page.isHidden(".playground__fold"), "the sheet has no fold button");
@@ -158,6 +155,30 @@ async function checkTheme(browser, origin, colorScheme) {
   await gesture.send("Input.synthesizeScrollGesture", { x: 195, y: 60, yDistance: -300, gestureSourceType: "touch" });
   assert.equal(await page.evaluate(() => scrollY), before, "a scroll on the scrim does not move the chapter");
   await gesture.detach();
+
+  // A drag up stretches the sheet to 95% of the screen and no further; a drag down shrinks it back before it closes.
+  const sheetHeight = async () => Math.round((await sheetBox(page)).height);
+  await swipe(page, -400, 8, 40);
+  await page.waitForFunction(
+    () =>
+      Math.round(document.getElementById("playground").getBoundingClientRect().height) ===
+      Math.round(innerHeight * 0.95),
+  );
+  assert.equal(await sheetHeight(), Math.round(844 * 0.95), "a drag up stretches the sheet to 95%");
+  assert.ok(await page.isVisible("#playground"), "a stretched sheet stays open");
+  await swipe(page, 160, 8, 40);
+  await page.waitForFunction(
+    () =>
+      Math.round(document.getElementById("playground").getBoundingClientRect().height) ===
+      Math.round(innerHeight * 0.75),
+  );
+  assert.ok(await page.isVisible("#playground"), "a drag down on a stretched sheet shrinks it and does not close it");
+  assert.equal(await sheetHeight(), Math.round(844 * 0.75), "the sheet is back at 75%");
+  assert.equal(
+    await page.evaluate(() => getComputedStyle(document.getElementById("playground")).borderTopLeftRadius),
+    "6px",
+    "the sheet's corners are 6px",
+  );
 
   // A short, slow drag settles back; a long one, and a quick flick, close the sheet.
   await swipe(page, 40, 8, 80);

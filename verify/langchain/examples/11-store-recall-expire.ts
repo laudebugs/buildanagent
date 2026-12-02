@@ -108,7 +108,7 @@ check(written?.value.expires === written?.value.created + MEMORY_TTL_MS, "the ex
 await reader.invoke(userTurn("What do you know about deploys?"), config("read-1"));
 check(executed.at(-1) === "recall", "the recall tool ran in the second run");
 check(executed.join() === "remember,recall", "the agents ran remember once, then recall once", { script: true });
-const recalled = readerModel.calls[1].messages.at(-1);
+const recalled = readerModel.calls[1]?.messages.at(-1);
 check(
   kind(recalled) === "tool" && typeof fact === "string" && text(recalled).includes(fact),
   "the second thread recalls the fact",
@@ -127,10 +127,10 @@ check(
 nowMs += MEMORY_TTL_MS + 1; // the clock passes the expiry
 await reader.invoke(userTurn("What do you know about deploys?"), config("read-2")); // book:note after-expiry
 // #endregion
-const dropped = readerModel.calls[3].messages.at(-1);
+const dropped = readerModel.calls[3]?.messages.at(-1);
 check(text(dropped) === "No unexpired memory.", "after the expiry the recall tool returns nothing", { script: true });
 check(
-  typeof fact === "string" && !readerModel.calls[3].messages.some((m) => text(m).includes(fact)),
+  typeof fact === "string" && readerModel.calls[3]?.messages.some((m) => text(m).includes(fact)) === false,
   "the model never sees the expired fact",
   { script: true },
 );

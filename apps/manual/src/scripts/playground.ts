@@ -28,7 +28,9 @@ import {
   NOTE_KEY,
   type PanelManifest,
   readStored,
+  sheetDrag,
   sheets,
+  staysStretched,
   storedWidth,
   WIDTH_KEY,
   writeStored,
@@ -638,6 +640,7 @@ class Panel {
     this.#shown = undefined;
     this.#cards.reset();
     this.root.hidden = true;
+    delete this.root.dataset.stretched;
     delete document.documentElement.dataset.playgroundOpen;
     delete document.documentElement.dataset.playgroundWide;
     delete document.documentElement.dataset.playgroundFolded;
@@ -782,8 +785,9 @@ class Panel {
   }
 
   /**
-   * The sheet closes by a swipe down on its handle: the sheet follows the finger, and letting go closes it when it was
-   * dragged far enough or flicked fast enough (closesSheet), and otherwise settles back. Escape and Close also close it,
+   * The handle's drag stretches the sheet to 95% of the window when pulled up, and shrinks it back when pulled down.
+   * A drag down from the resting height closes the sheet: the sheet follows the finger, and letting go closes it when
+   * it was dragged far enough or flicked fast enough (closesSheet), and otherwise settles back. Escape and Close also close it,
    * so the swipe is never the only way.
    */
   #swipe(event: PointerEvent): void {
@@ -791,12 +795,15 @@ class Panel {
     const sheet = this.root;
     const startY = event.clientY;
     const startAt = event.timeStamp;
+    const stretched = sheet.dataset.stretched !== undefined;
     this.#handle.setPointerCapture(event.pointerId);
     sheet.dataset.dragging = "";
     // Only the finger that started the drag moves it, and only while the window still shows a sheet.
     const move = (moving: PointerEvent) => {
       if (moving.pointerId !== event.pointerId) return;
-      sheet.style.setProperty("--sheet-drag", `${Math.max(0, moving.clientY - startY)}px`);
+      const { height, drag } = sheetDrag(stretched, moving.clientY - startY, window.innerHeight);
+      sheet.style.setProperty("--sheet-height", `${height}px`);
+      sheet.style.setProperty("--sheet-drag", `${drag}px`);
     };
     const end = (ending: PointerEvent) => {
       if (ending.pointerId !== event.pointerId) return;
@@ -805,8 +812,13 @@ class Panel {
       this.#handle.removeEventListener("pointercancel", end);
       this.#handle.removeEventListener("lostpointercapture", end);
       delete sheet.dataset.dragging;
-      const distance = Math.max(0, ending.clientY - startY);
+      const { height, drag: distance } = sheetDrag(stretched, ending.clientY - startY, window.innerHeight);
       sheet.style.removeProperty("--sheet-drag");
+      sheet.style.removeProperty("--sheet-height");
+      // A cancelled drag settles the sheet back to where it began.
+      const keep = ending.type === "pointerup" ? staysStretched(height, window.innerHeight) : stretched;
+      if (keep) sheet.dataset.stretched = "";
+      else delete sheet.dataset.stretched;
       if (
         ending.type === "pointerup" &&
         sheets(window.innerWidth) &&
