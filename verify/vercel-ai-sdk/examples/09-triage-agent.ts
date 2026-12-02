@@ -56,18 +56,22 @@ check(asks.length === 1 && asks[0].toolCall.toolName === "issueRefund", "the ref
 check(refunds.length === 0, "no refund before approval"); // book:note side-effect
 
 // A human approves; turn 2 runs the refund and returns the structured triage record.
-messages.push(...first.responseMessages, {
-  role: "tool",
-  content: [{ type: "tool-approval-response", approvalId: asks[0].approvalId, approved: true }],
-});
-const second = await agent.generate({ messages });
-check(JSON.stringify(refunds) === '["A-1"]', "after approval the refund runs exactly once");
-check(second.output.summary.length > 0, "the typed triage record carries a summary");
-check(
-  second.output.category === "billing" && second.output.action === "refunded",
-  "the agent returns the scripted triage record",
-  { script: true },
-);
-check(requests.length === 3, "three model calls: lookup, refund, answer", { script: true }); // book:note count
-check(requests.at(-1)?.responseFormat?.type === "json", "the final call asks for JSON");
-console.log(second.output.summary);
+const ask = asks[0];
+check(ask !== undefined, "turn 1 paused at a refund, so turn 2 has an approval to send");
+if (ask !== undefined) {
+  messages.push(...first.responseMessages, {
+    role: "tool",
+    content: [{ type: "tool-approval-response", approvalId: ask.approvalId, approved: true }],
+  });
+  const second = await agent.generate({ messages });
+  check(JSON.stringify(refunds) === '["A-1"]', "after approval the refund runs exactly once");
+  check(second.output.summary.length > 0, "the typed triage record carries a summary");
+  check(
+    second.output.category === "billing" && second.output.action === "refunded",
+    "the agent returns the scripted triage record",
+    { script: true },
+  );
+  check(requests.length === 3, "three model calls: lookup, refund, answer", { script: true }); // book:note count
+  check(requests.at(-1)?.responseFormat?.type === "json", "the final call asks for JSON");
+  console.log(second.output.summary);
+}

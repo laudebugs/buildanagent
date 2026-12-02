@@ -132,8 +132,14 @@
       "pass": true
     },
     {
+      "kind": "check",
+      "line": 60,
+      "message": "turn 1 paused at a refund, so turn 2 has an approval to send",
+      "pass": true
+    },
+    {
       "kind": "request",
-      "line": 63,
+      "line": 66,
       "model": "model-1",
       "repeated": 5,
       "messages": [
@@ -158,7 +164,7 @@
     },
     {
       "kind": "response",
-      "line": 63,
+      "line": 66,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -173,31 +179,31 @@
     },
     {
       "kind": "check",
-      "line": 64,
+      "line": 67,
       "message": "after approval the refund runs exactly once",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 65,
+      "line": 68,
       "message": "the typed triage record carries a summary",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 66,
+      "line": 69,
       "message": "the agent returns the scripted triage record",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 71,
+      "line": 74,
       "message": "three model calls: lookup, refund, answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 72,
+      "line": 75,
       "message": "the final call asks for JSON",
       "pass": true
     }

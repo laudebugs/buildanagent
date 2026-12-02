@@ -213,13 +213,19 @@
     },
     {
       "kind": "check",
-      "line": 164,
+      "line": 171,
+      "message": "the judge's first answer parses into a verdict",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 172,
       "message": "a well-formed pass is parsed into its score and grade",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 167,
+      "line": 175,
       "message": "the verdict keeps the judge's reason",
       "pass": true
     },
@@ -259,7 +265,7 @@
     },
     {
       "kind": "check",
-      "line": 169,
+      "line": 177,
       "message": "a well-formed fail is parsed too",
       "pass": true
     },
@@ -299,19 +305,19 @@
     },
     {
       "kind": "check",
-      "line": 171,
+      "line": 179,
       "message": "a score exactly at the pass mark passes",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 173,
+      "line": 181,
       "message": "the judge receives the rubric as its instructions",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 174,
+      "line": 182,
       "message": "and the answer it grades",
       "pass": true
     },
@@ -341,7 +347,7 @@
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the judge's output is rejected for not JSON",
       "pass": true
     },
@@ -371,7 +377,7 @@
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the judge's output is rejected for a score above 1",
       "pass": true
     },
@@ -401,7 +407,7 @@
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the judge's output is rejected for a grade that is not pass or fail",
       "pass": true
     },
@@ -431,7 +437,7 @@
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the judge's output is rejected for a missing reason",
       "pass": true
     },
@@ -461,7 +467,7 @@
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the judge's output is rejected for a pass below the mark",
       "pass": true
     },
@@ -491,13 +497,13 @@
     },
     {
       "kind": "check",
-      "line": 178,
+      "line": 186,
       "message": "the judge's output is rejected for a fail at the mark",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 184,
+      "line": 192,
       "message": "every scripted judge answer was used",
       "pass": true
     }

@@ -183,25 +183,25 @@
     },
     {
       "kind": "check",
-      "line": 60,
+      "line": 63,
       "message": "two steps: tool call, then answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 61,
+      "line": 64,
       "message": "the loop ends with a non-empty answer in result.text",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 62,
+      "line": 65,
       "message": "the final step's text is the scripted answer",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 69,
+      "line": 72,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -221,7 +221,7 @@
     },
     {
       "kind": "response",
-      "line": 69,
+      "line": 72,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -240,7 +240,7 @@
     },
     {
       "kind": "request",
-      "line": 69,
+      "line": 72,
       "model": "model-3",
       "repeated": 2,
       "messages": [
@@ -263,7 +263,7 @@
     },
     {
       "kind": "response",
-      "line": 69,
+      "line": 72,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -278,19 +278,19 @@
     },
     {
       "kind": "check",
-      "line": 70,
+      "line": 73,
       "message": "invalid input: execute() is not called",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 71,
+      "line": 74,
       "message": "invalid input: the step records a tool-error",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 76,
+      "line": 79,
       "message": "invalid input: the loop continues so the model can recover",
       "pass": true
     }

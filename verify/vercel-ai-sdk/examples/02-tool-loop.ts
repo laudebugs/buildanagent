@@ -55,8 +55,11 @@ const script = () => scripted([{ tools: [{ name: "weather", input: { city: "Lisb
     result.steps.length >= 2 && requests.length === result.steps.length,
     "the loop takes another step after the tool call, one model call for each step",
   );
-  const toolMessage = requests[1].prompt.find((m) => m.role === "tool");
-  check(JSON.stringify(toolMessage).includes('"temperature":21'), "the tool result is sent back to the model");
+  const toolMessage = requests[1]?.prompt.find((m) => m.role === "tool");
+  check(
+    toolMessage !== undefined && JSON.stringify(toolMessage).includes('"temperature":21'),
+    "the tool result is sent back to the model",
+  );
   check(requests.length === 2 && result.steps.length === 2, "two steps: tool call, then answer", { script: true });
   check(result.text.length > 0, "the loop ends with a non-empty answer in result.text");
   check(result.text === "It is 21C in Lisbon.", "the final step's text is the scripted answer", { script: true });

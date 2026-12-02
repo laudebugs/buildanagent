@@ -160,15 +160,23 @@ const { model: judge, requests } = scripted([...verdicts, ...malformed.map(([, t
   modelId: "judge-model",
 });
 
-const passed = await grade(judge, "Where is order 42?", answer);
-check(passed.score === 0.9 && passed.grade === "pass", "a well-formed pass is parsed into its score and grade", {
+/** grade(), but a reply the parser rejects comes back undefined, so a run on another model reaches every check. */
+const gradeOrUndefined = (reply: string) =>
+  grade(judge, "Where is order 42?", reply).catch((error: unknown) => {
+    if (error instanceof JudgeOutputError) return undefined;
+    throw error;
+  });
+
+const passed = await gradeOrUndefined(answer);
+check(passed !== undefined, "the judge's first answer parses into a verdict");
+check(passed?.score === 0.9 && passed.grade === "pass", "a well-formed pass is parsed into its score and grade", {
   script: true,
 });
-check(passed.reason.length > 0, "the verdict keeps the judge's reason");
-const failed = await grade(judge, "Where is order 42?", "Probably somewhere.");
-check(failed.score === 0.3 && failed.grade === "fail", "a well-formed fail is parsed too", { script: true });
-const atMark = await grade(judge, "Where is order 42?", answer);
-check(atMark.score === 0.7 && atMark.grade === "pass", "a score exactly at the pass mark passes", { script: true });
+check(passed !== undefined && passed.reason.length > 0, "the verdict keeps the judge's reason");
+const failed = await gradeOrUndefined("Probably somewhere.");
+check(failed?.score === 0.3 && failed.grade === "fail", "a well-formed fail is parsed too", { script: true });
+const atMark = await gradeOrUndefined(answer);
+check(atMark?.score === 0.7 && atMark.grade === "pass", "a score exactly at the pass mark passes", { script: true });
 
 check(systemText(requests[0]).includes(RUBRIC), "the judge receives the rubric as its instructions");
 check(JSON.stringify(requests[0].prompt).includes(answer), "and the answer it grades");
