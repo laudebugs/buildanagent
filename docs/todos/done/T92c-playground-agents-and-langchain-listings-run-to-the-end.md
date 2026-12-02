@@ -61,7 +61,44 @@ T92a and T92b edit the same plan paragraph and table, so expect merge conflicts 
 
 ## Outcome
 
-OUTCOME
+**Five listings now run to their end on any model, and a check reports each step the model skipped.** Every read that threw now has a guard, and every check still runs, so the marks T90e listed as unreachable can read Script only. In a scripted run nothing changed: the transcripts of `05`, `07`, `09` and `10` differ only in check lines and in one check message, and LangChain `11`'s did not change.
+
+| Listing | What threw | The guard |
+| --- | --- | --- |
+| `05-approval-resume.ts` | `first.interruptions[0]` in both parts, from a run that did not pause | Each part keeps the pending call as `pending` and resumes only when it exists; the resume checks read `resumed?.finalOutput`. Part b's first check now needs the pause too and says so: "the run pauses, and after reject() the tool never executes" |
+| `07-structured-output.ts` | the first `runner.run`, outside a `try`, on a reply that fails the schema | The run catches `ModelBehaviorError` alone and gives `undefined`, so "finalOutput is the parsed, typed object" reads Not held |
+| `09-triage-agent.ts` | the same schema error, then `first.interruptions[0]` | Both runs catch `ModelBehaviorError` alone. The reject and resume run only when the model paused; otherwise the first run's result is the one checked. "lookup ran and the rejected escalation never did" now needs a pause |
+| `10-approval-tamper.ts` | `state.getInterruptions()[0]` | Approval and resume run only when the edited state holds a pending call |
+| LangChain `11-store-recall-expire.ts` | `readerModel.calls[1]` and `[3]` | Optional reads; the marked check that read `calls[3]` compares with `=== false`, so a missing call cannot pass it |
+
+**`13-computer-use-approval.ts` stays as it is.** A local run must use the SDK's chat-completions model, because the page's fetch shim answers only `/chat/completions`. That model's `toolToOpenAI()` throws for any tool whose type is not `function`, before any request leaves, and the computer tool is a hosted tool. A guard would therefore turn one clear SDK error into a run whose only judged check fails for the same reason: every check of parts a and b is marked, and part c's check of the offered tools would read Not held. The error the page shows now names the cause; a guard would hide it behind a `try` around each of the file's four runs, two of them inside listed regions.
+
+**The marks T90e listed are reachable, except `13`'s.** In a run that never calls a tool, through the stand-in bridge, these marks read Script only: `05` lines 48 and 66, `07` lines 21 and 34, `09` line 98, `10` line 40, LangChain `11` lines 112, 117, 131, 132 and 154, and `06-session.ts` lines 26, 29 and 32. Line numbers are the checks' new ones.
+
+**`06-session.ts` runs to its end since T91.** Through the stand-in bridge it now reads 3 checks held and 3 script only, with no error.
+
+**Stand-in runs, with a model that never calls a tool.** Each changed listing ended with no error:
+
+| Listing | Held | Not held | Script only |
+| --- | --- | --- | --- |
+| `05-approval-resume.ts` | 1 | 5 | 2 |
+| `07-structured-output.ts` | 1 | 1 | 2 |
+| `09-triage-agent.ts` | 1 | 3 | 1 |
+| `10-approval-tamper.ts` | 0 | 1 | 1 |
+| LangChain `11-store-recall-expire.ts` | 4 | 7 | 8 |
+| `06-session.ts` | 3 | 0 | 3 |
+
+**Hand-runs on Qwen3 1.7B: 25 runs of five listings, and every one reached its end.** We ran each listing five times in headless Chrome against the built book, one model run at a time under `tool-calling-guard.mjs`, on a fresh profile and port. The guard stopped `09`'s first attempt after one run, when free memory fell to 22% while another session's run was loaded; we re-ran its five runs alone. `07-structured-output.ts` is on no page, so only the stand-in bridge ran it.
+
+| Listing | Every run | What the reader sees |
+| --- | --- | --- |
+| `05-approval-resume.ts` | 4 model calls, 2 tool calls. 6 checks held, 2 script only | The model asked for the refund in both parts, so both resumes ran |
+| `10-approval-tamper.ts` | 2 model calls, 1 tool call. 1 check held, 1 script only | The run paused before the refund |
+| `09-triage-agent.ts` | 2 model calls, 1 tool call. 2 checks held, 2 not held, 1 script only | The model looked up the customer and answered with a typed record, `billing` and `medium`, without escalating. The two escalation checks read Not held; before this todo the run stopped there with a TypeError |
+| LangChain `11-store-recall-expire.ts` | 6 model calls, 3 tool calls, all valid. Runs 2 and 4: 11 checks held, 8 script only. Runs 1, 3 and 5: 9 held, 2 not held, 8 script only | In runs 1, 3 and 5 the expired record stayed in the store after the second recall, so the two checks of its deletion read Not held |
+| `06-session.ts` | 2 model calls, no tool calls. 3 checks held, 3 script only | The second request carried the first turn |
+
+**Line numbers and counts.** The OpenAI capstone grew from 81 to 95 code lines, because its import now names `ModelBehaviorError` and spans eight lines, so `packages/sdk/README.md`'s capstone table moves its row below Pi's. Older research notes cite lines of `09-triage-agent.ts` that were already out of date; they are dated notes, so we left them. No chapter sentence quotes a line of these files, and the one live citation, row 1 of the tools chapter's fact-check, now gives the lookup tool's new lines, 22 and 23.
 
 ## Definition of done
 
