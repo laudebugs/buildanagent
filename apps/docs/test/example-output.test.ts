@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import type { Root } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { beforeAll, test } from "vitest";
+import { afterAll, beforeAll, test } from "vitest";
+import { unstableValue } from "../../../scripts/example-output.js";
 import {
+  exampleSource,
   isTranscript,
   OUTPUT_META,
   OUTPUT_TITLE,
@@ -19,6 +31,7 @@ import { exampleFile, OUTPUT_CLASS } from "../src/plugins/example-file.js";
 import { readPages } from "../src/plugins/pages.js";
 import { flattenBody } from "../src/twins/flatten.js";
 import { builtSite } from "./built.js";
+import { writtenOutputs } from "./output-writers.js";
 
 // A page shows what an example printed or returned only from an output file that the example's own test writes and
 // compares (scripts/example-output.ts). These tests tie each `output=` attribute to such a file, the file to its test,
@@ -41,48 +54,99 @@ function committedOutputs(): string[] {
   });
 }
 
-/** The text of every test file of a package, at any depth. */
-function testText(name: string): string {
+/** The output files, by name without `.txt`, that the test files of package `name` always write. */
+function writtenBy(name: string): Set<string> {
   const dir = join(REPO_ROOT, "packages", name, "test");
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".ts"))
-    .map((file) => readFileSync(join(dir, file), "utf8"))
-    .join("\n");
+  return new Set(
+    readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts"))
+      .flatMap((file) => [...writtenOutputs(readFileSync(join(dir, file), "utf8"))]),
+  );
 }
 
 test("the pages show outputs, so the rules below are not vacuous", () => {
   assert.ok(outputs.length >= 10, `only ${outputs.length} outputs`);
 });
 
-test("every output= names a committed output file, under the example's own package, and never on a transcript", () => {
-  for (const { page, fence, output, ref } of outputs) {
-    const where = `${page}:${fence.line}`;
-    assert.ok(outputSource(output).length > 0, where);
-    if (ref === undefined) {
-      assert.equal(fence.lang, "text", `${where}: an output-only fence is a text fence`);
-      assert.equal(fence.code.trim(), "", `${where}: an output-only fence is empty`);
-      continue;
-    }
-    assert.ok(!isTranscript(ref.file), `${where}: a transcript shows its own output`);
-    assert.equal(packageOf(output), packageOf(ref.file), `${where}: the output belongs to another package`);
+test("every output= names a committed output file", () => {
+  for (const { page, fence, output } of outputs) assert.ok(outputSource(output).length > 0, `${page}:${fence.line}`);
+});
+
+test("an output-only fence is an empty text fence", () => {
+  for (const { page, fence } of outputs.filter((entry) => entry.ref === undefined)) {
+    assert.equal(fence.lang, "text", `${page}:${fence.line}`);
+    assert.equal(fence.code.trim(), "", `${page}:${fence.line}`);
   }
 });
 
-test("every committed output file is shown on a page and written by a test of its package", () => {
+test("an output= on a file fence names an output of the example's own package, never a transcript's", () => {
+  for (const { page, fence, output, ref } of outputs) {
+    if (ref === undefined) continue;
+    assert.ok(!isTranscript(ref.file), `${page}:${fence.line}: a transcript shows its own output`);
+    assert.equal(
+      packageOf(output),
+      packageOf(ref.file),
+      `${page}:${fence.line}: the output belongs to another package`,
+    );
+  }
+});
+
+const fileName = (file: string) =>
+  file
+    .split("/")
+    .at(-1)
+    ?.replace(/\.txt$/, "") ?? "";
+
+test("every committed output file is shown on a page", () => {
   const shown = new Set(outputs.map(({ output }) => output));
   const committed = committedOutputs();
   assert.ok(committed.length > 0);
-  for (const file of committed) {
-    assert.ok(shown.has(file), `${file} is on no page`);
-    const name =
-      file
-        .split("/")
-        .at(-1)
-        ?.replace(/\.txt$/, "") ?? "";
-    // A test names the file (`examples/output/<name>.txt`) or, for a book example, the example (`outputs: ["<name>"]`).
-    const tests = testText(packageOf(file) ?? "");
-    assert.ok(tests.includes(`${name}.txt"`) || tests.includes(`"${name}"`), `no test of its package writes ${file}`);
+  for (const file of committed) assert.ok(shown.has(file), `${file} is on no page`);
+});
+
+test("every committed output file is written by a test of its package that always runs", () => {
+  for (const file of committedOutputs()) {
+    const written = writtenBy(packageOf(file) ?? "");
+    assert.ok(written.has(fileName(file)), `no test of its package always writes ${file}`);
   }
+});
+
+const CALL = 'checkExampleOutput(new URL("../examples/output/order-agent.txt", import.meta.url), text)';
+
+test("a checkExampleOutput() call inside a test that always runs writes its file", () => {
+  assert.deepEqual([...writtenOutputs(`test("a", () => { ${CALL}; });`)], ["order-agent"]);
+  assert.deepEqual([...writtenOutputs(`it("a", async () => { await x; ${CALL}; });`)], ["order-agent"]);
+});
+
+test("a call in a skipped, todo or conditional test, or under an if, writes nothing", () => {
+  for (const source of [
+    `test.skip("a", () => { ${CALL}; });`,
+    `test.todo("a", () => { ${CALL}; });`,
+    `it.skipIf(ci)("a", () => { ${CALL}; });`,
+    `test.runIf(local)("a", () => { ${CALL}; });`,
+    `describe.skip("all", () => { test("a", () => { ${CALL}; }); });`,
+    `test("a", () => { if (flag) ${CALL}; });`,
+    `test("a", () => (flag ? ${CALL} : undefined));`,
+    `${CALL};`,
+  ]) {
+    assert.deepEqual([...writtenOutputs(source)], [], source);
+  }
+});
+
+test("a stray string that holds an output's name writes nothing", () => {
+  const source =
+    'const name = "quick-start"; const path = "../examples/output/quick-start.txt"; test("quick-start", f);';
+  assert.deepEqual([...writtenOutputs(source)], []);
+});
+
+test("the book-example runner's outputs option writes its files, unless the call may not run", () => {
+  const define = 'defineBookExamples({ packageDir, tempPrefix: "gateway", outputs: ["02-stream-usage"] })';
+  assert.deepEqual([...writtenOutputs(`${define};`)], ["02-stream-usage"]);
+  assert.deepEqual([...writtenOutputs(`if (flag) ${define};`)], []);
+  assert.deepEqual(
+    [...writtenOutputs('defineBookExamples({ packageDir, tempPrefix: "x" }); const a = "02-stream-usage";')],
+    [],
+  );
 });
 
 test("each quick start, and at least one other page for each package, shows an output", () => {
@@ -139,19 +203,81 @@ test("an output= fence renders the code, then the output in a terminal panel tit
   assert.ok(html.indexOf(`<div class="${OUTPUT_CLASS}">`) > html.indexOf("export function initializeLine"), html);
 });
 
-test("an empty fence with only output= renders the panel alone, and a fence with code in it fails", async () => {
+test("an empty fence with only output= renders the panel alone", async () => {
   const html = await render(`\`\`\`text output="${OUTPUT}"\n\`\`\``);
   assert.match(html, new RegExp(`^<div class="${OUTPUT_CLASS}">`));
+});
+
+test("an output-only fence with text in it fails the render", async () => {
   await assert.rejects(render(`\`\`\`text output="${OUTPUT}"\nhand-typed\n\`\`\``), /must be empty/);
 });
 
-test("an output= on a transcript, or naming a file outside examples/output/, fails the render", async () => {
+test("an output= on a transcript fails the render", async () => {
   await assert.rejects(
     render(`\`\`\`console file="packages/cli/transcripts/help.txt" output="${OUTPUT}"\n\`\`\``),
     /transcript/,
   );
+});
+
+test("an output= naming a file outside examples/output/ fails the render", async () => {
   for (const file of ["packages/protocol/examples/quick-start.ts", "packages/protocol/examples/output/../x.txt"]) {
     await assert.rejects(render(`\`\`\`text output="${file}"\n\`\`\``), /examples\/output\//);
+  }
+});
+
+// A repository in a temporary folder, whose files reach outside it through symbolic links.
+const fakeRepo = mkdtempSync(join(tmpdir(), "docs-output-links-"));
+const outside = mkdtempSync(join(tmpdir(), "docs-output-outside-"));
+afterAll(() => {
+  rmSync(fakeRepo, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
+});
+writeFileSync(join(outside, "secret.txt"), "not the example's output\n");
+mkdirSync(join(fakeRepo, "packages", "demo", "examples", "output"), { recursive: true });
+mkdirSync(join(fakeRepo, "packages", "away", "examples"), { recursive: true });
+writeFileSync(join(fakeRepo, "packages", "demo", "examples", "output", "real.txt"), "ok\n");
+symlinkSync(join(outside, "secret.txt"), join(fakeRepo, "packages", "demo", "examples", "output", "link.txt"));
+symlinkSync(join(outside, "secret.txt"), join(fakeRepo, "packages", "demo", "examples", "linked.ts"));
+symlinkSync(outside, join(fakeRepo, "packages", "away", "examples", "output"));
+writeFileSync(join(outside, "folder.txt"), "from outside\n");
+
+test("an output file that is a regular file inside its package reads", () => {
+  assert.equal(outputSource("packages/demo/examples/output/real.txt", fakeRepo), "ok");
+});
+
+test("an output file that is a symbolic link is refused", () => {
+  assert.throws(() => outputSource("packages/demo/examples/output/link.txt", fakeRepo), /symbolic link/);
+});
+
+test("an output file under a linked folder that leads outside the package is refused", () => {
+  assert.throws(() => outputSource("packages/away/examples/output/folder.txt", fakeRepo), /leads outside/);
+});
+
+test("an example file that links outside its package is refused", () => {
+  assert.throws(() => exampleSource({ file: "packages/demo/examples/linked.ts" }, fakeRepo), /leads outside/);
+});
+
+test("the output check refuses values that change between machines or runs, and passes fixed ones", () => {
+  const refused: Record<string, string> = {
+    "/Users/ada/x": "a machine's path",
+    "/root/.cache/x": "a machine's path",
+    "/run/user/501/x": "a machine's path",
+    "/opt/homebrew/bin/node": "a machine's path",
+    "C:\\Users\\ada": "a Windows path",
+    "2026-12-02T06:16:12.141Z": "a timestamp",
+    "1764660000": "a Unix time",
+    "1764660000123": "a Unix time",
+    '"startedAt":5': "a time value",
+    '"durationMs": 12': "a time value",
+    "a7d945c8-8de8-4c16-8455-8b9a7d5597aa": "a UUID",
+    "took 12 ms": "a duration",
+    "took 1.2s": "a duration",
+    "in 3 seconds": "a duration",
+    "after 2 min": "a duration",
+  };
+  for (const [text, what] of Object.entries(refused)) assert.equal(unstableValue(text), what, text);
+  for (const text of ["/opt/tool-cache", '{"5m":0,"1h":0}', "costs $0.0054 (0.0054)", "3 tests fail", "5400000"]) {
+    assert.equal(unstableValue(text), undefined, text);
   }
 });
 
@@ -170,9 +296,8 @@ test("a twin shows the code, then a bold Output label and the output in a text f
   );
 });
 
-test("the built quick start shows the output in a labelled figure, and its twin and llms-full.txt carry it", () => {
-  const dist = builtSite();
-  const html = readFileSync(join(dist, "protocol", "quick-start", "index.html"), "utf8");
+test("the built quick start shows the output in a terminal figure named by its Output caption", () => {
+  const html = readFileSync(join(builtSite(), "protocol", "quick-start", "index.html"), "utf8");
   const panel = html.indexOf(`<div class="${OUTPUT_CLASS}">`);
   assert.ok(panel !== -1, "the built page has no output panel");
   const after = html.slice(panel);
@@ -183,7 +308,13 @@ test("the built quick start shows the output in a labelled figure, and its twin 
   );
   assert.match(after, /<figcaption class="header"><span class="title">Output<\/span><\/figcaption>/);
   assert.match(after, /<pre[^>]*class="[^"]*wrap/);
-  const twin = readFileSync(join(dist, "protocol", "quick-start.md"), "utf8");
+});
+
+test("the built quick start's twin carries the output under its label", () => {
+  const twin = readFileSync(join(builtSite(), "protocol", "quick-start.md"), "utf8");
   assert.ok(twin.includes(`**Output**\n\n\`\`\`text\n${LINE}\n\`\`\``), "the twin lacks the output");
-  assert.ok(readFileSync(join(dist, "llms-full.txt"), "utf8").includes(LINE), "llms-full.txt lacks the output");
+});
+
+test("llms-full.txt carries the output", () => {
+  assert.ok(readFileSync(join(builtSite(), "llms-full.txt"), "utf8").includes(LINE), "llms-full.txt lacks the output");
 });
