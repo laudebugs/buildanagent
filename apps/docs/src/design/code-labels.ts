@@ -1,9 +1,12 @@
 /**
- * An Expressive Code plugin that names each code block for assistive technology. Expressive Code's script gives a code
- * block that scrolls sideways `tabindex="0"` and `role="region"`, so a keyboard can scroll it, but no name. Two such
- * blocks on one page are then two regions that a screen reader cannot tell apart, which axe reports as
- * `landmark-unique`. The name is the block's place on the page and its title, such as "Code block 3: make-model.ts", so
- * no two blocks on a page share one.
+ * An Expressive Code plugin that prepares a name for each code block. Expressive Code's script gives a code block that
+ * scrolls sideways `tabindex="0"` and `role="region"`, so a keyboard can scroll it, but no name. Two such blocks on one
+ * page are then two regions that a screen reader cannot tell apart, which axe reports as `landmark-unique`.
+ *
+ * The name can't go on the `<pre>` as `aria-label` at build time: a block that does not scroll keeps no role, and ARIA
+ * forbids naming an element with no role. So the plugin writes the name to `data-region-label`, and the docs' script
+ * (src/components/code-regions.ts) copies it to `aria-label` exactly while the block is a region. The name is the
+ * block's place on the page and its title, such as "Code block 3: make-model.ts", so no two blocks on a page share one.
  */
 import type { Element, ElementContent } from "hast";
 
@@ -44,7 +47,7 @@ export function codeBlockLabels() {
     hooks: {
       postprocessRenderedBlock({ codeBlock, renderData }: Context): void {
         const pre = findPre(renderData.blockAst);
-        if (pre !== undefined) pre.properties.ariaLabel = codeBlockLabel(codeBlock);
+        if (pre !== undefined) pre.properties.dataRegionLabel = codeBlockLabel(codeBlock);
       },
     },
   };
