@@ -34,3 +34,12 @@ export function builtPagePaths(dist: string): string[] {
 export function isApiMemberPage(path: string): boolean {
   return API_PACKAGES.some((pkg) => path.startsWith(`/${pkg.output}/`) && path !== `/${pkg.output}/`);
 }
+
+/**
+ * Whether a path is a later page of the generated changelog, such as `/reference/changelog-3/`. The generator cuts the
+ * changelog between releases at a size limit (src/changelog/page.ts), so each release can add a page and the count
+ * cannot be listed ahead of time. The first page, `/reference/changelog/`, is listed like any other.
+ */
+export function isLaterChangelogPage(path: string): boolean {
+  return /^\/reference\/changelog-\d+\/$/.test(path);
+}

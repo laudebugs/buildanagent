@@ -297,7 +297,7 @@ Every page names one share image, `public/share.png` (1200 by 630), in `og:image
 
 The home page, and no other page, carries JSON-LD for the project and its repository (`src/components/Head.astro`). A browser never runs a `<script type="application/ld+json">` block, so the content security policy gives it no hash, and `<` is escaped in its text so it cannot end the element early.
 
-`test/published-paths.txt` lists every page we publish, one path a line, except TypeDoc's member pages, which follow the API. When a listed path stops being built, `test/published-paths.test.ts` fails until `src/redirects.ts` has an entry for it, and a new page fails until you add it to the list. A `redirects` key is lower-case and ends in a slash, like the address the build writes (`/start/old/`). Deleting a line of the list hides a missing page, so a reviewer reads any deletion in that file's diff; `src/redirects.ts` says why this guard is our own design.
+`test/published-paths.txt` lists every page we publish, one path a line, except two groups: TypeDoc's member pages, which follow the API, and the changelog's later pages (`/reference/changelog-2/` and on), because each release can add one. When a listed path stops being built, `test/published-paths.test.ts` fails until `src/redirects.ts` has an entry for it, and a new page fails until you add it to the list. A `redirects` key is lower-case and ends in a slash, like the address the build writes (`/start/old/`). Deleting a line of the list hides a missing page, so a reviewer reads any deletion in that file's diff; `src/redirects.ts` says why this guard is our own design.
 
 ## Versions, the banner and the install-line rule
 
