@@ -69,7 +69,7 @@ The evidence for each ranked listing points at the prompt in a different way.
 
 The rewrites named the tool and the action. `08`'s first loop asked "Call ping to check the service, then call finalAnswer with your answer." with the input "Is the service up?". `12-budget` asked "How long do refunds take? Call lookup for the rule before you answer.", and its tool read "Look up one refund rule by its number". `17-plan-buffer` listed the items ("Pack each item: bread, milk, …, twine. Plan the actions, then run each one with act.", input "Pack all ten items."), and both tool descriptions gave `pack bread` as an example.
 
-## The measurement: no rewrite helped under T81a's rule
+## The measurement: no rewrite could be shown to help, because two were at ceiling and one was scored a failure for completing the task
 
 | Listing | T81a (2026-11-29) | Before (2026-12-02) | After (2026-12-02) | What the after runs did |
 | --- | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ The rewrites named the tool and the action. `08`'s first loop asked "Call ping t
 | `12-budget` | 5 of 5 | 5 of 5 | 5 of 5 | called `lookup` in all 5, as before |
 | `17-plan-buffer` | 4 of 5 | 5 of 5 | 0 of 5 | planned all ten items and packed all ten in all 5, with no invalid action; before, no run packed any |
 
-The rewrite of `17-plan-buffer` made the model do the task, and T81a's rule scores it as a failure. In each after run, the tenth `act` call packed the last item, the tool ended the run with `terminate`, and the run ended `done` with no text, which the rule counts as `no-final-answer`. The before runs finished because the model planned one made-up action and then answered. On this listing the rule rewards the terse prompt's wrong behaviour, so its count cannot measure the rewrite. The two other listings were at 5 of 5 already, so a gain was impossible on Qwen3 1.7B.
+The rewrite of `17-plan-buffer` made the model do the task, and T81a's rule scores it as a failure. In each after run the model packed all ten items and the run ended `done` with no text; the listing's `act` tool returns `terminate` once every item is packed (`lib/plan-world.ts`). The before runs finished because the model planned one made-up action and then answered. On this listing, then, the rule scores a completed task as `no-final-answer`, so its count cannot measure the rewrite. The two other listings were at 5 of 5 already, so no gain could show on Qwen3 1.7B, and only `08`'s behaviour is a true null: it never used `finalAnswer`, before or after.
 
 ## Acceptance criteria
 
@@ -106,9 +106,9 @@ The book plan's result paragraphs and todo table; chapter prose, fact-check rows
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message (the pull request changes no code: its net diff is docs and results only, so the lead's check of the numbers and the revert stood in for the rounds)
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description (3 findings, all fixed, then the lead's review's fixes)
 
 ## Outcome
 
-No rewrite stays, so this pull request is a research note and changes no listing. On Qwen3 1.7B, `08-stop-done-tool` and `12-budget` finished 5 of 5 before and after their rewrites. `17-plan-buffer` fell from 5 of 5 to 0 of 5, although the rewrite turned it from a run that packed nothing into one that packed all ten items with no invalid action. The drop comes from T81a's rule, which counts a run that ends on the tool's `terminate` without an answer as `no-final-answer`. By T81a's count, the terse prompts cost the default model nothing on these listings, yet on `17-plan-buffer` they cost it the task. T81i's proposal still stands for Qwen3 4B and SmolLM3 3B, where the evidence is, but a follow-up on `17-plan-buffer` first needs a rule that counts the task done, not only an answer given.
+On Qwen3 1.7B, no rewrite could be shown to help: two were at ceiling, and one was scored as a failure for completing the task. None stays, so this pull request is a research note and changes no listing. On Qwen3 1.7B, `08-stop-done-tool` and `12-budget` finished 5 of 5 before and after their rewrites. `17-plan-buffer` fell from 5 of 5 to 0 of 5, although the rewrite turned it from a run that packed nothing into one that packed all ten items with no invalid action. T81a's rule drops it by counting a run that ends `done` with no text as `no-final-answer`. T81i's proposal still stands for Qwen3 4B and SmolLM3 3B, where the evidence is, but a follow-up on `17-plan-buffer` first needs a rule that counts the task done, not only an answer given.
