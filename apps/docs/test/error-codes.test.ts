@@ -15,8 +15,8 @@ import {
   words,
   // @ts-expect-error: the rule module is plain JavaScript and ships no types.
 } from "../../../scripts/reader-rules.mjs";
-import { errorCodePages, PACKAGES_DIR, readSources, writeErrorCodePages } from "../src/error-codes/page.js";
 import { ERROR_PACKAGES } from "../src/error-codes/packages.js";
+import { errorCodePages, PACKAGES_DIR, readSources, writeErrorCodePages } from "../src/error-codes/page.js";
 import { GENERATED_MARKER, parseEntries, renderErrorPages } from "../src/error-codes/transform.js";
 
 // Each package exports a union of its error codes, and docs/error-codes.md beside the package holds one entry for each
@@ -78,7 +78,10 @@ describe("the entries and the unions", () => {
             assert.equal(LEAKS.exec(text)?.[0], undefined, `${code}: a path leaked`);
             assert.ok(words(text).length <= MAX_PARAGRAPH_WORDS, `${code}: ${words(text).length} words in a paragraph`);
             for (const sentence of sentencesOf(text))
-              assert.ok(words(sentence).length <= MAX_SENTENCE_WORDS, `${code}: ${words(sentence).length} words: ${sentence}`);
+              assert.ok(
+                words(sentence).length <= MAX_SENTENCE_WORDS,
+                `${code}: ${words(sentence).length} words: ${sentence}`,
+              );
           }
         }
       });
@@ -88,7 +91,10 @@ describe("the entries and the unions", () => {
   test("reads the two narrower unions: RecordingErrorCode is a subset of SdkErrorCode, ModelErrorCode is its own", () => {
     const sdk = unionMembers(errorsFile("sdk"), "SdkErrorCode");
     const recording = unionMembers(join(PACKAGES_DIR, "sdk", "src", "testing", "recording.ts"), "RecordingErrorCode");
-    assert.deepEqual(recording.filter((code) => !sdk.includes(code)), []);
+    assert.deepEqual(
+      recording.filter((code) => !sdk.includes(code)),
+      [],
+    );
     assert.deepEqual(unionMembers(join(PACKAGES_DIR, "gateway", "src", "types.ts"), "ModelErrorCode"), [
       "thinking_prefix_mismatch",
     ]);

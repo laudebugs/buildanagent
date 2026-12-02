@@ -2,7 +2,8 @@
 import { ERROR_PACKAGES, type ErrorPackage, TABLE_SLUG } from "./packages.js";
 
 /** The first line after the front matter of a generated page, which marks it as ours to rewrite and delete. */
-export const GENERATED_MARKER = "<!-- Generated from the packages' error-codes.md files by src/error-codes/. Do not edit. -->";
+export const GENERATED_MARKER =
+  "<!-- Generated from the packages' error-codes.md files by src/error-codes/. Do not edit. -->";
 
 /** One entry of a source file. */
 export interface Entry {
@@ -35,7 +36,8 @@ export function parseEntries(markdown: string, where = "error-codes.md"): Entry[
       .filter((paragraph) => paragraph !== "");
     const values = LABELS.map((label, index) => {
       const paragraph = paragraphs[index] ?? "";
-      if (!paragraph.startsWith(`**${label}**`)) throw new Error(`${where}: ${code} needs paragraph ${index + 1} to start **${label}**`);
+      if (!paragraph.startsWith(`**${label}**`))
+        throw new Error(`${where}: ${code} needs paragraph ${index + 1} to start **${label}**`);
       return paragraph;
     });
     if (paragraphs.length !== LABELS.length) throw new Error(`${where}: ${code} must have exactly three paragraphs`);
@@ -53,7 +55,15 @@ export interface Source {
 }
 
 function frontMatter(title: string, description: string): string[] {
-  return ["---", `title: ${JSON.stringify(title)}`, `description: ${JSON.stringify(description)}`, "---", "", GENERATED_MARKER, ""];
+  return [
+    "---",
+    `title: ${JSON.stringify(title)}`,
+    `description: ${JSON.stringify(description)}`,
+    "---",
+    "",
+    GENERATED_MARKER,
+    "",
+  ];
 }
 
 function packagePage({ pkg, entries }: Source): ErrorPage {
@@ -74,7 +84,10 @@ const cell = (text: string): string => text.replace(/\|/g, "\\|");
 function tablePage(sources: readonly Source[]): ErrorPage {
   const total = sources.reduce((sum, { entries }) => sum + entries.length, 0);
   const lines = [
-    ...frontMatter("Error codes", `All ${total} error codes of the six packages, by package, each linked to what happened, why and how to fix it.`),
+    ...frontMatter(
+      "Error codes",
+      `All ${total} error codes of the six packages, by package, each linked to what happened, why and how to fix it.`,
+    ),
     `Each package sets a \`code\` on its error class, and this page lists the ${total} codes by package. Pick the package that threw the error, find the code in its table, and follow the link for the cause and the fix.`,
     "",
   ];
@@ -86,7 +99,9 @@ function tablePage(sources: readonly Source[]): ErrorPage {
       "",
       "| Code | What happened |",
       "| --- | --- |",
-      ...entries.map(({ code, happened }) => `| [\`${code}\`](/${pkg.slug}/#${code}) | ${cell(strip(happened, "What happened."))} |`),
+      ...entries.map(
+        ({ code, happened }) => `| [\`${code}\`](/${pkg.slug}/#${code}) | ${cell(strip(happened, "What happened."))} |`,
+      ),
       "",
     );
   }
