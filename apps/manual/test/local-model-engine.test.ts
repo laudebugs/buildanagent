@@ -181,6 +181,18 @@ describe("the messages each hop accepts", () => {
     expect(modelRequestOf({ type: "check", id: 3, request: weatherRequest })).toBeUndefined();
   });
 
+  it("accepts an assistant message whose text is parts, as a replayed session sends it, and no other shape", () => {
+    const withAssistant = (content: unknown) => ({
+      ...weatherRequest,
+      messages: [...weatherRequest.messages, { role: "assistant", content }],
+    });
+    expect(isChatRequest(withAssistant([{ type: "text", text: "It is 18 C." }]))).toBe(true);
+    expect(isChatRequest(withAssistant(null))).toBe(true);
+    expect(isChatRequest(withAssistant("It is 18 C."))).toBe(true);
+    expect(isChatRequest(withAssistant(7))).toBe(false);
+    expect(isChatRequest(withAssistant([{ text: "no type" }]))).toBe(false);
+  });
+
   it("checks the worker's commands and events, and drops anything else", () => {
     expect(isWorkerCommand({ type: "load", model: "1.7b" })).toBe(true);
     expect(isWorkerCommand({ type: "complete", id: 1, request: weatherRequest })).toBe(true);

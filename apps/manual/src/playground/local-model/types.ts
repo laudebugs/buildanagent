@@ -24,7 +24,7 @@ export interface ChatToolCall {
   readonly function: { readonly name: string; readonly arguments: string };
 }
 
-/** A content part of a user or system message. The local model reads only the text ones. */
+/** A content part of a message. The local model reads only the text ones. */
 export interface ChatContentPart {
   readonly type: string;
   readonly text?: string;
@@ -33,7 +33,11 @@ export interface ChatContentPart {
 /** One message of a request. */
 export type ChatMessage =
   | { readonly role: "system" | "developer" | "user"; readonly content: string | readonly ChatContentPart[] }
-  | { readonly role: "assistant"; readonly content: string | null; readonly tool_calls?: readonly ChatToolCall[] }
+  | {
+      readonly role: "assistant";
+      readonly content: string | readonly ChatContentPart[] | null;
+      readonly tool_calls?: readonly ChatToolCall[];
+    }
   | { readonly role: "tool"; readonly tool_call_id: string; readonly content: string };
 
 /**
