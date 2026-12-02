@@ -1,8 +1,9 @@
 // Checks the built docs in headless Chrome, where the unit tests cannot look:
 //
 // - axe-core finds no violation on the home page, a written page and a reference page, in light and dark at 390 and
-//   1280 px, and on the home page served from a `next.` host, where the banner shows; every result axe leaves
-//   undecided is on an allow-list (scripts/browser/guard.ts), and every code block that scrolls has its own name;
+//   1280 px, and on the home page served from a `next.` host, where the banner shows;
+// - every result axe leaves undecided is on an allow-list (scripts/browser/guard.ts);
+// - every code block that scrolls has its own name;
 // - every page it loads answers 200 with the page asked for, never the 404 page;
 // - the "Unreleased docs for main" banner shows on `next.localhost` and stays hidden on 127.0.0.1;
 // - the favicon, as the site serves it, reads at 16 px in light and dark;
@@ -187,7 +188,7 @@ async function checkAxe(page: Page, origin: string, nextOrigin: string, axeSourc
       for (const width of WIDTHS) runs.push({ url: origin + path, label: path, h1, scheme, width });
     }
   }
-  // The banner adds its own colours to the page, so axe also reads the home page as next.docs shows it.
+  // The banner adds its own colours to the page, so axe also reads the home page as a `next.` host shows it.
   for (const scheme of SCHEMES) {
     runs.push({ url: `${nextOrigin}/`, label: `${NEXT_HOST}/`, h1: HOME.h1, scheme, width: 390 });
   }
