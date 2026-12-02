@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/cli",
-  "version": "0.1.0-alpha.51",
+  "version": "0.1.0-alpha.52",
   "description": "The buildanagent command line: runs the harness in a terminal.",
   "keywords": [
     "ai",
