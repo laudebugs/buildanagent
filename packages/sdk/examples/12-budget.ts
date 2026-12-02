@@ -57,13 +57,14 @@ check(adapter.calls.length === 1, "the refused call never reached the model", { 
 // input rate, the 1-hour cache write's $4, and adds the 500-token answer limit at $10.
 const nanos = (usd: number) => Math.round(usd * 1_000_000_000);
 if (result.stopReason === "budget") {
+  const { spentUsd, projectedUsd } = result;
   check(
-    spent === result.spentUsd && nanos(result.spentUsd) === 20 * 2_000 + 3_960 * 2_500 + 30 * 10_000,
+    spent === spentUsd && nanos(spentUsd) === 20 * 2_000 + 3_960 * 2_500 + 30 * 10_000,
     "the spend is the first call's catalog price",
     { script: true },
   );
   check(
-    nanos(result.projectedUsd) === 4_022 * 4_000 + MAX_OUTPUT_TOKENS * 10_000,
+    nanos(projectedUsd) === 4_022 * 4_000 + MAX_OUTPUT_TOKENS * 10_000,
     "the projection is the worst case for the next call",
     { script: true },
   );
