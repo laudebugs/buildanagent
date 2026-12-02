@@ -2,7 +2,7 @@
 
 > The wire types of the buildanagent harness: the session entry union, the client and server messages and their JSONL framing.
 
-The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
+The sections of README.md, the guides in docs/ and every public export, generated from this package's README, guides and declaration files in the same commit as its code.
 
 ## Docs
 
@@ -15,6 +15,15 @@ The sections of README.md and every public export, generated from this package's
   - [The protocol schema covers every message](README.md#the-protocol-schema-covers-every-message)
 - [Over stdio, each message is one line, and stdout carries nothing else](README.md#over-stdio-each-message-is-one-line-and-stdout-carries-nothing-else)
   - [Two outside JSON-RPC libraries read every message the server sends](README.md#two-outside-json-rpc-libraries-read-every-message-the-server-sends)
+
+## Guides
+
+- [The guides for this version, with the version they describe](docs/INDEX.md)
+- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)
+- [Messages between a client and the harness](docs/guides/protocol/messages.md)
+- [Protocol quick start](docs/guides/protocol/quick-start.md)
+- [Read a session file](docs/guides/protocol/session-files.md)
+- [Protocol error codes](docs/guides/reference/error-codes/protocol.md)
 
 ## Exports from `@buildanagent/protocol`
 

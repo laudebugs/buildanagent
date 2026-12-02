@@ -2,7 +2,7 @@
 
 > Model gateway for the buildanagent SDK: provider adapters, streaming, retries and cost accounting.
 
-The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
+The sections of README.md, the guides in docs/ and every public export, generated from this package's README, guides and declaration files in the same commit as its code.
 
 ## Docs
 
@@ -31,6 +31,29 @@ The sections of README.md and every public export, generated from this package's
 - [You can see the exact request of every attempt](README.md#you-can-see-the-exact-request-of-every-attempt)
 - [Tests run offline](README.md#tests-run-offline)
 - [`llms.txt` indexes these docs for a coding agent](README.md#llmstxt-indexes-these-docs-for-a-coding-agent)
+
+## Guides
+
+- [The guides for this version, with the version they describe](docs/INDEX.md)
+- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)
+- [Approvals](docs/guides/concepts/approvals.md)
+- [Stop reasons](docs/guides/concepts/stop-reasons.md)
+- [The gateway](docs/guides/concepts/the-gateway.md)
+- [Tools](docs/guides/concepts/tools.md)
+- [The transcript and the stream](docs/guides/concepts/transcript-and-stream.md)
+- [Add a tool](docs/guides/guides/add-a-tool.md)
+- [Pause for approval](docs/guides/guides/pause-for-approval.md)
+- [Gateway error codes](docs/guides/reference/error-codes/gateway.md)
+- [SDK error codes](docs/guides/reference/error-codes/sdk.md)
+- [Glossary](docs/guides/reference/glossary.md)
+- [Packages and entry points](docs/guides/reference/packages.md)
+- [Versioning policy](docs/guides/reference/versioning-policy.md)
+- [Use with a coding agent](docs/guides/start/coding-agents.md)
+- [Your first agent](docs/guides/start/first-agent.md)
+- [Install](docs/guides/start/install.md)
+- [What the SDK is](docs/guides/start/what-the-sdk-is.md)
+- [Keep tests offline](docs/guides/testing/offline.md)
+- [Test with ScriptedModel](docs/guides/testing/scripted-model.md)
 
 ## Exports from `@buildanagent/gateway`
 

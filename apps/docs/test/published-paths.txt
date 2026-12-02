@@ -45,6 +45,7 @@
 /reference/protocol/
 /reference/sdk/
 /reference/versioning-policy/
+/start/coding-agents/
 /start/first-agent/
 /start/install/
 /start/what-the-sdk-is/

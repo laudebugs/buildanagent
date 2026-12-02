@@ -2,7 +2,7 @@
 
 > The buildanagent SDK: the agent loop, tools, hooks, signed pauses and budgets over the gateway.
 
-The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
+The sections of README.md, the guides in docs/ and every public export, generated from this package's README, guides and declaration files in the same commit as its code.
 
 ## Docs
 
@@ -54,6 +54,29 @@ The sections of README.md and every public export, generated from this package's
 - [The support-triage capstone shows the whole SDK working in one agent](README.md#the-support-triage-capstone-shows-the-whole-sdk-working-in-one-agent)
 - [A reference loop shows the real loop's shape in about 450 lines](README.md#a-reference-loop-shows-the-real-loops-shape-in-about-450-lines)
 - [Build the SDK with its dependencies](README.md#build-the-sdk-with-its-dependencies)
+
+## Guides
+
+- [The guides for this version, with the version they describe](docs/INDEX.md)
+- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)
+- [Approvals](docs/guides/concepts/approvals.md)
+- [Stop reasons](docs/guides/concepts/stop-reasons.md)
+- [The gateway](docs/guides/concepts/the-gateway.md)
+- [Tools](docs/guides/concepts/tools.md)
+- [The transcript and the stream](docs/guides/concepts/transcript-and-stream.md)
+- [Add a tool](docs/guides/guides/add-a-tool.md)
+- [Pause for approval](docs/guides/guides/pause-for-approval.md)
+- [Gateway error codes](docs/guides/reference/error-codes/gateway.md)
+- [SDK error codes](docs/guides/reference/error-codes/sdk.md)
+- [Glossary](docs/guides/reference/glossary.md)
+- [Packages and entry points](docs/guides/reference/packages.md)
+- [Versioning policy](docs/guides/reference/versioning-policy.md)
+- [Use with a coding agent](docs/guides/start/coding-agents.md)
+- [Your first agent](docs/guides/start/first-agent.md)
+- [Install](docs/guides/start/install.md)
+- [What the SDK is](docs/guides/start/what-the-sdk-is.md)
+- [Keep tests offline](docs/guides/testing/offline.md)
+- [Test with ScriptedModel](docs/guides/testing/scripted-model.md)
 
 ## Exports from `@buildanagent/sdk`
 

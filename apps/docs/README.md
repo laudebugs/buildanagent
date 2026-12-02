@@ -139,7 +139,7 @@ Page checks skip the generated pages, because their entries predate the prose ru
 
 Each package keeps its entries in `packages/<package>/docs/error-codes.md`: one `## \`code\`` heading for each member of the package's error-code union, then three paragraphs that start **What happened.**, **Why.** and **Fix.** Each paragraph is one line. **Why.** and **Fix.** may instead be a lead line that ends in a colon, followed by `- ` items of one line each, one cause or step for each item, so an entry with many causes keeps them all. A line break anywhere else, or a list in **What happened.**, fails the parser, because the table page shows that paragraph in a table cell.
 
-The folder is not in a package's `files`, so the entries stay out of the npm tarball and need no changeset. `src/error-codes/` reads the six files and writes `reference/error-codes.md`, a table of every code by package, and one page for each package under `reference/error-codes/`. `astro.config.mjs` calls `writeErrorCodePages()` next to the changelog, and the pages are not committed.
+A package's `files` lists only three entries under `docs/`, the index, the snippet and `docs/guides/` ([Each package ships its guides](#each-package-ships-its-guides)), so `error-codes.md` stays out of the npm tarball and an edit to it needs no changeset. `src/error-codes/` reads the six files and writes `reference/error-codes.md`, a table of every code by package, and one page for each package under `reference/error-codes/`. `astro.config.mjs` calls `writeErrorCodePages()` next to the changelog, and the pages are not committed.
 
 Page checks skip the generated pages, as they skip the changelog. `test/error-codes.test.ts` takes their place. It reads each union from the package's `src/errors.ts` with the TypeScript API and fails when a member has no entry or an entry names no member, and it applies the banned-word, id, path and length rules to every entry. A list's lead line and each item count as a paragraph of their own for the length rules. To add a code, add it to the union and write its entry, in the union's order. A "Problems and fixes" entry links its code with `[\`code\`](/reference/error-codes/<package>/#code)`.
 
@@ -188,6 +188,16 @@ The script is static: it splices no value from the build, and the twin's address
 ### Adding context7.json later
 
 The owner chose not to publish a `context7.json` (2026-11-23), so nothing writes one. `src/twins/integration.ts` says where to add it.
+
+## Each package ships its guides
+
+Each published package ships its guides in its tarball, so a coding agent reads the docs of the installed version in `node_modules`. The [Use with a coding agent](src/content/docs/start/coding-agents.mdx) page tells readers how to point their agent at them. A tarball's `docs/` folder holds three things:
+
+- `docs/guides/<slug>.md`: the twin of each page in the package's sidebar topic, from `src/package-guides/guides.ts`. The gateway and the SDK both ship the "SDK & gateway" topic. The changelog pages stay out, because the tarball has its own `CHANGELOG.md`, and so does the error-code table, which links to all six packages.
+- `docs/agents-snippet.md`: the package's `AGENTS.md` snippet, a source file the page shows through a `file=` fence. `test/agent-snippets.test.ts` fails when a snippet's six points differ from the page's list or name another package's paths.
+- `docs/INDEX.md`: the package's name and version on a `Version:` line, then a list of the guides. `scripts/write-docs-index.mjs` writes it in the package's `prepack`, so it carries the version being packed.
+
+A guide's link to a page the package ships becomes a relative link to that guide's file; a link to any other page goes to its twin on the site. The guides are committed, because the release's pack job installs only the root and the packages, not this app's dependencies. After you change a page a package ships, run `pnpm --filter @buildanagent/docs guides`; `test/package-guides.test.ts` fails while a committed guide is stale, links outside its package or holds a local path or something shaped like a key. The rest of `packages/<package>/docs/`, such as `error-codes.md`, holds sources that no package ships. `scripts/ci/packages-pack.test.mjs` checks the packed folder against the same rules and the stamp against the packed version.
 
 ## The content security policy allows the docs' own files, hashed inline scripts and style attributes
 

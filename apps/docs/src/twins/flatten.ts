@@ -38,6 +38,11 @@ export interface FlattenContext {
    * to an asset or an unknown address stays an address on the site; `hasTwin()` in rule.ts is the rule for the pages.
    */
   readonly hasTwin: (slug: string) => boolean;
+  /**
+   * The address a link to the page at `slug` gets instead of its twin's address on the site, or `undefined` to keep
+   * that address. The package guides pass one, so a link to a page the package ships stays inside the package.
+   */
+  readonly linkTo?: (slug: string) => string | undefined;
   /** The page's source path under the content folder, for error messages. */
   readonly page: string;
   /** The number of lines before the body in the file, so an error names the line in the file, not in the body. */
@@ -206,6 +211,8 @@ class Flattener {
     const [path = "", ...rest] = url.split(/(?=[?#])/);
     const slug = path.replace(/^\/+|\/+$/g, "");
     const suffix = rest.join("");
+    const local = image ? undefined : this.ctx.linkTo?.(slug);
+    if (local !== undefined) return `${local}${suffix}`;
     if (!image && this.ctx.hasTwin(slug)) return `${this.ctx.site}${slug === "" ? "/index" : `/${slug}`}.md${suffix}`;
     return `${this.ctx.site}${path}${suffix}`;
   }

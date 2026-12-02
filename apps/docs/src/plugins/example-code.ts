@@ -2,10 +2,11 @@
  * Code blocks that come from tested example files. A page writes a fence such as
  * ` ```ts file="packages/sdk/examples/order-agent.ts" region="run" `, and the build replaces the fence's body with that
  * region of the file, so the docs never show code that no longer runs. A test runs every file the docs may show, so
- * only two kinds are allowed: a file under a package's `examples/` folder
- * ([examples guideline](../../../../docs/guidelines/examples.md)) and a transcript under its `transcripts/` folder. A
- * ` ```console file="packages/cli/transcripts/help.txt" ` fence shows a transcript of a terminal session, which a test of
- * that package re-runs and compares.
+ * only three kinds are allowed: a file under a package's `examples/` folder
+ * ([examples guideline](../../../../docs/guidelines/examples.md)), a transcript under its `transcripts/` folder and its
+ * `AGENTS.md` snippet, `docs/agents-snippet.md`. A ` ```console file="packages/cli/transcripts/help.txt" ` fence shows a
+ * transcript of a terminal session, which a test of that package re-runs and compares. A snippet ships in the package's
+ * tarball, and test/agent-snippets.test.ts checks it against the page that shows it.
  *
  * A fence may also name an output file, ` ```ts file="…" output="packages/sdk/examples/output/order-agent.txt" `, and
  * the page then shows what the example printed or returned below its code (example-file.ts). The package's example test
@@ -97,8 +98,9 @@ export const OUTPUT_META = `frame="terminal" title="${OUTPUT_TITLE}" wrap`;
 
 const EXAMPLE_FILE = "examples/[\\w./-]+\\.ts";
 const TRANSCRIPT_FILE = "transcripts/[\\w-]+\\.txt";
-/** A file the docs may show: an example program or a transcript, under a package's folder. */
-const SHOWABLE_PATH = new RegExp(`^packages/[\\w-]+/(?:${EXAMPLE_FILE}|${TRANSCRIPT_FILE})$`);
+const SNIPPET_FILE = "docs/agents-snippet\\.md";
+/** A file the docs may show: an example program, a transcript or the `AGENTS.md` snippet, under a package's folder. */
+const SHOWABLE_PATH = new RegExp(`^packages/[\\w-]+/(?:${EXAMPLE_FILE}|${TRANSCRIPT_FILE}|${SNIPPET_FILE})$`);
 const TRANSCRIPT_PATH = new RegExp(`^packages/[\\w-]+/${TRANSCRIPT_FILE}$`);
 
 /** Whether `file` is a transcript of a terminal session, not an example program. */
@@ -169,7 +171,9 @@ function tidy(lines: readonly string[]): string {
 /** The code `ref` names. Throws when the path is not an example or transcript file or the region is missing. */
 export function exampleSource(ref: ExampleRef, root = REPO_ROOT): string {
   if (!SHOWABLE_PATH.test(ref.file) || ref.file.split("/").includes("..")) {
-    throw new Error(`${ref.file} is not a file under a package's examples/ or transcripts/ folder`);
+    throw new Error(
+      `${ref.file} is not a file under a package's examples/ or transcripts/ folder, nor its docs/agents-snippet.md`,
+    );
   }
   // The package's own folder bounds a link, so an example can't show a file from outside the repository.
   const pkg = ref.file.split("/").slice(0, 2).join("/");

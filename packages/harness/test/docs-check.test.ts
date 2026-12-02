@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
-// @ts-expect-error: the check script is plain JavaScript and ships no types.
-import { blocksNotFromExamples, checkPackage, declarationExports } from "../../../scripts/package-docs.mjs";
+import {
+  blocksNotFromExamples,
+  checkPackage,
+  declarationExports,
+  shippedGuides,
+  // @ts-expect-error: the check script is plain JavaScript and ships no types.
+} from "../../../scripts/package-docs.mjs";
 // @ts-expect-error: the check script is plain JavaScript and ships no types.
 import { CONFIG, PACKAGE_DIR } from "../scripts/docs-check.mjs";
 
@@ -40,4 +45,13 @@ test("a block of more than five lines must come from examples/, word for word", 
   assert.deepEqual(blocksNotFromExamples(PACKAGE_DIR, blocks), [
     "README block at line 2: over 5 lines, and no file in examples/ holds it",
   ]);
+});
+
+test("llms.txt points at the docs folder the package ships: its index, its snippet and every guide", () => {
+  const section = result.llms.split("\n## Guides\n")[1]?.split("\n## ")[0] ?? "";
+  const guides: { file: string }[] = shippedGuides(PACKAGE_DIR);
+  assert.ok(guides.length > 0, "the package ships no guide");
+  for (const file of ["docs/INDEX.md", "docs/agents-snippet.md", ...guides.map((guide) => guide.file)]) {
+    assert.ok(section.includes(`](${file})`), `llms.txt doesn't link ${file}`);
+  }
 });

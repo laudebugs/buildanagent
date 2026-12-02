@@ -2,7 +2,7 @@
 
 > Safety core for buildanagent agents: typed write outcomes the model can read, a canonical input hash, signed approvals, model calls on the user's own key and a USD cap checked before each model call.
 
-The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
+The sections of README.md, the guides in docs/ and every public export, generated from this package's README, guides and declaration files in the same commit as its code.
 
 ## Docs
 
@@ -38,6 +38,18 @@ The sections of README.md and every public export, generated from this package's
 - [A model call that could pass the USD cap is never sent](README.md#a-model-call-that-could-pass-the-usd-cap-is-never-sent)
 - [Cap each run with a fresh `Spend`, and the session with a shared one](README.md#cap-each-run-with-a-fresh-spend-and-the-session-with-a-shared-one)
 - [The root entry loads without any third-party SDK](README.md#the-root-entry-loads-without-any-third-party-sdk)
+
+## Guides
+
+- [The guides for this version, with the version they describe](docs/INDEX.md)
+- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)
+- [Signed approvals](docs/guides/agent-safety/approvals.md)
+- [The cost cap](docs/guides/agent-safety/cost-cap.md)
+- [Write outcomes](docs/guides/agent-safety/outcomes.md)
+- [The own-key guard](docs/guides/agent-safety/own-key.md)
+- [Problems and fixes](docs/guides/agent-safety/problems-and-fixes.md)
+- [Agent safety quick start](docs/guides/agent-safety/quick-start.md)
+- [Agent safety error codes](docs/guides/reference/error-codes/agent-safety.md)
 
 ## Exports from `@buildanagent/agent-safety`
 

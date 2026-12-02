@@ -4,8 +4,10 @@
 // pack tests skip unless the installed pnpm is the `packageManager` version. Offline: `pnpm pack` and the build it
 // runs read only the workspace. The test leaves the repo as it found it: it removes each package's dist/ and licence
 // copies unless they were there before it ran. It also holds the six packages that publish (PUBLISHED) to the rules
-// they must meet: each ships an llms.txt, none depends on a workspace package outside the six, and the packed
-// protocol's JavaScript imports neither the gateway nor the SDK.
+// they must meet: each ships an llms.txt and a docs/ folder of its guides with a version-stamped index, none depends on
+// a workspace package outside the six, and the packed protocol's JavaScript imports neither the gateway nor the SDK.
+// Before packing, it plants a stray file where a careless `files` entry would pick it up, such as a `.env`, and checks
+// that no tarball holds one.
 // It ends with two install checks: a fresh project installs the gateway's and SDK's tarballs with pnpm, offline, and
 // makes one model call through the Anthropic adapter against a mock server on the loopback interface, and another
 // installs the CLI's tarball and runs its `buildanagent --help`. Every install links each third-party runtime
@@ -32,6 +34,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { forbiddenText, relativeLinks } from "../shipped-docs.mjs";
+import { VERSION_LINE } from "../write-docs-index.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const packageDirs = dependencyOrder(
@@ -78,6 +82,14 @@ const WORKSPACE_PACKAGES = ["apps", "packages", "verify"].flatMap((group) =>
 );
 const LICENCES = ["LICENSE", "LICENSE-APACHE", "LICENSE-MIT"];
 const TOP_LEVEL = new Set(["package.json", "README.md", "CHANGELOG.md", "llms.txt", ...LICENCES]);
+// The `files` list of every package that publishes, exactly: each entry names one file or one folder that the package
+// builds or commits, so nothing else in the package's folder, and nothing outside it, can ship by accident. docs/ is
+// listed file by file because the folder also holds sources that don't ship, such as error-codes.md.
+const PUBLISHED_FILES = ["dist", "docs/INDEX.md", "docs/agents-snippet.md", "docs/guides", "llms.txt", ...LICENCES];
+// Files planted in every package's folder before packing, where a wider `files` entry, a missing one or a pack from
+// the wrong folder would ship them. None may reach a tarball. Each is removed afterwards.
+const PLANTED = [".env", ".env.local", "scratch/notes.md", "docs/scratch.md", "docs/.env", "apps/leak.md"];
+const PLANTED_TEXT = "PLANTED_BY_PACK_TEST=1\n";
 // A dist/ file left from an earlier build whose module no longer exists in src/. The build must delete it.
 const STALE = "dist/stale-module-from-an-earlier-build.js";
 // The pack tests run pnpm as installed (see `before`), so a global pnpm other than the `packageManager` version would
@@ -124,6 +136,18 @@ before(() => {
     }
     mkdirSync(path.join(dir, "dist"), { recursive: true });
     writeFileSync(path.join(dir, STALE), "export {};\n");
+    // The prepack of a published package writes docs/INDEX.md, which `after` removes unless it was there before.
+    if (!existsSync(path.join(dir, "docs", "INDEX.md"))) created.push(path.join(dir, "docs", "INDEX.md"));
+    for (const file of PLANTED) {
+      const target = path.join(dir, ...file.split("/"));
+      if (existsSync(target)) continue;
+      // `after` removes the first part of the path that didn't exist: the file, or a folder this test made for it.
+      const parts = file.split("/");
+      const first = parts.findIndex((_, i) => !existsSync(path.join(dir, ...parts.slice(0, i + 1))));
+      created.push(path.join(dir, ...parts.slice(0, first + 1)));
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, PLANTED_TEXT);
+    }
   }
   // No `pnpm build` here: `pnpm pack` must build through `prepack`, or a pack from a clean checkout ships no code and
   // the stale file above stays in the tarball.
@@ -228,14 +252,89 @@ packTest("every package is packed", () => {
   for (const name of PUBLISHED) assert.ok(packed.has(name), `${name} was not packed`);
 });
 
-packTest("each tarball holds only package.json, README, CHANGELOG, llms.txt, the licences and dist/", () => {
+packTest("each tarball holds only package.json, README, CHANGELOG, llms.txt, the licences, dist/ and its docs/", () => {
   for (const [name, { files }] of packed) {
-    const strays = files.filter((file) => !TOP_LEVEL.has(file) && !file.startsWith("dist/"));
+    const docs = PUBLISHED.includes(name) ? (file) => file.startsWith("docs/") : () => false;
+    const strays = files.filter((file) => !TOP_LEVEL.has(file) && !file.startsWith("dist/") && !docs(file));
     assert.deepEqual(strays, [], `${name} packs files outside dist/`);
     for (const licence of LICENCES) assert.ok(files.includes(licence), `${name} lacks ${licence}`);
     assert.ok(files.includes("README.md"), `${name} lacks README.md`);
     // Every package that will publish ships its docs index, so a missing one fails now rather than at the publish.
     if (PUBLISHED.includes(name)) assert.ok(files.includes("llms.txt"), `${name} lacks llms.txt`);
+  }
+});
+
+test("every package that publishes lists exactly the allowed files, each one file or folder inside it", () => {
+  for (const name of PUBLISHED) {
+    const dir = packageDirs.find((d) => JSON.parse(readFileSync(path.join(d, "package.json"), "utf8")).name === name);
+    assert.ok(dir, `${name} has no folder under packages/`);
+    const { files } = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+    assert.deepEqual(files, PUBLISHED_FILES, `${name}'s files`);
+  }
+});
+
+packTest("no tarball holds a file planted where a wider allowlist would pick it up", () => {
+  for (const [name, { files }] of packed) {
+    const leaked = files.filter((file) => PLANTED.includes(file) || /(?:^|\/)\.env(?:\.|$)/.test(file));
+    assert.deepEqual(leaked, [], `${name} packs planted files`);
+    assert.ok(
+      files.every((file) => !file.split("/").includes("..") && !file.startsWith("/")),
+      `${name} packs a path outside its folder`,
+    );
+  }
+});
+
+/** The guides git tracks for the package in `dir`, as paths in the tarball (`docs/guides/...`). */
+function trackedGuides(dir) {
+  const folder = path
+    .relative(root, path.join(dir, "docs", "guides"))
+    .split(path.sep)
+    .join("/");
+  return execFileSync("git", ["ls-files", "-z", "--", folder], { cwd: root, encoding: "utf8" })
+    .split("\0")
+    .filter(Boolean)
+    .map((file) => `docs/guides/${file.slice(folder.length + 1)}`)
+    .sort();
+}
+
+packTest(
+  "each published tarball's docs/ holds its index, its snippet and the committed guides, and nothing else",
+  () => {
+    for (const name of PUBLISHED) {
+      const { dir, files } = packed.get(name);
+      const guides = trackedGuides(dir);
+      assert.ok(guides.length > 0, `${name} has no committed guides`);
+      const docs = files.filter((file) => file.startsWith("docs/")).sort();
+      assert.deepEqual(docs, ["docs/INDEX.md", "docs/agents-snippet.md", ...guides].sort(), `${name}'s docs/`);
+    }
+  },
+);
+
+packTest("each published docs/INDEX.md is stamped with the packed name and version and lists every guide", () => {
+  for (const name of PUBLISHED) {
+    const { manifest, files, dest } = packed.get(name);
+    const index = readFileSync(path.join(dest, "docs", "INDEX.md"), "utf8");
+    const stamp = VERSION_LINE.exec(index);
+    assert.ok(stamp, `${name}'s docs/INDEX.md has no version line`);
+    assert.deepEqual([stamp[1], stamp[2]], [manifest.name, manifest.version], `${name}'s stamp`);
+    for (const guide of files.filter((file) => file.startsWith("docs/guides/"))) {
+      assert.ok(index.includes(`](${guide.slice("docs/".length)})`), `${name}'s index doesn't list ${guide}`);
+    }
+  }
+});
+
+packTest("the shipped docs link only to shipped files, and hold no local path and nothing shaped like a secret", () => {
+  for (const name of PUBLISHED) {
+    const { files, dest } = packed.get(name);
+    const shipped = new Set(files);
+    for (const file of files.filter((f) => f.startsWith("docs/") || f === "llms.txt")) {
+      const text = readFileSync(path.join(dest, file), "utf8");
+      if (file.startsWith("docs/")) assert.deepEqual(forbiddenText(text), [], `${name} ${file}`);
+      for (const target of relativeLinks(text)) {
+        const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
+        assert.ok(shipped.has(resolved), `${name} ${file} links to ${target}, which the tarball lacks`);
+      }
+    }
   }
 });
 

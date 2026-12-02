@@ -2,7 +2,7 @@
 
 > The buildanagent command line: runs the harness in a terminal.
 
-The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
+The sections of README.md, the guides in docs/ and every public export, generated from this package's README, guides and declaration files in the same commit as its code.
 
 ## Docs
 
@@ -15,6 +15,14 @@ The sections of README.md and every public export, generated from this package's
 - [Nothing leaves your machine except the model call and the collector you name](README.md#nothing-leaves-your-machine-except-the-model-call-and-the-collector-you-name)
 - [Serve the protocol to another program with `rpc`](README.md#serve-the-protocol-to-another-program-with-rpc)
 - [Run the CLI from your own program](README.md#run-the-cli-from-your-own-program)
+
+## Guides
+
+- [The guides for this version, with the version they describe](docs/INDEX.md)
+- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)
+- [Commands and exit statuses](docs/guides/cli/commands.md)
+- [CLI quick start](docs/guides/cli/quick-start.md)
+- [CLI error codes](docs/guides/reference/error-codes/cli.md)
 
 ## Exports from `@buildanagent/cli`
 

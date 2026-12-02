@@ -8,12 +8,14 @@ import {
   checkPackage,
   codeBlocks,
   declarationExports,
+  docsProblems,
   documentedNames,
   experimentalViolations,
   exportsOf,
   headingAnchors,
   metadataProblems,
   missingNames,
+  shippedGuides,
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
 } from "../../../scripts/package-docs.mjs";
@@ -257,4 +259,48 @@ test("the metadata check flags a description that holds an internal id", () => {
 
 test("the SDK's own metadata passes the check", () => {
   assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
+});
+
+test("llms.txt points at the docs folder the package ships: its index, its snippet and every guide", () => {
+  const section = result.llms.split("\n## Guides\n")[1]?.split("\n## ")[0] ?? "";
+  const guides: { file: string }[] = shippedGuides(PACKAGE_DIR);
+  assert.ok(guides.length > 0, "the package ships no guide");
+  for (const file of ["docs/INDEX.md", "docs/agents-snippet.md", ...guides.map((guide) => guide.file)]) {
+    assert.ok(section.includes(`](${file})`), `llms.txt doesn't link ${file}`);
+  }
+});
+
+const withDocs = (manifest: object, files: Record<string, string>, check: (dir: string) => void) =>
+  withManifest(manifest, (dir) => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), text);
+    }
+    check(dir);
+  });
+
+test("the docs check flags a package that doesn't ship its docs folder", () => {
+  withDocs({ files: ["dist", "docs"], scripts: { prepack: "pnpm run build" } }, {}, (dir) => {
+    assert.deepEqual(docsProblems(dir), [
+      "package.json files lacks docs/INDEX.md",
+      "package.json files lacks docs/agents-snippet.md",
+      "package.json files lacks docs/guides",
+      "package.json files lists docs, wider than the docs entries",
+      "package.json prepack doesn't run scripts/write-docs-index.mjs",
+      "docs/agents-snippet.md is missing",
+      "docs/guides holds no guide: run the docs app's guides script",
+    ]);
+  });
+});
+
+test("the docs check passes a package that ships its index, snippet and guides", () => {
+  const manifest = {
+    files: ["dist", "docs/INDEX.md", "docs/agents-snippet.md", "docs/guides"],
+    scripts: { prepack: "pnpm run build && node ../../scripts/write-docs-index.mjs" },
+  };
+  const files = { "docs/agents-snippet.md": "## x\n", "docs/guides/a/b.md": "# B\n\nText.\n" };
+  withDocs(manifest, files, (dir) => {
+    assert.deepEqual(docsProblems(dir), []);
+    assert.deepEqual(shippedGuides(dir), [{ file: "docs/guides/a/b.md", title: "B" }]);
+  });
 });

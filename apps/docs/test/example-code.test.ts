@@ -57,3 +57,10 @@ test("a transcript fence is read like an example file but gets no title", () => 
   assert.throws(() => exampleSource({ file: "packages/cli/transcripts/../src/bin.ts" }), /not a file under/);
   assert.throws(() => exampleSource({ file: "packages/cli/transcripts/a/b.txt" }), /not a file under/);
 });
+
+test("a package's AGENTS.md snippet can be shown, and no other file in its docs folder can", () => {
+  assert.match(exampleSource({ file: "packages/sdk/docs/agents-snippet.md" }), /^## @buildanagent\/sdk\n/);
+  assert.throws(() => exampleSource({ file: "packages/sdk/docs/error-codes.md" }), /not a file under/);
+  assert.throws(() => exampleSource({ file: "packages/sdk/docs/guides/start/install.md" }), /not a file under/);
+  assert.throws(() => exampleSource({ file: "packages/sdk/docs/../README.md" }), /not a file under/);
+});
