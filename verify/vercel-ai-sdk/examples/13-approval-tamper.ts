@@ -35,6 +35,7 @@ async function approve(secret: string | undefined, edit: boolean) {
   const first = await agent.generate({ messages }); // book:note pause
   const ask = first.content.find((p) => p.type === "tool-approval-request");
   check(ask !== undefined && executed.length === 0, "the run pauses before the refund");
+  if (ask === undefined) return { executed, error: new Error("the run did not pause, so there is nothing to approve") };
   // Whoever stores the messages can change them before the approval arrives.
   const saved = JSON.stringify([...messages, ...first.responseMessages]);
   const changed = saved.replaceAll('"orderId":"A-1"', '"orderId":"Z-9"'); // book:note edit
