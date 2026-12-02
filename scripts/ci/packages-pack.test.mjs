@@ -34,8 +34,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { forbiddenText, relativeLinks } from "../shipped-docs.mjs";
-import { VERSION_LINE } from "../write-docs-index.mjs";
+import { VERSION_LINE } from "../docs-index.mjs";
+import { forbiddenText, shippedLinkProblems } from "../shipped-docs.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const packageDirs = dependencyOrder(
@@ -323,20 +323,19 @@ packTest("each published docs/INDEX.md is stamped with the packed name and versi
   }
 });
 
-packTest("the shipped docs link only to shipped files, and hold no local path and nothing shaped like a secret", () => {
-  for (const name of PUBLISHED) {
-    const { files, dest } = packed.get(name);
-    const shipped = new Set(files);
-    for (const file of files.filter((f) => f.startsWith("docs/") || f === "llms.txt")) {
-      const text = readFileSync(path.join(dest, file), "utf8");
-      if (file.startsWith("docs/")) assert.deepEqual(forbiddenText(text), [], `${name} ${file}`);
-      for (const target of relativeLinks(text)) {
-        const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), target));
-        assert.ok(shipped.has(resolved), `${name} ${file} links to ${target}, which the tarball lacks`);
-      }
+packTest(
+  "the shipped docs and llms.txt link only to shipped files and headings, and hold nothing local or secret",
+  () => {
+    for (const name of PUBLISHED) {
+      const { files, dest } = packed.get(name);
+      const read = (file) => (/\.(?:md|txt)$/.test(file) ? readFileSync(path.join(dest, file), "utf8") : null);
+      const texts = new Map(files.map((file) => [file, read(file)]));
+      const scan = files.filter((file) => (file.startsWith("docs/") && file.endsWith(".md")) || file === "llms.txt");
+      assert.deepEqual(shippedLinkProblems(texts, scan), [], `${name}'s links`);
+      for (const file of scan) assert.deepEqual(forbiddenText(texts.get(file)), [], `${name} ${file}`);
     }
-  }
-});
+  },
+);
 
 packTest("every packed dist/ JavaScript file comes from a src/ TypeScript module", () => {
   for (const [name, { dir, files }] of packed) {

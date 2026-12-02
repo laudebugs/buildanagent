@@ -10,7 +10,8 @@
  * A package ships the pages of its sidebar topic, as `topics.ts` lists them. The gateway and the SDK share the
  * "SDK & gateway" topic, so both ship it. Two kinds of page stay out: the generated changelog pages, because every
  * tarball already ships its own `CHANGELOG.md`, and the error-code table, which lists all six packages and links to the
- * five pages a package doesn't ship. Each package ships its own error-code page instead.
+ * pages a package doesn't ship. Each package ships the error-code pages its topic lists instead: its own, and for
+ * the gateway and the SDK, whose topic is shared, both of theirs.
  *
  * The guides are committed under `packages/<pkg>/docs/guides/`, and a test fails while one differs from what this
  * module renders. They are not built when a package is packed, because the release's pack job installs only the root

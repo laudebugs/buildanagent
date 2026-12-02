@@ -13,9 +13,9 @@ import {
   experimentalViolations,
   exportsOf,
   headingAnchors,
+  llmsDocsProblems,
   metadataProblems,
   missingNames,
-  shippedGuides,
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
 } from "../../../scripts/package-docs.mjs";
@@ -261,15 +261,6 @@ test("the SDK's own metadata passes the check", () => {
   assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
 });
 
-test("llms.txt points at the docs folder the package ships: its index, its snippet and every guide", () => {
-  const section = result.llms.split("\n## Guides\n")[1]?.split("\n## ")[0] ?? "";
-  const guides: { file: string }[] = shippedGuides(PACKAGE_DIR);
-  assert.ok(guides.length > 0, "the package ships no guide");
-  for (const file of ["docs/INDEX.md", "docs/agents-snippet.md", ...guides.map((guide) => guide.file)]) {
-    assert.ok(section.includes(`](${file})`), `llms.txt doesn't link ${file}`);
-  }
-});
-
 const withDocs = (manifest: object, files: Record<string, string>, check: (dir: string) => void) =>
   withManifest(manifest, (dir) => {
     for (const [file, text] of Object.entries(files)) {
@@ -301,6 +292,8 @@ test("the docs check passes a package that ships its index, snippet and guides",
   const files = { "docs/agents-snippet.md": "## x\n", "docs/guides/a/b.md": "# B\n\nText.\n" };
   withDocs(manifest, files, (dir) => {
     assert.deepEqual(docsProblems(dir), []);
-    assert.deepEqual(shippedGuides(dir), [{ file: "docs/guides/a/b.md", title: "B" }]);
+    const llms = "- [i](docs/INDEX.md)\n- [s](docs/agents-snippet.md)\n";
+    assert.deepEqual(llmsDocsProblems(dir, llms), ["llms.txt doesn't link docs/guides/a/b.md"]);
+    assert.deepEqual(llmsDocsProblems(dir, `${llms}- [b](docs/guides/a/b.md)\n`), []);
   });
 });

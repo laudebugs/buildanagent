@@ -14,9 +14,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { headOf, markdownUnder } from "./docs-index.mjs";
 import { prose, slugify } from "./markdown-text.mjs";
 import { IDS, readmeProblems } from "./reader-rules.mjs";
-import { headOf, markdownUnder } from "./write-docs-index.mjs";
 
 export { prose, slugify };
 
@@ -406,6 +406,15 @@ export function docsProblems(packageDir) {
   return found;
 }
 
+/**
+ * Lists the shipped docs that the llms.txt text `llms` fails to link: the index, the snippet or a guide, so an agent
+ * that starts from llms.txt finds every one. `checkPackage()` runs it on the committed llms.txt.
+ */
+export function llmsDocsProblems(packageDir, llms) {
+  const wanted = ["docs/INDEX.md", "docs/agents-snippet.md", ...shippedGuides(packageDir).map(({ file }) => file)];
+  return wanted.filter((file) => !llms.includes(`](${file})`)).map((file) => `llms.txt doesn't link ${file}`);
+}
+
 /** GitHub's heading anchor: `slugify`'s slug (imported from `./markdown-text.mjs`), with `-1`, `-2` … for a repeat. */
 export function headingAnchors(markdown) {
   const counts = new Map();
@@ -501,6 +510,9 @@ export function checkPackage(packageDir, config) {
     ...experimentalViolations(own),
     ...metadataProblems(packageDir),
     ...docsProblems(packageDir),
+    ...(existsSync(path.join(packageDir, "llms.txt"))
+      ? llmsDocsProblems(packageDir, readFileSync(path.join(packageDir, "llms.txt"), "utf8"))
+      : []),
     ...readmeProblems(readme).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];

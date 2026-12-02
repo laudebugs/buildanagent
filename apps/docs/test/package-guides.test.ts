@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import { describe, test } from "vitest";
 // @ts-expect-error: the rule module is plain JavaScript and ships no types.
-import { FORBIDDEN_TEXT, forbiddenText, relativeLinks } from "../../../scripts/shipped-docs.mjs";
+import { FORBIDDEN_TEXT, forbiddenText, shippedLinkProblems } from "../../../scripts/shipped-docs.mjs";
 import { changelogSidebar } from "../src/changelog/page.js";
 import { SITE_ORIGIN } from "../src/discoverability.js";
 import {
@@ -41,13 +41,8 @@ describe.each(GUIDE_PACKAGES)("$name's guides", (pkg) => {
     assert.ok(!rendered.has("reference/error-codes.md"), "the error-code table ships");
   });
 
-  test("link by a relative path only to another guide of the package", () => {
-    for (const [file, text] of rendered) {
-      for (const target of relativeLinks(text) as string[]) {
-        const resolved = posix.normalize(posix.join(posix.dirname(file), target));
-        assert.ok(rendered.has(resolved), `${file} links to ${target}, which the package doesn't ship`);
-      }
-    }
+  test("link by a relative path only to another guide of the package, and to a heading it has", () => {
+    assert.deepEqual(shippedLinkProblems(rendered), []);
   });
 
   test("link to every other docs page by its address on the site", () => {
@@ -64,27 +59,54 @@ describe.each(GUIDE_PACKAGES)("$name's guides", (pkg) => {
   });
 });
 
-test("the relative-link reader skips addresses, anchors and code", () => {
-  const text = ["[a](b.md) [c](../d.md#e) [f](https://x.test/g.md) [h](#i) [j](/k/)", "```md", "[l](m.md)", "```"].join(
-    "\n",
-  );
-  assert.deepEqual(relativeLinks(text), ["b.md", "../d.md"]);
+test("the link check reads inline links, reference definitions, HTML and anchors, and skips code", () => {
+  const files = new Map<string, string | null>([
+    ["a/one.md", "# One\n\n## Has a heading\n"],
+    ["img.png", null],
+    [
+      "a/two.md",
+      [
+        '[ok](one.md#has-a-heading) [same](#two) [site](https://x.test/y.md) <img src="../img.png">',
+        "[gone](missing.md) [bad anchor](one.md#nope) [root](/k/)",
+        "[ref]: ./gone-too.md",
+        '<a href="one.md#also-nope">x</a> <a href="/root/">y</a>',
+        "`[code](skipped.md)`",
+        "```md",
+        "[fenced](skipped.md)",
+        "```",
+        "# Two",
+      ].join("\n"),
+    ],
+  ]);
+  assert.deepEqual(shippedLinkProblems(files), [
+    "a/two.md:2: missing.md: no tracked file or directory at a/missing.md",
+    'a/two.md:2: one.md#nope: no heading in a/one.md is "#nope"',
+    "a/two.md:3: ./gone-too.md: no tracked file or directory at a/gone-too.md",
+    "a/two.md:2: /k/ is a root path",
+    'a/two.md:4: one.md#also-nope: no heading in a/one.md is "#also-nope"',
+    "a/two.md:4: /root/ is a root path",
+  ]);
 });
 
-test("the forbidden-text patterns catch what they name", () => {
-  const samples = [
-    "/Users/someone/repo",
-    "/home/someone/repo/",
-    "C:\\Users",
-    "file:///x",
-    "/private/tmp/x",
-    `sk-ant-${"a".repeat(10)}`,
-    `sk-${"A".repeat(24)}`,
-    `AKIA${"A".repeat(16)}`,
-    `ghp_${"a".repeat(24)}`,
-    "-----BEGIN PRIVATE KEY-----",
-  ];
-  const kinds: { name: string; pattern: RegExp }[] = FORBIDDEN_TEXT;
-  for (const [index, { name, pattern }] of kinds.entries()) assert.match(samples[index] ?? "", pattern, name);
+test("the forbidden-text check catches each kind it names, and passes ordinary prose", () => {
+  const samples: Record<string, string> = {
+    "a macOS home folder": "/Users/someone/repo",
+    "a Linux home folder": "/home/someone/repo/",
+    "a Windows path": "C:\\Users",
+    "a file URL": "file:///x",
+    "a temp folder": "/private/tmp/x",
+    "an Anthropic key": `sk-ant-${"a".repeat(10)}`,
+    "an OpenAI key": `sk-${"A".repeat(24)}`,
+    "an AWS key id": `AKIA${"A".repeat(16)}`,
+    "a GitHub token": `ghp_${"a".repeat(24)}`,
+    "a private key": "-----BEGIN PRIVATE KEY-----",
+  };
+  const kinds: { name: string }[] = FORBIDDEN_TEXT;
+  assert.deepEqual(
+    Object.keys(samples),
+    kinds.map(({ name }) => name),
+    "one sample for each kind",
+  );
+  for (const [name, sample] of Object.entries(samples)) assert.ok(forbiddenText(sample).includes(name), name);
   assert.deepEqual(forbiddenText("A guide with a [link](b.md) and `sk-ant` as a word."), []);
 });
