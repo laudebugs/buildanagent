@@ -11,7 +11,7 @@ const MAX_OUTPUT_TOKENS = 500;
 const POLICY = Array.from({ length: 200 }, (_, i) => `Refund rule ${i}: refund within 30 days.`).join("\n");
 const lookup = defineTool({
   name: "lookup",
-  description: "Look up a refund rule",
+  description: "Look up one refund rule by its number",
   inputSchema: z.object({ rule: z.number() }),
   async execute({ rule }) {
     return { content: [{ type: "text", text: `Rule ${rule}: refund within 30 days.` }] };
@@ -29,7 +29,7 @@ const { adapter, model } = pricedScripted([
 const result = await run({
   model,
   system: POLICY,
-  input: "How long do refunds take?",
+  input: "How long do refunds take? Call lookup for the rule before you answer.",
   tools: [lookup],
   modelOptions: { maxOutputTokens: MAX_OUTPUT_TOKENS }, // book:note project
   budgetUsd: BUDGET_USD, // book:note refuse-before

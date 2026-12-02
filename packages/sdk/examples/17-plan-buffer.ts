@@ -53,11 +53,11 @@ async function solve(plans: string[][], acts: number) {
   const slow = scripted(slowSteps(plans));
   const fast = scripted(fastSteps(acts, () => state.buffer[0]));
   const hooks = interceptors(state, () => world.packed.size, slow.model, why);
-  const system = "Pack every item.";
+  const system = `Pack each item: ${ITEMS.join(", ")}. Plan the actions, then run each one with act.`;
   await run({
     model: fast.model,
     system,
-    input: "Pack the items.",
+    input: "Pack all ten items.",
     tools: world.tools,
     maxSteps: MAX_STEPS,
     interceptors: hooks,
