@@ -97,6 +97,23 @@ The check reads each package's test files. It counts a file as written only when
 
 Eleven tests read the built site: the figure build test, the favicon test, the API reference test, the twins test, the version test, the install-line test, the home test, the topics test, the chrome test, the reference-links test and the content security policy test. They share one build, made once per run by `test/built-site.ts`, a Vitest global setup. The build goes into a temporary folder. Separate builds at the same time can fail, because TypeDoc rewrites `src/content/docs/reference/` while each one runs. The setup runs before any test, so even a run of one test file waits for the build. When the build fails, the setup removes its folder and hands the tests the error, so only the tests that read built pages fail, with the build's output in their message.
 
+## The browser checks run the built docs in Chrome
+
+`pnpm --filter @buildanagent/docs check:browser` loads a build in headless Chrome and checks what only a browser shows. It reads `dist/`, so run `pnpm --filter @buildanagent/docs build` first. `docs-build.yml` runs it on every pull request and push to `main`, on the same pinned Chrome for Testing build (157.0.8103.78) as the book's CI, before it uploads the artifact. A failure there therefore stops the deploy. The suite needs Chrome, so it stays out of `pnpm test`. It checks six things:
+
+- axe-core finds no violation on the home page, `concepts/the-gateway/` and a reference page, in light and dark at 390 and 1280 px. It also reads the home page as `next.` shows it, with the banner, at 390 px in both themes. It runs the book's rule sets: WCAG 2.0 and 2.1 at A and AA, and axe's best practices.
+- The "Unreleased docs for main" banner shows on `next.localhost` and stays hidden on `127.0.0.1`.
+- The favicon, loaded from the server, draws at 16 px in both schemes with an open frame and an accent-coloured caret.
+- A real click on "Copy as Markdown" puts the page's twin on the browser's clipboard, byte for byte.
+- Every label of every figure is at least 12 px at a 358 px width. The suite finds the pages with figures in the build, so a new figure is checked with no change to it.
+- No page breaks the content security policy, throws or logs an error; code keeps its colours, and search lists results.
+
+`scripts/browser/serve.ts` serves `dist/` on a loopback port with the headers `dist/_headers` sets, so each page runs under the policy Cloudflare sends. It throws on a `_headers` rule it cannot apply, so a new kind of rule fails the check rather than being served wrongly. `scripts/browser/chrome.ts` starts Chrome in its own process group, with an allowlisted environment, a temporary profile and a proxy that sends every request but loopback ones to a discard port. A host rule maps `next.localhost` to the loopback address inside the browser. The suite talks to Chrome over the DevTools protocol on a pipe, so it opens no debugging port and needs no browser library. On exit, or on Ctrl-C, it kills the whole group and deletes the profile.
+
+The suite looks for Chrome at `CHROME_PATH`, then `CHROME`, then the usual install paths. Without one it prints `SKIPPED` and its reason and exits 0, except in CI (`CI` set), where it fails, so a check that never ran cannot pass. A path named in `CHROME_PATH` or `CHROME` that does not exist always fails. `test/browser-tools.test.ts` checks that choice, the `_headers` reader and the code-block names without a browser. A local run takes a few seconds; on a Mac it can use the installed Google Chrome, which may be newer than CI's build.
+
+Its first run found two problems, both fixed in the theme. Expressive Code makes a code block that scrolls sideways a `role="region"` with no name, so two such blocks were regions nobody could tell apart. `src/design/code-labels.ts` now names each block by its place and title, such as "Code block 3: make-model.ts". Starlight's search button, named "Search", also showed its shortcut hint, words the name lacks. `starlight.css` hides the hint, and the shortcut still works.
+
 ## Sidebar topics keep each page small
 
 A page embeds only its topic's sidebar, not the whole site's. `starlight-sidebar-topics` 0.9.0 shows the topics as tabs above the sidebar and gives the current page the sidebar of its own topic. The topics are in `src/topics.ts`: "SDK & gateway", "Harness", "Agent safety", "Protocol" and "CLI" hold the written pages, and each package whose reference TypeDoc generates gets a topic of its own (`API_PACKAGES` in `src/api/packages.ts`), so the generated links of one package never reach a page of another. The plugin overrides Starlight's `Sidebar`, so the table of overrides below does not list it.
@@ -181,7 +198,7 @@ Under each page title, `PageTitle.astro` shows a "Copy as Markdown" button, a "V
 
 Safari lets a page write to the clipboard only inside the click that asked for it. `src/components/copy-markdown.ts` therefore starts `navigator.clipboard.write()` inside the click handler, with a `ClipboardItem` that holds the unfinished fetch of the twin. The blob's type should equal its key, `text/plain`; no documentation says what a mismatch does. The handler therefore rebuilds the text as a new blob and does not pass on the `text/markdown` one the server sends.
 
-If the browser lacks `ClipboardItem`, or the write is refused, the handler calls `writeText` with the text that a hover or focus fetched ahead. A clipboard with no `writeText` counts as a failed copy. `test/copy-markdown.test.ts` drives the handler with fakes and reads the source to check that nothing waits before the write.
+If the browser lacks `ClipboardItem`, or the write is refused, the handler calls `writeText` with the text that a hover or focus fetched ahead. A clipboard with no `writeText` counts as a failed copy. `test/copy-markdown.test.ts` drives the handler with fakes and reads the source to check that nothing waits before the write, and [the browser checks](#the-browser-checks-run-the-built-docs-in-chrome) click the real button and read the real clipboard.
 
 The script is static: it splices no value from the build, and the twin's address comes from the button's `data-twin` attribute. Astro inlines it as one `<script type="module">` whose text is the same on every page, so the [content security policy](#the-content-security-policy-allows-the-docs-own-files-hashed-inline-scripts-and-style-attributes) allows it by one hash. The button's styles use tokens only, take a larger touch target on coarse pointers, set `ButtonText` borders in forced-colours mode and hide in print.
 
@@ -287,7 +304,7 @@ A pull request's preview gets main's `_headers`, not one from its own build, bec
 - The favicon's rule allows exactly its style.
 - The file keeps the one `/*` rule and no `X-Robots-Tag`, which the preview deploy needs.
 
-No test loads a page in a browser, because the docs' CI runs no browser. A manual check on 2026-11-26 served the build through `wrangler dev`, which applied the header, and opened it in Chrome 158. Five pages reported no violation, and neither did `/favicon.svg`. On those pages, code kept its colours, search returned results, and tabs and the theme select worked. An injected inline script was blocked.
+These tests read files, not a browser. [The browser checks](#the-browser-checks-run-the-built-docs-in-chrome) serve the build with the headers `_headers` sets and load pages under the policy in Chrome. Every page they load must report no violation, code must keep its colours, and search must list results. An earlier manual check, on 2026-11-26, served the build through `wrangler dev` and found the same in Chrome 158, and an inline script it injected was blocked.
 
 ## Crawlers, link previews and moved pages
 
@@ -410,7 +427,7 @@ The docs override six Starlight components and leave the rest as Starlight ships
 | `SiteTitle` | `src/components/SiteTitle.astro` | Renders the inline mark and wordmark "Build An Agent docs" from `@buildanagent/manual/site-chrome` (through `src/chrome.ts`) in place of Starlight's text title, with the SDK's version beside the link. Below 30rem only the mark shows, and the wordmark stays in the page for screen readers. |
 | `SocialIcons` | `src/components/SocialIcons.astro` | Puts Docs, Manual and Site before the GitHub icon in the order of `@buildanagent/manual/site-chrome`. Docs carries `aria-current="true"`, not `"page"`, because the link goes to the docs home, which is not always the page the reader is on. `astro.config.mjs` reads the GitHub URL from `src/chrome.ts` too. |
 
-`test/logo.test.ts` guards the mark. It requires the favicon's strokes to be at least 2px wide at 16px and the favicon to set colours for both schemes, and it requires `SiteTitle` to draw logo 3 in token colours. In headless Chromium it also draws the favicon at 16px in light and dark, and fails when the drawing is blank, when the space inside the frame fills in or when the caret loses its own colour. Playwright is not a dependency of the repo, so this render test skips where Playwright or a browser is missing, as it does in CI today. `test/favicon.test.ts` builds the site and requires the title, the wordmark, the licence line and the favicon link on every page.
+`test/logo.test.ts` guards the mark. It requires the favicon's strokes to be at least 2px wide at 16px and the favicon to set colours for both schemes, and it requires `SiteTitle` to draw logo 3 in token colours. [The browser checks](#the-browser-checks-run-the-built-docs-in-chrome) draw the served favicon at 16px in light and dark, and fail when the drawing is blank, when the space inside the frame fills in or when the caret loses its own colour. `test/favicon.test.ts` builds the site and requires the title, the wordmark, the licence line and the favicon link on every page.
 
 ### Tabs and MDX
 
