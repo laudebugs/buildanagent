@@ -96,6 +96,29 @@ describe("the build workflows", { skip }, () => {
   }
 });
 
+describe("the docs' browser checks", { skip }, () => {
+  test("docs-build installs the pinned Chrome, checks its version and runs check:browser, all before the upload", () => {
+    const build = BUILDS.docs;
+    assert.deepEqual(build.permissions, { contents: "read" });
+    assert.doesNotMatch(JSON.stringify(build), /secrets\./);
+    const all = steps(build.jobs.build);
+    const index = (find) => all.findIndex(find);
+    const chrome = index((step) => step.uses === "browser-actions/setup-chrome@v2.2.0");
+    const version = index((step) => step.name === "Chrome is the pinned build");
+    const checks = index((step) => step.run === "pnpm --filter @buildanagent/docs check:browser");
+    const built = index((step) => step.run === "pnpm --filter @buildanagent/docs build");
+    const upload = index((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    assert.ok(built !== -1 && chrome !== -1 && version !== -1 && checks !== -1 && upload !== -1, "every step is there");
+    assert.ok(built < chrome && chrome < version && version < checks && checks < upload, "in that order");
+    assert.deepEqual(all[chrome].with, { "chrome-version": "157.0.8103.78", "install-dependencies": true });
+    assert.equal(all[chrome].id, "chrome");
+    assert.match(all[version].run, /test "\$version" = "Google Chrome for Testing 157\.0\.8103\.78"/);
+    for (const step of [all[version], all[checks]]) {
+      assert.deepEqual(step.env, { CHROME_PATH: `\${{ steps.chrome.outputs.chrome-path }}` });
+    }
+  });
+});
+
 describe("the pull-request-closed workflows", { skip }, () => {
   for (const [name, workflow] of Object.entries(CLOSED)) {
     test(`${name}-pr-closed runs on a closed pull request, holds nothing and runs no action`, () => {
