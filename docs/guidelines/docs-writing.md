@@ -30,7 +30,7 @@ Draft with `/anthropic-skills:writing` and review with `/anthropic-skills:writin
 ## Show code only from tested files
 
 - **MUST:** put a sentence that says what the code does before every code block.
-- **MUST:** a code block of more than five lines comes from a tested example file, which [examples.md](examples.md) governs, so the docs never show code that no longer runs. Until the first `examples/` folder exists, a README may show a longer block; [Known gaps](README.md#known-gaps) tracks it.
+- **MUST:** a code block of more than five lines comes from a tested example file, which [examples.md](examples.md) governs, so the docs never show code that no longer runs. Until the first `examples/` folder exists, a README may show a longer block; [Known gaps](README.md#known-gaps) tracks it. One other kind of file may fill a longer block on a docs page: a package's `AGENTS.md` snippet, `packages/<pkg>/docs/agents-snippet.md`, shown through a `file=` fence. A snippet holds Markdown instructions for a user's coding agent, not code to run, so no test can run it. Instead, `apps/docs/test/agent-snippets.test.ts` checks it: each snippet must make the same points as the page that shows it, name only its own package or one it installs, and name a real error code and the guide that explains it. No other file under `docs/` may fill a fence.
 - **MUST:** show a terminal session only from a transcript, a file under `packages/<pkg>/transcripts/` that a test in that package re-runs and compares with the command's real output. The docs test fails on any terminal-session fence that names no transcript: a `console` fence, or a shell fence with a line that starts with a `$ ` prompt.
 
 ## Write problems from the symptom the reader sees

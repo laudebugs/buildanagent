@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { headOf, markdownUnder } from "./docs-index.mjs";
 import { prose, slugify } from "./markdown-text.mjs";
 import { IDS, readmeProblems } from "./reader-rules.mjs";
 
@@ -373,6 +374,47 @@ export function metadataProblems(packageDir) {
   return found;
 }
 
+/** The entries a published package's `files` must list for its docs folder, and nothing wider under `docs/`. */
+export const DOCS_FILES = ["docs/INDEX.md", "docs/agents-snippet.md", "docs/guides"];
+
+/** The guides a package ships, `[{ file, title }]`, with `file` relative to the package's folder, sorted. */
+export function shippedGuides(packageDir) {
+  const dir = path.join(packageDir, "docs", "guides");
+  return markdownUnder(dir).map((file) => ({
+    file: `docs/guides/${file}`,
+    title: headOf(readFileSync(path.join(dir, ...file.split("/")), "utf8")).title,
+  }));
+}
+
+/**
+ * Lists what keeps a published package from shipping its docs folder: a `files` list without the three docs entries,
+ * or with a wider one such as `docs`, which would ship the folder's unshipped sources; a `prepack` that doesn't write
+ * the version stamp; a missing snippet; and no guides.
+ */
+export function docsProblems(packageDir) {
+  const manifest = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));
+  const files = manifest.files ?? [];
+  const found = [];
+  for (const entry of DOCS_FILES) if (!files.includes(entry)) found.push(`package.json files lacks ${entry}`);
+  const wider = files.filter((entry) => /^docs(?:\/|$)/.test(entry) && !DOCS_FILES.includes(entry));
+  for (const entry of wider) found.push(`package.json files lists ${entry}, wider than the docs entries`);
+  if (!/(?:^|&&\s*)node \.\.\/\.\.\/scripts\/write-docs-index\.mjs(?:\s*&&|$)/.test(manifest.scripts?.prepack ?? ""))
+    found.push("package.json prepack doesn't run scripts/write-docs-index.mjs");
+  if (!existsSync(path.join(packageDir, "docs", "agents-snippet.md"))) found.push("docs/agents-snippet.md is missing");
+  if (shippedGuides(packageDir).length === 0)
+    found.push("docs/guides holds no guide: run the docs app's guides script");
+  return found;
+}
+
+/**
+ * Lists the shipped docs that the llms.txt text `llms` fails to link: the index, the snippet or a guide, so an agent
+ * that starts from llms.txt finds every one. `checkPackage()` runs it on the committed llms.txt.
+ */
+export function llmsDocsProblems(packageDir, llms) {
+  const wanted = ["docs/INDEX.md", "docs/agents-snippet.md", ...shippedGuides(packageDir).map(({ file }) => file)];
+  return wanted.filter((file) => !llms.includes(`](${file})`)).map((file) => `llms.txt doesn't link ${file}`);
+}
+
 /** GitHub's heading anchor: `slugify`'s slug (imported from `./markdown-text.mjs`), with `-1`, `-2` … for a repeat. */
 export function headingAnchors(markdown) {
   const counts = new Map();
@@ -409,9 +451,10 @@ function exportLine(item) {
 }
 
 /**
- * Renders the package's llms.txt (llmstxt.org): its name, its description, an index of the README's sections, and
- * every public export of every entry point with the first sentence of its TSDoc. Links are relative to the package
- * folder, where npm ships README.md beside llms.txt, so the file names no branch and no version.
+ * Renders the package's llms.txt (llmstxt.org): its name, its description, an index of the README's sections, the
+ * docs folder it ships (the version-stamped index, the AGENTS.md snippet and each guide), and every public export of
+ * every entry point with the first sentence of its TSDoc. Links are relative to the package folder, where npm ships
+ * README.md and docs/ beside llms.txt, so the file names no branch and no version.
  */
 export function renderLlmsTxt({ packageDir, readme, entries }) {
   const manifest = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));
@@ -429,12 +472,18 @@ export function renderLlmsTxt({ packageDir, readme, entries }) {
     "",
     `> ${manifest.description}`,
     "",
-    "The sections of README.md and every public export, generated from this package's README and declaration files " +
-      "in the same commit as its code.",
+    "The sections of README.md, the guides in docs/ and every public export, generated from this package's README, " +
+      "guides and declaration files in the same commit as its code.",
     "",
     "## Docs",
     "",
     ...sections,
+    "",
+    "## Guides",
+    "",
+    "- [The guides for this version, with the version they describe](docs/INDEX.md)",
+    "- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)",
+    ...shippedGuides(packageDir).map(({ file, title }) => `- [${title.replace(/[[\]]/g, "\\$&")}](${file})`),
     ...exports,
     "",
   ].join("\n");
@@ -460,6 +509,10 @@ export function checkPackage(packageDir, config) {
     }),
     ...experimentalViolations(own),
     ...metadataProblems(packageDir),
+    ...docsProblems(packageDir),
+    ...(existsSync(path.join(packageDir, "llms.txt"))
+      ? llmsDocsProblems(packageDir, readFileSync(path.join(packageDir, "llms.txt"), "utf8"))
+      : []),
     ...readmeProblems(readme).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];

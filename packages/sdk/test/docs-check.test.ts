@@ -8,10 +8,12 @@ import {
   checkPackage,
   codeBlocks,
   declarationExports,
+  docsProblems,
   documentedNames,
   experimentalViolations,
   exportsOf,
   headingAnchors,
+  llmsDocsProblems,
   metadataProblems,
   missingNames,
   typecheckBlocks,
@@ -257,4 +259,41 @@ test("the metadata check flags a description that holds an internal id", () => {
 
 test("the SDK's own metadata passes the check", () => {
   assert.deepEqual(metadataProblems(PACKAGE_DIR), []);
+});
+
+const withDocs = (manifest: object, files: Record<string, string>, check: (dir: string) => void) =>
+  withManifest(manifest, (dir) => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), text);
+    }
+    check(dir);
+  });
+
+test("the docs check flags a package that doesn't ship its docs folder", () => {
+  withDocs({ files: ["dist", "docs"], scripts: { prepack: "pnpm run build" } }, {}, (dir) => {
+    assert.deepEqual(docsProblems(dir), [
+      "package.json files lacks docs/INDEX.md",
+      "package.json files lacks docs/agents-snippet.md",
+      "package.json files lacks docs/guides",
+      "package.json files lists docs, wider than the docs entries",
+      "package.json prepack doesn't run scripts/write-docs-index.mjs",
+      "docs/agents-snippet.md is missing",
+      "docs/guides holds no guide: run the docs app's guides script",
+    ]);
+  });
+});
+
+test("the docs check passes a package that ships its index, snippet and guides", () => {
+  const manifest = {
+    files: ["dist", "docs/INDEX.md", "docs/agents-snippet.md", "docs/guides"],
+    scripts: { prepack: "pnpm run build && node ../../scripts/write-docs-index.mjs" },
+  };
+  const files = { "docs/agents-snippet.md": "## x\n", "docs/guides/a/b.md": "# B\n\nText.\n" };
+  withDocs(manifest, files, (dir) => {
+    assert.deepEqual(docsProblems(dir), []);
+    const llms = "- [i](docs/INDEX.md)\n- [s](docs/agents-snippet.md)\n";
+    assert.deepEqual(llmsDocsProblems(dir, llms), ["llms.txt doesn't link docs/guides/a/b.md"]);
+    assert.deepEqual(llmsDocsProblems(dir, `${llms}- [b](docs/guides/a/b.md)\n`), []);
+  });
 });

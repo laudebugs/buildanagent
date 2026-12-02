@@ -89,6 +89,7 @@ export function topics(apis: readonly ApiTopic[]): Topic[] {
           items: [
             { label: "Test with ScriptedModel", slug: "testing/scripted-model" },
             { label: "Keep tests offline", slug: "testing/offline" },
+            { label: "Use with a coding agent", slug: "start/coding-agents" },
           ],
         },
         {

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
-// @ts-expect-error: the check script is plain JavaScript and ships no types.
-import { blocksNotFromExamples, checkPackage, declarationExports } from "../../../scripts/package-docs.mjs";
+import {
+  blocksNotFromExamples,
+  checkPackage,
+  declarationExports,
+  // @ts-expect-error: the check script is plain JavaScript and ships no types.
+} from "../../../scripts/package-docs.mjs";
 // @ts-expect-error: the check script is plain JavaScript and ships no types.
 import { CONFIG, PACKAGE_DIR } from "../scripts/docs-check.mjs";
 
