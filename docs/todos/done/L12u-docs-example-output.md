@@ -65,7 +65,7 @@ Show readers what an example prints or returns, next to its code. Today no docs 
 ## Tests
 
 - `apps/docs/test/example-output.test.ts`: the attribute's rules, the plugin's rendering and errors, the twin rule, and the built page, twin and `llms-full.txt`.
-- The example tests of the six packages: `packages/gateway/test/book-examples.test.ts`, `packages/sdk/test/examples.test.ts`, `packages/agent-safety/test/examples.test.ts`, `packages/protocol/test/examples.test.ts`, `packages/harness/test/examples/quick-start.test.ts` and `sandbox-fake.test.ts`, and `packages/cli/test/examples.test.ts`.
+- The example tests of the six packages: `packages/gateway/test/book-examples.test.ts`, `packages/sdk/test/examples.test.ts`, `packages/agent-safety/test/example-output.test.ts` (kept out of the workerd suite, because it reads files from disk), `packages/protocol/test/examples.test.ts`, `packages/harness/test/examples/quick-start.test.ts` and `sandbox-fake.test.ts`, and `packages/cli/test/examples.test.ts`.
 
 ## Docs to update
 

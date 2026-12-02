@@ -8,7 +8,6 @@ import { testSigner } from "@buildanagent/agent-safety/testing";
 import { customProvider } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { test } from "vitest";
-import { checkExampleOutput } from "../../../scripts/example-output.js";
 import { pauseForApproval, refusalBeforeRun } from "../examples/approval-check.js";
 import { cappedAnswer } from "../examples/capped-answer.js";
 import { declinedRefund, refund } from "../examples/outcome-tool.js";
@@ -293,24 +292,4 @@ test("the quick start's run asks twice and gets the same text twice from one req
   assert.equal(first, second);
   assert.match(first, /^The refund_create call took effect\./);
   assert.equal(payments.keys.length, 1);
-});
-
-// The docs show what these examples return beside their code, so each output is compared with its file in
-// examples/output/ (scripts/example-output.ts).
-test("the quick start's two refund texts are the output its page shows", async () => {
-  const texts = await refundTwice(quickPayments());
-  checkExampleOutput(new URL("../examples/output/quick-start.txt", import.meta.url), texts.join("\n"));
-});
-
-test("the quick start's declined refund text is the output its page shows", async () => {
-  const input = { orderId: "o-42", amountCents: 1250 };
-  const rendered = await refundTool(memoryEffectStore(), quickScope("call-1"), quickPayments(true), input);
-  checkExampleOutput(new URL("../examples/output/quick-start-declined.txt", import.meta.url), rendered.text);
-});
-
-test("the declined outcome, with the defaults writeOutcome() filled in, is the output the outcomes page shows", () => {
-  checkExampleOutput(
-    new URL("../examples/output/outcome-tool.txt", import.meta.url),
-    JSON.stringify(declinedRefund(), null, 2),
-  );
 });
