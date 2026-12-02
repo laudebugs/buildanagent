@@ -7,7 +7,7 @@
 import { Agent, type InputGuardrail, InputGuardrailTripwireTriggered, RunState, tool } from "@openai/agents";
 import { assistantMessage, functionCall, ScriptedModel } from "@openai/agents/testing";
 import { z } from "zod";
-import { check, runner } from "./lib/check.ts";
+import { check, onBadReply, runner } from "./lib/check.ts";
 
 const executed: string[] = [];
 const lookupCustomer = tool({
@@ -66,21 +66,27 @@ const model = new ScriptedModel([
   [assistantMessage(JSON.stringify({ category: "bug", priority: "high", summary: "Checkout returns 500." }))],
 ]);
 const agent = triageAgent(model);
-const first = await runner.run(agent, "Customer user@example.com says checkout fails with a 500. Triage it.");
-check(first.interruptions.length === 1 && first.interruptions[0].name === "escalate", "escalation pauses for approval");
-const state = await RunState.fromString(agent, JSON.stringify(first.state));
-state.reject(first.interruptions[0]);
-const done = await runner.run(agent, state);
+// A reply that fails the schema, calls a tool the agent lacks or sends bad arguments throws ModelBehaviorError;
+// onBadReply turns it into undefined, so the checks report it.
+const first = await runner
+  .run(agent, "Customer user@example.com says checkout fails with a 500. Triage it.")
+  .catch(onBadReply);
+const pending = first?.interruptions[0]; // undefined if the model never asked to escalate
+check(first?.interruptions.length === 1 && pending?.name === "escalate", "escalation pauses for approval");
+const state = first === undefined ? undefined : await RunState.fromString(agent, JSON.stringify(first.state));
+if (state !== undefined && pending !== undefined) state.reject(pending);
+// A run that never paused has already ended, so its result is the one to check.
+const done = state === undefined || pending === undefined ? first : await runner.run(agent, state).catch(onBadReply);
 check(
-  JSON.stringify(executed) === JSON.stringify(["lookup_customer"]),
+  pending !== undefined && JSON.stringify(executed) === JSON.stringify(["lookup_customer"]),
   "lookup ran and the rejected escalation never did",
 );
 check(
-  typeof done.finalOutput?.summary === "string" && done.finalOutput.summary.length > 0,
+  typeof done?.finalOutput?.summary === "string" && done.finalOutput.summary.length > 0,
   "the run ends with a typed triage result",
 );
 check(
-  done.finalOutput?.category === "bug" && done.finalOutput.priority === "high",
+  done?.finalOutput?.category === "bug" && done.finalOutput.priority === "high",
   "the triage result is the script's bug, high",
   { script: true },
 );
@@ -95,4 +101,4 @@ try {
   blocked = e instanceof InputGuardrailTripwireTriggered;
 }
 check(blocked && guardedModel.calls.length === 0, "the input guardrail blocks injection before any model call");
-console.log("triage:", JSON.stringify(done.finalOutput));
+console.log("triage:", JSON.stringify(done?.finalOutput));

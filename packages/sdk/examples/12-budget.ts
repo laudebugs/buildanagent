@@ -39,12 +39,15 @@ const spent = result.cost.total; // book:note record-actual
 
 // #region refuse
 // The second call fits the budget alone, but not on top of what the first call already spent.
-if (result.stopReason !== "budget") throw new Error(`expected a budget stop, got ${result.stopReason}`);
-const { spentUsd, projectedUsd } = result; // book:note numbers
-check(projectedUsd < BUDGET_USD, `a call that fits the budget alone ($${projectedUsd}) is refused ...`, {
-  script: true,
-});
-check(spentUsd + projectedUsd > BUDGET_USD, `... because $${spentUsd} is already spent`, { script: true });
+check(result.stopReason === "budget", "the run stops on the budget", { script: true });
+// In a playground run on a local model check() only records, so a run that ended otherwise skips the numbers it lacks.
+if (result.stopReason === "budget") {
+  const { spentUsd, projectedUsd } = result; // book:note numbers
+  check(projectedUsd < BUDGET_USD, `a call that fits the budget alone ($${projectedUsd}) is refused ...`, {
+    script: true,
+  });
+  check(spentUsd + projectedUsd > BUDGET_USD, `... because $${spentUsd} is already spent`, { script: true });
+}
 check(adapter.calls.length === 1, "the refused call never reached the model", { script: true }); // book:note refused
 // #endregion
 
@@ -53,16 +56,19 @@ check(adapter.calls.length === 1, "the refused call never reached the model", { 
 // for the 30 characters of tool result added since (at 2.5 characters a token). It prices all of them at the dearest
 // input rate, the 1-hour cache write's $4, and adds the 500-token answer limit at $10.
 const nanos = (usd: number) => Math.round(usd * 1_000_000_000);
-check(
-  spent === spentUsd && nanos(spentUsd) === 20 * 2_000 + 3_960 * 2_500 + 30 * 10_000,
-  "the spend is the first call's catalog price",
-  { script: true },
-);
-check(
-  nanos(projectedUsd) === 4_022 * 4_000 + MAX_OUTPUT_TOKENS * 10_000,
-  "the projection is the worst case for the next call",
-  { script: true },
-);
+if (result.stopReason === "budget") {
+  const { spentUsd, projectedUsd } = result;
+  check(
+    spent === spentUsd && nanos(spentUsd) === 20 * 2_000 + 3_960 * 2_500 + 30 * 10_000,
+    "the spend is the first call's catalog price",
+    { script: true },
+  );
+  check(
+    nanos(projectedUsd) === 4_022 * 4_000 + MAX_OUTPUT_TOKENS * 10_000,
+    "the projection is the worst case for the next call",
+    { script: true },
+  );
+}
 check(result.steps === 1, "the run made one model call", { script: true });
 
 // The same run with no cap sends the second call, so the cap is what stopped the first run.

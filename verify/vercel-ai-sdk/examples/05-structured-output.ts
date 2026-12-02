@@ -13,15 +13,23 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
 
 {
   const { model, requests } = scripted([JSON.stringify({ category: "billing", urgent: true })]);
-  // #region output-object
-  const result = await generateText({
-    model,
-    output: Output.object({ schema, name: "triage", description: "Ticket triage" }), // book:note output
-    prompt: "I was charged twice!",
-  });
-  const out: { category: "billing" | "bug" | "other"; urgent: boolean } = result.output; // book:note typed
-  // #endregion
-  check(out.category === "billing" && out.urgent, "result.output is the parsed, typed object", { script: true });
+  // A reply that is not JSON, or does not fit the schema, makes generateText throw; "the reply parses" reports it.
+  let parsed: z.infer<typeof schema> | undefined;
+  try {
+    // #region output-object
+    const result = await generateText({
+      model,
+      output: Output.object({ schema, name: "triage", description: "Ticket triage" }), // book:note output
+      prompt: "I was charged twice!",
+    });
+    const out: { category: "billing" | "bug" | "other"; urgent: boolean } = result.output; // book:note typed
+    // #endregion
+    parsed = out;
+  } catch (error) {
+    if (!NoObjectGeneratedError.isInstance(error)) throw error;
+  }
+  check(parsed !== undefined, "the reply parses into result.output");
+  check(parsed?.category === "billing" && parsed.urgent, "result.output is the parsed, typed object", { script: true });
   const fmt = requests[0].responseFormat;
   check(fmt?.type === "json" && fmt.name === "triage", "the request asks for JSON with the schema's name");
   check(JSON.stringify(fmt?.schema).includes('"urgent"'), "the request carries the JSON Schema");
@@ -43,9 +51,9 @@ const schema = z.object({ category: z.enum(["billing", "bug", "other"]), urgent:
 {
   const lookup = tool({ inputSchema: z.object({}), execute: async () => "x" });
   const { model } = scripted([{ tools: [{ name: "lookup", input: {} }] }]);
-  const result = await generateText({ model, tools: { lookup }, output: Output.object({ schema }), prompt: "?" });
   let error: unknown;
   try {
+    const result = await generateText({ model, tools: { lookup }, output: Output.object({ schema }), prompt: "?" });
     void result.output;
   } catch (e) {
     error = e;

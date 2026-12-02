@@ -207,7 +207,7 @@ The chapter's Key points section restates claims the sections above already back
 | 152 | Our gateway judges every reasoning block against the model it is about to send to and drops each foreign signature. | § Reasoning replays only on the model that wrote it | ✅ | § Reasoning; rows 68 and 70, for the judgment against the target model and the dropped foreign blocks |
 | 153 | Every message carries its cost, and the total is unknown, never zero, when the price is unknown. | § Every message carries its cost | ✅ | § Cost; rows 84 and 85, for the cost on each message and the total that is `null`, never zero |
 | 154 | In our loop, the budget adds the next call's worst case to what the run has spent and ends the run without sending the call if the sum passes the cap. | § Every message carries its cost | ✅ | § Cost; rows 89, 90 and 133. Rows 89 and 90 for the pre-call projection and the stop, row 133 for `run()` making the check. The chapter says "our loop"; the bullet keeps that scope |
-| 155 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✅ | `packages/sdk/examples/12-budget.ts`: all seven checks carry the mark; the stop needs the scripted usage of 3,960 cache-write tokens on the first call, and the example throws `expected a budget stop` otherwise |
+| 155 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✏️ | Corrected by row 162: since T92a the example has eight marked checks and records the stop as a check in place of the throw. `packages/sdk/examples/12-budget.ts`: all seven checks carry the mark; the stop needs the scripted usage of 3,960 cache-write tokens on the first call, and the example throws `expected a budget stop` otherwise |
 
 ## Exercises reworded for the playground (T86b, 2026-11-30)
 
@@ -220,11 +220,17 @@ The chapter's Key points section restates claims the sections above already back
 | 160 | Exercise 3 keeps its text and splits into three paragraphs; its answers rest on the rows it already had | § Exercises, 3 | ✅ | Rows 31, 35, 38, 74, 85 and 103; no claim of the exercise changed |
 | 161 | In a clone, `pnpm test` in `verify/vercel-ai-sdk` runs the example, and `git checkout -- verify/vercel-ai-sdk` from the repository root restores the example and its transcript | § Exercises, 1 and 2 | ✅ | Row 109; `verify/vercel-ai-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`. Reset file in the playground: `tools.md` row 172 |
 
+## Code outside a check runs to the end (T92a, 2026-12-01)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 162 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✅ | Corrects row 155's source after T92a. `packages/sdk/examples/12-budget.ts` now records the stop as a marked check, "the run stops on the budget", in place of the line that threw `expected a budget stop`, and reads `spentUsd` and `projectedUsd` only after a budget stop; all eight checks carry the mark |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 137 |
-| ✏️ corrected | 13 |
+| ✏️ corrected | 14 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 161 |
+| Total | 162 |

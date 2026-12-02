@@ -59,8 +59,12 @@ check(paused.stopReason === "awaiting_approval", "the run waits for a person bef
 check(escalations.length === 0, "no escalation before approval"); // book:note side-effect
 const callsBeforeApproval = adapter.calls.length;
 const [request] = paused.stopReason === "awaiting_approval" ? paused.pending : [];
-const resolutions = [{ requestId: request?.id ?? "", decision: "allow" as const }];
-const done = await continueRun(paused.context, { ...options, resolutions }).result;
+// A run that did not pause has no request to approve, so it is not resumed and the checks below read it as it ended.
+const done =
+  request === undefined
+    ? paused
+    : await continueRun(paused.context, { ...options, resolutions: [{ requestId: request.id, decision: "allow" }] })
+        .result;
 check([...escalations].length === 1 && escalations[0] !== "", "after approval the escalation runs exactly once");
 check(done.stopReason === "done" && done.output?.category === "bug", "the run returns a typed triage record");
 check(adapter.calls[0]?.context.system === SYSTEM, "the instructions arrive as the system prompt");

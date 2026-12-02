@@ -101,19 +101,19 @@
     },
     {
       "kind": "check",
-      "line": 60,
+      "line": 61,
       "message": "the MCP result goes back to the model",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 63,
+      "line": 66,
       "message": "the loop completes with the model's answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 64,
+      "line": 67,
       "message": "the loop completes with the scripted answer",
       "pass": true
     }

@@ -57,9 +57,12 @@ try {
     received.includes("initialize") && received.includes("tools/call"), // book:note handshake
     "the client initialises, then sends tools/call",
   );
-  check(JSON.stringify(requests[1].prompt).includes("order A-1: shipped"), "the MCP result goes back to the model", {
-    script: true,
-  });
+  const followUp = requests[1]?.prompt;
+  check(
+    followUp !== undefined && JSON.stringify(followUp).includes("order A-1: shipped"),
+    "the MCP result goes back to the model",
+    { script: true },
+  );
   check(result.text.length > 0, "the loop completes with the model's answer");
   check(result.text === "Your order shipped.", "the loop completes with the scripted answer", { script: true });
 } finally {

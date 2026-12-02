@@ -249,7 +249,7 @@ const COPIES = [
     "verify/vercel-ai-sdk/examples/lib/check.ts",
     ["defaultUsage", "content", "scripted", "systemText", "toolNames"],
   ],
-  ["openai-agents-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["runner"]],
+  ["openai-agents-check.ts", "verify/openai-agents-sdk/examples/lib/check.ts", ["runner", "onBadReply"]],
   ["langchain-check.ts", "verify/langchain/examples/lib/check.ts", ["kind", "text"]],
   ["frame-check.ts", "verify/google-adk/examples/lib/check.ts", ["check"]],
   [

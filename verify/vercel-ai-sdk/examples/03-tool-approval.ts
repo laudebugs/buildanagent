@@ -54,9 +54,9 @@ async function decide(approved: boolean) {
 {
   const { second, executed, requests } = await decide(false);
   check(executed.length === 0, "denied by the user: the tool never runs");
-  const toolMsg = requests[1].prompt.find((m) => m.role === "tool");
+  const toolMsg = requests[1]?.prompt.find((m) => m.role === "tool");
   check(
-    JSON.stringify(toolMsg).includes("execution-denied"),
+    toolMsg !== undefined && JSON.stringify(toolMsg).includes("execution-denied"),
     "denied by the user: the model sees an execution-denied result",
   );
   check(second.text.length > 0, "denied by the user: the model can still answer");

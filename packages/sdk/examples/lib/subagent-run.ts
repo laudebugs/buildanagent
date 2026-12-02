@@ -36,7 +36,7 @@ interface SubagentRun {
 /** Checks what the orchestrator saw of the subagent, and what each model was offered. */
 function checkIsolation({ lead, research, sources, summary }: SubagentRun) {
   // The orchestrator's second request holds the summary as the tool's output, and nothing else from the subagent.
-  const second = JSON.stringify(lead.adapter.calls[1]?.context.messages);
+  const second = JSON.stringify(lead.adapter.calls[1]?.context.messages ?? []);
   check(
     second.includes(summary),
     "the subagent's summary enters the orchestrator's transcript as the research call's result",
@@ -48,7 +48,7 @@ function checkIsolation({ lead, research, sources, summary }: SubagentRun) {
       !Object.values(sources).some((source) => second.includes(source)),
     "the subagent's tool calls and the sources it read never enter the orchestrator's transcript",
   );
-  const researchRequest = JSON.stringify(research.adapter.calls[2]?.context.messages);
+  const researchRequest = JSON.stringify(research.adapter.calls[2]?.context.messages ?? []);
   check(
     Object.values(sources).every((source) => researchRequest.includes(source)),
     "the subagent read both sources in its own context",
