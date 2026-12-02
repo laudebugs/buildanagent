@@ -31,8 +31,11 @@ check(first.interruptions.length === 1 && executed.length === 0, "the run pauses
 const saved = JSON.stringify(first.state);
 const edited = saved.replaceAll('\\"orderId\\":\\"A-1\\"', '\\"orderId\\":\\"Z-9\\"'); // book:note edit
 const state = await RunState.fromString(agent, edited);
-state.approve(state.getInterruptions()[0]); // book:note approve
-await runner.run(agent, state);
+const pending = state.getInterruptions()[0]; // undefined if the model answered without asking for a refund
+if (pending !== undefined) {
+  state.approve(pending); // book:note approve
+  await runner.run(agent, state);
+}
 // #endregion
 check(JSON.stringify(executed) === '["Z-9"]', "the refund runs for the edited order, not the one the reviewer saw", {
   script: true,

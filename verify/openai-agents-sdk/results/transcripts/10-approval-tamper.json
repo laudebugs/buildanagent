@@ -53,7 +53,7 @@
     },
     {
       "kind": "request",
-      "line": 35,
+      "line": 37,
       "model": "model-1",
       "repeated": 1,
       "messages": [
@@ -88,7 +88,7 @@
     },
     {
       "kind": "response",
-      "line": 35,
+      "line": 37,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -103,7 +103,7 @@
     },
     {
       "kind": "check",
-      "line": 37,
+      "line": 40,
       "message": "the refund runs for the edited order, not the one the reviewer saw",
       "pass": true
     }
