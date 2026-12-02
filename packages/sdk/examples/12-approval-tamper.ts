@@ -22,7 +22,7 @@ const CALL = {
   content: [{ type: "tool_call" as const, callId: "call-1", name: "issue_refund", input: { orderId: "A-1" } }],
 };
 
-/** Pauses at the refund for A-1 and returns what a store would keep: the context, as JSON. */
+/** Pauses at the refund for A-1 and returns what a store would keep: the context, as JSON, and the request, if any. */
 async function pause() {
   const { model } = scripted([CALL]);
   const first = await run({
@@ -34,7 +34,8 @@ async function pause() {
     signer: signer(),
   }).result;
   check(first.stopReason === "awaiting_approval" && refunded.length === 0, "the run pauses before the refund");
-  return { request: first.pending[0], saved: JSON.stringify(first.context) };
+  const request = first.stopReason === "awaiting_approval" ? first.pending[0] : undefined;
+  return { request, saved: JSON.stringify(first.context) };
 }
 
 /** Resumes `context` with an allow for `requestId`, and returns the events and the result. */
@@ -56,9 +57,11 @@ async function resume(context: Context, requestId: string) {
   return { events, result };
 }
 
-{
-  const { request, saved } = await pause();
-  check(request !== undefined, "the pause has a request");
+const paused = await pause();
+check(paused.request !== undefined, "the pause has a request, which every edit below needs");
+// A run that did not pause has no request to edit or answer, so the edits are skipped.
+if (paused.request !== undefined) {
+  const { request, saved } = paused;
   // #region tamper
   // Whoever stores the context can change it before the answer arrives.
   const edited = JSON.parse(saved.replaceAll('"orderId":"A-1"', '"orderId":"Z-9"')); // book:note edit
@@ -94,6 +97,7 @@ async function resume(context: Context, requestId: string) {
 {
   refunded.length = 0;
   const { request, saved } = await pause();
-  const control = await resume(JSON.parse(saved), request?.id ?? "");
-  check(control.events.length === 0 && JSON.stringify(refunded) === '["A-1"]', "unedited: the approval runs A-1");
+  // A run that did not pause is not resumed, so the check finds no refund.
+  const control = request === undefined ? undefined : await resume(JSON.parse(saved), request.id);
+  check(control?.events.length === 0 && JSON.stringify(refunded) === '["A-1"]', "unedited: the approval runs A-1");
 }

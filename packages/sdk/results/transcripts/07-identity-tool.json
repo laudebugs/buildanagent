@@ -196,37 +196,37 @@
     },
     {
       "kind": "check",
-      "line": 69,
+      "line": 77,
       "message": "the result holds the signed-in customer's record",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 70,
+      "line": 78,
       "message": "the other customer's record never reaches the model",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 71,
+      "line": 79,
       "message": "the next request's run read its own session's customer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 72,
+      "line": 80,
       "message": "the first request's customer never reaches the second request",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 85,
+      "line": 93,
       "message": "the app data reaches none of Ada's requests",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 85,
+      "line": 93,
       "message": "the app data reaches none of Bob's requests",
       "pass": true
     }
