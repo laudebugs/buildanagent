@@ -31,6 +31,13 @@
 /reference/changelog-2/
 /reference/changelog/
 /reference/cli/
+/reference/error-codes/
+/reference/error-codes/agent-safety/
+/reference/error-codes/cli/
+/reference/error-codes/gateway/
+/reference/error-codes/harness/
+/reference/error-codes/protocol/
+/reference/error-codes/sdk/
 /reference/gateway/
 /reference/glossary/
 /reference/harness/

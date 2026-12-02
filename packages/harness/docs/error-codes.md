@@ -1,0 +1,487 @@
+## `sandbox_unavailable`
+
+**What happened.** A sandbox backend could not start, so no command or file call ran.
+
+**Why.** The message names the backend and the reason it cannot run, such as a missing runtime or a service that is down. This is a `SandboxUnavailableError`.
+
+**Fix.** Install or start what the message names, such as the Docker daemon, or pick a backend this host supports. A conformance run reports a backend in this state as skipped.
+
+## `sandbox_denied`
+
+**What happened.** The sandbox policy refused a file read, a file write or a network request.
+
+**Why.** The target is outside the policy's allowed roots, or the host is not on its allow list. The error carries a `denial` with the kind (`filesystem_read`, `filesystem_write` or `network`), the target and the reason. This is a `SandboxDeniedError`. The built-in tools return it to the model as an error result.
+
+**Fix.** Read `denial` to see what was refused. If the model should reach it, widen the policy's `readRoots`, `writeRoots` or network allow list. Otherwise let the model adapt to the refusal.
+
+## `sandbox_disposed`
+
+**What happened.** A call reached a sandbox that was already disposed.
+
+**Why.** The sandbox's `dispose()` ran earlier, and a policy mismatch disposes the sandbox too. A command still running when `dispose()` runs is rejected with this code too.
+
+**Fix.** Create a new sandbox for the next call, and do not use a handle after you dispose it. Wait for running commands before you dispose.
+
+## `sandbox_not_found`
+
+**What happened.** A sandbox file read named a file that does not exist.
+
+**Why.** The path has no file in the sandbox. The built-in tools turn it into an error result the model can read.
+
+**Fix.** Check the path and the working folder. Create the file first if the code should find it.
+
+## `sandbox_io_failed`
+
+**What happened.** A call to a sandbox failed for a reason that is neither a missing file nor a policy denial.
+
+**Why.** The hosted backend's own call failed: a command ran and exited with an error, the service could not be reached, or a sandbox could not be deleted. The message names the call, and `cause` holds the backend's error with secrets removed.
+
+**Fix.** Read `cause` and the message. Retry if the service was unreachable. For a sandbox that could not be deleted, delete it in the provider's dashboard, as the message says.
+
+## `sandbox_policy_mismatch`
+
+**What happened.** A backend gave back a sandbox whose policy differs from the one you asked for, and the harness refused it.
+
+**Why.** After it provisioned or resumed a sandbox, the harness read the policy back and found a difference. The error names the field, such as `network.allow`, but not the host, so a message never leaks one. The sandbox is disposed. This is a `SandboxPolicyMismatchError`.
+
+**Fix.** Check that the backend supports every part of the policy you set. Use a policy the backend can enforce, or a different backend.
+
+## `sandbox_unsupported`
+
+**What happened.** A sandbox was asked to do something its backend cannot do.
+
+**Why.** The backend lacks the capability, such as resume, snapshot or pause, and the error names the capability and the backend's tier. This is a `SandboxUnsupportedError`.
+
+**Fix.** Choose a backend that supports the capability. A retry on the same backend gives the same error.
+
+## `sandbox_secret_unresolved`
+
+**What happened.** A hosted backend refused to start a sandbox because a secret its egress rules name does not exist.
+
+**Why.** An egress rule names a credential whose secret is not set on the backend. Starting the sandbox would send requests without the credential, so the backend starts none. This is a `SandboxSecretUnresolvedError`; the message names the secret and the credential.
+
+**Fix.** Create the secret on the backend under the name the message gives, then start the sandbox again.
+
+## `egress_denied`
+
+**What happened.** The egress proxy refused a request, or could not complete one.
+
+**Why.** The proxy records a refused fetch as a 403. A request is refused when it is not `https`, goes to an address literal such as `10.0.0.1`, or names a host and port that the allow list lacks. The proxy also throws it when it cannot reach the host, or when the upstream answers with a status HTTP does not define. The message gives the host and the reason.
+
+**Fix.** Use an `https` URL with a host name, and add the host and port to the allow list if the agent may reach it. See [the sandbox page](/harness/sandbox/).
+
+## `egress_secret_unresolved`
+
+**What happened.** A Vercel sandbox was not provisioned, because a credential an egress route names could not be read.
+
+**Why.** The host's `secret` function could not supply the credential, or what it supplied cannot be used as a header value. This is a `VercelSecretError`. The error names the credential and the reason, never its value.
+
+**Fix.** Make the credential available to the `secret` function, and give it a value that is valid in a header. Then provision the sandbox again.
+
+## `invalid_egress_options`
+
+**What happened.** An egress policy, route or allow list was refused before any sandbox started.
+
+**Why.** An entry cannot be used as written. An allow-list entry is not a host name such as `example.com` or `*.example.com`, or has a bad port. A route name is unusable or used twice. A route lacks its methods or its `secret` function, or carries its credential in a header that is not allowed. A git route uses a header other than `authorization`, methods other than `GET` and `POST`, or a host that is also on the allow list or in another route. A hosted backend that matches hosts as written refuses wildcards, upper case and ports.
+
+**Fix.** Read the message, which names the entry. Write hosts as plain lower-case names, and give each route a unique name, its methods and a `secret` function. See [the sandbox page](/harness/sandbox/).
+
+## `unsafe_sandbox_not_acknowledged`
+
+**What happened.** A sandbox that confines nothing was requested without an acknowledgement.
+
+**Why.** `noneSandbox()` runs commands on the host with no isolation, and an ablation config that picks sandbox `none` does the same. Both need `unsafe: true` to show the caller knows.
+
+**Fix.** Use a real sandbox. If you mean to run unconfined, for example in a throwaway test, pass `{ unsafe: true }`. See [the sandbox page](/harness/sandbox/).
+
+## `invalid_sandbox_options`
+
+**What happened.** A sandbox option, manifest or command was refused.
+
+**Why.** A setting cannot be used: a command is not a non-empty list of strings, an environment variable name is not a valid name, or a Docker sandbox has no image or an unusable `cpus` or `memoryMb`. A mounted folder has a comma or quote in its path or resolves to `/`. The message names the setting.
+
+**Fix.** Correct the setting the message names. Give Docker an image name, ideally pinned by digest, and mount a specific folder.
+
+## `invalid_spawn_env`
+
+**What happened.** `spawnEnv()` refused a name or value for a child process's environment.
+
+**Why.** A name or value cannot be part of a clean environment, or the name is protected. The names that would replace `PATH`, `HOME`, `TMPDIR` or `LANG`, or that change where a program reads code or settings, such as `NODE_OPTIONS` or `DYLD_INSERT_LIBRARIES`, are refused when a project's config sets them.
+
+**Fix.** Pick another name. Pass a protected name only through the host's `extra` option, which the host writes and accepts these names from.
+
+## `duplicate_tool`
+
+**What happened.** A tool registry refused a tool because its name is already taken.
+
+**Why.** A tool or an alias already holds the name, or an extension's tool has the name of a registered tool. This is a `DuplicateToolError`, and its `toolName` field names the tool. The message adds why.
+
+**Fix.** Rename the new tool, or remove the one that holds the name. Give each extension tool a unique name. See [extensions](/harness/extensions/).
+
+## `invalid_tool_registration`
+
+**What happened.** A tool registration or a registry option was refused.
+
+**Why.** A registration is unusable, such as a name that breaks the canonical rule or an unknown source. `toolSearchTool()` has no activated set or a `maxResults` under 1. `toolSearchInterceptors()` was used with a registry that does not hold the `tool_search` tool under that name.
+
+**Fix.** Read the message, which says what the registration lacks. Register `tool_search` under its own name before you add its interceptors.
+
+## `invalid_tool_options`
+
+**What happened.** The built-in tools refused their setup.
+
+**Why.** A workspace root or policy root is not an absolute path, or the sandbox policy has no `readRoots` and `writeRoots` for the tools to use.
+
+**Fix.** Pass absolute paths, and give the sandbox policy the roots the tools should read and write.
+
+## `invalid_permission_config`
+
+**What happened.** The permission setup was refused before any call.
+
+**Why.** An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. This is a `PermissionConfigError`. A quorum whose number of approvers is not a whole number of at least 1 throws this code too.
+
+**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Give a quorum a whole number of approvers. See [permissions](/harness/permissions/).
+
+## `invalid_lock_options`
+
+**What happened.** A session lock was refused its settings.
+
+**Why.** A lease, renewal interval or host name cannot be used. `leaseMs` and `renewMs` must be finite and above 0, and `renewMs` must be below the lease and within the timer limit. A host name long enough to push a file lock's record over 1 KiB fails too.
+
+**Fix.** Give `leaseMs` and `renewMs` plain numbers, with `renewMs` well under `leaseMs`, and a shorter host name.
+
+## `session_locked`
+
+**What happened.** The session has another writer, or this writer lost its lock.
+
+**Why.** Opening the session found a lock that another process or turn holds. A session that held the lock can also lose it and must then stop writing. Migrating or purging a session fails the same way. A server answers this to a client as a `locked` disposition.
+
+**Fix.** Wait for the other writer to finish. If the process that held the lock died, a lock outlives a crash only by its lease. When you know the writer is gone, `buildanagent session unlock <session> --force` removes the lock. Use it only then, because two writers in one log break it.
+
+## `session_read_only`
+
+**What happened.** A write was attempted on a session that was opened without a lock.
+
+**Why.** A session opened without a `lock` can read but never append. A write, such as a turn, needs the writer lock.
+
+**Fix.** Open the session with a lock if you mean to write to it. Keep the unlocked session for reading and replay.
+
+## `entry_not_found`
+
+**What happened.** An entry id is in no file of the session.
+
+**Why.** A call named an entry, as the point to branch from or as a compaction's first kept entry, that the session's files do not hold. The entry id is wrong, belongs to another session, or is off the path being rebuilt. A server reports it as invalid params.
+
+**Fix.** Check the id against the session's log, for example with the CLI's `sessions show`. Use an id from this session.
+
+## `unsupported_format`
+
+**What happened.** The harness cannot read or migrate a session log.
+
+**Why.** The log's format is not one this harness reads: its header names no format, no migration takes its version towards the current one, or the store cannot read the log as it was written.
+
+**Fix.**Open the log with a harness version that supports its format, or migrate it with a version that has the migration.
+
+## `invalid_turn_options`
+
+**What happened.** A turn was refused before it started, or a hook broke a rule in the middle of one.
+
+**Why.** The turn's options cannot be used. A tool allowlist names a tool that is not registered. A hook changed the model inside a turn. The session waits on tool calls that have no result, so another turn cannot start. Or a re-run starts from an entry that follows calls with no result.
+
+**Fix.** Read the message. Register the tool or fix the allowlist. Set `TurnOptions.model` for the next turn rather than changing the model in a hook. Resolve the waiting calls first, or pass `history`, and re-run from an entry that follows finished calls.
+
+## `invalid_context_options`
+
+**What happened.** A context policy was refused.
+
+**Why.** A setting cannot be used: `midTurnRatio` is not above 0 and below 1, `writeCapBytes` or `budgetTokens` is not a positive whole number, `mask.stepMessages` is below 1, or a `summarize` setting is out of range, such as a negative `capUsd`. The `write_cap` layer with no spill store fails too.
+
+**Fix.** Correct the setting the message names. Pass `spill`, or turn the layer off with `layers.write_cap: false`. See [context](/harness/context/).
+
+## `invalid_dispatcher_options`
+
+**What happened.** A dispatcher was refused its settings.
+
+**Why.** A setting cannot be used, such as a `queueSize` that is not a whole number of at least 1.
+
+**Fix.** Pass a whole number of 1 or more.
+
+## `invalid_transport_options`
+
+**What happened.** A transport was refused its settings.
+
+**Why.** A setting cannot be used. A WebSocket limit is not a whole number of at least 1. `writeTimeoutMs` is not a whole number from 1 to the timer limit, or `Infinity`. `identity.userId` is empty. Or the socket was not open when the transport took it.
+
+**Fix.** Fix the setting the message names, and hand the transport an open socket.
+
+## `spill_unavailable`
+
+**What happened.** A spill store could not write.
+
+**Why.** `fileSpillStore` needs Node's file system, and the runtime lacks it, as on a Worker.
+
+**Fix.** Use a spill store that fits the runtime, or run where Node's file system exists.
+
+## `invalid_extension`
+
+**What happened.** An extension, or the file that trusts projects, was refused.
+
+**Why.** An extension has no name or version, or two share a name. A project extension's module does not export one. The trust file is not a regular file, is writable by others, or is not a `{ "trusted": [paths] }` object.
+
+**Fix.** Give each extension a unique name and a version, and export one from the project module. Make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
+
+## `extension_hash_mismatch`
+
+**What happened.** A project extension does not match its entry in the lock file.
+
+**Why.** The extension's files hash differently from the lock file, the lock file does not list it, or a pinned extension is no longer in the project. The harness also throws it when the files changed after the process loaded them.
+
+**Fix.** If you changed the extension on purpose, review it and update the lock file. If you did not, treat the change as untrusted. Restart the process after an update.
+
+## `approval_not_pending`
+
+**What happened.** A resolution named a request that is not waiting.
+
+**Why.** No request with that id is waiting in this session, or the same request is answered twice in one resume.
+
+**Fix.** Answer each waiting request once, using ids from the pending list. A request that an earlier resume answered is no longer waiting.
+
+## `approval_unavailable`
+
+**What happened.** The harness has no signer, so it cannot check an approval, an escalation or a code call.
+
+**Why.** Approvals are signed and checked, and a harness made with no signer has nothing to check them with.
+
+**Fix.** Pass a `signer` when you create the harness. See [permissions](/harness/permissions/).
+
+## `sticky_refused`
+
+**What happened.** A sticky allowance was refused.
+
+**Why.** The allowance would cover an interpreter prefix or a secret, or the harness uses a custom approval policy. Under a quorum, one approver's click would skip the quorum on every later call, so the default policy is required.
+
+**Fix.** Give a one-time approval instead, or narrow the allowance to a specific command that holds no secret. Use the default policy if you want sticky allowances.
+
+## `approval_reuse_refused`
+
+**What happened.** An answer that covers later calls was refused.
+
+**Why.** The tool sets `approvalReuse` to a value that forbids a sticky or grouped answer, so each call needs a person.
+
+**Fix.** Approve each call on its own. Change the tool's `approvalReuse` only if reuse is safe for it.
+
+## `approver_is_requester`
+
+**What happened.** An approval was refused because the approver is the one who asked.
+
+**Why.** The resolution's `by` is the requester's id. The harness refuses self-approval.
+
+**Fix.** Have a different person approve the request.
+
+## `approval_refused`
+
+**What happened.** A signed request failed its check when it was resolved, so nothing ran and nothing was written.
+
+**Why.** A code call's or a sandbox escalation's request did not verify against its signer, or a classifier tried to approve an escalation. The message gives the check that failed.
+
+**Fix.** Ask again so the harness signs a new request, and approve that one.
+
+## `invalid_code_call`
+
+**What happened.** A code call or `Harness.invokeTool()` was given something it cannot run.
+
+**Why.** The tool is not in the registry, or a compensation names no call that ran. A code call's request must also be answered by itself, in a `resolve()` that answers nothing else.
+
+**Fix.** Call a registered tool, and answer a code call's request alone.
+
+## `invalid_escalation`
+
+**What happened.** An escalation or one of its calls was refused.
+
+**Why.** An approval policy is not `on-request`, `granular` or `never`. A granular policy has no rules, or a rule is unusable. Escalation rules are given to a policy that is not granular. There is no permission pipeline to decide a rerun again, or the escalation asks for an edge its table does not list.
+
+**Fix.** Read the message. Use one of the three policies, give a granular policy a non-empty list of rules, and create the escalation from the approvals `createApprovals()` made.
+
+## `invalid_key_store`
+
+**What happened.** A key store could not be used.
+
+**Why.** A key file or key secret is unreadable or malformed, or a key file is readable by others. An environment-variable store has a bad name or an unset variable, or a Worker secret that holds the key ring is empty.
+
+**Fix.** Fix the file, variable or secret the message names. Restrict a key file to its owner.
+
+## `key_store_read_only`
+
+**What happened.** The harness was asked to rotate or prune keys in a store that cannot.
+
+**Why.** A store from a secret has no `rotate()` or `prune()`, because the platform owns the secret.
+
+**Fix.** Change the secret with your platform's tool, as the message says, for example `wrangler secret put`, `aws secretsmanager put-secret-value` or `vercel env`.
+
+## `session_conflict`
+
+**What happened.** An append found the session log in a state it did not expect, so it wrote nothing.
+
+**Why.** The log is not as the caller expected: `expectedLastId` is stale, an entry id is already stored with different content, or a batch is partly stored out of order. Nothing is written. This is a `ConflictError`. A retention run raises it too, and keeps the session, when a file was written during the run.
+
+**Fix.** Reload the log and decide again, as a caller that lost a race does. If it repeats, look for a second writer that holds no lock.
+
+## `entry_too_large`
+
+**What happened.** The store refused an entry because it is too big.
+
+**Why.** The entry's JSON is over the store's size bound, 64 KiB unless the store sets another. This is an `EntryTooLargeError`, and the message gives the size and the bound.
+
+**Fix.** Spill large content to a file and keep a reference to it in the entry, as the message says. See [context](/harness/context/).
+
+## `invalid_session_entry`
+
+**What happened.** The session refused an entry.
+
+**Why.** An entry is not valid or is out of place, such as a first entry that is not a header, or a child link without exactly one of `spawningCallId` and `stepId`.
+
+**Fix.** Read the message and write the entry the session expects. Let the harness write entries, instead of appending them by hand.
+
+## `invalid_session_key`
+
+**What happened.** A user id or session id was refused.
+
+**Why.** The id is empty, too long, holds control characters or lone surrogates, or cannot fit in a file name once encoded.
+
+**Fix.** Use an id of a few plain characters, such as a UUID.
+
+## `invalid_retention`
+
+**What happened.** A retention setting was refused.
+
+**Why.** `retention.days` is not a positive number, or `retention.action` is not `archive` or `purge`.
+
+**Fix.** Set `days` above 0 and `action` to `archive` or `purge`.
+
+## `session_corrupt`
+
+**What happened.** A session log is damaged, so the store could not read it.
+
+**Why.** A log file has a bad line before its last line, or a row in a hosted store has no usable value or is not a valid entry. The check applies to a bad line before the last one.
+
+**Fix.** Restore the log from a backup. Do not try to repair a line by hand without a copy. The message gives the sequence number or column that is bad.
+
+## `invalid_completion_config`
+
+**What happened.** The completion checks in `.agents/harness.json` were refused.
+
+**Why.** The file is not valid JSON, is not an object, or its `completionChecks` is not a list of commands.
+
+**Fix.** Fix `.agents/harness.json` so it holds an object, and give `completionChecks` a list of commands.
+
+## `invalid_mcp_config`
+
+**What happened.** An MCP server's configuration was refused.
+
+**Why.** A setting cannot be used. The server list is not a list, a name has characters that are not allowed, or two servers share a name in some letter case. A timeout is not a whole number of milliseconds within the limit. Or the MCP manager was already closed.
+
+**Fix.** Name each server uniquely, with allowed characters, and give timeouts as whole milliseconds. Do not use a manager after you close it.
+
+## `mcp_connect_failed`
+
+**What happened.** An MCP server did not connect.
+
+**Why.** The server did not start, did not finish the handshake in time, or closed before it did. The manager can also be closed while a server connects. This is an `McpError`, and its `server` field names the server.
+
+**Fix.** Run the server's command yourself to see why it fails, and check its path, arguments and environment. Raise the timeout if it starts slowly.
+
+## `mcp_tool_list_refused`
+
+**What happened.** The harness registered none of an MCP server's tools.
+
+**Why.** The server's tool list holds something the harness refuses, such as two tools with one name, or a name the registry already holds from another source. The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`.
+
+**Fix.** Fix the server's list, or the registry's clash, as the message says.
+
+## `mcp_call_failed`
+
+**What happened.** An MCP tool call ended without a result.
+
+**Why.** The server's channel closed, the call timed out, the server asked for input, or it answered with an error. A tool that is new or changed since it was pinned is disabled until a person approves it, and calling it fails this way too. This is an `McpError`.
+
+**Fix.** Read the message and the server's output. Restart a server that closed. A tool disabled for a changed definition stays so until a person approves it.
+
+## `invalid_memory_options`
+
+**What happened.** The memory extension was refused its settings.
+
+**Why.** The project root is not an absolute path, in `memoryExtension()` or `fileMemoryFiles()`.
+
+**Fix.** Pass an absolute path to the project root.
+
+## `memory_path_refused`
+
+**What happened.** The memory extension refused a path.
+
+**Why.** The name is not a valid memory name. The path is a link, the folder follows none, or it is not a regular file or folder. The project root does not exist. A file is longer than the read limit. The memory tool returns this to the model as an error, and the extension reads no memory.
+
+**Fix.** Use plain names for memory files, and keep links out of the memory folder. Create the project root first.
+
+## `memory_corrupt`
+
+**What happened.** The memory extension found a file it did not write.
+
+**Why.** A file in the memory folder does not have the shape the extension writes, for example because someone edited it by hand or another tool wrote it.
+
+**Fix.** Move the file aside or restore it from a copy, and let the extension write a new one.
+
+## `invalid_telemetry_options`
+
+**What happened.** A span projection or a budget meter was refused its settings.
+
+**Why.** A setting cannot be used, such as a negative cap or an empty hashing key.
+
+**Fix.** Correct the setting the message names.
+
+## `budget_unknown`
+
+**What happened.** A turn was refused because the session's spend is unknown.
+
+**Why.** The session has a cap, and a call's price is unknown, so the meter cannot say what is left. The harness fails closed, as the agent-safety cost guard does.
+
+**Fix.** Use a model with a catalog price, or add the model to the catalog, then start the turn again. See [the cost cap](/agent-safety/cost-cap/).
+
+## `invalid_store_options`
+
+**What happened.** A session store was refused its settings.
+
+**Why.** A setting cannot be used, such as a `pageSize` of 0 or a `maxEntryBytes` that is not a whole number within the limit that a Durable Object row can hold.
+
+**Fix.** Pass whole numbers within the limits the message names.
+
+## `invalid_scheduler_options`
+
+**What happened.** A scheduler was refused its settings.
+
+**Why.** A setting cannot be used. A wake ledger lacks `add`, `claim`, `remove` or `removeAll`, a start function or a `resumeHook` function is missing, or an alarm scheduler's `retryMs` is not a whole number of at least 1.
+
+**Fix.** Supply the full ledger and both functions, and give `retryMs` a whole number of 1 or more.
+
+## `invalid_aws_options`
+
+**What happened.** An AWS adapter was refused its settings.
+
+**Why.** The adapter has no SDK client. A table, schedule group, ARN or secret id cannot be used, a `namespace` is not 1 to 32 characters of `a-z`, `0-9`, `_` or `-`, or `maxEarlyMs` is not a finite number of at least 0.
+
+**Fix.** Pass the AWS SDK client and values that fit the adapter's rules. The message names the adapter and the setting.
+
+## `aws_write_incomplete`
+
+**What happened.** The DynamoDB store did not commit an append.
+
+**Why.** DynamoDB left part of the batch write unprocessed after every retry. The append committed nothing.
+
+**Fix.** Reload the log, then retry the append. If it repeats, check the table's throttling and capacity in AWS.
+
+## `invalid_wake_event`
+
+**What happened.** `deliverWake()` or `parseWakeEvent()` refused an event.
+
+**Why.** The event is not a wake, or it is a wake that arrived far earlier than any schedule fires, beyond `maxEarlyMs`.
+
+**Fix.** Pass only the wake events your scheduler sent. Raise `maxEarlyMs` if your scheduler delivers early on purpose.

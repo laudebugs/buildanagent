@@ -1,0 +1,95 @@
+## `invalid_outcome`
+
+**What happened.** A write outcome was refused when it was built, before anything was recorded.
+
+**Why.** The outcome breaks a rule. Its `reason` is not upper snake case of 63 characters or fewer, or its `operation` starts or ends with a space. A text field is blank. The kind is unknown. A kind lists effects it cannot have. Or `retry` is a value the kind does not allow, such as `same_key` with no `effectKey`.
+
+**Fix.** Read the message, which names the field and the kind. Give `reason` a value such as `PAYMENT_DECLINED`, and give each text field real content. A failed write is an outcome you build with the right kind, never a thrown error.
+
+## `invalid_input`
+
+**What happened.** The package could not hash a tool input, or a tool's context failed its schema.
+
+**Why.** Two things throw this code. The input has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance. Or a tool's context fails its `contextSchema` in the AI SDK adapter.
+
+**Fix.** For a hashing failure, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
+
+## `invalid_key_ring`
+
+**What happened.** A signer or key store refused its keys.
+
+**Why.** A key id is not 1 to 64 letters, digits, `.`, `_`, `:` or `-` starting with a letter or digit, or a key is shorter than 32 bytes. `keys` is empty, or `current` names a key that `keys` lacks. A stored key file is not valid JSON, has no string `current`, or holds a key that is not unpadded base64url.
+
+**Fix.** Generate each key from at least 32 random bytes, give it a short plain id, and set `current` to one of the ids. Read the message, which names the key.
+
+## `invalid_pending`
+
+**What happened.** A pending request could not be signed.
+
+**Why.** A field of the request is blank or malformed: `id`, `callId` or `tool` is not a non-empty, well-formed string, `kind` is neither `approval` nor `clarification`, or an optional field such as `policyVersion` is set to a blank. A signer also throws it when asked to sign something that is not bytes.
+
+**Fix.** Give each field the value its type needs. The message names the field.
+
+## `invalid_plan`
+
+**What happened.** A plan could not be signed, shown or run.
+
+**Why.** The plan's steps are not an array, or fail `lintPlan()`, for example because they are out of order. A step lacks an id, tool or summary, or has a class other than `compensable`, `pivot` or `retryable`. The state reads repeat a source and key. `expiresInMs` is under 1 or not finite. At run time, the steps passed to `runPlan()` differ from the ones signed, or a compensable step has no `compensate` function.
+
+**Fix.** Read the message, which names the step or field. Run `lintPlan()` on the steps and fix what it reports, and pass `runPlan()` the same steps you signed.
+
+## `invalid_byok_config`
+
+**What happened.** A model provider's configuration was refused before any request.
+
+**Why.** An `apiKey` is missing, empty, or has surrounding whitespace or a control character. A `baseURL` is empty, relative, not `https` (`http` passes only on a loopback host), carries a user name, query or fragment, or points at Vercel AI Gateway. A `gatewayToken` is not printable ASCII, or comes with a base URL that is not one Cloudflare AI Gateway, `/v1/{account}/{gateway}`. `egressGuard` has no credential, a header other than `authorization` or `x-api-key`, or an empty value. `explicitProvider()` was asked for a provider other than `anthropic` or `openai`.
+
+**Fix.** Pass the user's own key as `apiKey`, and an absolute `https` base URL. Give a `gatewayToken` only with a base URL that names one gateway. See [the own-key guard](/agent-safety/own-key/).
+
+## `egress_refused`
+
+**What happened.** The guard stopped a model request before it left.
+
+**Why.** The request would go somewhere or carry something other than the configured key. It lacks the credential header, its header differs from the key, or it holds a second credential header. Its URL is outside the base URL. Or a WebSocket uses a subprotocol other than `realtime`, a scheme other than `wss` or `ws`, or no WebSocket implementation exists.
+
+**Fix.** Send the request to the configured base URL with only the configured credential. If you build the request yourself, remove extra headers. The message says which check failed.
+
+## `default_provider`
+
+**What happened.** Code asked for a model by string id, and the guard refused.
+
+**Why.** A string id such as `"openai/gpt-5"` goes through the AI SDK's default provider, which can use a credential nobody configured. After `assertNoDefaultProvider()` runs, every string id throws this code. The function itself throws it when another default provider is already set on `globalThis.AI_SDK_DEFAULT_PROVIDER`.
+
+**Fix.** Build the model with `explicitProvider()` and pass that, never a string id. If another default provider is set, remove it first.
+
+## `invalid_effect`
+
+**What happened.** A guarded write's scope, business key or options were refused.
+
+**Why.** An effect scope is not an object or has a blank field. A business key is blank. Or the options are wrong: a blank `operation`, an unknown `dedupe`, `dedupe: "reconcile"` with no `reconcile` hook, `dedupe: "unknown_only"` with one, or a `leaseMs` that is not a positive integer.
+
+**Fix.** Fix the field the message names. A write that dedupes by `reconcile` needs the hook, and one that dedupes by `unknown_only` must not have it.
+
+## `invalid_budget`
+
+**What happened.** A cost guard refused its cap before it wrapped any model.
+
+**Why.** `capUsd` is not a finite number of dollars of 0 or more, or `maxOutputTokens` is not a positive integer.
+
+**Fix.** Pass `capUsd` as a number such as `5`, not a string, and `maxOutputTokens` as a whole number above 0.
+
+## `budget_exceeded`
+
+**What happened.** The cost guard refused a model call before it was sent, so the call cost nothing.
+
+**Why.** What the run or session has already spent, plus calls in flight, plus the new call's projected worst-case cost, would pass the USD cap. The projection prices the prompt and the largest output the call may produce, which is `maxOutputTokens` or the model's catalog limit.
+
+**Fix.** Raise the cap, shorten the prompt, or lower `maxOutputTokens` so the projection fits. The error is a `BudgetExceeded`, which `budgetRefusal()` finds even inside a retry error. See [the cost cap](/agent-safety/cost-cap/).
+
+## `unknown_price`
+
+**What happened.** The cost guard refused a model call because it could not tell what the call would cost.
+
+**Why.** The guard fails closed when the price is unknown. The model has no catalog price, or none at this many input tokens. An earlier call reported no usage. The request holds a file whose size is unknown. Or the spend store returned something other than a number of dollars.
+
+**Fix.** Add the model to the catalog, report usage for each call, give the guard a `fileSize` for files, or fix the spend store, as the message says. See [the cost cap](/agent-safety/cost-cap/).
