@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/gateway",
-  "version": "0.1.0-alpha.52",
+  "version": "0.1.0-alpha.53",
   "description": "Model gateway for the buildanagent SDK: provider adapters, streaming, retries and cost accounting.",
   "keywords": [
     "ai",
