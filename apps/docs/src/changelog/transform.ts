@@ -1,6 +1,6 @@
 /**
  * The changelog transform. Each published package keeps a `CHANGELOG.md` that Changesets writes, one section for each
- * version. The docs show them as one page, by version, newest first. The transform drops what a reader of the site cannot
+ * version. The docs show them as pages, by version, newest first. The transform drops what a reader of the site cannot
  * use: the commit hash that starts each entry, the "Updated dependencies" entries, the lines that name a dependency's new
  * version, and a version in which a package changed nothing. It reads text and writes text, so a test needs no build.
  */

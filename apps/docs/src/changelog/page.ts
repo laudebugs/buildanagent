@@ -69,9 +69,9 @@ function requirePages<T>(pages: readonly T[]): readonly T[] {
 }
 
 /**
- * Writes each page whose text changed into `reference/` under `contentDir`, through a temporary file so that a test
- * reading the folder never sees half of one. It removes a page it wrote earlier and no longer needs, and a temporary
- * file an interrupted write left, and it refuses to overwrite a page of the same name that someone wrote by hand.
+ * Writes each page whose text changed into `reference/` under `contentDir`. It writes through a temporary file, so a
+ * test reading the folder never sees half a page. It removes pages it wrote earlier and no longer needs, and temporary
+ * files an interrupted write left. It refuses to overwrite a page of the same name that someone wrote by hand.
  */
 export function writeChangelogPages(
   contentDir = CONTENT_DIR,

@@ -3,14 +3,14 @@ title: Glossary
 description: The terms the concept pages define, in alphabetical order, each with a link to the page that explains it.
 ---
 
-This glossary defines the terms the concept pages use, in alphabetical order. Each entry links to the page that explains the term. You need this to look up a word you meet in the docs.
+Look up a word you meet in the concept pages here. Each of the 22 entries gives a one-sentence definition, in alphabetical order, and links to the page that explains the term.
 
-## Terms
+## Twenty-two terms, from adapter to warning event
 
 - **Adapter**: an object that talks to one provider, made with your own API key. `createModel()` binds one adapter to one model id. See [an adapter reaches each provider](/concepts/the-gateway/#an-adapter-reaches-each-provider).
 - **App**: the run option that holds what you know about the caller. Each tool reads it as `ctx.app`, so the model never supplies it. See [tools read the caller from `app`](/concepts/tools/#tools-read-the-caller-from-app).
 - **Approval**: a pause that stops a tool call until a person answers. See [approvals](/concepts/approvals/).
-- **Cache retention**: the `cacheRetention` option, which takes `"none"`, `"short"` or `"long"` and which each adapter maps to its provider's cache controls. See [one option sets prompt caching](/concepts/the-gateway/#one-option-sets-prompt-caching).
+- **Cache retention**: the `cacheRetention` option. It takes `"none"`, `"short"` or `"long"`, and each adapter maps it to its provider's cache controls. See [one option sets prompt caching](/concepts/the-gateway/#one-option-sets-prompt-caching).
 - **Cost**: the price of one answer in US dollars, in `cost.total`. It is `null` when the price is unknown. See [every answer carries its cost](/concepts/the-gateway/#every-answer-carries-its-cost).
 - **Cost basis**: the `basis` field of a cost, which says where the number came from: `"provider"`, `"catalog"` or `"unknown"`. See [every answer carries its cost](/concepts/the-gateway/#every-answer-carries-its-cost).
 - **Error terminal**: the event that ends a failed model call, with the content and usage so far. A failed call never throws. See [every stream follows four rules](/concepts/transcript-and-stream/#every-stream-follows-four-rules).
@@ -21,7 +21,7 @@ This glossary defines the terms the concept pages use, in alphabetical order. Ea
 - **Retry**: a new attempt at a model call that failed before it streamed any content. The gateway retries a call twice by default. See [a retry happens only before output](/concepts/the-gateway/#a-retry-happens-only-before-output).
 - **Scripted adapter**: an adapter that plays answers from memory and sends no request, so a test needs no key. The SDK's `ScriptedModel` is one. See [an adapter reaches each provider](/concepts/the-gateway/#an-adapter-reaches-each-provider).
 - **Signed request**: the pending request that a run signs when a gate asks. Its signature covers the request's id, kind, call id, tool, input hash and policy version. See [an ask ends the run with a signed request](/concepts/approvals/#an-ask-ends-the-run-with-a-signed-request).
-- **Step**: one model call in a run. `stepIndex` counts steps from 0, and a run stops at `max_steps` after 20 by default. See [a run streams one closed set of events](/concepts/transcript-and-stream/#a-run-streams-one-closed-set-of-events) and [nine reasons end a run](/concepts/stop-reasons/#nine-reasons-end-a-run).
+- **Step**: one model call in a run. `stepIndex` counts steps from 0, and by default a run stops with `max_steps` after 20 steps. See [a run streams one closed set of events](/concepts/transcript-and-stream/#a-run-streams-one-closed-set-of-events) and [nine reasons end a run](/concepts/stop-reasons/#nine-reasons-end-a-run).
 - **Stop reason**: the field of a result that says why a run ended. Nine reasons exist. See [nine reasons end a run](/concepts/stop-reasons/#nine-reasons-end-a-run).
 - **Stream**: the sequence of events that carries one model answer and follows four rules. See [every stream follows four rules](/concepts/transcript-and-stream/#every-stream-follows-four-rules).
 - **Terminal event**: the one event, `done` or `error`, that ends a stream and carries the finished assistant message. See [a stream ends in the message you keep](/concepts/transcript-and-stream/#a-stream-ends-in-the-message-you-keep).

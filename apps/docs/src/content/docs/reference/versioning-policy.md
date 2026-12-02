@@ -13,7 +13,7 @@ The cost is that a change to one package gives the other five a version too, oft
 
 ## Every release is an alpha for now
 
-Each release is a prerelease, such as `0.1.0-alpha.1`, published under npm's `alpha` tag. Each alpha is published when the automated "Version packages" pull request merges. That pull request gathers the changes that reached users since the last alpha. The `latest` tag still points at a deprecated placeholder, `0.0.0-bootstrap.0`, so install a package with the tag:
+Each release is a prerelease, such as `0.1.0-alpha.1`, published under npm's `alpha` tag. An alpha publishes each time the automated "Version packages" pull request merges. That pull request gathers the changes that reached users since the last alpha. The `latest` tag still points at a deprecated placeholder, `0.0.0-bootstrap.0`, so install a package with the tag:
 
 ```bash
 pnpm add @buildanagent/sdk@alpha
@@ -29,8 +29,8 @@ Read the entries marked "Breaking Changes" before you move to a new minor versio
 
 ## Defaults and prompts count as changes
 
-A change to a default value, a built-in prompt or a tool description changes what the model reads or how a run stops. It appears in the changelog even when no type changed.
+A change to a default value, a built-in prompt or a tool description changes what the model reads or how a run stops. The changelog names it even when no type changed.
 
-The SDK hashes all of them into one value, `DEFAULTS_HASH`. The `run_start` event, which opens each run, carries that value as `defaultsHash`, so a stored run shows whether a change in behaviour came with new defaults. A change to any default changes the hash and is named in the changelog.
+The SDK hashes all of them into one value, `DEFAULTS_HASH`, so a change to any default changes the hash. The `run_start` event, which opens each run, carries that value as `defaultsHash`, so a stored run shows whether a change in behaviour came with new defaults.
 
 Next, see [the changelog](/reference/changelog/).

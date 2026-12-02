@@ -80,3 +80,7 @@ L12's split table and a "L12x progress" paragraph, the plan's count of L12 sub-t
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and the docs tests pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Code review round one (high): 10 findings confirmed, all fixed
+- [x] Code review round two (medium): 6 findings confirmed, all fixed
+- [x] Code review (low): 0 findings confirmed
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed (commit `docs: apply writing review to L12x`)
