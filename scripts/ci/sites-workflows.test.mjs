@@ -96,10 +96,33 @@ describe("the build workflows", { skip }, () => {
   }
 });
 
+// Why a workflow's token could do more than read contents: a top-level `permissions` other than `contents: read`, or a
+// job whose own `permissions` key differs from it. A job without the key inherits the top-level value.
+function widenedPermissions(workflow) {
+  const problems = [];
+  const READ = { contents: "read" };
+  if (JSON.stringify(workflow.permissions) !== JSON.stringify(READ)) problems.push("the workflow's permissions");
+  for (const [name, job] of Object.entries(workflow.jobs ?? {})) {
+    if ("permissions" in job && JSON.stringify(job.permissions) !== JSON.stringify(READ)) problems.push(`job ${name}`);
+  }
+  return problems;
+}
+
 describe("the docs' browser checks", { skip }, () => {
+  test("no job of docs-build can widen its token beyond contents: read", () => {
+    assert.deepEqual(widenedPermissions(BUILDS.docs), []);
+    const fixture = (job) =>
+      parse(`permissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-24.04\n${job}    steps: []\n`);
+    assert.deepEqual(widenedPermissions(fixture("")), []);
+    assert.deepEqual(widenedPermissions(fixture("    permissions:\n      contents: read\n")), []);
+    assert.deepEqual(widenedPermissions(fixture("    permissions: write-all\n")), ["job build"]);
+    assert.deepEqual(widenedPermissions(fixture("    permissions:\n      id-token: write\n")), ["job build"]);
+    assert.deepEqual(widenedPermissions(parse("permissions: write-all\njobs: {}\n")), ["the workflow's permissions"]);
+  });
+
   test("docs-build installs the pinned Chrome, checks its version and runs check:browser, all before the upload", () => {
     const build = BUILDS.docs;
-    assert.deepEqual(build.permissions, { contents: "read" });
+    assert.deepEqual(widenedPermissions(build), []);
     assert.doesNotMatch(JSON.stringify(build), /secrets\./);
     const all = steps(build.jobs.build);
     const index = (find) => all.findIndex(find);

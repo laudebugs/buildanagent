@@ -33,6 +33,11 @@ export interface Undecided {
 /**
  * The undecided axe results the suite accepts, each with the element it covers and the reason. Any other undecided
  * result fails the suite, because axe could not prove it passes.
+ *
+ * An entry matches by rule and by an ancestor, so it accepts every undecided `color-contrast` result inside its
+ * container, including one a later change adds. That is a judgment call: it hides only the cases axe cannot measure,
+ * because a contrast axe can measure and finds too low is a violation, which fails the suite whatever this list says.
+ * The colours these containers use are measured instead by test/contrast.test.ts and docs/design/book-tokens.json.
  */
 export const ALLOWED_INCOMPLETE: readonly { readonly rule: string; readonly within: string; readonly why: string }[] = [
   {
