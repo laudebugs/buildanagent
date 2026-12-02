@@ -39,7 +39,7 @@ This function asks for the same refund twice, as a regenerated turn does, and re
 
 ## See what the model reads
 
-The output above shows the two texts that `refundTwice()` returns when the payment API issues refund `re_1`. Each is what the model reads for a refund that works. The tool result also carries the outcome's fields as a payload and `isError: false`, the flag that tells the provider whether the call failed.
+The output above shows two identical lines, the texts that `refundTwice()` returns when the payment API issues refund `re_1`. The model reads this text for a refund that works, and the next paragraph explains why the second request returns the same one. The tool result also carries the outcome's fields as a payload and `isError: false`, the flag that tells the provider whether the call failed.
 
 A regenerated turn asks for the same refund under a fresh tool call id. The business key maps both calls to one effect key, so `guardedWrite()` finds the first record, sends nothing and returns the first outcome. The payment API sees one request. A business key names one operation for good, so a second legitimate refund of the same order needs a new business key.
 

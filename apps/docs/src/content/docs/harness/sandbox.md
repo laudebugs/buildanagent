@@ -36,7 +36,7 @@ A backend that enforces a policy also reads it back, so `provision()` can compar
 ```ts file="packages/harness/examples/sandbox-fake.ts" region="read-back" output="packages/harness/examples/output/sandbox-fake.txt"
 ```
 
-The output is what the example returns, as JSON. `output` is the text `cat README.md` printed, `denied` is the refused write, and `reported` is the policy the fake read back. `execs` is 2, because both commands reached the sandbox and its policy refused the write there.
+The example returns this JSON. Its `output` field is the text `cat README.md` printed, `denied` is the refused write, and `reported` is the policy the fake read back. `execs` is 2, because both commands reached the sandbox and its policy refused the write there.
 
 ## A backend says what it stops
 

@@ -54,7 +54,7 @@ The example closes the session in a `finally` block, so a turn that throws still
 ```ts file="packages/harness/examples/quick-start.ts" region="read" output="packages/harness/examples/output/quick-start.txt"
 ```
 
-The output is the value `askTwice()` returns, as JSON, from the example's test. That test runs the harness on a scripted model whose two answers are "Noted: PELICAN." and "The codeword was PELICAN.".
+The output is the JSON that `askTwice()` returns: the two answers, and the type of each log entry. The example's test runs the harness on a scripted model whose two answers are "Noted: PELICAN." and "The codeword was PELICAN.".
 
 After two turns the log holds 15 entries. The first turn starts with three entries that the second turn does not repeat: `session_header` records the versions that ran, `env_stamp` records the environment, and `loadout` records the model and the tools. Each turn then writes the same six entries:
 
