@@ -137,6 +137,7 @@ describe("the entry parser", () => {
     assert.throws(() => parseEntries(list.replace("One.", "One:\n- x")), /must be one line/);
     assert.throws(() => parseEntries(list.replace("- a\n- b", "- a\nloose")), /lead line followed/);
     assert.throws(() => parseEntries(list.replace("Two:\n- a", "Two:\ntext\n- a")), /lead line followed/);
+    assert.throws(() => parseEntries(list.replace("Two:", "Two.")), /ends in a colon/);
     const page = renderErrorPages([
       { pkg: ERROR_PACKAGES[0] as (typeof ERROR_PACKAGES)[number], entries: [entry as never] },
     ]);

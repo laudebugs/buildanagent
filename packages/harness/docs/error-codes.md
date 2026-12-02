@@ -18,7 +18,8 @@
 **Fix.** Read `denial` to see what was refused, then:
 - For a path outside the roots, widen `readRoots` or `writeRoots` if the model should reach it.
 - For a read-only or protected path, choose another path, because widening `writeRoots` does not lift the denial.
-- A command's denial is not thrown. It comes back as `denied` on the command's `ExecResult`, as a `filesystem_read` denial when the `cwd` is outside the roots, and as a network denial for a blocked host.
+- For a command whose `cwd` is outside the roots, run it in a folder inside the roots. The denial comes back as `denied` on the `ExecResult`, as a `filesystem_read` denial, and is not thrown.
+- For a network denial, also read `denied` on the `ExecResult`, and widen the network allow list if the command should reach the host.
 
 ## `sandbox_disposed`
 
@@ -74,12 +75,12 @@
 
 **Why.** The message gives the host and the reason. These are the causes:
 - The proxy refuses a fetch, and records it as a 403, when the URL is not `https`, names an address literal such as `10.0.0.1`, or names a host and port that the allow list lacks.
-- The proxy could not reach the host: the connection timed out or failed, or the reason is `address_refused`, because the host resolves to a private or loopback address.
+- The proxy could not reach the host: the connection timed out or failed, or the reason is `address_refused`, because the host resolves to a private or loopback address or the resolver returned no address.
 - The upstream answered with a status HTTP does not define.
 
 **Fix.** Match the request to the policy:
 - Use an `https` URL with a host name, and add the host and port to the allow list if the agent may reach it.
-- For `address_refused`, point the request at a public address. If you mean to reach a private address, such as a test server, list its address in `unsafeAllowAddresses`.
+- For `address_refused`, point the request at a name that resolves to a public address. For a test server on a private address, pass its address in `unsafeAllowAddresses` to `startEgressProxy()`, and never set it for a real run.
 - For a timeout or a failed connection, check that the host is up. See [the sandbox page](/harness/sandbox/).
 
 ## `egress_secret_unresolved`
@@ -247,13 +248,17 @@
 
 **Why.** The message names the extension or file. These are the causes:
 - An extension has no name or version, two share a name, or a project extension's module does not export one.
-- An extension tool needs a name and a definition, or an extension has interceptors, observers or tools of the wrong shape.
+- An extension has interceptors that are not an object or hold a hook that is not a function, observers that are not a list of functions, or tools that are not a list of `{ name, definition }`.
 - An extension folder holds a link or a special file, or has no `index.mjs` or `index.js`.
 - The lock file is not valid JSON, is a link, is over 1 MiB, or is not an `extensions.lock.json` of version 1.
 - The lock file pins an extension to no hash, lacks tool pins for an MCP server, or pins a tool or a config to something that is not a hash.
 - The trust file is not a regular file, is writable by others, or is not a `{ "trusted": [paths] }` object.
 
-**Fix.** Give each extension a unique name and a version, with tools as `{ name, definition }`, and keep links out of its folder. Regenerate or repair the lock file, and make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
+**Fix.** Correct what the message names:
+- Give each extension a unique name and a version, and export both from the project module.
+- Give the folder an `index.mjs` or `index.js`, and keep links and special files out of it.
+- Make `interceptors` an object of functions (only `onFailure` may be a setting), `observers` a list of functions and `tools` a list of `{ name, definition }`.
+- Regenerate or repair the lock file, and make the trust file a regular file that only you can write. See [extensions](/harness/extensions/).
 
 ## `extension_hash_mismatch`
 
@@ -408,20 +413,28 @@
 - A timeout is not a whole number of milliseconds in range, `probeTimeoutMs` is not below `connectTimeoutMs`, or `maxTools` is under 1.
 - The transport is not `stdio`, `in_process`, `http` or `sse`, or an `in_process` channel has no `send()`.
 - A `stdio` server has no `command`, `args` that are not strings, a `cwd` that is not a string, a NUL character, an `env` that is not a list of variable names, or an environment that cannot be used.
+- A `stdio` channel is started twice, or the runtime lacks Node's `child_process`.
 - An `http` or `sse` server has a `url` that is not `https` (plain `http` passes only with `unsafeAllowLoopback`), is too long, or holds a control character, a user name, a password or a fragment.
 - A `url` query parameter has a name that looks like a credential.
 - `headers` is not an object, or holds a name that is not an HTTP token, a header the transport sets itself, a header twice, or a value that is not a short string without control characters.
 - `allowAddresses` is not a list of address ranges, or holds a range that allows every address, or an IPv6 range that wraps IPv4 addresses.
+- A remote `maxMessageBytes`, `maxStreamBytes`, `headersTimeoutMs`, `streamIdleMs`, `maxStreamMs` or `maxStreams` is not a whole number from 1 to the timer maximum.
 - A `proxy` has no `fetch()` or the `url` is not `https`, `resolve` is not a function, `ca` is not PEM text, or `unsafeAllowLoopback` is not a boolean.
-- A project's MCP config file has an unknown member, a type other than `stdio`, no `command` or `args`, or a protected or credential-like env name such as `NODE_OPTIONS`. It may lead through a link out of the project, or its server changed since it was shown.
+- A project's MCP config file is not valid JSON, has no `mcpServers` object, or could not be read.
+- A project config entry has an unknown member, a type other than `stdio`, no `command` or `args`, more args or env variables than allowed, or an `env` that is not an object.
+- A project config field is over the length cap, has a hidden or look-alike character, or uses `${` outside an env value.
+- A project config env name is protected, such as `NODE_OPTIONS`, or looks like a credential.
+- A project config path leads through a link out of the project, or its lock folder is a link.
+- A project config pins a server it does not declare, or the server changed since its config was shown.
 - `createMcpManager()` got a registry without `register()`, `registerAll()` and `list()`, or a pin store without `read()` and `write()`.
 - A pins file is not an object, or holds a hash that is not sha256.
 - The manager was closed, or an approval names a hash that is no longer the tool's current hash.
 
 **Fix.** Correct the setting the message names:
 - For a remote server, use an `https` URL with no credentials in it, send any credential in `headers`, and list only the address ranges the server needs.
-- For a `stdio` server, give a `command`, string `args` and a list of variable names in `env`. Pass a protected or credential name only where the message allows it.
-- Name each server uniquely, and give timeouts as whole milliseconds.
+- For a `stdio` server, give a `command`, string `args` and a list of variable names in `env`. A protected or credential-like name passes only in `setEnv`, where the host writes the value.
+- In a project config file, keep to the members the harness reads, and remove hidden characters and `${` outside env values.
+- Name each server uniquely, and give timeouts and byte limits as whole numbers in range.
 - For an approval, call `pending()` again and approve the hash it shows now.
 - Do not use a manager after you close it.
 
@@ -440,10 +453,13 @@
 **Why.** The harness refuses the whole list, and the one bad tool is not the only casualty. This is an `McpError`. These are the causes:
 - The tool list could not be read, or it runs past the page limit of 8 pages.
 - The list holds two tools with one name, or more tools than `maxTools`.
-- The registry already holds tools from the same `mcp:<server>` source, for example when a second manager uses the same registry.
+- The registry already holds tools from the same `mcp:<server>` source, for example when two managers on one registry use one server name.
 - A tool clashes with a tool from another source, and the registry refuses the registration.
 
-**Fix.** Read the message, which gives the reason. Fix the server's list, raise `maxTools` if the server lists more tools than it allows, or use one manager for each registry.
+**Fix.** Read the message, which gives the reason, then:
+- Fix the server's list, or raise `maxTools` if the server lists more tools than it allows.
+- Do not give two managers the same server name on one registry.
+- For a clash with another source's tool, rename the tool or the server.
 
 ## `mcp_call_failed`
 

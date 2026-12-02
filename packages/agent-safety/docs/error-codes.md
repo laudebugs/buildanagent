@@ -42,10 +42,10 @@
 - The plan's id from `generateId` is blank or malformed.
 - A plan ledger's step index is not a whole number from 0 to 2147483647.
 - `runPlan()` got a different number of steps than the plan signs, or a step that differs in id, tool, class or business key.
-- A step's business key starts with the prefix that compensations use.
-- A compensable step lacks `compensate`, a pivot or retryable step has one, or a stored decision names a step the plan lacks.
+- A step's business key starts with `buildanagent.plan-compensation:`, which compensations use.
+- A compensable step lacks `compensate`, a pivot or retryable step has `compensate` or `reconcileCompensation`, or a stored decision names a step the plan lacks.
 
-**Fix.** Run `lintPlan()` on the steps and fix what it reports. Pass `runPlan()` the same steps you signed, give `compensate` only to compensable steps, and keep a business key off the compensation prefix.
+**Fix.** Run `lintPlan()` on the steps and fix what it reports. Pass `runPlan()` the same steps you signed, give `compensate` and `reconcileCompensation` only to compensable steps, and keep a business key off the compensation prefix.
 
 ## `invalid_byok_config`
 
@@ -54,7 +54,7 @@
 **Why.** The message names the provider or guard. These are the causes:
 - An `apiKey` is missing, empty, or has surrounding whitespace or a control character.
 - A `baseURL` is empty, relative, not `https` (`http` passes only on a loopback host), carries a user name, query or fragment, or points at Vercel AI Gateway.
-- A Cloudflare AI Gateway `baseURL` names a different provider in its path than the one you asked `explicitProvider()` for.
+- A Cloudflare AI Gateway `baseURL` has a path that does not start `/v1/{account}/{gateway}/{provider}` for the provider you asked `explicitProvider()` for, because it names another provider or none.
 - A `gatewayToken` is not printable ASCII, or comes with a base URL that is not one Cloudflare AI Gateway, `/v1/{account}/{gateway}`.
 - `egressGuard` has no credential, a header other than `authorization` or `x-api-key`, or an empty value.
 - `explicitProvider()` was asked for a provider other than `anthropic` or `openai`.

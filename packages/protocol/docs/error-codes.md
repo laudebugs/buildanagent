@@ -27,9 +27,12 @@
 **What happened.** A JSON value is not a JSON-RPC 2.0 message, or a message could not be written as JSON.
 
 **Why.** The message names the rule. These are the causes:
-- On the read side, a message lacks `"jsonrpc": "2.0"`, has an `id` that is not a number or a string, or has `params` that is not an object.
-- On either side, the value is a batch, or mixes a method with a result or an error. `encode()` runs the same envelope check, so a bad envelope on write gives the invalid-request code `-32600`.
-- On the write side, `encode()` was given a value with no JSON form, such as a bigint or a circular object. Its RPC code is `-32603`, an internal error.
+- A message lacks `"jsonrpc": "2.0"`, has an `id` that is not a finite number or a string, or has `params` that is not an object.
+- The value is not an object, or is a batch.
+- A message with a method also carries a result or an error, or its method is empty or not a string.
+- A response carries neither or both of `result` and `error`, has no `id`, or has an `error` without an integer `code` and a string `message`.
+- `encode()` runs the same envelope check, so a bad envelope on write gives the invalid-request code `-32600`.
+- `encode()` was given a value with no JSON form, such as a bigint or a circular object. Its RPC code is `-32603`, an internal error.
 
 **Fix.** Fix the sender so each line holds one object that follows JSON-RPC 2.0. Send a batch as separate lines. Read `rpcCode` and `requestId` on the error to answer the peer.
 

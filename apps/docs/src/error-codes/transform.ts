@@ -38,8 +38,10 @@ function checkShape(paragraph: string, index: number, where: string): void {
   if (lines.length === 1) return;
   if (index === 0) throw new Error(`${where} must be one line`);
   const [lead = "", ...items] = lines;
-  if (BULLET.test(lead) || !items.every((item) => BULLET.test(item))) {
-    throw new Error(`${where} must be one line, or a lead line followed by one-line "- " items`);
+  if (BULLET.test(lead) || !lead.endsWith(":") || !items.every((item) => BULLET.test(item))) {
+    throw new Error(
+      `${where} must be one line, or a lead line followed by one-line "- " items, with a lead line that ends in a colon`,
+    );
   }
 }
 
