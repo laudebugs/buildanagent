@@ -21,6 +21,7 @@ Draft with `/anthropic-skills:writing` and review with `/anthropic-skills:writin
 - **MUST:** keep every sentence to 40 words or fewer, and **SHOULD** keep it to 30.
 - **MUST:** keep paragraphs to 100 words or fewer.
 - **MUST NOT:** mention ADR numbers, decision ids (`D3`), todo ids (`B4`), round names, CI or repository paths in reader text. Contributors find those in `docs/`.
+- **MUST:** keep a docs page's `description` to 160 characters or fewer, the length a search result shows. `apps/docs/test/content.test.ts` checks it.
 - **MUST:** use one term per thing. A model call that fails ends in an "error terminal" on every page; the strict test model is "`ScriptedModel`", never "the mock".
 - **MUST:** explain a term where it first appears on a page, or link it to where it is explained.
 - **MUST:** write headings in sentence case.

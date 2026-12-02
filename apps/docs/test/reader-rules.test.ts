@@ -62,6 +62,26 @@ describe("what the README rules skip", () => {
   });
 });
 
+describe("what else the README rules read", () => {
+  test("an unclosed fence is reported, because it hides the rest of the text", () => {
+    assert.deepEqual(problems("Fine.\n\n```ts\nconst a = 1;\n\nThis is easy."), [
+      "line 3: a code fence is never closed, so the rest is unchecked",
+    ]);
+  });
+
+  test("a link reference definition and a bare URL are not prose", () => {
+    assert.deepEqual(
+      problems("[guide]: https://example.com/easy\n\nSee https://example.com/just-easy! or <https://e.com/please>."),
+      [],
+    );
+  });
+
+  test("a double-backtick code span may hold a backtick and a banned word", () => {
+    assert.deepEqual(problems("Use ``a ` just b`` and `etc` here."), []);
+    assert.equal(problems("Use ``a`` then this is easy.").length, 1);
+  });
+});
+
 describe("a README's sentences", () => {
   test("a sentence over 40 words is reported", () => {
     assert.match(problems(longSentence)[0] ?? "", /^line 1: a sentence of 43 words/);

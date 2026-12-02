@@ -8,6 +8,7 @@ Pages live in `src/content/docs/`, and the explicit sidebar in `src/topics.ts` n
 
 - The first paragraph has 50 words or fewer, a sentence has 40 or fewer, and a paragraph has 100 or fewer.
 - No todo, decision or round id, repository path or banned word appears, and headings are in sentence case.
+- The `description` in the front matter has 160 characters or fewer.
 - Each code block follows a sentence that introduces it, and every TypeScript block comes from a tested example file (see the next section).
 - Every page except the home page is in exactly one sidebar topic and ends with a link to the next page.
 
@@ -20,7 +21,7 @@ A fence with a `file` attribute takes its code from a file under a package's `ex
 ```
 ````
 
-The build replaces the fence's body with the region and titles the block with the file's name. A path outside an `examples/` or `transcripts/` folder, or a region that is missing, fails the build. Every `ts` block on a page needs this fence, even a one-line import. `test/fences.test.ts` fails on a block without it, unless `test/exceptions.ts` names the block with its reason (empty today). A `<Code lang="ts">` component is no fence, so a second test fails on one. Add an example file under a package's `examples/` folder, with a test in that package, when no file holds the code.
+The build replaces the fence's body with the region and titles the block with the file's name. A path outside an `examples/` or `transcripts/` folder, or a region that is missing, fails the build. Every `ts` block on a page needs this fence, even a one-line import. `test/fences.test.ts` fails on a block without it, unless `test/exceptions.ts` names the block with its reason (empty today). A `<Code lang="ts">` component is no fence, so a second test fails on one. Add an example file under a package's `examples/` folder, with a test in that package, when no file holds the code. `test/examples.test.ts` then checks every file under `packages/*/examples/`, `lib/` helpers included: each example is shown on a page or a manual chapter, or `test/unused-examples.ts` lists it with a reason, so a new example fails until one of the two happens; each file stays within 100 lines (`LONG_HELPERS` in the same file excuses a recorder helper, with a reason); no function runs past 40 lines; and the imports are public entry points, third-party packages and files of the example's own folder. Only a `lib/` helper may import the shared recorder and live runner under `scripts/`.
 
 ## Show a terminal session from a transcript
 

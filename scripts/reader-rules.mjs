@@ -34,8 +34,18 @@ export const descriptionTooLong = (description) => description.length > MAX_DESC
  * not), HTML comments and images are left out, and link addresses are dropped, so only words a reader sees remain.
  */
 export function blocksOf(markdown) {
+  return scan(markdown).blocks;
+}
+
+/** The line of a fenced block that is opened and never closed, which would hide the rest of the text; else undefined. */
+export function unclosedFence(markdown) {
+  return scan(markdown).unclosed;
+}
+
+function scan(markdown) {
   const blocks = [];
   let fence;
+  let fenceLine;
   let comment = false;
   let current;
   markdown.split("\n").forEach((raw, index) => {
@@ -48,6 +58,7 @@ export function blocksOf(markdown) {
     }
     if (mark !== undefined) {
       fence = mark;
+      fenceLine = line;
       current = undefined;
       return;
     }
@@ -65,7 +76,7 @@ export function blocksOf(markdown) {
       text = text.slice(0, open);
     }
     text = plain(text.replace(/!\[[^\]]*\]\([^)]*\)/g, ""));
-    if (text.trim() === "") {
+    if (text.trim() === "" || /^\s*\[[^\]]+\]:\s+\S+\s*$/.test(text)) {
       current = undefined;
     } else if (/^#{1,6}\s/.test(text)) {
       current = undefined;
@@ -83,7 +94,7 @@ export function blocksOf(markdown) {
       current.text += ` ${text.trim()}`;
     }
   });
-  return blocks;
+  return { blocks, unclosed: fence === undefined ? undefined : fenceLine };
 }
 
 /**
@@ -94,9 +105,12 @@ export function blocksOf(markdown) {
  * and CI: the READMEs keep sections for contributors, who run the live checks, and 11 lines name a path or CI.
  */
 export function readmeProblems(markdown) {
-  return blocksOf(markdown).flatMap(({ line, kind, text }) => {
+  const open = unclosedFence(markdown);
+  const unclosed = open === undefined ? [] : [`line ${open}: a code fence is never closed, so the rest is unchecked`];
+  const issues = blocksOf(markdown).flatMap(({ line, kind, text: raw }) => {
     const found = [];
-    const outsideCode = text.replace(/`[^`]*`/g, "");
+    const text = raw.replace(/<?https?:\/\/[^\s)>\]]+>?/g, "");
+    const outsideCode = text.replace(/(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, "");
     if (BANNED.test(outsideCode)) found.push(`line ${line}: banned word or mark "${BANNED.exec(outsideCode)[0]}"`);
     if (IDS.test(text)) found.push(`line ${line}: internal id "${IDS.exec(text)[0]}"`);
     if (kind === "paragraph") {
@@ -106,4 +120,5 @@ export function readmeProblems(markdown) {
     }
     return found;
   });
+  return [...unclosed, ...issues];
 }

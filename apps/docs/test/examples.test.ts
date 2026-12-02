@@ -169,6 +169,13 @@ describe("the rules report a violation", () => {
     assert.deepEqual(importProblems(file, source, entries), []);
   });
 
+  test("an example may not import the shared recorder, which only a helper may", () => {
+    const source = 'import { a } from "../../../scripts/transcripts/events.js";';
+    assert.deepEqual(importProblems(file, source, entries), [
+      "../../../scripts/transcripts/events.js reaches outside the examples folder",
+    ]);
+  });
+
   test("a helper may import the shared recorder, and nothing else outside its folder", () => {
     const helper = "packages/sdk/examples/lib/transcript.ts";
     assert.deepEqual(
@@ -188,6 +195,22 @@ describe("the rules report a violation", () => {
     assert.deepEqual(importProblems(file, "await import(`./${name}.js`);", entries), [
       "import or require of `./${name}.js`, which is not a plain string",
     ]);
+  });
+
+  test("an import in a comment or a string is not read", () => {
+    const source = '// import x from "../src/x.js";\nconst s = \'from "../src/y.js"\';\n/* require("../src/z.js") */';
+    assert.deepEqual(specifiersOf(source), { specifiers: [], dynamic: [] });
+  });
+
+  test("an import type and an import-equals are read", () => {
+    const source = 'type T = import("../src/a.js").A;\nimport b = require("../src/b.js");';
+    assert.deepEqual(specifiersOf(source).specifiers, ["../src/a.js", "../src/b.js"]);
+  });
+
+  test("a constructor and the accessors of a class count as functions", () => {
+    const body = "    doThing();\n".repeat(40);
+    const source = `class A {\n  constructor() {\n${body}  }\n  get a() {\n${body}    return 1;\n  }\n  set a(v: number) {\n${body}  }\n}`;
+    assert.equal(longFunctions(source).length, 3);
   });
 
   test("static, type and re-export imports are read", () => {
