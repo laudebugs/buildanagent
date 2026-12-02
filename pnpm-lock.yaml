@@ -111,6 +111,9 @@ importers:
       '@types/mdast':
         specifier: 4.0.4
         version: 4.0.4
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
       hast-util-to-html:
         specifier: 9.0.7
         version: 9.0.7

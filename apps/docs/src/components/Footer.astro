@@ -4,6 +4,7 @@ import Default from "@astrojs/starlight/components/Footer.astro";
 import { mainDocsLinkFor } from "../chrome.js";
 import { SDK_VERSION } from "../version/version.js";
 
+// The footer is on every page, so it also carries the script that names scrollable code blocks.
 // The "Docs for main" line appears once the SDK is stable (src/chrome.ts says why), so no page links to a host that has
 // no deploy. The `{" "}` keep the spaces around each link: Astro's HTML compression drops a line break next to an element.
 const mainDocs = mainDocsLinkFor(SDK_VERSION);
@@ -37,3 +38,15 @@ const mainDocs = mainDocsLinkFor(SDK_VERSION);
     color: var(--color-link);
   }
 </style>
+
+<script>
+  // Names each code block while Expressive Code makes it a scrollable region (src/components/code-regions.ts says why).
+  import { nameCodeRegion } from "./code-regions";
+
+  for (const pre of document.querySelectorAll<HTMLElement>("pre[data-region-label]")) nameCodeRegion(pre);
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.target instanceof HTMLElement) nameCodeRegion(record.target);
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["role"] });
+</script>

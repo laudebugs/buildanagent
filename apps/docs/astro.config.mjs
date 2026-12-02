@@ -10,6 +10,7 @@ import { API_PACKAGES, entryPoints, moduleSidebarGroup, tsconfigOf, typeDocOptio
 import { writeChangelogPages } from "./src/changelog/page.js";
 import { githubLink } from "./src/chrome.js";
 import { cspHeaders } from "./src/csp/integration.js";
+import { codeBlockLabels } from "./src/design/code-labels.js";
 import { CODE_STYLE_OVERRIDES, codeThemes } from "./src/design/theme.js";
 import { SITE_ORIGIN, shareImageHead } from "./src/discoverability.js";
 import { writeErrorCodePages } from "./src/error-codes/page.js";
@@ -111,6 +112,8 @@ export default defineConfig({
         themes: codeThemes(),
         minSyntaxHighlightingColorContrast: 0,
         styleOverrides: CODE_STYLE_OVERRIDES,
+        // Names each block, so two blocks that scroll sideways are two regions a screen reader can tell apart.
+        plugins: [codeBlockLabels()],
       },
       // The sidebar is the topics plugin's (src/topics.ts), not a `sidebar` option, which the plugin refuses.
       plugins: [
