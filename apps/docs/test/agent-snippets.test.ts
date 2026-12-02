@@ -16,6 +16,31 @@ import { parseExampleRef } from "../src/plugins/example-code.js";
 // tell whether the user can import one.
 
 /**
+ * The optional peers each subpath needs, by subpath. A snippet that names one of these subpaths must also add its
+ * peers. The table copies the packages' own READMEs: agent-safety's "Adapters for other SDKs live in subpaths" paragraph
+ * (`./ai` needs `ai` and `@ai-sdk/provider-utils`, `./byok` needs `@ai-sdk/anthropic` and `@ai-sdk/openai`, `./cost`
+ * needs `ai`), and the harness's notes on its AWS clients, `e2b` and `@vercel/sandbox`. A test checks that every peer
+ * here is an optional peer in the package's package.json, at the version the snippet must name.
+ */
+const SUBPATH_PEERS: Readonly<Record<string, readonly string[]>> = {
+  "@buildanagent/agent-safety/ai": ["ai", "@ai-sdk/provider-utils"],
+  "@buildanagent/agent-safety/byok": ["@ai-sdk/anthropic", "@ai-sdk/openai"],
+  "@buildanagent/agent-safety/cost": ["ai"],
+  "@buildanagent/agent-safety/stores/dynamodb": ["@aws-sdk/client-dynamodb"],
+  "@buildanagent/harness/aws/dynamodb": ["@aws-sdk/client-dynamodb"],
+  "@buildanagent/harness/aws/scheduler": ["@aws-sdk/client-scheduler"],
+  "@buildanagent/harness/aws/secrets-manager": ["@aws-sdk/client-secrets-manager"],
+  "@buildanagent/harness/sandbox/e2b": ["e2b"],
+  "@buildanagent/harness/sandbox/vercel": ["@vercel/sandbox"],
+};
+
+/** The optional peers of the package named `name`, with the exact version its package.json pins. */
+function peersOf(name: string): Record<string, string> {
+  const folder = name.replace("@buildanagent/", "");
+  return JSON.parse(readFileSync(join(PACKAGES_DIR, folder, "package.json"), "utf8")).peerDependencies ?? {};
+}
+
+/**
  * What is wrong with `snippet`, the snippet of the package named `own`, one line each: a `node_modules` path into
  * another package, another package named without a `pnpm add` command in the snippet that adds it, an install that
  * lacks the `alpha` tag, and an Import point without the command that installs the package itself.
@@ -24,8 +49,17 @@ function snippetProblems(snippet: string, own: string): string[] {
   const problems: string[] = [];
   const commands = [...snippet.matchAll(/`(pnpm add [^`]+)`/g)].map((match) => match[1] ?? "");
   const added = commands.flatMap((command) => command.split(/\s+/).filter((word) => word.startsWith("@")));
-  for (const word of added) if (!word.endsWith("@alpha")) problems.push(`${word} is installed without @alpha`);
-  const installed = new Set(added.map((word) => word.replace(/@alpha$/, "")));
+  for (const word of added.filter((w) => w.startsWith("@buildanagent/"))) {
+    if (!word.endsWith("@alpha")) problems.push(`${word} is installed without @alpha`);
+  }
+  const peers = peersOf(own);
+  for (const [subpath, needed] of Object.entries(SUBPATH_PEERS)) {
+    if (!new RegExp(`${subpath.replace(/[/.-]/g, "\\$&")}(?![\\w/-])`).test(snippet)) continue;
+    for (const peer of needed) {
+      if (!added.includes(`${peer}@${peers[peer]}`)) problems.push(`${subpath} needs ${peer}@${peers[peer]} added`);
+    }
+  }
+  const installed = new Set(added.map((word) => word.replace(/(?<=.)@[^@/]+$/, "")));
   for (const [, name] of snippet.matchAll(/node_modules\/(@buildanagent\/[\w-]+)/g)) {
     if (name !== own) problems.push(`a node_modules path leads into ${name}`);
   }
@@ -127,5 +161,34 @@ test("the snippet check finds another package's path, a package it never install
     "a node_modules path leads into @buildanagent/sdk",
     "@buildanagent/gateway is named, never installed",
     "the Import point has no pnpm add command for the package",
+  ]);
+});
+
+test("every subpath's peers in the table are optional peers of its package", () => {
+  for (const [subpath, needed] of Object.entries(SUBPATH_PEERS)) {
+    const name = subpath.split("/").slice(0, 2).join("/");
+    const manifest = JSON.parse(readFileSync(join(PACKAGES_DIR, name.split("/")[1] ?? "", "package.json"), "utf8"));
+    for (const peer of needed) {
+      assert.ok(manifest.peerDependencies?.[peer], `${peer} is no peer of ${name}`);
+      assert.equal(manifest.peerDependenciesMeta?.[peer]?.optional, true, `${peer} is not optional in ${name}`);
+    }
+  }
+});
+
+test("the snippet check finds a subpath named without the peers it needs, at their pinned versions", () => {
+  const own = "@buildanagent/agent-safety";
+  const peers = peersOf(own);
+  const imports = "- **Import.** Install it with `pnpm add @buildanagent/agent-safety@alpha`.";
+  const byok = "use `explicitProvider()` from `@buildanagent/agent-safety/byok`";
+  assert.deepEqual(snippetProblems(`${imports}\n- **Keys.** ${byok}.`, own), [
+    `@buildanagent/agent-safety/byok needs @ai-sdk/anthropic@${peers["@ai-sdk/anthropic"]} added`,
+    `@buildanagent/agent-safety/byok needs @ai-sdk/openai@${peers["@ai-sdk/openai"]} added`,
+  ]);
+  const wrong = "`pnpm add @ai-sdk/anthropic@0.0.1 @ai-sdk/openai`";
+  assert.equal(snippetProblems(`${imports}\n- **Keys.** Add ${wrong}, then ${byok}.`, own).length, 2);
+  const right = `\`pnpm add @ai-sdk/anthropic@${peers["@ai-sdk/anthropic"]} @ai-sdk/openai@${peers["@ai-sdk/openai"]}\``;
+  assert.deepEqual(snippetProblems(`${imports}\n- **Keys.** Add ${right}, then ${byok}.`, own), []);
+  assert.deepEqual(snippetProblems(`${imports}\n- **Keys.** \`@buildanagent/agent-safety/cost\`.`, own), [
+    `@buildanagent/agent-safety/cost needs ai@${peers.ai} added`,
   ]);
 });

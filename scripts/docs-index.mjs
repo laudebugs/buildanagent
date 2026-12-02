@@ -27,7 +27,20 @@ export function markdownUnder(dir) {
   return filesUnder(dir).filter((file) => file.endsWith(".md"));
 }
 
-/** A guide's title and description: its first line without `# `, and its first paragraph after the title. */
+/**
+ * A Markdown paragraph with every link reduced to its text: inline links and images, reference links, and HTML `<a>`
+ * tags; reference definitions go. A description moves from the guide's folder to the index's, so a relative link in it
+ * would point elsewhere.
+ */
+export function linkText(paragraph) {
+  return paragraph
+    .replace(/^ {0,3}\[[^\]]+\]:.*$/gm, "")
+    .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+    .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, "$1");
+}
+
+/** A guide's title and description: its first line without `# `, and its first paragraph after the title as plain text. */
 export function headOf(text) {
   const [first = "", ...rest] = text.split("\n");
   const title = first.replace(/^#\s+/, "").trim();
@@ -36,8 +49,8 @@ export function headOf(text) {
       .join("\n")
       .trim()
       .split(/\n\s*\n/)[0] ?? "";
-  const description = paragraph.startsWith("#") || paragraph.startsWith("```") ? "" : paragraph.replace(/\s+/g, " ");
-  return { title, description };
+  const skip = paragraph.startsWith("#") || paragraph.startsWith("```");
+  return { title, description: skip ? "" : linkText(paragraph).replace(/\s+/g, " ").trim() };
 }
 
 /** The text of docs/INDEX.md for the package in `packageDir`. Throws when the package has no guides. */

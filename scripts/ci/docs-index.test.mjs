@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { renderDocsIndex, VERSION_LINE } from "../docs-index.mjs";
+import { linkText, renderDocsIndex, VERSION_LINE } from "../docs-index.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../write-docs-index.mjs", import.meta.url));
 const work = mkdtempSync(path.join(tmpdir(), "docs-index-"));
@@ -51,4 +51,19 @@ test("the command fails, and leaves no index, when the package has no guides", (
   assert.equal(child.status, 1);
   assert.match(child.stderr, /has no guides/);
   assert.equal(existsSync(path.join(dir, "docs", "INDEX.md")), false, "a stale index stayed behind");
+});
+
+test("a description keeps only the text of its links, so none breaks when it moves into the index", () => {
+  const paragraph = [
+    "See [the tools](../harness/tools.md#a), [the site](https://docs.buildanagent.fyi/x.md) and [a ref][r],",
+    'an image ![logo](../logo.png) and <a href="sessions.md">sessions</a>.',
+    "[r]: ../other.md",
+  ].join("\n");
+  const plain = "See the tools, the site and a ref, an image logo and sessions.";
+  assert.equal(linkText(paragraph).replace(/\s+/g, " ").trim(), plain);
+  const dir = fakePackage("@buildanagent/fake", { "docs/guides/a/b.md": `# B\n\n${paragraph}\n\n## More\n` });
+  const line = renderDocsIndex(dir)
+    .split("\n")
+    .find((entry) => entry.startsWith("- [B]"));
+  assert.equal(line, `- [B](guides/a/b.md): ${plain}`);
 });
