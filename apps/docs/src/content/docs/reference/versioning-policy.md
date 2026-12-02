@@ -13,7 +13,7 @@ The cost is that a change to one package gives the other five a version too, oft
 
 ## Every release is an alpha for now
 
-Each release is a prerelease, such as `0.1.0-alpha.1`, published under npm's `alpha` tag. A change that reaches users publishes a new alpha once it merges. The `latest` tag still points at a deprecated placeholder, `0.0.0-bootstrap.0`, so install a package with the tag:
+Each release is a prerelease, such as `0.1.0-alpha.1`, published under npm's `alpha` tag. Each alpha is published when the automated "Version packages" pull request merges. That pull request gathers the changes that reached users since the last alpha. The `latest` tag still points at a deprecated placeholder, `0.0.0-bootstrap.0`, so install a package with the tag:
 
 ```bash
 pnpm add @buildanagent/sdk@alpha

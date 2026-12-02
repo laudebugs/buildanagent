@@ -44,10 +44,7 @@ function entriesOf(lines: readonly string[]): string[] {
   return entries
     .map((entry) => entry.join("\n").trimEnd())
     .map((text) => text.replace(HASH_PREFIX, ""))
-    .filter(
-      (text) =>
-        text !== "" && !DEPENDENCY_ENTRY.test(text.split("\n")[0] ?? "") && text !== "No changes in this release.",
-    );
+    .filter((text) => text !== "" && !DEPENDENCY_ENTRY.test(text.split("\n")[0] ?? ""));
 }
 
 /** The versions in one package's changelog, each with its groups of entries; a group with no entry is left out. */

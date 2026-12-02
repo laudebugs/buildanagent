@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { changelogPages, stalePages } from "../src/changelog/page.js";
+import { changelogPages, stalePages, writeChangelogPages } from "../src/changelog/page.js";
 import {
   changelogSlugs,
   compareNewestFirst,
@@ -225,4 +225,72 @@ test("each real page stays near its character limit", () => {
   for (const page of changelogPages()) {
     assert.ok(page.text.length < MAX_PAGE_CHARACTERS + 5_000, `${page.slug} is ${page.text.length} characters`);
   }
+});
+
+/** Runs `check` with a content folder that holds an empty `reference/` folder, and removes it afterwards. */
+function withContentFolder(check: (contentDir: string, reference: string) => void): void {
+  const contentDir = mkdtempSync(join(tmpdir(), "changelog-content-"));
+  const reference = join(contentDir, "reference");
+  mkdirSync(reference);
+  try {
+    check(contentDir, reference);
+  } finally {
+    rmSync(contentDir, { recursive: true, force: true });
+  }
+}
+
+const TWO_PAGES = renderChangelogPages(BOTH, tightLimit(BOTH));
+
+test("writing the pages creates each file with its text", () => {
+  withContentFolder((contentDir, reference) => {
+    writeChangelogPages(contentDir, TWO_PAGES);
+    assert.equal(readFileSync(join(reference, "changelog.md"), "utf8"), TWO_PAGES[0]?.text);
+    assert.equal(readFileSync(join(reference, "changelog-2.md"), "utf8"), TWO_PAGES[1]?.text);
+  });
+});
+
+test("writing the pages again leaves an identical file alone", () => {
+  withContentFolder((contentDir, reference) => {
+    writeChangelogPages(contentDir, TWO_PAGES);
+    const target = join(reference, "changelog.md");
+    utimesSync(target, new Date(0), new Date(0));
+    writeChangelogPages(contentDir, TWO_PAGES);
+    assert.equal(statSync(target).mtimeMs, 0);
+  });
+});
+
+test("writing the pages refuses to overwrite a hand-written changelog.md", () => {
+  withContentFolder((contentDir, reference) => {
+    writeFileSync(join(reference, "changelog.md"), "---\ntitle: Mine\n---\n\nwritten by hand\n");
+    assert.throws(() => writeChangelogPages(contentDir, TWO_PAGES), /changelog\.md exists and is not generated/);
+    assert.match(readFileSync(join(reference, "changelog.md"), "utf8"), /written by hand/);
+  });
+});
+
+test("writing fewer pages deletes the generated page it no longer needs, and no hand-written one", () => {
+  withContentFolder((contentDir, reference) => {
+    writeChangelogPages(contentDir, TWO_PAGES);
+    writeFileSync(join(reference, "changelog-9.md"), "---\ntitle: Mine\n---\n\nwritten by hand\n");
+    writeChangelogPages(contentDir, TWO_PAGES.slice(0, 1));
+    assert.ok(!existsSync(join(reference, "changelog-2.md")), "the stale generated page is deleted");
+    assert.ok(existsSync(join(reference, "changelog-9.md")), "the hand-written page stays");
+  });
+});
+
+test("writing the pages removes a temporary file that an interrupted write left", () => {
+  withContentFolder((contentDir, reference) => {
+    writeFileSync(join(reference, "changelog-2.md.tmp"), "half");
+    writeFileSync(join(reference, "other.md.tmp"), "not ours");
+    writeChangelogPages(contentDir, TWO_PAGES);
+    assert.ok(!existsSync(join(reference, "changelog-2.md.tmp")));
+    assert.ok(existsSync(join(reference, "other.md.tmp")));
+  });
+});
+
+test("writing no pages fails with a clear message, and deletes nothing", () => {
+  withContentFolder((contentDir, reference) => {
+    writeChangelogPages(contentDir, TWO_PAGES);
+    assert.throws(() => writeChangelogPages(contentDir, []), /no releases found in the six CHANGELOG\.md files/);
+    assert.ok(existsSync(join(reference, "changelog.md")));
+  });
 });

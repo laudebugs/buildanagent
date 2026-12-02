@@ -25,6 +25,7 @@ function releases(): Release[] {
       markdown: readFileSync(join(PACKAGES_DIR, folder, "CHANGELOG.md"), "utf8"),
     })),
   );
+  requirePages(cached);
   return cached;
 }
 
@@ -58,19 +59,32 @@ export function stalePages(folder: string, wanted: ReadonlySet<string>): string[
   );
 }
 
+/** A temporary file this generator leaves behind when a write stops between its two steps. */
+const TEMPORARY_FILE = /^changelog(?:-[0-9]+)?\.md\.tmp$/;
+
+/** Throws when there are no pages, because writing none would delete the generated pages that links still point at. */
+function requirePages<T>(pages: readonly T[]): readonly T[] {
+  if (pages.length === 0) throw new Error("no releases found in the six CHANGELOG.md files");
+  return pages;
+}
+
 /**
- * Writes each page whose text changed, through a temporary file so that a test reading the folder never sees half of one.
- * It removes a page it wrote earlier and no longer needs, and it refuses to overwrite a page of the same name that someone
- * wrote by hand.
+ * Writes each page whose text changed into `reference/` under `contentDir`, through a temporary file so that a test
+ * reading the folder never sees half of one. It removes a page it wrote earlier and no longer needs, and a temporary
+ * file an interrupted write left, and it refuses to overwrite a page of the same name that someone wrote by hand.
  */
-export function writeChangelogPages(): void {
-  const folder = join(CONTENT_DIR, "reference");
-  const pages = changelogPages();
+export function writeChangelogPages(
+  contentDir = CONTENT_DIR,
+  pages: readonly ChangelogPage[] = changelogPages(),
+): void {
+  requirePages(pages);
+  const folder = join(contentDir, "reference");
   mkdirSync(folder, { recursive: true });
   const wanted = new Set(pages.map(({ slug }) => `${slug.split("/").at(-1)}.md`));
+  for (const name of readdirSync(folder)) if (TEMPORARY_FILE.test(name)) rmSync(join(folder, name));
   for (const name of stalePages(folder, wanted)) rmSync(join(folder, name));
   for (const { slug, text } of pages) {
-    const target = join(CONTENT_DIR, `${slug}.md`);
+    const target = join(contentDir, `${slug}.md`);
     if (existsSync(target)) {
       if (!isGenerated(target))
         throw new Error(`${slug}.md exists and is not generated; rename it, since the changelog needs the name`);
