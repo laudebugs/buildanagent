@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/protocol",
-  "version": "0.1.0-alpha.52",
+  "version": "0.1.0-alpha.53",
   "description": "The wire types of the buildanagent harness: the session entry union, the client and server messages and their JSONL framing.",
   "keywords": [
     "ai",

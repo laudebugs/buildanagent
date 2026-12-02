@@ -1,5 +1,16 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.53
+
+### Patch Changes
+
+- 7d10331: Ship each package's guides inside the package, so a coding agent can read the docs of the installed version from `node_modules`. Each tarball gains a `docs/` folder: `docs/INDEX.md` names the package and version and lists the guides, `docs/guides/` holds the docs site's pages for the package as Markdown, and `docs/agents-snippet.md` holds a short `AGENTS.md` snippet for your repository. `llms.txt` now links the index, the snippet and the guides. No API changes.
+- Updated dependencies [7d10331]
+  - @buildanagent/gateway@0.1.0-alpha.53
+  - @buildanagent/sdk@0.1.0-alpha.53
+  - @buildanagent/agent-safety@0.1.0-alpha.53
+  - @buildanagent/protocol@0.1.0-alpha.53
+
 ## 0.1.0-alpha.52
 
 ### Patch Changes
