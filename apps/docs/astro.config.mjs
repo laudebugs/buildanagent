@@ -11,9 +11,11 @@ import { writeChangelogPages } from "./src/changelog/page.js";
 import { githubLink } from "./src/chrome.js";
 import { cspHeaders } from "./src/csp/integration.js";
 import { CODE_STYLE_OVERRIDES, codeThemes } from "./src/design/theme.js";
+import { SITE_ORIGIN, shareImageHead } from "./src/discoverability.js";
 import { exampleFile } from "./src/plugins/example-file.js";
 import { figureDirective } from "./src/plugins/figure.js";
 import { renderInputFiles } from "./src/plugins/render-inputs.js";
+import { REDIRECTS } from "./src/redirects.js";
 import { topics, unlistedPages } from "./src/topics.js";
 import { markdownTwins } from "./src/twins/integration.js";
 
@@ -67,8 +69,10 @@ const api = API_PACKAGES.map((pkg) => {
 // The docs are fully static: Astro's default static output and no adapter. The sidebar is explicit, so a new page
 // appears only when someone places it in a topic.
 export default defineConfig({
-  site: "https://docs.buildanagent.fyi",
+  site: SITE_ORIGIN,
   cacheDir: CACHE_DIR,
+  // A page that moves keeps its old address here (src/redirects.ts), which test/published-paths.test.ts enforces.
+  redirects: { ...REDIRECTS },
   // Every stylesheet ships as a file, never as an inline <style>, so the content security policy can hold
   // style-src-elem 'self' (src/csp/policy.ts).
   build: { inlineStylesheets: "never" },
@@ -77,6 +81,8 @@ export default defineConfig({
     starlight({
       title: "buildanagent",
       favicon: "/favicon.svg",
+      // One share image for every page, drawn by scripts/render-share-image.ts and committed as public/share.png.
+      head: shareImageHead(),
       description: "Docs for the buildanagent gateway and SDK: build an agent, test it offline, ship it.",
       social: [{ icon: "github", label: githubLink.label, href: githubLink.href }],
       routeMiddleware: "./src/route-data.ts",

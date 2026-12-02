@@ -254,6 +254,16 @@ A pull request's preview gets main's `_headers`, not one from its own build, bec
 
 No test loads a page in a browser, because the docs' CI runs no browser. A manual check on 2026-11-26 served the build through `wrangler dev`, which applied the header, and opened it in Chrome 158. Five pages reported no violation, and neither did `/favicon.svg`. On those pages, code kept its colours, search returned results, and tabs and the theme select worked. An injected inline script was blocked.
 
+## Crawlers, link previews and moved pages
+
+`public/robots.txt` allows every crawler and names `https://docs.buildanagent.fyi/sitemap-index.xml`, which Starlight writes. `next.docs.buildanagent.fyi` serves the same file and keeps `X-Robots-Tag: noindex`, because a crawler reads `noindex` only on a page it may fetch: never add a `Disallow` line. `test/discoverability.test.ts` also fails when the sitemap and the built pages disagree.
+
+Every page names one share image, `public/share.png` (1200 by 630), in `og:image` and `twitter:image`, with alt text. `src/discoverability.ts` holds the tags and the alt text, and `astro.config.mjs` passes them to Starlight's `head` option. The image is committed. `pnpm --filter @buildanagent/docs share-image` draws it from the book's colours, the Instrument Serif and IBM Plex Sans files and the prompt mark, in a local Chrome or Chromium (set `CHROME` when it is not found), and records the hash of those inputs in `scripts/share-image.json`. After you change one of those inputs, the test fails until you draw the image again.
+
+The home page, and no other page, carries JSON-LD for the project and its repository (`src/components/Head.astro`). A browser never runs a `<script type="application/ld+json">` block, so the content security policy gives it no hash, and `<` is escaped in its text so it cannot end the element early.
+
+`test/published-paths.txt` lists every page we publish, one path a line, except TypeDoc's member pages, which follow the API. When a listed path stops being built, `test/published-paths.test.ts` fails until `src/redirects.ts` has an entry for it, and a new page fails until you add it to the list. A `redirects` key is lower-case and ends in a slash, like the address the build writes (`/start/old/`). Deleting a line of the list hides a missing page, so a reviewer reads any deletion in that file's diff; `src/redirects.ts` says why this guard is our own design.
+
 ## Versions, the banner and the install-line rule
 
 The docs show which release they describe and warn when they describe unreleased code. They also keep every install line on the tag that exists. `docs-deploy.yml` builds `main` once and deploys that one build to docs.buildanagent.fyi or to next.docs.buildanagent.fyi, so the build cannot know its host. The banner is therefore decided in the browser, and nothing in the build is a flag.
