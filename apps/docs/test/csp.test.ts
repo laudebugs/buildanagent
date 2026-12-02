@@ -79,6 +79,17 @@ test("only scripts whose own text runs are hashed: no src, no data block", () =>
   assert.deepEqual(inlineScriptHashes(html), [scriptHash("a()")]);
 });
 
+test("a JSON-LD block adds no hash, and an executable script beside it still does", () => {
+  const ld = `<script is:inline type="application/ld+json">{"a":"\\u003c/script>"}</script>`.replace(" is:inline", "");
+  assert.deepEqual(inlineScriptHashes(ld), []);
+  assert.deepEqual(inlineScriptHashes(`${ld}<script>run()</script>`), [scriptHash("run()")]);
+  // The type is read without regard to case or surrounding space, as a browser reads it.
+  assert.deepEqual(inlineScriptHashes(`<script type=" Application/LD+JSON ">{}</script>`), []);
+  // An unhashed executable script is still a problem: its hash is missing from a policy built without it.
+  assert.ok(!policyFor(inlineScriptHashes(ld)).includes(scriptHash("run()")));
+  assert.ok(policyFor(inlineScriptHashes(`${ld}<script>run()</script>`)).includes(scriptHash("run()")));
+});
+
 test("a script the policy cannot judge fails loudly", () => {
   assert.throws(() => scriptElements("<script>a()"), /no end tag/);
   assert.throws(() => inlineScriptHashes(`<script type="importmap">{}</script>`), /needs a decision/);

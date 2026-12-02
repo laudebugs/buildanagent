@@ -3,13 +3,20 @@
 // regular) and display (Instrument Serif roman) faces, so the first paint does not wait for them. A test checks that
 // these are the faces the docs' tokens name and that public/fonts/ serves them. A page with a Markdown twin also links it, so an agent that
 // fetches the page can find the plain-text version (`hasTwin()` in src/twins/rule.ts decides which pages have one).
+// The home page also carries JSON-LD for the project and its repository.
 import Default from "@astrojs/starlight/components/Head.astro";
-import { twinHref } from "../twins/rule.js";
+import { homeJsonLd, jsonLdText } from "../discoverability.js";
+import { normalizeSlug, twinHref } from "../twins/rule.js";
 
-const twin = twinHref(Astro.locals.starlightRoute.id);
+const { id, entry } = Astro.locals.starlightRoute;
+const twin = twinHref(id);
+// The home page alone describes the project. The block is data: a browser never runs it, so the content security
+// policy needs no hash for it (src/csp/policy.ts).
+const jsonLd = normalizeSlug(id) === "" ? jsonLdText(homeJsonLd(entry.data.description ?? "")) : undefined;
 ---
 
 <Default {...Astro.props}><slot /></Default>
 <link rel="preload" href="/fonts/ibm-plex-sans/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/fonts/instrument-serif/instrument-serif-regular.woff2" as="font" type="font/woff2" crossorigin />
 {twin !== undefined && <link rel="alternate" type="text/markdown" href={twin} />}
+{jsonLd !== undefined && <script is:inline type="application/ld+json" set:html={jsonLd} />}
