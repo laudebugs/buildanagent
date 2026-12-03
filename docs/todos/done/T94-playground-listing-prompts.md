@@ -20,6 +20,8 @@ T81i proposed rewriting the book's terse listing prompts and tool descriptions, 
 - `apps/manual/spikes/tool-calling/classify.ts`: the finish rule in code. The spike measures only each listing's first loop.
 - `apps/manual/scripts/tool-calling-guard.mjs`: the memory guard every GPU run goes under.
 
+This todo keeps three sections the template lacks: the decision rule, before Scope, because it was fixed before any run and judges everything after it; and the ranking and the measurement, after Tasks, because they hold the evidence the tasks and the outcome cite.
+
 ## The decision rule (fixed on 2026-12-01, before any measurement)
 
 - **What runs.** Qwen3 1.7B (`Qwen3-1.7B-q4f16_1-MLC`) on the manual bridge, at T81a's settings, through `tool-calling-guard.mjs`. Only the rewritten listings run, 5 times on today's `main` (before) and 5 times with the rewrite (after). The committed T81a runs are reported beside them.
@@ -100,15 +102,15 @@ The book plan's result paragraphs and todo table; chapter prose, fact-check rows
 - The runner's own memory guard stopped the first after run once, after 4 runs, when swap grew by 1 GB; the same command resumed it, as the runner is built to do.
 - `main` moved during the work: L12w (#568) inlined `17-plan-buffer`'s `system` constant and shortened its header comment. The before run used that version, whose prompt strings are the same.
 
-## Definition of done
-
-- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message (the pull request changes no code: its net diff is docs and results only, so the lead's check of the numbers and the revert stood in for the rounds)
-- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description (3 findings, all fixed, then the lead's review's fixes)
-
 ## Outcome
 
 On Qwen3 1.7B, no rewrite could be shown to help: two were at ceiling, and one was scored as a failure for completing the task. None stays, so this pull request is a research note and changes no listing. On Qwen3 1.7B, `08-stop-done-tool` and `12-budget` finished 5 of 5 before and after their rewrites. `17-plan-buffer` fell from 5 of 5 to 0 of 5, although the rewrite turned it from a run that packed nothing into one that packed all ten items with no invalid action. T81a's rule drops it by counting a run that ends `done` with no text as `no-final-answer`. T81i's proposal still stands for Qwen3 4B and SmolLM3 3B, where the evidence is, but a follow-up on `17-plan-buffer` first needs a rule that counts the task done, not only an answer given.
+
+## Definition of done
+
+- [x] Claimed: the first commit (`3cbc9d17`) created this file in `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally, except `docs-check.test.ts`, which fails locally as it does on `main`; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message (round one, `high`: 5 findings, all fixed in one commit; the `low` second round follows)
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description (3 findings, all fixed, then the lead's review's fixes)

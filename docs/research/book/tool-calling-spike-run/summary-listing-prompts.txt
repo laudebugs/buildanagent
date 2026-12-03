@@ -4,55 +4,55 @@ After each run: on 08, whether it called ping and ended through finalAnswer; on 
 
 ===== T81a
   08-stop-done-tool.ts: finished 5/5 {'finished': 5}
-     run 0: finished       ping True, finalAnswer output False | 
-     run 1: finished       ping True, finalAnswer output False | 
-     run 2: finished       ping True, finalAnswer output False | 
-     run 3: finished       ping True, finalAnswer output False | 
-     run 4: finished       ping True, finalAnswer output False | 
+     run 0: finished       ping True, finalAnswer output False |
+     run 1: finished       ping True, finalAnswer output False |
+     run 2: finished       ping True, finalAnswer output False |
+     run 3: finished       ping True, finalAnswer output False |
+     run 4: finished       ping True, finalAnswer output False |
   12-budget.ts: finished 5/5 {'finished': 5}
-     run 0: finished       lookup True | 
-     run 1: finished       lookup True | 
-     run 2: finished       lookup True | 
-     run 3: finished       lookup True | 
-     run 4: finished       lookup True | 
+     run 0: finished       lookup True |
+     run 1: finished       lookup True |
+     run 2: finished       lookup True |
+     run 3: finished       lookup True |
+     run 4: finished       lookup True |
   17-plan-buffer.ts: finished 4/5 {'finished': 4, 'tool-error': 1}
-     run 0: finished       packed 0, invalid 0 | 
-     run 1: finished       packed 0, invalid 0 | 
-     run 2: finished       packed 0, invalid 0 | 
-     run 3: finished       packed 0, invalid 0 | 
+     run 0: finished       packed 0, invalid 0 |
+     run 1: finished       packed 0, invalid 0 |
+     run 2: finished       packed 0, invalid 0 |
+     run 3: finished       packed 0, invalid 0 |
      run 4: tool-error     packed 0, invalid 1 | act: Invalid action: pack the items.
 ===== before
   08-stop-done-tool.ts: finished 5/5 {'finished': 5}
-     run 0: finished       ping True, finalAnswer output False | 
-     run 1: finished       ping True, finalAnswer output False | 
-     run 2: finished       ping True, finalAnswer output False | 
-     run 3: finished       ping True, finalAnswer output False | 
-     run 4: finished       ping True, finalAnswer output False | 
+     run 0: finished       ping True, finalAnswer output False |
+     run 1: finished       ping True, finalAnswer output False |
+     run 2: finished       ping True, finalAnswer output False |
+     run 3: finished       ping True, finalAnswer output False |
+     run 4: finished       ping True, finalAnswer output False |
   12-budget.ts: finished 5/5 {'finished': 5}
-     run 0: finished       lookup True | 
-     run 1: finished       lookup True | 
-     run 2: finished       lookup True | 
-     run 3: finished       lookup True | 
-     run 4: finished       lookup True | 
+     run 0: finished       lookup True |
+     run 1: finished       lookup True |
+     run 2: finished       lookup True |
+     run 3: finished       lookup True |
+     run 4: finished       lookup True |
   17-plan-buffer.ts: finished 5/5 {'finished': 5}
-     run 0: finished       packed 0, invalid 0 | 
-     run 1: finished       packed 0, invalid 0 | 
-     run 2: finished       packed 0, invalid 0 | 
-     run 3: finished       packed 0, invalid 0 | 
-     run 4: finished       packed 0, invalid 0 | 
+     run 0: finished       packed 0, invalid 0 |
+     run 1: finished       packed 0, invalid 0 |
+     run 2: finished       packed 0, invalid 0 |
+     run 3: finished       packed 0, invalid 0 |
+     run 4: finished       packed 0, invalid 0 |
 ===== after
   08-stop-done-tool.ts: finished 5/5 {'finished': 5}
-     run 0: finished       ping True, finalAnswer output False | 
-     run 1: finished       ping True, finalAnswer output False | 
-     run 2: finished       ping True, finalAnswer output False | 
-     run 3: finished       ping True, finalAnswer output False | 
-     run 4: finished       ping True, finalAnswer output False | 
+     run 0: finished       ping True, finalAnswer output False |
+     run 1: finished       ping True, finalAnswer output False |
+     run 2: finished       ping True, finalAnswer output False |
+     run 3: finished       ping True, finalAnswer output False |
+     run 4: finished       ping True, finalAnswer output False |
   12-budget.ts: finished 5/5 {'finished': 5}
-     run 0: finished       lookup True | 
-     run 1: finished       lookup True | 
-     run 2: finished       lookup True | 
-     run 3: finished       lookup True | 
-     run 4: finished       lookup True | 
+     run 0: finished       lookup True |
+     run 1: finished       lookup True |
+     run 2: finished       lookup True |
+     run 3: finished       lookup True |
+     run 4: finished       lookup True |
   17-plan-buffer.ts: finished 0/5 {'no-final-answer': 5}
      run 0: no-final-answer packed 10, invalid 0 | the loop ended done with no text and no output
      run 1: no-final-answer packed 10, invalid 0 | the loop ended done with no text and no output
