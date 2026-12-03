@@ -6,10 +6,10 @@
 import { serve, type TypeService } from "@laudebugs/codemirror-ts";
 import ts from "typescript-api";
 import type { TypesPack } from "../pack-types.js";
-import { packProject } from "./pack-project.js";
+import { type PackProject, packProject } from "./pack-project.js";
 
 /** Fetches the harness's types pack and builds the project every example's document opens in. */
-async function load(url: string): Promise<ReturnType<typeof packProject>> {
+async function load(url: string): Promise<PackProject> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`the types pack did not load: ${response.status}`);
   return packProject((await response.json()) as TypesPack, ts);
@@ -35,8 +35,8 @@ serve(
     return idle;
   },
   {
-    // The page names each document, and its group, by its example's path in the pack. The project outlives a group:
-    // serve disposes of a document's own service when its editor goes.
+    // The page names each document, and its group, by its example's path in the pack. All groups share the pack's one
+    // project, which outlives them, so a group's dispose does nothing; serve disposes of each document's own service.
     createProject: async () => {
       const examples = await loading;
       return { file: (path) => examples.file(path), dispose() {} };

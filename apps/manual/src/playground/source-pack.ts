@@ -81,7 +81,9 @@ export function typesPack(repoRoot: string, harnessDir: string, examplePaths: re
   if (realpath) {
     host.realpath = (path) => {
       const real = realpath(path);
-      if (real !== path) realpaths[toVirtual(path)] = toVirtual(real);
+      const from = toVirtual(path);
+      const to = toVirtual(real);
+      if (from !== to) realpaths[from] = to;
       return real;
     };
   }
@@ -96,6 +98,9 @@ export function typesPack(repoRoot: string, harnessDir: string, examplePaths: re
   if (errors.length > 0) {
     throw new Error(`TypeScript 6 finds errors the editor would show: ${ts.formatDiagnostics(errors, host)}`);
   }
+  // The editor's TypeScript follows only links through node_modules, where pnpm makes them.
+  const outside = Object.keys(realpaths).filter((from) => !from.includes("/node_modules/"));
+  if (outside.length > 0) throw new Error(`the editor cannot follow links outside node_modules: ${outside.join(", ")}`);
   // Source files TypeScript parsed without a readFile call, such as the lib files it caches, are added from the
   // program itself.
   for (const file of program.getSourceFiles()) files[toVirtual(file.fileName)] ??= file.text;

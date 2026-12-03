@@ -6,10 +6,12 @@ import type ts from "typescript-api";
 import type { TypesPack } from "../pack-types.js";
 
 // A pack's paths start at "/"; the package takes relative ones.
-const relative = (path: string) => path.replace(/^\//, "");
+const withoutRootSlash = (path: string) => path.replace(/^\//, "");
 
-// TypeScript puts globals and keywords at sort key "15", after the names the code declares and the members of a
-// value. The list leaves them out, all but these built-ins.
+// TypeScript sorts globals and keywords at "15", after the names the code declares and the members of a value.
+const GLOBAL_OR_KEYWORD_SORT_KEY = "15";
+
+// The completion list leaves out TypeScript's globals and keywords, except these built-ins.
 const BUILT_INS = new Set(
   (
     "Array ArrayBuffer Atomics BigInt BigInt64Array BigUint64Array Blob Boolean DataView Date Deno Error " +
@@ -21,13 +23,14 @@ const BUILT_INS = new Set(
   ).split(" "),
 );
 
-function withNearCompletions(service: FullTypeService): FullTypeService {
+function withoutGlobalsAndKeywords(service: FullTypeService): FullTypeService {
   return {
     ...service,
     completions(position, options) {
       const found = service.completions(position, options);
       const items = found.items.filter(
-        (item) => item.kind !== "warning" && (item.sortText < "15" || BUILT_INS.has(item.label)),
+        // TypeScript marks as a "warning" a name it only found written elsewhere in the file.
+        (item) => item.kind !== "warning" && (item.sortText < GLOBAL_OR_KEYWORD_SORT_KEY || BUILT_INS.has(item.label)),
       );
       return { ...found, items };
     },
@@ -40,16 +43,14 @@ function projectOptions(pack: TypesPack, compiler: typeof ts): Omit<TypeServiceO
   const files = new Map<string, string>();
   for (const [path, text] of Object.entries(pack.files)) {
     // TypeScript's own library files sit at the root of a pack, and everything else in a folder.
-    (/^\/lib\.[^/]*\.d\.ts$/.test(path) ? libs : files).set(relative(path), text);
+    (/^\/lib\.[^/]*\.d\.ts$/.test(path) ? libs : files).set(withoutRootSlash(path), text);
   }
   const links = new Map(
-    Object.entries(pack.realpaths)
-      // The package follows only links through node_modules, where pnpm makes them.
-      .filter(([from]) => from.includes("/node_modules/"))
-      .map(([from, to]) => [relative(from), relative(to)]),
+    Object.entries(pack.realpaths).map(([from, to]) => [withoutRootSlash(from), withoutRootSlash(to)]),
   );
-  // The package takes its libraries from `libs` and loads no ambient types, so the harness's `types`, such as Node's,
-  // come in as references from the globals.
+  // `pack.options` holds the harness's compiler options as TypeScript 6 parsed them. The package takes libraries from
+  // `libs` and loads no ambient types, so `lib` goes, and the harness's `types`, such as Node's, come in as references
+  // from the globals, which leaves `typeRoots` no use. A pack holds one copy of each of those type packages.
   const { lib, types, typeRoots, ...compilerOptions } = pack.options;
   const globals = ((types ?? []) as string[]).map((name) => {
     const entry = [...files.keys()].find((path) => path.endsWith(`/node_modules/@types/${name}/index.d.ts`));
@@ -57,6 +58,8 @@ function projectOptions(pack: TypesPack, compiler: typeof ts): Omit<TypeServiceO
     return `/// <reference path="${entry}" />`;
   });
   return {
+    // The package's declarations name the repository's TypeScript 7; the worker passes it 6.0.3, whose JavaScript API
+    // it runs on.
     ts: compiler as unknown as TypeServiceOptions["ts"],
     libs,
     files,
@@ -67,17 +70,35 @@ function projectOptions(pack: TypesPack, compiler: typeof ts): Omit<TypeServiceO
 }
 
 /** The examples of one pack, each opened by its path in the pack. */
-export function packProject(pack: TypesPack, compiler: typeof ts): { file(path: string): FullTypeService } {
+export interface PackProject {
+  /** A document for the example at `path`. Documents of one path share its text, until the last one is disposed of. */
+  file(path: string): FullTypeService;
+}
+
+export function packProject(pack: TypesPack, compiler: typeof ts): PackProject {
   const project = createTypeProject(projectOptions(pack, compiler));
-  const open = new Map<string, FullTypeService>();
+  // The project holds one file for a path, so documents of one example count themselves in and out of it.
+  const openByPath = new Map<string, { service: FullTypeService; documents: number }>();
   return {
     file(path) {
-      // The project holds one document for a path. An editor still loading for a tab the panel has removed may hold
-      // it, so the newer one takes its place.
-      open.get(path)?.dispose();
-      const service = withNearCompletions(project.file(relative(path)));
-      open.set(path, service);
-      return service;
+      const shared = openByPath.get(path) ?? {
+        service: withoutGlobalsAndKeywords(project.file(withoutRootSlash(path))),
+        documents: 0,
+      };
+      openByPath.set(path, shared);
+      shared.documents += 1;
+      let disposed = false;
+      return {
+        ...shared.service,
+        dispose() {
+          if (disposed) return;
+          disposed = true;
+          shared.documents -= 1;
+          if (shared.documents > 0) return;
+          openByPath.delete(path);
+          shared.service.dispose();
+        },
+      };
     },
   };
 }

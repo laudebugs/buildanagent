@@ -191,10 +191,10 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   // Without its types pack the editor still edits, formats and runs; it only lacks TypeScript's help.
   const worker = await typescriptWorker(options.typesUrl).catch(() => undefined);
-  // Each editor opens its own document on the worker, named by the example's path in the pack, which the worker's
-  // project takes without the leading "/". The panel shows one editor at a time and ends one whose tab it removes.
-  const example = path.slice(1);
-  const client = worker?.open({ group: example, name: example });
+  // Each editor opens its own document on the worker, named by the example's path in the pack. Editors of one example
+  // share its text there (pack-project.ts), so an editor whose tab the panel removed while it loaded opens none: it
+  // would put the book's text over a live editor's.
+  const client = options.parent.isConnected ? worker?.open({ group: path, name: path }) : undefined;
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.
   const wrapping = new Compartment();
   // Compile errors stay out of CodeMirror's lint state, which the TypeScript linter replaces on each pass; they are
