@@ -164,7 +164,7 @@ Eleven runs timed out at the 300-second limit, against 2 of 19 on the screen. Th
 
 ### The screen's 74% did not hold, which shows how noisy 19 runs are
 
-The screen's 14 of 19 overstated the model. Three listings that finished on the screen's single run finished at most two of five here: `09-gate-and-redact` 2, `11-scripted-turns` 1 and `12-subagent-as-tool` 1. In the other direction, no listing that failed on the screen finished any of its five runs. The full measurement fell 22 runs short of the bar, where the screen fell 2 short. The screen missed by 2 runs; the full run missed by 22.
+The screen's 14 of 19 overstated the model. Three listings that finished on the screen's single run finished at most two of five here: `09-gate-and-redact` 2, `11-scripted-turns` 1 and `12-subagent-as-tool` 1. In the other direction, no listing that failed on the screen finished any of its five runs. The full measurement fell 22 runs short of the bar, where the screen fell 2 short.
 
 ### One M1 Pro ran every run, and the runner's own memory check stopped it once
 
