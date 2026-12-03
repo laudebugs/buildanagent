@@ -43,7 +43,8 @@ export function typescriptWorker(typesUrl: string): Promise<WorkerClient> {
   if (known !== undefined) return known;
   // The worker reads its pack's address from its name, so it can start loading before the first message.
   const thread = new Worker(new URL("./ts-worker.ts", import.meta.url), { type: "module", name: typesUrl });
-  const client = connect(thread);
+  // The wait includes downloading the types pack, so it is longer than the package's two minutes.
+  const client = connect(thread, { readyTimeoutMs: 600_000 });
   const worker = client.ready.then(() => client);
   workers.set(typesUrl, worker);
   // A pack that failed to load leaves no worker behind, and the next editor tries again.
@@ -191,7 +192,8 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   // Without its types pack the editor still edits, formats and runs; it only lacks TypeScript's help.
   const worker = await typescriptWorker(options.typesUrl).catch(() => undefined);
-  // This editor's own document on that worker: the group names the example, and the name is only unique.
+  // This editor's own document on that worker, in a group named for the example. Editors of one example share its
+  // service; the panel shows one at a time and ends an editor whose tab it removes.
   editors += 1;
   const client = worker?.open({ group: path, name: `editor-${editors}.ts` });
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.

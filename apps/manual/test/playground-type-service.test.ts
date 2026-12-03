@@ -29,29 +29,43 @@ function service(example: string) {
 
 const IMPORT = 'import { rate } from "./lib/rate";\n';
 
-test("the playground's type service reads an example's own imports and follows its edits", () => {
+test("the playground's type service reads an example's own imports", () => {
   const types = service(`${IMPORT}export const n: number = rate;`);
   assert.deepEqual(types.diagnostics(), []);
+});
 
+test("an edit that breaks a type is reported where it is", () => {
+  const types = service("");
   const wrong = `${IMPORT}export const s: string = rate;`;
   types.update(wrong);
   const [problem] = types.diagnostics();
   assert.equal(problem?.severity, "error");
   assert.equal(wrong.slice(problem?.from, problem?.to), "s");
   assert.match(problem?.message ?? "", /not assignable/);
+});
 
+test("a completion replaces the typed word", () => {
+  const types = service("");
   const typing = `${IMPORT}rate.toFi`;
   types.update(typing);
   const found = types.completions(typing.length);
   assert.equal(typing.slice(found.from, found.to), "toFi", "the typed word is what a choice replaces");
   assert.ok(found.items.some((item) => item.label === "toFixed"));
-  assert.match(types.hover(typing.indexOf("rate.") + 1)?.text ?? "", /rate: number/);
 });
 
-test("an emptied editor and a position past the end are answered, not thrown", () => {
+test("hovering a name shows its type", () => {
+  const types = service(`${IMPORT}rate;`);
+  assert.match(types.hover(IMPORT.length + 1)?.text ?? "", /rate: number/);
+});
+
+test("an emptied editor has no problems", () => {
   const types = service("export const n = 1;");
   types.update("");
   assert.deepEqual(types.diagnostics(), []);
+});
+
+test("a position past the end is answered, not thrown", () => {
+  const types = service("export const n = 1;");
   assert.equal(types.hover(99), null);
   assert.deepEqual(types.completions(99).items, []);
 });

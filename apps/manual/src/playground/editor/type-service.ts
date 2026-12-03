@@ -75,7 +75,8 @@ export function typeService(env: VirtualTypeScriptEnvironment, compiler: typeof 
         documentation: text(info.documentation),
       };
     },
-    // The editor asks for none of these (editor.ts switches them off), and the pack already holds every package.
+    // The editor asks for none of these: editor.ts switches some off, the rest are off by default, and the pack
+    // already holds every package.
     queries: () => [],
     details: () => null,
     signatureHelp: () => null,
