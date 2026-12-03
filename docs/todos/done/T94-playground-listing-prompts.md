@@ -20,7 +20,7 @@ T81i proposed rewriting the book's terse listing prompts and tool descriptions, 
 - `apps/manual/spikes/tool-calling/classify.ts`: the finish rule in code. The spike measures each listing's first loop, its `continueRun()` resumptions and the loops they start.
 - `apps/manual/scripts/tool-calling-guard.mjs`: the memory guard every GPU run goes under.
 
-This todo keeps three sections the template lacks: the decision rule, before Scope, because it was fixed before any run and judges everything after it; and the ranking and the measurement, after Tasks, because they hold the evidence the tasks and the outcome cite.
+This todo keeps three sections the template lacks. The decision rule sits before Scope, because it was fixed before any run and judges everything after it. The ranking and the measurement follow Tasks, because they hold the evidence the tasks and the outcome cite.
 
 ## The decision rule (fixed on 2026-12-01, before any measurement)
 
@@ -79,7 +79,7 @@ The rewrites named the tool and the action. `08`'s first loop asked "Call ping t
 | `12-budget` | 5 of 5 | 5 of 5 | 5 of 5 | called `lookup` in all 5, as before |
 | `17-plan-buffer` | 4 of 5 | 5 of 5 | 0 of 5 | planned all ten items and packed all ten in all 5, with no invalid action; before, no run packed any |
 
-The rewrite of `17-plan-buffer` made the model do the task, and T81a's rule scores it as a failure. In each after run the model packed all ten items and the run ended `done` with no text; the listing's `act` tool returns `terminate` once every item is packed (`lib/plan-world.ts`). The before runs finished because the model planned one made-up action and then answered. On this listing, then, the rule scores a completed task as `no-final-answer`, so its count cannot measure the rewrite. The two other listings were at 5 of 5 already, so no gain could show on Qwen3 1.7B, and only `08`'s behaviour is a true null: it never used `finalAnswer`, before or after.
+The rewrite of `17-plan-buffer` made the model do the task. In each after run the model packed all ten items and the run ended `done` with no text; the listing's `act` tool returns `terminate` once every item is packed (`lib/plan-world.ts`). The before runs finished because the model planned one made-up action and then answered. So this listing's count cannot measure the rewrite: T81a's rule scores a completed task as `no-final-answer`. The two other listings were at 5 of 5 already, so no gain could show on Qwen3 1.7B. Only `08`'s behaviour is a true null: it never used `finalAnswer`, before or after.
 
 ## Acceptance criteria
 
@@ -104,7 +104,7 @@ The book plan's result paragraphs and todo table; chapter prose, fact-check rows
 
 ## Outcome
 
-On Qwen3 1.7B, no rewrite could be shown to help: two were at ceiling, and one was scored as a failure for completing the task. None stays, so this pull request is a research note and changes no listing. On Qwen3 1.7B, `08-stop-done-tool` and `12-budget` finished 5 of 5 before and after their rewrites. `17-plan-buffer` fell from 5 of 5 to 0 of 5, although the rewrite turned it from a run that packed nothing into one that packed all ten items with no invalid action. T81a's rule drops it by counting a run that ends `done` with no text as `no-final-answer`. T81i's proposal still stands for Qwen3 4B and SmolLM3 3B, where the evidence is, but a follow-up on `17-plan-buffer` first needs a rule that counts the task done, not only an answer given.
+On Qwen3 1.7B, no rewrite could be shown to help: two were at ceiling, and one was scored as a failure for completing the task. None stays, so this pull request is a research note and changes no listing. `08-stop-done-tool` and `12-budget` finished 5 of 5 before and after their rewrites. `17-plan-buffer` fell from 5 of 5 to 0 of 5, although the rewrite turned it from a run that packed nothing into one that packed all ten items with no invalid action. T81a's rule drops it by counting a run that ends `done` with no text as `no-final-answer`. T81i's proposal still stands for Qwen3 4B and SmolLM3 3B, where the evidence is, but a follow-up on `17-plan-buffer` first needs a rule that counts the task done, not only an answer given.
 
 ## Definition of done
 
@@ -112,5 +112,5 @@ On Qwen3 1.7B, no rewrite could be shown to help: two were at ceiling, and one w
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally, except `docs-check.test.ts`, which fails locally as it does on `main`; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message (round one, `high`: 5 findings, all fixed in one commit; the `low` second round follows)
-- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description (3 findings, all fixed, then the lead's review's fixes)
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message (round one, `high`: 5 found, 5 fixed in `ab0a38a9`; round two, `low`: 2 found, 2 fixed in `eeebdbb0` and the writing pass that follows it)
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description (first pass: 3 findings, all fixed; second pass, on the copy the review rounds changed: 6 findings, all fixed)
