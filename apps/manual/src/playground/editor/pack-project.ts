@@ -75,6 +75,7 @@ export interface PackProject {
   file(path: string): FullTypeService;
 }
 
+/** Builds the one project of a pack, which parses the supplied files once for all its documents. */
 export function packProject(pack: TypesPack, compiler: typeof ts): PackProject {
   const project = createTypeProject(projectOptions(pack, compiler));
   // The project holds one file for a path, so documents of one example count themselves in and out of it.

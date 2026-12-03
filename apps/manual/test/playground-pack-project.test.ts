@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import ts from "typescript-api";
 import { test } from "vitest";
 import { packProject } from "../src/playground/editor/pack-project.js";
+import { linksOutsideModules } from "../src/playground/source-pack.js";
 
 const libDir = dirname(ts.getDefaultLibFilePath({}));
 const lib = (name: string) => [`/${name}`, readFileSync(join(libDir, name), "utf8")] as const;
@@ -60,12 +61,16 @@ test("completions keep the code's own names and the built-ins, and leave out key
   assert.ok(!labels.includes("public"));
 });
 
-test("a completion replaces the typed word, and inside a string its contents", () => {
+test("a completion replaces the typed word", () => {
   const types = project().file(EXAMPLE);
   const word = `${IMPORTS}rate.toFi`;
   types.update(word);
   const found = types.completions(word.length);
   assert.equal(word.slice(found.from, found.to), "toFi");
+});
+
+test("a completion inside a string replaces its contents", () => {
+  const types = project().file(EXAMPLE);
   const string = 'const size: "small" | "large" = "sm";';
   types.update(string);
   const inside = types.completions(string.indexOf("sm") + 2);
@@ -103,4 +108,10 @@ test("two documents of one example share its text until the last one goes", () =
 
 test("a pack without the types its harness names is refused", () => {
   assert.throws(() => project({ types: ["absent"] }), /lacks the types of absent/);
+});
+
+test("a link outside node_modules is one the editor cannot follow", () => {
+  assert.deepEqual(linksOutsideModules({ "/repo/node_modules/shop": STORE, "/repo/alias.ts": EXAMPLE }), [
+    "/repo/alias.ts",
+  ]);
 });

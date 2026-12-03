@@ -49,6 +49,11 @@ function mapOptionPaths(value: unknown, isPath: (text: string) => boolean, map: 
   return value;
 }
 
+/** The links the editor's TypeScript cannot follow: it follows only those through node_modules, where pnpm makes them. */
+export function linksOutsideModules(realpaths: Readonly<Record<string, string>>): string[] {
+  return Object.keys(realpaths).filter((from) => !from.includes("/node_modules/"));
+}
+
 /**
  * Checks a harness's examples with TypeScript 6 on disk and records every file it reads and every link it follows.
  * Throws if the check reports an error, because the editor would then show a squiggle the book's own check does not.
@@ -81,6 +86,7 @@ export function typesPack(repoRoot: string, harnessDir: string, examplePaths: re
   if (realpath) {
     host.realpath = (path) => {
       const real = realpath(path);
+      // Compared as virtual paths: a repository reached through a link has two real names for one pack path.
       const from = toVirtual(path);
       const to = toVirtual(real);
       if (from !== to) realpaths[from] = to;
@@ -98,8 +104,7 @@ export function typesPack(repoRoot: string, harnessDir: string, examplePaths: re
   if (errors.length > 0) {
     throw new Error(`TypeScript 6 finds errors the editor would show: ${ts.formatDiagnostics(errors, host)}`);
   }
-  // The editor's TypeScript follows only links through node_modules, where pnpm makes them.
-  const outside = Object.keys(realpaths).filter((from) => !from.includes("/node_modules/"));
+  const outside = linksOutsideModules(realpaths);
   if (outside.length > 0) throw new Error(`the editor cannot follow links outside node_modules: ${outside.join(", ")}`);
   // Source files TypeScript parsed without a readFile call, such as the lib files it caches, are added from the
   // program itself.
