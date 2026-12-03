@@ -39,6 +39,21 @@ export interface EditorTab {
   readonly wholeFile?: boolean;
 }
 
+/** The editors the panel holds, each with the tab content it was built into. */
+const live = new Map<HTMLElement, () => void>();
+
+/**
+ * Ends the editors of tabs the panel has removed. An editor holds a document in the TypeScript worker, which would
+ * otherwise stay open and re-check itself whenever another editor of the same file changes.
+ */
+export function releaseDetachedEditors(): void {
+  for (const [content, destroy] of live) {
+    if (content.isConnected) continue;
+    live.delete(content);
+    destroy();
+  }
+}
+
 /** Builds the editor area into `tab.content`, after `tab.code`, and starts loading the editor. */
 export function addEditorTab(tab: EditorTab): void {
   const box = element("div", "playground__editor");
@@ -312,8 +327,11 @@ export function addEditorTab(tab: EditorTab): void {
           showNotice();
         },
       });
+      live.set(tab.content, editor.destroy);
       tab.code.hidden = true;
       for (const editorOnly of [lockedNote, reset, tools]) editorOnly.hidden = false;
+      // The panel may have removed the tab while the editor loaded.
+      releaseDetachedEditors();
     } catch {
       // Without the editor the tab keeps the listing's code and runs it as printed.
       box.hidden = true;

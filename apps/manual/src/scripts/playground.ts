@@ -37,7 +37,7 @@ import {
 } from "../playground/panel-state.js";
 import { NODE_MARK, sdkMark } from "../playground/sdk-marks.js";
 import { element, icon, renderRun } from "./playground-dom.js";
-import { addEditorTab } from "./playground-editor-tab.js";
+import { addEditorTab, releaseDetachedEditors } from "./playground-editor-tab.js";
 import {
   type ExerciseRequest,
   enhanceTrays,
@@ -524,6 +524,7 @@ class Panel {
     const card = exerciseCard(request, () => this.#backTo(request, opener));
     const content = exerciseContent(request, this.manifest, this.models);
     this.#body.replaceChildren(card.root, content);
+    releaseDetachedEditors();
     // The card's Reset file is the editor's Reset, shown in the card: it presses that button and follows its state.
     const reset = content.querySelector<HTMLButtonElement>(".playground__reset");
     if (reset !== null) {
@@ -581,6 +582,7 @@ class Panel {
     this.#listings.set(this.#groups.map(choiceOf), Math.max(0, at));
     this.#tabs.replaceChildren();
     this.#body.replaceChildren();
+    releaseDetachedEditors();
     this.#tabs.removeAttribute("role");
     this.#tabs.removeAttribute("aria-labelledby");
     if (group.length > 1) this.#renderTabs(group, open);

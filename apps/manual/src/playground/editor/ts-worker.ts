@@ -1,20 +1,19 @@
 // The playground editor's TypeScript worker (book plan BK25). It runs TypeScript 6.0.3, the last release with a
 // JavaScript language service (TypeScript 7 is a native binary), over an in-memory copy of the files the repository's
-// own check reads: the harness's types pack (source-pack.ts). @valtown/codemirror-ts drives it through Comlink for
-// the editor's squiggles, completions and hints. The worker starts only when a reader opens the playground.
-import { createSystem, createVirtualTypeScriptEnvironment } from "@typescript/vfs";
-import { createWorker } from "@valtown/codemirror-ts/worker";
-import * as Comlink from "comlink";
+// own check reads: the harness's types pack (source-pack.ts). @laudebugs/codemirror-ts carries the editor's
+// questions here for its squiggles, completions and hints. The worker starts only when a reader opens the playground;
+// its name is the types pack's address.
+import { serve, type TypeService } from "@laudebugs/codemirror-ts";
+import { createSystem, createVirtualTypeScriptEnvironment, type VirtualTypeScriptEnvironment } from "@typescript/vfs";
 import ts from "typescript-api";
 import type { TypesPack } from "../pack-types.js";
+import { typeService } from "./type-service.js";
 
-let provide: (pack: TypesPack) => void = () => {};
-const packReady = new Promise<TypesPack>((resolve) => {
-  provide = resolve;
-});
-
-const api = createWorker(async () => {
-  const pack = await packReady;
+/** Fetches the harness's types pack and builds the environment every example's service shares. */
+async function load(url: string): Promise<VirtualTypeScriptEnvironment> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`the types pack did not load: ${response.status}`);
+  const pack = (await response.json()) as TypesPack;
   const system = createSystem(new Map(Object.entries(pack.files)));
   // pnpm links each workspace package into node_modules; TypeScript follows the same links it followed on disk.
   // TypeScript finds a package's files through those links (fileExists at the linked path), then reads them at the
@@ -29,15 +28,33 @@ const api = createWorker(async () => {
   const typescript = ts as unknown as Parameters<typeof createVirtualTypeScriptEnvironment>[2];
   const options = pack.options as Parameters<typeof createVirtualTypeScriptEnvironment>[3];
   return createVirtualTypeScriptEnvironment(system, [], typescript, options);
-});
+}
 
-Comlink.expose({
-  ...api,
-  /** Fetches the harness's types pack and builds the environment; the editor calls it once, before the rest. */
-  async load(url: string): Promise<void> {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`the types pack did not load: ${response.status}`);
-    provide((await response.json()) as TypesPack);
-    await api.initialize();
+const environment = load(self.name);
+// `serve` reports a failed load to the page; this keeps the rejection from also counting as unhandled.
+environment.catch(() => {});
+
+/** The service of the page's first client, which holds no example: it only reports whether the pack loaded. */
+const idle: TypeService = {
+  update() {},
+  diagnostics: () => [],
+  completions: (position) => ({ from: position, to: position, items: [] }),
+  hover: () => null,
+  dispose() {},
+};
+
+serve(
+  self,
+  async () => {
+    await environment;
+    return idle;
   },
-});
+  {
+    // The package groups documents by name. Here a group is one example, named by its path in the pack.
+    createProject: async (path) => {
+      const env = await environment;
+      const service = typeService(env, ts, path);
+      return { file: () => service, dispose: () => service.dispose() };
+    },
+  },
+);

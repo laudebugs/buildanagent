@@ -45,9 +45,9 @@ export const panelTheme = EditorView.theme({
     outlineOffset: "-2px",
   },
   ".cm-completionDetail": { color: v("panel-comment") },
-  ".cm-tooltip-hover, .cm-tooltip-lint": { padding: "0.3rem 0.5rem" },
-  // codemirror-ts draws a hover's parts as quick-info-<kind> spans; they inherit the tooltip's text colour.
-  ".cm-tooltip-hover *": { color: "inherit" },
+  ".cm-tooltip-lint": { padding: "0.3rem 0.5rem" },
+  // codemirror-ts draws a hover as the signature in <code> over its documentation.
+  ".cm-tooltip-hover *": { color: "inherit", fontFamily: "inherit" },
   ".cm-diagnostic-error": { borderLeftColor: v("panel-terracotta") },
   ".cm-diagnostic-warning": { borderLeftColor: v("panel-amber") },
 });
