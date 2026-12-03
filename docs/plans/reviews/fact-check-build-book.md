@@ -1622,4 +1622,15 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T90c-9 | `03-tool-loop.ts`'s default check compares each call `execute()` received with the call the model sent, so a call without `unit` must arrive with "C", and the exact call is a marked check beside it | BK25 | ✅ | `packages/sdk/examples/03-tool-loop.ts`; its test run in `pnpm test` in `packages/sdk` |
 
 
-**Totals:** 985 claims: 847 ✅, 110 ✏️, 28 ⚠️.
+## T94: clearer listing prompts on Qwen3 1.7B
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T94-1 | In the committed runs, only `17-plan-buffer`, `08-stop-done-tool` and `12-budget` failed on Qwen3 1.7B or 4B; the other 16 tool-using listings finished every run on both | BK25 | ✅ | `tool-calling-spike-run/results.jsonl`, manual bridge: 1.7B 4 of 5 and 1 `tool-error` on 17; 4B 5 `tool-error` on 17, 5 `no-tool-call` on 08, 4 `no-tool-call` on 12-budget; every other listing 5 of 5 on both |
+| T94-2 | `17-plan-buffer`'s prompt never names the items, `08`'s input is "Answer.", and `12-budget`'s policy already holds the answer | BK25 | ✅ | `packages/sdk/examples/17-plan-buffer.ts` ("Pack every item." / "Pack the items."), `08-stop-done-tool.ts` line 36, `12-budget.ts` (`POLICY`, 200 lines of "Refund rule i: refund within 30 days.") |
+| T94-3 | Five runs before and after on 2026-12-02 gave 5 and 5 of 5 for 08, 5 and 5 for 12-budget, and 5 and 0 for 17-plan-buffer | BK25 | ✅ | `tool-calling-spike-run/results-listing-prompts-before.jsonl` and `results-listing-prompts-after.jsonl`, outcome per run; `summary-listing-prompts.txt` |
+| T94-4 | Every after run of 17-plan-buffer packed all ten items with no invalid action, no before run packed any, and each after run ended `done` with no text, counted `no-final-answer` | BK25 | ✅ | The `act` tool results ("Done: pack …") in each run's `loops`; the after runs' `detail` "the loop ended done with no text and no output"; `classify.ts`'s `endMode()`; `lib/plan-world.ts`, whose `act` returns `terminate` once all ten are packed |
+| T94-5 | A model that obeys 07-stop-step-cap's prompt hits the cap, which T81a's rule counts as a failure | BK25 | ✅ | `07-stop-step-cap.ts` (`maxSteps: 3`, a script that never answers); `classify.ts` maps `max_steps` to `step-cap` |
+| T94-6 | No rewrite could be shown to help: two listings were at ceiling, and on 17-plan-buffer the rule scores a completed task as `no-final-answer`; the proposal still stands for Qwen3 4B and SmolLM3 3B | BK25 | ⚠️ | Our reading of rows T94-1, T94-3 and T94-4: 4B and SmolLM3 were not measured with the rewrites |
+
+**Totals:** 991 claims: 852 ✅, 110 ✏️, 29 ⚠️.
