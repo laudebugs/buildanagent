@@ -136,3 +136,42 @@ Qwen3 0.6B finished 9 of 19, against 0 of 19 on the same listings' first runs on
 Our reading is that committing to call-or-answer helps as much as the format, though it traps a model that opens with a sentence. SmolLM3 3B's 74% is above every T81f model, the best being Ministral 3 3B's 57% on 95 runs. SmolLM3 has no earlier measurement of its own, so that gain is relative to other models only. Qwen3 0.6B's 47% is far above its own 0 of 19 on the manual bridge and above three of the four T81f models under 2 GB of VRAM (0%, 7% and 2%). Qwen3 0.6B stays below the fourth, MiniCPM5 2B, at 52% over 95 runs and 13 of 19 on T81h's screen. With the native format alone (T81h), one of two models got worse. The cause of that drop is a reading, not a measurement, because the screen has no run of the format without the forced choice on these two models. The comparison also sets 19 runs against 95, and 19 runs are a screen only.
 
 The picker stays Qwen3 1.7B and 4B. The model search pauses here, by the owner's decision of 2026-11-29 to wrap up: desktop readers already have a working model, and the best phone-sized result, Qwen3 0.6B's 9 of 19, is on our judgement far from usable. Two follow-ups would be worth it later, both proposals. The first is rewriting the book's terse listing prompts and tool descriptions: 2 of SmolLM3's 5 failures came on the two shortest prompts, though we did not test that the prompts caused them. The second is a full 95-run measurement of SmolLM3 3B, if a second desktop model becomes a priority. The native bridge stays in the spike for that.
+
+## On the full 95 runs, SmolLM3 3B finished 54, so it fails T81a's rule and stays far behind Qwen3 1.7B and 4B
+
+The owner asked for SmolLM3 3B's full measurement anyway, to know where it stands against the picker's two models, and T93 ran it. Its screen had finished 14 of 19, 2 short of the go rule. On the full 95 runs, SmolLM3 3B finished 54 (57%), and T81a's rule asks for 76. The numbers therefore fall short of the rule: [`tool-calling-summary.mjs`](../../../apps/manual/scripts/tool-calling-summary.mjs) prints "fails with webllm-native". Qwen3 1.7B finished 94 of 95 on the manual bridge and Qwen3 4B 81, so SmolLM3 3B trails them by 40 and 27 runs. The runs are in [`results-smollm3-full.jsonl`](tool-calling-spike-run/results-smollm3-full.jsonl), and the script's output is in [`summary-smollm3-full.txt`](tool-calling-spike-run/summary-smollm3-full.txt).
+
+| Model | Bridge | Finished of 95 | Share | Strict | Median s, all 95 runs | Failures |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qwen3 1.7B (T81a) | manual JSON | 94 | 99% | 89 | 2.4 | `tool-error` 1 |
+| Qwen3 4B (T81a) | manual JSON | 81 | 85% | 76 | 5.3 | `no-tool-call` 9, `tool-error` 5 |
+| SmolLM3 3B (T93) | Hermes, forced choice | 54 | 57% | 52 | 12.3 | `no-tool-call` 25, `timeout` 11, `unparseable-call` 3, `runtime-error` 1, `unknown-tool` 1 |
+
+The strict column also fails a finished run that had a call the example's gate denied, as the summary script prints beside the share under T81a's rule. SmolLM3 3B had two such runs, both on `09-gate-and-redact`. Each median covers all 95 runs, timeouts included, as the summary script computes it for every model. On that basis SmolLM3 3B is the slowest of the three: its 12.3 seconds is five times Qwen3 1.7B's 2.4 and more than twice Qwen3 4B's 5.3. Over its finished runs alone, its median is 6.0 seconds, so its timeouts and long failed runs account for much of the gap.
+
+### Five listings account for most of the 41 failures
+
+SmolLM3 3B's failures cluster by listing. It finished all five runs of seven listings: `03-tool-loop`, `04-scripted-model`, `05-order-status-tool`, `11-approval-resume`, `12-approval-gate`, `12-approval-tamper` and `15-decision-gate`. It finished none of five others, which together hold 25 of the 41 failures:
+
+- **`07-stop-step-cap` and `08-stop-done-tool`, the two one-word inputs ("Loop." and "Answer.").** All ten runs answered without a call. Eight were prose, in which the model said it could not run loops or asked what the task was, and two wrote a bare call object, described below.
+- **`12-budget`.** Four runs answered a refund question from general knowledge, and the fifth timed out.
+- **`07-identity-tool`.** Two runs answered in prose and two timed out. In the fifth, the prompt grew to 5,486 tokens. That is past the build's context window of 4,096, so WebLLM threw `ContextWindowSizeExceededError`.
+- **`17-plan-buffer`.** Three runs opened a `plan` call whose action strings decayed into a repeated `@a` until the reply ran out, so the call never closed (`unparseable-call`). A fourth asked which items to pack, and the fifth timed out.
+
+The 25 `no-tool-call` runs split two ways. In 19 the model wrote prose: it declined, asked for more detail or answered from what it knew, and one of the 19 quotes a call as an example. In the other 6, the model wrote its call as a bare object with a `name` and `arguments`, with no `<tool_call>` tag, so the forced choice counted the reply as an answer. Four of those 6 open with a stray `</think>`, and three of the four go on to leak an `<|im_start|>user` turn marker, which the screen saw once. Two failures fit neither group: one `unknown-tool`, a call to `web_search` on `11-prepare-step` in a step that offered no tools, and the `runtime-error` above.
+
+Eleven runs timed out at the 300-second limit, against 2 of 19 on the screen. Three of the eleven recorded no model request, as both of the screen's timeouts did. The other eight stalled after the model had replied at least once, and five of them end on a complete `<tool_call>`. We did not find the cause of either kind of stall, so the timeouts are a measured failure without an explanation.
+
+### The screen's 74% did not hold, which shows how noisy 19 runs are
+
+The screen's 14 of 19 overstated the model. Three listings that finished on the screen's single run finished at most two of five here: `09-gate-and-redact` 2, `11-scripted-turns` 1 and `12-subagent-as-tool` 1. In the other direction, no listing that failed on the screen finished any of its five runs. The full measurement fell 22 runs short of the bar, where the screen fell 2 short. The screen missed by 2 runs; the full run missed by 22.
+
+### One M1 Pro ran every run, and the runner's own memory check stopped it once
+
+The machine is the screen's. So are the model's revision, `f7d3b5969099d8b4ed0f8c9fc5fb2fc71ad00df0`, and its library at `binary-mlc-llm-libs` commit `5b7251f3`. Two versions changed since the screen: Chrome is 158.0.8127.89, and the SDK is 0.1.0-alpha.51. The WebGPU adapter reports vendor "apple" and architecture "metal-3", and the settings are the screen's: 1024 output tokens, thinking off and 300 seconds per run. The 95 runs started between 22:17 and 23:55 Eastern time on 2026-12-01, one model on the GPU at a time.
+
+The committed guard, `apps/manual/scripts/tool-calling-guard.mjs`, sampled memory every 5 seconds and never stopped the run. It started at 61% free memory and, on the resumption, at 59%. The runner's own check stopped the run once, after 42 runs, because swap had grown by 1.4 GB, over its 1 GB limit. The same command resumed from the results file, and no run was lost or recorded as not measured. Because the machine was swapping, treat the medians as indicative.
+
+### These numbers give no case for adding SmolLM3 3B to the picker
+
+SmolLM3 3B fails T81a's rule, runs slower than both picker models and finishes fewer runs than either. Adding it is the owner's decision, and these numbers give no reason to make it. If a second desktop model becomes a priority again, our reading is that the five listings SmolLM3 3B never finished are the place to start, since two of them are the terse prompts the screen already pointed to. The picker keeps Qwen3 1.7B and 4B.
