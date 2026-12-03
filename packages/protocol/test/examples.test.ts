@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { DEFAULT_MAX_LINE_BYTES, decode, isProtocolError, type ServerMessage } from "@buildanagent/protocol";
 import { test } from "vitest";
+import { checkExampleOutput } from "../../../scripts/example-output.js";
 import { describeServerMessage, requestLines } from "../examples/client-requests.js";
 import { initializeLine, readInitializeAnswer } from "../examples/quick-start.js";
 import { summarizeSession } from "../examples/read-session-file.js";
@@ -148,4 +149,18 @@ test("the quick start refuses an error answer, a stream with no answer and a lin
     () => readInitializeAnswer(bytes("{not json\n")),
     (error) => isProtocolError(error) && error.code === "invalid_json",
   );
+});
+
+// The docs show what these examples write beside their code, so each output is compared with its file in
+// examples/output/ (scripts/example-output.ts).
+test("the quick start's initialize line is the output its page shows", () => {
+  checkExampleOutput(
+    new URL("../examples/output/quick-start.txt", import.meta.url),
+    initializeLine("my-editor", "1.0.0"),
+  );
+});
+
+test("the two request lines are the output the messages page shows", () => {
+  const lines = requestLines("/work/shop", "s1", "Why does the login test fail?");
+  checkExampleOutput(new URL("../examples/output/client-requests.txt", import.meta.url), lines.join(""));
 });

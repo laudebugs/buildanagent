@@ -33,4 +33,4 @@ A change to a default value, a built-in prompt or a tool description changes wha
 
 The SDK hashes all of them into one value, `DEFAULTS_HASH`, so a change to any default changes the hash. The `run_start` event, which opens each run, carries that value as `defaultsHash`, so a stored run shows whether a change in behaviour came with new defaults.
 
-Next, see [the changelog](/reference/changelog/).
+Next, look up [every error code](/reference/error-codes/).

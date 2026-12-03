@@ -1,0 +1,27 @@
+{
+  "tier": "os",
+  "stops": [
+    "mistakes",
+    "exfiltration"
+  ],
+  "output": "# repo\n",
+  "denied": {
+    "kind": "filesystem_write",
+    "target": "/work/outside.txt",
+    "reason": "the path is outside the write roots"
+  },
+  "reported": {
+    "readRoots": [
+      "/work/repo",
+      "/opt/tool-cache"
+    ],
+    "writeRoots": [
+      "/work/repo"
+    ],
+    "network": {
+      "allow": [],
+      "deny": []
+    }
+  },
+  "execs": 2
+}

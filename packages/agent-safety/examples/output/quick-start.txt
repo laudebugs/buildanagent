@@ -1,0 +1,2 @@
+The refund_create call took effect. Next: Tell the user refund re_1 is issued. Do not run it again for the same request.
+The refund_create call took effect. Next: Tell the user refund re_1 is issued. Do not run it again for the same request.

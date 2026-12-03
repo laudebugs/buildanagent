@@ -22,14 +22,16 @@ The package installs the `buildanagent` command, which `pnpm exec buildanagent` 
 
 `runCli()` runs one command line and resolves with its exit status. A `CliIo` supplies the output, a line reader, the environment and the working folder. This function runs `run --json` on a `model` you build the way [your first agent](/start/first-agent/) does, and parses the output, one JSON object per line:
 
-```ts file="packages/cli/examples/run-json.ts"
+```ts file="packages/cli/examples/run-json.ts" output="packages/cli/examples/output/run-json.txt"
 ```
 
 The command line names its model with `--model`, but a program hands `runCli()` a model it built.
 
 ## Read the result
 
-The first line is `{"type":"session",...}` with the session's id. Each event of the turn follows, and the last line is `{"type":"settled",...}` with the reason the turn stopped and its cost. The exit status says how the turn ended: 0 for `done`, 1 for any other reason and 3 when the turn waits for a person. This page shows no sample of the lines, because each holds ids and times that change on every run.
+The first line is `{"type":"session",...}` with the session's id. Each event of the turn follows, and the last line is `{"type":"settled",...}` with the reason the turn stopped and its cost. The exit status says how the turn ended: 0 for `done`, 1 for any other reason and 3 when the turn waits for a person.
+
+The output above comes from the example's test, which asks "How many tests fail?" of a scripted model that answers "Three tests fail.". The test writes four lines from what `askOnce()` returned. The first, `status: 0`, gives the exit status. The second and fourth are the first and last JSON lines, with the session's id replaced by `<session-id>`, because the id changes on every run. The third line counts the event lines between them in place of showing them, because each holds ids and times. The scripted model reports no usage, so the turn's cost is `null`.
 
 ## See why a command refuses to run
 

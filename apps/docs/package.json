@@ -15,10 +15,12 @@
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
     "check:api-docs": "tsx scripts/check-api-docs.ts",
+    "check:browser": "tsx scripts/browser-check.ts",
     "tokens": "tsx scripts/generate-tokens.ts",
     "fonts:plex": "tsx scripts/fetch-plex.ts",
     "share-image": "tsx scripts/render-share-image.ts",
-    "figures:build": "tsx figures/build.ts"
+    "figures:build": "tsx figures/build.ts",
+    "guides": "tsx scripts/write-package-guides.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.8",
@@ -42,6 +44,7 @@
     "@buildanagent/sdk": "workspace:*",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
+    "axe-core": "4.14.1",
     "hast-util-to-html": "9.0.7",
     "typescript": "6.0.3",
     "wrangler": "4.160.1",

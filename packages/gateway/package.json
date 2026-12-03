@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/gateway",
-  "version": "0.1.0-alpha.52",
+  "version": "0.1.0-alpha.53",
   "description": "Model gateway for the buildanagent SDK: provider adapters, streaming, retries and cost accounting.",
   "keywords": [
     "ai",
@@ -32,6 +32,9 @@
   },
   "files": [
     "dist",
+    "docs/INDEX.md",
+    "docs/agents-snippet.md",
+    "docs/guides",
     "llms.txt",
     "LICENSE",
     "LICENSE-APACHE",
@@ -90,7 +93,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs",
+    "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs && node ../../scripts/write-docs-index.mjs",
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"

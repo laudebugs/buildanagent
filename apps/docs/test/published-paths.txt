@@ -28,9 +28,15 @@
 /protocol/quick-start/
 /protocol/session-files/
 /reference/agent-safety/
-/reference/changelog-2/
 /reference/changelog/
 /reference/cli/
+/reference/error-codes/
+/reference/error-codes/agent-safety/
+/reference/error-codes/cli/
+/reference/error-codes/gateway/
+/reference/error-codes/harness/
+/reference/error-codes/protocol/
+/reference/error-codes/sdk/
 /reference/gateway/
 /reference/glossary/
 /reference/harness/
@@ -38,6 +44,7 @@
 /reference/protocol/
 /reference/sdk/
 /reference/versioning-policy/
+/start/coding-agents/
 /start/first-agent/
 /start/install/
 /start/what-the-sdk-is/

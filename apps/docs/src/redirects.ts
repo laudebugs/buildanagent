@@ -5,5 +5,6 @@
 // The guard is our own design; neither Astro nor Starlight checks that a moved page keeps its old address. Deleting a
 // line of the list would hide a missing page, so a reviewer must read any deletion in a diff of that file. The list
 // leaves out TypeDoc's member pages (see isApiMemberPage in test/site-paths.ts), which the todo records as an owner
-// decision.
+// decision. The list also leaves out the changelog's later pages (see isLaterChangelogPage there). Each release can add
+// one, so no list could name them ahead of time.
 export const REDIRECTS: Readonly<Record<string, string>> = {};

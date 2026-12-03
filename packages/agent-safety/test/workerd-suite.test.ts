@@ -23,6 +23,7 @@ const NODE_ONLY: Record<string, string> = {
   "crash.test.ts": "forks child processes and kills them",
   "cross-process.test.ts": "forks child processes",
   "docs-check.test.ts": "reads the README and runs the TypeScript compiler as a child process",
+  "example-output.test.ts": "reads the committed output files the docs show from disk",
   "hash-realm.test.ts": "makes a second realm with node:vm, which workerd does not implement",
   "problem-messages.test.ts": "reads the docs page that quotes its messages",
   "outcomes.test.ts": "reads fixture files from disk",

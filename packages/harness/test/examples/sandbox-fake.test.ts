@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { afterEach, test, vi } from "vitest";
+import { checkExampleOutput } from "../../../../scripts/example-output.js";
 import { runInFakeSandbox } from "../../examples/sandbox-fake.js";
 
 // A static import of the process module, anywhere the example reaches, fails the whole file.
@@ -45,4 +46,14 @@ test("the sandbox example touches no host file and starts no process", async () 
   assert.deepEqual(builtins.mock.calls, []);
   assert.deepEqual(hostPaths(), pathsBefore);
   assert.deepEqual(readdirSync(process.cwd()), cwdBefore);
+});
+
+// The sandbox page shows what runInFakeSandbox() returns beside its code, so the value is compared with its file in
+// examples/output/ (scripts/example-output.ts).
+test("what the sandbox example returns is the output the sandbox page shows", async () => {
+  const result = await runInFakeSandbox();
+  checkExampleOutput(
+    new URL("../../examples/output/sandbox-fake.txt", import.meta.url),
+    JSON.stringify(result, null, 2),
+  );
 });

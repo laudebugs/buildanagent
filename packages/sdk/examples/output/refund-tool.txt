@@ -1,0 +1,5 @@
+The refund_create call took effect. Still in effect: refund re_1. Next: Tell the customer. Do not run it again for the same request.
+{"outcome":{"kind":"applied","operation":"refund_create","applied":["refund re_1"],"reverted":[],"notReversible":[],"retry":"never","next":"Tell the customer"}}
+
+The refund_create call did not take effect, and nothing changed. Next: Tell the customer that order 42 was not refunded. Do not retry it. Do not say that it happened.
+{"outcome":{"kind":"not_applied","operation":"refund_create","applied":[],"reverted":[],"notReversible":[],"retry":"never","next":"Tell the customer that order 42 was not refunded","reason":"CARD_DECLINED"}}

@@ -1,0 +1,10 @@
+{
+  "kind": "not_applied",
+  "operation": "refund_create",
+  "applied": [],
+  "reverted": [],
+  "notReversible": [],
+  "retry": "same_key",
+  "next": "Ask the requester for another payment method",
+  "reason": "CARD_DECLINED"
+}

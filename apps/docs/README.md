@@ -76,9 +76,44 @@ Four test files guard the figures:
 - `test/figure-directive.test.ts` renders the directive through Astro's Markdown processor and requires each broken form to fail.
 - `test/figure-build.test.ts` requires each placed figure inline on its page, with its alt text, its caption and the scrolling stage.
 
+## Show what an example printed, from an output file
+
+An output is never typed into a page either. An `output` attribute on a `file` fence names a file under the same package's `examples/output/` folder, and the page shows that file's text in a panel below the code:
+
+````md
+```ts file="packages/sdk/examples/order-agent.ts" region="run" output="packages/sdk/examples/output/order-agent.txt"
+```
+````
+
+The panel is a terminal frame titled "Output", which names it for a screen reader, and it wraps long lines, so a phone and a printed page show every character. `src/plugins/example-file.ts` adds it inside a `<div class="example-output">` that `src/styles/starlight.css` places close under the code; it needs no script, so the content security policy is unchanged. An empty `text` fence with only an `output` attribute shows the panel alone, for a page that already showed the code. In the page's twin, the output follows the code under a bold "Output" label, in a `text` fence.
+
+A test of the example's package writes the file: it runs the example on a scripted model and passes the text to `checkExampleOutput()` from `scripts/example-output.ts`, which fails while the committed file differs. A numbered book example's printed lines are compared through the `outputs` option of the shared book-example runner. The check refuses a machine's path, a timestamp, a UUID and a duration, so the test replaces such a value with a placeholder first. To accept a changed output, rerun the test with `REWRITE_OUTPUT=1`, for example `REWRITE_OUTPUT=1 pnpm --filter @buildanagent/sdk exec vitest run test/examples.test.ts`, and commit the file.
+
+`test/example-output.test.ts` fails on an `output` attribute that names a missing file, a file of another package or a transcript, which shows its own output. It also fails on an output file that no page shows or no test of its package writes, and on a quick start, or a package with no other page, that shows no output.
+
+The check reads each package's test files. It counts a file as written only when a `checkExampleOutput()` call is a statement of its own directly in a plain `test()` or `it()`, with a literal path into that package's `examples/output/` folder. A call through an alias, a helper, `beforeAll()` or a template path counts for nothing, so such a test fails safe: the docs test reports its file as unwritten.
+
 ## How the docs tests share one build
 
 Eleven tests read the built site: the figure build test, the favicon test, the API reference test, the twins test, the version test, the install-line test, the home test, the topics test, the chrome test, the reference-links test and the content security policy test. They share one build, made once per run by `test/built-site.ts`, a Vitest global setup. The build goes into a temporary folder. Separate builds at the same time can fail, because TypeDoc rewrites `src/content/docs/reference/` while each one runs. The setup runs before any test, so even a run of one test file waits for the build. When the build fails, the setup removes its folder and hands the tests the error, so only the tests that read built pages fail, with the build's output in their message.
+
+## The browser checks run the built docs in Chrome
+
+`pnpm --filter @buildanagent/docs check:browser` loads a build in headless Chrome and checks what only a browser shows. It reads `dist/`, so run `pnpm --filter @buildanagent/docs build` first. `docs-build.yml` runs it on every pull request and push to `main`, on the same pinned Chrome for Testing build (157.0.8103.78) as the book's CI, before it uploads the artifact. A failure there therefore stops the deploy. The suite needs Chrome, so it stays out of `pnpm test`. Every page it loads must answer 200 with the heading it expects. The server answers a missing path with the 404 page, so without that guard a moved page would let every check pass on the 404 page. Beyond that guard, it checks six things:
+
+- axe-core finds no violation on the home page, `concepts/the-gateway/` and a reference page, in light and dark at 390 and 1280 px. It also reads the home page as `next.` shows it, with the banner, at 390 px in both themes. The rule sets are the book's: WCAG 2.0 and 2.1 at A and AA, and axe's best practices.
+  A result axe leaves undecided fails the run unless `ALLOWED_INCOMPLETE` in `scripts/browser/guard.ts` covers it; each entry names a rule, the element it covers and why. Each run also checks that every code block that scrolls has a name of its own and that no other block has one.
+- The "Unreleased docs for main" banner shows on `next.localhost` and stays hidden on `127.0.0.1`.
+- The favicon, loaded from the server, draws at 16 px in both schemes with an open frame and an accent-coloured caret.
+- A real click on "Copy as Markdown" puts the page's twin on the browser's clipboard, byte for byte.
+- Every label of every figure is at least 12 px at a 358 px width. The suite finds the pages with figures in the build, so a new figure is checked with no change to it.
+- No page breaks the content security policy, throws or logs an error; code keeps its colours, and search lists results.
+
+`scripts/browser/serve.ts` serves `dist/` on a loopback port with the headers `dist/_headers` sets, so each page runs under the policy Cloudflare sends. It throws on a `_headers` rule it cannot apply, so a new kind of rule fails the check rather than being served wrongly. `scripts/browser/chrome.ts` starts Chrome in its own process group, with an allowlisted environment, a temporary profile and a proxy that sends every request but loopback ones to a discard port. A host rule maps `next.localhost` to the loopback address inside the browser. The suite talks to Chrome over the DevTools protocol on a pipe, so it opens no debugging port and needs no browser library. On exit, or on Ctrl-C, it kills the whole group and deletes the profile.
+
+The suite looks for Chrome at `CHROME_PATH`, then `CHROME`, then the usual install paths. Without one it prints `SKIPPED` and its reason and exits 0, except in CI (`CI` set), where it fails, so a check that never ran cannot pass. A path named in `CHROME_PATH` or `CHROME` that does not exist always fails. `test/browser-tools.test.ts` checks that choice, the `_headers` reader, the missing-page guard, the sorting of undecided results and the code-block names without a browser. A local run takes a few seconds; on a Mac it can use the installed Google Chrome, which may be newer than CI's build.
+
+The suite's first run found two problems, both fixed in the theme. Expressive Code makes a code block that scrolls sideways a `role="region"` with no name, so several blocks on the gateway page were regions nobody could tell apart. `src/design/code-labels.ts` now writes each block's name, its place and title such as "Code block 3: make-model.ts", to `data-region-label`. A script in `Footer.astro` (`src/components/code-regions.ts`) copies it to `aria-label` while the block is a region and removes it when the block stops being one, because ARIA forbids naming an element with no role. Starlight's search button, named "Search", also showed its shortcut hint, words the name lacks. `starlight.css` hides the hint, and the shortcut still works.
 
 ## Sidebar topics keep each page small
 
@@ -118,6 +153,14 @@ The transform merges the changelogs by version, newest first. It drops four thin
 
 Page checks skip the generated pages, because their entries predate the prose rules. `test/changelog.test.ts` tests the transform on fixtures and on the real changelogs. `reference/glossary` and `reference/versioning-policy` are ordinary pages and follow every rule above.
 
+## The error codes are written beside each package
+
+Each package keeps its entries in `packages/<package>/docs/error-codes.md`: one `## \`code\`` heading for each member of the package's error-code union, then three paragraphs that start **What happened.**, **Why.** and **Fix.** Each paragraph is one line. **Why.** and **Fix.** may instead be a lead line that ends in a colon, followed by `- ` items of one line each, one cause or step for each item, so an entry with many causes keeps them all. A line break anywhere else, or a list in **What happened.**, fails the parser, because the table page shows that paragraph in a table cell.
+
+A package's `files` lists only three entries under `docs/`, the index, the snippet and `docs/guides/` ([Each package ships its guides](#each-package-ships-its-guides)), so `error-codes.md` stays out of the npm tarball and an edit to it needs no changeset. `src/error-codes/` reads the six files and writes `reference/error-codes.md`, a table of every code by package, and one page for each package under `reference/error-codes/`. `astro.config.mjs` calls `writeErrorCodePages()` next to the changelog, and the pages are not committed.
+
+Page checks skip the generated pages, as they skip the changelog. `test/error-codes.test.ts` takes their place. It reads each union from the package's `src/errors.ts` with the TypeScript API and fails when a member has no entry or an entry names no member, and it applies the banned-word, id, path and length rules to every entry. A list's lead line and each item count as a paragraph of their own for the length rules. To add a code, add it to the union and write its entry, in the union's order. A "Problems and fixes" entry links its code with `[\`code\`](/reference/error-codes/<package>/#code)`.
+
 ## Every page has a Markdown twin
 
 Each page is also served as plain Markdown, so an agent or a reader can take its text without the HTML around it. The twin of `/start/install/` is `/start/install.md`, and the home page's is `/index.md`. The build also writes `/llms.txt`, a list of every twin that follows [llmstxt.org](https://llmstxt.org), and `/llms-full.txt`, every twin joined in reading order, each after a `Source:` line with its address. Both use absolute addresses taken from `site` in `astro.config.mjs`.
@@ -156,13 +199,23 @@ Under each page title, `PageTitle.astro` shows a "Copy as Markdown" button, a "V
 
 Safari lets a page write to the clipboard only inside the click that asked for it. `src/components/copy-markdown.ts` therefore starts `navigator.clipboard.write()` inside the click handler, with a `ClipboardItem` that holds the unfinished fetch of the twin. The blob's type should equal its key, `text/plain`; no documentation says what a mismatch does. The handler therefore rebuilds the text as a new blob and does not pass on the `text/markdown` one the server sends.
 
-If the browser lacks `ClipboardItem`, or the write is refused, the handler calls `writeText` with the text that a hover or focus fetched ahead. A clipboard with no `writeText` counts as a failed copy. `test/copy-markdown.test.ts` drives the handler with fakes and reads the source to check that nothing waits before the write.
+If the browser lacks `ClipboardItem`, or the write is refused, the handler calls `writeText` with the text that a hover or focus fetched ahead. A clipboard with no `writeText` counts as a failed copy. `test/copy-markdown.test.ts` drives the handler with fakes and reads the source to check that nothing waits before the write, and [the browser checks](#the-browser-checks-run-the-built-docs-in-chrome) click the real button and read the real clipboard.
 
 The script is static: it splices no value from the build, and the twin's address comes from the button's `data-twin` attribute. Astro inlines it as one `<script type="module">` whose text is the same on every page, so the [content security policy](#the-content-security-policy-allows-the-docs-own-files-hashed-inline-scripts-and-style-attributes) allows it by one hash. The button's styles use tokens only, take a larger touch target on coarse pointers, set `ButtonText` borders in forced-colours mode and hide in print.
 
 ### Adding context7.json later
 
 The owner chose not to publish a `context7.json` (2026-11-23), so nothing writes one. `src/twins/integration.ts` says where to add it.
+
+## Each package ships its guides
+
+Each published package ships its guides in its tarball, so a coding agent reads the docs of the installed version in `node_modules`. The [Use with a coding agent](src/content/docs/start/coding-agents.mdx) page tells readers how to point their agent at them. A tarball's `docs/` folder holds three things:
+
+- `docs/guides/<slug>.md`: the twin of each page in the package's sidebar topic, from `src/package-guides/guides.ts`. The gateway and the SDK both ship the "SDK & gateway" topic. The changelog pages stay out, because the tarball has its own `CHANGELOG.md`, and so does the error-code table, which links to all six packages.
+- `docs/agents-snippet.md`: the package's `AGENTS.md` snippet, a source file the page shows through a `file=` fence. `test/agent-snippets.test.ts` fails when a snippet's seven points differ from the page's list, or when it names another package's `node_modules` path or another of our packages without the `pnpm add` command that installs it. pnpm lets a user's code import only the packages the user adds, so a snippet that uses the gateway's test setup or the SDK's `ScriptedModel` must say to add them.
+- `docs/INDEX.md`: the package's name and version on a `Version:` line, then a list of the guides. `scripts/write-docs-index.mjs`, a command line over `scripts/docs-index.mjs`, writes it last in the package's `prepack`, so it carries the version being packed. It writes however it is reached, a symbolic link included, and exits 1, failing the pack, when the index ends up without the stamp.
+
+A guide's link to a page the package ships becomes a relative link to that guide's file; a link to any other page goes to its twin on the site. The guides are committed, because the release's pack job installs only the root and the packages, not this app's dependencies. After you change a page a package ships, run `pnpm --filter @buildanagent/docs guides`; `test/package-guides.test.ts` fails while a committed guide is stale, links outside its package or to a heading the target lacks, or holds a local path or something shaped like a key. The link rules in `scripts/shipped-docs.mjs` read inline links, reference definitions and HTML `href` and `src` attributes, and check anchors by GitHub's heading slugs, as `pnpm check:links` does. The rest of `packages/<package>/docs/`, such as `error-codes.md`, holds sources that no package ships. `scripts/ci/packages-pack.test.mjs` checks the packed folder and `llms.txt` against the same rules, and the stamp against the packed version.
 
 ## The content security policy allows the docs' own files, hashed inline scripts and style attributes
 
@@ -187,7 +240,7 @@ It also forbids any other site to show the docs in a frame.
 
 **Where the header comes from.** `_headers` is a Cloudflare file of response headers, one rule per path pattern. `public/_headers` holds the site-wide policy in one `/*` rule, then a rule for the favicon, [described below](#the-favicon-has-a-policy-of-its-own). Cloudflare's asset server reads that file, adds each rule's headers to the matching responses and never serves the file itself. Each line of the file may hold at most 2,000 characters, so the build fails when the CSP line passes 1,900. The deploy serves main's copy of the file, as [How `next.` stays out of search engines](#versions-the-banner-and-the-install-line-rule) describes.
 
-**Inline scripts are allowed by hash.** A hash source such as `'sha256-…'` names the SHA-256 digest of one inline script's exact text, and the browser runs an inline script only when its digest is listed. As of November 2026, the 1,133 built pages carry 13 different inline scripts. They come from seven sources: Starlight's theme, search, sidebar, mobile-menu and tabs components, and the docs' banner and "Copy as Markdown" scripts. The policy has no `'unsafe-inline'` for scripts, so any other inline script is blocked.
+**Inline scripts are allowed by hash.** A hash source such as `'sha256-…'` names the SHA-256 digest of one inline script's exact text, and the browser runs an inline script only when its digest is listed. As of December 2026, the 1,185 built pages carry 14 different inline scripts. They come from eight sources: Starlight's theme, search, sidebar, mobile-menu and tabs components, and the docs' banner, "Copy as Markdown" and code-block-name scripts. The policy has no `'unsafe-inline'` for scripts, so any other inline script is blocked.
 
 **A build step derives the policy from the built site.** `src/csp/integration.ts` runs after every page is written. It reads each page, hashes every inline script and writes `dist/_headers`, which no deploy serves: the test below compares it with the committed file. It also reads every served SVG and XML file, because a browser can open one as a document. `src/csp/policy.ts` holds the directives and the reason for each one.
 
@@ -252,7 +305,7 @@ A pull request's preview gets main's `_headers`, not one from its own build, bec
 - The favicon's rule allows exactly its style.
 - The file keeps the one `/*` rule and no `X-Robots-Tag`, which the preview deploy needs.
 
-No test loads a page in a browser, because the docs' CI runs no browser. A manual check on 2026-11-26 served the build through `wrangler dev`, which applied the header, and opened it in Chrome 158. Five pages reported no violation, and neither did `/favicon.svg`. On those pages, code kept its colours, search returned results, and tabs and the theme select worked. An injected inline script was blocked.
+These tests read files, not a browser. [The browser checks](#the-browser-checks-run-the-built-docs-in-chrome) serve the build with the headers `_headers` sets and load pages under the policy in Chrome. Every page they load must report no violation, code must keep its colours, and search must list results. An earlier manual check, on 2026-11-26, served the build through `wrangler dev` and found the same in Chrome 158, and an inline script it injected was blocked.
 
 ## Crawlers, link previews and moved pages
 
@@ -262,7 +315,7 @@ Every page names one share image, `public/share.png` (1200 by 630), in `og:image
 
 The home page, and no other page, carries JSON-LD for the project and its repository (`src/components/Head.astro`). A browser never runs a `<script type="application/ld+json">` block, so the content security policy gives it no hash, and `<` is escaped in its text so it cannot end the element early.
 
-`test/published-paths.txt` lists every page we publish, one path a line, except TypeDoc's member pages, which follow the API. When a listed path stops being built, `test/published-paths.test.ts` fails until `src/redirects.ts` has an entry for it, and a new page fails until you add it to the list. A `redirects` key is lower-case and ends in a slash, like the address the build writes (`/start/old/`). Deleting a line of the list hides a missing page, so a reviewer reads any deletion in that file's diff; `src/redirects.ts` says why this guard is our own design.
+`test/published-paths.txt` lists every page we publish, one path a line, except two groups: TypeDoc's member pages, which follow the API, and the changelog's later pages (`/reference/changelog-2/` and on), because each release can add one. When a listed path stops being built, `test/published-paths.test.ts` fails until `src/redirects.ts` has an entry for it, and a new page fails until you add it to the list. A `redirects` key is lower-case and ends in a slash, like the address the build writes (`/start/old/`). Deleting a line of the list hides a missing page, so a reviewer reads any deletion in that file's diff; `src/redirects.ts` says why this guard is our own design.
 
 ## Versions, the banner and the install-line rule
 
@@ -375,7 +428,7 @@ The docs override six Starlight components and leave the rest as Starlight ships
 | `SiteTitle` | `src/components/SiteTitle.astro` | Renders the inline mark and wordmark "Build An Agent docs" from `@buildanagent/manual/site-chrome` (through `src/chrome.ts`) in place of Starlight's text title, with the SDK's version beside the link. Below 30rem only the mark shows, and the wordmark stays in the page for screen readers. |
 | `SocialIcons` | `src/components/SocialIcons.astro` | Puts Docs, Manual and Site before the GitHub icon in the order of `@buildanagent/manual/site-chrome`. Docs carries `aria-current="true"`, not `"page"`, because the link goes to the docs home, which is not always the page the reader is on. `astro.config.mjs` reads the GitHub URL from `src/chrome.ts` too. |
 
-`test/logo.test.ts` guards the mark. It requires the favicon's strokes to be at least 2px wide at 16px and the favicon to set colours for both schemes, and it requires `SiteTitle` to draw logo 3 in token colours. In headless Chromium it also draws the favicon at 16px in light and dark, and fails when the drawing is blank, when the space inside the frame fills in or when the caret loses its own colour. Playwright is not a dependency of the repo, so this render test skips where Playwright or a browser is missing, as it does in CI today. `test/favicon.test.ts` builds the site and requires the title, the wordmark, the licence line and the favicon link on every page.
+`test/logo.test.ts` guards the mark. It requires the favicon's strokes to be at least 2px wide at 16px and the favicon to set colours for both schemes, and it requires `SiteTitle` to draw logo 3 in token colours. [The browser checks](#the-browser-checks-run-the-built-docs-in-chrome) draw the served favicon at 16px in light and dark, and fail when the drawing is blank, when the space inside the frame fills in or when the caret loses its own colour. `test/favicon.test.ts` builds the site and requires the title, the wordmark, the licence line and the favicon link on every page.
 
 ### Tabs and MDX
 

@@ -42,6 +42,26 @@ jobs:
       - run: pnpm --filter @buildanagent/docs build
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
+      # The browser checks drive headless Chrome against the build. These two steps copy book-build.yml's: one Chrome
+      # for Testing build from Google's download bucket, pinned by its version because the bucket publishes no
+      # checksum, and a step that fails unless the binary reports exactly that version. check:browser reads dist/ and
+      # writes nothing there, and it fails rather than skips when CI has no Chrome.
+      - uses: browser-actions/setup-chrome@v2.2.0
+        id: chrome
+        with:
+          chrome-version: 157.0.8103.78
+          install-dependencies: true
+      - name: Chrome is the pinned build
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          version="$("$CHROME_PATH" --version | sed 's/ *$//')"
+          echo "$version"
+          test "$version" = "Google Chrome for Testing 157.0.8103.78"
+      - name: The built docs pass the browser checks
+        run: pnpm --filter @buildanagent/docs check:browser
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: docs-dist

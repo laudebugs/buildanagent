@@ -18,4 +18,11 @@ An outcome says which of five things happened: `applied`, `not_applied`, `compen
 
 Every kind except `applied` marks the result as an error, so the model treats a declined refund as a failure it can explain to the customer.
 
+## See what the model reads
+
+The loop turns the outcome into a sentence and a JSON payload, and sends both to the model as the tool's result. For order 42, the model reads the first two lines below when the refund goes through and the last two when the provider declines it with `CARD_DECLINED`:
+
+```text output="packages/sdk/examples/output/refund-tool.txt"
+```
+
 Next, [stop the agent before it runs a write](/guides/pause-for-approval/).

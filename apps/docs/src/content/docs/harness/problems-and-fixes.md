@@ -9,7 +9,7 @@ You will find twenty-four problems, each written from what you see to why it hap
 
 ### Opening a session throws `session_locked`
 
-**You see.** `openSession()` throws a `HarnessError` with the code `session_locked` and the message `another writer holds the session "chat-1"`.
+**You see.** `openSession()` throws a `HarnessError` with the code [`session_locked`](/reference/error-codes/harness/#session_locked) and the message `another writer holds the session "chat-1"`.
 
 **Cause.** Another writer holds the session's lock. It is often your own process: an earlier `openSession()` for the same key that never reached `close()`.
 
@@ -19,7 +19,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### `runTurn()` throws `session_read_only`
 
-**You see.** `runTurn()` throws a `HarnessError` with the code `session_read_only` and the message `this session was opened without a lock`.
+**You see.** `runTurn()` throws a `HarnessError` with the code [`session_read_only`](/reference/error-codes/harness/#session_read_only) and the message `this session was opened without a lock`.
 
 **Cause.** You opened the session without a `lock`. A session with no lock reads and never writes, because readers do not lock.
 
@@ -27,7 +27,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### A fork throws `entry_not_found` and says the session has no entries
 
-**You see.** `fork()` throws a `HarnessError` with the code `entry_not_found` and the message `the session chat-1 has no entries to branch from yet`.
+**You see.** `fork()` throws a `HarnessError` with the code [`entry_not_found`](/reference/error-codes/harness/#entry_not_found) and the message `the session chat-1 has no entries to branch from yet`.
 
 **Cause.** The session has no log to fork. The harness writes the header on a session's first turn, so a session that has run no turn has nothing to copy.
 
@@ -35,7 +35,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### A fork or a checkout throws `entry_not_found` and names an entry
 
-**You see.** `fork()`, `checkout()` or `revert()` throws a `HarnessError` with the code `entry_not_found` and the message `no entry <id> in the session chat-1`.
+**You see.** `fork()`, `checkout()` or `revert()` throws a `HarnessError` with the code [`entry_not_found`](/reference/error-codes/harness/#entry_not_found) and the message `no entry <id> in the session chat-1`.
 
 **Cause.** The id you passed is not in this session's log. It may have a typo, belong to another session, or follow an entry that a revert left behind, because the entries after a revert's target are no longer part of the session.
 
@@ -61,7 +61,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### `createContextPolicy()` throws `invalid_context_options`
 
-**You see.** `createContextPolicy()` throws a `HarnessError` with the code `invalid_context_options` and a message that starts `the write_cap layer needs a spill store`.
+**You see.** `createContextPolicy()` throws a `HarnessError` with the code [`invalid_context_options`](/reference/error-codes/harness/#invalid_context_options) and a message that starts `the write_cap layer needs a spill store`.
 
 **Cause.** The write cap saves the cut text somewhere, and you did not say where.
 
@@ -83,11 +83,11 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 **Cause.** The turn's `tools` list left `glob` out, so the request did not offer it. A registered tool that the turn does not offer has the same effect as one that does not exist.
 
-**Fix.** Add the name to the `tools` list, or leave `tools` out to offer every tool. A name in the list that the registry lacks throws `invalid_turn_options` before the turn starts, so check the spelling first.
+**Fix.** Add the name to the `tools` list, or leave `tools` out to offer every tool. A name in the list that the registry lacks throws [`invalid_turn_options`](/reference/error-codes/harness/#invalid_turn_options) before the turn starts, so check the spelling first.
 
 ### Registering a tool throws `duplicate_tool`
 
-**You see.** `register()` throws a `DuplicateToolError` with the code `duplicate_tool` and the message `the tool name "order_status" is already registered: builtin already holds it`. The text after the colon names the source that holds the name.
+**You see.** `register()` throws a `DuplicateToolError` with the code [`duplicate_tool`](/reference/error-codes/harness/#duplicate_tool) and the message `the tool name "order_status" is already registered: builtin already holds it`. The text after the colon names the source that holds the name.
 
 **Cause.** A tool with that name is already in the registry.
 
@@ -105,7 +105,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### `createPermissionPipeline()` throws `invalid_permission_config`
 
-**You see.** `createPermissionPipeline()` throws a `PermissionConfigError`, a `HarnessError` with the code `invalid_permission_config`. The message reads `allow[0] allows every call to escalate, so the host callback could never decide one; narrow the rule with paths or a commandPrefix, or remove it`.
+**You see.** `createPermissionPipeline()` throws a `PermissionConfigError`, a `HarnessError` with the code [`invalid_permission_config`](/reference/error-codes/harness/#invalid_permission_config). The message reads `allow[0] allows every call to escalate, so the host callback could never decide one; narrow the rule with paths or a commandPrefix, or remove it`.
 
 **Cause.** The configuration sets a host callback and also an allow rule that covers every call to a registered tool. The allow rule settles each call first, so the callback would never run for that tool.
 
@@ -113,7 +113,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### Answering an approval throws `approval_unavailable`
 
-**You see.** `resolve()` on the object that `createApprovals()` returns throws a `HarnessError` with the code `approval_unavailable` and the message `the harness has no signer, so no approval can be checked`.
+**You see.** `resolve()` on the object that `createApprovals()` returns throws a `HarnessError` with the code [`approval_unavailable`](/reference/error-codes/harness/#approval_unavailable) and the message `the harness has no signer, so no approval can be checked`.
 
 **Cause.** The harness was built without a `signer`. A signer signs each pause and checks each answer, so a harness without one cannot tell a real request from a forged one.
 
@@ -121,7 +121,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### Answering an approval throws `approval_not_pending`
 
-**You see.** `resolve()` throws a `HarnessError` with the code `approval_not_pending`. The message reads `no request <id> is waiting in this session`, or `request <id> is answered twice in one resume` when one call holds two answers for the same request.
+**You see.** `resolve()` throws a `HarnessError` with the code [`approval_not_pending`](/reference/error-codes/harness/#approval_not_pending). The message reads `no request <id> is waiting in this session`, or `request <id> is answered twice in one resume` when one call holds two answers for the same request.
 
 **Cause.** The request id is not waiting. Another process may have answered it already, the call may have a result, or the id may belong to another session.
 
@@ -131,7 +131,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### `noneSandbox()` throws `unsafe_sandbox_not_acknowledged`
 
-**You see.** `noneSandbox()` throws a `HarnessError` with the code `unsafe_sandbox_not_acknowledged` and the message `noneSandbox confines nothing, so it needs { unsafe: true } to say the caller knows`.
+**You see.** `noneSandbox()` throws a `HarnessError` with the code [`unsafe_sandbox_not_acknowledged`](/reference/error-codes/harness/#unsafe_sandbox_not_acknowledged) and the message `noneSandbox confines nothing, so it needs { unsafe: true } to say the caller knows`.
 
 **Cause.** The `none` backend runs each command as you, with your files and network, so it asks you to say so. TypeScript flags the missing option, and JavaScript gets this error.
 
@@ -139,7 +139,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### A request through the egress proxy fails with `egress_denied`
 
-**You see.** A fetch through the proxy rejects with a `HarnessError` with the code `egress_denied` and a message such as `the egress proxy refused evil.example: not_allowed`. A tunnel from the sandbox gets a 403.
+**You see.** A fetch through the proxy rejects with a `HarnessError` with the code [`egress_denied`](/reference/error-codes/harness/#egress_denied) and a message such as `the egress proxy refused evil.example: not_allowed`. A tunnel from the sandbox gets a 403.
 
 **Cause.** The proxy allows only the names in its `allow` list, over HTTPS, on port 443 unless the entry adds a port. The word after the colon says which rule refused: not_allowed for a host that is not listed, only_https for a plain HTTP request and address_literal for a host written as an address.
 
@@ -147,7 +147,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### `compileEgressPolicy()` throws `invalid_egress_options`
 
-**You see.** `compileEgressPolicy()` throws a `HarnessError` with the code `invalid_egress_options`. One message reads `the egress policy holds what looks like a credential; name it in a route's credential instead`.
+**You see.** `compileEgressPolicy()` throws a `HarnessError` with the code [`invalid_egress_options`](/reference/error-codes/harness/#invalid_egress_options). One message reads `the egress policy holds what looks like a credential; name it in a route's credential instead`.
 
 **Cause.** The policy holds a secret where only a name belongs, or breaks another rule. A string that starts like a token, such as `ghp_` or `sk-` with a long body, is refused. A wildcard in `allow`, a credential name that is not upper case and a git route whose host is also in `allow` are refused too. The message names the place of the entry and never its value.
 
@@ -155,7 +155,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### Provisioning a hosted sandbox throws `invalid_egress_options` for a git route
 
-**You see.** `provision()` on the backend from `vercelSandbox()` or `e2bSandbox()` throws a `HarnessError` with the code `invalid_egress_options`. On Vercel the message reads `route 0 is a git route, and the Vercel firewall can't enforce its ref filter`. On E2B it reads `route 0 is a git route, and E2B can't filter a push by ref; reach git through the egress proxy`.
+**You see.** `provision()` on the backend from `vercelSandbox()` or `e2bSandbox()` throws a `HarnessError` with the code [`invalid_egress_options`](/reference/error-codes/harness/#invalid_egress_options). On Vercel the message reads `route 0 is a git route, and the Vercel firewall can't enforce its ref filter`. On E2B it reads `route 0 is a git route, and E2B can't filter a push by ref; reach git through the egress proxy`.
 
 **Cause.** A provider's firewall cannot read a push's branch names, so it cannot enforce a git route's `pushRefs`. Only the host proxy can.
 
@@ -199,7 +199,7 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### Loading throws `extension_hash_mismatch`
 
-**You see.** `loadProjectExtensions()` throws a `HarnessError` with the code `extension_hash_mismatch`. The message reads `the extension "audit" is refused: its files changed since they were pinned`, `the extension "audit" is refused: the lock file does not list it`, or `the extension "audit" is pinned but the project no longer holds it`. None of the project's extensions load.
+**You see.** `loadProjectExtensions()` throws a `HarnessError` with the code [`extension_hash_mismatch`](/reference/error-codes/harness/#extension_hash_mismatch). The message reads `the extension "audit" is refused: its files changed since they were pinned`, `the extension "audit" is refused: the lock file does not list it`, or `the extension "audit" is pinned but the project no longer holds it`. None of the project's extensions load.
 
 **Cause.** The project has a lock file that pins each extension folder to a hash of its files, and a folder no longer matches it. A process that already imported a changed folder also refuses it, with the message `changed after this process loaded it; restart the process to load the new files`.
 
@@ -207,10 +207,10 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### Composing extensions throws `invalid_extension`
 
-**You see.** `composeExtensions()` or `registerExtensionTools()` throws a `HarnessError` with the code `invalid_extension`. The message reads `two extensions are named "audit"` or `an extension needs a name and a version`.
+**You see.** `composeExtensions()` or `registerExtensionTools()` throws a `HarnessError` with the code [`invalid_extension`](/reference/error-codes/harness/#invalid_extension). The message reads `two extensions are named "audit"` or `an extension needs a name and a version`.
 
 **Cause.** Each extension needs a unique name and a version, because the session log records them by name.
 
 **Fix.** Give every extension a distinct `name` and a `version`. A project extension whose module does not export a name and a version throws the same code.
 
-Next, browse the [harness API reference](/reference/harness/).
+Next, look up every code in the [harness error codes](/reference/error-codes/harness/).

@@ -2,7 +2,7 @@
 
 > The buildanagent harness: the session log, context policy, tools, permissions, sandbox and credentials around the SDK's loop.
 
-The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
+The sections of README.md, the guides in docs/ and every public export, generated from this package's README, guides and declaration files in the same commit as its code.
 
 ## Docs
 
@@ -88,6 +88,22 @@ The sections of README.md and every public export, generated from this package's
   - [The key ring comes from a secret environment variable, and nothing shows its value](README.md#the-key-ring-comes-from-a-secret-environment-variable-and-nothing-shows-its-value)
   - [The live run checks the adapters against your own Postgres, and only you start it](README.md#the-live-run-checks-the-adapters-against-your-own-postgres-and-only-you-start-it)
 - [The triage capstone runs the SDK's support agent on the harness, and a second process answers its pause](README.md#the-triage-capstone-runs-the-sdks-support-agent-on-the-harness-and-a-second-process-answers-its-pause)
+
+## Guides
+
+- [The guides for this version, with the version they describe](docs/INDEX.md)
+- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)
+- [Context keeps a long conversation inside the window](docs/guides/harness/context.md)
+- [Extensions add hooks and tools to a harness](docs/guides/harness/extensions.md)
+- [What the harness adds to the loop](docs/guides/harness/overview.md)
+- [Permissions decide every tool call](docs/guides/harness/permissions.md)
+- [Problems and fixes](docs/guides/harness/problems-and-fixes.md)
+- [Harness quick start](docs/guides/harness/quick-start.md)
+- [A sandbox confines commands and keeps credentials out](docs/guides/harness/sandbox.md)
+- [The server answers every client from one dispatcher](docs/guides/harness/server.md)
+- [Sessions keep a conversation in a log you can fork](docs/guides/harness/sessions.md)
+- [Tools live in one registry](docs/guides/harness/tools.md)
+- [Harness error codes](docs/guides/reference/error-codes/harness.md)
 
 ## Exports from `@buildanagent/harness`
 

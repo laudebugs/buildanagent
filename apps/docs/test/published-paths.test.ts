@@ -4,14 +4,15 @@ import { fileURLToPath } from "node:url";
 import { describe, test } from "vitest";
 import { REDIRECTS } from "../src/redirects.js";
 import { builtSite } from "./built.js";
-import { builtPagePaths, isApiMemberPage, isRedirectStub } from "./site-paths.js";
+import { builtPagePaths, isApiMemberPage, isLaterChangelogPage, isRedirectStub } from "./site-paths.js";
 
 // Readers, search results and other sites link to a page's address, so an address must not vanish silently. The file
 // test/published-paths.txt lists every page we publish, one path a line. A listed path that the build no longer writes
 // needs an entry in src/redirects.ts, and a page that the file lacks fails too, so the list stays complete.
 //
 // The guard is our own design; src/redirects.ts says how to read it. TypeDoc's member pages are left out (see
-// isApiMemberPage), because they follow the API.
+// isApiMemberPage), because they follow the API, and the changelog's later pages (see isLaterChangelogPage),
+// because each release can add one.
 const LIST = fileURLToPath(new URL("./published-paths.txt", import.meta.url));
 
 /** The listed paths, without blank lines. */
@@ -66,9 +67,23 @@ describe("the published paths", () => {
     );
   });
 
+  test("a later page of the generated changelog is told from the first page and from a page we write", () => {
+    assert.equal(isLaterChangelogPage("/reference/changelog-2/"), true);
+    assert.equal(isLaterChangelogPage("/reference/changelog-12/"), true);
+    assert.equal(isLaterChangelogPage("/reference/changelog/"), false);
+    assert.equal(isLaterChangelogPage("/reference/changelog-policy/"), false);
+    assert.equal(isLaterChangelogPage("/start/changelog-2/"), false);
+  });
+
+  test("the list holds no later changelog page, whose number changes with each release", () => {
+    assert.deepEqual(listedPaths().filter(isLaterChangelogPage), []);
+  });
+
   test("every built page is listed, so the list stays complete", () => {
     const listed = new Set(listedPaths());
-    const missing = builtPagePaths(builtSite()).filter((path) => !isApiMemberPage(path) && !listed.has(path));
+    const missing = builtPagePaths(builtSite()).filter(
+      (path) => !isApiMemberPage(path) && !isLaterChangelogPage(path) && !listed.has(path),
+    );
     assert.deepEqual(missing, [], `add these new pages to test/published-paths.txt:\n${missing.join("\n")}`);
   });
 });

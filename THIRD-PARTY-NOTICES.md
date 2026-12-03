@@ -91,14 +91,13 @@ The licence reserves the name "Plex", and the OFL's third condition bars a Modif
 
 This is our reading of the licence and the FAQ, not legal advice. If the owner wants a subset of our own, the files must be renamed first, as the book renamed Google Sans Code to "Manual Code". The page's CSS also defines a stand-in face, "IBM Plex Sans Fallback", that points at the reader's own Arial and uses no Plex data.
 
-## The playground editor bundles 20 npm packages and ships them to readers, under MIT, ISC and Apache-2.0
+## The playground editor bundles 20 npm packages and ships them to readers, under MIT and Apache-2.0
 
 The book's playground editor (`apps/manual/src/playground/editor/`) bundles the npm packages below into the scripts and workers that a reader's browser downloads when they open the playground. Each version is the one the lockfile pins. The licences allow redistribution when the copyright and licence notices stay with the code. The built worker bundles keep TypeScript's and Comlink's licence headers, and each package's licence text sits in its published package.
 
 | Licence | Packages |
 | --- | --- |
-| MIT | `@codemirror/view` 6.43.15, `@codemirror/state` 6.7.6, `@codemirror/language` 6.13.1, `@codemirror/commands` 6.11.1, `@codemirror/autocomplete` 6.20.4, `@codemirror/lint` 6.9.8, `@codemirror/lang-javascript` 6.2.5, `@lezer/highlight` 1.2.5, `@lezer/javascript` 1.5.7, `@lezer/common` 1.5.7, `@lezer/lr` 1.4.13, `style-mod` 4.1.5, `w3c-keyname` 2.2.8, `crelt` 1.0.7, `@typescript/vfs` 1.6.6, `esbuild-wasm` 0.28.2, `prettier` 3.10.1 |
-| ISC | `@valtown/codemirror-ts` 2.3.1 |
+| MIT | `@codemirror/view` 6.43.15, `@codemirror/state` 6.7.6, `@codemirror/language` 6.13.1, `@codemirror/commands` 6.11.1, `@codemirror/autocomplete` 6.20.4, `@codemirror/lint` 6.9.8, `@codemirror/lang-javascript` 6.2.5, `@lezer/highlight` 1.2.5, `@laudebugs/codemirror-ts` 0.11.0, `@lezer/javascript` 1.5.7, `@lezer/common` 1.5.7, `@lezer/lr` 1.4.13, `style-mod` 4.1.5, `w3c-keyname` 2.2.8, `crelt` 1.0.7, `@typescript/vfs` 1.6.6, `esbuild-wasm` 0.28.2, `prettier` 3.10.1 |
 | Apache-2.0 | `typescript` 6.0.3 (installed as `typescript-api`), `comlink` 4.4.2 |
 
 TypeScript 6.0.3 runs in the editor's worker because TypeScript 7 has no JavaScript API. `esbuild-wasm` ships as a `.wasm` file that the book serves from its own site, and Prettier loads on the first press of Format.

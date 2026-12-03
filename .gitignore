@@ -19,6 +19,8 @@ packages/*/dist/
 packages/*/LICENSE
 packages/*/LICENSE-APACHE
 packages/*/LICENSE-MIT
+# The docs index each published package's prepack writes with its version (scripts/write-docs-index.mjs)
+packages/*/docs/INDEX.md
 
 # Scratch folders of the packages' docs checks (scripts/package-docs.mjs)
 packages/*/.tmp/

@@ -33,8 +33,10 @@ A command the policy refuses is a result, not an error. Writing outside the work
 
 A backend that enforces a policy also reads it back, so `provision()` can compare what the sandbox enforces with what you asked for. It throws `SandboxPolicyMismatchError` on any difference:
 
-```ts file="packages/harness/examples/sandbox-fake.ts" region="read-back"
+```ts file="packages/harness/examples/sandbox-fake.ts" region="read-back" output="packages/harness/examples/output/sandbox-fake.txt"
 ```
+
+The example returns this JSON. Its `output` field is the text `cat README.md` printed, `denied` is the refused write, and `reported` is the policy the fake read back. `execs` is 2, because both commands reached the sandbox and its policy refused the write there.
 
 ## A backend says what it stops
 

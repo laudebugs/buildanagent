@@ -10,6 +10,7 @@ import { fileIndex, fileLock, jsonlStore } from "@buildanagent/harness/session/j
 import { createToolRegistry } from "@buildanagent/harness/tools";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { afterEach, test } from "vitest";
+import { checkExampleOutput } from "../../../../scripts/example-output.js";
 import { askTwice } from "../../examples/quick-start.js";
 import { say } from "../session/session-helpers.js";
 
@@ -82,4 +83,11 @@ test("a third turn from a new harness and session reads the earlier turns from t
   const sent = JSON.stringify(adapter.calls[0]?.context.messages);
   assert.equal(adapter.calls[0]?.context.messages.length, 5);
   assert.ok(sent.includes("Remember the codeword PELICAN.") && sent.includes("The codeword was PELICAN."));
+});
+
+// The quick start's page shows what askTwice() returns beside its code, so the value is compared with its file in
+// examples/output/ (scripts/example-output.ts).
+test("what askTwice() returns is the output the quick start's page shows", async () => {
+  const { run } = await twoTurns();
+  checkExampleOutput(new URL("../../examples/output/quick-start.txt", import.meta.url), JSON.stringify(run, null, 2));
 });

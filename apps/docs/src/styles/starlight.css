@@ -231,6 +231,26 @@ starlight-theme-select label:hover select {
   border-color: var(--color-text-muted);
 }
 
+/* The search button's accessible name is "Search", so its visible text must read "Search" too (WCAG 2.5.3, label in
+   name), and Starlight's shortcut hint ("Ctrl K" or "⌘ K") would add words the name lacks. The hint is hidden; the
+   shortcut still works, and the button's aria-keyshortcuts still announces it. */
+site-search button[data-open-modal] > kbd {
+  display: none;
+}
+
+/* An example's output sits close under its code (src/plugins/example-file.ts), so the two read as one unit. The
+   panel is a terminal frame titled "Output", which wraps long lines, so it never scrolls sideways on a phone. */
+.sl-markdown-content .example-output {
+  margin-top: 0.5rem;
+}
+
+/* Printed, an output panel is kept whole on one page where it fits. */
+@media print {
+  .example-output {
+    break-inside: avoid;
+  }
+}
+
 /* --sl-color-accent-low is the pale highlight, which is decorative on the page, but printed, Starlight outlines a file
    tree's highlighted entry with it; the accent reaches 3:1. */
 @media print {

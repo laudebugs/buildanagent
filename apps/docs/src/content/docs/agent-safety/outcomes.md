@@ -30,8 +30,10 @@ A tool may choose a retry rule other than the default, but only one its kind all
 
 `writeOutcome()` fills in the default retry rule and empty effect lists, checks every field and returns a frozen outcome. This function reports that the payment provider declined a refund:
 
-```ts file="packages/agent-safety/examples/outcome-tool.ts" region="declined"
+```ts file="packages/agent-safety/examples/outcome-tool.ts" region="declined" output="packages/agent-safety/examples/output/outcome-tool.txt"
 ```
+
+The output shows the outcome as JSON. `writeOutcome()` added `retry: "same_key"`, the default for `not_applied`, and the three empty effect lists.
 
 Every outcome needs `operation` and `next`, which tells the model what to do now. Optional fields add detail. The fields `applied`, `reverted` and `notReversible` list effects, `currentState` gives one line the model can trust, and `avoid` adds what the model must not do. `effectKey` names the write for a retry, and `reason` is a stable code for the cause.
 

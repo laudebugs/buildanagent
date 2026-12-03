@@ -1,0 +1,23 @@
+{
+  "answers": [
+    "Noted: PELICAN.",
+    "The codeword was PELICAN."
+  ],
+  "entryTypes": [
+    "session_header",
+    "env_stamp",
+    "loadout",
+    "message_block",
+    "turn_start",
+    "message_block",
+    "message_end",
+    "usage",
+    "turn_end",
+    "message_block",
+    "turn_start",
+    "message_block",
+    "message_end",
+    "usage",
+    "turn_end"
+  ]
+}

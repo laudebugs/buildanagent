@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { API_PACKAGES } from "../api/packages.js";
 import { changelogPageFiles } from "../changelog/page.js";
+import { errorCodePageFiles } from "../error-codes/page.js";
 
 export const DOCS_DIR = fileURLToPath(new URL("../content/docs/", import.meta.url));
 
@@ -41,6 +42,8 @@ const GENERATED = [
   ...API_PACKAGES.map((pkg) => join(DOCS_DIR, pkg.output)),
   // The changelog page is written from the packages' changelogs, whose entries predate the prose rules.
   ...changelogPageFiles().map((page) => join(DOCS_DIR, page)),
+  // The error-code pages are written from the packages' error-codes.md files, which their own test checks.
+  ...errorCodePageFiles().map((page) => join(DOCS_DIR, page)),
 ];
 
 /**

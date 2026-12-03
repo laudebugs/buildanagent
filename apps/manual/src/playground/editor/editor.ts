@@ -7,7 +7,7 @@
 //
 // The page script imports this module only when the reader opens the playground, so a reader who never does downloads
 // none of it. Tab is left to the browser, so focus can always leave the editor; the editor indents with Mod-].
-import { autocompletion, closeBrackets, completionKeymap } from "@codemirror/autocomplete";
+import { closeBrackets, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { codeFolding, foldEffect, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic, forEachDiagnostic, lintKeymap } from "@codemirror/lint";
@@ -24,15 +24,8 @@ import {
   showTooltip,
   type Tooltip,
 } from "@codemirror/view";
-import {
-  tsAutocompleteWorker,
-  tsFacetWorker,
-  tsHoverWorker,
-  tsLinterWorker,
-  tsSyncWorker,
-} from "@valtown/codemirror-ts";
-import type { WorkerShape } from "@valtown/codemirror-ts/worker";
-import * as Comlink from "comlink";
+import { connect, type WorkerClient } from "@laudebugs/codemirror-ts";
+import { typescript } from "@laudebugs/codemirror-ts/codemirror";
 import { VIRTUAL_ROOT } from "../pack-types.js";
 import { capitalsAsConstants } from "./capitals.js";
 import { editableSpan } from "./editable.js";
@@ -41,24 +34,23 @@ import { editorTypescript, kindHighlighter } from "./kinds.js";
 import { describeEditable, type LineRange, regionOf, type Span } from "./region.js";
 import { panelTheme } from "./theme.js";
 
-const workers = new Map<string, Promise<WorkerShape>>();
+const workers = new Map<string, Promise<WorkerClient>>();
+let editors = 0;
 
 /** The TypeScript worker for a types pack, started once per pack and shared by every editor on the page. */
-export function typescriptWorker(typesUrl: string): Promise<WorkerShape> {
+export function typescriptWorker(typesUrl: string): Promise<WorkerClient> {
   const known = workers.get(typesUrl);
   if (known !== undefined) return known;
-  const thread = new Worker(new URL("./ts-worker.ts", import.meta.url), {
-    type: "module",
-    name: "playground-typescript",
-  });
-  const remote = Comlink.wrap<WorkerShape & { load(url: string): Promise<void> }>(thread);
-  const worker = remote.load(typesUrl).then(() => remote as WorkerShape);
+  // The worker reads its pack's address from its name, so it can start loading before the first message.
+  const thread = new Worker(new URL("./ts-worker.ts", import.meta.url), { type: "module", name: typesUrl });
+  // The wait includes downloading the types pack, so it is longer than the package's two minutes.
+  const client = connect(thread, { readyTimeoutMs: 600_000 });
+  const worker = client.ready.then(() => client);
   workers.set(typesUrl, worker);
   // A pack that failed to load leaves no worker behind, and the next editor tries again.
   worker.catch(() => {
     workers.delete(typesUrl);
-    remote[Comlink.releaseProxy]();
-    // Releasing the proxy does not end a Worker; this does, so a failed load leaves no TypeScript behind.
+    client.dispose();
     thread.terminate();
   });
   return worker;
@@ -200,6 +192,10 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   // Without its types pack the editor still edits, formats and runs; it only lacks TypeScript's help.
   const worker = await typescriptWorker(options.typesUrl).catch(() => undefined);
+  // Each editor opens its own document on the worker, in a group named for the example. Documents of one group share
+  // that example's service, so the panel shows one editor at a time and ends an editor whose tab it removes.
+  editors += 1;
+  const client = worker?.open({ group: path, name: `editor-${editors}.ts` });
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.
   const wrapping = new Compartment();
   // Compile errors stay out of CodeMirror's lint state, which the TypeScript linter replaces on each pass; they are
@@ -252,15 +248,7 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
     capitalsAsConstants,
     span.extension,
     readOnlyLines(editable),
-    worker === undefined
-      ? []
-      : [
-          tsFacetWorker.of({ worker, path }),
-          tsSyncWorker(),
-          tsLinterWorker(),
-          autocompletion({ override: [tsAutocompleteWorker()] }),
-          tsHoverWorker(),
-        ],
+    client === undefined ? [] : typescript(client, { definition: false, details: false, signatureHelp: false }),
     cursorHint,
     keymap.of([
       ...completionKeymap,
@@ -372,6 +360,9 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
       // An empty transaction runs the update listener, which redraws the strip with the errors.
       view.dispatch({});
     },
-    destroy: () => view.destroy(),
+    destroy: () => {
+      view.destroy();
+      client?.dispose();
+    },
   };
 }

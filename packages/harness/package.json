@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/harness",
-  "version": "0.1.0-alpha.52",
+  "version": "0.1.0-alpha.53",
   "description": "The buildanagent harness: the session log, context policy, tools, permissions, sandbox and credentials around the SDK's loop.",
   "keywords": [
     "ai",
@@ -29,6 +29,9 @@
   },
   "files": [
     "dist",
+    "docs/INDEX.md",
+    "docs/agents-snippet.md",
+    "docs/guides",
     "llms.txt",
     "LICENSE",
     "LICENSE-APACHE",
@@ -303,7 +306,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs",
+    "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs && node ../../scripts/write-docs-index.mjs",
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p test/cloudflare/sandbox-live/tsconfig.json",
     "test": "vitest run",

@@ -49,4 +49,4 @@ This is what `buildanagent --help` prints:
 ```console file="packages/cli/transcripts/help.txt"
 ```
 
-Next, look up every export in the [CLI API reference](/reference/cli/).
+Next, look up every code in the [CLI error codes](/reference/error-codes/cli/).
