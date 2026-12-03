@@ -35,7 +35,6 @@ import { describeEditable, type LineRange, regionOf, type Span } from "./region.
 import { panelTheme } from "./theme.js";
 
 const workers = new Map<string, Promise<WorkerClient>>();
-let editors = 0;
 
 /** The TypeScript worker for a types pack, started once per pack and shared by every editor on the page. */
 export function typescriptWorker(typesUrl: string): Promise<WorkerClient> {
@@ -192,10 +191,10 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   // Without its types pack the editor still edits, formats and runs; it only lacks TypeScript's help.
   const worker = await typescriptWorker(options.typesUrl).catch(() => undefined);
-  // Each editor opens its own document on the worker, in a group named for the example. Documents of one group share
-  // that example's service, so the panel shows one editor at a time and ends an editor whose tab it removes.
-  editors += 1;
-  const client = worker?.open({ group: path, name: `editor-${editors}.ts` });
+  // Each editor opens its own document on the worker, named by the example's path in the pack. Editors of one example
+  // share its text there (pack-project.ts), so an editor whose tab the panel removed while it loaded opens none: it
+  // would put the book's text over a live editor's.
+  const client = options.parent.isConnected ? worker?.open({ group: path, name: path }) : undefined;
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.
   const wrapping = new Compartment();
   // Compile errors stay out of CodeMirror's lint state, which the TypeScript linter replaces on each pass; they are

@@ -154,17 +154,14 @@ importers:
         specifier: 6.43.15
         version: 6.43.15
       '@laudebugs/codemirror-ts':
-        specifier: 0.11.0
-        version: 0.11.0(@codemirror/autocomplete@6.20.4)(@codemirror/lint@6.9.8)(@codemirror/state@6.7.6)(@codemirror/view@6.43.15)(typescript@7.0.2)
+        specifier: 0.13.1
+        version: 0.13.1(@codemirror/autocomplete@6.20.4)(@codemirror/lint@6.9.8)(@codemirror/state@6.7.6)(@codemirror/view@6.43.15)(typescript@7.0.2)
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
       '@mlc-ai/web-llm':
         specifier: 0.2.89
         version: 0.2.89
-      '@typescript/vfs':
-        specifier: 1.6.6
-        version: 1.6.6(typescript@7.0.2)
       astro:
         specifier: 7.4.11
         version: 7.4.11(@astrojs/markdown-remark@7.3.8)(@types/node@26.6.6)(@vercel/functions@3.11.3(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.0))(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
@@ -2545,8 +2542,8 @@ packages:
   '@langchain/protocol@0.0.21':
     resolution: {integrity: sha512-HJS8Cd5GJ437MIrCnbrPHx0FJcluyOk5HdZzD081ap4SBzfWpAj/6AtI7fqpNSMo6VZEoEdaN9fIts8R0XR1AQ==}
 
-  '@laudebugs/codemirror-ts@0.11.0':
-    resolution: {integrity: sha512-PtTFW/W71KSNMiqvOM6Qr3XKjfOuyzgOijp1lxnG+bPnvquP1Oto3PuSqmguZcmsdD8q8IwgU+JZh4fWmJDlNQ==}
+  '@laudebugs/codemirror-ts@0.13.1':
+    resolution: {integrity: sha512-0K/vmU9SD6YQ/VxBaWsV107d05I4QdyqZQI8yRB1ed0nI8bdP4PeKgJwO+OEqh54cwxwwfdKhJI7LI9X4MFGyQ==}
     peerDependencies:
       '@codemirror/autocomplete': ^6.20.0
       '@codemirror/lint': ^6.0.0
@@ -3898,11 +3895,6 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
-
-  '@typescript/vfs@1.6.6':
-    resolution: {integrity: sha512-gXw0+tpchiQUjTcbnNIPnyLFIhbwJ7M1VaxLQ1vXhjQxtTBK3sdDLY1ih0jxCu1I5K3V0dDxq8CkVZtIMspC3A==}
-    peerDependencies:
-      typescript: '*'
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
@@ -9872,7 +9864,7 @@ snapshots:
 
   '@langchain/protocol@0.0.21': {}
 
-  '@laudebugs/codemirror-ts@0.11.0(@codemirror/autocomplete@6.20.4)(@codemirror/lint@6.9.8)(@codemirror/state@6.7.6)(@codemirror/view@6.43.15)(typescript@7.0.2)':
+  '@laudebugs/codemirror-ts@0.13.1(@codemirror/autocomplete@6.20.4)(@codemirror/lint@6.9.8)(@codemirror/state@6.7.6)(@codemirror/view@6.43.15)(typescript@7.0.2)':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/lint': 6.9.8
@@ -11014,13 +11006,6 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
-
-  '@typescript/vfs@1.6.6(typescript@7.0.2)':
-    dependencies:
-      debug: 4.4.3(supports-color@8.1.1)
-      typescript: 7.0.2
-    transitivePeerDependencies:
-      - supports-color
 
   '@ungap/structured-clone@1.4.0': {}
 

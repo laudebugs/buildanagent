@@ -1633,4 +1633,12 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | T94-5 | A model that obeys 07-stop-step-cap's prompt hits the cap, which T81a's rule counts as a failure | BK25 | ✅ | `07-stop-step-cap.ts` (`maxSteps: 3`, a script that never answers); `classify.ts` maps `max_steps` to `step-cap` |
 | T94-6 | No rewrite could be shown to help: two listings were at ceiling, and on 17-plan-buffer the rule scores a completed task as `no-final-answer`; the proposal still stands for Qwen3 4B and SmolLM3 3B | BK25 | ⚠️ | Our reading of rows T94-1, T94-3 and T94-4: 4B and SmolLM3 were not measured with the rewrites |
 
-**Totals:** 991 claims: 852 ✅, 110 ✏️, 29 ⚠️.
+## The playground editor on codemirror-ts 0.13.1
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| refactor/codemirror-ts-project-1 | The package takes files in folders and pnpm's links, and `pack-project.ts` opens every example of a harness in one of its projects, leaving globals and keywords out of completions except built-ins | BK25 | ✅ | `@laudebugs/codemirror-ts` 0.13.1 `dist/service.d.ts` (`fileName`, `files`, `links`); `editor/pack-project.ts`; `test/playground-pack-project.test.ts` |
+| refactor/codemirror-ts-project-2 | The editor bundles 19 npm packages under MIT and Apache-2.0, `@laudebugs/codemirror-ts` 0.13.1 (MIT) among them and `@typescript/vfs` no longer | BK25 | ✅ | `THIRD-PARTY-NOTICES.md` table, counted; the package's `package.json` licence at 0.13.1; `apps/manual/package.json` and the lockfile |
+| refactor/codemirror-ts-project-3 | Because the editor loads ambient types before an example, the types pack is read in that order too; without that, the OpenAI Agents harness's editor reported a fetched response's `json()` as missing | BK25 | ✅ | `source-pack.ts` (`typesPack`); `test/playground-pack-real.test.ts`, which failed on that harness before the change and passes on all five after it |
+
+**Totals:** 994 claims: 855 ✅, 110 ✏️, 29 ⚠️.
