@@ -63,7 +63,7 @@ The report and its fact-check log, BK25's result paragraph and the plan's todo t
 
 SmolLM3 3B finished 54 of 95 runs (57%), so it fails T81a's rule, which asks for 76; Qwen3 1.7B and 4B finished 94 and 81. The picker keeps Qwen3 1.7B and 4B, and adding SmolLM3 3B stays the owner's decision.
 
-Evidence: [the report's section](../../research/book/more-small-models-for-the-playground.md#on-the-full-95-runs-smollm3-3b-finished-54-so-it-fails-t81as-rule-and-stays-far-behind-qwen3-17b-and-4b), its fact-check rows T93-1 to T93-23, [`results-smollm3-full.jsonl`](../../research/book/tool-calling-spike-run/results-smollm3-full.jsonl), [`summary-smollm3-full.txt`](../../research/book/tool-calling-spike-run/summary-smollm3-full.txt) and [`run-notes-smollm3-full.txt`](../../research/book/tool-calling-spike-run/run-notes-smollm3-full.txt).
+Evidence: [the report's section](../../research/book/more-small-models-for-the-playground.md#on-the-full-95-runs-smollm3-3b-finished-54-so-it-fails-t81as-rule-and-stays-far-behind-qwen3-17b-and-4b), its fact-check rows T93-1 to T93-25, [`results-smollm3-full.jsonl`](../../research/book/tool-calling-spike-run/results-smollm3-full.jsonl), [`summary-smollm3-full.txt`](../../research/book/tool-calling-spike-run/summary-smollm3-full.txt) and [`run-notes-smollm3-full.txt`](../../research/book/tool-calling-spike-run/run-notes-smollm3-full.txt).
 
 ## Definition of done
 
@@ -71,5 +71,5 @@ Evidence: [the report's section](../../research/book/more-small-models-for-the-p
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm check:links`, `pnpm fact-check-logs`, the manual's `check:book` and `pnpm --filter @buildanagent/manual test` pass locally (its output on 2026-12-01 read 61 Vitest files, 1,275 tests passed, and 188 script tests passed, 0 failed). No code changed, so `pnpm typecheck` was not rerun
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message. The pull request changes no code, so in their place the lead ran a number-verification review against the results file and a writing review (5Cs), and every finding is fixed in the second commit
+- [x] Two code-review rounds run (`/code-review high --max-findings default`, then `low` after 6 or fewer findings), with every finding fixed or explained. They ran late: #572 merged with a number check and a writing review in their place, which AGENTS.md does not allow. Round one (high) ran on the merged diff and found 6, all fixed in a follow-up pull request. Round two (low) ran on that pull request
 - [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

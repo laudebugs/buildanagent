@@ -2,3 +2,11 @@
 --- the runner ended with code 3 at 2026-12-02T04:03:49.738Z
 --- started 2026-12-02T04:03:59.797Z: 59% free, 10358.06 MB swap
 --- the runner ended with code 0 at 2026-12-02T04:55:35.062Z
+
+Added after the merge, in review, from the session's log of the runs, which is not committed.
+
+Both starts ran this command from the repository root, where <playwright-core> is a local path:
+node apps/manual/scripts/tool-calling-guard.mjs --every 5 --notes docs/research/book/tool-calling-spike-run/run-notes-smollm3-full.txt -- --models smollm3-3b --bridges native --runs 5 --out docs/research/book/tool-calling-spike-run/results-smollm3-full.jsonl --playwright <playwright-core>
+
+The runner's last line before it ended with code 3:
+stopped by the memory guard: swap grew by 1.4 GB, over the 1.0 GB limit, during 10-steering #2. Every run so far is in docs/research/book/tool-calling-spike-run/results-smollm3-full.jsonl; rerun to resume.
