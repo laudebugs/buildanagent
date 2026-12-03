@@ -1,6 +1,6 @@
-// What @laudebugs/codemirror-ts asks about one example, answered by a @typescript/vfs environment. The package's own
-// service holds one file with its packages' types; an example here also imports its harness's own modules and follows
-// pnpm's links, which the types pack records, so the playground supplies the service itself.
+// A @typescript/vfs environment answers @laudebugs/codemirror-ts's questions about one example. The package's own
+// service holds one source file and the types of its packages. An example here also imports its harness's modules
+// through pnpm's links, which the types pack records, so the playground supplies the service itself.
 import type { TypeProject } from "@laudebugs/codemirror-ts";
 import type { VirtualTypeScriptEnvironment } from "@typescript/vfs";
 import type ts from "typescript-api";

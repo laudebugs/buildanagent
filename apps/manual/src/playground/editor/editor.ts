@@ -192,8 +192,8 @@ export async function createEditor(options: EditorOptions): Promise<PlaygroundEd
   const path = `${VIRTUAL_ROOT}/${options.file}`;
   // Without its types pack the editor still edits, formats and runs; it only lacks TypeScript's help.
   const worker = await typescriptWorker(options.typesUrl).catch(() => undefined);
-  // This editor's own document on that worker, in a group named for the example. Editors of one example share its
-  // service; the panel shows one at a time and ends an editor whose tab it removes.
+  // Each editor opens its own document on the worker, in a group named for the example. Documents of one group share
+  // that example's service, so the panel shows one editor at a time and ends an editor whose tab it removes.
   editors += 1;
   const client = worker?.open({ group: path, name: `editor-${editors}.ts` });
   // Lines start unwrapped, as in an editor, so indentation shows the code's shape; Wrap lines puts lineWrapping here.

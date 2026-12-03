@@ -1063,7 +1063,7 @@ vite: {
 },
 ```
 
-The worker (`ts-worker.ts`) uses `@typescript/vfs` to build an in-memory file system, and `@laudebugs/codemirror-ts` to talk to the page and feed CodeMirror. The package's own service holds one file with its packages' types, but an example also imports its harness's modules through pnpm's links, so `type-service.ts` answers the package's questions from that file system. `test/playground-type-service.test.ts` checks its answers. The book's own scripts and checks never import TypeScript into a page.
+The worker (`ts-worker.ts`) uses `@typescript/vfs` to build an in-memory file system, and `@laudebugs/codemirror-ts` to talk to the page and feed CodeMirror. The package's own service holds one source file and the types of its packages, but an example also imports its harness's modules through pnpm's links, so `type-service.ts` answers the package's questions from that file system. `test/playground-type-service.test.ts` checks its answers. The book's own scripts and checks never import TypeScript into a page.
 
 #### Two packs hold the files an edit needs
 
