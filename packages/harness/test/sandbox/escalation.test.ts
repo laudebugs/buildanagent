@@ -39,6 +39,7 @@ import { createToolRegistry, toolSearchTool } from "@buildanagent/harness/tools"
 import { createPendingRequest, defineTool, hmacSigner, type Resolution, verifyResolution } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
+import { tamper } from "../permissions/helpers.js";
 import { type Backend, KEY, memoryBackend } from "../session/session-helpers.js";
 import { BASE_POLICY, ESCALATION_KEYS, escalationHarness, ROOT } from "./escalation-fixture.js";
 
@@ -758,7 +759,7 @@ describe("an answer fails closed", () => {
   test("a forged signature is refused, and the error holds neither the signature nor the key", async () => {
     const backend = memoryBackend();
     const fixture = await paused(backend);
-    const signature = `${fixture.asked.pending.signature.slice(0, -2)}AA`;
+    const signature = tamper(fixture.asked.pending.signature);
     await forge(fixture.session, { ...fixture.asked.pending, signature }, await recordOf(backend));
     const error = await refused(backend, fixture, allow(fixture.asked.pending.id));
     assert.match(error.message, /signature_invalid/);
