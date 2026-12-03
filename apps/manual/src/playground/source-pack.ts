@@ -104,6 +104,18 @@ export function typesPack(repoRoot: string, harnessDir: string, examplePaths: re
   if (errors.length > 0) {
     throw new Error(`TypeScript 6 finds errors the editor would show: ${ts.formatDiagnostics(errors, host)}`);
   }
+  // The editor loads the ambient types before an example (editor/pack-project.ts), and the check above after it. Where
+  // two folders hold one version of a package, TypeScript reads whichever it meets first, so the pack records what the
+  // editor's order reads too.
+  const ambient = (options.types ?? []).flatMap((name) => {
+    const found = ts.resolveTypeReferenceDirective(name, join(repoRoot, harnessDir, "index.ts"), options, host);
+    return found.resolvedTypeReferenceDirective?.resolvedFileName ?? [];
+  });
+  ts.createProgram({
+    rootNames: [...ambient, ...examplePaths.map((path) => join(repoRoot, path))],
+    options: { ...options, types: [] },
+    host,
+  }).getTypeChecker();
   const outside = linksOutsideModules(realpaths);
   if (outside.length > 0) throw new Error(`the editor cannot follow links outside node_modules: ${outside.join(", ")}`);
   // Source files TypeScript parsed without a readFile call, such as the lib files it caches, are added from the
