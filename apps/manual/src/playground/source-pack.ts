@@ -9,8 +9,8 @@
 //   from esbuild's metafile. The editor's compiler rebuilds an edited example from exactly these files, with the
 //   options and stand-ins of bundle.ts, so an unedited example compiles to the program its prebuilt bundle runs.
 //
-// Paths inside a pack are virtual: the repository root becomes /repo and TypeScript's lib folder becomes /, where
-// @typescript/vfs looks for lib files.
+// Paths inside a pack are virtual: the repository root becomes /repo and TypeScript's lib folder becomes /, so
+// the editor's worker tells the library files from the rest (editor/pack-project.ts).
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { build, type Metafile } from "esbuild";
