@@ -69,3 +69,13 @@ test("a position past the end is answered, not thrown", () => {
   assert.equal(types.hover(99), null);
   assert.deepEqual(types.completions(99).items, []);
 });
+
+test("completions keep the code's own names and the built-ins, and leave out keywords", () => {
+  const types = service("");
+  const typing = "const price = 1;\np";
+  types.update(typing);
+  const labels = types.completions(typing.length).items.map((item) => item.label);
+  assert.ok(labels.includes("price"));
+  assert.ok(labels.includes("parseInt"));
+  assert.ok(!labels.includes("public"));
+});

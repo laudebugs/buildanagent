@@ -8,6 +8,19 @@ import type ts from "typescript-api";
 // The word being typed, replaced by a chosen completion where TypeScript names no span of its own.
 const WORD_BEFORE = /#?[\p{ID_Continue}$‌‍]*$/u;
 
+// TypeScript offers every global and keyword after a few letters. The list keeps what the code around the cursor
+// declares and the members of a value (sort keys below "15"), and, of the rest, these built-ins.
+const BUILT_INS = new Set(
+  (
+    "Array ArrayBuffer Atomics BigInt BigInt64Array BigUint64Array Blob Boolean DataView Date Deno Error " +
+    "Float32Array Float64Array FormData Function Infinity Int16Array Int32Array Int8Array Intl JSON Map Math NaN " +
+    "Number Object Promise RegExp Request Response Set String Symbol TextDecoder TextEncoder URL URLPattern " +
+    "URLSearchParams Uint16Array Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakSet atob btoa clearInterval " +
+    "clearTimeout crypto decodeURI decodeURIComponent encodeURI encodeURIComponent escape fetch isFinite isNaN " +
+    "parseFloat parseInt performance setInterval setTimeout undefined unescape"
+  ).split(" "),
+);
+
 /** The service the package's worker asks about one document: every question it can put, answered or left empty. */
 export type ExampleService = ReturnType<TypeProject["file"]>;
 
@@ -61,7 +74,9 @@ export function typeService(env: VirtualTypeScriptEnvironment, compiler: typeof 
       return {
         from,
         to,
-        items: (found?.entries ?? []).map(({ name, kind, sortText }) => ({ label: name, kind, sortText })),
+        items: (found?.entries ?? [])
+          .filter((entry) => entry.kind !== "warning" && (entry.sortText < "15" || BUILT_INS.has(entry.name)))
+          .map(({ name, kind, sortText }) => ({ label: name, kind, sortText })),
       };
     },
     hover(position) {
