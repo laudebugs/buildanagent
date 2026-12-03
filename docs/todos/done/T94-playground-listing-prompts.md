@@ -17,7 +17,7 @@ T81i proposed rewriting the book's terse listing prompts and tool descriptions, 
 
 - [T81a](../done/T81a-playground-tool-calling-spike.md): the 19 listings, the manual JSON bridge, the finish rule and the committed results in `docs/research/book/tool-calling-spike-run/results.jsonl`.
 - [T81i](../done/T81i-playground-hermes-forced-choice.md) and [the report](../../research/book/more-small-models-for-the-playground.md): the proposal this todo tests.
-- `apps/manual/spikes/tool-calling/classify.ts`: the finish rule in code. The spike measures only each listing's first loop.
+- `apps/manual/spikes/tool-calling/classify.ts`: the finish rule in code. The spike measures each listing's first loop, its `continueRun()` resumptions and the loops they start.
 - `apps/manual/scripts/tool-calling-guard.mjs`: the memory guard every GPU run goes under.
 
 This todo keeps three sections the template lacks: the decision rule, before Scope, because it was fixed before any run and judges everything after it; and the ranking and the measurement, after Tasks, because they hold the evidence the tasks and the outcome cite.
