@@ -19,7 +19,12 @@
     "./components/ThemePicker.astro": "./src/components/ThemePicker.astro",
     "./markdown/rehype-code-kinds": "./src/markdown/rehype-code-kinds.ts",
     "./scripts/theme.js": "./public/scripts/theme.js",
-    "./scripts/popover-anchor.js": "./public/scripts/popover-anchor.js"
+    "./scripts/popover-anchor.js": "./public/scripts/popover-anchor.js",
+    "./styles/reading.css": "./src/styles/reading.css",
+    "./styles/reading-panel.css": "./src/styles/reading-panel.css",
+    "./components/ReadingSettings.astro": "./src/components/ReadingSettings.astro",
+    "./scripts/reading-settings.js": "./public/scripts/reading-settings.js",
+    "./scripts/reading-panel.js": "./public/scripts/reading-panel.js"
   },
   "engines": {
     "node": ">=22.23.4"

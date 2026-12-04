@@ -1,11 +1,14 @@
 ---
 // The frame every page shares: the head (tokens, fonts, favicon, theme colour), the header, the page and the footer.
 import "../styles/tokens.css";
+import "@buildanagent/manual/styles/reading.css";
 import "@buildanagent/manual/styles/themes.css";
 import "@buildanagent/manual/styles/code-kinds.css";
 import "@buildanagent/manual/styles/theme-picker.css";
+import "@buildanagent/manual/styles/reading-panel.css";
 import "../styles/site.css";
 import anchorScript from "@buildanagent/manual/scripts/popover-anchor.js?url";
+import readingScript from "@buildanagent/manual/scripts/reading-settings.js?url";
 import themeScript from "@buildanagent/manual/scripts/theme.js?url";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
@@ -34,6 +37,9 @@ const PRELOAD = ["/fonts/instrument-serif/instrument-serif-regular.woff2", "/fon
     <!-- Blocking on purpose, as in the manual: it applies a stored theme before the first paint, so no page flashes
          the wrong one. Without JavaScript the page follows prefers-color-scheme and the picker stays hidden. -->
     <script is:inline src={themeScript}></script>
+    <!-- Blocking too, for the same reason: it puts the stored typeface pairing and text size on <html> before the first
+         paint, and preloads the pairing's fonts. Without JavaScript the page keeps the site's own faces and size. -->
+    <script is:inline src={readingScript}></script>
     <!-- Hangs the theme list under its button. -->
     <script is:inline type="module" src={anchorScript}></script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -45,5 +51,9 @@ const PRELOAD = ["/fonts/instrument-serif/instrument-serif-regular.woff2", "/fon
       <slot />
       <SiteFooter />
     </div>
+    <!-- Runs the reading settings panel. Astro bundles it, with the modules it imports, into one file under /_astro/. -->
+    <script>
+      import "@buildanagent/manual/scripts/reading-panel.js";
+    </script>
   </body>
 </html>

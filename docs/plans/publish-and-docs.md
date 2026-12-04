@@ -235,7 +235,7 @@ Round L runs beside Round B. L9 to L11 (added 2026-11-22) extend it to the proto
 | [L15a](../todos/done/L15a-blog-section.md) | A blog on `apps/site` at `/blog/`, for writing about LLMs and agents: an index, a post layout and build tests | None | M |
 | [L15b](../todos/ready/L15b-article-running-an-agent-in-a-browser.md) | The blog's first article, on running an agent in a browser: five conjectures, each tested against the 2026-11-29 small-model measurements | L15a | M |
 | [L15c](../todos/done/L15c-site-theme-switcher-and-highlighting.md) | The manual's theme switcher in the site's header and the manual's syntax highlighting on the site's code blocks, shared through the manual's `exports` | L15a | M |
-| [L15d](../todos/ongoing/L15d-site-font-switcher.md) | The manual's reading settings (typeface pairings and text size) in the site's header, mapped onto the site's type tokens and shared through the manual's `exports` | L15c | M |
+| [L15d](../todos/done/L15d-site-font-switcher.md) | The manual's reading settings (typeface pairings and text size) in the site's header, mapped onto the site's type tokens and shared through the manual's `exports` | L15c | M |
 
 B20's README type-checking, `llms.txt`, `defaultsHash` and second export diff stay in B20; its revision moves the docs site and the first export diff here.
 

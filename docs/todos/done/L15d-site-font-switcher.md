@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `L15d` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-12-04) |
 | Depends on | [L15c](../done/L15c-site-theme-switcher-and-highlighting.md) |
@@ -42,10 +42,10 @@ The owner asked on 2026-12-04 for a way to switch fonts on the site, as on the m
 ## Tasks
 
 - [x] Add the `exports` entries.
-- [ ] Add the panel to `SiteHeader.astro`, the scripts and styles to `Base.astro`, and the button's style to `site.css`.
-- [ ] Replace the fixed heading weight in `site.css` with `--weight-display`.
-- [ ] Copy the four font folders, licences included, and update `THIRD-PARTY-NOTICES.md` and `LICENSE`.
-- [ ] Add the tests, a fact-check row, and check the landing page, a post and a package page in each pairing at 390 and 1280 px, light and dark.
+- [x] Add the panel to `SiteHeader.astro`, the scripts and styles to `Base.astro`, and the button's style to `site.css`.
+- [x] Replace the fixed heading weight in `site.css` with `--weight-display`.
+- [x] Copy the four font folders, licences included, and update `THIRD-PARTY-NOTICES.md` and `LICENSE`.
+- [x] Add the tests, a fact-check row, and check the landing page, a post and a package page in each pairing at 390 and 1280 px, light and dark.
 
 ## Acceptance criteria
 
@@ -72,7 +72,7 @@ The plan's todo table, `THIRD-PARTY-NOTICES.md`, `LICENSE`, the fact-check log a
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated

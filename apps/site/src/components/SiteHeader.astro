@@ -1,8 +1,12 @@
 ---
 // The wordmark with the mark, and the links. Its text lives in src/landing/chrome.ts.
+import { join } from "node:path";
+import ReadingSettings from "@buildanagent/manual/components/ReadingSettings.astro";
 import ThemePicker from "@buildanagent/manual/components/ThemePicker.astro";
 import { logoMark, navLinks, wordmark } from "../landing/chrome.js";
 
+// Astro builds from the app's folder, and the panel measures the font files the site serves from its own public/.
+const publicDir = join(process.cwd(), "public");
 const [before, accent, after] = wordmark.split(" ");
 ---
 
@@ -20,5 +24,6 @@ const [before, accent, after] = wordmark.split(" ");
       ))
     }
   </nav>
+  <ReadingSettings publicDir={publicDir} />
   <ThemePicker />
 </header>

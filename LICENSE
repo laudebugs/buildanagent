@@ -33,8 +33,10 @@ Documentation: CC BY 4.0
   SPDX-License-Identifier: CC-BY-4.0
 
 The book's fonts: SIL Open Font License 1.1
-  The font files under apps/manual/public/fonts/ are subsets of Instrument
-  Serif, Literata and Google Sans Code, and are not ours. They stay under the
+  The font files under apps/manual/public/fonts/, and the copies under
+  apps/site/public/fonts/, are subsets of Instrument Serif, Literata, Google
+  Sans Code, Atkinson Hyperlegible, Space Grotesk, Inter and Bitter, and are
+  not ours. They stay under the
   SIL Open Font License, Version 1.1, whose text ships as OFL.txt beside each
   family's files. THIRD-PARTY-NOTICES.md lists each family, its source commit
   and how the subsets are named.
