@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `L15c` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-12-04) |
 | Depends on | [L15a](../done/L15a-blog-section.md) |
@@ -38,20 +38,20 @@ The owner asked on 2026-12-04 for two changes to `apps/site`: the manual's theme
 
 ## Tasks
 
-- [ ] Move the picker's and the syntax kinds' rules into their own manual stylesheets, and update the manual tests that read them.
-- [ ] Add the plugin and the `exports` entries.
-- [ ] Switch the site to the `unified()` processor with `syntaxHighlight: false` and the plugin.
-- [ ] Load the scripts as built assets, the theme script first and blocking.
-- [ ] Add the picker to the header and its button style to `site.css`.
-- [ ] Add the tests, a fact-check row for the picker's note, and check both themes at 390 and 1280 px in Chrome.
+- [x] Move the picker's and the syntax kinds' rules into their own manual stylesheets, and update the manual tests that read them.
+- [x] Add the plugin and the `exports` entries.
+- [x] Switch the site to the `unified()` processor with `syntaxHighlight: false` and the plugin.
+- [x] Load the scripts as built assets, the theme script first and blocking.
+- [x] Add the picker to the header and its button style to `site.css`.
+- [x] Add the tests, a fact-check row for the picker's note, and check both themes at 390 and 1280 px in Chrome.
 
 ## Acceptance criteria
 
-- [ ] Every page of the site has the picker, hidden until the script shows it
-- [ ] A fenced block with a language holds `tok-*` spans and no inline colour or `astro-code` class
-- [ ] The only inline script on a page is none: both scripts are files, and the theme script comes first in `<head>`
-- [ ] The figures and landing page follow every palette
-- [ ] `pnpm check`, `pnpm typecheck`, `pnpm check:links`, `pnpm fact-check-logs` and the site, docs and manual tests pass
+- [x] Every page of the site has the picker, hidden until the script shows it
+- [x] A fenced block with a language holds `tok-*` spans and no inline colour or `astro-code` class
+- [x] No page has an inline script: both scripts are files, and the theme script comes first in `<head>`
+- [x] The figures and landing page follow every palette
+- [x] `pnpm check`, `pnpm typecheck`, `pnpm check:links`, `pnpm fact-check-logs` and the site, docs and manual tests pass
 
 ## Tests
 
@@ -70,9 +70,9 @@ The plan's todo table. `AGENTS.md` lists the site's features, so its `site/` lin
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
