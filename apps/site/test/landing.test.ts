@@ -383,10 +383,13 @@ describe("colours", () => {
   // A hex value may live in two generated files only: tokens.css, and theme-colors.json, which holds the two page
   // backgrounds because a theme-color meta tag cannot read a custom property. public/favicon.svg is standalone and
   // carries its own colours.
+  // The blog's figure files are standalone too: each embeds the book's panel tokens in a leading <style>, so the file
+  // renders on its own. test/blog-figures.test.ts holds the drawing after that style to the theme's classes.
   const ALLOWED = new Set(["src/styles/tokens.css", "src/landing/theme-colors.json"]);
+  const isBlogFigure = (file: string) => /^figures\/blog\/[a-z-]+\.svg$/.test(file);
 
-  test("are written as hex only in the generated token files and the standalone favicon", () => {
-    const files = sources().filter((file) => !ALLOWED.has(file));
+  test("are written as hex only in the generated token files and the standalone figures and favicon", () => {
+    const files = sources().filter((file) => !ALLOWED.has(file) && !isBlogFigure(file));
     assert.ok(files.length > 20, "scans the site's files");
     for (const file of files) assert.doesNotMatch(read(file), /#[0-9a-fA-F]{3,8}\b/, file);
   });

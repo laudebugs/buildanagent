@@ -3,7 +3,14 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, inject, test } from "vitest";
 import { isoDate, readingMinutes } from "../src/blog/post.js";
-import { frontmatterValue, type PostContext, postProblems } from "./blog-rules.js";
+import {
+  codeBlockLines,
+  exampleFiles,
+  frontmatterValue,
+  MAX_CODE_LINES,
+  type PostContext,
+  postProblems,
+} from "./blog-rules.js";
 import { FIXTURE_POSTS, ROOT } from "./build.js";
 
 const OUT = inject("siteOut");
@@ -14,6 +21,7 @@ const isBuilt = (path: string) => existsSync(join(OUT, path)) || existsSync(join
 const context: PostContext = {
   today: new Date().toISOString().slice(0, 10),
   isBuilt,
+  hasFile: (path) => existsSync(join(ROOT, "../..", path)),
 };
 
 /** The posts of the live site, then the fixtures the build copied in and removed. */
@@ -70,6 +78,42 @@ describe("the blog's rules", () => {
 
   test("fail a link to a site route that was not built", () => {
     assert.match(postProblems(`${VALID}\nSee [it](/packages/nope/).\n`, context).join(), /does not build/);
+  });
+
+  test("count the lines of each fenced code block", () => {
+    const source = `${VALID}\n\`\`\`js\none\ntwo\n\`\`\`\n\nText.\n\n\`\`\`\na\n\n\`\`\`\n`;
+    assert.deepEqual(codeBlockLines(source), [2, 2]);
+  });
+
+  test("accept a code block of the most lines allowed and fail one more", () => {
+    const block = (lines: number) => `${VALID}\n\`\`\`js\n${"x\n".repeat(lines - 1)}x\n\`\`\`\n`;
+    assert.deepEqual(postProblems(block(MAX_CODE_LINES), context), []);
+    assert.match(postProblems(block(MAX_CODE_LINES + 1), context).join(), /a code block of 6 lines, over the 5/);
+  });
+
+  test("leave a fence that names an example file out of the line count, and list the files named", () => {
+    const fence = `\`\`\`ts file="apps/site/examples/blog/shared.ts" region="x"\n\`\`\``;
+    const source = `${VALID}\n${fence}\n\n\`\`\`js\nx\n\`\`\`\n`;
+    assert.deepEqual(codeBlockLines(source), [1]);
+    assert.deepEqual(exampleFiles(source), ["apps/site/examples/blog/shared.ts"]);
+  });
+
+  test("accept a fence that names an example file, however long its code", () => {
+    const source = `${VALID}\n\`\`\`ts file="apps/site/examples/blog/envelope-schema.ts" region="schema"\n\`\`\`\n`;
+    assert.deepEqual(postProblems(source, context), []);
+  });
+
+  test("fail a fence that names a file that does not exist or lies outside the examples folder", () => {
+    const fence = (file: string) => `${VALID}\n\`\`\`ts file="${file}"\n\`\`\`\n`;
+    assert.match(
+      postProblems(fence("apps/site/examples/blog/nope.ts"), context).join(),
+      /nope\.ts, which does not exist/,
+    );
+    assert.match(postProblems(fence("packages/sdk/src/index.ts"), context).join(), /not a \.ts or \.jsonl file in/);
+    assert.match(
+      postProblems(fence("apps/site/examples/blog/../x.ts"), context).join(),
+      /not a \.ts or \.jsonl file in/,
+    );
   });
 
   test("leave links inside code blocks alone", () => {

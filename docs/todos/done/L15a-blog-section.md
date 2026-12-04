@@ -11,7 +11,7 @@
 
 ## Goal
 
-Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs and agents. The owner asked for it on 2026-12-04, and named the first article, on running an agent in a browser ([L15b](../ready/L15b-article-running-an-agent-in-a-browser.md)). The blog is one index page, one layout for a post, and Markdown posts that the site builds like its package pages. The plan's [non-goals](../../plans/publish-and-docs.md#1-goal-and-non-goals) no longer list a blog.
+Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs and agents. The owner asked for it on 2026-12-04, and named the first article, on running an agent in a browser ([L15b](../done/L15b-article-running-an-agent-in-a-browser.md)). The blog is one index page, one layout for a post, and Markdown posts that the site builds like its package pages. The plan's [non-goals](../../plans/publish-and-docs.md#1-goal-and-non-goals) no longer list a blog.
 
 ## Context
 
@@ -38,7 +38,7 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 **Out of scope** (and which todo covers it)
 
-- The first article: [L15b](../ready/L15b-article-running-an-agent-in-a-browser.md).
+- The first article: [L15b](../done/L15b-article-running-an-agent-in-a-browser.md).
 - An RSS feed, tags, comments and search. Add them when a second post exists.
 - A content security policy for the site: a separate todo, modelled on L12m, if the owner wants one.
 
