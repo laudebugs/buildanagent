@@ -114,20 +114,20 @@ test("a page without a marked panel gets no listener", () => {
 });
 
 test("the stylesheet keeps both panels inside the window by the width the script measures, not the viewport's", () => {
-  const components = read("../src/styles/theme-picker.css");
+  const themePicker = read("../src/styles/theme-picker.css");
   const reading = read("../src/styles/reading-panel.css");
-  const rule = /\n\[data-popover-anchor\] \{([^}]*)\}/.exec(components)?.[1] ?? "";
+  const rule = /\n\[data-popover-anchor\] \{([^}]*)\}/.exec(themePicker)?.[1] ?? "";
   assert.match(rule, /min\(var\(--popover-right, 0px\), calc\(100% - 8px - var\(--popover-width\)\)\)/);
   assert.match(rule, /env\(safe-area-inset-right\)/, "the safe area still holds the right edge");
   // 100vw counts a classic scrollbar, which the script's clientWidth does not, so no sizing of either panel may use it.
   for (const css of [
     rule,
-    /\.theme-panel \{([^}]*)\}/.exec(components)?.[1] ?? "",
+    /\.theme-panel \{([^}]*)\}/.exec(themePicker)?.[1] ?? "",
     /\.reading-panel \{([^}]*)\}/.exec(reading)?.[1] ?? "",
   ]) {
     expect(css).not.toMatch(/\bvw\b/);
   }
-  assert.match(components, /\.theme-panel \{[^}]*--popover-width: min\(19rem, calc\(100% - 16px\)\)/);
+  assert.match(themePicker, /\.theme-panel \{[^}]*--popover-width: min\(19rem, calc\(100% - 16px\)\)/);
   assert.match(reading, /\.reading-panel \{[^}]*--popover-width: min\(21em, calc\(100% - 16px\)\)/);
 });
 

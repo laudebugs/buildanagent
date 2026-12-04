@@ -9,8 +9,12 @@ type Root = Parameters<ReturnType<typeof rehypeCodeKinds>>[0];
 type Element = Extract<Root["children"][number], { type: "element" }>;
 
 const OUT = inject("siteOut");
-const ROUTES = ["", "blog", "packages/gateway", "packages/sdk"];
 const htmlOf = (route: string) => readFileSync(join(OUT, route, "index.html"), "utf8");
+
+/** Every page the build wrote, as the route of its folder (the home page is ""). */
+const ROUTES = readdirSync(OUT, { recursive: true, encoding: "utf8" })
+  .filter((path) => path === "index.html" || path.endsWith("/index.html"))
+  .map((path) => path.slice(0, -"index.html".length).replace(/\/$/, ""));
 
 /** Every stylesheet the build wrote, joined: the pages link them from `_astro/`. */
 const css = readdirSync(join(OUT, "_astro"))
@@ -55,24 +59,34 @@ describe("the theme switcher", () => {
 });
 
 describe("the scripts a page loads", () => {
-  test("are files only, with the theme script first and blocking in the head", () => {
+  const headOf = (route: string) => /<head>[\s\S]*<\/head>/.exec(htmlOf(route))?.[0] ?? "";
+
+  test("are files only: no page inlines a script", () => {
     for (const route of ROUTES) {
-      const html = htmlOf(route);
-      const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
-      assert.ok(scripts.length > 0, route);
+      const scripts = [...htmlOf(route).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+      assert.ok(scripts.length > 0, `${route} loads scripts`);
       for (const [, attributes, body] of scripts) {
-        assert.match(attributes ?? "", /\ssrc="\/_astro\/[^"]+\.js"/, `${route} has an inline script`);
-        assert.equal(body, "", `${route}: a script with a src holds no code`);
+        assert.match(attributes ?? "", /\ssrc="\/_astro\/[^"]+\.js"/, `${route} has a script with no src`);
+        assert.equal(body, "", `${route} has a script with a src and code`);
       }
-      const head = /<head>[\s\S]*<\/head>/.exec(html)?.[0] ?? "";
+    }
+  });
+
+  test("put the theme script first in the head, blocking", () => {
+    for (const route of ROUTES) {
+      const [first] = headOf(route).match(/<script\b[^>]*>/) ?? [];
       assert.match(
-        head,
-        /^[\s\S]*?<script src="\/_astro\/theme\.[^"]+\.js"><\/script>/,
-        `${route}: theme script blocks`,
+        first ?? "",
+        /^<script src="\/_astro\/theme\.[^"]+\.js">$/,
+        `${route}: the first script is the theme's`,
       );
-      assert.ok(!/<script[^>]*(async|defer|type="module")[^>]*theme\./.test(head), route);
-      assert.ok(head.indexOf("theme.") < head.indexOf("popover-anchor."), route);
-      assert.ok(head.indexOf("theme.") < head.indexOf("</head>"), route);
+    }
+  });
+
+  test("load the popover script after the theme script", () => {
+    for (const route of ROUTES) {
+      const head = headOf(route);
+      assert.ok(head.indexOf('src="/_astro/theme.') < head.indexOf('src="/_astro/popover-anchor.'), route);
     }
   });
 
@@ -110,33 +124,38 @@ describe("highlighted code", () => {
     }
   });
 
-  test("the plugin turns a TypeScript fence into the book's kinds and leaves a fence without a language alone", async () => {
-    const fence = (className: string[], text: string): Element => ({
-      type: "element",
-      tagName: "pre",
-      properties: {},
-      children: [
-        { type: "element", tagName: "code", properties: { className }, children: [{ type: "text", value: text }] },
-      ],
-    });
-    const tree: Root = {
-      type: "root",
-      children: [
-        fence(["language-ts"], 'const answer = 42; // done\nexport function greet(name: string) { return "hi"; }\n'),
-        fence([], "plain text"),
-      ],
-    };
+  const fence = (className: string[], text: string): Element => ({
+    type: "element",
+    tagName: "pre",
+    properties: {},
+    children: [
+      { type: "element", tagName: "code", properties: { className }, children: [{ type: "text", value: text }] },
+    ],
+  });
+  const highlight = async (...fences: Element[]): Promise<Root> => {
+    const tree: Root = { type: "root", children: fences };
     await rehypeCodeKinds()(tree);
+    return tree;
+  };
+
+  test("the plugin turns a TypeScript fence into the book's kinds, one line to a line", async () => {
+    const tree = await highlight(
+      fence(["language-ts"], 'const answer = 42; // done\nexport function greet(name: string) { return "hi"; }\n'),
+    );
     const html = JSON.stringify(tree);
     for (const kind of ["keyword", "number", "comment", "function", "string", "punctuation"]) {
       assert.match(html, new RegExp(`tok-${kind}`), kind);
     }
-    const [typed, plain] = tree.children as [Element, Element];
-    const code = typed.children[0] as Element;
+    const code = (tree.children[0] as Element).children[0] as Element;
     assert.ok(
       code.children.some((node) => node.type === "text" && node.value === "\n"),
       "lines stay on their own lines",
     );
-    assert.deepEqual((plain.children[0] as Element).children, [{ type: "text", value: "plain text" }]);
+  });
+
+  test("the plugin leaves a fence without a language alone", async () => {
+    const tree = await highlight(fence([], "plain text"));
+    const code = (tree.children[0] as Element).children[0] as Element;
+    assert.deepEqual(code.children, [{ type: "text", value: "plain text" }]);
   });
 });
