@@ -55,7 +55,7 @@ const reply = await client.chat.completions.create({ model: "gpt-4.1-mini", mess
 console.log(reply.choices[0].message.content);
 ```
 
-Code written using Chrome's Prompt API doesn't carry over in the same way. Chrome's `LanguageModel` runs only inside Chrome, on the models Chrome ships, such as [Gemini Nano](https://developer.chrome.com/docs/ai/built-in), and is not yet a cross-browser standard. You can't load an open-source model such as Qwen3 into it, because `LanguageModel.create()` takes no model name or weights; Chrome downloads and manages its model itself. So code written for the Prompt API has to be rewritten before it can use another model in the browser, such as one run by WebLLM.
+Code written using Chrome's Prompt API doesn't carry over in the same way. Chrome's `LanguageModel` runs only inside Chrome, on the models Chrome ships, such as [Gemini Nano](https://developer.chrome.com/docs/ai/built-in). You can't load an open-source model such as Qwen3 into it, because `LanguageModel.create()` takes no model name or weights; Chrome downloads and manages its model itself. So code written for the Prompt API has to be rewritten before it can use another model in the browser, such as one run by WebLLM.
 
 For a runtime in the browser, we had four needs for a good user experience:
 
@@ -72,7 +72,7 @@ We compared three approaches as of November 2026: WebLLM, Transformers.js and Ch
 | Transformers.js 4.3.2 | Yes | `tools` in the text-generation pipeline since 4.2.0 | Qwen3 0.6B finished 12 of 70 measured runs, then stalled twice |
 | Chrome's Prompt API (Chrome 148) | No, "isn't available in Web Workers for now" | None documented | Model ships with the browser; desktop only, needs 22 GB of free disk and either more than 4 GB of VRAM or 16 GB of RAM |
 
-The Prompt API failed the Web Worker requirement outright, and no work on our side could fix that. Transformers.js was closer. We ran it beside WebLLM on Qwen3 0.6B only, and each stall grew the machine's swap by 5 GB or more until we stopped the run by hand. We never measured its 1.7B or 4B builds, so its result decides nothing either way.
+The Prompt API failed the Web Worker requirement outright, and no work on our side could fix that. Transformers.js was closer. We ran it beside WebLLM, on the same machine, on Qwen3 0.6B only, and each stall grew the machine's swap by 5 GB or more until we stopped the run by hand. We never measured its 1.7B or 4B builds, so its result decides nothing either way.
 
 So we chose WebLLM. It met three of the four requirements as shipped: it runs in a Web Worker, speaks the OpenAI chat API and is licensed Apache-2.0. Its only gap was in tool calling for Qwen3. As of WebLLM 0.2.89, the latest version in November 2026, its `tools` parameter accepts only certain models, the [Hermes-2-Pro](https://huggingface.co/NousResearch/Hermes-2-Pro-Llama-3-8B) and [Hermes-3](https://huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B) builds of 7B and 8B. For any other model, WebLLM throws `UnsupportedModelIdError` before the model writes a token, because of its own allow-list of model IDs. So we closed that gap ourselves, with a tool-call bridge of our own.
 
@@ -104,7 +104,7 @@ A grammar is a set of rules for what the output may look like, such as a JSON sc
 
 ::figure[One step of constrained decoding]{id="constrained-decoding" alt="After the output so far, the grammar allows tool_call and answer as the next token, and blocks Sure, I can and toolcall."}
 
-At each step the model proposes tokens and the grammar strikes any that would break the shape. Prose or a misspelled type never reaches the output.
+At each step the model proposes tokens and the grammar strikes any that would break the shape. After the opening of a JSON object with a type field, it allows `tool_call` and `answer` and blocks "Sure, I can" and `toolcall`. Prose or a misspelled type never reaches the output.
 
 With a grammar handling the format, what is left for a small model is the choice of the next step. As the next sections show, some small models make that choice well and some do not.
 
@@ -164,7 +164,7 @@ Three limits bound these numbers. One machine produced all of them, on one day. 
 
 ## Six newer models failed the same rule, and our bridge may be why
 
-Next we asked whether a newer model would do better, and ran six more WebLLM builds through the same 95 runs: LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B and 2B, SmolLM2 1.7B and Ministral 3 3B. All six failed. Ministral 3 3B finished the most, 54 of 95, then MiniCPM5 2B with 49 and Qwen3.5 2B with 48. Qwen3.5 0.8B finished 7, SmolLM2 finished 2 and LFM2.5 finished none.
+Next we asked whether a newer model would do better. We ran six more WebLLM builds through the same 95 runs on the same machine, the same day. They were LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B and 2B, SmolLM2 1.7B and Ministral 3 3B. All six failed. Ministral 3 3B finished the most, 54 of 95, then MiniCPM5 2B with 49 and Qwen3.5 2B with 48. Qwen3.5 0.8B finished 7, SmolLM2 finished 2 and LFM2.5 finished none.
 
 The [follow-up report](https://github.com/laudebugs/buildanagent/blob/main/docs/research/book/more-small-models-for-the-playground.md) has each model's details. Five of the six are Apache-2.0. LFM2.5 is under the LFM Open License v1.0, which licenses commercial use only for an organisation with under $10 million in annual revenue.
 
