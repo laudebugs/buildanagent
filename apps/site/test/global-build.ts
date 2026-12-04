@@ -11,12 +11,12 @@ const BLOG = join(ROOT, "src/pages/blog");
 
 /** Builds the site, with the fixture posts in the blog for the build alone, before the first test file runs. */
 export async function setup(project: TestProject): Promise<void> {
-  const copies = readdirSync(FIXTURE_POSTS).map((name) => join(BLOG, name));
+  const names = readdirSync(FIXTURE_POSTS);
   try {
-    for (const name of readdirSync(FIXTURE_POSTS)) copyFileSync(join(FIXTURE_POSTS, name), join(BLOG, name));
+    for (const name of names) copyFileSync(join(FIXTURE_POSTS, name), join(BLOG, name));
     out = await buildSite();
   } finally {
-    for (const copy of copies) rmSync(copy, { force: true });
+    for (const name of names) rmSync(join(BLOG, name), { force: true });
   }
   project.provide("siteOut", out);
 }

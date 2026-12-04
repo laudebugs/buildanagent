@@ -56,11 +56,7 @@ function parseCss(css: string, minWidth = 0): CssRule[] {
           .filter(([name, value]) => name !== "" && value !== undefined && value !== "")
           .map(([name, value]) => [name, value]),
       );
-      rules.push({
-        selectors: prelude.split(",").map((selector) => selector.trim()),
-        declarations,
-        minWidth,
-      });
+      rules.push({ selectors: prelude.split(",").map((selector) => selector.trim()), declarations, minWidth });
     }
     index = close;
   }
@@ -88,17 +84,10 @@ describe("the landing page", () => {
       href,
       current: attrs?.includes('aria-current="true"') ?? false,
     }));
-    const expected = siteChromeLinks("site", {
-      selfHref: "/",
-      blogHref: "/blog/",
-    });
+    const expected = siteChromeLinks("site", { selfHref: "/", blogHref: "/blog/" });
     assert.deepEqual(
       links,
-      expected.map((link) => ({
-        label: link.label,
-        href: link.href,
-        current: Boolean(link.current),
-      })),
+      expected.map((link) => ({ label: link.label, href: link.href, current: Boolean(link.current) })),
     );
     assert.deepEqual(
       links.map(({ label, href }) => ({ label, href })),
@@ -289,12 +278,7 @@ describe("the figure's geometry", () => {
   });
 
   test("reports an arrow whose line stops short of its head or whose tip floats off its box", () => {
-    const drawing = new Drawing({
-      width: 200,
-      height: 100,
-      alt: "test",
-      className: "t",
-    });
+    const drawing = new Drawing({ width: 200, height: 100, alt: "test", className: "t" });
     drawing.box("target", { x: 100, y: 20, width: 60, height: 40 });
     drawing.arrow({
       id: "short",
@@ -333,12 +317,7 @@ describe("the figure's geometry", () => {
   });
 
   test("reports a label that overlaps another or a mark it does not belong to", () => {
-    const drawing = new Drawing({
-      width: 200,
-      height: 100,
-      alt: "test",
-      className: "t",
-    });
+    const drawing = new Drawing({ width: 200, height: 100, alt: "test", className: "t" });
     drawing.box("box", { x: 10, y: 10, width: 100, height: 40 });
     drawing.text("one label", 20, 30, { on: "box" });
     drawing.text("outside", 30, 30);
@@ -372,10 +351,7 @@ describe("the fonts", () => {
   );
 
   test("are byte-identical copies of the manual's self-hosted subsets", () => {
-    const files = readdirSync(FONTS, {
-      recursive: true,
-      withFileTypes: true,
-    }).filter((entry) => entry.isFile());
+    const files = readdirSync(FONTS, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
     assert.ok(files.length >= 8);
     for (const entry of files) {
       const path = relative(FONTS, join(entry.parentPath, entry.name));

@@ -19,6 +19,7 @@ test("the docs header reads its links, mark and wordmark from the shared site-ch
     siteLinks.filter((link) => link.current).map((link) => link.label),
     ["Docs"],
   );
+  assert.equal(siteLinks.find((link) => link.label === "Blog")?.href, "https://buildanagent.fyi/blog/");
   assert.deepEqual(docsWordmark, SITE_CHROME.sites.docs);
   assert.equal(logoMark, SITE_CHROME.mark.svg);
 });

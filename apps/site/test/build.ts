@@ -33,10 +33,7 @@ export async function buildSite(): Promise<string> {
     ASTRO_TELEMETRY_DISABLED: "1",
   };
   try {
-    await promisify(execFile)(nearestBin("astro"), ["build", "--outDir", out], {
-      cwd: ROOT,
-      env,
-    });
+    await promisify(execFile)(nearestBin("astro"), ["build", "--outDir", out], { cwd: ROOT, env });
     return out;
   } catch (error) {
     // A failed build leaves nothing for the caller to remove, so clean up here.

@@ -80,13 +80,16 @@ const IDS = new RegExp(`\\b(?:${[...new Set(todoIds())].join("|")})\\b`);
 const words = (text: string) => text.split(/\s+/).filter((word) => word !== "");
 const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
 
-/** The text a reader sees on a built page: each block its own paragraph, inline tags replaced by a space, code and figures left out. */
-function proseOfHtml(route: string): {
+/** A page's description, its opening paragraph, its paragraphs and all of its text. */
+interface Prose {
   description: string;
   opening: string;
   paragraphs: string[];
   text: string;
-} {
+}
+
+/** The text a reader sees on a built page: each block its own paragraph, inline tags replaced by a space, code and figures left out. */
+function proseOfHtml(route: string): Prose {
   const html = htmlOf(route);
   const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
   const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? "";
@@ -117,12 +120,7 @@ function proseOfHtml(route: string): {
 }
 
 /** A page's body: Markdown for a package page, the built HTML for the landing page. */
-function prose(route: string): {
-  description: string;
-  opening: string;
-  paragraphs: string[];
-  text: string;
-} {
+function prose(route: string): Prose {
   if (route === "" || route === "blog") return proseOfHtml(route);
   const file = POST_SOURCES.get(route) ?? join(PAGES, `${route}.md`);
   const source = readFileSync(file, "utf8");
@@ -133,12 +131,7 @@ function prose(route: string): {
     .flatMap((block) => (/^\s*-\s/.test(block) ? block.split(/\n(?=\s*-\s)/) : [block]))
     .map((block) => plain(block.replace(/^\s*-\s+/, "").replace(/\n/g, " ")).trim())
     .filter((block) => block !== "" && !block.startsWith("#"));
-  return {
-    description,
-    opening: paragraphs[0] ?? "",
-    paragraphs,
-    text: plain(`${description} ${body}`),
-  };
+  return { description, opening: paragraphs[0] ?? "", paragraphs, text: plain(`${description} ${body}`) };
 }
 
 describe.each(ROUTES.map((route) => [route || "/", route] as const))("the copy of %s", (_name, route) => {

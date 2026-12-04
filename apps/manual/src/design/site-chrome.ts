@@ -52,7 +52,7 @@ export interface SiteChromeLinksOptions {
   readonly blogHref?: string;
 }
 
-/** Returns the five shared header links in order, marking `currentSite` with `current: true`. */
+/** Returns the shared header links in order, marking `currentSite` with `current: true`. */
 export function siteChromeLinks(
   currentSite: SiteId,
   options: SiteChromeLinksOptions = {},

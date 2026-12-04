@@ -9,7 +9,7 @@ export interface PostContext {
   isBuilt: (path: string) => boolean;
 }
 
-const FIELDS = ["title", "description", "date"] as const;
+const REQUIRED_FRONTMATTER = ["title", "description", "date"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The unquoted value of a front-matter line such as `date: "2026-03-02"`. */
@@ -28,7 +28,7 @@ export function linksOf(source: string): string[] {
 export function postProblems(source: string, context: PostContext): string[] {
   if (!source.startsWith("---\n")) return ["has no front matter"];
   const problems: string[] = [];
-  for (const field of FIELDS) {
+  for (const field of REQUIRED_FRONTMATTER) {
     if (frontmatterValue(source, field) === "") problems.push(`has no ${field} in its front matter`);
   }
   if (frontmatterValue(source, "layout") === "") problems.push("names no layout");
