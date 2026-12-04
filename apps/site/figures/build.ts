@@ -16,6 +16,7 @@ for (const { path, drawing } of layers()) {
 }
 
 for (const id of FIGURE_IDS) {
-  writeFileSync(svgOf(id), await drawBlogFigure(id));
-  console.log(`wrote ${fileURLToPath(new URL(`blog/${id}.svg`, import.meta.url))}`);
+  const path = svgOf(id);
+  writeFileSync(path, await drawBlogFigure(id));
+  console.log(`wrote ${path}`);
 }

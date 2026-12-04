@@ -1,5 +1,5 @@
 // Where the tab's model comes from: the book from Cloudflare, the weights and chat config from Hugging Face and the
-// compiled library from GitHub, each into a cache of its own, which the Web Worker reads. WebLLM checks a SHA-384 hash
+// compiled library from GitHub, each into a cache of its own; one Web Worker reads all three. WebLLM checks a SHA-384 hash
 // of the chat config, the tokenizer and the library; the page text says so, and the figure's note repeats it.
 import { Figure, type Rect } from "@buildanagent/manual/figures/svgkit";
 import { FIGURE_WIDTH } from "./registry.js";
@@ -29,7 +29,8 @@ export default function draw(): Figure {
   figure.connect(huggingFace, models);
   figure.connect(github, wasm);
 
-  // The two caches feed one worker, which runs the model.
+  // One Web Worker reads all three caches. Only the nearest edge is drawn, so the lines do not cross the boxes between;
+  // the worker's label says it reads all three.
   const worker = figure.box(
     { x: 8, y: 244, width: 304, height: 46 },
     { label: ["Web Worker reads all three caches", "and runs the model"] },
