@@ -4,18 +4,28 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, inject, test } from "vitest";
 import { copy } from "../src/landing/copy.js";
-import { ROOT } from "./build.js";
+import { frontmatterValue } from "./blog-rules.js";
+import { FIXTURE_POSTS, ROOT } from "./build.js";
 
 const FIGURE_ALT: string = copy.figure.alt;
 
 const PAGES = join(ROOT, "src/pages");
 const OUT = inject("siteOut");
-const ROUTES = ["", "packages/gateway", "packages/sdk"];
+
+/** The posts of the blog, from the live site and from the fixtures the build copied in and removed. */
+const POST_PATHS = new Map<string, string>(
+  [join(PAGES, "blog"), FIXTURE_POSTS].flatMap((dir) =>
+    readdirSync(dir)
+      .filter((name) => name.endsWith(".md"))
+      .map((name) => [`blog/${name.replace(/\.md$/, "")}`, join(dir, name)] as const),
+  ),
+);
+const ROUTES = ["", "blog", "packages/gateway", "packages/sdk", ...POST_PATHS.keys()];
 
 const htmlOf = (route: string) => readFileSync(join(OUT, route, "index.html"), "utf8");
 
 describe("the built site", () => {
-  test("writes a static page for the landing page and each package", () => {
+  test("writes a static page for the landing page, the blog and each package", () => {
     for (const route of ROUTES) assert.ok(existsSync(join(OUT, route, "index.html")), `/${route}`);
   });
 
@@ -71,8 +81,16 @@ const IDS = new RegExp(`\\b(?:${[...new Set(todoIds())].join("|")})\\b`);
 const words = (text: string) => text.split(/\s+/).filter((word) => word !== "");
 const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
 
+/** A page's description, its opening paragraph, its paragraphs and all of its text. */
+interface Prose {
+  description: string;
+  opening: string;
+  paragraphs: string[];
+  text: string;
+}
+
 /** The text a reader sees on a built page: each block its own paragraph, inline tags replaced by a space, code and figures left out. */
-function proseOfHtml(route: string): { description: string; opening: string; paragraphs: string[]; text: string } {
+function proseOfHtml(route: string): Prose {
   const html = htmlOf(route);
   const description = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
   const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? "";
@@ -103,11 +121,11 @@ function proseOfHtml(route: string): { description: string; opening: string; par
 }
 
 /** A page's body: Markdown for a package page, the built HTML for the landing page. */
-function prose(route: string): { description: string; opening: string; paragraphs: string[]; text: string } {
-  if (route === "") return proseOfHtml(route);
-  const file = join(PAGES, `${route}.md`);
+function prose(route: string): Prose {
+  if (route === "" || route === "blog") return proseOfHtml(route);
+  const file = POST_PATHS.get(route) ?? join(PAGES, `${route}.md`);
   const source = readFileSync(file, "utf8");
-  const description = /^description: (.*)$/m.exec(source)?.[1] ?? "";
+  const description = frontmatterValue(source, "description");
   const body = source.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/```[\s\S]*?```/g, "");
   const paragraphs = body
     .split(/\n\s*\n/)

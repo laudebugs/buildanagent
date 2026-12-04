@@ -1,6 +1,7 @@
 // Every string the landing page shows. Each factual sentence has a row in
 // docs/plans/reviews/fact-check-landing-page.md; change both together.
-import { SITE_CHROME, siteChromeLinks } from "@buildanagent/manual/site-chrome";
+import { SITE_CHROME } from "@buildanagent/manual/site-chrome";
+import { navLinks } from "./chrome.js";
 
 /** The repository, which the GitHub link, the package links and the footer licence link share. */
 export const repository = SITE_CHROME.repository;
@@ -9,7 +10,7 @@ const docs = "https://docs.buildanagent.fyi";
 
 export const copy = {
   brand: SITE_CHROME.sites.site.name,
-  nav: siteChromeLinks("site", { selfHref: "/" }).map(({ label, href }) => ({ label, href })),
+  nav: navLinks.map(({ label, href }) => ({ label, href })),
   hero: {
     eyebrow: "Agent toolkit · alpha",
     headlineBefore: "An agent is three layers.",

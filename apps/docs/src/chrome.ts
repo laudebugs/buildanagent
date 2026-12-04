@@ -12,7 +12,7 @@ export interface ChromeLink {
   readonly current?: boolean;
 }
 
-/** The three site links before GitHub, in header order. */
+/** The site links before GitHub, in header order. */
 export const siteLinks: readonly ChromeLink[] = siteChromeLinks("docs")
   .filter((link) => link.id !== "github")
   .map(({ label, href, current }) => (current ? { label, href, current } : { label, href }));

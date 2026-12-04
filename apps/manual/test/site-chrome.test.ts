@@ -5,18 +5,18 @@ import { test } from "vitest";
 import { SITE_CHROME, siteChromeLinks } from "../src/design/site-chrome.js";
 import { builtBook } from "./built.js";
 
-test("site-chrome.json holds the canonical brand, repository, four links in order, three sites and prompt mark", () => {
+test("site-chrome.json holds the canonical brand, repository, five links in order, three sites and prompt mark", () => {
   const raw = JSON.parse(readFileSync(new URL("../src/design/site-chrome.json", import.meta.url), "utf8")) as unknown;
   assert.deepEqual(SITE_CHROME, raw);
   assert.equal(SITE_CHROME.brand, "Build An Agent");
   assert.equal(SITE_CHROME.repository, "https://github.com/laudebugs/buildanagent");
   assert.deepEqual(
     SITE_CHROME.links.map((link) => link.id),
-    ["docs", "manual", "site", "github"],
+    ["docs", "manual", "site", "blog", "github"],
   );
   assert.deepEqual(
     SITE_CHROME.links.map((link) => link.label),
-    ["Docs", "Manual", "Site", "GitHub"],
+    ["Docs", "Manual", "Site", "Blog", "GitHub"],
   );
   for (const link of SITE_CHROME.links) {
     assert.match(link.href, /^https:\/\//, `${link.id} uses an absolute https URL`);
@@ -51,9 +51,14 @@ test("siteChromeLinks marks only the active site and applies selfHref when suppl
     ["site"],
   );
   assert.equal(site.find((link) => link.id === "site")?.href, "/");
+
+  assert.equal(site.find((link) => link.id === "blog")?.href, "https://buildanagent.fyi/blog/");
+  const onSite = siteChromeLinks("site", { selfHref: "/", blogHref: "/blog/" });
+  assert.equal(onSite.find((link) => link.id === "blog")?.href, "/blog/");
+  assert.equal(onSite.find((link) => link.id === "blog")?.current, undefined);
 });
 
-test("the built manual header renders the shared mark, wordmark and all four cross-site links in order", () => {
+test("the built manual header renders the shared mark, wordmark and all five cross-site links in order", () => {
   const expected = siteChromeLinks("manual", { selfHref: "/" });
   for (const page of ["index.html", join("call-workflow-loop", "index.html")]) {
     const html = readFileSync(join(builtBook(), page), "utf8");

@@ -9,6 +9,9 @@ import { promisify } from "node:util";
 /** The app's folder. */
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
+/** The posts the tests build into the blog, so the live site shows no placeholder (copied in by test/global-build.ts). */
+export const FIXTURE_POSTS = join(ROOT, "test/fixtures/blog");
+
 function nearestBin(name: string): string {
   for (let dir = ROOT; dir !== dirname(dir); dir = dirname(dir)) {
     const bin = join(dir, "node_modules", ".bin", name);

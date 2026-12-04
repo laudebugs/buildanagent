@@ -24,3 +24,6 @@ packages/*/docs/INDEX.md
 
 # Scratch folders of the packages' docs checks (scripts/package-docs.mjs)
 packages/*/.tmp/
+
+# Blog fixtures that apps/site/test/global-build.ts copies in for a build, in case a crash leaves a copy
+apps/site/src/pages/blog/fixture-*.md

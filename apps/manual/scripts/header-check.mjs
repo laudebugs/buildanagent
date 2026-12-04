@@ -425,8 +425,9 @@ async function phone(browser) {
     els.filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.textContent.trim()),
   );
   check(
-    JSON.stringify(names) === JSON.stringify(["Contents", "Glossary", "Sources", "Docs", "Manual", "Site", "GitHub"]),
-    `the menu lists Contents, Glossary, Sources, Docs, Manual, Site and GitHub (${names})`,
+    JSON.stringify(names) ===
+      JSON.stringify(["Contents", "Glossary", "Sources", "Docs", "Manual", "Site", "Blog", "GitHub"]),
+    `the menu lists Contents, Glossary, Sources, Docs, Manual, Site, Blog and GitHub (${names})`,
   );
   check(
     await page.evaluate(() => document.activeElement?.closest("[data-menu]") !== null),

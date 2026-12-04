@@ -5,6 +5,7 @@
     { "id": "docs", "label": "Docs", "href": "https://docs.buildanagent.fyi" },
     { "id": "manual", "label": "Manual", "href": "https://manual.buildanagent.fyi" },
     { "id": "site", "label": "Site", "href": "https://buildanagent.fyi" },
+    { "id": "blog", "label": "Blog", "href": "https://buildanagent.fyi/blog/" },
     { "id": "github", "label": "GitHub", "href": "https://github.com/laudebugs/buildanagent" }
   ],
   "sites": {

@@ -1,0 +1,11 @@
+---
+// A post's date as a machine-readable <time>: the ISO day in `datetime`, the long form as its text.
+import { displayDate, isoDate, type PostFrontmatter } from "../blog/post.js";
+
+interface Props {
+  date: PostFrontmatter["date"];
+}
+const { date } = Astro.props;
+---
+
+<time datetime={isoDate(date)}>{displayDate(date)}</time>

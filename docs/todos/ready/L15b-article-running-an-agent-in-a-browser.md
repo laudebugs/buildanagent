@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-12-04) |
-| Depends on | [L15a](L15a-blog-section.md) |
+| Depends on | [L15a](../done/L15a-blog-section.md) |
 | Size | M (a few hours) |
 
 ## Goal
@@ -32,7 +32,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 **Out of scope** (and which todo covers it)
 
-- The blog itself: [L15a](L15a-blog-section.md).
+- The blog itself: [L15a](../done/L15a-blog-section.md).
 - Re-running any measurement. The article reports the 2026-11-29 runs and says so.
 - Choosing more models for the picker. The owner paused the model search on 2026-11-29.
 
@@ -45,7 +45,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] Re-read the two research reports in full for every model number the draft uses: Qwen3 1.7B at 94 of 95 runs and 4B at 81 of 95, Qwen3 0.6B at 2 of 95 (all in `tool-calling-on-small-browser-models.md`); the six other models' scores, and the native-format screen with MiniCPM5 2B at 13 of 19 and Qwen3.5 2B at 6 of 19 (in `more-small-models-for-the-playground.md`).
 - [ ] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
 - [ ] Replace the sample envelope with one from a recorded run.
-- [ ] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
+- [ ] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](../done/L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
 
 ## Acceptance criteria
 

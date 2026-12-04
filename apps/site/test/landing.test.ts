@@ -77,14 +77,14 @@ describe("the landing page", () => {
     assert.ok(lead.split(/\s+/).length <= 50);
   });
 
-  test("links Docs, Manual, Site and GitHub in the header, in order, from the shared site-chrome source", () => {
+  test("links Docs, Manual, Site, Blog and GitHub in the header, in order, from the shared site-chrome source", () => {
     const nav = /<nav aria-label="Main">([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
     const links = [...nav.matchAll(/<a href="([^"]+)"([^>]*)>([^<]+)<\/a>/g)].map(([, href, attrs, label]) => ({
       label,
       href,
       current: attrs?.includes('aria-current="true"') ?? false,
     }));
-    const expected = siteChromeLinks("site", { selfHref: "/" });
+    const expected = siteChromeLinks("site", { selfHref: "/", blogHref: "/blog/" });
     assert.deepEqual(
       links,
       expected.map((link) => ({ label: link.label, href: link.href, current: Boolean(link.current) })),
@@ -95,8 +95,9 @@ describe("the landing page", () => {
     );
     assert.deepEqual(
       copy.nav.map((link) => link.label),
-      ["Docs", "Manual", "Site", "GitHub"],
+      ["Docs", "Manual", "Site", "Blog", "GitHub"],
     );
+    assert.equal(links.find((link) => link.label === "Blog")?.href, "/blog/");
   });
 
   test("shows the wordmark and the inline mark in the header from the shared site-chrome source", () => {
