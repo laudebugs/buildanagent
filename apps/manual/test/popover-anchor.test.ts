@@ -114,7 +114,7 @@ test("a page without a marked panel gets no listener", () => {
 });
 
 test("the stylesheet keeps both panels inside the window by the width the script measures, not the viewport's", () => {
-  const components = read("../src/styles/components.css");
+  const components = read("../src/styles/theme-picker.css");
   const reading = read("../src/styles/reading-panel.css");
   const rule = /\n\[data-popover-anchor\] \{([^}]*)\}/.exec(components)?.[1] ?? "";
   assert.match(rule, /min\(var\(--popover-right, 0px\), calc\(100% - 8px - var\(--popover-width\)\)\)/);

@@ -12,7 +12,14 @@
     "./site-chrome": "./src/design/site-chrome.ts",
     "./site-chrome.json": "./src/design/site-chrome.json",
     "./figures/svgkit": "./figures/lib/svgkit.ts",
-    "./styles/figures.css": "./src/styles/figures.css"
+    "./styles/figures.css": "./src/styles/figures.css",
+    "./styles/themes.css": "./src/styles/themes.css",
+    "./styles/code-kinds.css": "./src/styles/code-kinds.css",
+    "./styles/theme-picker.css": "./src/styles/theme-picker.css",
+    "./components/ThemePicker.astro": "./src/components/ThemePicker.astro",
+    "./markdown/rehype-code-kinds": "./src/markdown/rehype-code-kinds.ts",
+    "./scripts/theme.js": "./public/scripts/theme.js",
+    "./scripts/popover-anchor.js": "./public/scripts/popover-anchor.js"
   },
   "engines": {
     "node": ">=22.23.4"

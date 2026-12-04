@@ -1,5 +1,6 @@
 ---
 // The wordmark with the mark, and the links. Its text lives in src/landing/chrome.ts.
+import ThemePicker from "@buildanagent/manual/components/ThemePicker.astro";
 import { logoMark, navLinks, wordmark } from "../landing/chrome.js";
 
 const [before, accent, after] = wordmark.split(" ");
@@ -19,4 +20,5 @@ const [before, accent, after] = wordmark.split(" ");
       ))
     }
   </nav>
+  <ThemePicker />
 </header>
