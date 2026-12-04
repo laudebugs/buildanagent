@@ -10,7 +10,13 @@ import { fileURLToPath } from "node:url";
 export const FIGURE_WIDTH = 320;
 
 /** Every figure the blog draws, by id. */
-export const FIGURE_IDS = ["browser-downloads", "bridge-round-trip", "constrained-decoding", "runtime-homes"] as const;
+export const FIGURE_IDS = [
+  "browser-downloads",
+  "bridge-round-trip",
+  "constrained-decoding",
+  "gpu-memory",
+  "runtime-homes",
+] as const;
 
 /** This folder: the scripts and their SVGs. */
 export const FIGURES_DIR = fileURLToPath(new URL(".", import.meta.url));
