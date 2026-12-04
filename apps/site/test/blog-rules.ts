@@ -9,6 +9,12 @@ export interface PostContext {
   isBuilt: (path: string) => boolean;
 }
 
+/**
+ * The most lines a code block may have. docs-writing.md lets a longer block come only from a tested example file, and
+ * the blog has no way to show one, so a post's code blocks stay this short.
+ */
+export const MAX_CODE_LINES = 5;
+
 const REQUIRED_FRONTMATTER = ["title", "description", "date"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -31,6 +37,11 @@ export function linksOf(source: string): string[] {
   return [...prose.matchAll(/\]\(([^)\s]+)[^)]*\)/g)].map((match) => match[1] ?? "");
 }
 
+/** The line counts of a post's fenced code blocks, in order. */
+export function codeBlockLines(source: string): number[] {
+  return [...source.matchAll(/^```[^\n]*\n([\s\S]*?)\n```$/gm)].map((match) => (match[1] ?? "").split("\n").length);
+}
+
 /** Every rule the post breaks, one sentence each; none when it meets them all. */
 export function postProblems(source: string, context: PostContext): string[] {
   if (!source.startsWith("---\n")) return ["has no front matter"];
@@ -42,6 +53,9 @@ export function postProblems(source: string, context: PostContext): string[] {
   const date = frontmatterValue(source, "date");
   if (date !== "" && !isRealDay(date)) problems.push(`dates itself ${date}, which is not YYYY-MM-DD`);
   else if (date > context.today) problems.push(`is dated ${date}, after today (${context.today})`);
+  for (const lines of codeBlockLines(source)) {
+    if (lines > MAX_CODE_LINES) problems.push(`has a code block of ${lines} lines, over the ${MAX_CODE_LINES} allowed`);
+  }
   for (const link of linksOf(source)) {
     // A post lives at /blog/<slug>/, so a relative path resolves against the wrong folder.
     if (/^https:\/\//.test(link) || link.startsWith("#")) continue;

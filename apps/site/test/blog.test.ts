@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, inject, test } from "vitest";
 import { isoDate, readingMinutes } from "../src/blog/post.js";
-import { frontmatterValue, type PostContext, postProblems } from "./blog-rules.js";
+import { codeBlockLines, frontmatterValue, MAX_CODE_LINES, type PostContext, postProblems } from "./blog-rules.js";
 import { FIXTURE_POSTS, ROOT } from "./build.js";
 
 const OUT = inject("siteOut");
@@ -70,6 +70,17 @@ describe("the blog's rules", () => {
 
   test("fail a link to a site route that was not built", () => {
     assert.match(postProblems(`${VALID}\nSee [it](/packages/nope/).\n`, context).join(), /does not build/);
+  });
+
+  test("count the lines of each fenced code block", () => {
+    const source = `${VALID}\n\`\`\`js\none\ntwo\n\`\`\`\n\nText.\n\n\`\`\`\na\n\n\`\`\`\n`;
+    assert.deepEqual(codeBlockLines(source), [2, 2]);
+  });
+
+  test("accept a code block of the most lines allowed and fail one more", () => {
+    const block = (lines: number) => `${VALID}\n\`\`\`js\n${"x\n".repeat(lines - 1)}x\n\`\`\`\n`;
+    assert.deepEqual(postProblems(block(MAX_CODE_LINES), context), []);
+    assert.match(postProblems(block(MAX_CODE_LINES + 1), context).join(), /a code block of 6 lines, over the 5/);
   });
 
   test("leave links inside code blocks alone", () => {

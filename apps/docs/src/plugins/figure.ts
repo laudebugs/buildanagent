@@ -18,6 +18,15 @@ import { visit } from "unist-util-visit";
 import { isFigureId, svgOf } from "../../figures/registry.js";
 import { figureSvg } from "./figure-svg.js";
 
+/** Where a site's figures live: which ids are registered and where each id's committed SVG is. */
+export interface FigureSource {
+  readonly isFigureId: (id: string) => boolean;
+  readonly svgOf: (id: string) => string;
+}
+
+/** The docs' own figures, the source a page of the docs app uses. */
+const DOCS_FIGURES: FigureSource = { isFigureId, svgOf };
+
 /** The note under a figure that shows only while its panel is narrower than the drawing, as in the book. */
 export const SCROLL_HINT = "Scroll sideways to see the whole figure →";
 
@@ -73,8 +82,11 @@ function figureElement(id: string, svg: Element, caption: ElementContent[]): Ele
   );
 }
 
-/** The remark plugin. Pass it in `markdown.remarkPlugins`; Starlight adds remark-directive itself. */
-export function figureDirective() {
+/**
+ * The remark plugin. Pass it in `markdown.remarkPlugins`; Starlight adds remark-directive itself. Another app, such
+ * as the site's blog, passes its own `source` and adds remark-directive before this plugin.
+ */
+export function figureDirective(source: FigureSource = DOCS_FIGURES) {
   return (tree: Root, file: { readonly path?: string }) => {
     const shown = new Set<string>();
     visit(tree, (node, index, parent) => {
@@ -91,7 +103,7 @@ export function figureDirective() {
       const extra = Object.keys(attributes).find((name) => !ATTRIBUTES.has(name));
       if (extra !== undefined) fail(`a figure takes only id and alt, not ${extra}`);
       const id = attributes.id ?? "";
-      if (!isFigureId(id)) fail(`no registered figure has the id "${id}"; add it to figures/registry.ts`);
+      if (!source.isFigureId(id)) fail(`no registered figure has the id "${id}"; add it to the figures registry`);
       const alt = (attributes.alt ?? "").trim();
       if (alt === "") fail(`figure "${id}" needs alt text that states its point, alt="…"`);
       const caption = captionOf(node.children, where);
@@ -102,7 +114,7 @@ export function figureDirective() {
       shown.add(id);
       let svg: Element;
       try {
-        svg = figureSvg(readFileSync(svgOf(id), "utf8"), { figureId: id, alt });
+        svg = figureSvg(readFileSync(source.svgOf(id), "utf8"), { figureId: id, alt });
       } catch (error) {
         return fail(`figures/${id}.svg can't be inlined: ${error instanceof Error ? error.message : String(error)}`);
       }
