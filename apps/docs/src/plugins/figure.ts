@@ -103,7 +103,8 @@ export function figureDirective(source: FigureSource = DOCS_FIGURES) {
       const extra = Object.keys(attributes).find((name) => !ATTRIBUTES.has(name));
       if (extra !== undefined) fail(`a figure takes only id and alt, not ${extra}`);
       const id = attributes.id ?? "";
-      if (!source.isFigureId(id)) fail(`no registered figure has the id "${id}"; add it to the figures registry`);
+      if (!source.isFigureId(id))
+        fail(`no registered figure has the id "${id}"; add it to the figure registry of the app that shows it`);
       const alt = (attributes.alt ?? "").trim();
       if (alt === "") fail(`figure "${id}" needs alt text that states its point, alt="…"`);
       const caption = captionOf(node.children, where);
@@ -116,7 +117,7 @@ export function figureDirective(source: FigureSource = DOCS_FIGURES) {
       try {
         svg = figureSvg(readFileSync(source.svgOf(id), "utf8"), { figureId: id, alt });
       } catch (error) {
-        return fail(`figures/${id}.svg can't be inlined: ${error instanceof Error ? error.message : String(error)}`);
+        return fail(`${source.svgOf(id)} can't be inlined: ${error instanceof Error ? error.message : String(error)}`);
       }
       // The directive becomes an empty paragraph that renders as the figure, so later plugins, Starlight's directive
       // restoration among them, see an ordinary node.

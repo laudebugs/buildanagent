@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, inject, test } from "vitest";
 import { figureSvg } from "../../docs/src/plugins/figure-svg.js";
 import { drawBlogFigure } from "../figures/blog/draw.js";
-import { FIGURE_IDS, strayFiles, svgOf } from "../figures/blog/registry.js";
+import { FIGURE_IDS, FIGURE_WIDTH, strayFiles, svgOf } from "../figures/blog/registry.js";
 import { FIXTURE_POSTS, ROOT } from "./build.js";
 
 const OUT = inject("siteOut");
@@ -46,7 +46,10 @@ describe("the blog's figures", () => {
 
   test.each(FIGURE_IDS)("%s passes the check every inlined figure passes and fits a phone", (id) => {
     const svg = figureSvg(readFileSync(svgOf(id), "utf8"), { figureId: id, alt: "alt" });
-    assert.ok(Number(svg.properties.width) <= 320, `${id} is wider than 320, the width that fits a 390 px phone`);
+    assert.ok(
+      Number(svg.properties.width) <= FIGURE_WIDTH,
+      `${id} is wider than ${FIGURE_WIDTH}, the width that fits a 390 px phone`,
+    );
   });
 
   test.each(FIGURE_IDS)("%s is placed in a post", (id) => {

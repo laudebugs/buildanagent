@@ -2,6 +2,7 @@
 // compiled library from GitHub, each into a cache of its own, which the Web Worker reads. WebLLM checks a SHA-384 hash
 // of the chat config, the tokenizer and the library; the page text says so, and the figure's note repeats it.
 import { Figure, type Rect } from "@buildanagent/manual/figures/svgkit";
+import { FIGURE_WIDTH } from "./registry.js";
 
 const SOURCE = 8;
 const TARGET = 184;
@@ -12,7 +13,7 @@ const ROWS = [10, 86, 162] as const;
 const box = (x: number, y: number): Rect => ({ x, y, width: WIDTH, height: ROW_HEIGHT });
 
 export default function draw(): Figure {
-  const figure = new Figure({ id: "browser-downloads", width: 320, height: 326 });
+  const figure = new Figure({ id: "browser-downloads", width: FIGURE_WIDTH, height: 326 });
 
   const [cloudflare, huggingFace, github] = [
     figure.box(box(SOURCE, ROWS[0]), { label: ["Cloudflare", "book and code", "25 MiB cap"] }),

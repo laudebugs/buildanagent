@@ -25,27 +25,27 @@ svg{--font-code:"Manual Code",ui-monospace, "SF Mono", Menlo, Consolas, monospac
 .fig-head--accent{fill:var(--panel-terracotta)}
 </style>
 <text x="82" y="18" text-anchor="middle" class="fig-text fig-text--heading">On a server</text>
-<text x="238" y="18" text-anchor="middle" class="fig-text fig-text--heading">In a tab</text>
 <rect x="8" y="30" width="148" height="36" rx="4" class="fig-paper"/>
 <text x="82" y="52.2" text-anchor="middle" class="fig-text">prompt</text>
-<rect x="164" y="30" width="148" height="36" rx="4" class="fig-paper"/>
-<text x="238" y="52.2" text-anchor="middle" class="fig-text">prompt</text>
 <rect x="8" y="94" width="148" height="70" rx="4" class="fig-paper"/>
 <text x="82" y="125.1" text-anchor="middle" class="fig-text">vLLM or llama.cpp</text>
 <text x="82" y="141.3" text-anchor="middle" class="fig-text">loads the weights</text>
-<rect x="164" y="94" width="148" height="70" rx="4" class="fig-paper fig-paper--accent"/>
-<text x="238" y="117" text-anchor="middle" class="fig-text">JavaScript and</text>
-<text x="238" y="133.2" text-anchor="middle" class="fig-text">WebAssembly</text>
-<text x="238" y="149.4" text-anchor="middle" class="fig-text">load the weights</text>
 <rect x="8" y="192" width="148" height="54" rx="4" class="fig-paper"/>
 <text x="82" y="223.2" text-anchor="middle" class="fig-text">server GPU</text>
-<rect x="164" y="192" width="148" height="54" rx="4" class="fig-paper fig-paper--accent"/>
-<text x="238" y="215.1" text-anchor="middle" class="fig-text">reader's GPU</text>
-<text x="238" y="231.3" text-anchor="middle" class="fig-text">through WebGPU</text>
 <path d="M82 66 L82 87.37" class="fig-line"/>
 <path d="M82 94 L85.12 86.63 L78.88 86.63 Z" class="fig-head"/>
 <path d="M82 164 L82 185.37" class="fig-line"/>
 <path d="M82 192 L85.12 184.63 L78.88 184.63 Z" class="fig-head"/>
+<text x="238" y="18" text-anchor="middle" class="fig-text fig-text--heading">In a tab</text>
+<rect x="164" y="30" width="148" height="36" rx="4" class="fig-paper"/>
+<text x="238" y="52.2" text-anchor="middle" class="fig-text">prompt</text>
+<rect x="164" y="94" width="148" height="70" rx="4" class="fig-paper fig-paper--accent"/>
+<text x="238" y="117" text-anchor="middle" class="fig-text">JavaScript and</text>
+<text x="238" y="133.2" text-anchor="middle" class="fig-text">WebAssembly</text>
+<text x="238" y="149.4" text-anchor="middle" class="fig-text">load the weights</text>
+<rect x="164" y="192" width="148" height="54" rx="4" class="fig-paper fig-paper--accent"/>
+<text x="238" y="215.1" text-anchor="middle" class="fig-text">reader's GPU</text>
+<text x="238" y="231.3" text-anchor="middle" class="fig-text">through WebGPU</text>
 <path d="M238 66 L238 87.37" class="fig-line"/>
 <path d="M238 94 L241.12 86.63 L234.88 86.63 Z" class="fig-head"/>
 <path d="M238 164 L238 185.37" class="fig-line"/>

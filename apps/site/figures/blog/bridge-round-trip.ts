@@ -2,6 +2,7 @@
 // and a schema, and WebLLM's JSON mode limits each token the model writes. Back: the model's text is an envelope, the
 // bridge maps it to tool_calls, and the agent code reads message.tool_calls. It is drawn in two columns, 320 wide.
 import { Figure, type Rect } from "@buildanagent/manual/figures/svgkit";
+import { FIGURE_WIDTH } from "./registry.js";
 
 const OUT = 8;
 const BACK = 172;
@@ -12,7 +13,7 @@ const ROWS = [28, 126, 224] as const;
 const box = (x: number, y: number): Rect => ({ x, y, width: WIDTH, height: HEIGHT });
 
 export default function draw(): Figure {
-  const figure = new Figure({ id: "bridge-round-trip", width: 320, height: 304 });
+  const figure = new Figure({ id: "bridge-round-trip", width: FIGURE_WIDTH, height: 304 });
 
   figure.text({ x: OUT + WIDTH / 2, y: 16 }, "out", { style: "heading" });
   figure.text({ x: BACK + WIDTH / 2, y: 16 }, "back", { style: "heading" });

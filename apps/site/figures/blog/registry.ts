@@ -6,6 +6,9 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The width every blog figure is drawn at, which fits a 390 px phone whole. */
+export const FIGURE_WIDTH = 320;
+
 /** Every figure the blog draws, by id. */
 export const FIGURE_IDS = ["browser-downloads", "bridge-round-trip", "constrained-decoding", "runtime-homes"] as const;
 
@@ -15,10 +18,12 @@ export const FIGURES_DIR = fileURLToPath(new URL(".", import.meta.url));
 /** The files in this folder that are the pipeline itself, not figures. */
 export const PIPELINE_FILES = ["draw.ts", "registry.ts"] as const;
 
-export const scriptOf = (id: string): string => join(FIGURES_DIR, `${id}.ts`);
+export type FigureId = (typeof FIGURE_IDS)[number];
+
+export const scriptOf = (id: FigureId): string => join(FIGURES_DIR, `${id}.ts`);
 export const svgOf = (id: string): string => join(FIGURES_DIR, `${id}.svg`);
 
-export const isFigureId = (id: string): boolean => (FIGURE_IDS as readonly string[]).includes(id);
+export const isFigureId = (id: string): id is FigureId => (FIGURE_IDS as readonly string[]).includes(id);
 
 /** The files here that no registered figure accounts for. An empty list means the folder holds only the pipeline and the figures. */
 export function strayFiles(): string[] {
