@@ -27,7 +27,7 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 - `/blog/`: an index page listing posts newest first, each with its title, date and description.
 - A post layout: title, date, description, reading time and the shared header and footer, in the book's tokens.
 - One Markdown file per post under `apps/site/src/pages/blog/`, with front matter that the test checks (`title`, `description`, `date`).
-- A test that builds the site from a fixture post and fails on a post without front matter, a date in the future, a broken link, a relative or repository-path link (a post lives at `/blog/<slug>/`, so only an absolute URL or a site route works), or a break of the docs-writing rules, and that checks the index lists every post. The fixture lives in the test, so this todo publishes no post.
+- A test that builds the site from a fixture post and fails on a post without front matter, a date in the future, a broken link, a relative or repository-path link (a post lives at `/blog/<slug>/`, so only an absolute URL or a site route works), or a break of the docs-writing rules, and that checks the index lists every post. The fixture lives in `apps/site/test/fixtures/blog/`, and this todo publishes no post: `test/global-build.ts` copies the fixture into `src/pages/blog/` before it calls `buildSite()` and removes it in a `finally`, and `.gitignore` lists `src/pages/blog/fixture-*.md` in case a crash leaves a copy. Astro does not route a page whose name starts with an underscore, so the fixture needs a plain name. `ROUTES` in `site.test.ts` gains `blog`.
 
 **Out of scope** (and which todo covers it)
 
@@ -40,17 +40,17 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 - [ ] Read how `site.test.ts` builds the site and what it checks, then add the blog's checks beside them.
 - [ ] Add the post layout and the index page.
-- [ ] Give the tests a fixture post, so the live site shows no placeholder.
+- [ ] Give the tests a fixture post that `global-build.ts` copies in and removes, so the live site shows no placeholder.
 - [ ] Add the tests.
 - [ ] Update the plan's todo table.
-- [ ] Update `AGENTS.md`'s `apps/site` entry to name the blog.
+- [ ] Update the `site/` sentence in `AGENTS.md`'s `apps/` bullet and the `apps/site/` row of `README.md` to name the blog.
 - [ ] Check the built page in a narrow and a wide window, in both colour schemes, and record how in the pull request.
 
 ## Acceptance criteria
 
 - [ ] `apps/site` builds `/blog/`, which lists every post, newest first, and says so when it has none
 - [ ] The test fails on a post that links by a relative or repository path
-- [ ] `AGENTS.md`'s `apps/site` entry names the blog
+- [ ] The `site/` sentence of `AGENTS.md` and the `apps/site/` row of `README.md` name the blog
 - [ ] A post page shows its title, date, description and reading time
 - [ ] The tests fail on a missing front-matter field, a future date and a broken link
 - [ ] The deploy checks accept the built site with no change to `.github/`
@@ -62,7 +62,7 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 ## Docs to update
 
-The plan's todo table, and `AGENTS.md`'s description of `apps/site` (it names the landing page and the package pages).
+The plan's todo table, the `site/` sentence in `AGENTS.md`'s `apps/` bullet and the `apps/site/` row of `README.md`, which name the landing page and the package pages.
 
 ## Risks and open questions
 

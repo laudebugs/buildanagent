@@ -15,7 +15,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 ## Context
 
-- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. It lives on the owner's machine as `DRAFT-running-an-agent-in-a-browser.md` at the root of the `L15` worktree, and the owner supplies a copy when this todo is claimed. The first commit of this todo adds it as `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. It states every number from the research reports below and cites none yet.
+- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. It is committed on the branch `draft/running-an-agent-in-a-browser` at `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`, and the first commit of this todo takes it with `git checkout draft/running-an-agent-in-a-browser -- apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. The first commit of this todo adds it at the same path. It states every number from the research reports below and cites none yet.
 - [`docs/research/book/tool-calling-on-small-browser-models.md`](../../research/book/tool-calling-on-small-browser-models.md): T81a's measurement of Qwen3 0.6B, 1.7B and 4B, the pass rule, the failure modes and the memory guard. Source of the model table.
 - [`docs/research/book/more-small-models-for-the-playground.md`](../../research/book/more-small-models-for-the-playground.md): T81f's six more models, their tool-call formats, T81h's native-format test and T81i's Hermes bridge. Source of the confound section.
 - [`docs/research/book/browser-playground.md`](../../research/book/browser-playground.md): the choice of WebLLM, WebGPU support and hosting.
@@ -44,12 +44,13 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] Re-read the two research reports in full for the model numbers: 94 and 81 of 95, the 0.6B result, the six models' scores, and the native-format screen of 13 of 19 and 6 of 19.
 - [ ] Check the claim that the bridge was built around Qwen3 against `apps/manual/spikes/tool-calling/` and the git history, and state the finding. The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first.
 - [ ] Replace the sample envelope with one from a recorded run.
-- [ ] Ask the owner for the title and for the date the post carries.
-- [ ] Link `/blog/` from the site's landing page or footer.
+- [ ] Confirm the draft's title and date with the owner. The draft's title says "Five Conjectures" and its date is 2026-12-04.
+- [ ] Link `/blog/` from the site's landing page or footer, re-run `apps/site/test/landing.test.ts`, and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
 - [ ] Run the writing review on the whole post and fix its findings.
 
 ## Acceptance criteria
 
+- [ ] The landing tests pass with the new link, and the landing log has a row for each new claim
 - [ ] The post builds in `apps/site`, passes the docs-writing checks and appears first in the blog index
 - [ ] Every number in the post has a row in the fact-check log, and no row is ⚠️ without a stated reason
 - [ ] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
