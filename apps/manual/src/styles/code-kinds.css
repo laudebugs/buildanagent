@@ -18,8 +18,7 @@
   color: var(--panel-terracotta);
 }
 
-/* The five kinds beyond keyword, string and comment, so each part of a line has its own colour.
-   Punctuation takes the comment colour without the italic. */
+/* The kinds beyond keyword, string and comment, so each part of a line has its own colour. */
 .tok-function {
   color: var(--panel-function);
 }
@@ -40,6 +39,7 @@
   color: var(--panel-property);
 }
 
+/* Punctuation takes the comment colour without the italic. */
 .tok-punctuation {
   color: var(--panel-comment);
 }

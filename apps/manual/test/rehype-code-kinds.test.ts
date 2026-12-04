@@ -31,3 +31,9 @@ test("a fence without a language keeps its plain text", async () => {
   await rehypeCodeKinds()({ type: "root", children: [plain] } satisfies Root);
   assert.deepEqual((plain.children[0] as Element).children, [{ type: "text", value: "plain text" }]);
 });
+
+test("a highlighted block is focusable, so a wide line scrolls from the keyboard", async () => {
+  const typed = fence(["language-ts"], "const a = 1;\n");
+  await rehypeCodeKinds()({ type: "root", children: [typed] } satisfies Root);
+  assert.equal(typed.properties.tabIndex, 0);
+});

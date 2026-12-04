@@ -38,6 +38,7 @@ describe("the theme switcher", () => {
         palette,
       );
     }
+    // The build's minifier drops the quotes around a simple attribute value, so the quotes are optional.
     for (const theme of ["plum-light", "plum-dark", "contrast-dark"]) {
       assert.match(css, new RegExp(`\\[data-theme=["]?${theme}["]?\\]`), `the stylesheet has the ${theme} theme`);
     }
@@ -69,7 +70,10 @@ describe("the scripts a page loads", () => {
 
   test("put the theme script first in the head, blocking", () => {
     for (const route of ROUTES) {
-      const [first] = headOf(route).match(/<script\b[^>]*>/) ?? [];
+      const head = headOf(route);
+      const [first] = head.match(/<script\b[^>]*>/) ?? [];
+      // Only metadata may come before it: a stylesheet link or a style tag would paint before the theme applies.
+      assert.doesNotMatch(head.slice(0, head.indexOf("<script")), /<link rel="stylesheet"|<style/, route);
       assert.match(
         first ?? "",
         /^<script src="\/_astro\/theme\.[^"]+\.js">$/,
@@ -98,7 +102,7 @@ describe("highlighted code", () => {
   test("takes the manual's token classes and no colour from Shiki", () => {
     for (const route of ["packages/gateway", "packages/sdk", "blog/fixture-newer"]) {
       const html = htmlOf(route);
-      assert.match(html, /<pre><code class="language-[a-z]+">[\s\S]*?<span class="tok-[a-z]+">/, route);
+      assert.match(html, /<pre tabindex="0"><code class="language-[a-z]+">[\s\S]*?<span class="tok-[a-z]+">/, route);
       assert.doesNotMatch(html, /astro-code|style="[^"]*color:/, `${route} keeps no Shiki colours`);
     }
   });

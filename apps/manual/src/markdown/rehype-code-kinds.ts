@@ -36,11 +36,11 @@ function codeOf(pre: Element): Element | undefined {
   return pre.children.length === 1 && only?.type === "element" && only.tagName === "code" ? only : undefined;
 }
 
-/** A fence that names a language: its `<code>` element and the language. */
-function fenceOf(pre: Element): { code: Element; lang: string } | undefined {
+/** A fence that names a language: its `<pre>` and `<code>` elements and the language. */
+function fenceOf(pre: Element): { pre: Element; code: Element; lang: string } | undefined {
   const code = codeOf(pre);
   const lang = code === undefined ? undefined : languageOf(code);
-  return code === undefined || lang === undefined ? undefined : { code, lang };
+  return code === undefined || lang === undefined ? undefined : { pre, code, lang };
 }
 
 const NEWLINE: ElementContent = { type: "text", value: "\n" };
@@ -51,12 +51,14 @@ const NEWLINE: ElementContent = { type: "text", value: "\n" };
  */
 export function rehypeCodeKinds() {
   return async (tree: Root): Promise<void> => {
-    const fences: { code: Element; lang: string }[] = [];
+    const fences: { pre: Element; code: Element; lang: string }[] = [];
     visit(tree, "element", (node) => {
       const fence = node.tagName === "pre" ? fenceOf(node) : undefined;
       if (fence !== undefined) fences.push(fence);
     });
-    for (const { code, lang } of fences) {
+    for (const { pre, code, lang } of fences) {
+      // Astro's own highlighter made a block focusable; keeping that lets a keyboard reader scroll a wide line.
+      pre.properties.tabIndex = 0;
       // remark-rehype ends a fence's text with a newline; dropping it keeps the last line from showing an empty one.
       const lines = await highlightInline(textOf(code).replace(/\n$/, ""), lang);
       code.children = lines.flatMap((line, index) => [

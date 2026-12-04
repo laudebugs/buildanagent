@@ -500,3 +500,12 @@ body.page .post-list p:last-child {
 .site-header .control[hidden] {
   display: none;
 }
+
+/* On a narrow window the links drop to a row of their own, so the button stays beside the wordmark and the list opens
+   under that row, not over the button. */
+@media (max-width: 639px) {
+  .site-header nav {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
