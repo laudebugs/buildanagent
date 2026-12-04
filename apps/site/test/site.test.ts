@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, inject, test } from "vitest";
 import { copy } from "../src/landing/copy.js";
+import { frontmatterValue } from "./blog-rules.js";
 import { FIXTURE_POSTS, ROOT } from "./build.js";
 
 const FIGURE_ALT: string = copy.figure.alt;
@@ -12,14 +13,14 @@ const PAGES = join(ROOT, "src/pages");
 const OUT = inject("siteOut");
 
 /** The posts of the blog, from the live site and from the fixtures the build copied in and removed. */
-const POST_SOURCES = new Map<string, string>(
+const POST_PATHS = new Map<string, string>(
   [join(PAGES, "blog"), FIXTURE_POSTS].flatMap((dir) =>
     readdirSync(dir)
       .filter((name) => name.endsWith(".md"))
       .map((name) => [`blog/${name.replace(/\.md$/, "")}`, join(dir, name)] as const),
   ),
 );
-const ROUTES = ["", "blog", "packages/gateway", "packages/sdk", ...POST_SOURCES.keys()];
+const ROUTES = ["", "blog", "packages/gateway", "packages/sdk", ...POST_PATHS.keys()];
 
 const htmlOf = (route: string) => readFileSync(join(OUT, route, "index.html"), "utf8");
 
@@ -122,9 +123,9 @@ function proseOfHtml(route: string): Prose {
 /** A page's body: Markdown for a package page, the built HTML for the landing page. */
 function prose(route: string): Prose {
   if (route === "" || route === "blog") return proseOfHtml(route);
-  const file = POST_SOURCES.get(route) ?? join(PAGES, `${route}.md`);
+  const file = POST_PATHS.get(route) ?? join(PAGES, `${route}.md`);
   const source = readFileSync(file, "utf8");
-  const description = (/^description: (.*)$/m.exec(source)?.[1] ?? "").replace(/^(["'])(.*)\1$/, "$2");
+  const description = frontmatterValue(source, "description");
   const body = source.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/```[\s\S]*?```/g, "");
   const paragraphs = body
     .split(/\n\s*\n/)

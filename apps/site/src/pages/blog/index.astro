@@ -1,6 +1,6 @@
 ---
-import { displayDate, isoDate, type PostFrontmatter } from "../../blog/post.js";
 // The blog's index: every post under src/pages/blog/, newest first, each with its title, date and description.
+import { displayDate, isoDate, type PostFrontmatter } from "../../blog/post.js";
 import Base from "../../layouts/Base.astro";
 
 interface Post {
@@ -11,8 +11,10 @@ interface Post {
 const TITLE = "Blog";
 const DESCRIPTION = "Notes on building agents and working with large language models.";
 const modules = import.meta.glob<Post>("./*.md", { eager: true });
-const posts = Object.values(modules).sort((a, b) =>
-  isoDate(b.frontmatter.date).localeCompare(isoDate(a.frontmatter.date)),
+const posts = Object.values(modules).sort(
+  (a, b) =>
+    isoDate(b.frontmatter.date).localeCompare(isoDate(a.frontmatter.date)) ||
+    a.frontmatter.title.localeCompare(b.frontmatter.title),
 );
 ---
 
