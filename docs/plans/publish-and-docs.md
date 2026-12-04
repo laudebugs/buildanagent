@@ -10,7 +10,7 @@ The owner reserved the `@buildanagent` scope on npm and said, on 2026-11-19, "We
 
 **Non-goals.**
 - Publishing the evals or agent packages. The protocol, harness, CLI and agent-safety joined the plan on 2026-11-22 ([PB4](#pb4-publish-the-protocol-harness-and-cli-packages-after-the-gateway-and-sdk-accepted)); `@buildanagent/evals` stays private.
-- A blog, a changelog site or search beyond what Starlight ships.
+- A changelog site or search beyond what Starlight ships. A blog was a non-goal here until the owner asked for one on 2026-12-04 ([L15a](../todos/ready/L15a-blog-section.md)).
 - Versioned docs for more than the latest release and `main`.
 
 ## 2. Decisions
@@ -232,6 +232,8 @@ Round L runs beside Round B. L9 to L11 (added 2026-11-22) extend it to the proto
 | [L12m](../todos/done/L12m-docs-csp.md) | A Content Security Policy for the docs in `public/_headers`, derived from the built pages, with script hashes, an exception for `style=` attributes and a 1,900-character line limit | L12b, L12l | S to M |
 | [L13](../todos/done/L13-landing-page.md) | The landing page of `apps/site`: the owner's figure-first design with the book's tokens, a scripted figure and a fact-checked copy | L7 | L |
 | [L14](../todos/done/L14-favicons.md) | The site's favicon on the manual and the docs, with a test in each app | L13 | S |
+| [L15a](../todos/ready/L15a-blog-section.md) | A blog on `apps/site` at `/blog/`, for writing about LLMs and agents: an index, a post layout and build tests | None | M |
+| [L15b](../todos/ready/L15b-article-running-an-agent-in-a-browser.md) | The blog's first article, on running an agent in a browser: five conjectures tested against the playground's measurements | L15a | M |
 
 B20's README type-checking, `llms.txt`, `defaultsHash` and second export diff stay in B20; its revision moves the docs site and the first export diff here.
 
