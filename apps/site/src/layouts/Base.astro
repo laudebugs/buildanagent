@@ -1,7 +1,12 @@
 ---
 // The frame every page shares: the head (tokens, fonts, favicon, theme colour), the header, the page and the footer.
 import "../styles/tokens.css";
+import "@buildanagent/manual/styles/themes.css";
+import "@buildanagent/manual/styles/code-kinds.css";
+import "@buildanagent/manual/styles/theme-picker.css";
 import "../styles/site.css";
+import anchorScript from "@buildanagent/manual/scripts/popover-anchor.js?url";
+import themeScript from "@buildanagent/manual/scripts/theme.js?url";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import themeColors from "../landing/theme-colors.json";
@@ -26,6 +31,11 @@ const PRELOAD = ["/fonts/instrument-serif/instrument-serif-regular.woff2", "/fon
     <meta name="description" content={description} />
     <meta name="theme-color" content={themeColors.light} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={themeColors.dark} media="(prefers-color-scheme: dark)" />
+    <!-- Blocking on purpose, as in the manual: it applies a stored theme before the first paint, so no page flashes
+         the wrong one. Without JavaScript the page follows prefers-color-scheme and the picker stays hidden. -->
+    <script is:inline src={themeScript}></script>
+    <!-- Hangs the theme list under its button. -->
+    <script is:inline type="module" src={anchorScript}></script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {PRELOAD.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
   </head>

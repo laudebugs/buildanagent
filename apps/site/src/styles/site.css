@@ -7,6 +7,11 @@
   box-sizing: border-box;
 }
 
+/* The theme script reads the page colour from <html> for the browser's bar, so <html> paints it too. */
+html {
+  background: var(--color-background);
+}
+
 body {
   margin: 0;
   background: var(--color-background);
@@ -470,4 +475,37 @@ body.page .post-list h2 {
 
 body.page .post-list p:last-child {
   margin: 0;
+}
+
+/* ---- Theme picker ---- */
+
+/* The picker's own rules come from the manual (theme-picker.css); the site supplies the button, which the manual
+   styles as a `.control`, and the offset of the list under a header of this height. */
+.site-header {
+  --header-height: 4rem;
+}
+
+.site-header .control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.site-header .control[hidden] {
+  display: none;
+}
+
+/* On a narrow window the links drop to a row of their own, so the button stays beside the wordmark and the list opens
+   under that row, not over the button. */
+@media (max-width: 639px) {
+  .site-header nav {
+    order: 1;
+    flex-basis: 100%;
+  }
 }

@@ -1,0 +1,45 @@
+/* The colours of a code block's syntax kinds, from the panel tokens, so a block follows the reader's theme. The book's
+   listings and apps/site's fenced code share this file; the kinds are those of src/markdown/code-kinds.ts. */
+
+.tok-keyword {
+  color: var(--panel-amber);
+}
+
+.tok-string {
+  color: var(--panel-olive);
+}
+
+.tok-comment {
+  color: var(--panel-comment);
+  font-style: italic;
+}
+
+.tok-highlight {
+  color: var(--panel-terracotta);
+}
+
+/* The kinds beyond keyword, string and comment, so each part of a line has its own colour. */
+.tok-function {
+  color: var(--panel-function);
+}
+
+.tok-type {
+  color: var(--panel-type);
+}
+
+.tok-number {
+  color: var(--panel-number);
+}
+
+.tok-constant {
+  color: var(--panel-constant);
+}
+
+.tok-property {
+  color: var(--panel-property);
+}
+
+/* Punctuation takes the comment colour without the italic. */
+.tok-punctuation {
+  color: var(--panel-comment);
+}

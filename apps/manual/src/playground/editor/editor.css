@@ -7,7 +7,7 @@
   display: block;
 }
 
-/* The book's token classes, as components.css draws them in a listing. */
+/* The book's token classes, as code-kinds.css draws them in a listing. */
 .tok-keyword {
   color: var(--panel-amber);
 }
