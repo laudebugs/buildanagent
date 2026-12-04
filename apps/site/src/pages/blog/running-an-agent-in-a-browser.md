@@ -69,12 +69,12 @@ We compared three approaches as of November 2026: WebLLM, Transformers.js and Ch
 | Approach | Web Worker | Tool calling | What we found |
 | --- | --- | --- | --- |
 | WebLLM 0.2.89 (`@mlc-ai/web-llm`, Apache-2.0) | Yes, and Service Workers | Only Hermes 7B and 8B builds; refused every Qwen3 model | Speaks the OpenAI chat API; Qwen3 1.7B finished 94 of 95 runs behind our bridge |
-| Transformers.js 4.3.2 | Yes | `tools` in the text-generation pipeline since 4.2.0 | Qwen3 0.6B finished 12 of 70 measured runs, then stalled twice |
+| Transformers.js 4.3.2 | Yes | `tools` in the text-generation pipeline since 4.2.0 | Qwen3 0.6B finished 12 of 70 measured runs, then stalled twice and we stopped it |
 | Chrome's Prompt API (Chrome 148) | No, "isn't available in Web Workers for now" | None documented | Model ships with the browser; desktop only, needs 22 GB of free disk and either more than 4 GB of VRAM or 16 GB of RAM |
 
 The Prompt API failed the Web Worker requirement outright, and no work on our side could fix that. Transformers.js was closer. We ran it beside WebLLM, on the same machine, on Qwen3 0.6B only, and each stall grew the machine's swap by 5 GB or more until we stopped the run by hand. We never measured its 1.7B or 4B builds, so its result decides nothing either way.
 
-So we chose WebLLM. It met three of the four requirements as shipped: it runs in a Web Worker, speaks the OpenAI chat API and is licensed Apache-2.0. Its only gap was in tool calling for Qwen3. As of WebLLM 0.2.89, the latest version in November 2026, its `tools` parameter accepts only certain models, the [Hermes-2-Pro](https://huggingface.co/NousResearch/Hermes-2-Pro-Llama-3-8B) and [Hermes-3](https://huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B) builds of 7B and 8B. For any other model, WebLLM throws `UnsupportedModelIdError` before the model writes a token, because of its own allow-list of model IDs. So we closed that gap ourselves, with a tool-call bridge of our own.
+So we chose WebLLM. Of the three, it met the most requirements as shipped: it runs in a Web Worker, speaks the OpenAI chat API and is licensed Apache-2.0. Its only gap was in tool calling for Qwen3. As of WebLLM 0.2.89, the latest version in November 2026, its `tools` parameter accepts only certain models, the [Hermes-2-Pro](https://huggingface.co/NousResearch/Hermes-2-Pro-Llama-3-8B) and [Hermes-3](https://huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B) builds of 7B and 8B. For any other model, WebLLM throws `UnsupportedModelIdError` before the model writes a token, because of its own allow-list of model IDs. So we closed that gap ourselves, with a tool-call bridge of our own.
 
 ## The WebLLM runtime
 
@@ -98,13 +98,13 @@ Only the book itself comes from Cloudflare. The weights and chat config come fro
 
 ## Writing the tool-call bridge
 
-A small model asked for JSON can add prose, drop a brace or invent a tool name, and the agent loop then fails on a call it cannot read. A grammar removes that problem, so the model only has to decide which tool to call and when to answer.
+A small model asked for JSON can add prose, drop a brace or invent a tool name, and the agent loop then fails on a call it cannot read. A grammar prevents that, so the model only has to decide which tool to call and when to answer.
 
 A grammar is a set of rules for what the output may look like, such as a JSON schema. While the model writes, the runtime allows only the tokens that keep the text valid under those rules, so even a small model writes calls of the right shape. The model itself knows nothing of the grammar; the runtime imposes it from outside.
 
 ::figure[One step of constrained decoding]{id="constrained-decoding" alt="After the output so far, the grammar allows tool_call and answer as the next token, and blocks Sure, I can and toolcall."}
 
-At each step the model proposes tokens and the grammar strikes any that would break the shape. After the opening of a JSON object with a type field, it allows `tool_call` and `answer` and blocks "Sure, I can" and `toolcall`. Prose or a misspelled type never reaches the output.
+At each step the model proposes tokens and the grammar strikes any that would break the shape. After the opening of a JSON object with a type field, it allows `tool_call` and `answer` and blocks "Sure, I can", which is not valid JSON, and `toolcall`, which is not a known type. Prose or a misspelled type cannot be chosen.
 
 With a grammar handling the format, what is left for a small model is the choice of the next step. As the next sections show, some small models make that choice well and some do not.
 
@@ -116,7 +116,7 @@ Tools:
   parameters: {"type":"object","properties":{"city":{"type":"string"},"unit":{"type":"string","enum":["C","F"]}},"required":["city"]}
 ```
 
-Second, it asks for exactly one JSON object per turn, either a tool call or a final answer. These two replies come from a recorded run of the book's tool-loop listing on Qwen3 1.7B:
+Second, the model replies with one JSON object per turn, either a tool call or a final answer. These two replies come from a recorded run of the book's tool-loop listing on Qwen3 1.7B:
 
 ```json
 {"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}
@@ -127,7 +127,7 @@ Third, we use WebLLM's JSON mode, passing in a schema with one branch for each t
 
 ```js
 const reply = await engine.chat.completions.create({
-  messages: manualMessages(request), // the prompt above, then the conversation as envelopes
+  messages: manualMessages(request), // the prompt, then the conversation
   response_format: { type: "json_object", schema: JSON.stringify(envelopeSchema(tools)) },
 });
 ```
@@ -136,7 +136,7 @@ The grammar then holds the model to a known tool and to arguments of the right s
 
 ::figure[The bridge in both directions]{id="bridge-round-trip" alt="Going out, the bridge turns the request's tools into a prompt and a schema for WebLLM's JSON mode. Coming back, it turns the model's JSON text into the tool_calls that the agent code reads."}
 
-On the way out, the bridge turns tools into a prompt and a schema. On the way back, it turns the model's JSON text into the tool call the agent code expects.
+On the way out, the bridge turns tools into a prompt and a schema. On the way back, it turns the model's JSON text into the `tool_calls` field the agent code reads.
 
 Two details cost us time. First, thinking: a model's `<think>` block breaks JSON mode, so the bridge turns thinking off. But WebLLM 0.2.89 answers that switch by writing an empty `<think>` block into the reply, even for models that never think, so the bridge sends the switch only to models whose chat template has one. Second, history: every request carries the whole conversation, so the bridge rewrites earlier turns as envelopes and wraps tool results in `<tool_response>` tags.
 
@@ -158,13 +158,13 @@ One Apple M1 Pro with 16 GB ran everything on 2026-11-29, with thinking off, a 1
 
 The larger model was the less reliable one. Qwen3 4B failed on three listings. It never called a tool in five runs of one listing and in four of five of another, and in all five runs of a third, a tool refused its actions ("Invalid action: pack item1.").
 
-Counted strictly, where a finished run with a call denied by the example's own gate fails, 1.7B finishes 89 of 95 (94%) and 4B finishes 76 of 95 (80%), the most failures the rule allows. Qwen3 1.7B became the default because it is both the more reliable and the faster of the two that passed.
+Counted strictly, a finished run fails if the example's own gate denied one of its calls, such as closing a ticket without a supervisor. On that count 1.7B finishes 89 of 95 (94%) and 4B finishes 76 of 95 (80%), the most failures the rule allows. Qwen3 1.7B became the default because it is both the more reliable and the faster of the two that passed.
 
 Three limits bound these numbers. One machine produced all of them, on one day. Each listing ran five times at default sampling, so a share such as 85% carries sampling noise. And 19 listings of our SDK stand in for "the book's tool loops", so other SDKs' examples may behave differently. The measurement also nearly ended early: the first full attempt ran the machine out of memory and a kernel watchdog restarted it. The runner now opens a fresh Chrome for each model and stops when free memory or swap crosses a limit.
 
-## Six newer models failed the same rule, and our bridge may be why
+## Six other small models failed the same rule, and our bridge may be why
 
-Next we asked whether a newer model would do better. We ran six more WebLLM builds through the same 95 runs on the same machine, the same day. They were LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B and 2B, SmolLM2 1.7B and Ministral 3 3B. All six failed. Ministral 3 3B finished the most, 54 of 95, then MiniCPM5 2B with 49 and Qwen3.5 2B with 48. Qwen3.5 0.8B finished 7, SmolLM2 finished 2 and LFM2.5 finished none.
+Next we asked whether other small models would do better. We ran six more WebLLM builds through the same 95 runs on the same machine, the same day. They were LFM2.5 1.2B, MiniCPM5 2B, Qwen3.5 0.8B and 2B, SmolLM2 1.7B and Ministral 3 3B. All six failed. Ministral 3 3B finished the most, 54 of 95, then MiniCPM5 2B with 49 and Qwen3.5 2B with 48. Qwen3.5 0.8B finished 7, SmolLM2 finished 2 and LFM2.5 finished none.
 
 The [follow-up report](https://github.com/laudebugs/buildanagent/blob/main/docs/research/book/more-small-models-for-the-playground.md) has each model's details. Five of the six are Apache-2.0. LFM2.5 is under the LFM Open License v1.0, which licenses commercial use only for an organisation with under $10 million in annual revenue.
 
@@ -172,7 +172,9 @@ Most failures were one mistake. Of the 410 failed runs, 355 ended with a valid `
 
 We read this as a mismatch of formats. Each model's chat template trains a different tool-call format. Qwen3.5 uses XML tags with no JSON, MiniCPM5 uses `<function>` and `<param>` tags, Ministral uses `[TOOL_CALLS]`, and SmolLM2's template has no tools section at all. WebLLM built the prompt for the six from the conversation template in each build's `mlc-chat-config.json`, not from the model card's template, and all six builds set `use_function_calling` to false.
 
-We tested that reading on the two closest models, with a bridge in each model's own format, and the answer was mixed. On a screen of one run for each of 19 listings, MiniCPM5 2B improved from 9 to 13 finished runs, and Qwen3.5 2B fell from 11 to 6. Neither reached the 16 we had set. So format matters for some models, and it does not explain the whole gap.
+We tested that reading on the two closest models, with a bridge in each model's own format, and the answer was mixed. The native bridge held each call to its tool's schema with WebLLM's `structural_tag` and left free text open. On a screen of one run for each of 19 listings, MiniCPM5 2B improved from 9 finished runs on the manual bridge's first runs to 13, and Qwen3.5 2B fell from 11 to 6.
+
+Neither reached the 16 we had set, which is 80% of 19. Format may matter for MiniCPM5 and did not help Qwen3.5. One screen of 19 runs cannot separate MiniCPM5's gain from noise.
 
 The confound sits in our own work. We measured Qwen3 first, and the bridge borrows Qwen3's wrapping for tool results. A model trained on another format meets our envelope as a foreign language, so Qwen3 may have won partly because we shaped the harness around it. We have not tested that directly, and we cannot yet say by how much it matters.
 

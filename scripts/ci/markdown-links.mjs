@@ -76,8 +76,8 @@ export function skipReason(file) {
 // so this doesn't need to avoid matching inside one itself.
 const LINK = /(\\?)\[([^\]]*)\]\(([^)]*)\)/g;
 // A reference-style link's own definition: up to 3 leading spaces, `[id]:`, then an angle-bracket or bare target.
-// A title after it, same line or not, is not read; the target alone decides whether this passes.
-const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]+\]:\s*(?:<([^>]*)>|(\S+))/;
+// A footnote definition, `[^id]: text`, is prose, not a link. A title after a link, same line or not, is not read; the target alone decides.
+const REFERENCE_DEFINITION = /^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>]*)>|(\S+))/;
 // A code span, one or two backticks: `` `code` `` or ``` ``code`` ```, whichever a line actually uses. A fenced
 // block is handled separately, by `prose()`, which blanks whole lines; this handles a span inside a line it keeps.
 const CODE_SPAN = /``(?:[^`]|`(?!`))*?``|`[^`\n]*`/g;
