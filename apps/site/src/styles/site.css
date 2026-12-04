@@ -68,7 +68,7 @@ h3 {
   min-height: 44px;
   margin-right: auto;
   color: var(--color-text);
-  font: 400 22px / 1 var(--font-display);
+  font: var(--weight-display) 22px / 1 var(--font-display);
   text-decoration: none;
 }
 
@@ -154,12 +154,12 @@ body.page .back {
 
 body.page h1 {
   margin: 8px 0 16px;
-  font: 400 clamp(2.25rem, 5.8vw, 3.5rem) / 1.05 var(--font-display);
+  font: var(--weight-display) clamp(2.25rem, 5.8vw, 3.5rem) / 1.05 var(--font-display);
 }
 
 body.page h2 {
   margin: 32px 0 8px;
-  font: 400 1.75rem / 1.15 var(--font-display);
+  font: var(--weight-display) 1.75rem / 1.15 var(--font-display);
 }
 
 body.page pre {
@@ -207,7 +207,7 @@ body.landing {
 
 .hero h1 {
   margin: 14px 0;
-  font: 400 clamp(2.25rem, 5.8vw, 4rem) / 1 var(--font-display);
+  font: var(--weight-display) clamp(2.25rem, 5.8vw, 4rem) / 1 var(--font-display);
 }
 
 .hero h1 em {
@@ -360,7 +360,7 @@ body.landing {
 
 .cell h2 {
   margin: 8px 0 6px;
-  font: 400 24px / 1.1 var(--font-display);
+  font: var(--weight-display) 24px / 1.1 var(--font-display);
 }
 
 @media (min-width: 760px) {
@@ -385,7 +385,7 @@ body.landing {
 
 .packages h2 {
   margin: 0 0 14px;
-  font: 400 28px / 1.1 var(--font-display);
+  font: var(--weight-display) 28px / 1.1 var(--font-display);
 }
 
 .pkgs {
@@ -495,6 +495,36 @@ body.page .post-list p:last-child {
   border: 0;
   background: transparent;
   cursor: pointer;
+}
+
+/* The reading settings button, which sits beside the theme picker and takes its muted colour. */
+.reading-button {
+  color: var(--color-text-muted);
+}
+
+.reading-button:hover,
+.reading-button[aria-expanded="true"] {
+  color: var(--color-text);
+}
+
+.reading-button svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* The panel's text-size steps carry a name for screen readers that the sighted reader gets from the label below. The
+   manual defines this class in its page base (apps/manual/src/styles/base.css), which the site does not load; keep
+   the two rules alike. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .site-header .control[hidden] {
