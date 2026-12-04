@@ -49,11 +49,11 @@ The owner asked on 2026-12-04 for a way to switch fonts on the site, as on the m
 
 ## Acceptance criteria
 
-- [ ] Every page has the "Aa" button, hidden until the script shows it, and the panel lists the manual's four pairings and five sizes
-- [ ] A stored choice is applied by a file script in `<head>`, before any stylesheet and after the theme script
-- [ ] Each pairing sets the site's heading, body and wordmark faces; code and figure labels stay in the code font
-- [ ] Every font file the built CSS names is in the build, and the font files are byte-identical to the manual's
-- [ ] `pnpm check`, `pnpm typecheck`, `pnpm check:links`, `pnpm fact-check-logs` and the site, docs and manual tests pass
+- [x] Every page has the "Aa" button, hidden until the script shows it, and the panel lists the manual's four pairings and five sizes
+- [x] A stored choice is applied by a file script in `<head>`, before any stylesheet and after the theme script
+- [x] Each pairing sets the site's heading, body and wordmark faces; code and figure labels stay in the code font
+- [x] Every font file the built CSS names is in the build, and the font files are byte-identical to the manual's
+- [x] `pnpm check`, `pnpm typecheck`, `pnpm check:links`, `pnpm fact-check-logs` and the site, docs and manual tests pass
 
 ## Tests
 
@@ -73,9 +73,9 @@ The plan's todo table, `THIRD-PARTY-NOTICES.md`, `LICENSE`, the fact-check log a
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Readability review run by a fresh sub-agent with the `write-readable-code` skill, with its findings fixed
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
