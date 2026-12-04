@@ -32,6 +32,7 @@ describe("the theme switcher", () => {
     for (const palette of ["clay", "plum", "amethyst", "ocean", "forest", "contrast"]) {
       assert.match(
         html,
+        // Either attribute order, e.g. <input type="radio" value="plum" data-theme-group="palette">.
         new RegExp(
           `data-theme-group="palette"[^>]*value="${palette}"|value="${palette}"[^>]*data-theme-group="palette"`,
         ),
@@ -68,12 +69,13 @@ describe("the scripts a page loads", () => {
     }
   });
 
-  test("put the theme script first in the head, blocking", () => {
+  test("put the theme script first in the head, with no async, defer or module attribute", () => {
     for (const route of ROUTES) {
       const head = headOf(route);
-      const [first] = head.match(/<script\b[^>]*>/) ?? [];
+      const firstScript = /<script\b[^>]*>/.exec(head);
+      const first = firstScript?.[0];
       // Only metadata may come before it: a stylesheet link or a style tag would paint before the theme applies.
-      assert.doesNotMatch(head.slice(0, head.indexOf("<script")), /<link rel="stylesheet"|<style/, route);
+      assert.doesNotMatch(head.slice(0, firstScript?.index), /<link rel="stylesheet"|<style/, route);
       assert.match(
         first ?? "",
         /^<script src="\/_astro\/theme\.[^"]+\.js">$/,

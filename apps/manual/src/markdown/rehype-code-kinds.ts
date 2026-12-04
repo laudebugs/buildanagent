@@ -37,13 +37,21 @@ function codeOf(pre: Element): Element | undefined {
 }
 
 /** A fence that names a language: its `<pre>` and `<code>` elements and the language. */
-function fenceOf(pre: Element): { pre: Element; code: Element; lang: string } | undefined {
+type Fence = { pre: Element; code: Element; lang: string };
+
+function fenceOf(pre: Element): Fence | undefined {
   const code = codeOf(pre);
-  const lang = code === undefined ? undefined : languageOf(code);
-  return code === undefined || lang === undefined ? undefined : { pre, code, lang };
+  if (code === undefined) return undefined;
+  const lang = languageOf(code);
+  return lang === undefined ? undefined : { pre, code, lang };
 }
 
 const NEWLINE: ElementContent = { type: "text", value: "\n" };
+
+/** The nodes of each line, with a newline between one line and the next. */
+function joinLines(lines: ElementContent[][]): ElementContent[] {
+  return lines.flatMap((line, index) => (index === 0 ? line : [NEWLINE, ...line]));
+}
 
 /**
  * A rehype plugin that replaces the text of each fence that names a language with the book's token spans. A fence with
@@ -51,7 +59,7 @@ const NEWLINE: ElementContent = { type: "text", value: "\n" };
  */
 export function rehypeCodeKinds() {
   return async (tree: Root): Promise<void> => {
-    const fences: { pre: Element; code: Element; lang: string }[] = [];
+    const fences: Fence[] = [];
     visit(tree, "element", (node) => {
       const fence = node.tagName === "pre" ? fenceOf(node) : undefined;
       if (fence !== undefined) fences.push(fence);
@@ -61,10 +69,7 @@ export function rehypeCodeKinds() {
       pre.properties.tabIndex = 0;
       // remark-rehype ends a fence's text with a newline; dropping it keeps the last line from showing an empty one.
       const lines = await highlightInline(textOf(code).replace(/\n$/, ""), lang);
-      code.children = lines.flatMap((line, index) => [
-        ...(index === 0 ? [] : [NEWLINE]),
-        ...line.tokens.map(tokenNode),
-      ]);
+      code.children = joinLines(lines.map((line) => line.tokens.map(tokenNode)));
     }
   };
 }
