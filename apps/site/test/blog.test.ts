@@ -56,6 +56,7 @@ describe("the blog's rules", () => {
 
   test("fail a date that is not a day", () => {
     assert.match(postProblems(VALID.replace("2026-01-15", "next week"), context).join(), /not YYYY-MM-DD/);
+    assert.match(postProblems(VALID.replace("2026-01-15", "2026-13-45"), context).join(), /not YYYY-MM-DD/);
   });
 
   test.each(["../../docs/plans/x.md", "docs/guidelines/docs-writing.md", "sdk/", "./other"])(

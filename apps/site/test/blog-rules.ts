@@ -12,6 +12,12 @@ export interface PostContext {
 const REQUIRED_FRONTMATTER = ["title", "description", "date"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** True for a `YYYY-MM-DD` date that exists on the calendar, so `2026-13-45` is refused. */
+function isRealDay(date: string): boolean {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return ISO_DAY.test(date) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
+}
+
 /** The unquoted value of a front-matter line such as `date: "2026-03-02"`. */
 export function frontmatterValue(source: string, field: string): string {
   const raw = new RegExp(`^${field}:[ \\t]*(.*)$`, "m").exec(source.split(/\n---\n/)[0] ?? "")?.[1] ?? "";
@@ -33,7 +39,7 @@ export function postProblems(source: string, context: PostContext): string[] {
   }
   if (frontmatterValue(source, "layout") === "") problems.push("names no layout");
   const date = frontmatterValue(source, "date");
-  if (date !== "" && !ISO_DAY.test(date)) problems.push(`dates itself ${date}, which is not YYYY-MM-DD`);
+  if (date !== "" && !isRealDay(date)) problems.push(`dates itself ${date}, which is not YYYY-MM-DD`);
   else if (date > context.today) problems.push(`is dated ${date}, after today (${context.today})`);
   for (const link of linksOf(source)) {
     // A post lives at /blog/<slug>/, so a relative path resolves against the wrong folder.
