@@ -44,28 +44,17 @@ Each runtime also exposes its own API, and our code must speak it. WebLLM speaks
 
 The same question takes two different calls. WebLLM's call is the OpenAI chat API, served from a Web Worker:
 
-```js
-const worker = new Worker(new URL("./engine-worker.js", import.meta.url), { type: "module" });
-const engine = await CreateWebWorkerMLCEngine(worker, "Qwen3-1.7B-q4f16_1-MLC");
-const messages = [{ role: "user", content: "Weather in Lisbon?" }];
-const reply = await engine.chat.completions.create({ messages });
-console.log(reply.choices[0].message.content);
+```ts file="apps/site/examples/blog/runtime-calls.ts" region="webllm"
 ```
 
 Chrome's Prompt API is an interface of its own, and it runs on the page only:
 
-```js
-const session = await LanguageModel.create();
-console.log(await session.prompt("Weather in Lisbon?"));
+```ts file="apps/site/examples/blog/runtime-calls.ts" region="prompt-api"
 ```
 
 Code written for the first call (with WebLLM's runtime) carries over to a hosted model, one that runs on a company's servers or in the public cloud, such as OpenAI's API or Amazon Bedrock. Many hosted models accept the same OpenAI-style request as WebLLM, so switching means swapping the WebLLM engine for an API client and a model name:
 
-```js
-// Hosted: an API client replaces the engine, and the call itself stays the same
-const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const reply = await client.chat.completions.create({ model: "gpt-4.1-mini", messages });
-console.log(reply.choices[0].message.content);
+```ts file="apps/site/examples/blog/runtime-calls.ts" region="hosted"
 ```
 
 Code written using Chrome's Prompt API doesn't carry over in the same way. Chrome's `LanguageModel` runs only inside Chrome, on the models Chrome ships, such as [Gemini Nano](https://developer.chrome.com/docs/ai/built-in). You can't load an open-source model such as Qwen3 into it, because `LanguageModel.create()` takes no model name or weights; Chrome downloads and manages its model itself. So code written for Chrome's Prompt API has to be rewritten before you can use another model in the browser through another SDK, such as WebLLM.
@@ -127,28 +116,19 @@ At each step the model proposes tokens and the grammar strikes any that would br
 
 With a grammar handling the format, a model under 2 billion parameters can drive a tool-calling loop, because all it has left to do is choose the next step.
 
-The bridge, which [WebLLM's README](https://github.com/mlc-ai/web-llm#readme) calls manual function calling, works in three steps. First, it writes the tools into the system prompt, after instructions to reply with exactly one JSON object. For a weather tool, the list reads:
+The bridge, which [WebLLM's README](https://github.com/mlc-ai/web-llm#readme) calls manual function calling, works in three steps. First, it writes the tools into the system prompt, after instructions to reply with exactly one JSON object. Each tool takes a line for its name and description and a line for the schema of its parameters:
 
-```text
-Tools:
-- weather: Get the weather for a city
-  parameters: {"type":"object","properties":{"city":{"type":"string"},"unit":{"type":"string","enum":["C","F"]}},"required":["city"]}
+```ts file="apps/site/examples/blog/tool-prompt.ts" region="prompt"
 ```
 
 Second, the model replies with one JSON object per turn, either a tool call or a final answer. These two replies come from a recorded run of the book's tool-loop listing on Qwen3 1.7B:
 
-```json
-{"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}
-{"type": "answer", "text": "The weather in Lisbon is 21°C."}
+```json file="apps/site/examples/blog/recorded-envelopes.jsonl"
 ```
 
-Third, we use WebLLM's JSON mode, passing in a schema that names each tool and carries that tool's own parameters:
+Third, we use WebLLM's JSON mode, passing in a schema with one branch for each tool, which names the tool and carries that tool's own parameters, and one branch for the final answer:
 
-```js
-const reply = await engine.chat.completions.create({
-  messages: manualMessages(request), // the prompt, then the conversation
-  response_format: { type: "json_object", schema: JSON.stringify(envelopeSchema(tools)) },
-});
+```ts file="apps/site/examples/blog/envelope-schema.ts" region="schema"
 ```
 
 The grammar then holds the model to a known tool and to arguments of the right shape. The bridge then maps the parsed response object to an OpenAI tool call, so the agent code never learns that the call began as text. The mapping is safe because the grammar fixes the shape of every reply: it is one of the envelopes the bridge expects, unless the output limit cuts it short.

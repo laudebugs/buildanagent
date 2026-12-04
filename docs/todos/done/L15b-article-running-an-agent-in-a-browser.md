@@ -47,7 +47,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`, titled "Can a Brow
 - [x] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
 - [x] Replace the sample envelope with one from a recorded run, and make the code blocks match what the playground sends.
 - [x] Draw the four figures with `svgkit` in `apps/site/figures/blog/`, and place them with the `::figure` directive.
-- [x] Keep every code block to five lines, because the blog cannot show an example file, and test it.
+- [x] Keep every code block typed in a post to five lines and test it, and give the blog tested example files (`apps/site/examples/blog/`, a `file=` fence, `apps/site/test/examples.test.ts`) for the longer snippets: the tool prompt, the envelope schema with its engine call, the recorded envelopes and the three runtime calls.
 - [x] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](../done/L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
 
 ## Acceptance criteria

@@ -1,0 +1,2 @@
+{"type": "tool_call", "name": "weather", "arguments": {"city": "Lisbon", "unit": "C"}}
+{"type": "answer", "text": "The weather in Lisbon is 21°C."}
