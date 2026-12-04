@@ -10,3 +10,7 @@ This post exists only for the tests. It shows how a post reads when it follows t
 ## A section
 
 A paragraph with a [link to the packages](/packages/sdk/) and a [link to the docs](https://docs.buildanagent.fyi).
+
+```ts
+const answer = 42;
+```
