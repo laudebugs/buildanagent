@@ -192,7 +192,7 @@ A scripted model cannot stand in for a real one. The playground has already show
 
 We fixed each. A listing now runs to its end on a model that never calls a tool, calls a misnamed tool or sends bad arguments, and a check says which step the model skipped. A check that holds only on the scripted model's exact exchange carries a script-only mark, and a local run skips it.
 
-A browser tab can run an agent loop, with limits we can now name. Qwen3 1.7B finished 94 of 95 of the book's tool loops behind a bridge of our own, on one machine on one day. Six other models did worse on our bridge, and we have not yet separated the bridge's bias from the models' faults.
+A browser tab can run an agent loop, with limits we can now name. Qwen3 1.7B finished 94 of 95 runs of the book's tool loops behind a bridge of our own, on one machine on one day. Six other models did worse on our bridge, and we have not yet separated the bridge's bias from the models' faults.
 
 To watch one run, open any chapter of the [manual](https://manual.buildanagent.fyi/call-workflow-loop/), press Try it on a listing, and choose Qwen3 1.7B on a computer. The first run downloads about 1 GB, and later runs start from the browser's cache until the browser evicts it.
 
