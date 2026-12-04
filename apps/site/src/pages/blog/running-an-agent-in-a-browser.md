@@ -89,7 +89,9 @@ We compared three approaches as of November 2026: WebLLM, Transformers.js and Ch
 
 The Prompt API failed the Web Worker requirement outright, and no work on our side could fix that. Transformers.js was closer. We ran it beside WebLLM on Qwen3 0.6B only, and each stall grew on-device memory swap by 5 GB or more until we stopped the run by hand. We never measured its 1.7B or 4B builds, so its result decides nothing either way.
 
-So we chose WebLLM. Of the three, it met the most requirements as shipped: it runs in a Web Worker, speaks the OpenAI chat API and is licensed Apache-2.0. Its only gap was in tool calling for Qwen3. As of the latest [WebLLM](https://webllm.mlc.ai/docs/) version (v0.2.89), WebLLM's `tools` parameter accepts only certain models, the [Hermes-2-Pro](https://huggingface.co/NousResearch/Hermes-2-Pro-Llama-3-8B) and [Hermes-3](https://huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B) builds of 7B and 8B. For any other model, WebLLM throws `UnsupportedModelIdError` before the model writes a token, because of its own allow-list of model IDs. 
+So we chose WebLLM. It met three of the four requirements as shipped: it runs in a Web Worker, speaks the OpenAI chat API and is licensed Apache-2.0. Transformers.js met three as well, with a Web Worker, Apache-2.0 and `tools` in its pipeline, but it speaks no OpenAI-style API, and its one measured model stalled twice. WebLLM's gap was one we could build around.
+
+That gap was tool calling for Qwen3. As of the latest [WebLLM](https://webllm.mlc.ai/docs/) version (v0.2.89), WebLLM's `tools` parameter accepts only certain models, the [Hermes-2-Pro](https://huggingface.co/NousResearch/Hermes-2-Pro-Llama-3-8B) and [Hermes-3](https://huggingface.co/NousResearch/Hermes-3-Llama-3.1-8B) builds of 7B and 8B. For any other model, WebLLM throws `UnsupportedModelIdError` before the model writes a token, because of its own allow-list of model IDs. 
 
 So we took a different direction and built our own tool-call bridge. We explored whether we could close that gap.
 

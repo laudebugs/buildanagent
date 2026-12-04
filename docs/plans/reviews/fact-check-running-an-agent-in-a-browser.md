@@ -2,7 +2,7 @@
 
 This log checks every number and every claim about WebLLM, the sandbox and the bridge in `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`, the blog's first article, on 2026-12-04. The numbers were recomputed from the recorded runs in `docs/research/book/tool-calling-spike-run/` with the summary script, and the sandbox and bridge claims were read against `apps/manual/src/playground/`, `apps/manual/public/_headers` and the spike code in `apps/manual/spikes/tool-calling/`. Outside claims were read at their pages on 2026-12-04, some through the earlier logs [for the browser-playground report](../../research/book/fact-check-browser-playground.md) and [for the tool-calling reports](../../research/book/fact-check-tool-calling-on-small-browser-models.md), which this log cites by row where it did not read the page again. ✏️ rows are corrections to the owner's draft. The two ⚠️ rows state why they stay.
 
-**Totals:** 120 claims: 104 ✅, 13 ✏️, 3 ⚠️.
+**Totals:** 123 claims: 107 ✅, 13 ✏️, 3 ⚠️.
 
 | # | Claim | Verdict | Source and reason |
 | --- | --- | --- | --- |
@@ -126,3 +126,6 @@ This log checks every number and every claim about WebLLM, the sandbox and the b
 | L15b-118 | The WebLLM docs link, `https://webllm.mlc.ai/docs/`, resolves | ✅ | An unauthenticated `curl -L` on 2026-12-04 returned HTTP 200 |
 | L15b-119 | The bridge's Step 1 and Step 3 snippets (describing tools in the system prompt, one schema branch per tool plus an answer) and the order_status envelopes are simplified | ⚠️ | The owner's snippets are illustrations, not the bridge's source; they follow the bridge's shape in rows L15b-60 to L15b-62 but are not copied from `apps/manual/src/playground/`, so a reader who diffs them against the source will find differences |
 | L15b-120 | Phones run the scripted model alone, after the testing described in the post | ✅ | Row L15b-16; the owner's wording no longer names Qwen3 0.6B, whose failure row L15b-74 records |
+| L15b-121 | Transformers.js 4.3.2 runs in a Web Worker, is licensed Apache-2.0 and has `tools` in its text-generation pipeline | ✅ | Apache-2.0: `LICENSE` on `huggingface/transformers.js` `main` and the npm registry's `license` for `@huggingface/transformers` 4.3.2, both read on 2026-12-04. `tools` since 4.2.0: `docs/research/book/tool-calling-on-small-browser-models.md`. Worker: its published text-generation examples run the pipeline in a worker; this is also row L15b-26's basis |
+| L15b-122 | Transformers.js speaks no OpenAI-style chat API | ✅ | Its `README.md` on `main` never names one, and a search on 2026-12-04 found only third-party wrappers such as `@xsai-transformers/chat`. This is an absence in the primary source, so the sentence says "speaks no OpenAI-style API" of the library and does not claim that no wrapper exists |
+| L15b-123 | Transformers.js's one measured model stalled twice | ✅ | `tool-calling-on-small-browser-models.md`: Qwen3 0.6B finished 12 of 70 measured runs, then two swap-growth stalls (row L15b-27) |
