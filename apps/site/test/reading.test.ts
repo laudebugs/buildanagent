@@ -21,6 +21,19 @@ const css = assetNames
 
 const PAIRINGS = ["book", "readable", "sans", "slab"];
 const SIZES = ["90", "100", "115", "130", "150"];
+/** The families the manual's three non-default pairings add; the site's own two come with its tokens. */
+const FONT_FAMILIES = ["atkinson-hyperlegible", "space-grotesk", "inter", "bitter"];
+
+/** The theme script and the reading script as they appear in a page's head: plain files, no async, defer or module. */
+const THEME_SCRIPT = /^<script src="\/_astro\/theme\.[^"]+\.js">$/;
+const READING_SCRIPT = /^<script src="\/_astro\/reading-settings\.[^"]+\.js">$/;
+
+/** The built file that holds the panel's code. The popover script is a module too, so it is found by its content. */
+function findPanelBundle(): string | undefined {
+  return assetNames
+    .filter((name) => name.endsWith(".js"))
+    .find((name) => readAsset(name).includes("data-reading-panel"));
+}
 
 describe("the reading settings", () => {
   test("are in the header of every page, hidden until the panel script shows them", () => {
@@ -40,6 +53,7 @@ describe("the reading settings", () => {
 
   test("map every pairing and size onto the site's own type tokens", () => {
     for (const id of PAIRINGS.filter((each) => each !== "book")) {
+      // Matches `:root[data-reading-font=sans]{--font-body:...}`: the minified rule has no quotes and no spaces.
       assert.match(css, new RegExp(`:root\\[data-reading-font="?${id}"?\\]\\{[^}]*--font-body:`), id);
       assert.match(css, new RegExp(`:root\\[data-reading-font="?${id}"?\\]\\{[^}]*--font-display:`), id);
     }
@@ -61,18 +75,20 @@ describe("the reading settings", () => {
 describe("the reading scripts", () => {
   const headOf = (route: string) => /<head>[\s\S]*<\/head>/.exec(htmlOf(route))?.[0] ?? "";
 
-  test("apply the stored choice before paint: a plain script in the head, after the theme script, before any style", () => {
+  test("put the reading script second in the head, after the theme script", () => {
     for (const route of ROUTES) {
       const head = headOf(route);
       const scripts = [...head.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]);
-      assert.match(scripts[0] ?? "", /^<script src="\/_astro\/theme\.[^"]+\.js">$/, route);
-      assert.match(
-        scripts[1] ?? "",
-        /^<script src="\/_astro\/reading-settings\.[^"]+\.js">$/,
-        `${route}: second script`,
-      );
-      const at = head.indexOf('src="/_astro/reading-settings.');
-      assert.doesNotMatch(head.slice(0, at), /<link rel="stylesheet"|<style/, route);
+      assert.match(scripts[0] ?? "", THEME_SCRIPT, `${route}: first script`);
+      assert.match(scripts[1] ?? "", READING_SCRIPT, `${route}: second script`);
+    }
+  });
+
+  test("put the reading script before any stylesheet, so a stored choice applies before paint", () => {
+    for (const route of ROUTES) {
+      const head = headOf(route);
+      const readingScriptAt = head.indexOf('src="/_astro/reading-settings.');
+      assert.doesNotMatch(head.slice(0, readingScriptAt), /<link rel="stylesheet"|<style/, route);
     }
   });
 
@@ -82,11 +98,7 @@ describe("the reading scripts", () => {
     const script = readAsset(early);
     assert.match(script, /"manual-reading-font"/);
     assert.match(script, /"manual-reading-size"/);
-    // Astro bundles the panel script with its imports into one file; the popover script is a module too, so find the
-    // panel's by its content and look for that file on every page.
-    const bundle = assetNames
-      .filter((name) => name.endsWith(".js"))
-      .find((name) => readAsset(name).includes("data-reading-panel"));
+    const bundle = findPanelBundle();
     assert.ok(bundle, "the panel script is built");
     for (const route of ROUTES) {
       assert.ok(htmlOf(route).includes(`src="/_astro/${bundle}"`), `${route} loads the panel script`);
@@ -97,7 +109,7 @@ describe("the reading scripts", () => {
 describe("the font files", () => {
   test("are in the build for every face the stylesheets name, each pairing's licence beside them", () => {
     const urls = [...css.matchAll(/url\(["']?(\/fonts\/[^)"']+\.woff2)["']?\)/g)].map((match) => match[1] ?? "");
-    for (const family of ["atkinson-hyperlegible", "space-grotesk", "inter", "bitter"]) {
+    for (const family of FONT_FAMILIES) {
       assert.ok(
         urls.some((url) => url.includes(`/${family}/`)),
         `${family} is named in the CSS`,

@@ -513,7 +513,8 @@ body.page .post-list p:last-child {
 }
 
 /* The panel's text-size steps carry a name for screen readers that the sighted reader gets from the label below. The
-   manual defines this class in its page base, which the site does not load. */
+   manual defines this class in its page base (apps/manual/src/styles/base.css), which the site does not load; keep
+   the two rules alike. */
 .visually-hidden {
   position: absolute;
   width: 1px;
