@@ -11,7 +11,7 @@
 
 ## Goal
 
-Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs and agents. The owner asked for it on 2026-12-04, and named the first article, on running an agent in a browser ([L15b](L15b-article-running-an-agent-in-a-browser.md)). The blog is one index page, one layout for a post and Markdown posts that the site builds like its package pages. [Publish and docs §1](../../plans/publish-and-docs.md#1-goal-and-non-goals) listed a blog as a non-goal on 2026-11-19. The pull request that filed this todo lifted that non-goal.
+Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs and agents. The owner asked for it on 2026-12-04, and named the first article, on running an agent in a browser ([L15b](L15b-article-running-an-agent-in-a-browser.md)). The blog is one index page, one layout for a post, and Markdown posts that the site builds like its package pages. The plan's [non-goals](../../plans/publish-and-docs.md#1-goal-and-non-goals) no longer list a blog.
 
 ## Context
 
@@ -25,9 +25,15 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 **In scope**
 
 - `/blog/`: an index page listing posts newest first, each with its title, date and description.
-- A post layout: title, date, description, reading time and the shared header and footer, in the book's tokens.
+- A post layout: title, date, description, reading time and the shared header and footer, in the design tokens `apps/site` already uses (`src/styles/tokens.css`).
 - One Markdown file per post under `apps/site/src/pages/blog/`, with front matter that the test checks (`title`, `description`, `date`).
-- A test that builds the site from a fixture post and fails on a post without front matter, a date in the future, a broken link, a relative or repository-path link (a post lives at `/blog/<slug>/`, so only an absolute URL or a site route works), or a break of the docs-writing rules, and that checks the index lists every post. The fixture lives in `apps/site/test/fixtures/blog/`, and this todo publishes no post: `test/global-build.ts` copies the fixture into `src/pages/blog/` before it calls `buildSite()` and removes it in a `finally`, and `.gitignore` lists `src/pages/blog/fixture-*.md` in case a crash leaves a copy. Astro does not route a page whose name starts with an underscore, so the fixture needs a plain name. `ROUTES` in `site.test.ts` gains `blog`.
+- A test that builds the site from a fixture post.
+  - It fails on a post without front matter, a future date, a broken link, a relative or repository-path link, or a break of the docs-writing rules. A post lives at `/blog/<slug>/`, so only an absolute URL or a site route works.
+  - It checks that the index lists every post.
+- The fixture, which keeps this todo from publishing a post.
+  - It lives in `apps/site/test/fixtures/blog/`. `test/global-build.ts` copies it into `src/pages/blog/` before it calls `buildSite()` and removes it in a `finally`.
+  - Astro does not route a page whose name starts with an underscore, so the fixture needs a plain name, and `.gitignore` lists `src/pages/blog/fixture-*.md` in case a crash leaves a copy.
+  - `ROUTES` in `site.test.ts` gains `blog`.
 
 **Out of scope** (and which todo covers it)
 
@@ -42,15 +48,15 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 - [ ] Add the post layout and the index page.
 - [ ] Give the tests a fixture post that `global-build.ts` copies in and removes, so the live site shows no placeholder.
 - [ ] Add the tests.
-- [ ] Update the plan's todo table.
-- [ ] Update the `site/` sentence in `AGENTS.md`'s `apps/` bullet and the `apps/site/` row of `README.md` to name the blog.
+- [ ] Update the docs listed under Docs to update.
+- [ ] Check how the site highlights code blocks, and note in the pull request any inline script or style the highlighting adds.
 - [ ] Check the built page in a narrow and a wide window, in both colour schemes, and record how in the pull request.
 
 ## Acceptance criteria
 
-- [ ] `apps/site` builds `/blog/`, which lists every post, newest first, and says so when it has none
+- [ ] `apps/site` builds `/blog/`, which lists every post, newest first, and shows the line "No posts yet." when it has none
 - [ ] The test fails on a post that links by a relative or repository path
-- [ ] The `site/` sentence of `AGENTS.md` and the `apps/site/` row of `README.md` name the blog
+- [ ] The docs listed under Docs to update name the blog
 - [ ] A post page shows its title, date, description and reading time
 - [ ] The tests fail on a missing front-matter field, a future date and a broken link
 - [ ] The deploy checks accept the built site with no change to `.github/`
@@ -62,14 +68,14 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 ## Docs to update
 
-The plan's todo table, the `site/` sentence in `AGENTS.md`'s `apps/` bullet and the `apps/site/` row of `README.md`, which name the landing page and the package pages.
+The plan's todo table. Also the `site/` sentence in `AGENTS.md`'s `apps/` bullet and the `apps/site/` row of `README.md`: each names the landing page and the package pages today, and each must name the blog too.
 
 ## Risks and open questions
 
-- Should the shared header gain a "Blog" link? It reads from one source that the manual and the docs also use, so the link would show on all three sites. The owner decides. Until they do, nothing links to `/blog/` from this todo, and [L15b](L15b-article-running-an-agent-in-a-browser.md) adds a link from the site's own landing page or footer, which only `apps/site` uses, once the first post exists.
-- Merging this todo deploys an empty `/blog/` to production, where nothing links to it. L15b should merge soon after.
-- The site has no content security policy, so highlighted code blocks need none today. A later policy would have to allow whatever highlighter this todo picks, so prefer one that adds no inline script.
-- A post that quotes a measurement goes stale. Each post should carry a date and say what it measured, and the todo should not add a "last updated" rule until a second post needs it.
+- Should the shared header gain a "Blog" link? It reads from one source that the manual and the docs also use, so the link would show on all three sites. The owner decides. Until then, nothing links to `/blog/` from this todo. [L15b](L15b-article-running-an-agent-in-a-browser.md) adds a link from the landing page or footer, which only `apps/site` uses, once the first post exists.
+- Merging this todo deploys an empty `/blog/` to production, where nothing links to it. L15b is the next pull request after this one.
+- With no content security policy (see Context), highlighted code blocks need no exception today. A later policy would have to allow the highlighting the site uses.
+- A post that quotes a measurement goes stale, so each post carries a date and says what it measured.
 
 ## Definition of done
 

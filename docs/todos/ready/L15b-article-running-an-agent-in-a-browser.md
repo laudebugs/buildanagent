@@ -11,11 +11,11 @@
 
 ## Goal
 
-Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the playground in the manual runs an agent loop against a model in the reader's browser tab, with no server. It reads as a discovery: the article states five conjectures, tests each one and reports which survived. The owner asked for it on 2026-12-04 and chose the opening questions: what it takes to run a model in a browser with no server, whether a small model can drive an agent loop, which tests pick the model, how to isolate it, and why to go beyond a scripted model.
+Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the playground in the manual runs an agent loop against a model in the reader's browser tab, with no server. It reads as a discovery: the article states five conjectures, tests each one and reports which survived. The owner asked for it on 2026-12-04. The five conjectures answer these questions: what it takes to run a model in a browser with no server; whether a small model can drive an agent loop; which tests pick the model; how to isolate it; and why to go beyond a scripted model. The article must also disclose the confound: we built the bridge around Qwen3's format, so Qwen3's scores may reflect the bridge and not the model.
 
 ## Context
 
-- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. It is not in the repository yet: the owner holds it, and supplies it when this todo is claimed. Until then it exists as `DRAFT-running-an-agent-in-a-browser.md` in the owner's `L15` worktree. The first commit of this todo adds it at the same path. It states every number from the research reports below and cites none yet.
+- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. The owner holds it and supplies it when this todo is claimed; it is not in the repository yet. The first commit of this todo adds it as `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. The draft states every number from the research reports below and cites none yet.
 - [`docs/research/book/tool-calling-on-small-browser-models.md`](../../research/book/tool-calling-on-small-browser-models.md): T81a's measurement of Qwen3 0.6B, 1.7B and 4B, the pass rule, the failure modes and the memory guard. Source of the model table.
 - [`docs/research/book/more-small-models-for-the-playground.md`](../../research/book/more-small-models-for-the-playground.md): T81f's six more models, their tool-call formats, T81h's native-format test and T81i's Hermes bridge. Source of the confound section.
 - [`docs/research/book/browser-playground.md`](../../research/book/browser-playground.md): the choice of WebLLM, WebGPU support and hosting.
@@ -26,7 +26,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 **In scope**
 
-- Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`, beside the landing page's log.
+- Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`.
 - Replace the draft's illustrative tool-call envelope with a real one from [`docs/research/book/tool-calling-spike-run/results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl).
 - Add links from the article to the manual's playground and to the research reports, and add the article's front matter. The links are absolute (`https://manual.buildanagent.fyi/...` and `https://github.com/laudebugs/buildanagent/blob/main/...`), because a relative link resolves against `/blog/<slug>/`.
 - Add a link to `/blog/` from the site's landing page or footer, unless the owner puts it in the shared header (see [L15a](L15a-blog-section.md)).
@@ -39,14 +39,15 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 ## Tasks
 
-- [ ] Add the draft as a post and make L15a's build checks pass on it.
-- [ ] Fact-check each section before the next is edited. Log every number and every claim about WebLLM, the sandbox and the bridge as ✅, ✏️ or ⚠️ in `docs/plans/reviews/fact-check-running-an-agent-in-a-browser.md` (the folder `scripts/ci/fact-check-log.mjs` reads, as for `fact-check-landing-page.md`), and run `pnpm fact-check-logs --write`.
-- [ ] Re-read the two research reports in full for the model numbers: 94 and 81 of 95, the 0.6B result, the six models' scores, and the native-format screen of 13 of 19 and 6 of 19.
-- [ ] Check the claim that the bridge was built around Qwen3 against `apps/manual/spikes/tool-calling/` and the git history, and state the finding. The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first.
+- [ ] Add the draft at its path above and make L15a's build checks pass on it.
+- [ ] Create `docs/plans/reviews/fact-check-running-an-agent-in-a-browser.md`, beside `fact-check-landing-page.md`. `scripts/ci/fact-check-log.mjs` reads that folder.
+- [ ] Fact-check each section before the next is edited. Give every number and every claim about WebLLM, the sandbox and the bridge one row, marked ✅ confirmed, ✏️ corrected or ⚠️ unverified.
+- [ ] Run `pnpm fact-check-logs --write`.
+- [ ] Re-read the two research reports in full for every model number the draft uses: Qwen3 1.7B at 94 of 95 runs and 4B at 81 of 95, Qwen3 0.6B at 2 of 95 (all in `tool-calling-on-small-browser-models.md`); the six other models' scores, and the native-format screen with MiniCPM5 2B at 13 of 19 and Qwen3.5 2B at 6 of 19 (in `more-small-models-for-the-playground.md`).
+- [ ] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
 - [ ] Replace the sample envelope with one from a recorded run.
-- [ ] Confirm the draft's title and date with the owner. The draft's title says "Five Conjectures" and its date is 2026-12-04.
+- [ ] Confirm the draft's title ("Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested") and its date (2026-12-04) with the owner.
 - [ ] Link `/blog/` from the site's landing page or footer, re-run `apps/site/test/landing.test.ts`, and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
-- [ ] Run the writing review on the whole post and fix its findings.
 
 ## Acceptance criteria
 
@@ -54,13 +55,13 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] The post builds in `apps/site`, passes the docs-writing checks and appears first in the blog index
 - [ ] Every number in the post has a row in the fact-check log, and no row is ⚠️ without a stated reason
 - [ ] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
-- [ ] Every link in the post is absolute and resolves (`pnpm check:links` covers only repository paths), and the post's code blocks match what the playground sends
-- [ ] A code block of more than five lines comes from a tested example file, as [docs-writing.md](../../guidelines/docs-writing.md) requires, and the post's blocks stay at five lines or fewer unless one does
+- [ ] Every link in the post is absolute and resolves
+- [ ] Every code block matches what the playground sends, and every block longer than five lines comes from a tested example file ([docs-writing.md](../../guidelines/docs-writing.md))
 - [ ] The post ends on a conclusion and a call to try a listing in the playground, not on a caveat
 
 ## Tests
 
-L15a's blog tests cover the build and the post's links. `scripts/ci/fact-check-log.mjs` checks the fact-check log.
+L15a's blog tests cover the build and the post's links. `pnpm check:links` covers only repository paths, so a person checks each absolute URL. `scripts/ci/fact-check-log.mjs` checks the fact-check log.
 
 ## Docs to update
 
@@ -68,9 +69,10 @@ The plan's todo table.
 
 ## Risks and open questions
 
-- The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later release may change the `tools` result, so the post says "as of November 2026".
-- The post names models and a Hugging Face host. The licence of each model the post names should be stated as the research report states it, and the owner dropped three models over licence terms, so the post lists only the models it measured.
-- Whether the post should go out before `check:playground-picker` and `check:playground-panel` pass again. They fail on `main` after #537, as [T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md) records.
+- The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later WebLLM release may add Qwen3 to the models its `tools` parameter accepts, which would change the bridge's reason to exist, so the post says "as of November 2026".
+- The post must state each named model's licence as the research report does. The owner dropped three models over licence terms, so the post names only models it measured.
+- Should the post go out before `check:playground-picker` and `check:playground-panel` pass again? Both fail on `main` since #537 ([T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md)). The owner decides.
+- Is "Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested" the title, and is 2026-12-04 the date? The owner decides. The title also appears in the plan's table row.
 
 ## Definition of done
 
