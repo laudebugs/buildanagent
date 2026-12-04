@@ -11,7 +11,7 @@
 
 ## Goal
 
-The owner asked on 2026-12-04 for a way to switch fonts on the site, as on the manual. The manual offers fonts and text size in one control, its reading settings, so this todo brings that control whole: the "Aa" button, the typeface pairings and the five text sizes. It reuses the manual's component, scripts and styles through `@buildanagent/manual` exports, as [L15c](../done/L15c-site-theme-switcher-and-highlighting.md) did for the theme picker, and the site's own type tokens take the reader's choice.
+The manual offers fonts and text size in one control, its reading settings, so this todo brings that control whole to the site, as the owner asked on 2026-12-04: the "Aa" button, the typeface pairings and the five text sizes. It reuses the manual's component, scripts and styles through `@buildanagent/manual` exports, as [L15c](../done/L15c-site-theme-switcher-and-highlighting.md) did for the theme picker, and the site's own type tokens take the reader's choice.
 
 ## Context
 
@@ -66,8 +66,7 @@ The plan's todo table, `THIRD-PARTY-NOTICES.md`, `LICENSE`, the fact-check log a
 ## Risks and open questions
 
 - The sites are on different origins, so a choice stored under `manual-reading-font` and `manual-reading-size` is not shared between `buildanagent.fyi` and `manual.buildanagent.fyi`. The panel says only "Saved on this device".
-- The site's font folder grows by about 370 KB, well under Cloudflare's 25 MiB limit on one asset; no file nears it. A pairing's fonts load only when the reader picks it, except Book's two upright files, which every page's `<head>` preloads.
-- The early script preloads the default pairing's two files, which the site's `<head>` already preloads. The browser fetches each once.
+- The site's font folder grows by about 370 KB, well under Cloudflare's 25 MiB limit on one asset. A pairing's fonts load only when the reader picks it, except Book's two upright files, which every page's `<head>` preloads.
 - PR #586 may need a merge of main after either PR lands: both change files in `apps/site`.
 
 ## Definition of done
@@ -76,6 +75,6 @@ The plan's todo table, `THIRD-PARTY-NOTICES.md`, `LICENSE`, the fact-check log a
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Readability review run by a fresh sub-agent with the `write-readable-code` skill, with its findings fixed
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Readability review run by a fresh sub-agent with the `write-readable-code` skill, with its findings fixed
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
