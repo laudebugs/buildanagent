@@ -1,6 +1,7 @@
 ---
 // The blog's index: every post under src/pages/blog/, newest first, each with its title, date and description.
-import { displayDate, isoDate, type PostFrontmatter } from "../../blog/post.js";
+import { isoDate, type PostFrontmatter } from "../../blog/post.js";
+import PostDate from "../../components/PostDate.astro";
 import Base from "../../layouts/Base.astro";
 
 interface Post {
@@ -30,10 +31,11 @@ const posts = Object.values(modules).sort(
           {posts.map((post) => (
             <li>
               <h2>
+                {/* Astro gives a post's url without a trailing slash; the built page lives at url + "/". */}
                 <a href={`${post.url}/`}>{post.frontmatter.title}</a>
               </h2>
               <p class="post-meta">
-                <time datetime={isoDate(post.frontmatter.date)}>{displayDate(post.frontmatter.date)}</time>
+                <PostDate date={post.frontmatter.date} />
               </p>
               <p>{post.frontmatter.description}</p>
             </li>

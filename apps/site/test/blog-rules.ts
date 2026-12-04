@@ -20,8 +20,9 @@ function isRealDay(date: string): boolean {
 
 /** The unquoted value of a front-matter line such as `date: "2026-03-02"`. */
 export function frontmatterValue(source: string, field: string): string {
-  const raw = new RegExp(`^${field}:[ \\t]*(.*)$`, "m").exec(source.split(/\n---\n/)[0] ?? "")?.[1] ?? "";
-  return raw.trim().replace(/^(["'])(.*)\1$/, "$2");
+  const frontMatter = source.split(/\n---\n/)[0] ?? "";
+  const line = new RegExp(`^${field}:[ \\t]*(.*)$`, "m").exec(frontMatter)?.[1] ?? "";
+  return line.trim().replace(/^(["'])(.*)\1$/, "$2");
 }
 
 /** The links of a post's prose, code blocks left out. */

@@ -9,6 +9,7 @@ import { FIXTURE_POSTS, ROOT } from "./build.js";
 const OUT = inject("siteOut");
 const POSTS = join(ROOT, "src/pages/blog");
 
+/** A built file, or a folder with an index page. */
 const isBuilt = (path: string) => existsSync(join(OUT, path)) || existsSync(join(OUT, path, "index.html"));
 const context: PostContext = {
   today: new Date().toISOString().slice(0, 10),

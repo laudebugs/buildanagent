@@ -1,6 +1,7 @@
 ---
 // The frame of a blog post: the shared header and footer around the post's title, date, reading time and Markdown.
-import { displayDate, isoDate, type PostFrontmatter, readingMinutes } from "../blog/post.js";
+import { type PostFrontmatter, readingMinutes } from "../blog/post.js";
+import PostDate from "../components/PostDate.astro";
 import Base from "./Base.astro";
 
 interface Props {
@@ -16,7 +17,7 @@ const minutes = readingMinutes(rawContent());
     <a class="back" href="/blog/">All posts</a>
     <h1>{frontmatter.title}</h1>
     <p class="post-meta">
-      <time datetime={isoDate(frontmatter.date)}>{displayDate(frontmatter.date)}</time>
+      <PostDate date={frontmatter.date} />
       <span aria-hidden="true">·</span>
       <span>{minutes} min read</span>
     </p>
