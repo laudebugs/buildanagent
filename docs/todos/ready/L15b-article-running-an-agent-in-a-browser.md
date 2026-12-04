@@ -26,10 +26,10 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 **In scope**
 
-- Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`.
+- Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`, beside the landing page's log.
 - Replace the draft's illustrative tool-call envelope with a real one from [`docs/research/book/tool-calling-spike-run/results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl).
-- Add links from the article to the manual's playground and to the research reports, and add the article's front matter.
-- Remove L15a's placeholder post.
+- Add links from the article to the manual's playground and to the research reports, and add the article's front matter. The links are absolute (`https://manual.buildanagent.fyi/...` and `https://github.com/laudebugs/buildanagent/blob/main/...`), because a relative link resolves against `/blog/<slug>/`.
+- Add a link to `/blog/` from the site's landing page or footer, unless the owner puts it in the shared header (see [L15a](L15a-blog-section.md)).
 
 **Out of scope** (and which todo covers it)
 
@@ -40,11 +40,12 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 ## Tasks
 
 - [ ] Add the draft as a post and make L15a's build checks pass on it.
-- [ ] Fact-check each section before the next is edited. Log every number and every claim about WebLLM, the sandbox and the bridge as ✅, ✏️ or ⚠️ in `docs/research/book/fact-check-running-an-agent-in-a-browser.md`, and run `pnpm fact-check-logs --write`.
+- [ ] Fact-check each section before the next is edited. Log every number and every claim about WebLLM, the sandbox and the bridge as ✅, ✏️ or ⚠️ in `docs/plans/reviews/fact-check-running-an-agent-in-a-browser.md` (the folder `scripts/ci/fact-check-log.mjs` reads, as for `fact-check-landing-page.md`), and run `pnpm fact-check-logs --write`.
 - [ ] Re-read the two research reports in full for the model numbers: 94 and 81 of 95, the 0.6B result, the six models' scores, and the native-format screen of 13 of 19 and 6 of 19.
 - [ ] Check the claim that the bridge was built around Qwen3 against `apps/manual/spikes/tool-calling/` and the git history, and state the finding. The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first.
 - [ ] Replace the sample envelope with one from a recorded run.
 - [ ] Ask the owner for the title and for the date the post carries.
+- [ ] Link `/blog/` from the site's landing page or footer.
 - [ ] Run the writing review on the whole post and fix its findings.
 
 ## Acceptance criteria
@@ -52,16 +53,17 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] The post builds in `apps/site`, passes the docs-writing checks and appears first in the blog index
 - [ ] Every number in the post has a row in the fact-check log, and no row is ⚠️ without a stated reason
 - [ ] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
-- [ ] Every link resolves (`pnpm check:links`), and the post's code blocks match what the playground sends
+- [ ] Every link in the post is absolute and resolves (`pnpm check:links` covers only repository paths), and the post's code blocks match what the playground sends
+- [ ] A code block of more than five lines comes from a tested example file, as [docs-writing.md](../../guidelines/docs-writing.md) requires, and the post's blocks stay at five lines or fewer unless one does
 - [ ] The post ends on a conclusion and a call to try a listing in the playground, not on a caveat
 
 ## Tests
 
-L15a's blog tests cover the build. The fact-check log is checked by `scripts/ci/fact-check-log.mjs`.
+L15a's blog tests cover the build and the post's links. `scripts/ci/fact-check-log.mjs` checks the fact-check log.
 
 ## Docs to update
 
-The plan's todo table, and `AGENTS.md`'s `docs/research/book/` entry, which lists each report and its log.
+The plan's todo table.
 
 ## Risks and open questions
 
