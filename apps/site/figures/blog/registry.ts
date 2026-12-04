@@ -22,7 +22,7 @@ export const FIGURE_IDS = [
 export const FIGURES_DIR = fileURLToPath(new URL(".", import.meta.url));
 
 /** The files in this folder that are the pipeline itself, not figures. */
-export const PIPELINE_FILES = ["draw.ts", "registry.ts"] as const;
+export const PIPELINE_FILES = ["draw.ts", "icons.ts", "registry.ts"] as const;
 
 export type FigureId = (typeof FIGURE_IDS)[number];
 
