@@ -10,7 +10,7 @@ The owner reserved the `@buildanagent` scope on npm and said, on 2026-11-19, "We
 
 **Non-goals.**
 - Publishing the evals or agent packages. The protocol, harness, CLI and agent-safety joined the plan on 2026-11-22 ([PB4](#pb4-publish-the-protocol-harness-and-cli-packages-after-the-gateway-and-sdk-accepted)); `@buildanagent/evals` stays private.
-- A changelog site or search beyond what Starlight ships. A blog was a non-goal here until the owner asked for one on 2026-12-04 ([L15a](../todos/ready/L15a-blog-section.md)).
+- A changelog site or search beyond what Starlight ships. A blog was a non-goal here until the owner asked for one on 2026-12-04 (todo L15a).
 - Versioned docs for more than the latest release and `main`.
 
 ## 2. Decisions

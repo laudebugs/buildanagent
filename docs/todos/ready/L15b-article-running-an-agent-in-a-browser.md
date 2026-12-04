@@ -15,19 +15,19 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 ## Context
 
-- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. The first commit of this todo adds it as `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. It states every number from the research reports below and cites none yet.
+- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. It lives on the owner's machine as `DRAFT-running-an-agent-in-a-browser.md` at the root of the `L15` worktree, and the owner supplies a copy when this todo is claimed. The first commit of this todo adds it as `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. It states every number from the research reports below and cites none yet.
 - [`docs/research/book/tool-calling-on-small-browser-models.md`](../../research/book/tool-calling-on-small-browser-models.md): T81a's measurement of Qwen3 0.6B, 1.7B and 4B, the pass rule, the failure modes and the memory guard. Source of the model table.
 - [`docs/research/book/more-small-models-for-the-playground.md`](../../research/book/more-small-models-for-the-playground.md): T81f's six more models, their tool-call formats, T81h's native-format test and T81i's Hermes bridge. Source of the confound section.
 - [`docs/research/book/browser-playground.md`](../../research/book/browser-playground.md): the choice of WebLLM, WebGPU support and hosting.
 - `apps/manual/src/playground/` (`host.ts`, `bundle.ts`, `local-model/`) and `apps/manual/public/_headers`: the sandboxed frame, the fetch shim, the bridge and the content security policy. Source of the sandbox and bridge sections.
-- WebLLM's README and `docs/research/book/fact-check-*.md`: the primary sources for what WebLLM does.
+- [WebLLM's README](https://github.com/mlc-ai/web-llm/blob/main/README.md) and its source at 0.2.89: the primary sources for what WebLLM does. The research reports' fact-check logs (`docs/research/book/fact-check-*.md`) cite them.
 
 ## Scope
 
 **In scope**
 
 - Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`.
-- Replace the draft's illustrative tool-call envelope with a real one from `results.jsonl`.
+- Replace the draft's illustrative tool-call envelope with a real one from [`docs/research/book/tool-calling-spike-run/results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl).
 - Add links from the article to the manual's playground and to the research reports, and add the article's front matter.
 - Remove L15a's placeholder post.
 
@@ -40,7 +40,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 ## Tasks
 
 - [ ] Add the draft as a post and make L15a's build checks pass on it.
-- [ ] Fact-check each section before the next is edited. Log every number and every claim about WebLLM, the sandbox and the bridge as ✅, ✏️ or ⚠️ in a log beside the other research logs, and run `pnpm fact-check-logs --write`.
+- [ ] Fact-check each section before the next is edited. Log every number and every claim about WebLLM, the sandbox and the bridge as ✅, ✏️ or ⚠️ in `docs/research/book/fact-check-running-an-agent-in-a-browser.md`, and run `pnpm fact-check-logs --write`.
 - [ ] Re-read the two research reports in full for the model numbers: 94 and 81 of 95, the 0.6B result, the six models' scores, and the native-format screen of 13 of 19 and 6 of 19.
 - [ ] Check the claim that the bridge was built around Qwen3 against `apps/manual/spikes/tool-calling/` and the git history, and state the finding. The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first.
 - [ ] Replace the sample envelope with one from a recorded run.
@@ -61,13 +61,13 @@ L15a's blog tests cover the build. The fact-check log is checked by `scripts/ci/
 
 ## Docs to update
 
-The plan's todo table, and `AGENTS.md`'s `docs/research/` entry if the log lands beside the research reports.
+The plan's todo table, and `AGENTS.md`'s `docs/research/book/` entry, which lists each report and its log.
 
 ## Risks and open questions
 
 - The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later release may change the `tools` result, so the post says "as of November 2026".
 - The post names models and a Hugging Face host. The licence of each model the post names should be stated as the research report states it, and the owner dropped three models over licence terms, so the post lists only the models it measured.
-- Whether the post should go out before the owner has run the playground's Playwright checks, which have never run in this environment.
+- Whether the post should go out before `check:playground-picker` and `check:playground-panel` pass again. They fail on `main` after #537, as [T81e](../done/T81e-ai-sdk-agents-langchain-local-model.md) records.
 
 ## Definition of done
 
