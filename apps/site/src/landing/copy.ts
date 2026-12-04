@@ -9,14 +9,19 @@ const docs = "https://docs.buildanagent.fyi";
 
 export const copy = {
   brand: SITE_CHROME.sites.site.name,
-  nav: siteChromeLinks("site", { selfHref: "/" }).map(({ label, href }) => ({ label, href })),
+  nav: siteChromeLinks("site", { selfHref: "/", blogHref: "/blog/" }).map(
+    ({ label, href }) => ({ label, href }),
+  ),
   hero: {
     eyebrow: "Agent toolkit · alpha",
     headlineBefore: "An agent is three layers.",
     headlineEmphasis: "See how each one works.",
     lead: "Build An Agent names them the gateway, the loop and the harness. Each is a small TypeScript package, and the manual explains the ideas behind each one.",
     primary: { label: "Read the docs", href: "https://docs.buildanagent.fyi" },
-    secondary: { label: "Open the manual", href: "https://manual.buildanagent.fyi" },
+    secondary: {
+      label: "Open the manual",
+      href: "https://manual.buildanagent.fyi",
+    },
     install: {
       label: "Install the alpha",
       command: "pnpm add @buildanagent/sdk@alpha @buildanagent/gateway@alpha",
@@ -57,8 +62,16 @@ export const copy = {
   packages: {
     heading: "Six packages, one job each",
     items: [
-      { name: "@buildanagent/gateway", summary: "Calls models and prices each call.", href: "/packages/gateway/" },
-      { name: "@buildanagent/sdk", summary: "Runs the loop.", href: "/packages/sdk/" },
+      {
+        name: "@buildanagent/gateway",
+        summary: "Calls models and prices each call.",
+        href: "/packages/gateway/",
+      },
+      {
+        name: "@buildanagent/sdk",
+        summary: "Runs the loop.",
+        href: "/packages/sdk/",
+      },
       {
         name: "@buildanagent/harness",
         summary: "Keeps sessions and runs tools.",
@@ -81,5 +94,8 @@ export const copy = {
       },
     ],
   },
-  footer: ["Every release is an alpha. Install it with the alpha tag.", "Source is on GitHub."],
+  footer: [
+    "Every release is an alpha. Install it with the alpha tag.",
+    "Source is on GitHub.",
+  ],
 } as const;

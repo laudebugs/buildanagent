@@ -31,7 +31,8 @@ a {
 .wrap {
   max-width: 70rem;
   margin: 0 auto;
-  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  padding-inline: max(16px, env(safe-area-inset-left, 0px))
+    max(16px, env(safe-area-inset-right, 0px));
 }
 
 @media (min-width: 760px) {
@@ -436,4 +437,36 @@ body.landing {
   color: var(--soft);
   font-size: 14px;
   line-height: 1.5;
+}
+
+/* ---- Blog ---- */
+
+body.page .lead {
+  color: var(--color-text-soft);
+  font-size: var(--size-lede);
+}
+
+body.page .post-meta {
+  margin: 0 0 16px;
+  color: var(--color-text-muted);
+  font: var(--size-note) / 1.4 var(--font-code);
+}
+
+body.page .post-list {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.page .post-list li {
+  padding-block: 20px;
+  border-top: 1px solid var(--color-rule);
+}
+
+body.page .post-list h2 {
+  margin: 0 0 4px;
+}
+
+body.page .post-list p:last-child {
+  margin: 0;
 }

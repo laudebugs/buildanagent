@@ -1,0 +1,43 @@
+---
+// The blog's index: every post under src/pages/blog/, newest first, each with its title, date and description.
+import Base from "../../layouts/Base.astro";
+import { displayDate, isoDate, type PostFrontmatter } from "../../blog/post.js";
+
+interface Post {
+  url: string;
+  frontmatter: PostFrontmatter;
+}
+
+const TITLE = "Blog";
+const DESCRIPTION = "Notes on building agents and working with large language models.";
+const modules = import.meta.glob<Post>("./*.md", { eager: true });
+const posts = Object.values(modules).sort((a, b) =>
+  isoDate(b.frontmatter.date).localeCompare(isoDate(a.frontmatter.date)),
+);
+---
+
+<Base title={`${TITLE} · Build An Agent`} description={DESCRIPTION} bodyClass="page">
+  <main>
+    <h1>{TITLE}</h1>
+    <p class="lead">{DESCRIPTION}</p>
+    {
+      posts.length === 0 ? (
+        <p>No posts yet.</p>
+      ) : (
+        <ol class="post-list">
+          {posts.map((post) => (
+            <li>
+              <h2>
+                <a href={`${post.url}/`}>{post.frontmatter.title}</a>
+              </h2>
+              <p class="post-meta">
+                <time datetime={isoDate(post.frontmatter.date)}>{displayDate(post.frontmatter.date)}</time>
+              </p>
+              <p>{post.frontmatter.description}</p>
+            </li>
+          ))}
+        </ol>
+      )
+    }
+  </main>
+</Base>

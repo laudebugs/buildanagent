@@ -9,6 +9,9 @@ import { promisify } from "node:util";
 /** The app's folder. */
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
+/** The posts the tests build into the blog, so the live site shows no placeholder (copied in by test/global-build.ts). */
+export const FIXTURE_POSTS = join(ROOT, "test/fixtures/blog");
+
 function nearestBin(name: string): string {
   for (let dir = ROOT; dir !== dirname(dir); dir = dirname(dir)) {
     const bin = join(dir, "node_modules", ".bin", name);
@@ -30,7 +33,10 @@ export async function buildSite(): Promise<string> {
     ASTRO_TELEMETRY_DISABLED: "1",
   };
   try {
-    await promisify(execFile)(nearestBin("astro"), ["build", "--outDir", out], { cwd: ROOT, env });
+    await promisify(execFile)(nearestBin("astro"), ["build", "--outDir", out], {
+      cwd: ROOT,
+      env,
+    });
     return out;
   } catch (error) {
     // A failed build leaves nothing for the caller to remove, so clean up here.

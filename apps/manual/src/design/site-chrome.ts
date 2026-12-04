@@ -6,7 +6,7 @@ import raw from "./site-chrome.json" with { type: "json" };
 export type SiteId = "docs" | "manual" | "site";
 
 /** One header link entry in canonical order. */
-export type SiteChromeLinkId = SiteId | "github";
+export type SiteChromeLinkId = SiteId | "blog" | "github";
 
 /** One link in the shared cross-site header. */
 export interface SiteChromeLink {
@@ -48,14 +48,17 @@ export const SITE_CHROME: SiteChrome = raw as SiteChrome;
 export interface SiteChromeLinksOptions {
   /** Override the current site's href (for example `"/"` on `apps/site` or `apps/manual`). */
   readonly selfHref?: string;
+  /** Override the Blog link's href, so a page on the site itself links to `"/blog/"` and not to the absolute URL. */
+  readonly blogHref?: string;
 }
 
-/** Returns the four shared header links in order, marking `currentSite` with `current: true`. */
+/** Returns the five shared header links in order, marking `currentSite` with `current: true`. */
 export function siteChromeLinks(
   currentSite: SiteId,
   options: SiteChromeLinksOptions = {},
 ): readonly ResolvedChromeLink[] {
   return SITE_CHROME.links.map((link) => {
+    if (link.id === "blog") return { id: link.id, label: link.label, href: options.blogHref ?? link.href };
     if (link.id !== currentSite) return { id: link.id, label: link.label, href: link.href };
     return {
       id: link.id,

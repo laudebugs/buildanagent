@@ -175,7 +175,7 @@ The sub-todos, with their dependencies, sizes and models, are in the table in [L
 
 #### One shared header source (L12p)
 
-The owner asked for one header with links across the book, the docs and the site (Docs, Manual, Site, GitHub) and a consistent mark and wordmark per site. The three apps use different markup (Starlight overrides in the docs, Astro layouts in the book and the site), so they share data, not components: the links, each site's wordmark text and the mark's SVG.
+The owner asked for one header with links across the book, the docs and the site (Docs, Manual, Site, GitHub, and from L15a a Blog link to `buildanagent.fyi/blog/`) and a consistent mark and wordmark per site. The three apps use different markup (Starlight overrides in the docs, Astro layouts in the book and the site), so they share data, not components: the links, each site's wordmark text and the mark's SVG.
 
 **Recommendation: a data file exported from `apps/manual`, through the same `exports` pattern as the tokens.** L12a already gives the manual `exports` and makes the docs depend on `@buildanagent/manual` with `workspace:*`. L12p adds a `./site-chrome` export (a JSON file with a shape test). `apps/site` already depends on the manual by `workspace:*`, since the landing page reads the tokens through the L12a export. Each app keeps its own header markup and a test that the rendered header holds every link. Three repository facts make this the smallest option. The dependency-cruiser check runs on `packages/` only, so an app that imports another app by name breaks no rule. knip ignores `apps/*`. Nothing reaches npm, because the manual is private. A new `packages/site-chrome` would join the cruiser, knip, the TSDoc check and the changeset config to carry a file of about fifteen lines. Choose it only if a fourth consumer appears or the data needs code that the book's build should not carry. Either way the dependency points one way, from the docs and the site to the manual, so no cycle forms.
 
@@ -232,7 +232,7 @@ Round L runs beside Round B. L9 to L11 (added 2026-11-22) extend it to the proto
 | [L12m](../todos/done/L12m-docs-csp.md) | A Content Security Policy for the docs in `public/_headers`, derived from the built pages, with script hashes, an exception for `style=` attributes and a 1,900-character line limit | L12b, L12l | S to M |
 | [L13](../todos/done/L13-landing-page.md) | The landing page of `apps/site`: the owner's figure-first design with the book's tokens, a scripted figure and a fact-checked copy | L7 | L |
 | [L14](../todos/done/L14-favicons.md) | The site's favicon on the manual and the docs, with a test in each app | L13 | S |
-| [L15a](../todos/ready/L15a-blog-section.md) | A blog on `apps/site` at `/blog/`, for writing about LLMs and agents: an index, a post layout and build tests | None | M |
+| [L15a](../todos/done/L15a-blog-section.md) | A blog on `apps/site` at `/blog/`, for writing about LLMs and agents: an index, a post layout and build tests | None | M |
 | [L15b](../todos/ready/L15b-article-running-an-agent-in-a-browser.md) | The blog's first article, on running an agent in a browser: five conjectures, each tested against the 2026-11-29 small-model measurements | L15a | M |
 
 B20's README type-checking, `llms.txt`, `defaultsHash` and second export diff stay in B20; its revision moves the docs site and the first export diff here.
