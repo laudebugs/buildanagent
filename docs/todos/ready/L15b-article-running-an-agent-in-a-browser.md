@@ -15,7 +15,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 ## Context
 
-- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. It is committed on the branch `draft/running-an-agent-in-a-browser` at `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`, and the first commit of this todo takes it with `git checkout draft/running-an-agent-in-a-browser -- apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. The first commit of this todo adds it at the same path. It states every number from the research reports below and cites none yet.
+- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. It is not in the repository yet: the owner holds it, and supplies it when this todo is claimed. Until then it exists as `DRAFT-running-an-agent-in-a-browser.md` in the owner's `L15` worktree. The first commit of this todo adds it at the same path. It states every number from the research reports below and cites none yet.
 - [`docs/research/book/tool-calling-on-small-browser-models.md`](../../research/book/tool-calling-on-small-browser-models.md): T81a's measurement of Qwen3 0.6B, 1.7B and 4B, the pass rule, the failure modes and the memory guard. Source of the model table.
 - [`docs/research/book/more-small-models-for-the-playground.md`](../../research/book/more-small-models-for-the-playground.md): T81f's six more models, their tool-call formats, T81h's native-format test and T81i's Hermes bridge. Source of the confound section.
 - [`docs/research/book/browser-playground.md`](../../research/book/browser-playground.md): the choice of WebLLM, WebGPU support and hosting.
