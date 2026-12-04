@@ -11,11 +11,11 @@
 
 ## Goal
 
-Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the playground in the manual runs an agent loop against a model in the reader's browser tab, with no server. It reads as a discovery: the article states five conjectures, tests each one and reports which survived. The owner asked for it on 2026-12-04. The five conjectures answer these questions: what it takes to run a model in a browser with no server; whether a small model can drive an agent loop; which tests pick the model; how to isolate it; and why to go beyond a scripted model. The article must also disclose the confound: we built the bridge around Qwen3's format, so Qwen3's scores may reflect the bridge and not the model.
+Publish the blog's first article at `buildanagent.fyi/blog/`, titled "Can a Browser Tab Run an Agent Loop?". It tells how the playground in the manual runs an agent loop against a model in the reader's browser tab, with no server. It opens with three questions and answers them in turn: what it takes to run a model in a browser with no server; whether a small model can drive an agent loop and which tests pick the model; and how to keep the model away from the code that calls it. The owner asked for it on 2026-12-04. The article must also disclose the confound: we built the bridge around Qwen3's format, so Qwen3's scores may reflect the bridge and not the model.
 
 ## Context
 
-- The first draft, written 2026-12-04 with the owner in a Claude Code session, is the starting point. The owner holds it and supplies it when this todo is claimed; it is not in the repository yet. The first commit of this todo adds it as `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`. The draft states every number from the research reports below and cites none yet.
+- The owner's draft, written 2026-12-04 in a Claude Doc and edited heavily by the owner, is the starting point; the owner supplied it when this todo was claimed. This todo adds it as `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`, keeping the owner's wording and fixing only grammar, garbles and facts. The draft states every number from the research reports below and cites none yet.
 - [`docs/research/book/tool-calling-on-small-browser-models.md`](../../research/book/tool-calling-on-small-browser-models.md): T81a's measurement of Qwen3 0.6B, 1.7B and 4B, the pass rule, the failure modes and the memory guard. Source of the model table.
 - [`docs/research/book/more-small-models-for-the-playground.md`](../../research/book/more-small-models-for-the-playground.md): T81f's six more models, their tool-call formats, T81h's native-format test and T81i's Hermes bridge. Source of the confound section.
 - [`docs/research/book/browser-playground.md`](../../research/book/browser-playground.md): the choice of WebLLM, WebGPU support and hosting.
@@ -28,6 +28,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 
 - Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`.
 - Replace the draft's illustrative tool-call envelope with a real one from [`docs/research/book/tool-calling-spike-run/results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl).
+- Four figures in the manual's style, drawn with the manual's `svgkit` and placed with the docs' `::figure` directive, which the blog now shares.
 - Add links from the article to the manual's playground and to the research reports, and add the article's front matter. The links are absolute (`https://manual.buildanagent.fyi/...` and `https://github.com/laudebugs/buildanagent/blob/main/...`), because a relative link resolves against `/blog/<slug>/`.
 
 **Out of scope** (and which todo covers it)
@@ -44,7 +45,9 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] Run `pnpm fact-check-logs --write`.
 - [ ] Re-read the two research reports in full for every model number the draft uses: Qwen3 1.7B at 94 of 95 runs and 4B at 81 of 95, Qwen3 0.6B at 2 of 95 (all in `tool-calling-on-small-browser-models.md`); the six other models' scores, and the native-format screen with MiniCPM5 2B at 13 of 19 and Qwen3.5 2B at 6 of 19 (in `more-small-models-for-the-playground.md`).
 - [ ] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
-- [ ] Replace the sample envelope with one from a recorded run.
+- [ ] Replace the sample envelope with one from a recorded run, and make the code blocks match what the playground sends.
+- [ ] Draw the four figures with `svgkit` in `apps/site/figures/blog/`, and place them with the `::figure` directive.
+- [ ] Keep every code block to five lines, because the blog cannot show an example file, and test it.
 - [ ] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](../done/L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
 
 ## Acceptance criteria
@@ -70,7 +73,7 @@ The plan's todo table.
 - The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later WebLLM release may add Qwen3 to the models its `tools` parameter accepts. That would remove the bridge's reason to exist, so the post says "as of November 2026".
 - The post must state each named model's licence as the research report does. The post names only models the research reports measured. The owner dropped three models over licence terms, and the post must not name them.
 - Should the post go out before `check:playground-picker` and `check:playground-panel` pass again? Both fail on `main` since #537 ([T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md)). The owner decides.
-- The owner confirmed the title ("Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested") and the date (2026-12-04) on 2026-12-04. The title also appears in the plan's table row.
+- The owner confirmed the title ("Can a Browser Tab Run an Agent Loop?") and the date (2026-12-04) on 2026-12-04. The owner dropped an earlier subtitle the same day.
 
 ## Definition of done
 
