@@ -40,11 +40,11 @@ describe("the reading settings", () => {
 
   test("map every pairing and size onto the site's own type tokens", () => {
     for (const id of PAIRINGS.filter((each) => each !== "book")) {
-      assert.match(css, new RegExp(`:root\\[data-reading-font=["]?${id}["]?\\]\\{[^}]*--font-body:`), id);
-      assert.match(css, new RegExp(`:root\\[data-reading-font=["]?${id}["]?\\]\\{[^}]*--font-display:`), id);
+      assert.match(css, new RegExp(`:root\\[data-reading-font="?${id}"?\\]\\{[^}]*--font-body:`), id);
+      assert.match(css, new RegExp(`:root\\[data-reading-font="?${id}"?\\]\\{[^}]*--font-display:`), id);
     }
     for (const size of SIZES.filter((each) => each !== "100")) {
-      assert.match(css, new RegExp(`:root\\[data-reading-size=["]?${size}["]?\\]`), size);
+      assert.match(css, new RegExp(`:root\\[data-reading-size="?${size}"?\\]`), size);
     }
     // The reading rules come after the site's tokens, or the default faces would win.
     assert.ok(css.indexOf("data-reading-font") > css.indexOf("--font-body"), "reading.css follows tokens.css");
@@ -52,6 +52,7 @@ describe("the reading settings", () => {
 
   test("leave the code font and the headings' weight to the tokens", () => {
     assert.doesNotMatch(css, /data-reading-font[^}]*--font-code/);
+    // The build minifies the CSS, so a heading's `font` shorthand has no space after the colon.
     assert.doesNotMatch(css, /font:400 [^;}]*var\(--font-display\)/, "a heading keeps a fixed weight");
     assert.match(css, /var\(--weight-display\)[^;}]*var\(--font-display\)/);
   });

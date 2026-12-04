@@ -57,7 +57,7 @@ The owner asked on 2026-12-04 for a way to switch fonts on the site, as on the m
 
 ## Tests
 
-`apps/site/test/reading.test.ts` builds on the site's existing build. The landing test's font check covers the new folders.
+`apps/site/test/reading.test.ts` builds on the site's existing build. `apps/site/test/landing.test.ts` already checks that every file under `public/fonts` is byte-identical to the manual's, so it covers the new folders.
 
 ## Docs to update
 
@@ -66,7 +66,7 @@ The plan's todo table, `THIRD-PARTY-NOTICES.md`, `LICENSE`, the fact-check log a
 ## Risks and open questions
 
 - The sites are on different origins, so a choice stored under `manual-reading-font` and `manual-reading-size` is not shared between `buildanagent.fyi` and `manual.buildanagent.fyi`. The panel says only "Saved on this device".
-- The site's font folder grows by about 370 KB, well under Cloudflare's 25 MiB limit on one asset; no file nears it. Each font loads only when the reader picks its pairing.
+- The site's font folder grows by about 370 KB, well under Cloudflare's 25 MiB limit on one asset; no file nears it. A pairing's fonts load only when the reader picks it, except Book's two upright files, which every page's `<head>` preloads.
 - The early script preloads the default pairing's two files, which the site's `<head>` already preloads. The browser fetches each once.
 - PR #586 may need a merge of main after either PR lands: both change files in `apps/site`.
 

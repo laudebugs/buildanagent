@@ -51,7 +51,8 @@ const PRELOAD = ["/fonts/instrument-serif/instrument-serif-regular.woff2", "/fon
       <slot />
       <SiteFooter />
     </div>
-    <!-- Runs the reading settings panel. Astro bundles it, with the modules it imports, into one file under /_astro/. -->
+    <!-- Runs the reading settings panel. Unlike the scripts in the head it is bundled, not inline, because it imports
+         other modules, which a script served as a plain file could not reach. -->
     <script>
       import "@buildanagent/manual/scripts/reading-panel.js";
     </script>
