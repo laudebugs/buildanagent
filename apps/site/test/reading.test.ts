@@ -81,18 +81,15 @@ describe("the reading scripts", () => {
     const script = readAsset(early);
     assert.match(script, /"manual-reading-font"/);
     assert.match(script, /"manual-reading-size"/);
-    for (const route of ROUTES) {
-      assert.match(
-        htmlOf(route),
-        /<script type="module" src="\/_astro\/[^"]+\.js"><\/script>/,
-        `${route} loads the panel`,
-      );
-    }
-    const panel = assetNames
+    // Astro bundles the panel script with its imports into one file; the popover script is a module too, so find the
+    // panel's by its content and look for that file on every page.
+    const bundle = assetNames
       .filter((name) => name.endsWith(".js"))
-      .map(readAsset)
-      .join("\n");
-    assert.match(panel, /data-reading-panel/);
+      .find((name) => readAsset(name).includes("data-reading-panel"));
+    assert.ok(bundle, "the panel script is built");
+    for (const route of ROUTES) {
+      assert.ok(htmlOf(route).includes(`src="/_astro/${bundle}"`), `${route} loads the panel script`);
+    }
   });
 });
 
