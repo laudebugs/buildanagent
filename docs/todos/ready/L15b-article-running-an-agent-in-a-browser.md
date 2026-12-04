@@ -29,7 +29,6 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - Fact-check the draft section by section against its sources, in a log with row ids `L15b-<n>`.
 - Replace the draft's illustrative tool-call envelope with a real one from [`docs/research/book/tool-calling-spike-run/results.jsonl`](../../research/book/tool-calling-spike-run/results.jsonl).
 - Add links from the article to the manual's playground and to the research reports, and add the article's front matter. The links are absolute (`https://manual.buildanagent.fyi/...` and `https://github.com/laudebugs/buildanagent/blob/main/...`), because a relative link resolves against `/blog/<slug>/`.
-- Add a link to `/blog/` from the site's landing page or footer, unless the owner puts it in the shared header (see [L15a](L15a-blog-section.md)).
 
 **Out of scope** (and which todo covers it)
 
@@ -46,12 +45,11 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] Re-read the two research reports in full for every model number the draft uses: Qwen3 1.7B at 94 of 95 runs and 4B at 81 of 95, Qwen3 0.6B at 2 of 95 (all in `tool-calling-on-small-browser-models.md`); the six other models' scores, and the native-format screen with MiniCPM5 2B at 13 of 19 and Qwen3.5 2B at 6 of 19 (in `more-small-models-for-the-playground.md`).
 - [ ] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
 - [ ] Replace the sample envelope with one from a recorded run.
-- [ ] Confirm the draft's title ("Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested") and its date (2026-12-04) with the owner.
-- [ ] Link `/blog/` from the site's landing page or footer, re-run `apps/site/test/landing.test.ts`, and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
+- [ ] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
 
 ## Acceptance criteria
 
-- [ ] The landing tests pass with the new link, and the landing log has a row for each new claim
+- [ ] The landing tests pass with the header link, and the landing log has a row for each new claim
 - [ ] The post builds in `apps/site`, passes the docs-writing checks and appears first in the blog index
 - [ ] Every number in the post has a row in the fact-check log, and no row is ⚠️ without a stated reason
 - [ ] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
@@ -72,7 +70,7 @@ The plan's todo table.
 - The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later WebLLM release may add Qwen3 to the models its `tools` parameter accepts. That would remove the bridge's reason to exist, so the post says "as of November 2026".
 - The post must state each named model's licence as the research report does. The post names only models the research reports measured. The owner dropped three models over licence terms, and the post must not name them.
 - Should the post go out before `check:playground-picker` and `check:playground-panel` pass again? Both fail on `main` since #537 ([T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md)). The owner decides.
-- Is "Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested" the title, and is 2026-12-04 the date? The owner decides. The title also appears in the plan's table row.
+- The owner confirmed the title ("Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested") and the date (2026-12-04) on 2026-12-04. The title also appears in the plan's table row.
 
 ## Definition of done
 

@@ -25,6 +25,7 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 **In scope**
 
 - `/blog/`: an index page listing posts newest first, each with its title, date and description.
+- A "Blog" link in the shared header (`@buildanagent/manual/site-chrome`, [L12p](../done/L12p-shared-header-source.md)). The owner answered yes on 2026-12-04, so the link shows on the manual, the docs and the site, and each app's header tests change with it.
 - A post layout: title, date, description, reading time and the shared header and footer, in the design tokens `apps/site` already uses (`src/styles/tokens.css`).
 - One Markdown file per post under `apps/site/src/pages/blog/`, with front matter that the test checks (`title`, `description`, `date`).
 - A test that builds the site from a fixture post.
@@ -39,13 +40,13 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 - The first article: [L15b](L15b-article-running-an-agent-in-a-browser.md).
 - An RSS feed, tags, comments and search. Add them when a second post exists.
-- Changing the shared header: it stays as it is unless the owner answers yes to the first open question below.
 - A content security policy for the site: a separate todo, modelled on L12m, if the owner wants one.
 
 ## Tasks
 
 - [ ] Read how `site.test.ts` builds the site and what it checks, then add the blog's checks beside them.
 - [ ] Add the post layout and the index page.
+- [ ] Add the "Blog" link to the shared header source, and update the header tests in the manual, the docs and the site.
 - [ ] Give the tests a fixture post that `global-build.ts` copies in and removes, so the live site shows no placeholder.
 - [ ] Add the tests.
 - [ ] Update the docs listed under Docs to update.
@@ -56,6 +57,7 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 - [ ] `apps/site` builds `/blog/`, which lists every post, newest first, and shows the line "No posts yet." when it has none
 - [ ] The test fails on a post that links by a relative or repository path
+- [ ] The header of the manual, the docs and the site links to `/blog/`, and each app's header test checks it
 - [ ] The docs listed under Docs to update name the blog
 - [ ] A post page shows its title, date, description and reading time
 - [ ] The tests fail on a missing front-matter field, a future date and a broken link
@@ -72,8 +74,8 @@ The plan's todo table. Also the `site/` sentence in `AGENTS.md`'s `apps/` bullet
 
 ## Risks and open questions
 
-- Should the shared header gain a "Blog" link? It reads from one source that the manual and the docs also use, so the link would show on all three sites. The owner decides. Until then, nothing links to `/blog/` from this todo. [L15b](L15b-article-running-an-agent-in-a-browser.md) adds a link from the landing page or footer, which only `apps/site` uses, once the first post exists.
-- Merging this todo deploys an empty `/blog/` to production, where nothing links to it. L15b is the next pull request after this one.
+- The shared header link shows on three sites, so the manual's and the docs' header tests and their deploy checks must accept it.
+- Merging this todo deploys a "Blog" link to an empty `/blog/` on production. L15b is the next pull request after this one.
 - With no content security policy (see Context), highlighted code blocks need no exception today. A later policy would have to allow the highlighting the site uses.
 - A post that quotes a measurement goes stale, so each post carries a date and says what it measured.
 
