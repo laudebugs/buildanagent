@@ -39,7 +39,7 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 - The first article: [L15b](L15b-article-running-an-agent-in-a-browser.md).
 - An RSS feed, tags, comments and search. Add them when a second post exists.
-- Changing the shared header: it stays as it is unless the owner answers the first open question below.
+- Changing the shared header: it stays as it is unless the owner answers yes to the first open question below.
 - A content security policy for the site: a separate todo, modelled on L12m, if the owner wants one.
 
 ## Tasks

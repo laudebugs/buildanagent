@@ -57,7 +57,7 @@ Publish the blog's first article at `buildanagent.fyi/blog/`. It tells how the p
 - [ ] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
 - [ ] Every link in the post is absolute and resolves
 - [ ] Every code block matches what the playground sends, and every block longer than five lines comes from a tested example file ([docs-writing.md](../../guidelines/docs-writing.md))
-- [ ] The post ends on a conclusion and a call to try a listing in the playground, not on a caveat
+- [ ] The post ends on a conclusion and a call to run an example in the playground, not on a caveat
 
 ## Tests
 
@@ -69,8 +69,8 @@ The plan's todo table.
 
 ## Risks and open questions
 
-- The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later WebLLM release may add Qwen3 to the models its `tools` parameter accepts, which would change the bridge's reason to exist, so the post says "as of November 2026".
-- The post must state each named model's licence as the research report does. The owner dropped three models over licence terms, so the post names only models it measured.
+- The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later WebLLM release may add Qwen3 to the models its `tools` parameter accepts. That would remove the bridge's reason to exist, so the post says "as of November 2026".
+- The post must state each named model's licence as the research report does. The post names only models the research reports measured. The owner dropped three models over licence terms, and the post must not name them.
 - Should the post go out before `check:playground-picker` and `check:playground-panel` pass again? Both fail on `main` since #537 ([T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md)). The owner decides.
 - Is "Can a Browser Tab Run an Agent Loop? Five Conjectures, Tested" the title, and is 2026-12-04 the date? The owner decides. The title also appears in the plan's table row.
 
