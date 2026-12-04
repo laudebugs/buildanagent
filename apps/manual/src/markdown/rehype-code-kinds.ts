@@ -24,17 +24,26 @@ function textOf(node: Element | ElementContent): string {
 }
 
 /** The element for one token: a span with the kind's class, or plain text for a token with no kind. */
-function nodeOf(token: CodeToken): ElementContent {
+function tokenNode(token: CodeToken): ElementContent {
   const text: ElementContent = { type: "text", value: token.text };
   if (token.kind === undefined) return text;
   return { type: "element", tagName: "span", properties: { className: [`tok-${token.kind}`] }, children: [text] };
 }
 
-/** Whether a `<pre>` holds one `<code>` element, which is how a fence reaches the rehype stage. */
+/** The `<code>` element of a `<pre>` that holds only that element, which is how a fence reaches the rehype stage. */
 function codeOf(pre: Element): Element | undefined {
   const [only] = pre.children;
   return pre.children.length === 1 && only?.type === "element" && only.tagName === "code" ? only : undefined;
 }
+
+/** A fence that names a language: its `<code>` element and the language. */
+function fenceOf(pre: Element): { code: Element; lang: string } | undefined {
+  const code = codeOf(pre);
+  const lang = code === undefined ? undefined : languageOf(code);
+  return code === undefined || lang === undefined ? undefined : { code, lang };
+}
+
+const NEWLINE: ElementContent = { type: "text", value: "\n" };
 
 /**
  * A rehype plugin that replaces the text of each fence that names a language with the book's token spans. A fence with
@@ -44,15 +53,15 @@ export function rehypeCodeKinds() {
   return async (tree: Root): Promise<void> => {
     const fences: { code: Element; lang: string }[] = [];
     visit(tree, "element", (node) => {
-      const code = node.tagName === "pre" ? codeOf(node) : undefined;
-      const lang = code === undefined ? undefined : languageOf(code);
-      if (code !== undefined && lang !== undefined) fences.push({ code, lang });
+      const fence = node.tagName === "pre" ? fenceOf(node) : undefined;
+      if (fence !== undefined) fences.push(fence);
     });
     for (const { code, lang } of fences) {
+      // remark-rehype ends a fence's text with a newline; dropping it keeps the last line from showing an empty one.
       const lines = await highlightInline(textOf(code).replace(/\n$/, ""), lang);
-      code.children = lines.flatMap((line, index): ElementContent[] => [
-        ...(index === 0 ? [] : [{ type: "text", value: "\n" } as const]),
-        ...line.tokens.map(nodeOf),
+      code.children = lines.flatMap((line, index) => [
+        ...(index === 0 ? [] : [NEWLINE]),
+        ...line.tokens.map(tokenNode),
       ]);
     }
   };

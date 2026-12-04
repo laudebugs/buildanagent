@@ -18,8 +18,8 @@
   color: var(--panel-terracotta);
 }
 
-/* The five kinds that joined keyword, string and comment on 2026-11-29 (the owner, after Lamina PDF's editor), so each
-   part of a line has its own colour. Punctuation takes the comment colour without the italic. */
+/* The five kinds beyond keyword, string and comment, so each part of a line has its own colour.
+   Punctuation takes the comment colour without the italic. */
 .tok-function {
   color: var(--panel-function);
 }
