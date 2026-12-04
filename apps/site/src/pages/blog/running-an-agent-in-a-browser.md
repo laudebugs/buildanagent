@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/Post.astro
 title: "Can a Browser Tab Run an Agent Loop?"
-description: "We put a small model in a browser tab, with no server, and tested whether it can drive an agent loop. One finished 94 of 95 runs, and six others failed."
+description: "We put a small model in a browser tab, with no server, and tested whether it can drive an agent loop. One finished 94 of 95 runs, and six other small models all failed."
 date: "2026-12-04"
 ---
 
@@ -19,7 +19,7 @@ Second, the browser decides how much the page may store. Chromium and Safari's b
 
 On a device that is low on storage, a browser evicts a whole origin (the website and its saved data) at once. Safari with tracking prevention on deletes script-written data after seven days of browser use in which the reader never interacted with the site. A downloaded model is therefore a convenience that the browser may take back, so a reader should expect to download it again.
 
-Third, nobody knows what a phone's browser will grant. WebLLM's estimate of 1.4 GB for the smallest model, Qwen3 0.6B, says nothing about that. That model also failed our tests, as a later section shows, so phones run the scripted model alone.
+Third, nobody knows what a phone's browser will grant. WebLLM's estimate of 1.4 GB for the smallest model, Qwen3 0.6B, says nothing about how much GPU memory a phone's browser will grant. That model also failed our tests, as a later section shows, so phones run the scripted model alone.
 
 ## We chose WebLLM because it fit three of our four requirements, and we could build the fourth
 
@@ -104,7 +104,7 @@ A grammar is a set of rules for what the output may look like, such as a JSON sc
 
 ::figure[One step of constrained decoding]{id="constrained-decoding" alt="After the output so far, the grammar allows tool_call and answer as the next token, and blocks Sure, I can and toolcall."}
 
-At each step the model proposes tokens and the grammar strikes any that would break the shape. After the opening of a JSON object with a type field, it allows `tool_call` and `answer` and blocks "Sure, I can", which is not valid JSON, and `toolcall`, which is not a known type. Prose or a misspelled type cannot be chosen.
+At each step the model proposes tokens and the grammar strikes any that would break the shape. After the opening of a JSON object with a type field, it allows `tool_call` and `answer` and blocks "Sure, I can" and `toolcall`, because neither is an allowed type. Prose or a misspelled type cannot be chosen.
 
 With a grammar handling the format, what is left for a small model is the choice of the next step. As the next sections show, some small models make that choice well and some do not.
 
@@ -156,7 +156,7 @@ One Apple M1 Pro with 16 GB ran everything on 2026-11-29, with thinking off, a 1
 | Qwen3 1.7B | 94 of 95 (99%) | 2.4 s | 1 tool error |
 | Qwen3 4B | 81 of 95 (85%) | 5.3 s | 9 no tool call, 5 tool errors |
 
-The larger model was the less reliable one. Qwen3 4B failed on three listings. It never called a tool in five runs of one listing and in four of five of another, and in all five runs of a third, a tool refused its actions ("Invalid action: pack item1.").
+Of the two models that passed, the larger was the less reliable one. Qwen3 4B failed on three listings. It never called a tool in five runs of one listing and in four of five of another, and in all five runs of a third, a tool refused its actions ("Invalid action: pack item1.").
 
 Counted strictly, a finished run fails if the example's own gate denied one of its calls, such as closing a ticket without a supervisor. On that count 1.7B finishes 89 of 95 (94%) and 4B finishes 76 of 95 (80%), the most failures the rule allows. Qwen3 1.7B became the default because it is both the more reliable and the faster of the two that passed.
 
@@ -172,7 +172,7 @@ Most failures were one mistake. Of the 410 failed runs, 355 ended with a valid `
 
 We read this as a mismatch of formats. Each model's chat template trains a different tool-call format. Qwen3.5 uses XML tags with no JSON, MiniCPM5 uses `<function>` and `<param>` tags, Ministral uses `[TOOL_CALLS]`, and SmolLM2's template has no tools section at all. WebLLM built the prompt for the six from the conversation template in each build's `mlc-chat-config.json`, not from the model card's template, and all six builds set `use_function_calling` to false.
 
-We tested that reading on the two closest models, with a bridge in each model's own format, and the answer was mixed. The native bridge held each call to its tool's schema with WebLLM's `structural_tag` and left free text open. On a screen of one run for each of 19 listings, MiniCPM5 2B improved from 9 finished runs on the manual bridge's first runs to 13, and Qwen3.5 2B fell from 11 to 6.
+We tested that reading on MiniCPM5 2B and Qwen3.5 2B, the two nearest the pass mark that answered instead of calling, with a bridge in each model's own format, and the answer was mixed. The native bridge held each call to its tool's schema with WebLLM's `structural_tag` and left free text open. On a screen of one run for each of 19 listings, MiniCPM5 2B improved from 9 finished runs on the manual bridge's first runs to 13, and Qwen3.5 2B fell from 11 to 6.
 
 Neither reached the 16 we had set, which is 80% of 19. Format may matter for MiniCPM5 and did not help Qwen3.5. One screen of 19 runs cannot separate MiniCPM5's gain from noise.
 
@@ -192,7 +192,9 @@ A scripted model cannot stand in for a real one. The playground has already show
 
 We fixed each. A listing now runs to its end on a model that never calls a tool, calls a misnamed tool or sends bad arguments, and a check says which step the model skipped. A check that holds only on the scripted model's exact exchange carries a script-only mark, and a local run skips it.
 
-A browser tab can run an agent loop, with limits we can now name. Qwen3 1.7B finished 94 of 95 of the book's tool loops behind a bridge of our own, on one machine on one day. Newer models did worse on our bridge, and we have not yet separated the bridge's bias from the models' faults. To watch one run, open any chapter of the [manual](https://manual.buildanagent.fyi/call-workflow-loop/), press Try it on a listing, and choose Qwen3 1.7B on a computer. The first run downloads about 1 GB, and every run after it starts from the browser's cache.
+A browser tab can run an agent loop, with limits we can now name. Qwen3 1.7B finished 94 of 95 of the book's tool loops behind a bridge of our own, on one machine on one day. Six other models did worse on our bridge, and we have not yet separated the bridge's bias from the models' faults.
+
+To watch one run, open any chapter of the [manual](https://manual.buildanagent.fyi/call-workflow-loop/), press Try it on a listing, and choose Qwen3 1.7B on a computer. The first run downloads about 1 GB, and later runs start from the browser's cache until the browser evicts it.
 
 [^1]: Weights are the numbers a model learned in training. Qwen3 1.7B has about 2 billion of them: its model card says 1.7 billion, and Hugging Face counts 2.03 billion in the files.
 
