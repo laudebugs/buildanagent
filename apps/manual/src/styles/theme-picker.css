@@ -117,7 +117,11 @@
   line-height: 1;
 }
 
+/* Each span paints its own theme's page and text colours: the book's base.css does this for any [data-theme] element,
+   and the site does not load base.css. */
 .theme-panel__sample > span {
+  background-color: var(--color-background);
+  color: var(--color-text);
   display: flex;
   flex: 1 1 50%;
   align-items: center;

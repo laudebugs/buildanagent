@@ -1,6 +1,6 @@
 // Hangs the header's popovers under their own buttons. A panel marked data-popover-anchor and opened by a button
 // (popovertarget) gets the custom property --popover-right: the distance from the window's right edge to the button's
-// right edge. The stylesheet (styles/components.css) right-aligns the panel to the button from that distance and keeps it
+// right edge. The stylesheet (styles/theme-picker.css) right-aligns the panel to the button from that distance and keeps it
 // inside the window. Beside the docked playground the header narrows, so its buttons no longer sit at the window's
 // edge. Without JavaScript the property is unset and the panel stays at the window's right edge.
 //

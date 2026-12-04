@@ -7,6 +7,11 @@
   box-sizing: border-box;
 }
 
+/* The theme script reads the page colour from <html> for the browser's bar, so <html> paints it too. */
+html {
+  background: var(--color-background);
+}
+
 body {
   margin: 0;
   background: var(--color-background);

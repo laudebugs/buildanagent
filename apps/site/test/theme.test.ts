@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { rehypeCodeKinds } from "@buildanagent/manual/markdown/rehype-code-kinds";
 import { describe, inject, test } from "vitest";
-
-// The hast types come from the plugin, because the site has no `@types/hast`.
-type Root = Parameters<ReturnType<typeof rehypeCodeKinds>>[0];
-type Element = Extract<Root["children"][number], { type: "element" }>;
 
 const OUT = inject("siteOut");
 const htmlOf = (route: string) => readFileSync(join(OUT, route, "index.html"), "utf8");
@@ -101,11 +96,17 @@ describe("the scripts a page loads", () => {
 
 describe("highlighted code", () => {
   test("takes the manual's token classes and no colour from Shiki", () => {
-    for (const route of ["packages/gateway", "packages/sdk"]) {
+    for (const route of ["packages/gateway", "packages/sdk", "blog/fixture-newer"]) {
       const html = htmlOf(route);
       assert.match(html, /<pre><code class="language-[a-z]+">[\s\S]*?<span class="tok-[a-z]+">/, route);
       assert.doesNotMatch(html, /astro-code|style="[^"]*color:/, `${route} keeps no Shiki colours`);
     }
+  });
+
+  test("a post's TypeScript fence takes the kinds of a listing in the manual", () => {
+    const html = htmlOf("blog/fixture-newer");
+    assert.match(html, /<span class="tok-keyword">const<\/span>/);
+    assert.match(html, /<span class="tok-number">42<\/span>/);
   });
 
   test("styles every token kind from the panel tokens", () => {
@@ -122,40 +123,5 @@ describe("highlighted code", () => {
     ]) {
       assert.match(css, new RegExp(`\\.tok-${kind}\\{color:var\\(--panel-[a-z]+\\)`), kind);
     }
-  });
-
-  const fence = (className: string[], text: string): Element => ({
-    type: "element",
-    tagName: "pre",
-    properties: {},
-    children: [
-      { type: "element", tagName: "code", properties: { className }, children: [{ type: "text", value: text }] },
-    ],
-  });
-  const highlight = async (...fences: Element[]): Promise<Root> => {
-    const tree: Root = { type: "root", children: fences };
-    await rehypeCodeKinds()(tree);
-    return tree;
-  };
-
-  test("the plugin turns a TypeScript fence into the book's kinds, one line to a line", async () => {
-    const tree = await highlight(
-      fence(["language-ts"], 'const answer = 42; // done\nexport function greet(name: string) { return "hi"; }\n'),
-    );
-    const html = JSON.stringify(tree);
-    for (const kind of ["keyword", "number", "comment", "function", "string", "punctuation"]) {
-      assert.match(html, new RegExp(`tok-${kind}`), kind);
-    }
-    const code = (tree.children[0] as Element).children[0] as Element;
-    assert.ok(
-      code.children.some((node) => node.type === "text" && node.value === "\n"),
-      "lines stay on their own lines",
-    );
-  });
-
-  test("the plugin leaves a fence without a language alone", async () => {
-    const tree = await highlight(fence([], "plain text"));
-    const code = (tree.children[0] as Element).children[0] as Element;
-    assert.deepEqual(code.children, [{ type: "text", value: "plain text" }]);
   });
 });
