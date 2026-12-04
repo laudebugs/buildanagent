@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `L15b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-12-04) |
 | Depends on | [L15a](../done/L15a-blog-section.md) |
@@ -39,26 +39,26 @@ Publish the blog's first article at `buildanagent.fyi/blog/`, titled "Can a Brow
 
 ## Tasks
 
-- [ ] Add the draft at its path above and make L15a's build checks pass on it.
-- [ ] Create `docs/plans/reviews/fact-check-running-an-agent-in-a-browser.md`, beside `fact-check-landing-page.md`. `scripts/ci/fact-check-log.mjs` reads that folder.
-- [ ] Fact-check each section before the next is edited. Give every number and every claim about WebLLM, the sandbox and the bridge one row, marked ✅ confirmed, ✏️ corrected or ⚠️ unverified.
-- [ ] Run `pnpm fact-check-logs --write`.
-- [ ] Re-read the two research reports in full for every model number the draft uses: Qwen3 1.7B at 94 of 95 runs and 4B at 81 of 95, Qwen3 0.6B at 2 of 95 (all in `tool-calling-on-small-browser-models.md`); the six other models' scores, and the native-format screen with MiniCPM5 2B at 13 of 19 and Qwen3.5 2B at 6 of 19 (in `more-small-models-for-the-playground.md`).
-- [ ] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
-- [ ] Replace the sample envelope with one from a recorded run, and make the code blocks match what the playground sends.
-- [ ] Draw the four figures with `svgkit` in `apps/site/figures/blog/`, and place them with the `::figure` directive.
-- [ ] Keep every code block to five lines, because the blog cannot show an example file, and test it.
-- [ ] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](../done/L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
+- [x] Add the draft at its path above and make L15a's build checks pass on it.
+- [x] Create `docs/plans/reviews/fact-check-running-an-agent-in-a-browser.md`, beside `fact-check-landing-page.md`. `scripts/ci/fact-check-log.mjs` reads that folder.
+- [x] Fact-check each section before the next is edited. Give every number and every claim about WebLLM, the sandbox and the bridge one row, marked ✅ confirmed, ✏️ corrected or ⚠️ unverified.
+- [x] Run `pnpm fact-check-logs --write`.
+- [x] Re-read the two research reports in full for every model number the draft uses: Qwen3 1.7B at 94 of 95 runs and 4B at 81 of 95, Qwen3 0.6B at 2 of 95 (all in `tool-calling-on-small-browser-models.md`); the six other models' scores, and the native-format screen with MiniCPM5 2B at 13 of 19 and Qwen3.5 2B at 6 of 19 (in `more-small-models-for-the-playground.md`).
+- [x] The draft says the bridge borrows Qwen3's tool-result wrapping and that Qwen3 was measured first. Check both against `apps/manual/spikes/tool-calling/` and the git history, and record the result as a row in the fact-check log.
+- [x] Replace the sample envelope with one from a recorded run, and make the code blocks match what the playground sends.
+- [x] Draw the four figures with `svgkit` in `apps/site/figures/blog/`, and place them with the `::figure` directive.
+- [x] Keep every code block to five lines, because the blog cannot show an example file, and test it.
+- [x] Re-run `apps/site/test/landing.test.ts` with the shared header's "Blog" link ([L15a](../done/L15a-blog-section.md)), and add a row to `docs/plans/reviews/fact-check-landing-page.md` for any new claim in the landing copy.
 
 ## Acceptance criteria
 
-- [ ] The landing tests pass with the header link, and the landing log has a row for each new claim
-- [ ] The post builds in `apps/site`, passes the docs-writing checks and appears first in the blog index
-- [ ] Every number in the post has a row in the fact-check log, and no row is ⚠️ without a stated reason
-- [ ] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
-- [ ] Every link in the post is absolute and resolves
-- [ ] Every code block matches what the playground sends, and every block longer than five lines comes from a tested example file ([docs-writing.md](../../guidelines/docs-writing.md))
-- [ ] The post ends on a conclusion and a call to run an example in the playground, not on a caveat
+- [x] The landing tests pass with the header link, and the landing log has a row for each new claim
+- [x] The post builds in `apps/site`, passes the docs-writing checks and appears first in the blog index
+- [x] Every number in the post has a row in the fact-check log, and no row is ⚠️ without a stated reason
+- [x] The post says which results are single-machine, single-day measurements, and names the Qwen3 confound
+- [x] Every link in the post is absolute and resolves
+- [x] Every code block matches what the playground sends, and every block longer than five lines comes from a tested example file ([docs-writing.md](../../guidelines/docs-writing.md))
+- [x] The post ends on a conclusion and a call to run an example in the playground, not on a caveat
 
 ## Tests
 
@@ -77,9 +77,9 @@ The plan's todo table.
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
