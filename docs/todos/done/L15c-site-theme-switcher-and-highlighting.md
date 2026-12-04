@@ -49,7 +49,7 @@ The owner asked on 2026-12-04 for two changes to `apps/site`: the manual's theme
 
 - [x] Every page of the site has the picker, hidden until the script shows it
 - [x] A fenced block with a language holds `tok-*` spans and no inline colour or `astro-code` class
-- [x] No page has an inline script: both scripts are files, and the theme script comes first in `<head>`
+- [x] No page has an inline script: both scripts are files, and the theme script is the first script in `<head>`
 - [x] The figures and landing page follow every palette
 - [x] `pnpm check`, `pnpm typecheck`, `pnpm check:links`, `pnpm fact-check-logs` and the site, docs and manual tests pass
 
