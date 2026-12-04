@@ -14,19 +14,14 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The unquoted value of a front-matter line such as `date: "2026-03-02"`. */
 export function frontmatterValue(source: string, field: string): string {
-  const raw =
-    new RegExp(`^${field}:[ \\t]*(.*)$`, "m").exec(
-      source.split(/\n---\n/)[0] ?? "",
-    )?.[1] ?? "";
+  const raw = new RegExp(`^${field}:[ \\t]*(.*)$`, "m").exec(source.split(/\n---\n/)[0] ?? "")?.[1] ?? "";
   return raw.trim().replace(/^(["'])(.*)\1$/, "$2");
 }
 
 /** The links of a post's prose, code blocks left out. */
 export function linksOf(source: string): string[] {
   const prose = source.replace(/```[\s\S]*?```/g, "");
-  return [...prose.matchAll(/\]\(([^)\s]+)[^)]*\)/g)].map(
-    (match) => match[1] ?? "",
-  );
+  return [...prose.matchAll(/\]\(([^)\s]+)[^)]*\)/g)].map((match) => match[1] ?? "");
 }
 
 /** Every rule the post breaks, one sentence each; none when it meets them all. */
@@ -34,23 +29,17 @@ export function postProblems(source: string, context: PostContext): string[] {
   if (!source.startsWith("---\n")) return ["has no front matter"];
   const problems: string[] = [];
   for (const field of FIELDS) {
-    if (frontmatterValue(source, field) === "")
-      problems.push(`has no ${field} in its front matter`);
+    if (frontmatterValue(source, field) === "") problems.push(`has no ${field} in its front matter`);
   }
-  if (frontmatterValue(source, "layout") === "")
-    problems.push("names no layout");
+  if (frontmatterValue(source, "layout") === "") problems.push("names no layout");
   const date = frontmatterValue(source, "date");
-  if (date !== "" && !ISO_DAY.test(date))
-    problems.push(`dates itself ${date}, which is not YYYY-MM-DD`);
-  else if (date > context.today)
-    problems.push(`is dated ${date}, after today (${context.today})`);
+  if (date !== "" && !ISO_DAY.test(date)) problems.push(`dates itself ${date}, which is not YYYY-MM-DD`);
+  else if (date > context.today) problems.push(`is dated ${date}, after today (${context.today})`);
   for (const link of linksOf(source)) {
     // A post lives at /blog/<slug>/, so a relative path resolves against the wrong folder.
     if (/^https:\/\//.test(link) || link.startsWith("#")) continue;
     if (!link.startsWith("/") || link.startsWith("//"))
-      problems.push(
-        `links to ${link}, which is not an absolute URL or a site route`,
-      );
+      problems.push(`links to ${link}, which is not an absolute URL or a site route`);
     else if (!context.isBuilt(link.replace(/[#?].*$/, "")))
       problems.push(`links to ${link}, which the site does not build`);
   }

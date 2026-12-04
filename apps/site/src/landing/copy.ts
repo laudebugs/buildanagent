@@ -9,9 +9,7 @@ const docs = "https://docs.buildanagent.fyi";
 
 export const copy = {
   brand: SITE_CHROME.sites.site.name,
-  nav: siteChromeLinks("site", { selfHref: "/", blogHref: "/blog/" }).map(
-    ({ label, href }) => ({ label, href }),
-  ),
+  nav: siteChromeLinks("site", { selfHref: "/", blogHref: "/blog/" }).map(({ label, href }) => ({ label, href })),
   hero: {
     eyebrow: "Agent toolkit · alpha",
     headlineBefore: "An agent is three layers.",
@@ -94,8 +92,5 @@ export const copy = {
       },
     ],
   },
-  footer: [
-    "Every release is an alpha. Install it with the alpha tag.",
-    "Source is on GitHub.",
-  ],
+  footer: ["Every release is an alpha. Install it with the alpha tag.", "Source is on GitHub."],
 } as const;

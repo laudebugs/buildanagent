@@ -11,7 +11,7 @@
 
 ## Goal
 
-Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs and agents. The owner asked for it on 2026-12-04, and named the first article, on running an agent in a browser ([L15b](L15b-article-running-an-agent-in-a-browser.md)). The blog is one index page, one layout for a post, and Markdown posts that the site builds like its package pages. The plan's [non-goals](../../plans/publish-and-docs.md#1-goal-and-non-goals) no longer list a blog.
+Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs and agents. The owner asked for it on 2026-12-04, and named the first article, on running an agent in a browser ([L15b](../ready/L15b-article-running-an-agent-in-a-browser.md)). The blog is one index page, one layout for a post, and Markdown posts that the site builds like its package pages. The plan's [non-goals](../../plans/publish-and-docs.md#1-goal-and-non-goals) no longer list a blog.
 
 ## Context
 
@@ -38,31 +38,31 @@ Give `apps/site` a blog at `buildanagent.fyi/blog`, a place to write about LLMs 
 
 **Out of scope** (and which todo covers it)
 
-- The first article: [L15b](L15b-article-running-an-agent-in-a-browser.md).
+- The first article: [L15b](../ready/L15b-article-running-an-agent-in-a-browser.md).
 - An RSS feed, tags, comments and search. Add them when a second post exists.
 - A content security policy for the site: a separate todo, modelled on L12m, if the owner wants one.
 
 ## Tasks
 
-- [ ] Read how `site.test.ts` builds the site and what it checks, then add the blog's checks beside them.
-- [ ] Add the post layout and the index page.
-- [ ] Add the "Blog" link to the shared header source, and update the header tests in the manual, the docs and the site.
-- [ ] Give the tests a fixture post that `global-build.ts` copies in and removes, so the live site shows no placeholder.
-- [ ] Add the tests.
-- [ ] Update the docs listed under Docs to update.
-- [ ] Check how the site highlights code blocks, and note in the pull request any inline script or style the highlighting adds.
-- [ ] Check the built page in a narrow and a wide window, in both colour schemes, and record how in the pull request.
+- [x] Read how `site.test.ts` builds the site and what it checks, then add the blog's checks beside them.
+- [x] Add the post layout and the index page.
+- [x] Add the "Blog" link to the shared header source, and update the header tests in the manual, the docs and the site.
+- [x] Give the tests a fixture post that `global-build.ts` copies in and removes, so the live site shows no placeholder.
+- [x] Add the tests.
+- [x] Update the docs listed under Docs to update.
+- [x] Check how the site highlights code blocks, and note in the pull request any inline script or style the highlighting adds.
+- [x] Check the built page in a narrow and a wide window, in both colour schemes, and record how in the pull request.
 
 ## Acceptance criteria
 
-- [ ] `apps/site` builds `/blog/`, which lists every post, newest first, and shows the line "No posts yet." when it has none
-- [ ] The test fails on a post that links by a relative or repository path
-- [ ] The header of the manual, the docs and the site links to `/blog/`, and each app's header test checks it
-- [ ] The docs listed under Docs to update name the blog
-- [ ] A post page shows its title, date, description and reading time
-- [ ] The tests fail on a missing front-matter field, a future date and a broken link
-- [ ] The deploy checks accept the built site with no change to `.github/`
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass offline from the repo root
+- [x] `apps/site` builds `/blog/`, which lists every post, newest first, and shows the line "No posts yet." when it has none
+- [x] The test fails on a post that links by a relative or repository path
+- [x] The header of the manual, the docs and the site links to `/blog/`, and each app's header test checks it
+- [x] The docs listed under Docs to update name the blog
+- [x] A post page shows its title, date, description and reading time
+- [x] The tests fail on a missing front-matter field, a future date and a broken link
+- [x] The deploy checks accept the built site with no change to `.github/`
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass offline from the repo root
 
 ## Tests
 
@@ -81,9 +81,17 @@ The plan's todo table. Also the `site/` sentence in `AGENTS.md`'s `apps/` bullet
 
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Outcome
+
+- `/blog/` lists the posts under `apps/site/src/pages/blog/`, newest first, or "No posts yet." when there are none. A post uses `src/layouts/Post.astro`: title, date, description and reading time (220 words a minute, at least one minute) inside the shared header and footer.
+- The shared header gained a "Blog" link between Site and GitHub (`https://buildanagent.fyi/blog/`). `siteChromeLinks` takes a `blogHref` option so the site itself links to `/blog/`. The manual's, the docs' and the site's header tests and `apps/manual/scripts/header-check.mjs` name the new link. No deploy check pinned the header links, so `.github/` is unchanged.
+- `test/blog-rules.ts` holds the post rules (front matter, date not in the future, absolute or site-route links that the build produced) and `test/blog.test.ts` runs them on every post and on samples that break each rule. `test/global-build.ts` copies the fixture posts in `test/fixtures/blog/` into the blog for the build and removes them in a `finally`; `site.test.ts` runs the docs-writing checks over the blog and its posts.
+- Highlighted code is Shiki's `github-dark` output with inline `style` attributes on `pre` and on every token span, as on the package pages; the site has no content security policy today, and a later one would have to allow them. The blog adds no script.
+- No changeset: `apps/site`, `apps/manual` and `apps/docs` are private.

@@ -2,19 +2,14 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, inject, test } from "vitest";
-import { FIXTURE_POSTS, ROOT } from "./build.js";
-import {
-  frontmatterValue,
-  postProblems,
-  type PostContext,
-} from "./blog-rules.js";
 import { isoDate, readingMinutes } from "../src/blog/post.js";
+import { frontmatterValue, type PostContext, postProblems } from "./blog-rules.js";
+import { FIXTURE_POSTS, ROOT } from "./build.js";
 
 const OUT = inject("siteOut");
 const POSTS = join(ROOT, "src/pages/blog");
 
-const isBuilt = (path: string) =>
-  existsSync(join(OUT, path)) || existsSync(join(OUT, path, "index.html"));
+const isBuilt = (path: string) => existsSync(join(OUT, path)) || existsSync(join(OUT, path, "index.html"));
 const context: PostContext = {
   today: new Date().toISOString().slice(0, 10),
   isBuilt,
@@ -46,88 +41,53 @@ describe("the blog's rules", () => {
   });
 
   test("fail a post without front matter", () => {
-    assert.deepEqual(postProblems("A body.\n", context), [
-      "has no front matter",
-    ]);
+    assert.deepEqual(postProblems("A body.\n", context), ["has no front matter"]);
   });
 
-  test.each(["title", "description", "date"])(
-    "fail a post with no %s",
-    (field) => {
-      const source = VALID.replace(new RegExp(`^${field}: .*\\n`, "m"), "");
-      assert.ok(
-        postProblems(source, context).includes(
-          `has no ${field} in its front matter`,
-        ),
-      );
-    },
-  );
+  test.each(["title", "description", "date"])("fail a post with no %s", (field) => {
+    const source = VALID.replace(new RegExp(`^${field}: .*\\n`, "m"), "");
+    assert.ok(postProblems(source, context).includes(`has no ${field} in its front matter`));
+  });
 
   test("fail a future date", () => {
     const source = VALID.replace("2026-01-15", "2999-01-01");
-    assert.match(
-      postProblems(source, context).join(),
-      /is dated 2999-01-01, after today/,
-    );
+    assert.match(postProblems(source, context).join(), /is dated 2999-01-01, after today/);
   });
 
   test("fail a date that is not a day", () => {
-    assert.match(
-      postProblems(VALID.replace("2026-01-15", "next week"), context).join(),
-      /not YYYY-MM-DD/,
-    );
+    assert.match(postProblems(VALID.replace("2026-01-15", "next week"), context).join(), /not YYYY-MM-DD/);
   });
 
-  test.each([
-    "../../docs/plans/x.md",
-    "docs/guidelines/docs-writing.md",
-    "sdk/",
-    "./other",
-  ])("fail a relative or repository-path link, %s", (link) => {
-    const problems = postProblems(`${VALID}\nSee [it](${link}).\n`, context);
-    assert.match(problems.join(), /not an absolute URL or a site route/);
-  });
+  test.each(["../../docs/plans/x.md", "docs/guidelines/docs-writing.md", "sdk/", "./other"])(
+    "fail a relative or repository-path link, %s",
+    (link) => {
+      const problems = postProblems(`${VALID}\nSee [it](${link}).\n`, context);
+      assert.match(problems.join(), /not an absolute URL or a site route/);
+    },
+  );
 
   test("fail a link to a site route that was not built", () => {
-    assert.match(
-      postProblems(`${VALID}\nSee [it](/packages/nope/).\n`, context).join(),
-      /does not build/,
-    );
+    assert.match(postProblems(`${VALID}\nSee [it](/packages/nope/).\n`, context).join(), /does not build/);
   });
 
   test("leave links inside code blocks alone", () => {
-    assert.deepEqual(
-      postProblems(`${VALID}\n\`\`\`md\n[x](docs/a.md)\n\`\`\`\n`, context),
-      [],
-    );
+    assert.deepEqual(postProblems(`${VALID}\n\`\`\`md\n[x](docs/a.md)\n\`\`\`\n`, context), []);
   });
 });
 
 describe("the posts", () => {
-  test.each(posts.map((post) => [post.slug, post.source] as const))(
-    "%s meets the rules",
-    (_slug, source) => {
-      assert.deepEqual(postProblems(source, context), []);
-    },
-  );
+  test.each(posts.map((post) => [post.slug, post.source] as const))("%s meets the rules", (_slug, source) => {
+    assert.deepEqual(postProblems(source, context), []);
+  });
 
   test("each has a built page with its title, date, description and reading time", () => {
     for (const { slug, source } of posts) {
       const html = readFileSync(join(OUT, "blog", slug, "index.html"), "utf8");
-      assert.ok(
-        html.includes(`<h1>${frontmatterValue(source, "title")}</h1>`),
-        slug,
-      );
-      assert.ok(
-        html.includes(`<time datetime="${frontmatterValue(source, "date")}">`),
-        slug,
-      );
+      assert.ok(html.includes(`<h1>${frontmatterValue(source, "title")}</h1>`), slug);
+      assert.ok(html.includes(`<time datetime="${frontmatterValue(source, "date")}">`), slug);
       assert.ok(html.includes(frontmatterValue(source, "description")), slug);
       assert.match(html, /\d+ min read/, slug);
-      assert.ok(
-        html.includes('<a class="back" href="/blog/">All posts</a>'),
-        slug,
-      );
+      assert.ok(html.includes('<a class="back" href="/blog/">All posts</a>'), slug);
     }
   });
 });
@@ -139,34 +99,20 @@ describe("the blog index", () => {
     for (const { slug, source } of posts) {
       assert.ok(html.includes(`href="/blog/${slug}/"`), `${slug} is listed`);
       assert.ok(html.includes(frontmatterValue(source, "title")), slug);
-      assert.ok(
-        html.includes(`datetime="${frontmatterValue(source, "date")}"`),
-        slug,
-      );
+      assert.ok(html.includes(`datetime="${frontmatterValue(source, "date")}"`), slug);
       assert.ok(html.includes(frontmatterValue(source, "description")), slug);
     }
-    assert.ok(
-      !html.includes("No posts yet."),
-      "shows the empty line only when there is no post",
-    );
+    assert.ok(!html.includes("No posts yet."), "shows the empty line only when there is no post");
   });
 
   test("lists the newest post first", () => {
-    const listed = [...html.matchAll(/<li>[\s\S]*?datetime="([^"]+)"/g)].map(
-      (match) => match[1] ?? "",
-    );
-    assert.ok(
-      listed.length >= 2,
-      "two fixture posts give the order something to check",
-    );
+    const listed = [...html.matchAll(/<li>[\s\S]*?datetime="([^"]+)"/g)].map((match) => match[1] ?? "");
+    assert.ok(listed.length >= 2, "two fixture posts give the order something to check");
     assert.deepEqual(listed, [...listed].sort().reverse());
   });
 
   test("has a line for an empty blog in its source", () => {
-    assert.match(
-      readFileSync(join(ROOT, "src/pages/blog/index.astro"), "utf8"),
-      /<p>No posts yet\.<\/p>/,
-    );
+    assert.match(readFileSync(join(ROOT, "src/pages/blog/index.astro"), "utf8"), /<p>No posts yet\.<\/p>/);
   });
 });
 

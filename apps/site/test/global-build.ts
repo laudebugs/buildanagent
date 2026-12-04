@@ -13,8 +13,7 @@ const BLOG = join(ROOT, "src/pages/blog");
 export async function setup(project: TestProject): Promise<void> {
   const copies = readdirSync(FIXTURE_POSTS).map((name) => join(BLOG, name));
   try {
-    for (const name of readdirSync(FIXTURE_POSTS))
-      copyFileSync(join(FIXTURE_POSTS, name), join(BLOG, name));
+    for (const name of readdirSync(FIXTURE_POSTS)) copyFileSync(join(FIXTURE_POSTS, name), join(BLOG, name));
     out = await buildSite();
   } finally {
     for (const copy of copies) rmSync(copy, { force: true });
