@@ -85,13 +85,13 @@ The plan's todo table. Also the `site/` sentence in `AGENTS.md`'s `apps/` bullet
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Outcome
 
 - `/blog/` lists the posts under `apps/site/src/pages/blog/`, newest first, or "No posts yet." when there are none. A post uses `src/layouts/Post.astro`: title, date, description and reading time (220 words a minute, at least one minute) inside the shared header and footer.
 - The shared header gained a "Blog" link between Site and GitHub (`https://buildanagent.fyi/blog/`). `siteChromeLinks` takes a `blogHref` option so the site itself links to `/blog/`. The manual's, the docs' and the site's header tests and `apps/manual/scripts/header-check.mjs` name the new link. No deploy check pinned the header links, so `.github/` is unchanged.
-- `test/blog-rules.ts` holds the post rules (front matter, date not in the future, absolute or site-route links that the build produced) and `test/blog.test.ts` runs them on every post and on samples that break each rule. `test/global-build.ts` copies the fixture posts in `test/fixtures/blog/` into the blog for the build and removes them in a `finally`; `site.test.ts` runs the docs-writing checks over the blog and its posts.
+- `test/blog-rules.ts` holds the post rules (front matter, date not in the future, absolute or site-route links that the build produced) and `test/blog.test.ts` runs them on every post and on samples that break each rule. `test/global-build.ts` copies the fixture posts in `test/fixtures/blog/` into the blog for the build and removes them in a `finally`. `site.test.ts` runs the docs-writing checks over the blog and its posts.
 - Highlighted code is Shiki's `github-dark` output with inline `style` attributes on `pre` and on every token span, as on the package pages; the site has no content security policy today, and a later one would have to allow them. The blog adds no script.
 - No changeset: `apps/site`, `apps/manual` and `apps/docs` are private.
