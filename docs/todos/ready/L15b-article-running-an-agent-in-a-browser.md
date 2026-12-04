@@ -67,7 +67,7 @@ The plan's todo table, and `AGENTS.md`'s `docs/research/book/` entry, which list
 
 - The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later release may change the `tools` result, so the post says "as of November 2026".
 - The post names models and a Hugging Face host. The licence of each model the post names should be stated as the research report states it, and the owner dropped three models over licence terms, so the post lists only the models it measured.
-- Whether the post should go out before `check:playground-picker` and `check:playground-panel` pass again. They fail on `main` after #537, as [T81e](../done/T81e-ai-sdk-agents-langchain-local-model.md) records.
+- Whether the post should go out before `check:playground-picker` and `check:playground-panel` pass again. They fail on `main` after #537, as [T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md) records.
 
 ## Definition of done
 
