@@ -174,8 +174,13 @@ test("cellsOf keeps each bridge's own cells, names and specs when --choice names
     cells.filter((cell) => "framing" in cell.spec).map((cell) => cell.name),
     ["webllm-manual/SmolLM3-3B-q4f16_1-MLC"],
   );
-  const [tools] = cellsOf(cellOptions(["1.7b"], ["tools"], undefined));
-  assert.ok(!("format" in tools), "a tools cell has no format or choice");
+  const [tools, transformers] = cellsOf(cellOptions(["1.7b"], ["tools", "transformers"], undefined));
+  assert.equal(tools.name, "webllm-tools/Qwen3-1.7B-q4f16_1-MLC");
+  assert.equal(transformers.name, "transformers-tools/onnx-community/Qwen3-1.7B-ONNX");
+  for (const cell of [tools, transformers]) {
+    assert.ok(!("format" in cell) && !("choice" in cell), `${cell.name} has no format or choice`);
+    assert.ok(!("choice" in cell.spec), `${cell.name}'s spec has no choice`);
+  }
 });
 
 test("cellsOf gives each of the twelve model-cell pairs its own name, with its format and choice", () => {

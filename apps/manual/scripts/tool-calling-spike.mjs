@@ -459,8 +459,10 @@ export function cellsOf(opts) {
       if (format === undefined && opts.choice !== undefined) {
         throw new Error(`--choice applies to the manual and native bridges only, not ${name}`);
       }
-      const choice = format === undefined ? undefined : (opts.choice ?? defaultChoice(name, size));
-      const ownChoice = choice === defaultChoice(name, size);
+      // A cell without a format has no choice, so its name and spec carry none.
+      const own = format === undefined ? undefined : defaultChoice(name, size);
+      const choice = format === undefined ? undefined : (opts.choice ?? own);
+      const ownChoice = choice === own;
       return {
         name: `${runtime}-${bridge}${ownChoice ? "" : `-${choice}`}/${model.id}`,
         size,
