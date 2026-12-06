@@ -16,14 +16,18 @@
 // Usage: node apps/manual/scripts/tool-calling-spike.mjs [options]
 //   --models 0.6b,1.7b,4b         the models to run: T81a's Qwen3 sizes (the default), or T81f's by key
 //                                 (lfm2.5-1.2b, minicpm5-2b, ... in MORE_MODELS), or `more` for all of T81f's,
-//                                 smallest first, or smollm3-3b (HERMES_MODELS), which needs --bridges native
-//                                 and --out, since its build's prompt fits no other bridge
+//                                 smallest first, or smollm3-3b (HERMES_MODELS), which needs --bridges manual or
+//                                 native and --out; on the manual bridge its prompt is framed as its template frames
+//                                 one (`framing` in engines.ts)
 //   --bridges tools,manual,transformers
 //                                 WebLLM's tools parameter, the manual JSON-mode bridge, and Transformers.js's tools
 //                                 (default: all three for the Qwen3 sizes, manual for T81f's models); `native`, the
 //                                 bridge that speaks the model's own tool-call format (spikes/tool-calling/
 //                                 native-bridge.ts), takes only qwen3.5-2b, minicpm5-2b, smollm3-3b and 0.6b
 //                                 (NATIVE_FAMILIES) and needs --out
+//   --choice forced|lazy          the reply's choice on the manual and native bridges, for the format-by-choice
+//                                 cells (default: each bridge's own, defaultChoice()): forced, calls only or an
+//                                 answer that never opens a call; lazy, free text until a call opens, then the call
 //   --runs 5                      runs per listing in each cell
 //   --listings all                listing names or name prefixes, comma-separated, such as 03,05-order (default: all)
 //   --out <file>                  the results file (default: docs/research/book/tool-calling-spike-run/results.jsonl
@@ -199,6 +203,20 @@ export const NATIVE_FAMILIES = {
   "0.6b": "qwen3",
 };
 
+/**
+ * The choice each native family's reply is held to when --choice names none, as native-bridge.ts's nativeChoice() gives
+ * it; test/native-formats.test.ts checks that the two agree.
+ */
+export const NATIVE_CHOICES = { "qwen3.5": "lazy", minicpm5: "lazy", qwen3: "forced", smollm3: "forced" };
+
+/** The formats the manual and native bridges speak, as a results line names them. */
+const FORMATS = { manual: "envelope", native: "native" };
+
+/** The choice a bridge holds a model's reply to by default: the manual bridge forces it, the native one by family. */
+export function defaultChoice(bridge, size) {
+  return bridge === "native" ? NATIVE_CHOICES[NATIVE_FAMILIES[size]] : "forced";
+}
+
 /** The models that are not T81a's Qwen3 sizes, with their libraries pinned. */
 const PINNED_MODELS = { ...MORE_MODELS, ...HERMES_MODELS };
 
@@ -293,12 +311,6 @@ export function resolveModelSet(models, bridges, out) {
       }
       if (out === undefined) throw new Error("--bridges native: pass --out to name the results file");
     }
-    if (name === "manual" && hermes.length > 0) {
-      throw new Error(
-        `--bridges manual: ${hermes.join(", ")}'s build writes "Reasoning Mode: /think" into its system template, ` +
-          "which only the native bridge's conv_config override corrects; use --bridges native",
-      );
-    }
     const refused = [...more, ...hermes];
     if (name === "tools" && refused.length > 0) {
       throw new Error(
@@ -314,6 +326,7 @@ function options() {
     options: {
       models: { type: "string", default: "0.6b,1.7b,4b" },
       bridges: { type: "string" },
+      choice: { type: "string" },
       runs: { type: "string", default: "5" },
       listings: { type: "string", default: "all" },
       out: { type: "string" },
@@ -341,9 +354,13 @@ function options() {
     values.models.trim().toLowerCase() === "more" ? Object.keys(MORE_MODELS) : list(values.models, ALL_MODELS),
   );
   const { bridges, out } = resolveModelSet(models, values.bridges, values.out);
+  if (values.choice !== undefined && !["forced", "lazy"].includes(values.choice)) {
+    throw new Error("--choice takes forced or lazy");
+  }
   return {
     models,
     bridges: list(bridges, BRIDGES),
+    choice: values.choice,
     runs: Number(values.runs),
     listings: values.listings,
     out: resolve(out),
@@ -429,16 +446,25 @@ function selectListings(all, filter) {
 
 /**
  * The cells to run: every chosen bridge for every chosen model, WebLLM's first. The verdict rests on WebLLM, and the
- * Transformers.js pass grew swap fastest on 2026-11-29, so it runs last, after every cell the verdict needs.
+ * Transformers.js pass grew swap fastest on 2026-11-29, so it runs last, after every cell the verdict needs. A manual
+ * or native cell has a format and a choice; one whose choice is not its bridge's own carries it in its name and spec,
+ * so a cell with the bridge's own choice keeps the name and spec it always had, and its runs' keys.
  */
-function cellsOf(opts) {
+export function cellsOf(opts) {
   const all = opts.models.flatMap((size) =>
     opts.bridges.map((name) => {
       const { runtime, bridge } = BRIDGES[name];
       const model = ALL_MODELS[size][runtime];
+      const format = FORMATS[name];
+      if (format === undefined && opts.choice !== undefined) {
+        throw new Error(`--choice applies to the manual and native bridges only, not ${name}`);
+      }
+      const choice = format === undefined ? undefined : (opts.choice ?? defaultChoice(name, size));
+      const ownChoice = choice === defaultChoice(name, size);
       return {
-        name: `${runtime}-${bridge}/${model.id}`,
+        name: `${runtime}-${bridge}${ownChoice ? "" : `-${choice}`}/${model.id}`,
         size,
+        ...(format === undefined ? {} : { format, choice }),
         spec: {
           runtime,
           bridge,
@@ -452,6 +478,9 @@ function cellsOf(opts) {
           ...(bridge === "native"
             ? { nativeFamily: NATIVE_FAMILIES[size], libraryCommit: model.libraryCommit ?? MORE_LIBRARY_COMMIT }
             : {}),
+          ...(ownChoice ? {} : { choice }),
+          // SmolLM3's build names a fixed reasoning mode in its system template, so its envelope is framed.
+          ...(name === "manual" && NATIVE_FAMILIES[size] === "smollm3" ? { framing: "smollm3" } : {}),
         },
       };
     }),
@@ -461,6 +490,15 @@ function cellsOf(opts) {
     ...all.filter((cell) => cell.spec.runtime !== "webllm"),
   ];
 }
+
+/** What a results line says about its cell: the runtime, bridge, model and size, and the format and choice. */
+const cellRecord = (cell) => ({
+  runtime: cell.spec.runtime,
+  bridge: cell.spec.bridge,
+  model: cell.spec.model,
+  size: cell.size,
+  ...(cell.format === undefined ? {} : { format: cell.format, choice: cell.choice }),
+});
 
 async function launch(playwright, opts) {
   mkdirSync(opts.profile, { recursive: true });
@@ -548,7 +586,13 @@ async function openSession(playwright, opts, origin, cell) {
 /** Records that a cell's model was not loaded, and why. */
 function recordLoadError(opts, cell, detail) {
   console.log(`${cell.name}: ${detail}`);
-  const record = { key: `${cell.name}|load`, cell: cell.spec, size: cell.size, outcome: "load-error", detail };
+  const record = {
+    key: `${cell.name}|load`,
+    cell: { ...cell.spec, ...cellRecord(cell) },
+    size: cell.size,
+    outcome: "load-error",
+    detail,
+  };
   appendFileSync(opts.out, `${JSON.stringify({ ...record, startedAt: new Date().toISOString() })}\n`);
 }
 
@@ -707,7 +751,7 @@ async function main() {
           clearInterval(watchdog);
           const record = {
             key: keyOf(listing, run),
-            cell: { runtime: cell.spec.runtime, bridge: cell.spec.bridge, model: cell.spec.model, size: cell.size },
+            cell: cellRecord(cell),
             listing: listing.path,
             run,
             ...result,

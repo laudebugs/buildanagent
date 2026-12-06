@@ -76,7 +76,9 @@ export function summarise(records) {
   const cells = new Map();
   for (const record of records) {
     if (record.cell === undefined || record.outcome === "load-error") continue;
-    const name = `${record.cell.runtime}-${record.cell.bridge}`;
+    // A line that records its choice is one of the format-by-choice cells, so each choice gets its own row.
+    const choice = record.cell.choice === undefined ? "" : `-${record.cell.choice}`;
+    const name = `${record.cell.runtime}-${record.cell.bridge}${choice}`;
     const key = `${record.cell.size}|${name}`;
     const cell = cells.get(key) ?? {
       size: record.cell.size,

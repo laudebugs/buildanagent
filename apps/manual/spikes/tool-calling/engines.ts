@@ -1,6 +1,7 @@
 // The spike's engines: WebLLM with one of its three bridges (its own `tools`, the manual JSON one, or the native one
 // that speaks a model's own tool-call format), or a Transformers.js pipeline with its own `tools`. Each loads one model
-// into the page once per cell, and the harness runs every listing of the cell on it.
+// into the page once per cell, and the harness runs every listing of the cell on it. The manual and native bridges
+// each run either choice: the manual bridge's lazy choice is the lazy envelope bridge (lazy-envelope-bridge.ts).
 import {
   AutoTokenizer,
   InterruptableStoppingCriteria,
@@ -11,7 +12,15 @@ import { CreateMLCEngine, type MLCEngine, prebuiltAppConfig } from "@mlc-ai/web-
 import { manualBridge } from "../../src/playground/local-model/manual-bridge.js";
 import type { ChatBridge, EngineCall, EngineRequest } from "../../src/playground/local-model/types.js";
 import { webllmToolsBridge } from "../../src/playground/local-model/webllm-tools-bridge.js";
-import { type NativeEngineRequest, type NativeFamily, nativeBridge, nativeEngineSettings } from "./native-bridge.js";
+import { lazyEnvelopeBridge } from "./lazy-envelope-bridge.js";
+import {
+  type Choice,
+  type NativeEngineRequest,
+  type NativeFamily,
+  nativeBridge,
+  nativeEngineSettings,
+  smolLm3Framed,
+} from "./native-bridge.js";
 import { type TemplateMessage, transformersBridge } from "./transformers-bridge.js";
 
 /** One cell's engine, as the runner asks for it. */
@@ -41,6 +50,16 @@ export interface CellSpec {
   readonly libraryCommit?: string;
   /** The tool-call format the native bridge speaks; the runner sets it for the models whose templates it checked. */
   readonly nativeFamily?: NativeFamily;
+  /**
+   * The reply's choice, for the manual and native bridges, when it is not the bridge's own: the manual bridge forces
+   * it, and the native bridge keeps each family's (`nativeChoice()`). Undefined keeps the bridge's own.
+   */
+  readonly choice?: Choice;
+  /**
+   * The family whose template frames the manual bridge's prompt, for a build whose own `conv_template` does not:
+   * SmolLM3's names a fixed `Reasoning Mode: /think` (`smolLm3Framed()`).
+   */
+  readonly framing?: "smollm3";
 }
 
 /** A loaded engine: its bridge, and what the record says about the model. */
@@ -55,12 +74,10 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
   const entry = prebuiltAppConfig.model_list.find((record) => record.model_id === spec.model);
   if (entry === undefined) throw new Error(`${spec.model} is not in WebLLM's prebuilt app config`);
   const model = `${entry.model.replace(/\/+$/, "")}/resolve/${spec.revision}/`;
-  // The native bridge's prompt matches the template only with the family's conv_config, which WebLLM merges over
-  // the build's conv_template.
-  const convConfig =
-    spec.bridge === "native" && spec.nativeFamily !== undefined
-      ? nativeEngineSettings(spec.nativeFamily).convConfig
-      : undefined;
+  // The native bridge's prompt, and a framed manual one, match the template only with the family's conv_config, which
+  // WebLLM merges over the build's conv_template.
+  const convFamily = spec.bridge === "native" ? spec.nativeFamily : spec.framing;
+  const convConfig = convFamily === undefined ? undefined : nativeEngineSettings(convFamily).convConfig;
   const overrides = {
     ...entry.overrides,
     ...(spec.contextWindow === undefined ? {} : { context_window_size: spec.contextWindow }),
@@ -100,6 +117,8 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
       modelLib,
       ...(spec.thinkingSwitch === undefined ? {} : { thinkingSwitch: spec.thinkingSwitch }),
       ...(spec.nativeFamily === undefined ? {} : { nativeFamily: spec.nativeFamily }),
+      ...(spec.choice === undefined ? {} : { choice: spec.choice }),
+      ...(spec.framing === undefined ? {} : { framing: spec.framing }),
       ...(convConfig === undefined ? {} : { convConfig }),
       contextWindow: overrides.context_window_size,
       vramRequiredMB: entry.vram_required_MB,
@@ -109,20 +128,28 @@ async function loadWebLLM(spec: CellSpec, progress: (text: string) => void): Pro
 }
 
 /** The WebLLM bridge a cell names, over the engine's `call`. */
-function webllmBridge(
-  spec: CellSpec,
-  call: (request: EngineRequest | NativeEngineRequest, signal?: AbortSignal) => ReturnType<EngineCall>,
-): ChatBridge {
+function webllmBridge(spec: CellSpec, call: WebLLMCall): ChatBridge {
   if (spec.bridge === "tools") return webllmToolsBridge(call, { maxTokens: spec.maxTokens, thinking: spec.thinking });
   if (spec.bridge === "native") {
     if (spec.nativeFamily === undefined) throw new Error(`${spec.model} has no native tool-call format`);
-    return nativeBridge(call, { family: spec.nativeFamily, maxTokens: spec.maxTokens });
+    const choice = spec.choice === undefined ? {} : { choice: spec.choice };
+    return nativeBridge(call, { family: spec.nativeFamily, maxTokens: spec.maxTokens, ...choice });
   }
-  return manualBridge(call, {
-    maxTokens: spec.maxTokens,
-    ...(spec.thinkingSwitch === undefined ? {} : { thinkingSwitch: spec.thinkingSwitch }),
-  });
+  // The framing writes the template's empty think block itself, so a framed cell sends no thinking switch.
+  const thinkingSwitch = spec.framing === undefined ? spec.thinkingSwitch : false;
+  const options = { maxTokens: spec.maxTokens, ...(thinkingSwitch === undefined ? {} : { thinkingSwitch }) };
+  const framed = spec.framing === undefined ? call : smolLm3FramedCall(call);
+  return spec.choice === "lazy" ? lazyEnvelopeBridge(framed, options) : manualBridge(framed, options);
 }
+
+/** Sends one request of any WebLLM bridge to the engine. */
+type WebLLMCall = (request: EngineRequest | NativeEngineRequest, signal?: AbortSignal) => ReturnType<EngineCall>;
+
+/** `call` with each request's messages framed as SmolLM3's template frames them, dated the day it is sent. */
+const smolLm3FramedCall =
+  (call: WebLLMCall): WebLLMCall =>
+  (request, signal) =>
+    call({ ...request, messages: smolLm3Framed(request.messages, new Date()) }, signal);
 
 /** Loads the ONNX build `spec.model` into a Transformers.js text-generation pipeline on WebGPU. */
 async function loadTransformers(spec: CellSpec, progress: (text: string) => void): Promise<LoadedCell> {

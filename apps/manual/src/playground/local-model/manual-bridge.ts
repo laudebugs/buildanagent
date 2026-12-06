@@ -69,7 +69,8 @@ export type ParsedReply =
   | { readonly kind: "answer"; readonly text: string }
   | { readonly kind: "unparseable"; readonly reason: string };
 
-const PROTOCOL = `You can call tools. Reply with exactly one JSON object and nothing else.
+/** The protocol the system prompt teaches, between the request's own system prompt and the tools. */
+export const PROTOCOL = `You can call tools. Reply with exactly one JSON object and nothing else.
 To call a tool: {"type": "tool_call", "name": "<tool name>", "arguments": {<arguments that match the tool's parameters>}}
 To give your final answer to the user: {"type": "answer", "text": "<your answer>"}
 Use a tool whenever the request needs information or an action that a tool provides, and never guess what a tool would
@@ -95,7 +96,7 @@ function schemaOf(schema: JsonObject | undefined): JsonObject {
 }
 
 /** A tool's parameters schema without the keys a grammar compiler need not read. */
-const parametersOf = (tool: ChatTool): JsonObject => schemaOf(tool.function.parameters);
+export const parametersOf = (tool: ChatTool): JsonObject => schemaOf(tool.function.parameters);
 
 /**
  * The schema a structured answer must match: the request's own for `json_schema`, any object for `json_object`, or
@@ -173,7 +174,21 @@ function assistantEnvelopes(content: string, toolCalls: readonly ChatToolCall[],
 export function manualMessages(request: ChatRequest): EngineMessage[] {
   const tools = request.tools ?? [];
   const answer = answerSchemaOf(request.response_format);
-  const messages: EngineMessage[] = [{ role: "system", content: manualSystemPrompt(systemOf(request), tools, answer) }];
+  return protocolMessages(request, manualSystemPrompt(systemOf(request), tools, answer), (content, toolCalls) =>
+    assistantEnvelopes(content, toolCalls, answer !== undefined),
+  );
+}
+
+/**
+ * The request's conversation under `system`, a protocol's system prompt: each assistant turn as `assistantText` writes
+ * it, and each run of tool results as one user turn of `<tool_response>` blocks named by their calls.
+ */
+export function protocolMessages(
+  request: ChatRequest,
+  system: string,
+  assistantText: (content: string, toolCalls: readonly ChatToolCall[]) => string,
+): EngineMessage[] {
+  const messages: EngineMessage[] = [{ role: "system", content: system }];
   const conversation = conversationOf(request);
   const names = callNames(conversation);
   let results: string[] = [];
@@ -189,10 +204,7 @@ export function manualMessages(request: ChatRequest): EngineMessage[] {
     }
     flush();
     if (message.role === "assistant") {
-      messages.push({
-        role: "assistant",
-        content: assistantEnvelopes(textOf(message.content), message.tool_calls ?? [], answer !== undefined),
-      });
+      messages.push({ role: "assistant", content: assistantText(textOf(message.content), message.tool_calls ?? []) });
     } else {
       messages.push({ role: "user", content: textOf(message.content) });
     }
