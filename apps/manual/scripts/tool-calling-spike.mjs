@@ -65,7 +65,10 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { browserEnv, loadPlaywright, nearestBin, serveDir } from "./lib/browser-check.mjs";
+import { defaultChoice, NATIVE_FAMILIES } from "./lib/tool-calling-choices.mjs";
 import { notMeasured } from "./tool-calling-summary.mjs";
+
+export { defaultChoice, NATIVE_CHOICES, NATIVE_FAMILIES } from "./lib/tool-calling-choices.mjs";
 
 const MANUAL = fileURLToPath(new URL("..", import.meta.url));
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
@@ -190,32 +193,8 @@ export const HERMES_MODELS = {
   },
 };
 
-/**
- * The models the native bridge speaks to, with their tool-call family: the ones whose official chat templates
- * test/native-formats.test.ts renders and compares with the bridge's prompt, at the revisions in
- * spikes/tool-calling/native-formats/pins.json. The runner runs under plain Node and cannot import native-cases.ts's
- * NATIVE_MODELS, so test/native-formats.test.ts checks that NATIVE_FAMILIES and NATIVE_MODELS agree.
- */
-export const NATIVE_FAMILIES = {
-  "qwen3.5-2b": "qwen3.5",
-  "minicpm5-2b": "minicpm5",
-  "smollm3-3b": "smollm3",
-  "0.6b": "qwen3",
-};
-
-/**
- * The choice each native family's reply is held to when --choice names none, as native-bridge.ts's nativeChoice() gives
- * it; test/native-formats.test.ts checks that the two agree.
- */
-export const NATIVE_CHOICES = { "qwen3.5": "lazy", minicpm5: "lazy", qwen3: "forced", smollm3: "forced" };
-
 /** The formats the manual and native bridges speak, as a results line names them. */
 const FORMATS = { manual: "envelope", native: "native" };
-
-/** The choice a bridge holds a model's reply to by default: the manual bridge forces it, the native one by family. */
-export function defaultChoice(bridge, size) {
-  return bridge === "native" ? NATIVE_CHOICES[NATIVE_FAMILIES[size]] : "forced";
-}
 
 /** The models that are not T81a's Qwen3 sizes, with their libraries pinned. */
 const PINNED_MODELS = { ...MORE_MODELS, ...HERMES_MODELS };

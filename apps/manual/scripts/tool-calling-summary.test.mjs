@@ -36,19 +36,19 @@ test("summarise counts an unmeasured row apart from the runs", () => {
   assert.deepEqual(result.modes, { timeout: 1 });
 });
 
-test("summarise gives each choice of a format-by-choice cell its own row, and an older line none", () => {
-  const choiceCell = (choice) => ({ ...cell, bridge: "native", format: "native", choice });
+test("summarise gives a row only to a choice other than the bridge's own, so old and new lines share one", () => {
+  const native = { runtime: "webllm", bridge: "native", model: "Qwen3.5-2B", size: "qwen3.5-2b" };
+  const withChoice = (choice) => ({ ...native, format: "native", choice });
   const rows = summarise([
-    { cell: { ...cell, bridge: "native" }, listing: "a", key: "1", outcome: "finished" },
-    { cell: choiceCell("lazy"), listing: "a", key: "2", outcome: "finished" },
-    { cell: choiceCell("forced"), listing: "a", key: "3", outcome: "timeout" },
+    { cell: native, listing: "a", key: "1", outcome: "finished" },
+    { cell: withChoice("lazy"), listing: "a", key: "2", outcome: "finished" },
+    { cell: withChoice("forced"), listing: "a", key: "3", outcome: "timeout" },
   ]);
   assert.deepEqual(
     rows.map((result) => [result.bridge, result.runs]),
     [
-      ["webllm-native", 1],
+      ["webllm-native", 2],
       ["webllm-native-forced", 1],
-      ["webllm-native-lazy", 1],
     ],
   );
 });

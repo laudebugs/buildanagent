@@ -18,6 +18,7 @@
 // Usage: node apps/manual/scripts/tool-calling-summary.mjs [results.jsonl]
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { defaultChoice } from "./lib/tool-calling-choices.mjs";
 
 const DEFAULT_RESULTS = fileURLToPath(
   new URL("../../../docs/research/book/tool-calling-spike-run/results.jsonl", import.meta.url),
@@ -76,9 +77,11 @@ export function summarise(records) {
   const cells = new Map();
   for (const record of records) {
     if (record.cell === undefined || record.outcome === "load-error") continue;
-    // A line that records its choice is one of the format-by-choice cells, so each choice gets its own row.
-    const choice = record.cell.choice === undefined ? "" : `-${record.cell.choice}`;
-    const name = `${record.cell.runtime}-${record.cell.bridge}${choice}`;
+    // A choice other than the bridge's own for the model gets its own row, as the runner names its cell; a line that
+    // records the bridge's own choice and one written before choices were recorded fall in the same row.
+    const { choice } = record.cell;
+    const otherChoice = choice !== undefined && choice !== defaultChoice(record.cell.bridge, record.cell.size);
+    const name = `${record.cell.runtime}-${record.cell.bridge}${otherChoice ? `-${choice}` : ""}`;
     const key = `${record.cell.size}|${name}`;
     const cell = cells.get(key) ?? {
       size: record.cell.size,
