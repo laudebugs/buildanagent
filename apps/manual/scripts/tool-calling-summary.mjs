@@ -81,7 +81,8 @@ export function summarise(records) {
     // records the bridge's own choice and one written before choices were recorded fall in the same row.
     const { choice } = record.cell;
     const otherChoice = choice !== undefined && choice !== defaultChoice(record.cell.bridge, record.cell.size);
-    const name = `${record.cell.runtime}-${record.cell.bridge}${otherChoice ? `-${choice}` : ""}`;
+    const choiceSuffix = otherChoice ? `-${choice}` : "";
+    const name = `${record.cell.runtime}-${record.cell.bridge}${choiceSuffix}`;
     const key = `${record.cell.size}|${name}`;
     const cell = cells.get(key) ?? {
       size: record.cell.size,

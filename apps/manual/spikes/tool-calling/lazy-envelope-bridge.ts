@@ -36,6 +36,8 @@ import type {
   EngineMessage,
   JsonObject,
 } from "../../src/playground/local-model/types.js";
+// The engine call and the reply's reading are the native bridge's types, because this bridge sends the same
+// structural_tag response format and, unlike the manual bridge, reads text around a call.
 import type { NativeEngineCall, NativeReply } from "./native-bridge.js";
 
 /** What `lazyEnvelopeBridge()` takes besides the engine. */
@@ -46,13 +48,14 @@ export interface LazyEnvelopeOptions {
   readonly thinkingSwitch?: boolean;
 }
 
-/** PROTOCOL with the answer moved out of JSON: its first and third lines differ, and the rest is the same. */
-export const LAZY_PROTOCOL = `You can call tools. To call one, reply with exactly one JSON object and nothing else.
-To call a tool: {"type": "tool_call", "name": "<tool name>", "arguments": {<arguments that match the tool's parameters>}}
-To give your final answer to the user: reply with the answer as plain text, not JSON.
-Use a tool whenever the request needs information or an action that a tool provides, and never guess what a tool would
-return. Call one tool at a time. The result of a call comes back in <tool_response> tags. Answer once you have what
-you need.`;
+/** PROTOCOL with the answer moved out of JSON: its first and third lines change, and the rest stays the same. */
+export const LAZY_PROTOCOL = PROTOCOL.replace(
+  "You can call tools. Reply with exactly one JSON object and nothing else.",
+  "You can call tools. To call one, reply with exactly one JSON object and nothing else.",
+).replace(
+  'To give your final answer to the user: {"type": "answer", "text": "<your answer>"}',
+  "To give your final answer to the user: reply with the answer as plain text, not JSON.",
+);
 
 /** The text that opens a call, as the protocol spells it. */
 export const CALL_TRIGGER = '{"type": "tool_call"';
@@ -96,14 +99,19 @@ export function lazyEnvelopeStructuralTag(tools: readonly ChatTool[]): Structura
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The JSON object that starts at `from`, and the index just past it; undefined when none ends in the text. */
+/**
+ * The JSON object whose text starts at `from`, and the index just past it; undefined when no object starting there
+ * ends in the text. The object ends at the first `}` up to which the text parses: a complete JSON object is never a
+ * prefix of a longer one, so the first parse is the object itself.
+ */
 function objectAt(text: string, from: number): { value: JsonObject; end: number } | undefined {
-  // An object's text ends at the first `}` before which it parses, since no shorter text is a complete object.
   for (let close = text.indexOf("}", from); close >= 0; close = text.indexOf("}", close + 1)) {
     try {
       const value: unknown = JSON.parse(text.slice(from, close + 1));
       return isObject(value) ? { value, end: close + 1 } : undefined;
-    } catch {}
+    } catch {
+      // This `}` closes a nested object or sits in a string, so the object goes on: try the next one.
+    }
   }
   return undefined;
 }
@@ -166,8 +174,8 @@ export function lazyEnvelopeBridge(call: NativeEngineCall, options: LazyEnvelope
         },
         signal,
       );
-      const choice = response.choices[0];
-      const raw = choice?.message.content ?? "";
+      const firstChoice = response.choices[0];
+      const raw = firstChoice?.message.content ?? "";
       const parsed: NativeReply =
         tools.length > 0 ? parseLazyEnvelopeReply(raw) : { kind: "answer", text: splitReasoning(raw).text };
       const usage = usageOf(response);
@@ -176,7 +184,7 @@ export function lazyEnvelopeBridge(call: NativeEngineCall, options: LazyEnvelope
         content: parsed.kind === "tool_calls" && parsed.text === "" ? null : parsed.text,
         ...(parsed.kind === "unparseable" ? { parseError: parsed.reason } : {}),
       };
-      return bridgeResultOf(read, raw, choice?.finish_reason, usage ? { usage } : {}, nextCallId);
+      return bridgeResultOf(read, raw, firstChoice?.finish_reason, usage ? { usage } : {}, nextCallId);
     },
   };
 }

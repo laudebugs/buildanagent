@@ -51,8 +51,8 @@ export interface CellSpec {
   /** The tool-call format the native bridge speaks; the runner sets it for the models whose templates it checked. */
   readonly nativeFamily?: NativeFamily;
   /**
-   * The reply's choice, for the manual and native bridges, when it is not the bridge's own: the manual bridge forces
-   * it, and the native bridge keeps each family's (`nativeChoice()`). Undefined keeps the bridge's own.
+   * The reply's choice, for the manual and native bridges. Undefined runs the bridge's own choice: forced for the
+   * manual bridge, and each family's (`nativeChoice()`) for the native one.
    */
   readonly choice?: Choice;
   /**
@@ -132,8 +132,8 @@ function webllmBridge(spec: CellSpec, call: WebLLMCall): ChatBridge {
   if (spec.bridge === "tools") return webllmToolsBridge(call, { maxTokens: spec.maxTokens, thinking: spec.thinking });
   if (spec.bridge === "native") {
     if (spec.nativeFamily === undefined) throw new Error(`${spec.model} has no native tool-call format`);
-    const choice = spec.choice === undefined ? {} : { choice: spec.choice };
-    return nativeBridge(call, { family: spec.nativeFamily, maxTokens: spec.maxTokens, ...choice });
+    const choiceOption = spec.choice === undefined ? {} : { choice: spec.choice };
+    return nativeBridge(call, { family: spec.nativeFamily, maxTokens: spec.maxTokens, ...choiceOption });
   }
   // The framing writes the template's empty think block itself, so a framed cell sends no thinking switch.
   const thinkingSwitch = spec.framing === undefined ? spec.thinkingSwitch : false;

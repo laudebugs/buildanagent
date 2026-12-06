@@ -15,8 +15,9 @@
 //
 // Each family's reply can be held to either of two choices. The forced choice: a reply is either one or more calls with
 // only whitespace around them, or a plain answer that never holds the call's trigger (forcedChoice). The lazy one: free
-// text until the trigger, then a constrained call (triggered). Each family keeps the choice it had before the choice
-// could be set, so a cell that sets none runs as it always has: the Hermes families force it, the other two are lazy.
+// text until the trigger, then a constrained call (triggered). A cell that names no choice runs the family's own
+// (`nativeChoice()`): forced for the Hermes families and lazy for the other two, so that earlier results files and
+// their run keys still describe the cells they name.
 //
 // WebLLM 0.2.89 does not run the Jinja template; it wraps each message with the build's `conv_template`
 // (webllm-conversation.ts). So the bridge writes each message's content to be what the template puts between the
@@ -549,6 +550,8 @@ const oneOf = (formats: readonly StructuralTagFormat[]): StructuralTagFormat =>
  * That holds only when the first character occurs nowhere else in `word`, so no partial match can restart midway;
  * `<tool_call>` and `<function name="` both qualify. `prefix` matches a prefix of the rest of `word`, its last
  * character left out, and `mismatch` a prefix followed by a character that neither continues it nor opens a new match.
+ *
+ * @returns The regex's source text, for a structural_tag `regex` format; not a RegExp.
  */
 export function answerWithout(word: string): string {
   const [first = "", ...rest] = [...word];
@@ -622,7 +625,14 @@ function afterOpening(tag: TagFormat, opening: string): TagFormat {
   return { ...tag, begin: rest };
 }
 
-/** Both choices for a family whose calls are the tools' tags, each beginning with `opening`. */
+/**
+ * Both choices for a family whose calls are the tools' tags. `trigger` is the text that starts a call: the lazy choice
+ * waits for it, and the forced choice's answer may never hold it. `opening` is the text every tool's tag begins with,
+ * which the forced choice writes once per call and which may run past the trigger, as Qwen3.5's newline does. The
+ * family's `opener`, which the parser looks for, may be shorter than the trigger, as MiniCPM5's is (it lacks the
+ * quote): a reply that holds no complete call but begins one in a looser form then reads as unparseable rather than
+ * as the answer.
+ */
 const tagChoices = (trigger: string, opening: string, tag: (tool: ChatTool) => TagFormat) => ({
   lazy: triggered(trigger, tag),
   forced: forcedChoice(trigger, opening, (tools) => [oneOf(tools.map((tool) => afterOpening(tag(tool), opening)))]),
@@ -657,7 +667,10 @@ const hermesTag = (tool: ChatTool): TagFormat => ({
   end: `}\n${HERMES_CLOSE}`,
 });
 
-/** Both choices for the Hermes families. The forced one keeps the close outside the tools' bodies, as it always has. */
+/**
+ * Both choices for the Hermes families. The forced one keeps the close outside the tools' bodies, so its constraint is
+ * byte for byte the one the earlier Hermes results were measured with, which a test checks.
+ */
 const HERMES_CHOICES = {
   lazy: triggered(HERMES_OPEN, hermesTag),
   forced: forcedChoice(HERMES_OPEN, HERMES_CALL_OPENING, (tools) => [

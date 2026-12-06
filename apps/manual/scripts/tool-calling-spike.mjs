@@ -426,8 +426,9 @@ function selectListings(all, filter) {
 /**
  * The cells to run: every chosen bridge for every chosen model, WebLLM's first. The verdict rests on WebLLM, and the
  * Transformers.js pass grew swap fastest on 2026-11-29, so it runs last, after every cell the verdict needs. A manual
- * or native cell has a format and a choice; one whose choice is not its bridge's own carries it in its name and spec,
- * so a cell with the bridge's own choice keeps the name and spec it always had, and its runs' keys.
+ * or native cell has a format and a choice. Only a choice other than the bridge's own goes into the cell's name and
+ * spec, so a cell's name, and the run keys built from it, stay the same whether or not its own choice is named, and a
+ * results file resumes under either command.
  */
 export function cellsOf(opts) {
   const all = opts.models.flatMap((size) =>
