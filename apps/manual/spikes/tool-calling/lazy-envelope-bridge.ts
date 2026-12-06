@@ -9,9 +9,9 @@
 // one call at a time. The prompt is the manual bridge's, with LAZY_PROTOCOL in place of its PROTOCOL. Past calls are
 // written as the constraint spells them, and past answers as their text.
 //
-// The parser reads a reply holding a complete call as that call, with the text around it as the content, and any other
-// reply as the answer. A reply that opens a call and never completes it, which only the output limit can cause, is
-// unparseable, as the manual and native bridges read a cut-off call.
+// The parser reads a reply holding a complete call, in any JSON spelling, as that call, with the text around it as the
+// content, and a reply with no `"type": "tool_call"` as the answer. A reply that opens a call and never completes it
+// is unparseable, as the manual and native bridges read a cut-off call.
 import type { StructuralTag, TagFormat } from "@mlc-ai/web-xgrammar";
 import {
   manualSystemPrompt,
@@ -108,17 +108,38 @@ function objectAt(text: string, from: number): { value: JsonObject; end: number 
   return undefined;
 }
 
-/** Reads a reply of the lazy protocol as a tool call, an answer, or neither, with the reason. */
+/** A `"type": "tool_call"` member, with any spacing, which marks a reply that tries to call a tool. */
+const TOOL_CALL_TYPE = /"type"\s*:\s*"tool_call"/;
+
+/** The first JSON object in the text whose `type` is `tool_call`, where it starts, and the index just past it. */
+function envelopeIn(text: string): { value: JsonObject; start: number; end: number } | undefined {
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    const object = objectAt(text, start);
+    if (object?.value.type === "tool_call") return { ...object, start };
+  }
+  return undefined;
+}
+
+/**
+ * Reads a reply of the lazy protocol as a tool call, an answer, or neither, with the reason. Only CALL_TRIGGER's
+ * spelling starts the constraint, but a model may still write an envelope compactly or with its keys in another order
+ * as free text; that reply meant to call a tool, so it is read as a call when it is complete, and as unparseable
+ * otherwise, never as the answer.
+ */
 export function parseLazyEnvelopeReply(output: string): NativeReply {
   const text = splitReasoning(output).text;
-  const opened = text.indexOf(CALL_TRIGGER);
-  if (opened < 0) return { kind: "answer", text };
-  const object = objectAt(text, opened);
-  const { name, arguments: args } = object?.value ?? {};
-  if (object === undefined || typeof name !== "string" || !isObject(args)) {
-    return { kind: "unparseable", text, reason: `the reply opens ${CALL_TRIGGER} but holds no complete call` };
+  if (!TOOL_CALL_TYPE.test(text)) return { kind: "answer", text };
+  const envelope = envelopeIn(text);
+  if (envelope === undefined) {
+    return { kind: "unparseable", text, reason: "the reply opens a tool call but holds no complete one" };
   }
-  const outside = [text.slice(0, opened), text.slice(object.end)].map((part) => part.trim()).filter((part) => part);
+  const { name, arguments: args } = envelope.value;
+  if (typeof name !== "string" || name === "" || !isObject(args)) {
+    return { kind: "unparseable", text, reason: 'a tool call needs a string "name" and an object "arguments"' };
+  }
+  const outside = [text.slice(0, envelope.start), text.slice(envelope.end)]
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
   return { kind: "tool_calls", text: outside.join("\n\n"), calls: [{ name, arguments: args }] };
 }
 

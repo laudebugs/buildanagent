@@ -125,6 +125,19 @@ describe("the lazy envelope's constraint", () => {
 });
 
 describe("parseLazyEnvelopeReply", () => {
+  it("reads a compact or reordered envelope, which the trigger misses, as a call, never as the answer", () => {
+    const refund = { name: "refund", arguments: { orderId: "A-1", cents: 250 } };
+    const compact = '{"type":"tool_call","name":"refund","arguments":{"orderId":"A-1","cents":250}}';
+    expect(parseLazyEnvelopeReply(compact)).toEqual({ kind: "tool_calls", text: "", calls: [refund] });
+    const reordered =
+      'Refunding.\n{"name": "refund", "arguments": {"orderId": "A-1", "cents": 250}, "type": "tool_call"}';
+    expect(parseLazyEnvelopeReply(reordered)).toEqual({ kind: "tool_calls", text: "Refunding.", calls: [refund] });
+    expect(parseLazyEnvelopeReply('{"type":"tool_call","name":"refund","arguments":"x"}')).toMatchObject({
+      kind: "unparseable",
+    });
+    expect(parseLazyEnvelopeReply('{"type" : "tool_call", "name": "ref')).toMatchObject({ kind: "unparseable" });
+  });
+
   it("reads a reply holding a call as that call, with the text around it", () => {
     expect(parseLazyEnvelopeReply(REFUND)).toEqual({
       kind: "tool_calls",
@@ -203,7 +216,7 @@ describe("lazyEnvelopeBridge", () => {
     const cut = await lazyEnvelopeBridge(engineAnswering(`${CALL_TRIGGER}, "na`).engine, { maxTokens: 64 }).complete(
       ASK,
     );
-    expect(cut.diagnostics.parseError).toMatch(/no complete call/);
+    expect(cut.diagnostics.parseError).toMatch(/opens a tool call but holds no complete one/);
     const structured: ChatRequest = { ...ASK, response_format: { type: "json_object" } };
     await expect(
       lazyEnvelopeBridge(engineAnswering("{}").engine, { maxTokens: 64 }).complete(structured),
