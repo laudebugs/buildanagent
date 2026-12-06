@@ -13,8 +13,11 @@
 // SmolLM3 share the Hermes reply format (HERMES_REPLY) but are two entries, because their templates write the prompt
 // differently in every other way: the system turn, the tools' spelling, past calls, tool results and the think block.
 //
-// The Hermes families also force a choice: a reply is either one or more calls with only whitespace around them, or a
-// plain answer that holds no `<tool_call>` (hermesConstraint). The other two families let text come before a call.
+// Each family's reply can be held to either of two choices. The forced choice: a reply is either one or more calls with
+// only whitespace around them, or a plain answer that never holds the call's trigger (forcedChoice). The lazy one: free
+// text until the trigger, then a constrained call (triggered). A cell that names no choice runs the family's own
+// (`nativeChoice()`): forced for the Hermes families and lazy for the other two, so that earlier results files and
+// their run keys still describe the cells they name.
 //
 // WebLLM 0.2.89 does not run the Jinja template; it wraps each message with the build's `conv_template`
 // (webllm-conversation.ts). So the bridge writes each message's content to be what the template puts between the
@@ -78,9 +81,14 @@ import type {
 import { pythonJson, pythonStr } from "./python-values.js";
 import type { ConvTemplate } from "./webllm-conversation.js";
 
+/** How a reply that may call a tool is constrained: calls or an answer, or free text until a call opens. */
+export type Choice = "forced" | "lazy";
+
 /** What `nativeBridge()` takes besides the engine. */
 export interface NativeBridgeOptions {
   readonly family: NativeFamily;
+  /** The reply's choice; the family's own (`nativeChoice()`) by default. */
+  readonly choice?: Choice;
   /** The most output tokens one answer may use. */
   readonly maxTokens: number;
   /** The date SmolLM3's system turn names, as its template's `strftime_now` would; the clock's by default. */
@@ -138,6 +146,9 @@ interface CallSyntax {
   value(text: string, from: number, schema: JsonObject | undefined): { raw: string; end: number } | undefined;
 }
 
+/** The constraint on a reply that may call `tools`. */
+type Constraint = (tools: readonly ChatTool[]) => StructuralTagFormat;
+
 /** A reply's calls, read with the family's syntax, and its text outside them. */
 type ReadCalls = { readonly calls: NativeCall[]; readonly text: string };
 
@@ -163,8 +174,10 @@ interface Family {
   assistant(content: string, afterQuery: boolean): { head: string; text: string };
   /** One past call as the template writes it, after the turn's `text`; `index` counts the turn's calls. */
   writeCall(call: ChatToolCall, index: number, text: string): string;
-  /** The constraint on a reply that may call `tools`. */
-  constraint(tools: readonly ChatTool[]): StructuralTagFormat;
+  /** The constraint on a reply that may call `tools`, for each choice. */
+  readonly constraint: Readonly<Record<Choice, Constraint>>;
+  /** The choice a cell that names none runs with. */
+  readonly choice: Choice;
   /** The shortest text that shows the reply began a call, so a reply without a complete one is unparseable. */
   readonly opener: string;
   /** The calls a reply makes, and its text outside them. */
@@ -518,77 +531,153 @@ function miniCpmTag(tool: ChatTool): TagFormat {
   };
 }
 
-/** The two XML families' constraint: free text, until the call's opening triggers one of the tools' tags. */
+/** The lazy choice: free text, until the call's trigger opens one of the tools' tags, each of which begins with it. */
 const triggered =
-  (trigger: string, tag: (tool: ChatTool) => TagFormat) =>
-  (tools: readonly ChatTool[]): StructuralTagFormat => ({
+  (trigger: string, tag: (tool: ChatTool) => TagFormat): Constraint =>
+  (tools) => ({
     type: "triggered_tags",
     triggers: [trigger],
     tags: tools.map(tag),
   });
 
-// The Hermes forced choice. A plain answer is any text without `<tool_call>`: the regex is the complement of "holds
-// <tool_call>", written from the string's matcher. Its states are how much of `<tool_call>` the text ends in; a `<`
-// returns to the first, and any other mismatch to none. HERMES_PREFIX is a prefix of `tool_call` after a `<`, the whole
-// word included, and HERMES_MISMATCH a prefix followed by a character that neither continues it nor opens a new `<`.
-// Only the first character of `<tool_call>` is a `<`, which keeps the matcher this small.
-const HERMES_PREFIX = "(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?)?";
-const HERMES_MISMATCH =
-  "([^<t]|t[^<o]|to[^<o]|too[^<l]|tool[^<_]|tool_[^<c]|tool_c[^<a]|tool_ca[^<l]|tool_cal[^<l]|tool_call[^<>])";
-const HERMES_ANSWER = `([^<]|<(${HERMES_PREFIX}<)*${HERMES_MISMATCH})*(<(${HERMES_PREFIX}<)*${HERMES_PREFIX})?`;
+/** One format, or a choice of several. */
+const oneOf = (formats: readonly StructuralTagFormat[]): StructuralTagFormat =>
+  formats.length === 1 ? (formats[0] as StructuralTagFormat) : { type: "or", elements: [...formats] };
+
+/**
+ * The regex for any text that never holds `word`, written from the matcher for `word`. Its states are how much of
+ * `word` the text ends in: `word`'s first character returns to the first state, and any other mismatch to none.
+ * That holds only when the first character occurs nowhere else in `word`, so no partial match can restart midway;
+ * `<tool_call>` and `<function name="` both qualify. `prefix` matches a prefix of the rest of `word`, its last
+ * character left out, and `mismatch` a prefix followed by a character that neither continues it nor opens a new match.
+ *
+ * @returns The regex's source text, for a structural_tag `regex` format; not a RegExp.
+ */
+export function answerWithout(word: string): string {
+  const [first = "", ...rest] = [...word];
+  if (rest.length === 0 || rest.includes(first) || word.includes("\n")) {
+    throw new Error(`${JSON.stringify(word)} needs a first character that occurs nowhere else, and no newline`);
+  }
+  const escapeRegex = (char: string) => (/[\\^$.|?*+()[\]{}/-]/.test(char) ? `\\${char}` : char);
+  const open = escapeRegex(first);
+  const prefix = rest.slice(0, -1).reduceRight((inner, char) => `(${escapeRegex(char)}${inner})?`, "");
+  const mismatches = rest.map((char, index) => {
+    const matched = rest.slice(0, index).map(escapeRegex).join("");
+    return `${matched}[^${open}${escapeRegex(char)}]`;
+  });
+  const mismatch = `(${mismatches.join("|")})`;
+  return `([^${open}]|${open}(${prefix}${open})*${mismatch})*(${open}(${prefix}${open})*${prefix})?`;
+}
+
 const WHITESPACE: StructuralTagFormat = { type: "regex", pattern: "[ \\t\\r\\n]*" };
 
-/** A Hermes call's JSON for one tool: the name as the template writes it, then arguments of the tool's schema. */
-function hermesBody(tool: ChatTool): StructuralTagFormat {
-  const parameters = parametersOf(tool);
-  return {
-    type: "sequence",
-    elements: [
-      { type: "const_string", value: `{"name": "${tool.function.name}", "arguments": ` },
-      { type: "json_schema", json_schema: Object.keys(parameters).length > 0 ? parameters : { type: "object" } },
-      { type: "const_string", value: "}" },
-    ],
+/**
+ * The forced choice: a plain answer that never holds `forbidden`, or one or more calls with only whitespace between
+ * and around them, each call opening with `opening` and going on as `call` gives it. xgrammar 0.1.27 fixes the
+ * shape, its rules checked in Node. A `tags_with_separator` needs a non-empty separator, and inside an `or` its
+ * branches must all run to the reply's end, as `tags_with_separator` does and a regex does not. So the calls are tags
+ * with an empty begin, separated by the next call's opening, each taking the whitespace after its close; and the
+ * answer is a `tags_with_separator` of answer regexes joined by a newline, which accepts exactly the texts the regex
+ * does, since `forbidden` holds no newline.
+ */
+const forcedChoice =
+  (forbidden: string, opening: string, call: (tools: readonly ChatTool[]) => StructuralTagFormat[]): Constraint =>
+  (tools) => {
+    const calls: TagFormat = {
+      type: "tag",
+      begin: "",
+      content: { type: "sequence", elements: [...call(tools), WHITESPACE] },
+      end: "",
+    };
+    const answer: TagFormat = {
+      type: "tag",
+      begin: "",
+      content: { type: "regex", pattern: answerWithout(forbidden) },
+      end: "",
+    };
+    return {
+      type: "or",
+      elements: [
+        { type: "tags_with_separator", tags: [answer], separator: "\n", at_least_one: true },
+        {
+          type: "sequence",
+          elements: [
+            WHITESPACE,
+            { type: "const_string", value: opening },
+            { type: "tags_with_separator", tags: [calls], separator: opening, at_least_one: true },
+          ],
+        },
+      ],
+    };
   };
+
+/**
+ * A tool's tag without its `opening`, for the forced choice, which writes the opening itself. It stays a tag, with the
+ * rest of its begin: xgrammar 0.1.27 refuses a `tags_with_separator`, such as the XML families' parameters, as an
+ * element of a sequence, but takes it as a tag's content (checked in Node).
+ */
+function afterOpening(tag: TagFormat, opening: string): TagFormat {
+  const rest = tag.begin.slice(opening.length);
+  // An empty begin would leave the tags of several tools nothing to tell them apart by.
+  if (!tag.begin.startsWith(opening) || rest === "") {
+    throw new Error(`the tag ${JSON.stringify(tag.begin)} does not go on from ${JSON.stringify(opening)}`);
+  }
+  return { ...tag, begin: rest };
 }
 
 /**
- * The forced choice: a plain answer without `<tool_call>`, or one or more calls with only whitespace between and
- * around them. xgrammar 0.1.27 fixes the shape, all three rules checked in Node. A `tags_with_separator` needs a
- * non-empty separator, and inside an `or` its branches must all run to the reply's end, as `tags_with_separator`
- * does and a regex does not. So the calls are tags with an empty begin, separated by the next call's opening, each
- * taking the whitespace after its close; and the answer is a `tags_with_separator` of answer regexes joined by a
- * newline, which accepts exactly the texts the regex does, since a newline cannot complete `<tool_call>`.
+ * Both choices for a family whose calls are the tools' tags. `trigger` is the text that starts a call: the lazy choice
+ * waits for it, and the forced choice's answer may never hold it. `opening` is the text every tool's tag begins with,
+ * which the forced choice writes once per call and which may run past the trigger, as Qwen3.5's newline does. The
+ * family's `opener`, which the parser looks for, may be shorter than the trigger, as MiniCPM5's is (it lacks the
+ * quote): a reply that holds no complete call but begins one in a looser form then reads as unparseable rather than
+ * as the answer.
  */
-function hermesConstraint(tools: readonly ChatTool[]): StructuralTagFormat {
-  const call: TagFormat = {
-    type: "tag",
-    begin: "",
-    content: {
-      type: "sequence",
-      elements: [
-        tools.length === 1 ? hermesBody(tools[0] as ChatTool) : { type: "or", elements: tools.map(hermesBody) },
-        { type: "const_string", value: `\n${HERMES_CLOSE}` },
-        WHITESPACE,
-      ],
-    },
-    end: "",
-  };
-  const answer: TagFormat = { type: "tag", begin: "", content: { type: "regex", pattern: HERMES_ANSWER }, end: "" };
-  return {
-    type: "or",
-    elements: [
-      { type: "tags_with_separator", tags: [answer], separator: "\n", at_least_one: true },
-      {
-        type: "sequence",
-        elements: [
-          WHITESPACE,
-          { type: "const_string", value: `${HERMES_OPEN}\n` },
-          { type: "tags_with_separator", tags: [call], separator: `${HERMES_OPEN}\n`, at_least_one: true },
-        ],
-      },
-    ],
-  };
+const tagChoices = (trigger: string, opening: string, tag: (tool: ChatTool) => TagFormat) => ({
+  lazy: triggered(trigger, tag),
+  forced: forcedChoice(trigger, opening, (tools) => [oneOf(tools.map((tool) => afterOpening(tag(tool), opening)))]),
+});
+
+const HERMES_CALL_OPENING = `${HERMES_OPEN}\n`;
+
+/** The start of a Hermes call's JSON for one tool: the name as the template writes it. */
+const hermesHead = (tool: ChatTool) => `{"name": "${tool.function.name}", "arguments": `;
+
+/** A Hermes call's arguments: JSON of the tool's schema. */
+function hermesArguments(tool: ChatTool): StructuralTagFormat {
+  const parameters = parametersOf(tool);
+  return { type: "json_schema", json_schema: Object.keys(parameters).length > 0 ? parameters : { type: "object" } };
 }
+
+/** A Hermes call's JSON for one tool, for the forced choice. */
+const hermesBody = (tool: ChatTool): StructuralTagFormat => ({
+  type: "sequence",
+  elements: [
+    { type: "const_string", value: hermesHead(tool) },
+    hermesArguments(tool),
+    { type: "const_string", value: "}" },
+  ],
+});
+
+/** A Hermes call for one tool as a tag, for the lazy choice: the same JSON between the call's opening and close. */
+const hermesTag = (tool: ChatTool): TagFormat => ({
+  type: "tag",
+  begin: HERMES_CALL_OPENING + hermesHead(tool),
+  content: hermesArguments(tool),
+  end: `}\n${HERMES_CLOSE}`,
+});
+
+/**
+ * Both choices for the Hermes families. The forced one keeps the close outside the tools' bodies, so its constraint is
+ * byte for byte the one the earlier Hermes results were measured with, which a test checks.
+ */
+const HERMES_CHOICES = {
+  lazy: triggered(HERMES_OPEN, hermesTag),
+  forced: forcedChoice(HERMES_OPEN, HERMES_CALL_OPENING, (tools) => [
+    oneOf(tools.map(hermesBody)),
+    { type: "const_string", value: `\n${HERMES_CLOSE}` },
+  ]),
+};
 
 // ---- The families ----
 
@@ -624,7 +713,8 @@ function writeHermesCall(call: ChatToolCall, index: number, text: string): strin
 /** The reply side the Hermes families share. */
 const HERMES_REPLY = {
   writeCall: writeHermesCall,
-  constraint: hermesConstraint,
+  constraint: HERMES_CHOICES,
+  choice: "forced",
   opener: HERMES_OPEN,
   read: (text: string) => hermesCalls(text),
 } as const;
@@ -669,6 +759,29 @@ function smolLm3System(tools: string | undefined, system: string, today: Date): 
   return tools === undefined ? head : `${head}### Tools\n\n${tools}\n\n`;
 }
 
+/**
+ * Messages another bridge wrote, framed as SmolLM3's template frames a conversation with thinking off, for a cell whose
+ * engine is set up as `nativeEngineSettings("smollm3")` says. The system message becomes the custom instructions under
+ * the template's metadata header, and each assistant turn gets the empty think block the template writes before it;
+ * user turns stay as they are. The system turn holds no tools block, since the other bridge lists its tools in its own
+ * words, so the template's render would leave the turn unended; the overridden system template ends it, as the render
+ * does whenever tools are given.
+ */
+export function smolLm3Framed(messages: readonly EngineMessage[], today: Date): EngineMessage[] {
+  if (messages[0]?.role !== "system") {
+    throw new Error("SmolLM3's framing needs a system message first, or WebLLM sends the build's thinking prompt");
+  }
+  return messages.map((message) => {
+    if (message.role === "system") {
+      return { ...message, content: smolLm3System(undefined, message.content, today) };
+    }
+    if (message.role === "assistant") {
+      return { ...message, content: SMOLLM3_EMPTY_THINK + lstripNewlines(message.content) };
+    }
+    return message;
+  });
+}
+
 const FAMILIES = {
   "qwen3.5": {
     toolsHead: "# Tools\n\nYou have access to the following functions:\n\n<tools>",
@@ -705,7 +818,8 @@ const FAMILIES = {
         .join("");
       return `${lead}<tool_call>\n<function=${call.function.name}>\n${parameters}</function>\n</tool_call>`;
     },
-    constraint: triggered("<tool_call>", qwenTag),
+    constraint: tagChoices("<tool_call>", "<tool_call>\n", qwenTag),
+    choice: "lazy",
     opener: "<tool_call>",
     read: (text, tools) => callsIn(text, tools, QWEN_SYNTAX),
     engine: THINKING_OFF,
@@ -747,7 +861,8 @@ const FAMILIES = {
         .join("");
       return `${lead}<function name="${call.function.name}">${parameters}</function>`;
     },
-    constraint: triggered('<function name="', miniCpmTag),
+    constraint: tagChoices('<function name="', '<function name="', miniCpmTag),
+    choice: "lazy",
     opener: "<function name=",
     read: (text, tools) => callsIn(text, tools, MINICPM_SYNTAX),
     engine: THINKING_OFF,
@@ -891,15 +1006,24 @@ export function nativeMessages(
 }
 
 /**
- * The structural_tag constraint for a request's tools. For Qwen3.5 and MiniCPM5: free text, until the model opens the
- * family's call tag; from there the call must name a known tool and give that tool's parameters, each value of its
- * schema's type. A call to a tool with parameters must give at least one, and a required parameter left out is left
- * to the SDK's own check. For the Hermes families: the forced choice, calls only or an answer with no call, each
- * call's arguments of its tool's JSON schema.
+ * The structural_tag constraint for a request's tools, for the choice, the family's own by default. Lazy: free text,
+ * until the model opens the family's call; from there the call must name a known tool and give that tool's
+ * parameters, each value of its schema's type. Forced: calls only, or an answer that never opens a call, each call
+ * held as the lazy choice holds it. A call to a tool with parameters must give at least one in the XML families'
+ * formats, and a required parameter left out is left to the SDK's own check.
  */
-export function nativeStructuralTag(tools: readonly ChatTool[], familyName: NativeFamily): StructuralTag {
+export function nativeStructuralTag(
+  tools: readonly ChatTool[],
+  familyName: NativeFamily,
+  choice: Choice = nativeChoice(familyName),
+): StructuralTag {
   const family: Family = FAMILIES[familyName];
-  return { type: "structural_tag", format: family.constraint(tools) };
+  return { type: "structural_tag", format: family.constraint[choice](tools) };
+}
+
+/** The choice a family's reply is held to when the cell names none. */
+export function nativeChoice(familyName: NativeFamily): Choice {
+  return FAMILIES[familyName].choice;
 }
 
 /** How the engine must be set up for the family: the `extra_body` to send and the `conv_config` to load with. */
@@ -951,7 +1075,10 @@ export function nativeBridge(call: NativeEngineCall, options: NativeBridgeOption
           messages: nativeMessages(request, options.family, { today: (options.today ?? (() => new Date()))() }),
           ...(tools.length > 0
             ? {
-                response_format: { type: "structural_tag", structural_tag: nativeStructuralTag(tools, options.family) },
+                response_format: {
+                  type: "structural_tag",
+                  structural_tag: nativeStructuralTag(tools, options.family, options.choice),
+                },
               }
             : {}),
           max_tokens: maxTokensOf(request, options.maxTokens),

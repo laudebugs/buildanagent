@@ -1,4 +1,5 @@
-// Tests for the runner's timeout and resume logic, for its extra models' entries and for the native bridge's option.
+// Tests for the runner's timeout and resume logic, for its extra models' entries, for the native bridge's option and
+// for the format-by-choice cells.
 // No browser runs: a promise that never settles stands in for a stalled page.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  cellsOf,
+  defaultChoice,
   evaluateWithin,
   finishedKeys,
   HERMES_MODELS,
@@ -124,7 +127,7 @@ test("resolveModelSet takes --bridges native only for the checked models, and on
   assert.throws(() => resolveModelSet(["qwen3.5-2b"], "native", undefined), /--bridges native: pass --out/);
 });
 
-test("resolveModelSet runs SmolLM3 3B and Qwen3 0.6B on the native bridge, and keeps T81a's defaults", () => {
+test("resolveModelSet runs SmolLM3 3B on the manual and native bridges, and keeps T81a's defaults", () => {
   assert.deepEqual(resolveModelSet(["smollm3-3b", "0.6b"], "native", "/tmp/hermes.jsonl"), {
     bridges: "native",
     out: "/tmp/hermes.jsonl",
@@ -137,8 +140,73 @@ test("resolveModelSet runs SmolLM3 3B and Qwen3 0.6B on the native bridge, and k
   assert.throws(() => resolveModelSet(["smollm3-3b"], undefined, "/tmp/x.jsonl"), /pass --bridges and --out/);
   assert.throws(() => resolveModelSet(["smollm3-3b"], "manual", undefined), /pass --bridges and --out/);
   assert.throws(() => resolveModelSet(["smollm3-3b"], "tools", "/tmp/x.jsonl"), /refuses smollm3-3b/);
-  assert.throws(() => resolveModelSet(["smollm3-3b"], "manual", "/tmp/x.jsonl"), /only the native bridge/);
-  assert.throws(() => resolveModelSet(["smollm3-3b"], "manual,native", "/tmp/x.jsonl"), /only the native bridge/);
+  assert.equal(resolveModelSet(["smollm3-3b"], "manual,native", "/tmp/x.jsonl").bridges, "manual,native");
   assert.throws(() => resolveModelSet(["smollm3-3b"], "transformers", "/tmp/x.jsonl"), /no transformers build/);
   assert.ok(!("smollm3-3b" in MORE_MODELS), "--models more stays T81f's six");
+});
+
+/** The options cellsOf() reads, as options() gives them. */
+const cellOptions = (models, bridges, choice) => ({ models, bridges, choice, maxTokens: 1024, thinking: false });
+
+test("cellsOf keeps each bridge's own cells, names and specs when --choice names none", () => {
+  const cells = cellsOf(cellOptions(["qwen3.5-2b", "smollm3-3b"], ["manual", "native"], undefined));
+  assert.deepEqual(
+    cells.map((cell) => cell.name),
+    [
+      "webllm-manual/Qwen3.5-2B-q4f16_1-MLC",
+      "webllm-native/Qwen3.5-2B-q4f16_1-MLC",
+      "webllm-manual/SmolLM3-3B-q4f16_1-MLC",
+      "webllm-native/SmolLM3-3B-q4f16_1-MLC",
+    ],
+  );
+  assert.deepEqual(
+    cells.map((cell) => [cell.format, cell.choice]),
+    [
+      ["envelope", "forced"],
+      ["native", "lazy"],
+      ["envelope", "forced"],
+      ["native", "forced"],
+    ],
+  );
+  for (const cell of cells) assert.ok(!("choice" in cell.spec), `${cell.name} sends no choice`);
+  // Only SmolLM3's envelope is framed: its build's system template names a fixed reasoning mode.
+  assert.deepEqual(
+    cells.filter((cell) => "framing" in cell.spec).map((cell) => cell.name),
+    ["webllm-manual/SmolLM3-3B-q4f16_1-MLC"],
+  );
+  const [tools, transformers] = cellsOf(cellOptions(["1.7b"], ["tools", "transformers"], undefined));
+  assert.equal(tools.name, "webllm-tools/Qwen3-1.7B-q4f16_1-MLC");
+  assert.equal(transformers.name, "transformers-tools/onnx-community/Qwen3-1.7B-ONNX");
+  for (const cell of [tools, transformers]) {
+    assert.ok(!("format" in cell) && !("choice" in cell), `${cell.name} has no format or choice`);
+    assert.ok(!("choice" in cell.spec), `${cell.name}'s spec has no choice`);
+  }
+});
+
+test("cellsOf gives each of the twelve model-cell pairs its own name, with its format and choice", () => {
+  const pairs = ["forced", "lazy"].flatMap((choice) =>
+    cellsOf(cellOptions(["qwen3.5-2b", "minicpm5-2b", "smollm3-3b"], ["manual", "native"], choice)),
+  );
+  assert.equal(new Set(pairs.map((cell) => cell.name)).size, 12);
+  for (const cell of pairs) {
+    const own = defaultChoice(cell.spec.bridge, cell.size);
+    assert.equal(cell.format, cell.spec.bridge === "manual" ? "envelope" : "native");
+    assert.equal(cell.spec.choice, cell.choice === own ? undefined : cell.choice, cell.name);
+    assert.equal(cell.name.includes(`-${cell.choice}/`), cell.choice !== own, cell.name);
+  }
+  assert.deepEqual(
+    pairs.filter((cell) => cell.choice !== defaultChoice(cell.spec.bridge, cell.size)).map((cell) => cell.name),
+    [
+      "webllm-native-forced/Qwen3.5-2B-q4f16_1-MLC",
+      "webllm-native-forced/MiniCPM5-2B-q4f16_1-MLC",
+      "webllm-manual-lazy/Qwen3.5-2B-q4f16_1-MLC",
+      "webllm-manual-lazy/MiniCPM5-2B-q4f16_1-MLC",
+      "webllm-manual-lazy/SmolLM3-3B-q4f16_1-MLC",
+      "webllm-native-lazy/SmolLM3-3B-q4f16_1-MLC",
+    ],
+  );
+});
+
+test("cellsOf refuses --choice for a bridge that has no choice", () => {
+  assert.throws(() => cellsOf(cellOptions(["1.7b"], ["tools"], "lazy")), /manual and native bridges only, not tools/);
 });
