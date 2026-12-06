@@ -32,7 +32,7 @@ When a small model fails to call a tool, is the prompt format to blame, or the f
 **Out of scope** (and which todo covers it)
 
 - Running any cell on the GPU: webllm-bridge's M0.
-- Escaping `$` in the envelope bridges' messages, which no envelope cell does today (see Risks).
+- Escaping `$` in the envelope bridges' messages, which no listing needs (see Risks), and the same gap in the playground's own manual bridge, a follow-up.
 
 ## Tasks
 
@@ -70,7 +70,7 @@ Naming the default choice, as in `--bridges manual --choice forced`, runs the sa
 
 - **native-forced** reuses the Hermes shape: an answer that never holds the family's trigger, or calls with only whitespace around them. The answer regex, hand-written for `<tool_call>` before, is now generated for any trigger whose first character occurs once (`answerWithout()`); a test checks that it writes the old regex for `<tool_call>`. Qwen3.5's trigger is `<tool_call>` and MiniCPM5's `<function name="`. Each forced call is the family's own lazy tag less its opening, so a call is held to a known tool and its parameters' types as before.
 - **native-lazy for SmolLM3** is a `triggered_tags` on `<tool_call>` whose tags hold the Hermes call body.
-- **envelope-lazy** (`spikes/tool-calling/lazy-envelope-bridge.ts`) is the manual bridge's prompt with one protocol paragraph changed. Its constraint is a `triggered_tags` on `{"type": "tool_call"`, with one tag per tool that fixes the name and holds the arguments to the tool's schema, and `stop_after_first`, so the reply ends after one call, as the protocol asks. Past calls are written as the constraint spells them, and past answers as their text. A reply holding a complete call is that call, with the text before it as the content; any other reply is the answer. A call cut off by the output limit is unparseable, as both other bridges read one.
+- **envelope-lazy** (`spikes/tool-calling/lazy-envelope-bridge.ts`) is the manual bridge's prompt with one protocol paragraph changed. Its constraint is a `triggered_tags` on `{"type": "tool_call"`, with one tag per tool that fixes the name and holds the arguments to the tool's schema, and `stop_after_first`, so the reply ends after one call, as the protocol asks. Past calls are written as the constraint spells them, and past answers as their text. A reply holding a JSON object whose `type` is `tool_call`, in any spacing or key order, is a call when it has a string `name` and an object of `arguments`, with the text around it as the content, and is unparseable otherwise, never the answer; any reply without `"type": "tool_call"` is the answer. A call cut off by the output limit is unparseable, as both other bridges read one.
 
 The manual bridge's protocol (envelope-forced):
 
@@ -104,9 +104,14 @@ WebLLM wraps each message with the build's `conv_template` and never runs the Ji
 
 So a SmolLM3 envelope cell is framed (`framing: "smollm3"` in the cell's spec): the engine loads with the native bridge's SmolLM3 `conv_config`, and `smolLm3Framed()` writes the manual bridge's system prompt as the custom instructions under the template's metadata header and adds the empty think block to each past assistant turn. The envelope's text is unchanged, the same as on every other model. A test checks that the framed prompt equals the official template's render, character for character, with one exception: without tools, the template never ends its system turn, because its `<|im_end|>` sits inside its tools branch. The envelope lists its tools in the system prompt rather than through the template's `tools`, so the framed prompt ends the turn, as the template does whenever tools are given.
 
+## Known differences between the cells
+
+- envelope-lazy writes past calls in the spaced form, `{"type": "tool_call", "name": …}`, because its trigger needs that spelling; envelope-forced keeps the manual bridge's compact `JSON.stringify` form.
+- MiniCPM5's forced answer may not hold `<function name="`, while its parser treats `<function name=` as the start of a call. Its lazy cell has the same pair, so the two MiniCPM5 native cells read replies alike.
+
 ## Risks and open questions
 
-- The envelope bridges, the manual one included, do not escape `$` in a message, which WebLLM reads as a replacement pattern. The native bridge does. Every envelope cell shares this, so the comparison stays even, but the framed SmolLM3 test uses requests without `$`.
+- The envelope bridges do not escape `$` in a message, which WebLLM reads as a replacement pattern; the native bridge does. On 2026-12-06 none of the 19 listings sent a `$` to the model: the only ones in their sources are comments and check messages in `12-budget`, and the SDK's budget reason, which holds `$`, ends the run rather than reaching the model. So the format comparison is not confounded, and the code is unchanged. The playground's own manual bridge has the same gap; fixing it there is a follow-up. The framed SmolLM3 test uses requests without `$`.
 - The token check (`pnpm --filter @buildanagent/manual native-tokens`) was not run for the framed SmolLM3 envelope, because it needs the tokenizers, which are not committed. Run it before the first GPU run.
 - The forced choice for Qwen3.5 contradicts its own template, which invites text before a call. That is the cell's purpose.
 
