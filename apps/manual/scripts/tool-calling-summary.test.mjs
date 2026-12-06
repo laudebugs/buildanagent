@@ -36,6 +36,23 @@ test("summarise counts an unmeasured row apart from the runs", () => {
   assert.deepEqual(result.modes, { timeout: 1 });
 });
 
+test("summarise gives each choice of a format-by-choice cell its own row, and an older line none", () => {
+  const choiceCell = (choice) => ({ ...cell, bridge: "native", format: "native", choice });
+  const rows = summarise([
+    { cell: { ...cell, bridge: "native" }, listing: "a", key: "1", outcome: "finished" },
+    { cell: choiceCell("lazy"), listing: "a", key: "2", outcome: "finished" },
+    { cell: choiceCell("forced"), listing: "a", key: "3", outcome: "timeout" },
+  ]);
+  assert.deepEqual(
+    rows.map((result) => [result.bridge, result.runs]),
+    [
+      ["webllm-native", 1],
+      ["webllm-native-forced", 1],
+      ["webllm-native-lazy", 1],
+    ],
+  );
+});
+
 test("serveDir serves inside its root, and refuses a path outside it or a malformed one", async () => {
   const parent = mkdtempSync(join(tmpdir(), "serve-test-"));
   const root = join(parent, "root");

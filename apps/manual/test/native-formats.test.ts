@@ -7,16 +7,21 @@
 // and grammar tests read hand-written replies in each format.
 import type { Grammar, Testings } from "@mlc-ai/web-xgrammar";
 import { describe, expect, it } from "vitest";
-import { NATIVE_FAMILIES } from "../scripts/tool-calling-spike.mjs";
+import { NATIVE_CHOICES, NATIVE_FAMILIES } from "../scripts/tool-calling-spike.mjs";
+import { lazyEnvelopeMessages } from "../spikes/tool-calling/lazy-envelope-bridge.js";
 import {
+  answerWithout,
+  type Choice,
   type NativeEngineCall,
   type NativeEngineRequest,
   type NativeFamily,
   nativeBridge,
+  nativeChoice,
   nativeEngineSettings,
   nativeMessages,
   nativeStructuralTag,
   parseNativeReply,
+  smolLm3Framed,
 } from "../spikes/tool-calling/native-bridge.js";
 import {
   bridgePieces,
@@ -35,8 +40,14 @@ import {
 } from "../spikes/tool-calling/native-cases.js";
 import { loadUmd } from "../spikes/tool-calling/umd.js";
 import { webllmPromptArray } from "../spikes/tool-calling/webllm-conversation.js";
-import { manualBridge } from "../src/playground/local-model/manual-bridge.js";
-import type { BridgeResult, ChatRequest, ChatTool, EngineCall } from "../src/playground/local-model/types.js";
+import { manualBridge, manualMessages } from "../src/playground/local-model/manual-bridge.js";
+import type {
+  BridgeResult,
+  ChatRequest,
+  ChatTool,
+  EngineCall,
+  EngineMessage,
+} from "../src/playground/local-model/types.js";
 
 const KEYS = Object.keys(NATIVE_MODELS) as NativeModelKey[];
 
@@ -197,9 +208,14 @@ const PICK: readonly ChatTool[] = [
   },
 ];
 
-async function accepts(family: NativeFamily, text: string, tools: readonly ChatTool[] = TOOLS): Promise<boolean> {
+async function accepts(
+  family: NativeFamily,
+  text: string,
+  tools: readonly ChatTool[] = TOOLS,
+  choice: Choice = nativeChoice(family),
+): Promise<boolean> {
   const { Grammar, Testings } = await xgrammar();
-  const grammar = await Grammar.fromStructuralTag(nativeStructuralTag(tools, family));
+  const grammar = await Grammar.fromStructuralTag(nativeStructuralTag(tools, family, choice));
   try {
     return await Testings.isGrammarAcceptString(grammar, text);
   } finally {
@@ -323,6 +339,242 @@ describe("the Hermes forced choice", () => {
     const single = TOOLS.filter((tool) => tool.function.name === "current_time");
     expect(await accepts("qwen3", hermes("current_time", "{}"), single)).toBe(true);
     expect(await accepts("qwen3", REFUND, single)).toBe(false);
+  });
+});
+
+describe("the choice", () => {
+  const families = ["qwen3.5", "minicpm5", "qwen3", "smollm3"] as const;
+
+  it("keeps each family's own choice when a cell names none, and the runner agrees", () => {
+    expect(Object.fromEntries(families.map((family) => [family, nativeChoice(family)]))).toEqual({
+      "qwen3.5": "lazy",
+      minicpm5: "lazy",
+      qwen3: "forced",
+      smollm3: "forced",
+    });
+    expect(NATIVE_CHOICES).toEqual(Object.fromEntries(families.map((family) => [family, nativeChoice(family)])));
+    for (const family of families) {
+      expect(nativeStructuralTag(TOOLS, family)).toEqual(nativeStructuralTag(TOOLS, family, nativeChoice(family)));
+    }
+  });
+
+  it("leaves the Hermes forced choice exactly as T81i and T93 measured it", () => {
+    const single = TOOLS.filter((tool) => tool.function.name === "current_time");
+    const whitespace = { type: "regex", pattern: "[ \\t\\r\\n]*" };
+    // The answer regex as it was written by hand before answerWithout() wrote it.
+    const answer =
+      "([^<]|<((t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?)?<)*([^<t]|t[^<o]|to[^<o]|too[^<l]|tool[^<_]|tool_[^<c]|" +
+      "tool_c[^<a]|tool_ca[^<l]|tool_cal[^<l]|tool_call[^<>]))*(<((t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?)?<)*" +
+      "(t(o(o(l(_(c(a(l(l)?)?)?)?)?)?)?)?)?)?";
+    expect(answerWithout("<tool_call>")).toBe(answer);
+    expect(nativeStructuralTag(single, "qwen3")).toEqual({
+      type: "structural_tag",
+      format: {
+        type: "or",
+        elements: [
+          {
+            type: "tags_with_separator",
+            tags: [{ type: "tag", begin: "", content: { type: "regex", pattern: answer }, end: "" }],
+            separator: "\n",
+            at_least_one: true,
+          },
+          {
+            type: "sequence",
+            elements: [
+              whitespace,
+              { type: "const_string", value: "<tool_call>\n" },
+              {
+                type: "tags_with_separator",
+                tags: [
+                  {
+                    type: "tag",
+                    begin: "",
+                    content: {
+                      type: "sequence",
+                      elements: [
+                        {
+                          type: "sequence",
+                          elements: [
+                            { type: "const_string", value: '{"name": "current_time", "arguments": ' },
+                            { type: "json_schema", json_schema: { type: "object", properties: {} } },
+                            { type: "const_string", value: "}" },
+                          ],
+                        },
+                        { type: "const_string", value: "\n</tool_call>" },
+                        whitespace,
+                      ],
+                    },
+                    end: "",
+                  },
+                ],
+                separator: "<tool_call>\n",
+                at_least_one: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("writes an answer regex only for a word whose first character occurs once and that holds no newline", () => {
+    expect(answerWithout('<function name="')).toContain('[^<"]');
+    expect(() => answerWithout("<a<")).toThrow(/occurs nowhere else/);
+    expect(() => answerWithout("<a\nb")).toThrow(/no newline/);
+  });
+
+  it("sends the cell's choice, and reads the reply as the family's own choice would", async () => {
+    const engine = engineAnswering('<function name="current_time"></function>');
+    const bridge = nativeBridge(engine.call, { family: "minicpm5", choice: "forced", maxTokens: 64 });
+    const result = await bridge.complete(CASES[0]?.request as ChatRequest);
+    const forced = nativeStructuralTag(TOOLS, "minicpm5", "forced");
+    expect(engine.sent[0]?.response_format).toEqual({ type: "structural_tag", structural_tag: forced });
+    expect(forced).not.toEqual(nativeStructuralTag(TOOLS, "minicpm5"));
+    expect(result.reply.toolCalls.map((call) => call.function.name)).toEqual(["current_time"]);
+  });
+});
+
+describe("the forced choice for Qwen3.5 and MiniCPM5", () => {
+  const qwenCall = (orderId: string) =>
+    "<tool_call>\n<function=get_order_status>\n<parameter=orderId>\n" +
+    `${orderId}\n</parameter>\n</function>\n</tool_call>`;
+  const miniCpmCall = (orderId: string) =>
+    `<function name="get_order_status"><param name="orderId">${orderId}</param></function>`;
+
+  it.each([
+    ["qwen3.5", "qwen3.5-2b", [1, 3, 4]],
+    ["minicpm5", "minicpm5-2b", [1, 3]],
+  ] as const)(
+    "compiles for %s and accepts the call-only turns its template writes, but not text before a call",
+    async (family, key, indices) => {
+      for (const index of indices) {
+        const calls = renderedCalls(key, index);
+        expect(calls).not.toBe("");
+        expect(await accepts(family, calls, TOOLS, "forced")).toBe(true);
+      }
+      expect(renderedCalls(key, 2)).toMatch(/^I'll check/);
+      expect(await accepts(family, renderedCalls(key, 2), TOOLS, "forced")).toBe(false);
+      expect(await accepts(family, renderedCalls(key, 2), TOOLS, "lazy")).toBe(true);
+    },
+    30_000,
+  );
+
+  it.each([
+    ["qwen3.5", qwenCall, "see <tool_call", "see <tool_call> here"],
+    ["minicpm5", miniCpmCall, 'see <function name=x or <function name"', 'see <function name="x"> here'],
+  ] as const)(
+    "holds %s to calls only or an answer that never opens a call",
+    async (family, call, near, opened) => {
+      expect(await accepts(family, call("A-1"), TOOLS, "forced")).toBe(true);
+      expect(await accepts(family, `\n ${call("A-1")}\n\n\t${call("B-2")}\n`, TOOLS, "forced")).toBe(true);
+      expect(await accepts(family, "Order A-1 has shipped.", TOOLS, "forced")).toBe(true);
+      expect(await accepts(family, `It shipped; ${near}`, TOOLS, "forced")).toBe(true);
+      expect(await accepts(family, opened, TOOLS, "forced")).toBe(false);
+      expect(await accepts(family, `${call("A-1")}\nDone.`, TOOLS, "forced")).toBe(false);
+      expect(await accepts(family, `I'll check. ${call("A-1")}`, TOOLS, "forced")).toBe(false);
+    },
+    30_000,
+  );
+
+  it("holds a forced call to a known tool and its parameters' types, as the lazy choice does", async () => {
+    const qwen = (name: string, body: string) => `<tool_call>\n<function=${name}>\n${body}</function>\n</tool_call>`;
+    expect(await accepts("qwen3.5", qwen("delete_everything", ""), TOOLS, "forced")).toBe(false);
+    expect(await accepts("qwen3.5", qwen("refund", "<parameter=cents>\nmany\n</parameter>\n"), TOOLS, "forced")).toBe(
+      false,
+    );
+    expect(await accepts("qwen3.5", qwen("current_time", ""), TOOLS, "forced")).toBe(true);
+    const miniCpm = (name: string, body: string) => `<function name="${name}">${body}</function>`;
+    expect(await accepts("minicpm5", miniCpm("refund", '<param name="cents">many</param>'), TOOLS, "forced")).toBe(
+      false,
+    );
+    expect(await accepts("minicpm5", miniCpm("current_time", ""), TOOLS, "forced")).toBe(true);
+  }, 30_000);
+
+  it.each(["qwen3.5", "minicpm5"] as const)("compiles the forced choice for %s with a single tool", async (family) => {
+    const single = TOOLS.filter((tool) => tool.function.name === "get_order_status");
+    const call = family === "qwen3.5" ? qwenCall("A-1") : miniCpmCall("A-1");
+    expect(await accepts(family, call, single, "forced")).toBe(true);
+    expect(await accepts(family, "Shipped.", single, "forced")).toBe(true);
+  });
+});
+
+describe("the lazy choice for SmolLM3", () => {
+  it("lets text come before and after a Hermes call, and still holds the call to a known tool", async () => {
+    expect(await accepts("smollm3", `I'll refund it.\n${REFUND}`, TOOLS, "lazy")).toBe(true);
+    expect(await accepts("smollm3", `${REFUND}\nDone.`, TOOLS, "lazy")).toBe(true);
+    expect(await accepts("smollm3", "It shipped.", TOOLS, "lazy")).toBe(true);
+    expect(await accepts("smollm3", `First ${hermes("delete_everything", "{}")}`, TOOLS, "lazy")).toBe(false);
+    expect(await accepts("smollm3", hermes("refund", '{"orderId": "A-1", "cents": "many"}'), TOOLS, "lazy")).toBe(
+      false,
+    );
+    // Case 2's turn has text before its calls, which the forced choice refuses and the lazy one takes.
+    expect(await accepts("smollm3", hermesTurn("smollm3-3b", 2), TOOLS, "lazy")).toBe(true);
+  }, 30_000);
+
+  it("reads the calls a lazy reply makes, with the text around them", () => {
+    expect(parseNativeReply(`I'll refund it.\n${REFUND}\nDone.`, TOOLS, "smollm3")).toEqual({
+      kind: "tool_calls",
+      text: "I'll refund it.\n\nDone.",
+      calls: [{ name: "refund", arguments: { orderId: "A-1", cents: 250 } }],
+    });
+  });
+});
+
+describe("SmolLM3's framing of the envelope", () => {
+  const sources = sourcesOf("smollm3-3b");
+  // WebLLM reads `$` in a content as a replacement pattern, and the envelope bridges, like the manual bridge on every
+  // model, send it unescaped; so these requests hold no `$`, which TOOLS' refund and the cases' system prompt do.
+  const tools = TOOLS.filter((tool) => tool.function.name !== "refund");
+  const request: ChatRequest = {
+    model: "local",
+    tools,
+    messages: [
+      { role: "system", content: "You help with orders." },
+      { role: "user", content: "Where is order A-1?" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          { id: "c1", type: "function", function: { name: "get_order_status", arguments: '{"orderId":"A-1"}' } },
+        ],
+      },
+      { role: "tool", tool_call_id: "c1", content: "order A-1 shipped" },
+      { role: "assistant", content: "Order A-1 has shipped." },
+      { role: "user", content: "And B-2?" },
+    ],
+  };
+
+  /** The official template's render of the envelope's messages, which list the tools in their own system prompt. */
+  const render = (messages: readonly EngineMessage[]) =>
+    officialRender(sources, { model: "local", messages: messages as ChatRequest["messages"] });
+
+  it.each([
+    ["forced", manualMessages],
+    ["lazy", lazyEnvelopeMessages],
+  ] as const)("frames the %s envelope as the template does, with the system turn ended", (_, write) => {
+    const messages = write(request);
+    const prompt = webllmPromptArray(sources.config.conv_template, smolLm3Framed(messages, TODAY)).join("");
+    // Without tools the template never ends its system turn: its `<|im_end|>` sits inside the tools branch.
+    const official = render(messages);
+    const systemEnd = official.indexOf("<|im_start|>user\n");
+    expect(official.slice(0, systemEnd)).not.toContain("<|im_end|>");
+    expect(prompt).toBe(`${official.slice(0, systemEnd)}<|im_end|>\n${official.slice(systemEnd)}`);
+    expect(prompt).toContain("Reasoning Mode: /no_think\n\n## Custom Instructions\n\nYou help with orders.\n\n");
+    expect(prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n")).toBe(true);
+  });
+
+  it("is needed: the build's own conv_template thinks, names no date and writes WebLLM's think block", () => {
+    const build = JSON.parse(pinnedText(pins()["smollm3-3b"].mlcConfig)).conv_template;
+    const prompt = webllmPromptArray(build, manualMessages(request), { enableThinking: false }).join("");
+    expect(prompt).toContain("Reasoning Mode: /think\n");
+    expect(prompt).not.toContain("Today Date:");
+    expect(prompt).toContain("<|im_start|>assistant\n{");
+    expect(prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n")).toBe(true);
+    expect(prompt).not.toBe(render(manualMessages(request)));
+  });
+
+  it("refuses messages without a system message first", () => {
+    expect(() => smolLm3Framed([{ role: "user", content: "Hi" }], TODAY)).toThrow(/system message first/);
   });
 });
 
