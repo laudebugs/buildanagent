@@ -743,6 +743,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | [T92c](../todos/done/T92c-playground-agents-and-langchain-listings-run-to-the-end.md) | Playground: the OpenAI Agents and LangChain listings that stopped a local run now run to their end on any model | T90e, T91 | S |
 | [T93](../todos/done/T93-smollm3-full-measurement.md) | Playground: the full 95-run measurement of SmolLM3 3B on the Hermes forced-choice bridge, against Qwen3 1.7B and 4B | T81i | S |
 | [T94](../todos/done/T94-playground-listing-prompts.md) | Playground: test whether clearer listing prompts make Qwen3 1.7B call tools more reliably; none helped under T81a's rule, so no listing changes | T81a, T81i | M |
+| [T95](../todos/ongoing/T95-format-choice-cells.md) | Playground: the format-by-choice cells, the envelope or native format crossed with a forced or lazy choice, for webllm-bridge's M0 experiment on Qwen3.5 2B, MiniCPM5 2B and SmolLM3 3B | T81i, T93 | M |
 | [U18](../todos/done/U18-research-retrieval-and-long-term-memory.md) | Research: retrieval and long-term memory, for the book | None | L |
 | [U19](../todos/done/U19-research-a2a.md) | Research: agent-to-agent protocols (a2a), for the book | None | L |
 | [U20](../todos/done/U20-research-voice-and-realtime.md) | Research: voice and realtime agents, for the book | None | L |
