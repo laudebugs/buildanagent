@@ -1,6 +1,6 @@
 {
-  "package": "@anthropic-ai/claude-agent-sdk@0.3.330",
-  "checkedAt": "2026-11-29T18:00:58.734Z",
+  "package": "@anthropic-ai/claude-agent-sdk@0.3.332",
+  "checkedAt": "2026-12-07T17:31:38.753Z",
   "checks": {
     "functions": {
       "documented": 13,
@@ -39,8 +39,10 @@
     },
     "hookEvent": {
       "documented": 33,
-      "actual": 33,
-      "undocumented": [],
+      "actual": 34,
+      "undocumented": [
+        "PreSkillShellCommand"
+      ],
       "notInPackage": []
     },
     "sdkMessage": {

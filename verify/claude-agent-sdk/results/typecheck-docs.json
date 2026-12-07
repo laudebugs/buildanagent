@@ -170,10 +170,10 @@
   {
     "id": "custom-tools__02",
     "page": "custom-tools.md",
-    "line": 187,
+    "line": 186,
     "lang": "typescript",
     "title": "TypeScript",
-    "lines": 14,
+    "lines": 13,
     "importsSdk": true,
     "complete": true,
     "errors": [
@@ -189,7 +189,7 @@
   {
     "id": "custom-tools__03",
     "page": "custom-tools.md",
-    "line": 289,
+    "line": 287,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 35,
@@ -244,7 +244,7 @@
   {
     "id": "custom-tools__04",
     "page": "custom-tools.md",
-    "line": 360,
+    "line": 358,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 10,
@@ -256,7 +256,7 @@
   {
     "id": "custom-tools__05",
     "page": "custom-tools.md",
-    "line": 401,
+    "line": 399,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 14,
@@ -299,7 +299,7 @@
   {
     "id": "custom-tools__06",
     "page": "custom-tools.md",
-    "line": 475,
+    "line": 473,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 51,
@@ -311,7 +311,7 @@
   {
     "id": "custom-tools__07",
     "page": "custom-tools.md",
-    "line": 572,
+    "line": 570,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 25,
@@ -323,7 +323,7 @@
   {
     "id": "custom-tools__08",
     "page": "custom-tools.md",
-    "line": 614,
+    "line": 612,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 12,
@@ -342,7 +342,7 @@
   {
     "id": "custom-tools__09",
     "page": "custom-tools.md",
-    "line": 652,
+    "line": 650,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 14,
@@ -361,7 +361,7 @@
   {
     "id": "custom-tools__10",
     "page": "custom-tools.md",
-    "line": 764,
+    "line": 762,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 70,
@@ -373,7 +373,7 @@
   {
     "id": "custom-tools__11",
     "page": "custom-tools.md",
-    "line": 883,
+    "line": 881,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 34,
@@ -558,7 +558,7 @@
   {
     "id": "hooks__05",
     "page": "hooks.md",
-    "line": 364,
+    "line": 366,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 20,
@@ -601,7 +601,7 @@
   {
     "id": "hooks__06",
     "page": "hooks.md",
-    "line": 419,
+    "line": 421,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 19,
@@ -644,7 +644,7 @@
   {
     "id": "hooks__07",
     "page": "hooks.md",
-    "line": 464,
+    "line": 466,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 16,
@@ -687,7 +687,7 @@
   {
     "id": "hooks__08",
     "page": "hooks.md",
-    "line": 501,
+    "line": 503,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 9,
@@ -718,7 +718,7 @@
   {
     "id": "hooks__09",
     "page": "hooks.md",
-    "line": 536,
+    "line": 538,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 14,
@@ -749,7 +749,7 @@
   {
     "id": "hooks__10",
     "page": "hooks.md",
-    "line": 572,
+    "line": 574,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 19,
@@ -761,7 +761,7 @@
   {
     "id": "hooks__11",
     "page": "hooks.md",
-    "line": 641,
+    "line": 643,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 39,
@@ -773,7 +773,7 @@
   {
     "id": "hooks__12",
     "page": "hooks.md",
-    "line": 747,
+    "line": 749,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 41,
@@ -785,7 +785,7 @@
   {
     "id": "hooks__13",
     "page": "hooks.md",
-    "line": 807,
+    "line": 809,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -828,7 +828,7 @@
   {
     "id": "hooks__14",
     "page": "hooks.md",
-    "line": 852,
+    "line": 854,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -847,7 +847,7 @@
   {
     "id": "hooks__15",
     "page": "hooks.md",
-    "line": 876,
+    "line": 878,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 3,
@@ -919,7 +919,7 @@
   {
     "id": "mcp__02",
     "page": "mcp.md",
-    "line": 81,
+    "line": 83,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 18,
@@ -931,7 +931,7 @@
   {
     "id": "mcp__03",
     "page": "mcp.md",
-    "line": 212,
+    "line": 211,
     "lang": "typescript",
     "title": "TypeScript hidelines={1,-1}",
     "lines": 12,
@@ -943,7 +943,7 @@
   {
     "id": "mcp__04",
     "page": "mcp.md",
-    "line": 254,
+    "line": 253,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 14,
@@ -955,7 +955,7 @@
   {
     "id": "mcp__05",
     "page": "mcp.md",
-    "line": 305,
+    "line": 304,
     "lang": "typescript",
     "title": "TypeScript hidelines={1,-1}",
     "lines": 11,
@@ -967,7 +967,7 @@
   {
     "id": "mcp__06",
     "page": "mcp.md",
-    "line": 339,
+    "line": 338,
     "lang": "typescript",
     "title": "TypeScript hidelines={1,-1}",
     "lines": 14,
@@ -979,7 +979,7 @@
   {
     "id": "mcp__07",
     "page": "mcp.md",
-    "line": 508,
+    "line": 507,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 16,
@@ -998,7 +998,7 @@
   {
     "id": "mcp__08",
     "page": "mcp.md",
-    "line": 556,
+    "line": 555,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 36,
@@ -1010,7 +1010,7 @@
   {
     "id": "mcp__09",
     "page": "mcp.md",
-    "line": 666,
+    "line": 665,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 20,
@@ -1022,7 +1022,7 @@
   {
     "id": "mcp__10",
     "page": "mcp.md",
-    "line": 737,
+    "line": 736,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 35,
@@ -1041,7 +1041,7 @@
   {
     "id": "mcp__11",
     "page": "mcp.md",
-    "line": 824,
+    "line": 823,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 7,
@@ -1072,7 +1072,7 @@
   {
     "id": "mcp__12",
     "page": "mcp.md",
-    "line": 854,
+    "line": 853,
     "lang": "typescript",
     "title": "TypeScript hidelines={1,-1}",
     "lines": 8,
@@ -1211,7 +1211,7 @@
   {
     "id": "modifying-system-prompts__06",
     "page": "modifying-system-prompts.md",
-    "line": 335,
+    "line": 337,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 16,
@@ -1223,7 +1223,7 @@
   {
     "id": "modifying-system-prompts__07",
     "page": "modifying-system-prompts.md",
-    "line": 435,
+    "line": 437,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 19,
@@ -1235,7 +1235,7 @@
   {
     "id": "modifying-system-prompts__08",
     "page": "modifying-system-prompts.md",
-    "line": 517,
+    "line": 519,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 23,
@@ -4177,7 +4177,7 @@
     "line": 2349,
     "lang": "typescript",
     "title": null,
-    "lines": 5,
+    "lines": 6,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -4186,7 +4186,7 @@
   {
     "id": "typescript__71",
     "page": "typescript.md",
-    "line": 2361,
+    "line": 2369,
     "lang": "typescript",
     "title": null,
     "lines": 32,
@@ -4205,7 +4205,7 @@
   {
     "id": "typescript__72",
     "page": "typescript.md",
-    "line": 2422,
+    "line": 2430,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4217,7 +4217,7 @@
   {
     "id": "typescript__73",
     "page": "typescript.md",
-    "line": 2449,
+    "line": 2457,
     "lang": "typescript",
     "title": null,
     "lines": 33,
@@ -4236,7 +4236,7 @@
   {
     "id": "typescript__74",
     "page": "typescript.md",
-    "line": 2520,
+    "line": 2528,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -4248,7 +4248,7 @@
   {
     "id": "typescript__75",
     "page": "typescript.md",
-    "line": 2602,
+    "line": 2610,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -4260,7 +4260,7 @@
   {
     "id": "typescript__76",
     "page": "typescript.md",
-    "line": 2643,
+    "line": 2651,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4285,7 +4285,7 @@
   {
     "id": "typescript__77",
     "page": "typescript.md",
-    "line": 2655,
+    "line": 2663,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4304,7 +4304,7 @@
   {
     "id": "typescript__78",
     "page": "typescript.md",
-    "line": 2670,
+    "line": 2678,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -4515,7 +4515,7 @@
   {
     "id": "typescript__79",
     "page": "typescript.md",
-    "line": 2711,
+    "line": 2719,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -4527,7 +4527,7 @@
   {
     "id": "typescript__80",
     "page": "typescript.md",
-    "line": 2728,
+    "line": 2736,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4552,7 +4552,7 @@
   {
     "id": "typescript__81",
     "page": "typescript.md",
-    "line": 2742,
+    "line": 2750,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -4577,7 +4577,7 @@
   {
     "id": "typescript__82",
     "page": "typescript.md",
-    "line": 2756,
+    "line": 2764,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -4602,7 +4602,7 @@
   {
     "id": "typescript__83",
     "page": "typescript.md",
-    "line": 2773,
+    "line": 2781,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -4621,7 +4621,7 @@
   {
     "id": "typescript__84",
     "page": "typescript.md",
-    "line": 2789,
+    "line": 2797,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -4646,7 +4646,7 @@
   {
     "id": "typescript__85",
     "page": "typescript.md",
-    "line": 2802,
+    "line": 2810,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4665,7 +4665,7 @@
   {
     "id": "typescript__86",
     "page": "typescript.md",
-    "line": 2813,
+    "line": 2821,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4684,7 +4684,7 @@
   {
     "id": "typescript__87",
     "page": "typescript.md",
-    "line": 2823,
+    "line": 2831,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -4703,7 +4703,7 @@
   {
     "id": "typescript__88",
     "page": "typescript.md",
-    "line": 2836,
+    "line": 2844,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4722,7 +4722,7 @@
   {
     "id": "typescript__89",
     "page": "typescript.md",
-    "line": 2848,
+    "line": 2856,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -4747,7 +4747,7 @@
   {
     "id": "typescript__90",
     "page": "typescript.md",
-    "line": 2857,
+    "line": 2865,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4778,7 +4778,7 @@
   {
     "id": "typescript__91",
     "page": "typescript.md",
-    "line": 2869,
+    "line": 2877,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4803,7 +4803,7 @@
   {
     "id": "typescript__92",
     "page": "typescript.md",
-    "line": 2880,
+    "line": 2888,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4822,7 +4822,7 @@
   {
     "id": "typescript__93",
     "page": "typescript.md",
-    "line": 2890,
+    "line": 2898,
     "lang": "typescript",
     "title": null,
     "lines": 29,
@@ -4841,7 +4841,7 @@
   {
     "id": "typescript__94",
     "page": "typescript.md",
-    "line": 2924,
+    "line": 2932,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4860,7 +4860,7 @@
   {
     "id": "typescript__95",
     "page": "typescript.md",
-    "line": 2934,
+    "line": 2942,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -4879,7 +4879,7 @@
   {
     "id": "typescript__96",
     "page": "typescript.md",
-    "line": 2946,
+    "line": 2954,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -4898,7 +4898,7 @@
   {
     "id": "typescript__97",
     "page": "typescript.md",
-    "line": 2965,
+    "line": 2973,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -4917,7 +4917,7 @@
   {
     "id": "typescript__98",
     "page": "typescript.md",
-    "line": 2982,
+    "line": 2990,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -4948,7 +4948,7 @@
   {
     "id": "typescript__99",
     "page": "typescript.md",
-    "line": 2994,
+    "line": 3002,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -4967,7 +4967,7 @@
   {
     "id": "typescript__100",
     "page": "typescript.md",
-    "line": 3003,
+    "line": 3011,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -4986,7 +4986,7 @@
   {
     "id": "typescript__101",
     "page": "typescript.md",
-    "line": 3014,
+    "line": 3022,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5005,7 +5005,7 @@
   {
     "id": "typescript__102",
     "page": "typescript.md",
-    "line": 3028,
+    "line": 3036,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5024,7 +5024,7 @@
   {
     "id": "typescript__103",
     "page": "typescript.md",
-    "line": 3042,
+    "line": 3050,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5043,7 +5043,7 @@
   {
     "id": "typescript__104",
     "page": "typescript.md",
-    "line": 3056,
+    "line": 3064,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5062,7 +5062,7 @@
   {
     "id": "typescript__105",
     "page": "typescript.md",
-    "line": 3069,
+    "line": 3077,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -5081,7 +5081,7 @@
   {
     "id": "typescript__106",
     "page": "typescript.md",
-    "line": 3084,
+    "line": 3092,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -5100,7 +5100,7 @@
   {
     "id": "typescript__107",
     "page": "typescript.md",
-    "line": 3103,
+    "line": 3111,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5119,7 +5119,7 @@
   {
     "id": "typescript__108",
     "page": "typescript.md",
-    "line": 3115,
+    "line": 3123,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5138,7 +5138,7 @@
   {
     "id": "typescript__109",
     "page": "typescript.md",
-    "line": 3124,
+    "line": 3132,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5157,7 +5157,7 @@
   {
     "id": "typescript__110",
     "page": "typescript.md",
-    "line": 3133,
+    "line": 3141,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5176,7 +5176,7 @@
   {
     "id": "typescript__111",
     "page": "typescript.md",
-    "line": 3143,
+    "line": 3151,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5195,7 +5195,7 @@
   {
     "id": "typescript__112",
     "page": "typescript.md",
-    "line": 3153,
+    "line": 3161,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5214,7 +5214,7 @@
   {
     "id": "typescript__113",
     "page": "typescript.md",
-    "line": 3168,
+    "line": 3176,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5239,7 +5239,7 @@
   {
     "id": "typescript__114",
     "page": "typescript.md",
-    "line": 3174,
+    "line": 3182,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5251,7 +5251,7 @@
   {
     "id": "typescript__115",
     "page": "typescript.md",
-    "line": 3183,
+    "line": 3191,
     "lang": "typescript",
     "title": null,
     "lines": 151,
@@ -5270,7 +5270,7 @@
   {
     "id": "typescript__116",
     "page": "typescript.md",
-    "line": 3347,
+    "line": 3355,
     "lang": "typescript",
     "title": null,
     "lines": 39,
@@ -5511,7 +5511,7 @@
   {
     "id": "typescript__117",
     "page": "typescript.md",
-    "line": 3399,
+    "line": 3407,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -5523,7 +5523,7 @@
   {
     "id": "typescript__118",
     "page": "typescript.md",
-    "line": 3420,
+    "line": 3428,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -5535,7 +5535,7 @@
   {
     "id": "typescript__119",
     "page": "typescript.md",
-    "line": 3440,
+    "line": 3448,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5554,7 +5554,7 @@
   {
     "id": "typescript__120",
     "page": "typescript.md",
-    "line": 3455,
+    "line": 3463,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5566,7 +5566,7 @@
   {
     "id": "typescript__121",
     "page": "typescript.md",
-    "line": 3471,
+    "line": 3479,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5578,7 +5578,7 @@
   {
     "id": "typescript__122",
     "page": "typescript.md",
-    "line": 3503,
+    "line": 3511,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -5590,7 +5590,7 @@
   {
     "id": "typescript__123",
     "page": "typescript.md",
-    "line": 3518,
+    "line": 3526,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5602,7 +5602,7 @@
   {
     "id": "typescript__124",
     "page": "typescript.md",
-    "line": 3539,
+    "line": 3547,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5614,7 +5614,7 @@
   {
     "id": "typescript__125",
     "page": "typescript.md",
-    "line": 3552,
+    "line": 3560,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5626,7 +5626,7 @@
   {
     "id": "typescript__126",
     "page": "typescript.md",
-    "line": 3565,
+    "line": 3573,
     "lang": "typescript",
     "title": null,
     "lines": 17,
@@ -5638,7 +5638,7 @@
   {
     "id": "typescript__127",
     "page": "typescript.md",
-    "line": 3591,
+    "line": 3599,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5650,7 +5650,7 @@
   {
     "id": "typescript__128",
     "page": "typescript.md",
-    "line": 3604,
+    "line": 3612,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5662,7 +5662,7 @@
   {
     "id": "typescript__129",
     "page": "typescript.md",
-    "line": 3620,
+    "line": 3628,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5674,7 +5674,7 @@
   {
     "id": "typescript__130",
     "page": "typescript.md",
-    "line": 3636,
+    "line": 3644,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -5686,7 +5686,7 @@
   {
     "id": "typescript__131",
     "page": "typescript.md",
-    "line": 3650,
+    "line": 3658,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -5698,7 +5698,7 @@
   {
     "id": "typescript__132",
     "page": "typescript.md",
-    "line": 3678,
+    "line": 3686,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5710,7 +5710,7 @@
   {
     "id": "typescript__133",
     "page": "typescript.md",
-    "line": 3710,
+    "line": 3718,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -5722,7 +5722,7 @@
   {
     "id": "typescript__134",
     "page": "typescript.md",
-    "line": 3725,
+    "line": 3733,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -5734,7 +5734,7 @@
   {
     "id": "typescript__135",
     "page": "typescript.md",
-    "line": 3745,
+    "line": 3753,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5746,7 +5746,7 @@
   {
     "id": "typescript__136",
     "page": "typescript.md",
-    "line": 3757,
+    "line": 3765,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5758,7 +5758,7 @@
   {
     "id": "typescript__137",
     "page": "typescript.md",
-    "line": 3767,
+    "line": 3775,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -5770,7 +5770,7 @@
   {
     "id": "typescript__138",
     "page": "typescript.md",
-    "line": 3784,
+    "line": 3792,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5782,7 +5782,7 @@
   {
     "id": "typescript__139",
     "page": "typescript.md",
-    "line": 3796,
+    "line": 3804,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5794,7 +5794,7 @@
   {
     "id": "typescript__140",
     "page": "typescript.md",
-    "line": 3809,
+    "line": 3817,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5806,7 +5806,7 @@
   {
     "id": "typescript__141",
     "page": "typescript.md",
-    "line": 3822,
+    "line": 3830,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5818,7 +5818,7 @@
   {
     "id": "typescript__142",
     "page": "typescript.md",
-    "line": 3835,
+    "line": 3843,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5830,7 +5830,7 @@
   {
     "id": "typescript__143",
     "page": "typescript.md",
-    "line": 3845,
+    "line": 3853,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -5842,7 +5842,7 @@
   {
     "id": "typescript__144",
     "page": "typescript.md",
-    "line": 3862,
+    "line": 3870,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5854,7 +5854,7 @@
   {
     "id": "typescript__145",
     "page": "typescript.md",
-    "line": 3874,
+    "line": 3882,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5866,7 +5866,7 @@
   {
     "id": "typescript__146",
     "page": "typescript.md",
-    "line": 3884,
+    "line": 3892,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -5878,7 +5878,7 @@
   {
     "id": "typescript__147",
     "page": "typescript.md",
-    "line": 3900,
+    "line": 3908,
     "lang": "typescript",
     "title": null,
     "lines": 17,
@@ -5890,7 +5890,7 @@
   {
     "id": "typescript__148",
     "page": "typescript.md",
-    "line": 3933,
+    "line": 3941,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5902,7 +5902,7 @@
   {
     "id": "typescript__149",
     "page": "typescript.md",
-    "line": 3950,
+    "line": 3958,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -5914,7 +5914,7 @@
   {
     "id": "typescript__150",
     "page": "typescript.md",
-    "line": 3983,
+    "line": 3991,
     "lang": "typescript",
     "title": null,
     "lines": 15,
@@ -5926,7 +5926,7 @@
   {
     "id": "typescript__151",
     "page": "typescript.md",
-    "line": 4023,
+    "line": 4031,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -5938,7 +5938,7 @@
   {
     "id": "typescript__152",
     "page": "typescript.md",
-    "line": 4052,
+    "line": 4060,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -5950,7 +5950,7 @@
   {
     "id": "typescript__153",
     "page": "typescript.md",
-    "line": 4065,
+    "line": 4073,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5962,7 +5962,7 @@
   {
     "id": "typescript__154",
     "page": "typescript.md",
-    "line": 4077,
+    "line": 4085,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -5974,7 +5974,7 @@
   {
     "id": "typescript__155",
     "page": "typescript.md",
-    "line": 4087,
+    "line": 4095,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -5986,7 +5986,7 @@
   {
     "id": "typescript__156",
     "page": "typescript.md",
-    "line": 4103,
+    "line": 4111,
     "lang": "typescript",
     "title": null,
     "lines": 39,
@@ -6227,7 +6227,7 @@
   {
     "id": "typescript__157",
     "page": "typescript.md",
-    "line": 4149,
+    "line": 4157,
     "lang": "typescript",
     "title": null,
     "lines": 66,
@@ -6239,7 +6239,7 @@
   {
     "id": "typescript__158",
     "page": "typescript.md",
-    "line": 4236,
+    "line": 4244,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -6251,7 +6251,7 @@
   {
     "id": "typescript__159",
     "page": "typescript.md",
-    "line": 4259,
+    "line": 4267,
     "lang": "typescript",
     "title": null,
     "lines": 30,
@@ -6263,7 +6263,7 @@
   {
     "id": "typescript__160",
     "page": "typescript.md",
-    "line": 4310,
+    "line": 4318,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6275,7 +6275,7 @@
   {
     "id": "typescript__161",
     "page": "typescript.md",
-    "line": 4325,
+    "line": 4333,
     "lang": "typescript",
     "title": null,
     "lines": 24,
@@ -6287,7 +6287,7 @@
   {
     "id": "typescript__162",
     "page": "typescript.md",
-    "line": 4358,
+    "line": 4366,
     "lang": "typescript",
     "title": null,
     "lines": 59,
@@ -6299,7 +6299,7 @@
   {
     "id": "typescript__163",
     "page": "typescript.md",
-    "line": 4429,
+    "line": 4437,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -6311,7 +6311,7 @@
   {
     "id": "typescript__164",
     "page": "typescript.md",
-    "line": 4448,
+    "line": 4456,
     "lang": "typescript",
     "title": null,
     "lines": 23,
@@ -6323,7 +6323,7 @@
   {
     "id": "typescript__165",
     "page": "typescript.md",
-    "line": 4484,
+    "line": 4492,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -6335,7 +6335,7 @@
   {
     "id": "typescript__166",
     "page": "typescript.md",
-    "line": 4503,
+    "line": 4511,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -6347,7 +6347,7 @@
   {
     "id": "typescript__167",
     "page": "typescript.md",
-    "line": 4527,
+    "line": 4535,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6359,7 +6359,7 @@
   {
     "id": "typescript__168",
     "page": "typescript.md",
-    "line": 4542,
+    "line": 4550,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -6371,7 +6371,7 @@
   {
     "id": "typescript__169",
     "page": "typescript.md",
-    "line": 4563,
+    "line": 4571,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -6383,7 +6383,7 @@
   {
     "id": "typescript__170",
     "page": "typescript.md",
-    "line": 4587,
+    "line": 4595,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -6395,7 +6395,7 @@
   {
     "id": "typescript__171",
     "page": "typescript.md",
-    "line": 4608,
+    "line": 4616,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -6407,7 +6407,7 @@
   {
     "id": "typescript__172",
     "page": "typescript.md",
-    "line": 4644,
+    "line": 4652,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -6419,7 +6419,7 @@
   {
     "id": "typescript__173",
     "page": "typescript.md",
-    "line": 4681,
+    "line": 4689,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6431,7 +6431,7 @@
   {
     "id": "typescript__174",
     "page": "typescript.md",
-    "line": 4696,
+    "line": 4704,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -6443,7 +6443,7 @@
   {
     "id": "typescript__175",
     "page": "typescript.md",
-    "line": 4715,
+    "line": 4723,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -6455,7 +6455,7 @@
   {
     "id": "typescript__176",
     "page": "typescript.md",
-    "line": 4734,
+    "line": 4742,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -6467,7 +6467,7 @@
   {
     "id": "typescript__177",
     "page": "typescript.md",
-    "line": 4752,
+    "line": 4760,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -6479,7 +6479,7 @@
   {
     "id": "typescript__178",
     "page": "typescript.md",
-    "line": 4770,
+    "line": 4778,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6491,7 +6491,7 @@
   {
     "id": "typescript__179",
     "page": "typescript.md",
-    "line": 4786,
+    "line": 4794,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -6503,7 +6503,7 @@
   {
     "id": "typescript__180",
     "page": "typescript.md",
-    "line": 4804,
+    "line": 4812,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -6515,7 +6515,7 @@
   {
     "id": "typescript__181",
     "page": "typescript.md",
-    "line": 4818,
+    "line": 4826,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -6527,7 +6527,7 @@
   {
     "id": "typescript__182",
     "page": "typescript.md",
-    "line": 4837,
+    "line": 4845,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -6539,7 +6539,7 @@
   {
     "id": "typescript__183",
     "page": "typescript.md",
-    "line": 4849,
+    "line": 4857,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -6551,7 +6551,7 @@
   {
     "id": "typescript__184",
     "page": "typescript.md",
-    "line": 4866,
+    "line": 4874,
     "lang": "typescript",
     "title": null,
     "lines": 3,
@@ -6563,7 +6563,7 @@
   {
     "id": "typescript__185",
     "page": "typescript.md",
-    "line": 4878,
+    "line": 4886,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -6575,7 +6575,7 @@
   {
     "id": "typescript__186",
     "page": "typescript.md",
-    "line": 4900,
+    "line": 4908,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6587,7 +6587,7 @@
   {
     "id": "typescript__187",
     "page": "typescript.md",
-    "line": 4916,
+    "line": 4924,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -6599,7 +6599,7 @@
   {
     "id": "typescript__188",
     "page": "typescript.md",
-    "line": 4930,
+    "line": 4938,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6611,7 +6611,7 @@
   {
     "id": "typescript__189",
     "page": "typescript.md",
-    "line": 4946,
+    "line": 4954,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -6623,7 +6623,7 @@
   {
     "id": "typescript__190",
     "page": "typescript.md",
-    "line": 4969,
+    "line": 4977,
     "lang": "typescript",
     "title": null,
     "lines": 28,
@@ -6635,7 +6635,7 @@
   {
     "id": "typescript__191",
     "page": "typescript.md",
-    "line": 5008,
+    "line": 5016,
     "lang": "typescript",
     "title": null,
     "lines": 53,
@@ -6647,7 +6647,7 @@
   {
     "id": "typescript__192",
     "page": "typescript.md",
-    "line": 5070,
+    "line": 5078,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -6659,7 +6659,7 @@
   {
     "id": "typescript__193",
     "page": "typescript.md",
-    "line": 5087,
+    "line": 5095,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -6671,7 +6671,7 @@
   {
     "id": "typescript__194",
     "page": "typescript.md",
-    "line": 5104,
+    "line": 5112,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -6683,7 +6683,7 @@
   {
     "id": "typescript__195",
     "page": "typescript.md",
-    "line": 5117,
+    "line": 5125,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -6695,7 +6695,7 @@
   {
     "id": "typescript__196",
     "page": "typescript.md",
-    "line": 5137,
+    "line": 5145,
     "lang": "typescript",
     "title": null,
     "lines": 34,
@@ -6786,7 +6786,7 @@
   {
     "id": "typescript__197",
     "page": "typescript.md",
-    "line": 5176,
+    "line": 5184,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -6798,7 +6798,7 @@
   {
     "id": "typescript__198",
     "page": "typescript.md",
-    "line": 5182,
+    "line": 5190,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6810,7 +6810,7 @@
   {
     "id": "typescript__199",
     "page": "typescript.md",
-    "line": 5193,
+    "line": 5201,
     "lang": "typescript",
     "title": null,
     "lines": 4,
@@ -6822,7 +6822,7 @@
   {
     "id": "typescript__200",
     "page": "typescript.md",
-    "line": 5206,
+    "line": 5214,
     "lang": "typescript",
     "title": null,
     "lines": 10,
@@ -6834,7 +6834,7 @@
   {
     "id": "typescript__201",
     "page": "typescript.md",
-    "line": 5234,
+    "line": 5242,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -6846,7 +6846,7 @@
   {
     "id": "typescript__202",
     "page": "typescript.md",
-    "line": 5246,
+    "line": 5254,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6858,7 +6858,7 @@
   {
     "id": "typescript__203",
     "page": "typescript.md",
-    "line": 5262,
+    "line": 5270,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -6870,7 +6870,7 @@
   {
     "id": "typescript__204",
     "page": "typescript.md",
-    "line": 5292,
+    "line": 5300,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -6882,10 +6882,10 @@
   {
     "id": "typescript__205",
     "page": "typescript.md",
-    "line": 5310,
+    "line": 5318,
     "lang": "typescript",
     "title": null,
-    "lines": 4,
+    "lines": 5,
     "importsSdk": false,
     "complete": false,
     "errors": [],
@@ -6894,7 +6894,7 @@
   {
     "id": "typescript__206",
     "page": "typescript.md",
-    "line": 5336,
+    "line": 5346,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -6913,7 +6913,7 @@
   {
     "id": "typescript__207",
     "page": "typescript.md",
-    "line": 5387,
+    "line": 5397,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -6956,7 +6956,7 @@
   {
     "id": "typescript__208",
     "page": "typescript.md",
-    "line": 5402,
+    "line": 5412,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -6968,7 +6968,7 @@
   {
     "id": "typescript__209",
     "page": "typescript.md",
-    "line": 5416,
+    "line": 5426,
     "lang": "typescript",
     "title": null,
     "lines": 16,
@@ -6980,7 +6980,7 @@
   {
     "id": "typescript__210",
     "page": "typescript.md",
-    "line": 5449,
+    "line": 5459,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -6992,7 +6992,7 @@
   {
     "id": "typescript__211",
     "page": "typescript.md",
-    "line": 5457,
+    "line": 5467,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -7023,7 +7023,7 @@
   {
     "id": "typescript__212",
     "page": "typescript.md",
-    "line": 5469,
+    "line": 5479,
     "lang": "typescript",
     "title": null,
     "lines": 17,
@@ -7060,7 +7060,7 @@
   {
     "id": "typescript__213",
     "page": "typescript.md",
-    "line": 5504,
+    "line": 5514,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7072,7 +7072,7 @@
   {
     "id": "typescript__214",
     "page": "typescript.md",
-    "line": 5519,
+    "line": 5529,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7084,7 +7084,7 @@
   {
     "id": "typescript__215",
     "page": "typescript.md",
-    "line": 5547,
+    "line": 5557,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -7096,7 +7096,7 @@
   {
     "id": "typescript__216",
     "page": "typescript.md",
-    "line": 5564,
+    "line": 5574,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -7121,7 +7121,7 @@
   {
     "id": "typescript__217",
     "page": "typescript.md",
-    "line": 5593,
+    "line": 5603,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7133,7 +7133,7 @@
   {
     "id": "typescript__218",
     "page": "typescript.md",
-    "line": 5613,
+    "line": 5623,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -7145,7 +7145,7 @@
   {
     "id": "typescript__219",
     "page": "typescript.md",
-    "line": 5643,
+    "line": 5653,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7157,7 +7157,7 @@
   {
     "id": "typescript__220",
     "page": "typescript.md",
-    "line": 5660,
+    "line": 5670,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7182,21 +7182,21 @@
   {
     "id": "typescript__221",
     "page": "typescript.md",
-    "line": 5675,
+    "line": 5685,
     "lang": "typescript",
     "title": null,
-    "lines": 20,
+    "lines": 22,
     "importsSdk": false,
     "complete": false,
     "errors": [
       {
-        "line": 17,
+        "line": 19,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'SDKMcpResourceLink'."
       },
       {
-        "line": 18,
+        "line": 20,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'UUID'."
@@ -7207,7 +7207,7 @@
   {
     "id": "typescript__222",
     "page": "typescript.md",
-    "line": 5710,
+    "line": 5727,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7226,7 +7226,7 @@
   {
     "id": "typescript__223",
     "page": "typescript.md",
-    "line": 5728,
+    "line": 5745,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7245,7 +7245,7 @@
   {
     "id": "typescript__224",
     "page": "typescript.md",
-    "line": 5744,
+    "line": 5761,
     "lang": "typescript",
     "title": null,
     "lines": 12,
@@ -7264,7 +7264,7 @@
   {
     "id": "typescript__225",
     "page": "typescript.md",
-    "line": 5763,
+    "line": 5780,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -7283,7 +7283,7 @@
   {
     "id": "typescript__226",
     "page": "typescript.md",
-    "line": 5784,
+    "line": 5801,
     "lang": "typescript",
     "title": null,
     "lines": 20,
@@ -7302,7 +7302,7 @@
   {
     "id": "typescript__227",
     "page": "typescript.md",
-    "line": 5823,
+    "line": 5840,
     "lang": "typescript",
     "title": null,
     "lines": 8,
@@ -7321,7 +7321,7 @@
   {
     "id": "typescript__228",
     "page": "typescript.md",
-    "line": 5838,
+    "line": 5855,
     "lang": "typescript",
     "title": null,
     "lines": 15,
@@ -7340,7 +7340,7 @@
   {
     "id": "typescript__229",
     "page": "typescript.md",
-    "line": 5895,
+    "line": 5912,
     "lang": "typescript",
     "title": null,
     "lines": 18,
@@ -7359,7 +7359,7 @@
   {
     "id": "typescript__230",
     "page": "typescript.md",
-    "line": 5920,
+    "line": 5937,
     "lang": "typescript",
     "title": null,
     "lines": 16,
@@ -7378,7 +7378,7 @@
   {
     "id": "typescript__231",
     "page": "typescript.md",
-    "line": 5953,
+    "line": 5970,
     "lang": "typescript",
     "title": null,
     "lines": 15,
@@ -7397,7 +7397,7 @@
   {
     "id": "typescript__232",
     "page": "typescript.md",
-    "line": 5981,
+    "line": 5998,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7416,7 +7416,7 @@
   {
     "id": "typescript__233",
     "page": "typescript.md",
-    "line": 6005,
+    "line": 6022,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7435,7 +7435,7 @@
   {
     "id": "typescript__234",
     "page": "typescript.md",
-    "line": 6019,
+    "line": 6036,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7454,7 +7454,7 @@
   {
     "id": "typescript__235",
     "page": "typescript.md",
-    "line": 6035,
+    "line": 6052,
     "lang": "typescript",
     "title": null,
     "lines": 14,
@@ -7473,7 +7473,7 @@
   {
     "id": "typescript__236",
     "page": "typescript.md",
-    "line": 6060,
+    "line": 6077,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7492,7 +7492,7 @@
   {
     "id": "typescript__237",
     "page": "typescript.md",
-    "line": 6076,
+    "line": 6093,
     "lang": "typescript",
     "title": null,
     "lines": 7,
@@ -7517,7 +7517,7 @@
   {
     "id": "typescript__238",
     "page": "typescript.md",
-    "line": 6090,
+    "line": 6107,
     "lang": "typescript",
     "title": null,
     "lines": 6,
@@ -7536,7 +7536,7 @@
   {
     "id": "typescript__239",
     "page": "typescript.md",
-    "line": 6103,
+    "line": 6120,
     "lang": "typescript",
     "title": null,
     "lines": 9,
@@ -7561,7 +7561,7 @@
   {
     "id": "typescript__240",
     "page": "typescript.md",
-    "line": 6131,
+    "line": 6148,
     "lang": "typescript",
     "title": null,
     "lines": 2,
@@ -7586,7 +7586,7 @@
   {
     "id": "typescript__241",
     "page": "typescript.md",
-    "line": 6147,
+    "line": 6164,
     "lang": "typescript",
     "title": null,
     "lines": 1,
@@ -7598,7 +7598,7 @@
   {
     "id": "typescript__242",
     "page": "typescript.md",
-    "line": 6159,
+    "line": 6176,
     "lang": "typescript",
     "title": null,
     "lines": 13,
@@ -7623,7 +7623,7 @@
   {
     "id": "typescript__243",
     "page": "typescript.md",
-    "line": 6197,
+    "line": 6214,
     "lang": "typescript",
     "title": null,
     "lines": 22,
@@ -7635,7 +7635,7 @@
   {
     "id": "typescript__244",
     "page": "typescript.md",
-    "line": 6230,
+    "line": 6247,
     "lang": "typescript",
     "title": null,
     "lines": 11,
@@ -7647,7 +7647,7 @@
   {
     "id": "typescript__245",
     "page": "typescript.md",
-    "line": 6264,
+    "line": 6281,
     "lang": "typescript",
     "title": null,
     "lines": 5,
@@ -7659,7 +7659,7 @@
   {
     "id": "typescript__246",
     "page": "typescript.md",
-    "line": 6286,
+    "line": 6303,
     "lang": "typescript",
     "title": null,
     "lines": 30,
@@ -7702,7 +7702,7 @@
   {
     "id": "user-input__03",
     "page": "user-input.md",
-    "line": 416,
+    "line": 428,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 13,
@@ -7733,7 +7733,7 @@
   {
     "id": "user-input__04",
     "page": "user-input.md",
-    "line": 445,
+    "line": 457,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 8,
@@ -7770,7 +7770,7 @@
   {
     "id": "user-input__05",
     "page": "user-input.md",
-    "line": 514,
+    "line": 526,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 10,
@@ -7789,7 +7789,7 @@
   {
     "id": "user-input__06",
     "page": "user-input.md",
-    "line": 568,
+    "line": 580,
     "lang": "typescript",
     "title": null,
     "lines": 16,
@@ -7801,7 +7801,7 @@
   {
     "id": "user-input__07",
     "page": "user-input.md",
-    "line": 727,
+    "line": 736,
     "lang": "typescript",
     "title": "TypeScript",
     "lines": 68,
