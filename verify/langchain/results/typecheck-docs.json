@@ -855,13 +855,13 @@
         "line": 12,
         "code": 2353,
         "kind": "api",
-        "message": "Object literal may only specify known properties, and 'allowAccept' does not exist in type '{ allowedDecisions: (\"approve\" | \"edit\" | \"reject\" | \"respond\")[]; description?: string | ((args_0: ToolCall<string, Record<string, any>>, args_1: AgentBuiltInState, args_2: Runtime$1<...>, ...args: unknown[]) => string | Promise<...>) | undefined; argsSchema?: Record<...> | undefined; when?: ((args_0: ToolCallReque...'."
+        "message": "Object literal may only specify known properties, and 'allowAccept' does not exist in type '{ allowedDecisions: (\"approve\" | \"edit\" | \"reject\" | \"respond\")[]; description?: string | ((args_0: ToolCall<string, Record<string, any>>, args_1: AgentBuiltInState, args_2: Runtime<...>, ...args: unknown[]) => string | Promise<...>) | undefined; argsSchema?: Record<...> | undefined; when?: ((args_0: ToolCallRequest...'."
       },
       {
         "line": 13,
         "code": 2353,
         "kind": "api",
-        "message": "Object literal may only specify known properties, and 'allowAccept' does not exist in type '{ allowedDecisions: (\"approve\" | \"edit\" | \"reject\" | \"respond\")[]; description?: string | ((args_0: ToolCall<string, Record<string, any>>, args_1: AgentBuiltInState, args_2: Runtime$1<...>, ...args: unknown[]) => string | Promise<...>) | undefined; argsSchema?: Record<...> | undefined; when?: ((args_0: ToolCallReque...'."
+        "message": "Object literal may only specify known properties, and 'allowAccept' does not exist in type '{ allowedDecisions: (\"approve\" | \"edit\" | \"reject\" | \"respond\")[]; description?: string | ((args_0: ToolCall<string, Record<string, any>>, args_1: AgentBuiltInState, args_2: Runtime<...>, ...args: unknown[]) => string | Promise<...>) | undefined; argsSchema?: Record<...> | undefined; when?: ((args_0: ToolCallRequest...'."
       }
     ],
     "status": "api-mismatch"
@@ -960,7 +960,7 @@
         "line": 24,
         "code": 2353,
         "kind": "api",
-        "message": "Object literal may only specify known properties, and 'allowAccept' does not exist in type '{ allowedDecisions: (\"approve\" | \"edit\" | \"reject\" | \"respond\")[]; description?: string | ((args_0: ToolCall<string, Record<string, any>>, args_1: AgentBuiltInState, args_2: Runtime$1<...>, ...args: unknown[]) => string | Promise<...>) | undefined; argsSchema?: Record<...> | undefined; when?: ((args_0: ToolCallReque...'."
+        "message": "Object literal may only specify known properties, and 'allowAccept' does not exist in type '{ allowedDecisions: (\"approve\" | \"edit\" | \"reject\" | \"respond\")[]; description?: string | ((args_0: ToolCall<string, Record<string, any>>, args_1: AgentBuiltInState, args_2: Runtime<...>, ...args: unknown[]) => string | Promise<...>) | undefined; argsSchema?: Record<...> | undefined; when?: ((args_0: ToolCallRequest...'."
       },
       {
         "line": 29,

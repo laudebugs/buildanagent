@@ -3,8 +3,8 @@
   "example": "08-streaming",
   "file": "verify/langchain/examples/08-streaming.ts",
   "harness": "verify/langchain",
-  "pin": "langchain@1.6.7",
-  "mock": "@langchain/core@1.5.0",
+  "pin": "langchain@1.6.8",
+  "mock": "@langchain/core@1.5.1",
   "events": [
     {
       "kind": "request",

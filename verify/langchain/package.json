@@ -15,12 +15,12 @@
     "triage:docs": "node scripts/ahead-of-release.mjs && node scripts/mismatch-causes.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.12.0",
+    "@anthropic-ai/sdk": "1.14.0",
     "@langchain/anthropic": "1.6.6",
-    "@langchain/core": "1.5.0",
+    "@langchain/core": "1.5.1",
     "@langchain/langgraph": "1.7.5",
     "@langchain/openai": "1.8.5",
-    "langchain": "1.6.7",
+    "langchain": "1.6.8",
     "zod": "4.6.7"
   }
 }
