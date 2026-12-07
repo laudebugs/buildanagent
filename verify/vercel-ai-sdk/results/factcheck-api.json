@@ -1,11 +1,12 @@
 {
-  "package": "ai@7.0.180",
+  "package": "ai@7.0.185",
   "checks": {
     "generateText": {
       "documented": 51,
-      "actual": 51,
+      "actual": 52,
       "undocumented": [
-        "experimental_toolApprovalSecret"
+        "experimental_toolApprovalSecret",
+        "onWarning"
       ],
       "undocumentedDeprecated": [
         "experimental_include",
@@ -31,9 +32,10 @@
     },
     "streamText": {
       "documented": 57,
-      "actual": 57,
+      "actual": 58,
       "undocumented": [
-        "experimental_toolApprovalSecret"
+        "experimental_toolApprovalSecret",
+        "onWarning"
       ],
       "undocumentedDeprecated": [
         "experimental_include",
@@ -125,8 +127,8 @@
     },
     "agentDefaultStepCap": {
       "documented": 20,
-      "actual": 20,
-      "match": true
+      "actual": null,
+      "match": false
     }
   }
 }
