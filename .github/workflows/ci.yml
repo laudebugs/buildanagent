@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v6.1.1 # pnpm's version comes from packageManager
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -79,7 +79,7 @@ jobs:
       - uses: pnpm/action-setup@v6.1.1
       # No pnpm cache: this job installs a small part of the store, and saving it under the shared key
       # would keep the checks job's full store out of the cache.
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       # The root's own devDependencies hold @changesets/cli; the harnesses' dependencies aren't needed.
