@@ -1,6 +1,6 @@
 {
-  "package": "@anthropic-ai/claude-agent-sdk@0.3.330",
-  "checkedAt": "2026-11-29T18:00:58.734Z",
+  "package": "@anthropic-ai/claude-agent-sdk@0.3.339",
+  "checkedAt": "2026-12-14T23:20:05.016Z",
   "checks": {
     "functions": {
       "documented": 13,
@@ -18,8 +18,8 @@
       "notInPackage": []
     },
     "options": {
-      "documented": 66,
-      "actual": 70,
+      "documented": 68,
+      "actual": 71,
       "undocumented": [
         "mcpServersDelivery",
         "onUserDialog",
@@ -28,7 +28,8 @@
         "supportedDialogKinds"
       ],
       "notInPackage": [
-        "outputStyle"
+        "outputStyle",
+        "settingsDelivery"
       ]
     },
     "permissionMode": {
@@ -38,9 +39,11 @@
       "notInPackage": []
     },
     "hookEvent": {
-      "documented": 33,
-      "actual": 33,
-      "undocumented": [],
+      "documented": 34,
+      "actual": 35,
+      "undocumented": [
+        "PreSkillShellCommand"
+      ],
       "notInPackage": []
     },
     "sdkMessage": {
@@ -51,9 +54,8 @@
     },
     "toolInputs": {
       "documented": 40,
-      "actual": 44,
+      "actual": 43,
       "undocumented": [
-        "ClaudeDesign",
         "FileEdit",
         "FileRead",
         "FileWrite",
