@@ -1,9 +1,9 @@
 {
-  "package": "@google/adk@2.5.0",
+  "package": "@google/adk@2.6.0",
   "checks": {
     "llmAgentOptions": {
       "documented": 23,
-      "actual": 33,
+      "actual": 34,
       "undocumented": [
         "disallowTransferToParent",
         "disallowTransferToPeers",
@@ -13,6 +13,7 @@
         "rerunOnResume",
         "retryConfig",
         "stateSchema",
+        "staticInstruction",
         "timeout",
         "waitForOutput"
       ],
@@ -114,7 +115,7 @@
     },
     "graphRuntime": {
       "sources": 64,
-      "workflowExports": 69,
+      "workflowExports": 71,
       "importsNotExported": [],
       "workflowRuntimeNamesUsed": [
         "DEFAULT_ROUTE",
@@ -150,13 +151,15 @@
     "runner": {
       "members": {
         "documented": 7,
-        "actual": 14,
+        "actual": 16,
         "undocumented": [
           "agent",
           "autoCreateSession",
           "close",
           "constructor",
+          "contextCacheConfig",
           "credentialService",
+          "eventsCompactionConfig",
           "resumabilityConfig",
           "runLive"
         ],
@@ -164,10 +167,12 @@
       },
       "configKeys": {
         "documented": 7,
-        "actual": 10,
+        "actual": 12,
         "undocumented": [
           "autoCreateSession",
+          "contextCacheConfig",
           "credentialService",
+          "eventsCompactionConfig",
           "resumabilityConfig"
         ],
         "notInPackage": []
@@ -175,8 +180,10 @@
     },
     "sessionService": {
       "documented": 3,
-      "actual": 6,
+      "actual": 8,
       "undocumented": [
+        "applyTempState",
+        "commitEventToSession",
         "deleteSession",
         "getOrCreateSession",
         "listSessions"
