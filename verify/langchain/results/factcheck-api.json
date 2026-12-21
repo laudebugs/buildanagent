@@ -1,5 +1,5 @@
 {
-  "package": "langchain@1.6.7",
+  "package": "langchain@1.6.11",
   "checks": {
     "middlewareHooks": {
       "documented": 6,
@@ -9,8 +9,9 @@
     },
     "builtInMiddleware": {
       "documented": 14,
-      "actual": 24,
+      "actual": 25,
       "undocumented": [
+        "anthropicPauseTurnMiddleware",
         "anthropicPromptCachingMiddleware",
         "autoModeMiddleware",
         "bedrockPromptCachingMiddleware",
