@@ -279,6 +279,23 @@ const messages = settleDeniedApprovals(agent.messages, deniedCallIds);
 
 The adapter rests on two functions in the root entry, which any host can call. `signPending()` hashes a call's input and signs the pending request, and `verifyResolution()` checks a person's answer against it before the call runs. `verifyResolution()` never throws for bad input; it returns `ok: false` with the first check that failed. A host that runs a call for a particular caller can bind the request to that caller. Pass `signPending()` the caller's data as `app`, which signs its canonical JSON with the signer and stores the MAC as `appHash`, and pass `verifyResolution()` the `app` it has now. A bound request is refused with `app_mismatch` when the app is missing or different. The check comes right after the signature, so a resume as another caller is told so whatever else is wrong. The MAC is keyed and verified under the request's own key, so it reveals nothing about a small value and survives a key rotation that keeps the old key in the ring. The MAC joins the signed fields under a second signature layout, so a request without one keeps the first layout and a reader that doesn't know the field refuses a bound request.
 
+## An approval card shows checked facts and no model text
+
+A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes seven optional fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
+
+```ts
+const card = buildCanonicalApprovalCard({ action: "purchase", merchantOrTarget: "Example Books", amount: "49.99", currency: "EUR" });
+const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
+const pending = await signPending({ kind: "approval", ...call, card }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
+```
+
+- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint`, each a non-empty string. `amount` is plain decimal text, such as `49.99`, with a currency of three capital letters. A sign, an exponent, a separator or a leading zero is refused.
+- **Lookalike addresses.** The builder adds `codedTargetUrl`, the address with its host name in ASCII. An address whose first letter is a Cyrillic а reads like the real one in `targetUrl` and starts with `xn--` in `codedTargetUrl`, so show both.
+- **Hidden characters.** `assertSafeCardText()` checks every field and throws `unsafe_card_text` for a bidi control, a control character or an invisible character. It never strips one, because the card would then differ from what the call sends.
+- **Two exceptions.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. U+200D also passes inside an emoji sequence that Unicode lists. The letter tables come from Unicode 13, so a script encoded later is refused.
+
+`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify.
+
 ## One signed approval covers a whole plan whose pivot can't be undone
 
 A per-call approval breaks a plan with an irreversible step. Suppose an agent marks an order, refunds it and then emails the customer. If the person approves the email only after the refund has gone out, a rejected or edited email strands the plan past a step nobody can take back. A plan approval asks once, before the first step, and its signature covers every step's exact input. Before each step runs, `verifyPlanBeforeStep()` checks that the step is the signed one and, until the irreversible step has run, that the state the plan was computed from still holds.

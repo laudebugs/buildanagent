@@ -91,6 +91,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `blockingApprovals()`: Answers approvals inside the run, for a host where the person answers while the process waits, such as a terminal.
 - `interface BudgetResult`: A run that ended before a model call because that call could have taken the spend past `budgetUsd`.
 - `type CallOptions`: The options of one model call, without the abort signal, which the run supplies, and without `includeRaw`, which the run's own `includeRaw` sets.
+- `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `CAPABILITIES`: The SDK's capability strings, in the order the README lists them.
 - `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for an approval.

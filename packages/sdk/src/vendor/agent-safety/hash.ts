@@ -25,8 +25,9 @@ function canonicalNumber(value: number, path: string): string {
 }
 
 // Plain means a null prototype or any realm's `Object.prototype`, whose own prototype is null: an object made in a
-// `vm` context or an iframe is as plain as one made here, while a `Date` or class instance is not.
-function isPlainObject(value: object): value is Record<string, unknown> {
+// `vm` context or an iframe is as plain as one made here, while a `Date` or class instance is not. Not exported from the
+// package.
+export function isPlainObject(value: object): value is Record<string, unknown> {
   const prototype = Object.getPrototypeOf(value);
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }

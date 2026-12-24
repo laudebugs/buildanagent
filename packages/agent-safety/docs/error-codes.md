@@ -37,6 +37,27 @@
 
 **Fix.** Give each field the value its type needs. The message names the field.
 
+## `invalid_card`
+
+**What happened.** An approval card was refused, so nothing was signed.
+
+**Why.** `buildCanonicalApprovalCard()` takes a closed set of fields, and `signPending()` takes only a card the builder would have made. One of these rules broke:
+- The object has a key outside the set, a symbol, a getter or an inherited property. `codedTargetUrl` counts as outside the set, because the builder makes it.
+- A field is not a non-empty string.
+- `amount` is not plain decimal text such as `49.99`, or it has no `currency` of three capital letters.
+- `targetUrl` is not a full `http` or `https` address, or it holds a user name or password.
+- `artifactSha256` is not 64 lowercase hex digits.
+
+**Fix.** Read the message, which names the field. Fill the card from the call itself, and pass `signPending()` the card exactly as the builder returned it.
+
+## `unsafe_card_text`
+
+**What happened.** A card's text was refused, so nothing was signed.
+
+**Why.** The text holds a character that can hide or reorder what a person reads: a bidi control, a control character, a line break, a lone surrogate or an invisible character. The message gives the field and the character's code point, such as `U+202E`. U+200C and U+200D are accepted only where Persian, Indian and similar spellings need them, and U+200D also inside a listed emoji sequence.
+
+**Fix.** Find where the text came from, because these characters are a common sign of spoofing. Refuse the call, or fill the field from a source you trust. Don't strip the character and carry on: the person would then approve text that differs from what the call sends.
+
 ## `invalid_plan`
 
 **What happened.** A plan could not be signed, shown or run.

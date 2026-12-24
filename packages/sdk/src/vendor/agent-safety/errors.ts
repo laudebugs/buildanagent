@@ -8,7 +8,9 @@
 /**
  * Why a `SafetyError` was thrown. `invalid_outcome`: a write outcome breaks a rule. `invalid_input`: a tool input has
  * no canonical JSON form, or a tool's context fails its `contextSchema`. `invalid_key_ring`: a signer's keys or key ids
- * can't be used. `invalid_pending`: the fields of a pending request can't be signed. `invalid_byok_config`: a model
+ * can't be used. `invalid_pending`: the fields of a pending request can't be signed. `invalid_card`: an approval card
+ * has a key or a value its closed form doesn't allow. `unsafe_card_text`: a card's text holds a character that can hide
+ * or reorder what a person reads. `invalid_byok_config`: a model
  * provider's key or base URL is empty, malformed or points at a gateway that may bill another credential.
  * `egress_refused`: a model request would leave for another host or carry another credential. `default_provider`: code
  * resolved a string model id, or another default provider is set, so a call could reach a gateway nobody configured.
@@ -24,6 +26,8 @@ export type SafetyErrorCode =
   | "invalid_input"
   | "invalid_key_ring"
   | "invalid_pending"
+  | "invalid_card"
+  | "unsafe_card_text"
   | "invalid_plan"
   | "invalid_byok_config"
   | "egress_refused"

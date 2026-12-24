@@ -1,18 +1,19 @@
 /**
  * The signed pending request: what an agent stores when a tool call waits for a person, and what it checks before the
  * call runs. The signature covers D5's six fields in D5's order (request id, kind, call id, tool name, input hash and
- * the optional policy version) and, for a request bound to a caller, a seventh, the app MAC, so a stored pause whose
- * call, tool, input or caller changed no longer verifies. The shapes match build-sdk.md §3.3 field for field, because
+ * the optional policy version). A request bound to a caller also signs the app MAC, and one bound to an approval card
+ * signs the card's hash, so a stored pause whose call, tool, input, caller or card changed no longer verifies. The shapes match build-sdk.md §3.3 field for field, because
  * our SDK re-exports them.
  */
 import { constantTimeEqual } from "./bytes.js";
+import { approvalCardHash, type CanonicalApprovalCard } from "./card-hygiene.js";
 import { SafetyError } from "./errors.js";
 import { canonicalInputHash, canonicalJson } from "./hash.js";
 import type { ApprovalSigner } from "./signer.js";
 
 /**
  * A pause waiting for a person: an approval of one tool call, or a question about it. `signature` signs `id`, `kind`,
- * `callId`, `tool`, `inputHash` and `policyVersion` under the key `keyId` names. `question`, `reason` and `createdAt`
+ * `callId`, `tool`, `inputHash` and `policyVersion`, and `appHash` and `cardHash` when set, under the key `keyId` names. `question`, `reason` and `createdAt`
  * are shown to people and aren't signed, so never let them decide anything.
  */
 export interface SignedPendingRequest {
@@ -36,6 +37,12 @@ export interface SignedPendingRequest {
    * before this field existed, binds no app data.
    */
   appHash?: string;
+  /**
+   * The SHA-256 of the approval card the person was shown, as 64 lowercase hex digits, when the request was signed with
+   * one. The request's signature covers it, so the call runs only when the host passes back the same card. A request
+   * without it, such as one signed before this field existed, binds no card.
+   */
+  cardHash?: string;
   /** The question a clarification asks. */
   question?: string;
   /** Why the call needs a person, as shown to the approver. */
@@ -66,6 +73,11 @@ export interface PendingFields {
    * never stores the data itself. Two values are the same app when their RFC 8785 canonical JSON is the same.
    */
   readonly app?: unknown;
+  /**
+   * The card the person is shown, from `buildCanonicalApprovalCard()`. `signPending()` checks it again, stores its hash
+   * as `cardHash`, and never stores the card itself.
+   */
+  readonly card?: CanonicalApprovalCard;
   readonly question?: string;
   readonly reason?: string;
 }
@@ -90,7 +102,8 @@ export interface PendingCall {
  * `unknown_request`: the resolution names another request. `signature_invalid`: the signature is wrong, or its key id
  * isn't in the ring. `call_mismatch`: the call id or tool differs from the call about to run. `input_changed`: the
  * input differs from the one that was signed. `app_mismatch`: the request is bound to app data, and the host passed
- * none or other data. `resolution_mismatch`: the resolution doesn't fit the request's kind.
+ * none or other data. `card_mismatch`: the request is bound to an approval card, and the host passed none or one that
+ * differs. `resolution_mismatch`: the resolution doesn't fit the request's kind.
  */
 export type RejectionCause =
   | "malformed"
@@ -99,6 +112,7 @@ export type RejectionCause =
   | "call_mismatch"
   | "input_changed"
   | "app_mismatch"
+  | "card_mismatch"
   | "resolution_mismatch";
 
 /** What `verifyResolution()` returns: the resolution, once every check passed, or why it refused. */
@@ -118,6 +132,11 @@ export interface VerifyResolutionOptions {
    * out refuses a bound request. A request that binds none ignores it.
    */
   readonly app?: unknown;
+  /**
+   * The card built from what the call will do now. A request bound to a card is refused with `card_mismatch` unless this
+   * card has the signed hash, so leaving it out refuses a bound request. A request that binds none ignores it.
+   */
+  readonly card?: CanonicalApprovalCard;
 }
 
 // Ties a signature to this record and its layout, so it can't verify as some other signed record of this package. A
@@ -125,11 +144,14 @@ export interface VerifyResolutionOptions {
 // request with one signs a second layout that adds it, which a reader of the first layout refuses.
 const PAYLOAD_TAG = "buildanagent.pending.v1";
 const APP_PAYLOAD_TAG = "buildanagent.pending.v2";
+// A request bound to a card signs a third layout, which always has a place for the app MAC, so the MAC and the card's
+// hash can't stand in for each other. The first two layouts are unchanged.
+const CARD_PAYLOAD_TAG = "buildanagent.pending.v3";
 // Ties an app MAC to this use, so the signer's signature over an app can't verify as a pending request or any other
 // payload it signs.
 const APP_MAC_TAG = "buildanagent.app.v1";
 const KINDS: readonly string[] = ["approval", "clarification"];
-const INPUT_HASH = /^[0-9a-f]{64}$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 const ENCODER = new TextEncoder();
 
 function isText(value: unknown): value is string {
@@ -148,24 +170,31 @@ function isWellFormed(value: unknown): value is SignedPendingRequest {
     [p.id, p.callId, p.tool, p.keyId, p.signature, p.createdAt].every(isText) &&
     KINDS.includes(p.kind as string) &&
     typeof p.inputHash === "string" &&
-    INPUT_HASH.test(p.inputHash) &&
+    SHA256_HEX.test(p.inputHash) &&
     [p.policyVersion, p.question, p.reason].every(isOptionalText) &&
-    (p.appHash === undefined || isText(p.appHash))
+    isOptionalText(p.appHash) &&
+    (p.cardHash === undefined || (typeof p.cardHash === "string" && SHA256_HEX.test(p.cardHash)))
   );
 }
 
 /**
  * The bytes a pending request's signature covers: a JSON array of a fixed tag, then the request id, kind, call id,
  * tool name, input hash and policy version, in that order, with `null` for an absent policy version. A request bound
- * to app data signs a second tag and adds the app hash last. Every field is a well-formed string, so `JSON.stringify`
+ * to app data signs a second tag and adds the app hash last. A request bound to a card signs a third tag and adds the
+ * app hash, or `null` when it has none, and then the card's hash. Every field is a well-formed string, so `JSON.stringify`
  * writes the same bytes on every runtime.
  */
 export function pendingPayload(
-  fields: Pick<SignedPendingRequest, "id" | "kind" | "callId" | "tool" | "inputHash" | "policyVersion" | "appHash">,
+  fields: Pick<
+    SignedPendingRequest,
+    "id" | "kind" | "callId" | "tool" | "inputHash" | "policyVersion" | "appHash" | "cardHash"
+  >,
 ): Uint8Array {
-  const { id, kind, callId, tool, inputHash, policyVersion, appHash } = fields;
+  const { id, kind, callId, tool, inputHash, policyVersion, appHash, cardHash } = fields;
   const head = [id, kind, callId, tool, inputHash, policyVersion ?? null];
-  const payload = appHash === undefined ? [PAYLOAD_TAG, ...head] : [APP_PAYLOAD_TAG, ...head, appHash];
+  let payload = [PAYLOAD_TAG, ...head];
+  if (cardHash !== undefined) payload = [CARD_PAYLOAD_TAG, ...head, appHash ?? null, cardHash];
+  else if (appHash !== undefined) payload = [APP_PAYLOAD_TAG, ...head, appHash];
   return ENCODER.encode(JSON.stringify(payload));
 }
 
@@ -190,8 +219,8 @@ export function appPayload(app: unknown): Uint8Array {
  * Signs a pending request for a tool call. It hashes the input with `canonicalInputHash()`, signs the fields
  * `pendingPayload()` lists with the signer's current key, and returns the request to store. The input itself isn't stored.
  *
- * Throws a `SafetyError`, code `invalid_pending`, for a blank or malformed field, and code `invalid_input` for an
- * input with no canonical JSON form.
+ * Throws a `SafetyError`, code `invalid_pending`, for a blank or malformed field, code `invalid_input` for an input
+ * with no canonical JSON form, and the codes of `buildCanonicalApprovalCard()` for a card it would not have built.
  */
 export async function signPending(
   fields: PendingFields,
@@ -204,7 +233,9 @@ export async function signPending(
   const signed = { id, kind: fields.kind, callId: fields.callId, tool: fields.tool, inputHash };
   const withPolicy = fields.policyVersion === undefined ? signed : { ...signed, policyVersion: fields.policyVersion };
   const appHash = fields.app === undefined ? undefined : await signer.sign(appPayload(fields.app));
-  const bound = appHash === undefined ? withPolicy : { ...withPolicy, appHash };
+  const withApp = appHash === undefined ? withPolicy : { ...withPolicy, appHash };
+  const cardHash = fields.card === undefined ? undefined : await approvalCardHash(fields.card);
+  const bound = cardHash === undefined ? withApp : { ...withApp, cardHash };
   const signature = await signer.sign(pendingPayload(bound));
   return {
     ...bound,
@@ -237,9 +268,22 @@ async function appMatches(pending: SignedPendingRequest, app: unknown, signer: A
   }
 }
 
+const isSameHash = (a: string, b: string): boolean => constantTimeEqual(ENCODER.encode(a), ENCODER.encode(b));
+
+/** A request bound to a card needs a card with the signed hash. A card the builder would not make can't match. */
+async function cardMatches(pending: SignedPendingRequest, card: CanonicalApprovalCard | undefined): Promise<boolean> {
+  if (pending.cardHash === undefined) return true;
+  if (card === undefined) return false;
+  try {
+    return isSameHash(await approvalCardHash(card), pending.cardHash);
+  } catch {
+    return false;
+  }
+}
+
 async function inputMatches(pending: SignedPendingRequest, input: unknown): Promise<boolean> {
   try {
-    return constantTimeEqual(ENCODER.encode(await canonicalInputHash(input)), ENCODER.encode(pending.inputHash));
+    return isSameHash(await canonicalInputHash(input), pending.inputHash);
   } catch {
     // An input with no canonical form can't be the one that was signed, which had one.
     return false;
@@ -250,7 +294,8 @@ async function inputMatches(pending: SignedPendingRequest, input: unknown): Prom
  * Checks a resolution against its stored pending request before the call runs, failing closed. It accepts only when
  * the request is well formed, the resolution names it, the signature verifies under a key the signer holds, a request
  * bound to app data gets the same app data back, the call id and tool match the call about to run, that call's input
- * hashes to the signed hash, and the resolution fits the request's kind. The app is checked right after the
+ * hashes to the signed hash, a request bound to a card gets a card with the signed hash, and the resolution fits the
+ * request's kind. The app is checked right after the
  * signature, so a host resuming as another caller is told so whatever else is wrong with the request. Otherwise it
  * returns `ok: false` with the first cause it found, and never throws for bad input.
  *
@@ -276,6 +321,7 @@ export async function verifyResolution(
   const { call } = options;
   if (call.callId !== pending.callId || call.tool !== pending.tool) return { ok: false, cause: "call_mismatch" };
   if (!(await inputMatches(pending, call.input))) return { ok: false, cause: "input_changed" };
+  if (!(await cardMatches(pending, options.card))) return { ok: false, cause: "card_mismatch" };
   if (!fitsKind(pending, resolution)) return { ok: false, cause: "resolution_mismatch" };
   return { ok: true, resolution };
 }

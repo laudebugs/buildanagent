@@ -437,6 +437,7 @@ interface SignedPendingRequest {
   id: string; kind: "approval" | "clarification"; callId: string; tool: string;
   inputHash: string; policyVersion?: string; question?: string; reason?: string;
   appHash?: string;                    // revision (B23 follow-up): the signer's MAC of RunOptions.app's canonical JSON, signed; binds the call to the caller
+  cardHash?: string;                   // revision (security plan SB5): the SHA-256 of the approval card, signed under a third payload tag; binds the call to the card
   keyId: string; signature: string; createdAt: string;
 }
 type Resolution =

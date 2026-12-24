@@ -100,6 +100,7 @@ export type {
   ToolResult,
   ToolSchema,
 } from "./tools/types.js";
+export type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 export { isSafetyError, SafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
 export { canonicalInputHash } from "./vendor/agent-safety/hash.js";
 export type { WriteOutcome } from "./vendor/agent-safety/outcome.js";

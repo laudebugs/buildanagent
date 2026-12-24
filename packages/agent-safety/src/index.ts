@@ -1,7 +1,8 @@
 /**
  * `@buildanagent/agent-safety`: the safety core. It holds typed write outcomes that the harness can act on and the
  * model can read; the canonical input hash that approvals sign and effect records store; the signers and signed pending
- * requests that make an approval fail closed; the signed plan approval, which lets a person approve a whole plan once
+ * requests that make an approval fail closed; the approval card, a closed set of checked facts that a request can sign;
+ * the signed plan approval, which lets a person approve a whole plan once
  * and expires when the state it was computed from changes; `guardedWrite()` and the effect records that keep a crash or
  * a regenerated turn from repeating a write; and the egress guard and route check that keep every model call on the
  * user's own key. This entry imports no third-party SDK; the adapters for `ai` and Cloudflare `agents` live in the
@@ -11,6 +12,12 @@
  * @module @buildanagent/agent-safety
  */
 
+export {
+  type ApprovalCardFields,
+  assertSafeCardText,
+  buildCanonicalApprovalCard,
+  type CanonicalApprovalCard,
+} from "./card-hygiene.js";
 export { type EffectScope, effectKey } from "./effect-key.js";
 export { type EffectClaim, type EffectRecord, type EffectStore, memoryEffectStore } from "./effect-store.js";
 export {
