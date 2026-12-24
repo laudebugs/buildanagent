@@ -1,18 +1,19 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; owner approved the recommended execution strategy on 2026-12-24)
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike)
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md)
-- **Todos:** `Z1`, `Z2`, `Z3`, `Z4`, `Z5`, `Z6`, `Z7`, `Z8`
+- **Todos:** `Z1`, `Z2`, `Z3`, `Z4`, `Z6`, `Z6b`, `Z5`, `Z7`, `Z8`
 
 ## 1. Goal and non-goals
 
-Upgrade `buildanagent` into the canonical shared zero-trust security boundary for desktop and browser agents (starting with Harmattan shopping and the upcoming Job Agent application). Instead of duplicating host brokers per application, every consuming app imports one tested stack from `@buildanagent/agent-safety`, `@buildanagent/harness`, `@buildanagent/sdk`, and a new shell-agnostic `@buildanagent/browser-boundary` package.
+Upgrade `buildanagent` into the canonical shared zero-trust security boundary for desktop and browser agents (starting with Harmattan shopping and the upcoming Job Agent + Resume Builder application). Instead of duplicating host brokers or native C++ CEF shells per application, every consuming app imports one tested stack from `@buildanagent/agent-safety`, `@buildanagent/harness`, `@buildanagent/sdk`, `@buildanagent/browser-boundary`, and a reusable cross-platform C++ CEF 156 Hybrid Views host shell.
 
 **In scope:**
 - Extend `@buildanagent/harness` and `@buildanagent/agent-safety` with HTTP/browser policy rules, opt-in Tier 3 Bounded Capability Leases, hardened approval cards, Jaxon sandboxed `check.ts` verifiers, a live runtime Say-Do gate, Ed25519 7-hop receipts, and Offense Board / Taste Loop observers.
-- Add `interactive_handoff_v1` to `@buildanagent/sdk` and introduce `@buildanagent/browser-boundary` behind a shell-agnostic `BrowserShellAdapter` supporting **Real Chrome / Chromium Side Panel + Native Messaging**, **CEF (`CEF_RUNTIME_STYLE_CHROME`, post-M128 Chrome bootstrap)**, and **Electron**.
+- Add `interactive_handoff_v1` to `@buildanagent/sdk` and introduce `@buildanagent/browser-boundary` behind a shell-agnostic `BrowserShellAdapter` supporting our primary **Thin C++ CEF 156 Hybrid Views shell** (`CEF_RUNTIME_STYLE_CHROME` store drawer + `CEF_RUNTIME_STYLE_ALLOY` chromeless app overlay), plus **Electron** compatibility and an optional **Real Chrome / Chromium Side Panel + Native Messaging** shell.
+- Ship one reusable cross-platform C++ CEF 156 host shell (`Z6b`) covering macOS, Windows, and Linux so Harmattan and Job Agent share identical native glue and packaging.
 
 **Non-goals:**
 - Spoofing `User-Agent`, `Sec-CH-UA`, TLS/JA3/JA4, or browser fingerprints.
@@ -29,12 +30,12 @@ Upgrade `buildanagent` into the canonical shared zero-trust security boundary fo
 
 All external writes default to **Tier 4 Effect-Bound Approval**. Multi-step workflows use `buildanagent`'s existing `signPlan()` + `verifyPlanBeforeStep()` for single-click Saga approval. Autonomous writes in **Tier 3** execute only when the owner explicitly signs a revocable, time-bounded `SignedCapabilityLease` specifying host allowlists, spend/count caps, and mandatory `check.ts` verifiers.
 
-### SB3. `@buildanagent/browser-boundary` is shell-agnostic across Chrome Side Panel, CEF, and Electron (Accepted, ADR 0064)
+### SB3. `@buildanagent/browser-boundary` is shell-agnostic with CEF 156 Hybrid Views as primary shell (Accepted, ADR 0064)
 
-Stock Electron embeds Chromium's minimal `content/` layer rather than full `chrome/`. To allow genuine Chromium browsing without spoofing, `@buildanagent/browser-boundary` isolates browser transport behind `BrowserShellAdapter` and a typed local JSON-RPC / Native Messaging bridge:
-1. **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`):** 100% genuine Chrome/Chromium browsing with zero browser bundle bloat.
-2. **CEF Chrome Runtime (`CEF_RUNTIME_STYLE_CHROME`, `Z6`):** Standalone single-window split-pane desktop app using pre-built Spotify CEF binaries on the post-M128 official Chrome bootstrap.
-3. **Electron compatibility adapter (`Z6`):** Retains support for existing `WebContentsView` spikes and automated harness tests, including compliant `openExternal` fallback on edge blocks.
+A live macOS ARM64 spike verified **CEF 156 (`Chromium 156.0.8078.149`)** loading Harmattan (`HTTP 200`) alongside live H&M, Zara, ASOS, Lyst, and Craigslist (`HTTP 200`, zero spoofing, zero Akamai `Access Denied`). To support genuine Chromium browsing across macOS, Windows, and Linux without duplicating native code, `@buildanagent/browser-boundary` isolates browser transport behind `BrowserShellAdapter` (including `setDrawerState`, host-pushed `onVerifiedOriginChanged`, blind CDP `Input.insertText`, and SHA-256-verified `blindUploadApprovedFile`) and a token-authenticated local IPC bridge:
+1. **CEF 156 Hybrid Views adapter (`Z6`) + reusable C++ host shell (`Z6b`) — Primary:** Single-window split-pane desktop app hosting one `CEF_RUNTIME_STYLE_CHROME` drawer (`CEF_CTT_NONE`, global `CefRequestContext`) plus one `CEF_RUNTIME_STYLE_ALLOY` chromeless Trusted App overlay (`AddOverlayView`, isolated in-memory `CefRequestContext`) using pre-built Spotify CEF binaries.
+2. **Electron compatibility adapter (`Z6`):** Thin structural delegate wrapper (zero `electron` runtime dependency) for legacy spikes and offline tests, routing edge blocks via `openExternal`.
+3. **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`) — Optional / Secondary:** Zero-bundle shell inside the user's installed Chrome browser for users who prefer an extension over a standalone desktop window.
 
 ### SB4. Deterministic semantic verification and fail-closed abstention (Accepted, ADR 0065)
 
@@ -60,19 +61,20 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z2` | Approval card bidi/control hygiene, closed canonical host-only card descriptors, and 3-denial flood lockout in `createApprovals()` | None | M |
 | `Z3` | Sandboxed `check.ts` verifier runner (`--permission`, no `fetch`, `YES`/`NO`/`CANNOT_ASSESS` -> `clarification_pause_v1`) as a `PermissionHook` plus Zero-Distortion Fidelity check | `Z1` | M |
 
-### Phase 2: Shell-agnostic browser boundary covering Chrome Side Panel, CEF, and Electron
+### Phase 2: Shell-agnostic browser boundary (CEF 156 Hybrid primary, Chrome Side Panel optional)
 
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
-| `Z4` | Add `interactive_handoff_v1` pause kind to `@buildanagent/sdk` and scaffold `@buildanagent/browser-boundary` core (`BrowserShellAdapter`, dual-partition router, Keychain `KeyStore`, blind CDP fill, snapshot redactor, JSON-RPC bridge) | `Z1`, `Z2` | M |
-| `Z5` | Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4` | M |
-| `Z6` | CEF (`CEF_RUNTIME_STYLE_CHROME`, post-M128 Chrome bootstrap) `BrowserShellAdapter` over local IPC/CDP plus Electron compatibility adapter | `Z4` | M |
+| `Z4` | Add `interactive_handoff_v1` pause kind to `@buildanagent/sdk` and scaffold `@buildanagent/browser-boundary` core (`BrowserShellAdapter` with `setDrawerState`, `onVerifiedOriginChanged`, `blindInsertText`, `blindUploadApprovedFile`, `@napi-rs/keyring` `KeyStore`, snapshot redactor, JSON-RPC bridge) | `Z1`, `Z2` | M |
+| `Z6` | Primary CEF 156 Hybrid (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) `BrowserShellAdapter` over authenticated local IPC/CDP plus Electron compatibility adapter | `Z4` | M |
+| `Z6b` | Reusable cross-platform C++ CEF 156 Hybrid Views host shell (`hybrid_shell.cc`, `CMakeLists.txt`, `main_mac.mm`, `main_win.cc`, `main_linux.cc`, Unix socket / named pipe IPC, fail-closed `OnBeforeResourceLoad`, CI & packaging) | `Z6` | M |
+| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4` | M |
 
 ### Phase 3: Live Say-Do truthfulness and tamper-evident receipts
 
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
-| `Z7` | Live outbound Say-Do gate (`D1`–`D4`, `D12`) and `node:crypto` Ed25519 `ApprovalSigner` + 7-hop hash-chained receipt wrapper over `SessionStore` | `Z2` | M |
+| `Z7` | Live outbound Say-Do gate (`D1`–`D4`, `D12`) and Web Crypto Ed25519 `ApprovalSigner` + 7-hop hash-chained receipt wrapper over `SessionStore` | `Z2` | M |
 
 ### Phase 4: Adaptive Offense Board and read-only Taste Loop
 
@@ -83,10 +85,10 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 ## 4. Dependency graph
 
 ```text
-Z1 ──┬──► Z3 ──────────────────────────┐
-     ├──► Z4 ──┬──► Z5 (Chrome Side Panel) │
-Z2 ──┼────┘    └──► Z6 (CEF + Electron)    ├──► Z8
-     └──► Z7 ──────────────────────────┘
+Z1 ──┬──► Z3 ─────────────────────────────────────┐
+     ├──► Z4 ──┬──► Z6 (Primary CEF + Electron) ──┼──► Z6b (Cross-platform C++ CEF host)
+Z2 ──┼────┘    └──► Z5 (Optional Chrome SidePanel)│
+     └──► Z7 ─────────────────────────────────────┴──► Z8
 ```
 
 ## 5. Verification standard

@@ -1,10 +1,10 @@
-# Z5: Build Real Chrome Side Panel and Native Messaging adapter for `@buildanagent/browser-boundary`
+# Z5: Build optional Real Chrome Side Panel and Native Messaging adapter for `@buildanagent/browser-boundary`
 
 | Field | Value |
 | --- | --- |
 | ID | `Z5` |
 | Status | `ready` |
-| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-covering-chrome-side-panel-cef-and-electron) |
+| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z5-chrome-sidepanel-and-native-messaging-adapter` |
@@ -18,8 +18,8 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 
 ## Context
 
-- [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): Shell A architecture (`chrome.sidePanel` + length-prefixed Native Messaging JSON-RPC).
-- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): primary fast path for genuine Chromium browsing.
+- [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): Shell B (optional / secondary zero-bundle architecture: `chrome.sidePanel` + length-prefixed Native Messaging JSON-RPC).
+- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): secondary zero-bundle shell alongside the primary C++ CEF 156 Hybrid Views shell (`Z6`, `Z6b`).
 - `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4`): `BrowserShellAdapter` contract and broker conformance suite.
 
 ## Scope
@@ -27,13 +27,13 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 **In scope:**
 
 - Implement Chrome Native Messaging framing (`uint32LE` length-prefixed UTF-8 JSON with 1 MB hard message ceiling) in `packages/browser-boundary/src/shells/chrome-native-messaging.ts`.
-- Implement `ChromeSidePanelAdapter` (`kind: "chrome-sidepanel"`) in `packages/browser-boundary/src/shells/chrome-sidepanel.ts` supporting active-tab navigation within allowlisted hosts, redacted accessibility snapshot capture, Trusted Side Panel approval cards (closed canonical fields), `interactive_handoff_v1` user takeover prompts, and cookie-name-only `readSessionReadySignal()`.
+- Implement `ChromeSidePanelAdapter` (`kind: "chrome-sidepanel"`) in `packages/browser-boundary/src/shells/chrome-sidepanel.ts` implementing the full `BrowserShellAdapter` contract: active-tab navigation within allowlisted hosts, `setDrawerState` (toggling/opening side-panel view), host-pushed `onVerifiedOriginChanged` from Chrome `tabs.onUpdated`, redacted accessibility snapshot capture, Trusted Side Panel approval cards (closed canonical fields), `blindUploadApprovedFile` (SHA-256-verified via `chrome.debugger` CDP `DOM.setFileInputFiles`), `interactive_handoff_v1` user takeover prompts, and cookie-name-only `readSessionReadySignal()`.
 - Provide a minimal reference MV3 extension manifest and side-panel bridge template (`packages/browser-boundary/examples/chrome-sidepanel/`) plus Native Messaging host manifest generator (macOS/Linux/Windows paths).
 - Run `Z4`'s shared `BrowserShellAdapter` conformance test suite against `ChromeSidePanelAdapter` over an in-memory duplex stream.
 
 **Out of scope** (name the todo that covers it):
 
-- CEF `CEF_RUNTIME_STYLE_CHROME` and Electron desktop shell adapters (`Z6`).
+- Primary CEF 156 Hybrid Views adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`).
 - Retail-specific DOM scrapers (belong in consuming apps such as Harmattan).
 
 ## Target files
