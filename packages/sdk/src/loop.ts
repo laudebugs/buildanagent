@@ -27,6 +27,7 @@ import {
   type Usage,
   type WireTool,
 } from "@buildanagent/gateway";
+import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
@@ -35,12 +36,19 @@ import { HookFailure, HookRunner } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
 import type { ProgressCheck } from "./progress.js";
 import type { RunError, RunResult } from "./result.js";
-import { judgeOpenCalls, type ResumeSetup, type Verdict } from "./resume.js";
+import { judgeOpenCalls, type ResumeSetup, storedFor, type Verdict } from "./resume.js";
 import type { SteeringQueue } from "./steering.js";
 import type { Clock } from "./testing/determinism.js";
 import { toWireTool } from "./tools/define.js";
-import { type AnyTool, type PipelineContext, runToolCalls, type ToolCallResult } from "./tools/pipeline.js";
+import {
+  type AnyTool,
+  type PausedCall,
+  type PipelineContext,
+  runToolCalls,
+  type ToolCallResult,
+} from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 import type { ApprovalSigner } from "./vendor/agent-safety/signer.js";
 
@@ -91,6 +99,8 @@ export interface LoopSetup {
   readonly steering: SteeringQueue;
   readonly signal: AbortSignal;
   readonly clock: Clock;
+  /** Builds the card each approval request is bound to, or `undefined` for requests without one. */
+  readonly approvalCard?: ApprovalCardBuilder;
   /** Signs the pending request of each call a gate asks about (D5). */
   readonly signer: ApprovalSigner;
   /** Makes each pending request's id. */
@@ -126,6 +136,7 @@ type Outcome =
       readonly stopReason: "awaiting_approval" | "clarification_requested";
       readonly pending: readonly SignedPendingRequest[];
       readonly pendingInputs: Readonly<Record<string, unknown>>;
+      readonly pendingCards: Readonly<Record<string, CanonicalApprovalCard>>;
     };
 
 /** What changes while a run goes on. */
@@ -156,6 +167,8 @@ class LoopState {
    * `idGenerator` and `"__proto__"` must be stored as a key like any other.
    */
   readonly pendingInputs: Record<string, unknown> = Object.create(null);
+  /** The card each pending request is bound to, by request id, for the requests that have one. */
+  readonly pendingCards: Record<string, CanonicalApprovalCard> = Object.create(null);
 
   constructor(setup: LoopSetup, emit: Emit, drain: Drain) {
     this.setup = setup;
@@ -173,6 +186,7 @@ class LoopState {
       send: (body) => this.send(body),
       signer: setup.signer,
       app: setup.app,
+      approvalCard: setup.approvalCard,
       nextId: setup.nextId,
     });
   }
@@ -502,11 +516,30 @@ function recordResult(state: LoopState, entry: ToolCallResult): void {
   state.send({ type: "tool_call_end", callId: entry.call.callId, result: entry.result, ...ranWith });
 }
 
-/** Holds a signed request for a person: in the run's pending list, by id in its inputs, and as `approval_request`. */
-function holdPause(state: LoopState, request: SignedPendingRequest, input: unknown): void {
+/** A signed request that waits for a person, the input it signs, and the card it is bound to if it has one. */
+type Held = Pick<PausedCall, "request" | "input" | "card">;
+
+/** Keeps a request in the run's pending list, with its input and its card by id. */
+function keepPending(state: LoopState, { request, input, card }: Held): void {
   state.pending.push(request);
   state.pendingInputs[request.id] = input;
-  state.send({ type: "approval_request", request, input });
+  if (card !== undefined) state.pendingCards[request.id] = card;
+}
+
+/** Holds a newly signed request for a person: it is kept pending, and `approval_request` announces it. */
+function holdPause(state: LoopState, held: Held): void {
+  keepPending(state, held);
+  const { request, input, card } = held;
+  state.send({ type: "approval_request", request, input, ...(card === undefined ? {} : { card }) });
+}
+
+/** The requests that wait as a context holds them. `pendingCards` is left out when none has a card. */
+function pendingFields({ pending, pendingInputs, pendingCards }: Extract<Outcome, { pending: unknown }> | LoopState) {
+  return {
+    pending: [...pending],
+    pendingInputs: { ...pendingInputs },
+    ...(Object.keys(pendingCards).length === 0 ? {} : { pendingCards: { ...pendingCards } }),
+  };
 }
 
 /** True for a result that asks the user a question, which pauses its call instead of reaching the model. */
@@ -527,7 +560,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
     onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
-    onPause: ({ request, input }) => holdPause(state, request, input),
+    onPause: (paused) => holdPause(state, paused),
     onResult: (entry) => {
       if (asksUser(entry.result)) asks.push(entry);
       else recordResult(state, entry);
@@ -550,7 +583,7 @@ async function askUser(
     const question = entry.result.pause?.question;
     const outcome = await state.hooks.clarify(entry.call, entry.ranWith, question as string);
     if ("paused" in outcome) {
-      holdPause(state, outcome.paused, outcome.input);
+      holdPause(state, { request: outcome.paused, input: outcome.input });
     } else if ("blocked" in outcome) {
       const blocked = { call: entry.call, result: outcome.blocked };
       recordResult(state, blocked);
@@ -582,6 +615,7 @@ function pausedOutcome(state: LoopState, message: AssistantMessage): Outcome {
     stopReason: approval ? "awaiting_approval" : "clarification_requested",
     pending,
     pendingInputs: { ...state.pendingInputs },
+    pendingCards: { ...state.pendingCards },
   };
 }
 
@@ -750,9 +784,9 @@ function closeAborted(state: LoopState): void {
 function resultOf(state: LoopState, outcome: Outcome): RunResult {
   const pending =
     outcome.stopReason === "awaiting_approval" || outcome.stopReason === "clarification_requested"
-      ? { pending: [...outcome.pending], pendingInputs: { ...outcome.pendingInputs } }
+      ? pendingFields(outcome)
       : state.pending.length > 0 && outcome.stopReason === "error"
-        ? { pending: [...state.pending], pendingInputs: { ...state.pendingInputs } }
+        ? pendingFields(state)
         : {};
   const base = {
     messages: state.added,
@@ -824,22 +858,32 @@ async function resume(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
 }
 
 /**
+ * Keeps the requests of a refused resume waiting, with their inputs and cards in the result's context, so the right
+ * caller can resume it. Nothing was signed or answered.
+ */
+function keepRefused(state: LoopState, setup: ResumeSetup): void {
+  for (const { request } of setup.open) {
+    const card = storedFor(setup.cards, request.id);
+    keepPending(state, {
+      request,
+      input: storedFor(setup.inputs, request.id),
+      ...(card === undefined ? {} : { card }),
+    });
+  }
+}
+
+/**
  * Verified answers and denials reach the model as results; verified approvals run, without the gate, with the input
  * their requests sign; requests that still wait stay pending; and calls whose checks failed ask again, through the
  * gate but never running.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
-  const { signer, app } = state.setup;
+  const { signer, app, approvalCard } = state.setup;
   state.hooks.reserveRequestIds(setup.open.map((entry) => entry.request.id));
-  const judged = await judgeOpenCalls(setup, { signer, app, send: (body) => state.send(body) });
+  const judged = await judgeOpenCalls(setup, { signer, app, approvalCard, send: (body) => state.send(body) });
   // A refusal ends the run as an error result, so observers still see run_end, before any approved call runs.
   if ("refused" in judged) {
-    // The refused calls still wait, so the result's context keeps their requests and inputs, and the right caller can
-    // resume it. Nothing was signed or answered.
-    for (const { request } of setup.open) {
-      state.pending.push(request);
-      state.pendingInputs[request.id] = setup.inputs[request.id];
-    }
+    keepRefused(state, setup);
     return { stopReason: "error", error: judged.refused };
   }
   const verdicts = judged;
@@ -861,10 +905,7 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     const results = await runToolCalls(batchOf(message, run), state.setup.tools, ctx);
     ran = asks.length > 0 ? await askUser(state, results, asks) : results;
   }
-  for (const { request, input } of of("wait")) {
-    state.pending.push(request);
-    state.pendingInputs[request.id] = input;
-  }
+  for (const waiting of of("wait")) keepPending(state, waiting);
   const again = of("reissue").map((verdict) => verdict.call);
   if (again.length > 0) {
     const ctx = { ...pipelineOf(state, asks), gate: state.hooks.reissueGate() };

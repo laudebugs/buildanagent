@@ -1,0 +1,97 @@
+/**
+ * The approval cards of a run. The caller's `approvalCard` function describes a call in the few fields a person
+ * approves; the run signs that card's hash with the request, and builds the card again before an approved call runs, so
+ * a call that no longer matches what the person saw is refused.
+ */
+import type { AgentEventBody, ResolutionRejectionCause } from "./events.js";
+import { frozenCopy } from "./freeze.js";
+import type { MaybePromise } from "./hooks.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
+import {
+  type PendingCall,
+  type Resolution,
+  type SignedPendingRequest,
+  verifyResolution,
+} from "./vendor/agent-safety/pending.js";
+import type { ApprovalSigner } from "./vendor/agent-safety/signer.js";
+
+/** The call an `approvalCard` function describes. */
+export interface ApprovalCardCall {
+  readonly callId: string;
+  /** The tool's name. */
+  readonly tool: string;
+  /** The input the request signs and the call runs with once allowed. It is a frozen copy. */
+  readonly input: unknown;
+  /** The run's `app` data, or `undefined` without any. */
+  readonly app: unknown;
+}
+
+/** Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package. */
+export type ApprovalCardBuilder = (call: ApprovalCardCall) => MaybePromise<CanonicalApprovalCard>;
+
+/** The card `build` gives for `call`. The function gets a copy, so it can't change the input the run signs or runs. */
+export async function cardFor(build: ApprovalCardBuilder, call: ApprovalCardCall): Promise<CanonicalApprovalCard> {
+  return await build(Object.freeze({ ...call, input: frozenCopy(call.input) }));
+}
+
+/** What the checks of an answer need from the run. */
+export interface ApprovalCheck {
+  readonly signer: ApprovalSigner;
+  /** The app data the run received; `undefined` when it received none. */
+  readonly app?: unknown;
+  /** Builds a call's card again before the approved call runs. */
+  readonly approvalCard?: ApprovalCardBuilder | undefined;
+  send(body: AgentEventBody): void;
+}
+
+/** True when a verified `resolution` lets the call of `request` run. */
+export function isAllow(request: SignedPendingRequest, resolution: Resolution): boolean {
+  return request.kind === "approval" && "decision" in resolution && resolution.decision === "allow";
+}
+
+/**
+ * Builds an approved call's card again and checks the approval against it, because what the call would do can change
+ * while the person decides. Only an approval needs it: a denied call never runs. A request without a card, in a run
+ * without an `approvalCard` function, has nothing to check.
+ */
+export async function changedCard(
+  request: SignedPendingRequest,
+  resolution: Resolution,
+  call: PendingCall,
+  ctx: ApprovalCheck,
+): Promise<ResolutionRejectionCause | undefined> {
+  if (ctx.approvalCard === undefined) return request.cardHash === undefined ? undefined : "card_mismatch";
+  let current: CanonicalApprovalCard;
+  try {
+    current = await cardFor(ctx.approvalCard, { ...call, app: ctx.app });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    ctx.send({ type: "hook_error", hook: "approvalCard", error: message });
+    return "card_mismatch";
+  }
+  // A function without a card for this call is a mismatch too, and `undefined` would ask for no check at all.
+  if (current === undefined) return "card_mismatch";
+  return failedCheck(request, resolution, call, current, ctx);
+}
+
+/** Why the request or its resolution failed `verifyResolution()`, or `undefined` when both passed. */
+export async function failedCheck(
+  request: SignedPendingRequest,
+  resolution: Resolution,
+  call: PendingCall,
+  card: CanonicalApprovalCard | undefined,
+  { signer, app }: ApprovalCheck,
+): Promise<ResolutionRejectionCause | undefined> {
+  try {
+    const check = await verifyResolution(request, resolution, {
+      signer,
+      call,
+      ...(app === undefined ? {} : { app }),
+      ...(card === undefined ? {} : { card }),
+    });
+    return check.ok ? undefined : check.cause;
+  } catch {
+    // A custom signer whose verify() throws fails the check; its message may hold anything, so it isn't passed on.
+    return "error";
+  }
+}

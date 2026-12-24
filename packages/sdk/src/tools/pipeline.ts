@@ -11,6 +11,7 @@
 import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
 import { SdkError } from "../errors.js";
 import type { Clock } from "../testing/determinism.js";
+import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "../vendor/agent-safety/pending.js";
 import { coerceValue } from "./coerce.js";
 import { preparedSchemaOf } from "./define.js";
@@ -82,16 +83,22 @@ export interface PipelineContext {
 }
 
 /** What a gate decides besides letting a call run unchanged. */
-export type GateOutcome =
-  | { readonly blocked: ToolResult }
-  | { readonly paused: SignedPendingRequest; readonly input: unknown }
-  | { readonly input: unknown };
+export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | { readonly input: unknown };
 
-/** A tool call a gate paused: its signed request, and the input the request signs. */
+/** The gate held the call for a person. */
+interface PausedGate {
+  readonly paused: SignedPendingRequest;
+  readonly input: unknown;
+  /** The card the request is bound to, when the run builds cards. */
+  readonly card?: CanonicalApprovalCard;
+}
+
+/** A tool call a gate paused: its signed request, the input the request signs, and its card if it has one. */
 export interface PausedCall {
   readonly call: ToolCall;
   readonly request: SignedPendingRequest;
   readonly input: unknown;
+  readonly card?: CanonicalApprovalCard;
 }
 
 /** One tool call and the result the model will read for it. */
@@ -274,9 +281,7 @@ interface Paused {
   readonly kind: "paused";
   readonly call: ToolCall;
   readonly tool: AnyTool;
-  readonly request: SignedPendingRequest;
-  /** The input the request signs, which the call would run with once approved. */
-  readonly input: unknown;
+  readonly entry: PausedCall;
 }
 
 type Prepared = Ready | Done | Paused;
@@ -304,11 +309,7 @@ async function gateCall(
   tool: AnyTool,
   input: unknown,
   ctx: PipelineContext,
-): Promise<
-  | { readonly blocked: ToolResult }
-  | { readonly paused: SignedPendingRequest; readonly input: unknown }
-  | { readonly input: unknown; readonly replaced?: true }
-> {
+): Promise<{ readonly blocked: ToolResult } | PausedGate | { readonly input: unknown; readonly replaced?: true }> {
   const outcome = await ctx.gate?.({ call, tool, input });
   if (outcome === undefined) return { input };
   if ("blocked" in outcome || "paused" in outcome) return outcome;
@@ -353,7 +354,10 @@ async function prepareCall(
   // Each call's gate settles before the next call's is asked, and every gate before any call executes.
   const gated = await gateCall(call, tool, checked.input, ctx);
   if ("blocked" in gated) return { kind: "done", call, result: gated.blocked };
-  if ("paused" in gated) return { kind: "paused", call, tool, request: gated.paused, input: gated.input };
+  if ("paused" in gated) {
+    const { paused: request, ...signed } = gated;
+    return { kind: "paused", call, tool, entry: { call, request, ...signed } };
+  }
   const replaced = "replaced" in gated;
   return { kind: "ready", call, tool, input: gated.input, replaced, key: resourceKeyOf(tool, gated.input) };
 }
@@ -474,7 +478,7 @@ async function runCalls(
   // Reported only now, once every call has been gated, so a step that fails while its calls are checked never reports
   // a pause and then gives the same call a result.
   for (const item of prepared) {
-    if (item.kind === "paused") ctx.onPause?.({ call: item.call, request: item.request, input: item.input });
+    if (item.kind === "paused") ctx.onPause?.(item.entry);
   }
   const sequential = calls.some((call) => byName.get(call.name)?.executionMode === "sequential");
   const { batch, release } = batchController(ctx.signal);

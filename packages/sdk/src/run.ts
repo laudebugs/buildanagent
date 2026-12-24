@@ -12,6 +12,7 @@ import {
   type Sleep,
 } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
+import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudgetOption } from "./budget.js";
 import { CAPABILITIES } from "./capabilities.js";
 import { DEFAULTS_HASH, SDK_DEFAULTS } from "./defaults.js";
@@ -200,6 +201,14 @@ export interface RunOptions<S = unknown, A = unknown> {
    * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead.
    */
   readonly signer?: ApprovalSigner;
+  /**
+   * Builds the card a person sees for a call that needs approval. The run binds the card's hash into the signed request
+   * and returns the card in `context.pendingCards` and on the `approval_request` event. When `continueRun()` or
+   * `blockingApprovals()` gets an approval, the run calls the function again. If the card then differs from the signed
+   * one, the approval is refused with the cause `card_mismatch`, and so is an approval signed without a card. Without
+   * this option a request has no card, and an approval of a request that has one is refused.
+   */
+  readonly approvalCard?: ApprovalCardBuilder;
 }
 
 /** What `continueRun()` takes besides the shared options: the answers to a paused context's requests. */
@@ -507,6 +516,15 @@ function appOf(options: RunOptions<unknown>): { app?: unknown } {
   return { app };
 }
 
+/** Checks `approvalCard`. Returns it as a field to spread, or nothing when absent. */
+function approvalCardOf({ approvalCard }: RunOptions<unknown>): { approvalCard?: ApprovalCardBuilder } {
+  if (approvalCard === undefined) return {};
+  if (typeof approvalCard !== "function") {
+    throw new SdkError("invalid_run_options", "approvalCard must be a function that builds a card for a call");
+  }
+  return { approvalCard };
+}
+
 /** Checks `parentRun`: both ids are non-empty strings. Returns it as a field to spread, or nothing when absent. */
 function parentRunOf(options: RunOptions<unknown>): { parentRun?: ParentRun } {
   const { parentRun } = options;
@@ -623,6 +641,7 @@ function setupOf(
     maxDepth,
     ...parentRunOf(options),
     ...appOf(options),
+    ...approvalCardOf(options),
     modelOptions: options.modelOptions ?? {},
     includeRaw,
     interceptors: checkInterceptors(options.interceptors ?? {}),

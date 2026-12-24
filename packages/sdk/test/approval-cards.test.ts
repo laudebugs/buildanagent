@@ -1,0 +1,321 @@
+// Approval cards in the loop: the run binds the card its `approvalCard` function builds into each signed request, and
+// builds the card again before an approved call runs, so a call the person did not see is refused.
+import assert from "node:assert/strict";
+import {
+  type ApprovalCardFields,
+  buildCanonicalApprovalCard,
+  type CanonicalApprovalCard,
+} from "@buildanagent/agent-safety";
+import {
+  type AgentEvent,
+  type ApprovalCardBuilder,
+  type ApprovalCardCall,
+  type AwaitingApprovalResult,
+  blockingApprovals,
+  type Context,
+  type ContinueOptions,
+  clarificationTool,
+  composeInterceptors,
+  continueRun,
+  createPendingRequest,
+  type RunResult,
+  run,
+} from "@buildanagent/sdk";
+import { describe, test } from "vitest";
+import {
+  calls,
+  contextFromLog,
+  processSigner,
+  recordingTool,
+  roundTrip,
+  spyGate,
+  toolTexts,
+} from "./resume-helpers.js";
+import { determinism, drive, scripted, text } from "./run-helpers.js";
+
+/** A builder for refunds whose price the test can change between the pause and the answer. */
+function refundCards(amount = "49.99") {
+  const shop = { amount };
+  const seen: ApprovalCardCall[] = [];
+  const build: ApprovalCardBuilder = (call) => {
+    seen.push(call);
+    return buildCanonicalApprovalCard({
+      action: "refund",
+      merchantOrTarget: `order ${(call.input as { order: number }).order}`,
+      amount: shop.amount,
+      currency: "EUR",
+    });
+  };
+  return { shop, seen, build };
+}
+
+const withCards = (approvalCard: ApprovalCardBuilder | undefined) =>
+  approvalCard === undefined ? {} : { approvalCard };
+
+async function pausedRun(approvalCard?: ApprovalCardBuilder, app?: unknown) {
+  const refund = recordingTool("refund");
+  const { model, adapter } = scripted([calls(["refund", { order: 1 }, "c1"]), text("Unreached.")]);
+  const driven = await drive(
+    run({
+      model,
+      system: "s",
+      input: "Refund order 1.",
+      tools: [refund.tool],
+      interceptors: spyGate().interceptors,
+      signer: processSigner(),
+      ...(app === undefined ? {} : { app }),
+      ...withCards(approvalCard),
+      ...determinism(),
+    }),
+  );
+  return { ...driven, refund, adapter };
+}
+
+function awaiting(result: RunResult): AwaitingApprovalResult {
+  assert.equal(result.stopReason, "awaiting_approval");
+  return result as AwaitingApprovalResult;
+}
+
+async function resumeRun(
+  context: Context,
+  decision: "allow" | "deny",
+  approvalCard?: ApprovalCardBuilder,
+  options: Partial<ContinueOptions> = {},
+) {
+  const refund = recordingTool("refund");
+  const { model, adapter } = scripted([text("Done.")]);
+  const { idGenerator: _ids, ...clock } = determinism();
+  const driven = await drive(
+    continueRun(context, {
+      model,
+      tools: [refund.tool],
+      interceptors: spyGate().interceptors,
+      signer: processSigner(),
+      resolutions: (context.pending ?? []).map(({ id }) => ({ requestId: id, decision })),
+      idGenerator: () => crypto.randomUUID(),
+      ...withCards(approvalCard),
+      ...clock,
+      ...options,
+    }),
+  );
+  return { ...driven, refund, adapter };
+}
+
+const rejections = (events: readonly AgentEvent[]) =>
+  events.flatMap((event) => (event.type === "resolution_rejected" ? [event.cause] : []));
+const hookErrors = (events: readonly AgentEvent[]) =>
+  events.flatMap((event) => (event.type === "hook_error" ? [`${event.hook}: ${event.error}`] : []));
+
+describe("a paused call", () => {
+  test("its request signs the card's hash, and the card is in the context and on the event", async () => {
+    const { build, seen } = refundCards();
+    const { result, events } = await pausedRun(build, { user: "ada" });
+    const [request] = awaiting(result).pending;
+    assert.match(request?.cardHash ?? "", /^[0-9a-f]{64}$/);
+    const card = buildCanonicalApprovalCard({
+      action: "refund",
+      merchantOrTarget: "order 1",
+      amount: "49.99",
+      currency: "EUR",
+    });
+    assert.deepEqual({ ...result.context.pendingCards }, { [request?.id as string]: card });
+    const event = events.find((entry) => entry.type === "approval_request");
+    assert.deepEqual(event?.type === "approval_request" ? event.card : undefined, card);
+    assert.deepEqual(seen, [
+      { callId: "c1", tool: "refund", input: { order: 1, note: "checked by policy" }, app: { user: "ada" } },
+    ]);
+  });
+
+  test("without the function, the request, the context and the event are what they were", async () => {
+    const { result, events } = await pausedRun();
+    assert.ok(!("cardHash" in (awaiting(result).pending[0] ?? {})));
+    assert.ok(!("pendingCards" in result.context));
+    assert.ok(!events.some((event) => event.type === "approval_request" && "card" in event));
+  });
+
+  test("the function gets a frozen copy, so it can't change the input the request signs", async () => {
+    const { result, events } = await pausedRun((call) => {
+      (call.input as { order: number }).order = 2;
+      return buildCanonicalApprovalCard({ action: "refund", merchantOrTarget: "order 1" });
+    });
+    assert.equal(result.stopReason, "done", "the edit throws, so nothing was signed");
+    assert.deepEqual(hookErrors(events), ["signer: the approval request could not be signed (card_failed)"]);
+  });
+
+  test("a question gets no card", async () => {
+    const { build, seen } = refundCards();
+    const { model } = scripted([calls(["ask_user", { question: "Which order?" }, "q1"])]);
+    const { result } = await drive(
+      run({
+        model,
+        system: "s",
+        input: "i",
+        tools: [clarificationTool()],
+        signer: processSigner(),
+        approvalCard: build,
+        ...determinism(),
+      }),
+    );
+    assert.equal(result.stopReason, "clarification_requested");
+    assert.ok(!("pendingCards" in result.context));
+    assert.deepEqual(seen, []);
+  });
+
+  test("createPendingRequest() signs the same request as the run for the same card", async () => {
+    const { build } = refundCards();
+    const { result } = await pausedRun(build);
+    const [request] = awaiting(result).pending;
+    assert.ok(request !== undefined);
+    const own = await createPendingRequest(
+      {
+        kind: "approval",
+        callId: "c1",
+        tool: "refund",
+        input: result.context.pendingInputs?.[request.id],
+        policyVersion: "policy-3",
+        reason: "refunds need a manager",
+        card: result.context.pendingCards?.[request.id] as CanonicalApprovalCard,
+      },
+      processSigner(),
+      { generateId: () => request.id, now: () => new Date(request.createdAt) },
+    );
+    assert.deepEqual(own, request);
+  });
+});
+
+describe("an approval", () => {
+  test("runs the call when the card built again is the same, after a round trip through JSON", async () => {
+    const { build, seen } = refundCards();
+    const paused = await pausedRun(build);
+    const { result, refund } = await resumeRun(roundTrip(paused.result.context), "allow", build);
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(refund.inputs, [{ order: 1, note: "checked by policy" }]);
+    assert.equal(seen.length, 2);
+  });
+
+  test("runs from a context rebuilt from the run's events", async () => {
+    const { build } = refundCards();
+    const paused = await pausedRun(build);
+    const { refund } = await resumeRun(contextFromLog("s", "Refund order 1.", paused.events), "allow", build);
+    assert.equal(refund.inputs.length, 1);
+  });
+
+  test("is refused when the card has changed, and the call asks again with the new card", async () => {
+    const { build, shop } = refundCards();
+    const paused = await pausedRun(build);
+    shop.amount = "499.99";
+    const { result, events, refund } = await resumeRun(paused.result.context, "allow", build);
+    assert.deepEqual(rejections(events), ["card_mismatch"]);
+    assert.deepEqual(refund.inputs, []);
+    const [request] = awaiting(result).pending;
+    assert.notEqual(request?.id, paused.result.context.pending?.[0]?.id);
+    assert.equal(result.context.pendingCards?.[request?.id as string]?.amount, "499.99");
+  });
+
+  test("is refused when the function throws, returns no card or is gone at the check", async () => {
+    const { build } = refundCards();
+    const paused = await pausedRun(build);
+    const broken: (ApprovalCardBuilder | undefined)[] = [
+      () => {
+        throw new Error("shop is down");
+      },
+      () => undefined as unknown as CanonicalApprovalCard,
+      undefined,
+    ];
+    for (const approvalCard of broken) {
+      const { events, refund } = await resumeRun(paused.result.context, "allow", approvalCard);
+      assert.deepEqual(rejections(events), ["card_mismatch"]);
+      assert.deepEqual(refund.inputs, []);
+    }
+  });
+
+  test("is refused when the request was signed without a card and the run builds one", async () => {
+    const paused = await pausedRun();
+    const { events, refund } = await resumeRun(paused.result.context, "allow", refundCards().build);
+    assert.deepEqual(rejections(events), ["card_mismatch"]);
+    assert.deepEqual(refund.inputs, []);
+  });
+
+  test("is refused when the stored card is missing or is not the one signed", async () => {
+    const { build } = refundCards();
+    const { context } = (await pausedRun(build)).result;
+    const id = context.pending?.[0]?.id as string;
+    const { pendingCards, ...bare } = context;
+    const cheaper = { ...(pendingCards?.[id] as CanonicalApprovalCard), amount: "4.99" };
+    for (const stored of [bare, { ...bare, pendingCards: { [id]: cheaper } }]) {
+      const { events, refund } = await resumeRun(stored, "allow", build);
+      assert.deepEqual(rejections(events), ["card_mismatch"]);
+      assert.deepEqual(refund.inputs, []);
+    }
+  });
+});
+
+describe("a call that does not run", () => {
+  test("a denial stands when the card has changed, and the function is not asked", async () => {
+    const { build, seen } = refundCards();
+    const paused = await pausedRun(build);
+    const { result, events } = await resumeRun(paused.result.context, "deny", () => {
+      throw new Error("must not be called");
+    });
+    assert.deepEqual(rejections(events), []);
+    assert.equal(toolTexts(result.messages).c1, 'Tool call "refund" was denied by the approver.');
+    assert.equal(seen.length, 1);
+  });
+
+  test("a request nobody answered waits with its card", async () => {
+    const { build } = refundCards();
+    const paused = await pausedRun(build);
+    const { result } = await resumeRun(paused.result.context, "allow", build, { resolutions: [] });
+    assert.deepEqual({ ...result.context.pendingCards }, { ...paused.result.context.pendingCards });
+  });
+
+  test("a resume refused for other app data keeps the card for the right caller", async () => {
+    const { build } = refundCards();
+    const paused = await pausedRun(build, { user: "ada" });
+    const { result } = await resumeRun(paused.result.context, "allow", build, { app: { user: "eve" } });
+    assert.equal(result.stopReason, "error");
+    assert.deepEqual({ ...result.context.pendingCards }, { ...paused.result.context.pendingCards });
+  });
+});
+
+describe("blockingApprovals()", () => {
+  async function blockingRun(build: ApprovalCardBuilder, onAsk: (card: CanonicalApprovalCard | undefined) => void) {
+    const refund = recordingTool("refund");
+    const { model } = scripted([calls(["refund", { order: 1 }, "c1"]), text("Done.")]);
+    const driven = await drive(
+      run({
+        model,
+        system: "s",
+        input: "i",
+        tools: [refund.tool],
+        interceptors: composeInterceptors(
+          spyGate().interceptors,
+          blockingApprovals((request, { card }) => {
+            onAsk(card);
+            return { requestId: request.id, decision: "allow" };
+          }),
+        ),
+        signer: processSigner(),
+        approvalCard: build,
+        ...determinism(),
+      }),
+    );
+    return { ...driven, refund };
+  }
+
+  test("the handler gets the card, and an unchanged one runs the call", async () => {
+    const shown: (ApprovalCardFields | undefined)[] = [];
+    const { refund } = await blockingRun(refundCards().build, (card) => shown.push(card));
+    assert.equal(shown[0]?.amount, "49.99");
+    assert.equal(refund.inputs.length, 1);
+  });
+
+  test("a card that changes while the person decides denies the call", async () => {
+    const { build, shop } = refundCards();
+    const { refund, events } = await blockingRun(build, () => {
+      shop.amount = "499.99";
+    });
+    assert.deepEqual(refund.inputs, []);
+    assert.deepEqual(hookErrors(events), ["blockingApprovals: the approval was refused (card_mismatch)"]);
+  });
+});

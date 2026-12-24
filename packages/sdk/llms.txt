@@ -33,6 +33,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
   - [Observers watch without changing anything](README.md#observers-watch-without-changing-anything)
 - [A gate that asks ends the run with a signed pending request](README.md#a-gate-that-asks-ends-the-run-with-a-signed-pending-request)
   - [Resume a pause with `continueRun()` and a resolution for each request](README.md#resume-a-pause-with-continuerun-and-a-resolution-for-each-request)
+  - [`approvalCard` binds what the person saw to the request](README.md#approvalcard-binds-what-the-person-saw-to-the-request)
   - [`blockingApprovals()` answers inside the run, where the person waits with the process](README.md#blockingapprovals-answers-inside-the-run-where-the-person-waits-with-the-process)
   - [Pass `hmacSigner()` wherever a pause may resume in another process](README.md#pass-hmacsigner-wherever-a-pause-may-resume-in-another-process)
   - [Sign a pause outside a run with `createPendingRequest()`](README.md#sign-a-pause-outside-a-run-with-creatependingrequest)
@@ -84,6 +85,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type AgentEvent`: One event of a run.
 - `type AgentEventBody`: The body of each event, without the fields of `EventBase`.
 - `type AppFor`: What `run()` and `continueRun()` require of `app`, from the tools' declared types alone: nothing when no tool declares one, and otherwise an `app` that has every declared type at once, so a typed tool beside an untyped one still needs it, and `null` or another type is refused.
+- `type ApprovalCardBuilder`: Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package.
+- `interface ApprovalCardCall`: The call an `approvalCard` function describes.
 - `interface ApprovalDetails`: What a blocking approval handler receives besides the request: the input it signs, and the run's abort signal.
 - `type ApprovalHandler`: Answers one approval request while the run waits: return `{ requestId: request.id, decision }`.
 - `interface ApprovalSigner`: Signs and verifies the payload of a pending request.
@@ -102,7 +105,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ContextEvent`: What `transformContext` receives: the conversation as it stands before the model call.
 - `interface ContinueOptions`: What `continueRun()` takes besides the shared options: the answers to a paused context's requests.
 - `continueRun()`: Goes on with a conversation from a result's `context`, or one you rebuilt from your own store.
-- `createPendingRequest()`: Signs an approval request for a tool call outside a run, such as a call your own code wants to make, with the payload a run writes when a gate returns `ask`: for the same fields, id and signer, the two requests and their signatures are identical, an `appHash` included when `fields.app` is the run's `app`.
+- `createPendingRequest()`: Signs an approval request for a tool call outside a run, such as a call your own code wants to make, with the payload a run writes when a gate returns `ask`: for the same fields, id and signer, the two requests and their signatures are identical, an `appHash` included when `fields.app` is the run's `app`, and a `cardHash` when `fields.card` is the run's card.
 - `DEFAULT_PROGRESS`: The defaults, provisional until recorded runs retune them.
 - `DEFAULTS_HASH`: A hash of every default value, built-in prompt and tool description this SDK release uses: 64 lowercase hex digits, the SHA-256 of their canonical JSON.
 - `defineTool()`: Defines a tool.

@@ -6,19 +6,15 @@
  */
 import type { AssistantMessage, Message } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
+import { type ApprovalCheck, changedCard, failedCheck, isAllow } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
-import type { AgentEventBody, ResolutionRejectionCause } from "./events.js";
+import type { ResolutionRejectionCause } from "./events.js";
 import { denied, textOf } from "./hook-runner.js";
 import type { Context, RunError } from "./result.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
-import {
-  type Recheck,
-  type Resolution,
-  type SignedPendingRequest,
-  verifyResolution,
-} from "./vendor/agent-safety/pending.js";
-import type { ApprovalSigner } from "./vendor/agent-safety/signer.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
+import type { PendingCall, Recheck, Resolution, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** A call of the context's last assistant message that has no result, and the stored request it waits on. */
 export interface OpenCall {
@@ -41,6 +37,8 @@ export interface ResumeSetup {
   readonly unmatched: readonly string[];
   /** The input each stored request signs, by request id. */
   readonly inputs: Readonly<Record<string, unknown>>;
+  /** The card each stored request is bound to, by request id, for the requests that have one. */
+  readonly cards: Readonly<Record<string, CanonicalApprovalCard>>;
   /** Runs current policy before an approved call runs. */
   readonly recheck?: Recheck;
 }
@@ -52,7 +50,13 @@ export type Verdict =
   /** A verified denial or answer, or an approval current policy now denies: the model reads `result`. */
   | { readonly kind: "result"; readonly call: ToolCall; readonly result: ToolResult }
   /** No resolution names the request, which verified: it still waits. */
-  | { readonly kind: "wait"; readonly call: ToolCall; readonly request: SignedPendingRequest; readonly input: unknown }
+  | {
+      readonly kind: "wait";
+      readonly call: ToolCall;
+      readonly request: SignedPendingRequest;
+      readonly input: unknown;
+      readonly card?: CanonicalApprovalCard;
+    }
   /** The request or its resolution failed a check: the call asks again. */
   | { readonly kind: "reissue"; readonly call: ToolCall };
 
@@ -94,6 +98,9 @@ function checkContext(context: unknown): asserts context is Context {
   if (context.pending !== undefined && !Array.isArray(context.pending)) invalid("needs pending to be a list");
   if (context.pendingInputs !== undefined && !isObject(context.pendingInputs)) {
     invalid("needs pendingInputs to be an object of inputs by request id");
+  }
+  if (context.pendingCards !== undefined && !isObject(context.pendingCards)) {
+    invalid("needs pendingCards to be an object of cards by request id");
   }
 }
 
@@ -178,7 +185,7 @@ export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: u
   if (found === undefined || open.length === 0) {
     // Resolutions that name no request are still reported, and nothing runs for them.
     if (unmatched.length === 0) return undefined;
-    return { open: [], resolutions: byId, replayed, unmatched, inputs: {} };
+    return { open: [], resolutions: byId, replayed, unmatched, inputs: {}, cards: {} };
   }
   return {
     message: found.message,
@@ -187,6 +194,8 @@ export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: u
     replayed,
     unmatched,
     inputs: (context.pendingInputs ?? {}) as Readonly<Record<string, unknown>>,
+    // Untrusted, like the requests: a card counts only once its hash matches the one its request signs.
+    cards: (context.pendingCards ?? {}) as Readonly<Record<string, CanonicalApprovalCard>>,
     ...(recheck === undefined ? {} : { recheck: recheck as Recheck }),
   };
 }
@@ -198,16 +207,9 @@ function probeOf(request: SignedPendingRequest): Resolution {
     : { requestId: request.id, decision: "deny" };
 }
 
-function inputOf(inputs: Readonly<Record<string, unknown>>, id: string): unknown {
-  return Object.hasOwn(inputs, id) ? inputs[id] : undefined;
-}
-
-/** What the checks need from the run. */
-export interface JudgeContext {
-  readonly signer: ApprovalSigner;
-  /** The app data this resume received; `undefined` when it received none. */
-  readonly app?: unknown;
-  send(body: AgentEventBody): void;
+/** The value stored for one request, or `undefined` when there is none. */
+export function storedFor<T>(byId: Readonly<Record<string, T>>, id: string): T | undefined {
+  return Object.hasOwn(byId, id) ? byId[id] : undefined;
 }
 
 /** Why a resume stops before any call runs: the caller's identity can't be shown to match the request's. */
@@ -245,7 +247,7 @@ function refusalFor(cause: ResolutionRejectionCause, callId: string, hashable: b
  * to other app data, or any request that can't be trusted in a run that has app data, ends the resume with a
  * `Refusal`: asking again would sign a new request for whoever resumed, so the run stops instead.
  */
-export async function judgeOpenCalls(resume: ResumeSetup, ctx: JudgeContext): Promise<Verdict[] | Refusal> {
+export async function judgeOpenCalls(resume: ResumeSetup, ctx: ApprovalCheck): Promise<Verdict[] | Refusal> {
   const reject = (requestId: string, callId: string | undefined, cause: ResolutionRejectionCause) =>
     ctx.send({ type: "resolution_rejected", requestId, ...(callId === undefined ? {} : { callId }), cause });
   for (const id of resume.unmatched) reject(id, undefined, "unknown_request");
@@ -254,7 +256,8 @@ export async function judgeOpenCalls(resume: ResumeSetup, ctx: JudgeContext): Pr
   const verdicts: Verdict[] = [];
   for (const [index, { call, request }] of resume.open.entries()) {
     const cause = checked.causes[index];
-    const input = inputOf(resume.inputs, request.id);
+    const input = storedFor(resume.inputs, request.id);
+    const card = storedFor(resume.cards, request.id);
     const resolution = resume.resolutions.get(request.id);
     if (resume.replayed.has(request.id)) {
       reject(request.id, call.callId, "replayed");
@@ -263,7 +266,7 @@ export async function judgeOpenCalls(resume: ResumeSetup, ctx: JudgeContext): Pr
       reject(request.id, call.callId, cause);
       verdicts.push({ kind: "reissue", call });
     } else if (resolution === undefined) {
-      verdicts.push({ kind: "wait", call, request, input });
+      verdicts.push({ kind: "wait", call, request, input, ...(card === undefined ? {} : { card }) });
     } else {
       verdicts.push(await verdictOf(call, request, resolution, input, resume.recheck, ctx));
     }
@@ -274,15 +277,19 @@ export async function judgeOpenCalls(resume: ResumeSetup, ctx: JudgeContext): Pr
 /** Why each waiting call's request or resolution failed, or a `Refusal` for the first one that ends the resume. */
 async function checkAll(
   resume: ResumeSetup,
-  ctx: JudgeContext,
+  ctx: ApprovalCheck,
   reject: (requestId: string, callId: string | undefined, cause: ResolutionRejectionCause) => void,
 ): Promise<{ causes: (ResolutionRejectionCause | undefined)[] } | Refusal> {
   const hasApp = ctx.app !== undefined;
   const causes: (ResolutionRejectionCause | undefined)[] = [];
   for (const { call, request } of resume.open) {
     const resolution = resume.resolutions.get(request.id);
-    const input = inputOf(resume.inputs, request.id);
-    const cause = await failedCheck(request, resolution ?? probeOf(request), call, input, ctx);
+    const signed: PendingCall = { callId: call.callId, tool: call.name, input: storedFor(resume.inputs, request.id) };
+    const cause =
+      (await failedCheck(request, resolution ?? probeOf(request), signed, storedFor(resume.cards, request.id), ctx)) ??
+      (resolution !== undefined && isAllow(request, resolution)
+        ? await changedCard(request, resolution, signed, ctx)
+        : undefined);
     if (cause === "app_mismatch" || (hasApp && cause !== undefined && UNTRUSTED_REQUEST.includes(cause))) {
       reject(request.id, call.callId, cause);
       return refusalFor(cause, call.callId, !hasApp || isHashable(ctx.app));
@@ -292,27 +299,6 @@ async function checkAll(
   return { causes };
 }
 
-/** Why the request or its resolution failed `verifyResolution()`, or `undefined` when both passed. */
-async function failedCheck(
-  request: SignedPendingRequest,
-  resolution: Resolution,
-  call: ToolCall,
-  input: unknown,
-  { signer, app }: JudgeContext,
-): Promise<ResolutionRejectionCause | undefined> {
-  try {
-    const check = await verifyResolution(request, resolution, {
-      signer,
-      call: { callId: call.callId, tool: call.name, input },
-      ...(app === undefined ? {} : { app }),
-    });
-    return check.ok ? undefined : check.cause;
-  } catch {
-    // A custom signer whose verify() throws fails the check; its message may hold anything, so it isn't passed on.
-    return "error";
-  }
-}
-
 /** The verdict for a verified resolution. */
 async function verdictOf(
   call: ToolCall,
@@ -320,7 +306,7 @@ async function verdictOf(
   resolution: Resolution,
   input: unknown,
   recheck: Recheck | undefined,
-  ctx: JudgeContext,
+  ctx: ApprovalCheck,
 ): Promise<Verdict> {
   const by = textOf(resolution.by);
   // The verified request's kind decides, never the resolution's fields: a resolution that carries both an `answer`
@@ -355,7 +341,7 @@ async function policyBlock(
   recheck: Recheck,
   request: SignedPendingRequest,
   input: unknown,
-  ctx: JudgeContext,
+  ctx: ApprovalCheck,
 ): Promise<string | undefined> {
   let answer: unknown;
   try {
