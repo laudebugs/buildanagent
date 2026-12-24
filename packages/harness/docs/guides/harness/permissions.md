@@ -91,4 +91,6 @@ return log.createApprovals(run.harness).resolve(run.session, answers, { ...extra
 
 Two checks protect the answer. A request made with a host context resumes only when the answer passes the same value, so that value acts as the caller's identity. The approved call also goes through the pipeline again, so a deny rule added after the pause turns the approval into a denial.
 
+A person can only say no so often. After three denials of one tool in a row, every answer to that tool's requests throws `APPROVAL_DENIAL_FLOOD` until an owner calls `unlockDenialLockout()`. Name the owners in `lockoutOwners` when you call `createApprovals()`, because without that list nobody can unlock.
+
 Next, learn how the [sandbox](sandbox.md) confines commands and keeps credentials out of reach.

@@ -5,15 +5,17 @@
  * wait, and `resolve()` answers them from any process that can open the session and load the key ring, because the log
  * holds everything the resume needs. A turn's answers resume the turn; a code call's answer runs the call with no model
  * step. An answer may also cover more than its own call (sticky and grouped answers), and a quorum policy may need
- * several answers before a call runs.
+ * several answers before a call runs. After several denials in a row by a person, the denial lockout refuses every
+ * answer to that tool's requests until an owner unlocks it.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
 import type { Resolution, SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
 import type { ApprovalReuse } from "../tools/types.js";
-import { checkCodeCallRequest, codeCallEffectKey, finishCodeCall, inCodeCallQueue } from "./code-call.js";
+import { checkCodeCallRequest, codeCallEffectKey, finishCodeCall, inCodeCallQueue, ioOf } from "./code-call.js";
 import { codeCallRequestIds, pendingCodeCalls, type WaitingCodeCall } from "./code-call-log.js";
+import { type DenialLockout, type DenialLockoutOptions, type DenialUnlock, denialLockout } from "./denial-lockout.js";
 import { type PendingApproval, pendingApprovals } from "./rebuild.js";
 import { type ResolutionRecord, type ResumeOptions, resumeTurn, type TurnResult } from "./runner.js";
 import type { Session } from "./session.js";
@@ -85,7 +87,7 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
 }
 
 /** The options of `createApprovals()`. */
-export interface ApprovalsOptions {
+export interface ApprovalsOptions extends DenialLockoutOptions {
   /** When a request has enough answers. Default `oneResolution`. */
   readonly quorum?: QuorumPolicy;
   /** The secret values the host's credential store knows. A sticky allowance that covers one is refused. */
@@ -116,6 +118,11 @@ export interface Approvals<H = unknown> {
    * returns `awaiting_approval`. A request whose call already has a result, or started before a crash, no longer waits,
    * so its tool runs at most once.
    *
+   * A person who denies one tool three times in a row locks it (`ApprovalsOptions.maxConsecutiveDenials` and
+   * `denialCaseId` change the number and what is counted). While it is locked, an answer to any of its requests, a denial
+   * included, throws `APPROVAL_DENIAL_FLOOD` and nothing in the call is written. Its requests keep waiting, whatever the
+   * quorum policy says, until `unlockDenialLockout()`. The model may still ask, and calls that need no approval still run.
+   *
    * Throws `approval_not_pending` for a request that does not wait, `approval_unavailable` without a signer,
    * `approver_is_requester` when an approver is the requester, `approval_reuse_refused` when a tool's `approvalReuse`
    * forbids a sticky or grouped answer, `sticky_refused` for an interpreter prefix or a secret, and `invalid_code_call`
@@ -127,6 +134,15 @@ export interface Approvals<H = unknown> {
     resolutions: readonly Resolution[],
     options?: ResolveOptions<H>,
   ): Promise<TurnResult | CodeCallResult>;
+  /**
+   * Unlocks a case that a person denied too many times in a row, and starts its count over. It writes a
+   * `denial_lockout_unlocked` entry with the case and the owner, so the unlock holds after a restart. The session must be
+   * open with its lock. Call it from your own code for a person you have authenticated, and never offer it as a tool.
+   *
+   * Throws `unlock_refused` for a `by` that is not in `ApprovalsOptions.lockoutOwners`, for every caller when that list is
+   * not set, and for an empty case.
+   */
+  unlockDenialLockout(session: Session, unlock: DenialUnlock): Promise<void>;
 }
 
 const decisionOf = (resolution: Resolution): "allow" | "deny" | undefined =>
@@ -255,6 +271,7 @@ export function approvalsBinding<H>(
 /** Creates the approvals of `harness`, which needs a `signer` to check the requests it resumes. */
 export function createApprovals<H = unknown>(harness: Harness<H>, settings: ApprovalsOptions = {}): Approvals<H> {
   const policy = settings.quorum ?? oneResolution;
+  const lockout = denialLockout(harness.registry, settings);
   const approvals: Approvals<H> = {
     async pending(session) {
       const path = await session.path();
@@ -277,7 +294,9 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
           );
         }
         const only = resolutions[0] as Resolution;
-        return inCodeCallQueue(session, () => resolveCodeCall(harness, session, policy, settings, only, options));
+        return inCodeCallQueue(session, () =>
+          resolveCodeCall(harness, session, { policy, lockout, settings }, only, options),
+        );
       }
       const waiting = pendingApprovals(path);
       checkAnswers(
@@ -287,8 +306,23 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
         options.requesterId,
       );
       const records = await recordsFor(harness, waiting, resolutions, options, await (settings.secrets?.() ?? []));
-      const { forRun, records: toWrite } = await settled(policy, waiting, answersByRequest(path), records);
+      const locked = lockout.lockedRequests(path, waiting);
+      lockout.checkAnswered(
+        locked,
+        records.map((record) => record.resolution.requestId),
+      );
+      // A locked request keeps waiting, so the policy is not asked about it either: an answer it already has could
+      // otherwise let the call run.
+      const open = waiting.filter(({ request }) => !locked.has(request.id));
+      const { forRun, records: toWrite } = await settled(policy, open, answersByRequest(path), records);
       return resumeTurn(session, harness, { ...options, resolutions: forRun, records: toWrite });
+    },
+    async unlockDenialLockout(session, unlock) {
+      lockout.checkUnlock(unlock);
+      const { caseId, by } = unlock;
+      await inCodeCallQueue(session, () =>
+        ioOf(session, unlock).write("user", { type: "denial_lockout_unlocked", caseId, by }),
+      );
     },
   };
   made.set(approvals, { harness: harness as Harness<never>, quorum: policy });
@@ -368,6 +402,13 @@ async function recordsFor<H>(
   );
 }
 
+/** What decides an answer: the quorum policy, the denial lockout and the host's settings. */
+interface ResolveRules {
+  readonly policy: QuorumPolicy;
+  readonly lockout: DenialLockout;
+  readonly settings: ApprovalsOptions;
+}
+
 /**
  * Resolves one code call: the answer is checked against the call's signed request, written with what it covers, and
  * settled by the quorum policy, and the call then waits, is denied, or runs with no model step.
@@ -375,8 +416,7 @@ async function recordsFor<H>(
 async function resolveCodeCall<H>(
   harness: Harness<H>,
   session: Session,
-  policy: QuorumPolicy,
-  settings: ApprovalsOptions,
+  { policy, lockout, settings }: ResolveRules,
   resolution: Resolution,
   options: ResolveOptions<H>,
 ): Promise<CodeCallResult> {
@@ -384,6 +424,7 @@ async function resolveCodeCall<H>(
   const waiting = pendingCodeCalls(path);
   checkAnswers(harness, new Map(waiting.map((entry) => [entry.request.id, entry])), [resolution], options.requesterId);
   const call = waiting.find((entry) => entry.request.id === resolution.requestId) as WaitingCodeCall;
+  lockout.checkAnswered(lockout.lockedRequests(path, [call]), [resolution.requestId]);
   await checkCodeCallRequest(harness, call, resolution, options.hostContext);
   if (options.group === true) checkReuse(call.request.tool, reuseOf(harness, call.request.tool), "group");
   const record = recordOf(harness, call, resolution, undefined, options, await (settings.secrets?.() ?? []));

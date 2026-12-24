@@ -92,7 +92,7 @@ export function approvalSetup(
   const approvals = createApprovals(harness);
   const resolved: unknown[][] = [];
   const counted: typeof approvals = {
-    pending: (session) => approvals.pending(session),
+    ...approvals,
     resolve: (session, resolutions, resolveOptions) => {
       resolved.push([...resolutions]);
       return approvals.resolve(session, resolutions, resolveOptions);

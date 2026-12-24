@@ -13,6 +13,7 @@ export type {
   CodeCallEntry,
   CompactionEntry,
   CompletionCheckEntry,
+  DenialLockoutUnlockedEntry,
   EntryBase,
   EnvStampEntry,
   ExtensionLoadedEntry,
@@ -77,6 +78,7 @@ export {
   quorumOf,
   type ResolveOptions,
 } from "./approvals.js";
+export type { DenialCaseCall, DenialLockoutOptions, DenialUnlock } from "./denial-lockout.js";
 export { effectScope } from "./effect-scope.js";
 export { ConflictError, EntryTooLargeError } from "./errors.js";
 export { type LockHandle, memoryLock, type SessionLock } from "./lock.js";

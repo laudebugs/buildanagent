@@ -329,6 +329,22 @@
 
 **Fix.** Ask again so the harness signs a new request, and approve that one.
 
+## `APPROVAL_DENIAL_FLOOD`
+
+**What happened.** `resolve()` refused an answer, and nothing was written. The request still waits.
+
+**Why.** A person denied the same tool three times in a row, or as many times as `maxConsecutiveDenials` says. While the tool is locked, every answer to its requests is refused, a denial included. The message names the locked case.
+
+**Fix.** Have an owner look at what the agent keeps asking for, then call `unlockDenialLockout()` with an id from `lockoutOwners`, and answer the request again. Set `lockoutOwners` when you call `createApprovals()`: without it nobody can unlock.
+
+## `unlock_refused`
+
+**What happened.** `unlockDenialLockout()` was refused, and nothing was written.
+
+**Why.** `by` is not an id in `lockoutOwners`, `createApprovals()` was given no `lockoutOwners`, or `caseId` is empty.
+
+**Fix.** Pass the owner's ids to `createApprovals()` as `lockoutOwners`, and call the unlock with one of them for a person you have authenticated.
+
 ## `invalid_code_call`
 
 **What happened.** A code call or `Harness.invokeTool()` was given something it cannot run.

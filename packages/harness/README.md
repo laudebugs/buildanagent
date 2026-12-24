@@ -16,7 +16,7 @@ All six buildanagent packages share one version, and the harness depends on that
 
 The AWS SDK clients are optional peers, so a host off AWS never installs them. Each AWS subpath needs only its own client, at the release its tests run against: `./aws/dynamodb` needs `@aws-sdk/client-dynamodb`, `./aws/scheduler` needs `@aws-sdk/client-scheduler` and `./aws/secrets-manager` needs `@aws-sdk/client-secrets-manager`, each 3.1169.0.
 
-## The session log holds twenty-one entry types
+## The session log holds twenty-two entry types
 
 `@buildanagent/harness/session` re-exports the entry union from `@buildanagent/protocol`, where the [stable fields and the JSON Schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md#a-session-file-is-a-list-of-entries-one-per-line) are documented. Every entry carries `id`, `parentId`, `seq`, `timestamp`, `type` and `origin`. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md) lists every field of every type and says which are stable, and a test checks it against the JSON Schema. The types, in the order of the union:
 
@@ -35,6 +35,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `skill_loaded` and `extension_loaded`: a skill or an extension entered the session.
 - `subagent_link`: a child session exists, and which call or step started it.
 - `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request and the input it would run with), and the person's answer.
+- `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `product_record`: a record the product owns, under a namespaced name.
 
@@ -1344,7 +1345,7 @@ The host fills `Resolution.by`, or binds the client's connection to the approver
 
 ### One answer can cover more than its call, and a quorum can ask for several
 
-`resolve()` takes four more options (`sticky`, `commandPrefix`, `group` and `requesterId`), and `createApprovals(harness, { quorum, secrets })` takes a quorum policy and a secret list.
+`resolve()` takes four more options (`sticky`, `commandPrefix`, `group` and `requesterId`), and `createApprovals(harness, { quorum, secrets })` takes a quorum policy and a secret list, besides the lockout settings below.
 
 - **Sticky allowances.** `sticky: "run"` or `"session"` makes an `allow` cover the same call again. The `approval_resolved` entry carries the `sticky` scope and an `allowance`: the tool and the call's input hash or, with `commandPrefix`, a command prefix, and the policy version it was given under. When the pipeline would ask about a call that an allowance covers, the call runs, and a `permission_decision` entry with `by: "sticky"` records why. A deny rule still wins, because the allowance only answers an ask. A `run` allowance lasts until the next turn starts, resumes included. A `session` allowance counts from the start of the session's own file, so a fork never inherits it. It is ignored once the permission policy's version changes, because a person approved it under the earlier policy.
 - **Never covered.** A command whose first word, by any path, is a shell, an interpreter, a package runner or a wrapper such as `env`, `sudo` or `xargs` throws `sticky_refused`. That includes the listed prefixes (`bash -c`, `sh -c`, `sh -lc`, `zsh -c`, `node -e`, `python -c`, `bun run`, `npx`, `uvx`), `/bin/sh -c`, `env bash -c` and `python3 -c`. So does a call whose input holds a value that `secrets()` returns, whether the secret appears as plain text or as JSON would escape it. So does any sticky answer under a custom quorum policy, because one approver's click would then skip the quorum on every later call.
@@ -1354,6 +1355,24 @@ The host fills `Resolution.by`, or binds the client's connection to the approver
 - **Quorum policy.** A `QuorumPolicy` has one method, `evaluate(request, resolutions)`, that returns `met`, `pending`, `rejected` or `expired`. `oneResolution` is the default and follows the latest answer. `quorumOf(n)` needs `n` distinct approvers named in `Resolution.by`, counts only allows, and refuses an `n` that is not a whole number of at least one. `met` runs the call, `rejected` and `expired` turn it into a denial result, and `pending` leaves it waiting: the turn ends `awaiting_approval` again. Calling `resolve(session, [])` asks the policy about every request of a paused turn, which is how a policy that keeps its own clock expires an old one. It leaves a code call's request waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back `denied`.
 - **What the log keeps.** A denial by the policy, not a person, is written with `by: "policy"`. A pending answer is marked `quorum: "pending"` so that crash detection does not read it as an answer a run received.
 - **Requester.** `requesterId` names who asked, and an approver equal to it throws `approver_is_requester`. The host authenticates approvers and fills `Resolution.by`; the harness trusts what it is given.
+
+### Three denials in a row lock a tool until an owner unlocks it
+
+An agent that asks again after every denial can wear a person down. So once a person has denied one tool three times in a row, `resolve()` refuses every answer to that tool's requests with `APPROVAL_DENIAL_FLOOD`, a denial included. It writes nothing, and the request waits. The lock is on by default:
+
+```ts
+const approvals = createApprovals(harness, { lockoutOwners: ["olive"] });
+// Later, from your own code, for an owner you have authenticated:
+await approvals.unlockDenialLockout(session, { caseId: "refund", by: "olive" });
+```
+
+- **Set `lockoutOwners`.** Only an id on that list can unlock, and without the list nobody can. A session whose tool is locked then stays paused on the request. Never offer the unlock as a tool.
+- **What counts.** Only a person's denials count, and one answer given to a group counts once. A request that expires, or that the quorum policy refuses, does not count. A person's approval and an unlock each start the count over.
+- **What is locked.** The count is per tool, by canonical name, across turns and code calls. `maxConsecutiveDenials` changes the number. `denialCaseId({ tool, input })` names a narrower case, such as one customer. Don't build that name from text the model can vary, because each new name starts a new count.
+- **What still works.** The model can still ask, so a fourth request can appear. Calls that need no approval run as before, and other tools' requests can be answered. An answer set that names one locked request is refused whole.
+- **Where the count lives.** It is read from the session's log, so it holds after a restart and in any process. The unlock is a `denial_lockout_unlocked` entry with the case and the owner. A re-run from an earlier entry counts from the denials before that entry.
+
+The lock does not cover a [sandbox escalation](#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch), which `escalation()` answers.
 
 ### Code runs a side effect through the same pipeline and pause as the model, with no model call
 

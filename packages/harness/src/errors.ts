@@ -43,6 +43,8 @@ export type HarnessErrorCode =
   | "approval_reuse_refused"
   | "approver_is_requester"
   | "approval_refused"
+  | "APPROVAL_DENIAL_FLOOD"
+  | "unlock_refused"
   | "invalid_code_call"
   | "invalid_escalation"
   | "invalid_key_store"
@@ -106,7 +108,9 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * allowance would cover an interpreter prefix or a secret. `approval_reuse_refused`: the tool's `approvalReuse` forbids
  * a sticky or grouped answer. `approver_is_requester`: the approver is the one who asked. `approval_refused`: a code
  * call's or a sandbox escalation's signed request failed its check when it was resolved, or a classifier tried to
- * approve an escalation, so nothing ran and nothing was written.
+ * approve an escalation, so nothing ran and nothing was written. `APPROVAL_DENIAL_FLOOD`: a person denied the request's
+ * case too many times in a row, so no answer to it is taken until an owner unlocks it, and nothing was written.
+ * `unlock_refused`: an unlock named no case, or a person who is not one of `lockoutOwners`.
  * `invalid_code_call`: `Harness.invokeTool()` or a code call's resolution was given something it can't run, such as a
  * tool the registry lacks or a compensation that names no call that ran. `invalid_escalation`: `escalation()` or one
  * of its calls was given something it can't use, such as a granular policy with no rules, or an edge the escalation

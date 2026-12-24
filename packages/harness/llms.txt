@@ -7,7 +7,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 ## Docs
 
 - [Install the alpha with `pnpm add @buildanagent/harness@alpha`](README.md#install-the-alpha-with-pnpm-add-buildanagentharnessalpha)
-- [The session log holds twenty-one entry types](README.md#the-session-log-holds-twenty-one-entry-types)
+- [The session log holds twenty-two entry types](README.md#the-session-log-holds-twenty-two-entry-types)
 - [A sandbox says what it stops, and the host decides what it may touch](README.md#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch)
 - [A denied command becomes a signed request, and an approved one reruns once](README.md#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once)
 - [The srt backend confines each command with Anthropic's OS sandbox](README.md#the-srt-backend-confines-each-command-with-anthropics-os-sandbox)
@@ -63,6 +63,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Long-term memory is an extension of sourced records that expire, and a delete reaches the log](README.md#long-term-memory-is-an-extension-of-sourced-records-that-expire-and-a-delete-reaches-the-log)
 - [A call that needs a person is a signed pause that any process with the key file can resume](README.md#a-call-that-needs-a-person-is-a-signed-pause-that-any-process-with-the-key-file-can-resume)
   - [One answer can cover more than its call, and a quorum can ask for several](README.md#one-answer-can-cover-more-than-its-call-and-a-quorum-can-ask-for-several)
+  - [Three denials in a row lock a tool until an owner unlocks it](README.md#three-denials-in-a-row-lock-a-tool-until-an-owner-unlocks-it)
   - [Code runs a side effect through the same pipeline and pause as the model, with no model call](README.md#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call)
   - [The key ring is a 0600 file outside the log and the sandbox](README.md#the-key-ring-is-a-0600-file-outside-the-log-and-the-sandbox)
   - [A read-only secret can hold the key ring instead](README.md#a-read-only-secret-can-hold-the-key-ring-instead)
@@ -136,6 +137,10 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `DEFAULT_CHECK_TIMEOUT_MS`: How long one check may run before it is stopped with exit code 124.
 - `DEFAULT_MAX_ENTRY_BYTES`: The default bound on one entry's JSON, in bytes.
 - `DEFAULT_PLATFORM_HINT`: Where a read-only store's error sends the owner when no hint is given.
+- `interface DenialCaseCall`: The call a request asks about, as `DenialLockoutOptions.denialCaseId` receives it.
+- `interface DenialLockoutOptions`: The settings of the denial lockout, which are part of `createApprovals()`'s options.
+- `DenialLockoutUnlockedEntry`: re-exported from `@buildanagent/protocol`.
+- `interface DenialUnlock`: What `Approvals.unlockDenialLockout()` takes: the case, and who unlocks it.
 - `DENIED_EXIT_CODE`: The exit code recorded for a check that the sandbox's policy refused to run.
 - `DERIVED`: The prefix of the name of a file that holds part of a session, such as a revert's or a migration's file.
 - `DISCOVERED_SCRIPTS`: The `package.json` scripts discovery runs, in the order it runs them.
