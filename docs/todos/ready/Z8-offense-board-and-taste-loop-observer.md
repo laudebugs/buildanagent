@@ -26,9 +26,10 @@ Turn passive permission denials, Say-Do discrepancies, and human handoff rejecti
 
 **In scope:**
 
-- Implement `OffenseBoard` (`packages/harness/src/safety/offense-board.ts`) recording typed `OffenseRecord` entries (`policy_deny`, `check_no`, `say_do_discrepancy`, `ab10_swap`, `denial_flood`), counting distinct-run offenses per model/agent ID, emitting counter-rule draft triggers at `3` distinct runs, and automatically calling `revokeAllLeasesForSubject()` + marking subject benched at `benchThreshold = 5` (configurable).
-- Implement `TasteLoopRecorder` (`packages/harness/src/safety/taste-loop.ts`) converting human approval denials (with optional reason string) into atomic, symlink-safe `draft_approve` policy diff proposals stored in a separate proposals queue — never mutating policy, skill, or verifier files directly.
-- Implement `createSafetyObserver()` (`packages/harness/src/safety/observer.ts`) subscribing to `SessionStore` / pipeline events and connecting both modules cleanly.
+- Implement portable `OffenseBoard` (`packages/harness/src/safety/offense-board.ts`) recording typed `OffenseRecord` entries (`policy_deny`, `check_no`, `say_do_discrepancy`, `ab10_swap`, `denial_flood`) and counting **distinct offending runs** per subject key `(modelId, policyProfile, agentId)` (multiple faults in the same `runId` count once): emitting a counter-rule draft trigger at `counterRuleThreshold = 3` distinct offending runs, and calling `revokeAllLeasesForSubject()` plus setting `benched: true` at `benchThreshold = 5` distinct offending runs (reset only on explicit owner unbench).
+- Implement portable `TasteLoopRecorder` (`packages/harness/src/safety/taste-loop.ts`) converting human approval denials (with optional reason string) into `draft_approve` policy diff proposals validated with pure relative-path checks (`isSafeRelativePath`) and persisted through an injected `ProposalStore` interface — never mutating policy, skill, or verifier files directly.
+- Implement Node-only filesystem persistence (`packages/harness/src/safety/node.ts`, exported strictly from `@buildanagent/harness/safety/node` matching `./permissions/node` and `./memory/node`) providing `fileProposalStore()` with `node:fs` `realpathSync` symlink-escape checks and atomic writes.
+- Implement portable `createSafetyObserver()` (`packages/harness/src/safety/observer.ts`) subscribing to `SessionStore` / pipeline events and connecting both modules cleanly.
 
 **Out of scope** (name the todo that covers it):
 
@@ -38,33 +39,37 @@ Turn passive permission denials, Say-Do discrepancies, and human handoff rejecti
 
 | File | Change |
 | --- | --- |
-| `packages/harness/src/safety/offense-board.ts` | (new) Immutable offense ledger, 3-run counter-rule trigger, and 5-offense auto-bench + lease revocation |
-| `packages/harness/src/safety/taste-loop.ts` | (new) Human denial -> read-only `draft_approve` policy diff proposal generator |
-| `packages/harness/src/safety/observer.ts` | (new) Session event observer wiring denials, `check.ts` `NO`, and Say-Do discrepancies |
-| `packages/harness/src/index.ts` | Export `OffenseBoard`, `TasteLoopRecorder`, and `createSafetyObserver` |
+| `packages/harness/src/safety/offense-board.ts` | (new) Portable immutable offense ledger, 3 distinct-run counter-rule trigger, and 5 distinct-run auto-bench + lease revocation |
+| `packages/harness/src/safety/taste-loop.ts` | (new) Portable human denial -> read-only `draft_approve` policy diff proposal generator over `ProposalStore` |
+| `packages/harness/src/safety/node.ts` | (new) Node-only `./safety/node` entry: `fileProposalStore()` with `realpathSync` symlink containment and atomic writes |
+| `packages/harness/package.json` | Add the `./safety/node` entry to `exports` and `publishConfig.exports` |
+| `packages/gateway/test/portability.test.ts` | List `safety/node.ts` in `nodeOnlyFiles` |
+| `packages/harness/src/safety/observer.ts` | (new) Portable session event observer wiring denials, `check.ts` `NO`, and Say-Do discrepancies |
+| `packages/harness/src/index.ts` | Export `OffenseBoard`, `TasteLoopRecorder`, `ProposalStore`, and `createSafetyObserver` (Node-only store stays in `./safety/node`) |
 | `packages/harness/test/safety/offense-and-taste.test.ts` | (new) Unit and end-to-end tests for benching, lease revocation, and read-only policy safety |
 
 ## Steps
 
-- [ ] Implement `offense-board.ts` tracking immutable offenses per `(subjectId, runId)`, distinguishing agent faults from user preference denials, triggering counter-rule proposals at 3 distinct runs, and revoking all active Tier 3 leases + setting `benched: true` at 5 consecutive offenses.
-- [ ] Implement `taste-loop.ts` validating target policy paths against symlink/parent-directory escapes (`isSafeRelativePath`), generating structured `draft_approve` diffs, and refusing any direct write to policy, skill, verifier, or offense files unless called through an explicit owner-approved commit API.
+- [ ] Implement portable `offense-board.ts` tracking immutable offenses per `(modelId, policyProfile, agentId)` keyed by `runId` (deduplicating multiple faults within the same run), distinguishing agent faults from user preference denials, triggering counter-rule proposals at `3` distinct offending runs, and revoking all active Tier 3 leases + setting `benched: true` at `5` distinct offending runs.
+- [ ] Implement portable `taste-loop.ts` with pure `isSafeRelativePath` checks and an injected `ProposalStore` (zero `node:*` imports), plus `packages/harness/src/safety/node.ts` (`./safety/node`) adding `realpathSync` symlink-escape protection and atomic proposal writes while refusing any direct write to policy, skill, verifier, or offense files unless called through an explicit owner-approved commit API.
 - [ ] Implement `observer.ts` subscribing to `permission_decision`, `say_do_discrepancy`, and `approval_resolved` events cleanly without throwing into the main loop on observer storage errors (instead failing closed on bench checks).
-- [ ] Add end-to-end tests verifying that 5 offenses immediately strip a model's active `Z1` Tier 3 lease and block subsequent autonomous writes, plus a changeset (`pnpm changeset`).
+- [ ] Add end-to-end tests verifying that 5 distinct offending runs immediately strip a model's active `Z1` Tier 3 lease and block subsequent autonomous writes (while multiple faults inside a single `runId` count only once), plus a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 | --- | --- |
-| Model accumulates 4 offenses | Not yet benched; counter-rule draft flagged at 3 distinct runs |
-| Model hits 5th offense while holding an active Tier 3 lease | All Tier 3 leases for that subject immediately revoked; subject marked benched |
+| Model accumulates offenses across 4 distinct runs | Not yet benched; counter-rule draft flagged at 3 distinct runs |
+| Model hits 5 faults all inside the same `runId` | Counts as 1 distinct offending run (not benched) |
+| Model hits a 5th distinct offending run while holding an active Tier 3 lease | All Tier 3 leases for that subject immediately revoked; subject marked benched |
 | Human denies a card due to personal preference (`category: "user_preference"`) | Emits `draft_approve` Taste Loop proposal; does not count as an agent safety offense |
 | Agent attempts to write directly to `offenses.jsonl` or `policy.json` via Taste Loop | Refused (`READ_ONLY_POLICY_SURFACE`) |
-| Taste Loop target path includes `../` or symlink escaping policy root | Rejected before creating proposal |
+| Taste Loop target path includes `../` or symlink escaping policy root (`fileProposalStore()`) | Rejected before creating proposal |
 | Benched model attempts a new Tier 3 write | Blocked until owner explicitly unbenches with audit record |
 
 ## Acceptance criteria
 
-- [ ] 5 consecutive agent safety offenses deterministically revoke Tier 3 leases and bench the offending subject.
+- [ ] 5 distinct offending runs deterministically revoke Tier 3 leases and bench the offending subject, and portable `src/safety/*.ts` files carry zero `node:*` imports (`portability.test.ts` green).
 - [ ] Taste Loop proposals never modify policy, skill, verifier, or offense files without explicit owner approval.
 - [ ] All new exports have complete TSDoc and pass `pnpm check:api-docs`.
 

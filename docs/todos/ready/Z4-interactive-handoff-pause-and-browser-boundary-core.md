@@ -52,11 +52,14 @@ Add the **`interactive_handoff_v1`** pause kind to `@buildanagent/sdk` (for logi
 | --- | --- |
 | `packages/sdk/src/capabilities.ts` | Register `interactive_handoff_v1` pause kind |
 | `packages/sdk/src/pauses.ts` | Support signing/resuming `interactive_handoff_v1` pauses |
-| `packages/browser-boundary/package.json` | (new) `@buildanagent/browser-boundary` package manifest (optional peer/dep `@napi-rs/keyring`) |
+| `packages/browser-boundary/package.json` | (new) `@buildanagent/browser-boundary` package manifest with portable `.` export and Node-only `./node` export (optional peer/dep `@napi-rs/keyring`) |
+| `packages/gateway/test/portability.test.ts` | List `packages/browser-boundary/src/node.ts` in `nodeOnlyFiles` |
 | `packages/browser-boundary/src/adapter.ts` | (new) Shell-agnostic `BrowserShellAdapter` interface (`setDrawerState`, `onVerifiedOriginChanged`, `blindInsertText`, `blindUploadApprovedFile`) and JSON-RPC wire types |
-| `packages/browser-boundary/src/broker.ts` | (new) `BrowserBroker` enforcing egress allowlists, partition isolation, SHA-256 upload verification, and `interactive_handoff_v1` |
-| `packages/browser-boundary/src/keyring-store.ts` | (new) Cross-platform `@napi-rs/keyring` `KeyStore` adapter plus in-memory CI test double |
-| `packages/browser-boundary/src/redactor.ts` | (new) Snapshot redactor delegating to `scrubSecrets()` and stripping password/cookie fields |
+| `packages/browser-boundary/src/broker.ts` | (new) Portable `BrowserBroker` enforcing egress allowlists, partition isolation, `ArtifactVerifier` upload verification, and `interactive_handoff_v1` (zero `node:*` imports) |
+| `packages/browser-boundary/src/memory-key-store.ts` | (new) Portable in-memory `MemoryKeyStore` CI test double implementing `KeyStore` |
+| `packages/browser-boundary/src/node.ts` | (new) Node-only `./node` entry exporting `nodeArtifactVerifier()` (`node:fs` `realpathSync` containment + SHA-256 check) and `keyringStore()` (`@napi-rs/keyring`) |
+| `packages/browser-boundary/src/redactor.ts` | (new) Portable `redactBrowserSnapshot()` delegating to `scrubSecrets()` and stripping password/cookie fields |
+| `packages/browser-boundary/src/index.ts` | Export `BrowserBroker`, `BrowserShellAdapter`, `redactBrowserSnapshot`, `MemoryKeyStore`, and wire types (Node-only helpers stay in `./node`) |
 | `packages/browser-boundary/src/testing/fake-shell.ts` | (new) Deterministic `FakeBrowserShellAdapter` for offline conformance suites |
 | `packages/browser-boundary/test/broker.test.ts` | (new) Offline conformance suite verifying broker guarantees across partitions |
 
@@ -64,8 +67,9 @@ Add the **`interactive_handoff_v1`** pause kind to `@buildanagent/sdk` (for logi
 
 - [ ] Add `interactive_handoff_v1` to `@buildanagent/sdk` (`capabilities.ts`, `pauses.ts`, `defaults.ts` hash if needed) and unit tests.
 - [ ] Scaffold `packages/browser-boundary/` matching existing workspace package layout (`source` export condition per ADR 0050, `test/setup.ts` blocking non-loopback `fetch`, TSDoc on all exports).
-- [ ] Implement `adapter.ts`, `broker.ts`, `keyring-store.ts` (`@napi-rs/keyring` + `MemoryKeyStore`), `redactor.ts`, and `testing/fake-shell.ts`, ensuring zero browser globals (`window`, `document`) and zero Electron/CEF/Chrome imports inside the core broker.
-- [ ] Implement `blindUploadApprovedFile()` in `broker.ts`: validate that `partition === "auth"`, resolve `realpathSync(artifactPath)` inside the approved artifacts root (rejecting symlinks or `../` escapes), compute SHA-256 of the exact bytes on disk, require byte-for-byte match against `expectedSha256` from an owner-approved artifact record, and only then forward to `adapter.blindUploadApprovedFile()`.
+- [ ] Implement portable `adapter.ts`, `broker.ts`, `memory-key-store.ts`, `redactor.ts` (exporting `redactBrowserSnapshot()`), and `testing/fake-shell.ts` with zero `node:*` imports, zero browser globals (`window`, `document`), and zero Electron/CEF/Chrome imports inside the core entry.
+- [ ] Implement `packages/browser-boundary/src/node.ts` (exported only from `@buildanagent/browser-boundary/node` and listed in `packages/gateway/test/portability.test.ts` `nodeOnlyFiles`) providing `keyringStore()` (`@napi-rs/keyring`) and `nodeArtifactVerifier()` (`node:fs` `realpathSync` containment inside the approved artifacts root + Web Crypto SHA-256 byte check).
+- [ ] Implement `blindUploadApprovedFile()` in `broker.ts`: validate that `partition === "auth"`, call the injected `ArtifactVerifier` to verify containment and exact `expectedSha256` against an owner-approved artifact record, and only then forward to `adapter.blindUploadApprovedFile()`.
 - [ ] Enforce that `readSessionReadySignal()` returns only `{ authenticated: boolean, cookieNames: readonly string[] }` and rejects any payload carrying cookie values or tokens.
 - [ ] Enforce automatic `interactive_handoff_v1` escalation whenever a shell reports `status: 403` edge challenge, login wall, CAPTCHA/Turnstile/hCaptcha, or payment form.
 - [ ] Run full conformance tests and add a changeset (`pnpm changeset`).
