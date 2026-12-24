@@ -45,6 +45,7 @@ export const CONFIG = {
     execute: "an AI SDK tool's method",
     get: "an EffectStore and Spend method",
     getModel: "a Think method",
+    hasKey: "an ApprovalSigner method",
     load: "a KeyStore method",
     put: "a PendingStore method",
     settle: "an EffectStore method",

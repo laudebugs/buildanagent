@@ -17,6 +17,9 @@ export const CONFIG = {
   blocksFromExamples: true,
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
+    USD: "a currency code",
+    YES: "a check's verdict",
+    revokeLease: "a LeaseStore method",
     InternalError: "an error code the protocol package exports",
     AWSCURRENT: "a Secrets Manager staging label",
     AWSPREVIOUS: "a Secrets Manager staging label",
