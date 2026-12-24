@@ -28,7 +28,19 @@ const refundTurns = (count: number): Steps =>
     done(),
   ]).flat();
 
-const isFlood = (error: unknown) => isHarnessError(error) && error.code === "APPROVAL_DENIAL_FLOOD";
+/** Answers one request that must be locked, and checks that the result says so and nothing was applied. */
+async function refusedAnswer(
+  approvals: Approvals,
+  session: Session,
+  answer: { requestId: string; decision: Decision },
+  caseId = "refund",
+): Promise<void> {
+  const { locked } = await approvals.resolve(session, [{ ...answer, by }]);
+  assert.deepEqual(locked, [{ requestId: answer.requestId, caseId, code: "APPROVAL_DENIAL_FLOOD" }]);
+}
+
+const answersIn = async (backend: Parameters<typeof entriesOf>[0]) =>
+  (await entriesOf(backend)).filter((entry) => entry.type === "approval_resolved").length;
 const hasCode = (code: string) => (error: unknown) => isHarnessError(error) && error.code === code;
 
 async function waitingIds(approvals: Approvals, session: Session): Promise<string[]> {
@@ -67,11 +79,9 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const { backend, setup, approvals, session, answer, ask } = await start(4);
     for (let denial = 0; denial < 3; denial += 1) await answer("deny");
     const requestId = await ask();
-    const before = (await entriesOf(backend)).length;
-    for (const decision of ["allow", "deny"] as const) {
-      await assert.rejects(approvals.resolve(session, [{ requestId, decision, by }]), isFlood, decision);
-    }
-    assert.equal((await entriesOf(backend)).length, before, "nothing was written");
+    const before = await answersIn(backend);
+    for (const decision of ["allow", "deny"] as const) await refusedAnswer(approvals, session, { requestId, decision });
+    assert.equal(await answersIn(backend), before, "no answer was written");
     assert.deepEqual(await waitingIds(approvals, session), [requestId], "the request still waits");
     assert.deepEqual(setup.runs, []);
     await session.close();
@@ -81,7 +91,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const { approvals, session, answer, ask } = await start(2, { maxConsecutiveDenials: 1 });
     await answer("deny");
     const requestId = await ask();
-    await assert.rejects(approvals.resolve(session, [{ requestId, decision: "deny", by }]), isFlood);
+    await refusedAnswer(approvals, session, { requestId, decision: "deny" });
     await session.close();
     for (const maxConsecutiveDenials of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       assert.throws(
@@ -137,7 +147,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       hasCode("unlock_refused"),
     );
     assert.equal((await entriesOf(backend)).length, before);
-    await assert.rejects(approvals.resolve(session, [{ requestId, decision: "allow", by }]), isFlood);
+    await refusedAnswer(approvals, session, { requestId, decision: "allow" });
     await session.close();
   });
 
@@ -149,7 +159,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const locked = reuseSetup([]);
     const reopened = await open(backend);
     const allow = { requestId, decision: "allow" as const, by };
-    await assert.rejects(createApprovals(locked.harness).resolve(reopened, [allow]), isFlood);
+    await refusedAnswer(createApprovals(locked.harness), reopened, allow);
     await createApprovals(locked.harness, OWNERS).unlockDenialLockout(reopened, { caseId: "refund", by: "olive" });
     await reopened.close();
     const unlocked = reuseSetup([done()]);
@@ -178,10 +188,13 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await answer("allow");
     assert.deepEqual(setup.runs, ["refund:o4"], "the other case is not locked");
     const requestId = await ask();
-    const resolve = (options: ApprovalsOptions) =>
-      createApprovals(setup.harness, options).resolve(session, [{ requestId, decision: "allow", by }]);
-    await assert.rejects(resolve({ denialCaseId }), isFlood, "an approval of one case leaves the other locked");
-    await assert.rejects(resolve({ denialCaseId: () => "" }), hasCode("invalid_permission_config"));
+    // An approval of one case leaves the other locked.
+    const allow = { requestId, decision: "allow" as const };
+    await refusedAnswer(createApprovals(setup.harness, { denialCaseId }), session, allow, "refund:other");
+    await assert.rejects(
+      createApprovals(setup.harness, { denialCaseId: () => "" }).resolve(session, [{ ...allow, by }]),
+      hasCode("invalid_permission_config"),
+    );
     await session.close();
   });
 
@@ -195,10 +208,16 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const answerGroup = async (decision: Decision) => {
       await runTurn(session, setup.harness, { input: "go on" });
       const [requestId] = await waitingIds(approvals, session);
-      await approvals.resolve(session, [{ requestId: requestId as string, decision, by }], { group: true });
+      return approvals.resolve(session, [{ requestId: requestId as string, decision, by }], { group: true });
     };
-    for (let denial = 0; denial < 3; denial += 1) await answerGroup("deny");
-    await assert.rejects(answerGroup("allow"), isFlood);
+    for (let denial = 0; denial < 3; denial += 1) assert.deepEqual((await answerGroup("deny")).locked, []);
+    const { locked } = await answerGroup("allow");
+    assert.deepEqual(
+      locked.map((answer) => answer.requestId),
+      await waitingIds(approvals, session),
+      "every request the grouped answer covers is listed",
+    );
+    assert.equal(locked.length, 3);
     await session.close();
   });
 
@@ -224,10 +243,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       ]);
     }
     const [requestId] = ids;
-    await assert.rejects(
-      approvals.resolve(session, [{ requestId: requestId as string, decision: "deny", by }]),
-      isFlood,
-    );
+    await refusedAnswer(approvals, session, { requestId: requestId as string, decision: "deny" });
     await session.close();
   });
 
@@ -244,7 +260,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
   });
 
-  test("a locked request keeps waiting while another request of the step is answered, whatever the policy says", async () => {
+  test("the other answers of a resolve are applied, and the locked request waits whatever the policy says", async () => {
     const backend = make();
     const mixed = {
       content: [
@@ -266,11 +282,42 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       decision: "allow" as const,
       by,
     }));
-    await assert.rejects(approvals.resolve(session, both), isFlood);
-    assert.deepEqual(setup.runs, [], "an answer set that names a locked request is refused whole");
-    await approvals.resolve(session, both.slice(1));
+    const { locked } = await approvals.resolve(session, both);
+    assert.deepEqual(locked, [{ requestId: refund, caseId: "refund", code: "APPROVAL_DENIAL_FLOOD" }]);
     assert.deepEqual(setup.runs, ["bash:ls"]);
     assert.deepEqual(await waitingIds(approvals, session), [refund]);
+    await session.close();
+  });
+
+  test("four separate denials in one resolve are all recorded, and the tool then locks", async () => {
+    const backend = make();
+    const inputs = ["o1", "o2", "o3", "o4"].map((orderId) => ({ orderId }));
+    const setup = reuseSetup([calls("refund", inputs), done(), calls("refund", [{ orderId: "o5" }], 5)]);
+    const approvals = createApprovals(setup.harness);
+    const session = await open(backend);
+    await runTurn(session, setup.harness, { input: "go on" });
+    const ids = await waitingIds(approvals, session);
+    const { locked } = await approvals.resolve(
+      session,
+      ids.map((requestId) => ({ requestId, decision: "deny" as const, by })),
+    );
+    assert.deepEqual(locked, []);
+    assert.equal(await answersIn(backend), 4);
+    await runTurn(session, setup.harness, { input: "go on" });
+    const [requestId] = await waitingIds(approvals, session);
+    await refusedAnswer(approvals, session, { requestId: requestId as string, decision: "allow" });
+    await session.close();
+  });
+
+  test("denials made after the point a session goes back to no longer count", async () => {
+    const { backend, setup, session, answer } = await start(4);
+    await answer("deny");
+    const before = session.head() as string;
+    for (let denial = 0; denial < 2; denial += 1) await answer("deny");
+    await session.checkout(before);
+    await answer("allow");
+    assert.deepEqual(setup.runs, ["refund:o4"]);
+    assert.equal(await answersIn(backend), 4, "the dropped denials stay in the log");
     await session.close();
   });
 
@@ -305,15 +352,21 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       await approvals.resolve(session, [{ requestId: await ask(orderId), decision: "deny", by }]);
     }
     const requestId = await ask("o4");
+    const before = (await entriesOf(backend)).length;
     for (const decision of ["allow", "deny"] as const) {
-      await assert.rejects(approvals.resolve(session, [{ requestId, decision, by }]), isFlood);
+      const refused = await approvals.resolve(session, [{ requestId, decision, by }]);
+      assert.ok("status" in refused && refused.status === "awaiting_approval");
+      assert.equal(refused.pending.id, requestId);
+      assert.deepEqual(refused.locked, [{ requestId, caseId: "refund", code: "APPROVAL_DENIAL_FLOOD" }]);
     }
+    assert.equal((await entriesOf(backend)).length, before, "nothing was written");
     const allowed = await harness.invokeTool(session, { tool: "lookup", input: { orderId: "o4" } });
     assert.equal(allowed.status, "done");
     assert.equal(runs.length, 1);
     await approvals.unlockDenialLockout(session, { caseId: "refund", by: "olive" });
     const answered = await approvals.resolve(session, [{ requestId, decision: "allow", by }]);
     assert.ok("status" in answered && answered.status === "done");
+    assert.deepEqual(answered.locked, []);
     assert.equal(runs.length, 2);
     await session.close();
   });

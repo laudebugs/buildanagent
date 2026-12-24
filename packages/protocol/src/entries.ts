@@ -5,7 +5,7 @@
  * with a migration that writes a new file. The JSON Schema of the union is `schema/session-entry.schema.json`.
  */
 import type { AssistantMessage, ContentBlock, Cost, ModelContent, ModelRef, Usage } from "@buildanagent/gateway";
-import type { Resolution, RunResult, SignedPendingRequest } from "@buildanagent/sdk";
+import type { CanonicalApprovalCard, Resolution, RunResult, SignedPendingRequest } from "@buildanagent/sdk";
 import { ProtocolError } from "./errors.js";
 
 /** The format version of every entry this package writes and reads. A session file's header carries it. */
@@ -283,6 +283,8 @@ export interface ApprovalRequestedEntry {
   type: "approval_requested";
   request: SignedPendingRequest;
   input: unknown;
+  /** The card the request is bound to, which the approver is shown. Present when the harness builds cards. */
+  card?: CanonicalApprovalCard;
 }
 
 /** A person's answer to a pending request, written before the run that applies it starts. */

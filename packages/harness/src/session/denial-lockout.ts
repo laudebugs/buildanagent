@@ -46,12 +46,28 @@ export interface DenialUnlock {
   readonly newId?: () => string;
 }
 
+/** An answer that `Approvals.resolve()` did not apply, because the case of its request is locked. */
+export interface LockedAnswer {
+  /** The request the answer was for. It still waits. */
+  readonly requestId: string;
+  /** The locked case, as `unlockDenialLockout()` takes it: the tool's canonical name, unless `denialCaseId` names cases. */
+  readonly caseId: string;
+  /** Why the answer was not applied: a person denied the case too many times in a row. */
+  readonly code: "APPROVAL_DENIAL_FLOOD";
+}
+
+/** The answers among `requestIds` that a lock refuses, in the order given. `locked` holds each locked request's case. */
+export function lockedAnswers(locked: ReadonlyMap<string, string>, requestIds: readonly string[]): LockedAnswer[] {
+  return requestIds.flatMap((requestId) => {
+    const caseId = locked.get(requestId);
+    return caseId === undefined ? [] : [{ requestId, caseId, code: "APPROVAL_DENIAL_FLOOD" }];
+  });
+}
+
 /** The lockout of one `createApprovals()`, with its settings checked. */
 export interface DenialLockout {
   /** The requests among `waiting` whose case is locked, by request id, each with its case. */
   lockedRequests(path: readonly SessionEntry[], waiting: readonly PendingApproval[]): Map<string, string>;
-  /** Throws `APPROVAL_DENIAL_FLOOD` when an answer is for one of the `locked` requests. */
-  checkAnswered(locked: ReadonlyMap<string, string>, requestIds: readonly string[]): void;
   /** Throws `unlock_refused` unless `unlock` names a case and one of the owners. */
   checkUnlock(unlock: DenialUnlock): void;
 }
@@ -146,14 +162,6 @@ export function denialLockout(registry: ToolRegistry, options: DenialLockoutOpti
         if ((denials.get(caseId) ?? 0) >= limit) locked.set(pending.request.id, caseId);
       }
       return locked;
-    },
-    checkAnswered(locked, requestIds) {
-      const refused = requestIds.find((id) => locked.has(id));
-      if (refused === undefined) return;
-      throw new HarnessError(
-        "APPROVAL_DENIAL_FLOOD",
-        `"${locked.get(refused)}" was denied ${limit} or more times in a row, so request ${refused} waits until an owner unlocks it`,
-      );
     },
     checkUnlock({ caseId, by }) {
       if (typeof by !== "string" || by === "" || !owners.has(by)) {

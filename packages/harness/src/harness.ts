@@ -5,6 +5,7 @@
  * request, event or saved entry. `createHarness()` lives in its own module, because it binds the code-call runner,
  * which imports these types.
  */
+import type { ApprovalCardFields } from "@buildanagent/agent-safety";
 import type { Model } from "@buildanagent/gateway";
 import type { ApprovalPolicy, PermissionMode, SandboxTier } from "@buildanagent/protocol";
 import type { ApprovalSigner, Interceptors, Observer, SignedPendingRequest, ToolResult } from "@buildanagent/sdk";
@@ -24,6 +25,19 @@ export interface HarnessEnv {
   readonly approvalPolicy: ApprovalPolicy;
   readonly sandbox: SandboxTier;
 }
+
+/** The call an `approvalCard` function describes. */
+export interface CardCall<H = unknown> {
+  /** The tool's canonical name. */
+  readonly tool: string;
+  /** A copy of the input the call would run with once approved. */
+  readonly input: unknown;
+  /** The host context of the turn, the resume or the code call, or `undefined` without one. */
+  readonly hostContext: H | undefined;
+}
+
+/** Names the card fields a person sees for one call. Fill them from the call and your own data, never from model text. */
+export type ApprovalCardFunction<H = unknown> = (call: CardCall<H>) => ApprovalCardFields | Promise<ApprovalCardFields>;
 
 /** The options of `createHarness()`. */
 export interface HarnessOptions<H = unknown> {
@@ -82,6 +96,14 @@ export interface HarnessOptions<H = unknown> {
   readonly wrap?: ToolWrapper<H>;
   /** Signs the pauses a turn ends in. */
   readonly signer?: ApprovalSigner;
+  /**
+   * Describes a call that needs a person's approval. The harness builds an approval card from the fields, signs its hash
+   * with the request and stores the card in the `approval_requested` entry. When an approval comes back, it calls the
+   * function again before the call runs. If the card then differs, a turn's approval is refused with the cause
+   * `card_mismatch` and the call asks again, and a code call's approval throws `approval_refused`. The same happens to
+   * an approval signed without a card. Without this function, requests have no card. A sandbox escalation never has one.
+   */
+  readonly approvalCard?: ApprovalCardFunction<H>;
 }
 
 /** A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step. */

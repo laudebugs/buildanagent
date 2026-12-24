@@ -126,6 +126,33 @@ describe("approval and clarification requests", () => {
     assert.deepEqual(result.content, [{ type: "text", text: "Order o7." }]);
   });
 
+  test("a client that answers a locked request by itself is asked again three times and no more", async () => {
+    const refund = (callId: string) => ({ content: [callTool(callId, "refund", { id: callId })] });
+    const setup = approvalSetup([refund("c1"), refund("c2"), refund("c3"), refund("c4")]);
+    const { client, seen } = recorded(setup.dispatcher);
+    client.onMessage((message) => {
+      if ("id" in message && "method" in message && message.method === "approval/request") {
+        const { id } = message.params.request;
+        client.respond(message, { resolutions: [{ requestId: id, decision: "deny" }] });
+      }
+    });
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Refund everything") });
+    // Three denials resume the turn three times; then the first answer to the locked request and its three repeats.
+    await until(() => setup.resolved.length === 7, "the last repeat");
+    await until(() => settledCount(seen) === 8, "the last resume to settle");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(setup.resolved.length, 7);
+    const { pending } = await client.request("approval/list", { session });
+    assert.deepEqual(
+      pending.map((request) => request.callId),
+      ["c4"],
+    );
+    const answers = (await logOf(setup, session)).filter((entry) => entry.type === "approval_resolved");
+    assert.equal(answers.length, 3);
+  });
+
   test("a second answer with the same id and an answer to an id never sent are both ignored", async () => {
     const setup = approvalSetup(REFUND);
     const { client, seen } = recorded(setup.dispatcher);

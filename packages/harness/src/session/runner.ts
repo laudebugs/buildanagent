@@ -40,6 +40,7 @@ import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
+import { cardRunOption } from "./approval-cards.js";
 import { contextOf } from "./rebuild.js";
 import { settleOpenCalls, unansweredCalls } from "./resume.js";
 import type { Session } from "./session.js";
@@ -447,7 +448,12 @@ class EventRecorder {
         return;
       case "approval_request":
         // The request is in the log before any client hears of it: the harness's own observers wait for the writes.
-        this.#queue("harness", { type: "approval_requested", request: event.request, input: event.input });
+        this.#queue("harness", {
+          type: "approval_requested",
+          request: event.request,
+          input: event.input,
+          ...(event.card === undefined ? {} : { card: event.card }),
+        });
         return;
       case "model_call_end":
         this.#pending = event.message;
@@ -669,6 +675,7 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
     ...(options.modelOptions === undefined ? {} : { modelOptions: options.modelOptions }),
     ...(options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd }),
     ...(harness.signer === undefined ? {} : { signer: harness.signer }),
+    ...cardRunOption(harness),
   };
 }
 

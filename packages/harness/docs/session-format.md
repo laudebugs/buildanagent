@@ -232,6 +232,7 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 | --- | --- | --- |
 | `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, question?, reason?, keyId, signature, createdAt }`, with `kind` either `approval` or `clarification`. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
+| `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint? }`. Present when the harness has an `approvalCard` function. |
 
 ### `approval_resolved`
 

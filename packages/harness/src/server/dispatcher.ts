@@ -38,6 +38,7 @@ import { HarnessError, isHarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
 import { type Approvals, createApprovals } from "../session/approvals.js";
 import { codeCallRequestIds } from "../session/code-call-log.js";
+import type { LockedAnswer } from "../session/denial-lockout.js";
 import type { SessionLock } from "../session/lock.js";
 import type { SessionIndex } from "../session/pointer.js";
 import { pendingApprovals } from "../session/rebuild.js";
@@ -808,7 +809,11 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
    * Asks one connection about every request of the session that still waits, as the log says now. An answer taken or
    * applied while the log was being read makes that read stale, so the log is read again before anyone is asked.
    */
-  async #armFor(connection: ServerConnection, session: string, only?: ReadonlySet<string>): Promise<void> {
+  async #armFor(
+    connection: ServerConnection,
+    session: string,
+    isAsked: (requestId: string) => boolean = () => true,
+  ): Promise<void> {
     const opened = this.#opened.get(session);
     if (opened === undefined) return;
     let waiting: SignedPendingRequest[] = [];
@@ -824,8 +829,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
       // Answers kept changing for every read: ask nothing now, since the next resume asks again.
       if (read === ARM_READS - 1) return;
     }
-    for (const request of waiting)
-      if (only === undefined || only.has(request.id)) this.#ask(connection, session, request);
+    for (const request of waiting) if (isAsked(request.id)) this.#ask(connection, session, request);
   }
 
   async #waiting(session: string): Promise<SignedPendingRequest[]> {
@@ -900,6 +904,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   async #resume(session: string, opened: Opened, running: Running, answers: [string, Answer][]): Promise<void> {
     let summary: TurnResultSummary | undefined;
     let written = false;
+    let locked: readonly LockedAnswer[] = [];
     try {
       const handle = await this.#lockedHandle(session);
       try {
@@ -913,9 +918,9 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
             summary = notApplied("aborted", "the resume was stopped before it wrote its answers");
           } else {
             written = true;
-            summary = resumedSummary(
-              await this.#approvals.resolve(handle, resolutions, this.#turnHooks(session, running)),
-            );
+            const result = await this.#approvals.resolve(handle, resolutions, this.#turnHooks(session, running));
+            locked = result.locked;
+            summary = resumedSummary(result);
           }
         }
       } finally {
@@ -932,37 +937,45 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     }
     if (summary !== undefined) this.settled(session, running.turn, summary);
     running.finish();
-    this.#askAfterResume(session, opened, summary, answers);
+    this.#askAfterResume(
+      session,
+      opened,
+      summary,
+      answers.map(([id]) => id),
+      new Set(locked.map((answer) => answer.requestId)),
+    );
     this.#pump(session);
   }
 
   /**
    * Asks again after a resume. A request the resume left waiting, such as one a quorum still needs, is asked again.
    * One whose answer was never written, because the lock was held or the resume was stopped, is asked again too, at
-   * most `MAX_REASKS` times, so a lock another process holds can't make a loop. A resume that failed after it wrote
-   * its answers asks nothing, and a closed dispatcher asks nobody.
+   * most `MAX_REASKS` times, so a lock another process holds can't make a loop. The same limit covers a request whose
+   * tool a denial lockout holds, so a client that answers by itself can't make one either. A resume that failed after
+   * it wrote its answers asks nothing, and a closed dispatcher asks nobody.
    */
   #askAfterResume(
     session: string,
     opened: Opened,
     summary: TurnResultSummary | undefined,
-    answers: readonly [string, Answer][],
+    answered: readonly string[],
+    locked: ReadonlySet<string>,
   ): void {
     if (summary === undefined || this.#closed) return;
-    if (summary.error === undefined) {
-      for (const connection of this.#watchers(session)) void this.#armFor(connection, session);
-      return;
-    }
-    if (summary.error.kind !== NOT_APPLIED) return;
-    const again = new Set<string>();
-    for (const [id] of answers) {
-      const count = opened.reasks.get(id) ?? 0;
-      if (count >= MAX_REASKS) continue;
-      opened.reasks.set(id, count + 1);
-      again.add(id);
-    }
-    if (again.size === 0) return;
+    const isApplied = summary.error === undefined;
+    if (!isApplied && summary.error?.kind !== NOT_APPLIED) return;
+    const unapplied = isApplied ? answered.filter((id) => locked.has(id)) : answered;
+    const spent = new Set(unapplied.filter((id) => !this.#countReask(opened, id)));
+    const again = isApplied ? (id: string) => !spent.has(id) : (id: string) => answered.includes(id) && !spent.has(id);
     for (const connection of this.#watchers(session)) void this.#armFor(connection, session, again);
+  }
+
+  /** Counts one more time that `id` is asked again, or returns `false` when it has been asked `MAX_REASKS` times. */
+  #countReask(opened: Opened, id: string): boolean {
+    const count = opened.reasks.get(id) ?? 0;
+    if (count >= MAX_REASKS) return false;
+    opened.reasks.set(id, count + 1);
+    return true;
   }
 
   /**

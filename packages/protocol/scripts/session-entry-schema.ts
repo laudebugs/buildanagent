@@ -36,6 +36,18 @@ export const SignedPendingRequest = z.strictObject({
   createdAt: z.string(),
 });
 
+/** The card a request is bound to: the safety package's closed set of fields, and the coded address it adds. */
+const ApprovalCard = z.strictObject({
+  action: z.string(),
+  merchantOrTarget: z.string(),
+  amount: z.string().optional(),
+  currency: z.string().optional(),
+  targetUrl: z.string().optional(),
+  codedTargetUrl: z.string().optional(),
+  artifactSha256: z.string().optional(),
+  stateFingerprint: z.string().optional(),
+});
+
 /** A person's answer to a pending request. */
 export const Resolution = z.union([
   z.strictObject({
@@ -204,7 +216,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     spawningCallId: z.string().optional(),
     stepId: z.string().optional(),
   }),
-  entry("approval_requested", { request: SignedPendingRequest, input: z.unknown() }),
+  entry("approval_requested", { request: SignedPendingRequest, input: z.unknown(), card: ApprovalCard.optional() }),
   entry("approval_resolved", {
     resolution: Resolution,
     sticky: z.enum(["run", "session"]).optional(),

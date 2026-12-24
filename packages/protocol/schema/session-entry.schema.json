@@ -1757,7 +1757,41 @@
           ],
           "additionalProperties": false
         },
-        "input": {}
+        "input": {},
+        "card": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "merchantOrTarget": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "string"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "targetUrl": {
+              "type": "string"
+            },
+            "codedTargetUrl": {
+              "type": "string"
+            },
+            "artifactSha256": {
+              "type": "string"
+            },
+            "stateFingerprint": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "merchantOrTarget"
+          ],
+          "additionalProperties": false
+        }
       },
       "required": [
         "id",

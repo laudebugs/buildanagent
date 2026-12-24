@@ -13,9 +13,23 @@ import type { Resolution, SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
 import type { ApprovalReuse } from "../tools/types.js";
-import { checkCodeCallRequest, codeCallEffectKey, finishCodeCall, inCodeCallQueue, ioOf } from "./code-call.js";
+import {
+  checkCodeCallRequest,
+  checkCurrentCard,
+  codeCallEffectKey,
+  finishCodeCall,
+  inCodeCallQueue,
+  ioOf,
+} from "./code-call.js";
 import { codeCallRequestIds, pendingCodeCalls, type WaitingCodeCall } from "./code-call-log.js";
-import { type DenialLockout, type DenialLockoutOptions, type DenialUnlock, denialLockout } from "./denial-lockout.js";
+import {
+  type DenialLockout,
+  type DenialLockoutOptions,
+  type DenialUnlock,
+  denialLockout,
+  type LockedAnswer,
+  lockedAnswers,
+} from "./denial-lockout.js";
 import { type PendingApproval, pendingApprovals } from "./rebuild.js";
 import { type ResolutionRecord, type ResumeOptions, resumeTurn, type TurnResult } from "./runner.js";
 import type { Session } from "./session.js";
@@ -86,6 +100,15 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
   readonly requesterId?: string;
 }
 
+/**
+ * What `Approvals.resolve()` returns: the result of the turn or of the code call, and the answers a denial lockout
+ * refused. Read `locked` after every call, because the harness reports a lock there and never throws for it.
+ */
+export type ResolveResult = (TurnResult | CodeCallResult) & {
+  /** The answers that were not applied, because their request's case is locked. Empty when every answer was. */
+  readonly locked: readonly LockedAnswer[];
+};
+
 /** The options of `createApprovals()`. */
 export interface ApprovalsOptions extends DenialLockoutOptions {
   /** When a request has enough answers. Default `oneResolution`. */
@@ -111,8 +134,8 @@ export interface Approvals<H = unknown> {
    * the policy decides that call when it is next answered, so a late allow for an expired call comes back `denied`.
    *
    * An answer to a code call's request resolves that call alone and returns a `CodeCallResult`. The request is checked
-   * against its signature, the host context it binds and the call's recorded input before anything is written, and a
-   * request that fails throws `approval_refused` and runs nothing. The answer is then written and the quorum policy
+   * against its signature, the host context it binds, the call's recorded input and its card before anything is written,
+   * and a request that fails throws `approval_refused` and runs nothing. The answer is then written and the quorum policy
    * decides. `met` decides the call again with the pipeline, so a deny written since the pause wins, and then runs the
    * tool with `options.hostContext` and `options.signal`, with no model call; `rejected` and `expired` deny it; `pending`
    * returns `awaiting_approval`. A request whose call already has a result, or started before a crash, no longer waits,
@@ -120,8 +143,10 @@ export interface Approvals<H = unknown> {
    *
    * A person who denies one tool three times in a row locks it (`ApprovalsOptions.maxConsecutiveDenials` and
    * `denialCaseId` change the number and what is counted). While it is locked, an answer to any of its requests, a denial
-   * included, throws `APPROVAL_DENIAL_FLOOD` and nothing in the call is written. Its requests keep waiting, whatever the
-   * quorum policy says, until `unlockDenialLockout()`. The model may still ask, and calls that need no approval still run.
+   * included, is not applied and not written. The result's `locked` lists each such answer with the code
+   * `APPROVAL_DENIAL_FLOOD`, and the other answers of the same call are applied. The locked requests keep waiting, whatever
+   * the quorum policy says, until `unlockDenialLockout()`. The model may still ask, and calls that need no approval still
+   * run.
    *
    * Throws `approval_not_pending` for a request that does not wait, `approval_unavailable` without a signer,
    * `approver_is_requester` when an approver is the requester, `approval_reuse_refused` when a tool's `approvalReuse`
@@ -129,11 +154,7 @@ export interface Approvals<H = unknown> {
    * for answers that name a code call together with any other request. The host fills `Resolution.by` only after it
    * has authenticated the approver; the harness trusts what it is given.
    */
-  resolve(
-    session: Session,
-    resolutions: readonly Resolution[],
-    options?: ResolveOptions<H>,
-  ): Promise<TurnResult | CodeCallResult>;
+  resolve(session: Session, resolutions: readonly Resolution[], options?: ResolveOptions<H>): Promise<ResolveResult>;
   /**
    * Unlocks a case that a person denied too many times in a row, and starts its count over. It writes a
    * `denial_lockout_unlocked` entry with the case and the owner, so the unlock holds after a restart. The session must be
@@ -275,7 +296,7 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
   const approvals: Approvals<H> = {
     async pending(session) {
       const path = await session.path();
-      return [...pendingApprovals(path), ...pendingCodeCalls(path).map(({ request, input }) => ({ request, input }))];
+      return [...pendingApprovals(path), ...pendingCodeCalls(path).map(({ call: _call, ...pending }) => pending)];
     },
     async resolve(session, resolutions, options = {}) {
       if (options.sticky !== undefined && settings.quorum !== undefined) {
@@ -307,15 +328,16 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
       );
       const records = await recordsFor(harness, waiting, resolutions, options, await (settings.secrets?.() ?? []));
       const locked = lockout.lockedRequests(path, waiting);
-      lockout.checkAnswered(
+      const refused = lockedAnswers(
         locked,
         records.map((record) => record.resolution.requestId),
       );
-      // A locked request keeps waiting, so the policy is not asked about it either: an answer it already has could
-      // otherwise let the call run.
+      // `settled()` drops the answers to a request it isn't given, so a locked request keeps waiting and nothing is
+      // written for it. The policy isn't asked about it either, because an answer it already has could let the call run.
       const open = waiting.filter(({ request }) => !locked.has(request.id));
       const { forRun, records: toWrite } = await settled(policy, open, answersByRequest(path), records);
-      return resumeTurn(session, harness, { ...options, resolutions: forRun, records: toWrite });
+      const result = await resumeTurn(session, harness, { ...options, resolutions: forRun, records: toWrite });
+      return { ...result, locked: refused };
     },
     async unlockDenialLockout(session, unlock) {
       lockout.checkUnlock(unlock);
@@ -419,22 +441,28 @@ async function resolveCodeCall<H>(
   { policy, lockout, settings }: ResolveRules,
   resolution: Resolution,
   options: ResolveOptions<H>,
-): Promise<CodeCallResult> {
+): Promise<ResolveResult> {
   const path = await session.path();
   const waiting = pendingCodeCalls(path);
   checkAnswers(harness, new Map(waiting.map((entry) => [entry.request.id, entry])), [resolution], options.requesterId);
   const call = waiting.find((entry) => entry.request.id === resolution.requestId) as WaitingCodeCall;
-  lockout.checkAnswered(lockout.lockedRequests(path, [call]), [resolution.requestId]);
+  const effectKey = () => codeCallEffectKey(session, harness, harness.registry.get(call.call.tool), call.call);
+  const locked = lockedAnswers(lockout.lockedRequests(path, [call]), [resolution.requestId]);
+  if (locked.length > 0) {
+    const { callId } = call.call;
+    return { status: "awaiting_approval", callId, pending: call.request, effectKey: await effectKey(), locked };
+  }
   await checkCodeCallRequest(harness, call, resolution, options.hostContext);
   if (options.group === true) checkReuse(call.request.tool, reuseOf(harness, call.request.tool), "group");
   const record = recordOf(harness, call, resolution, undefined, options, await (settings.secrets?.() ?? []));
   const outcome = await settled(policy, [call], answersByRequest(path), [record]);
-  const key = await codeCallEffectKey(session, harness, harness.registry.get(call.call.tool), call.call);
-  return finishCodeCall(
+  await checkCurrentCard(harness, call, outcome.forRun[0], options.hostContext);
+  const result = await finishCodeCall(
     harness,
     session,
     call,
-    { forRun: outcome.forRun[0], records: outcome.records, effectKey: key },
+    { forRun: outcome.forRun[0], records: outcome.records, effectKey: await effectKey() },
     options,
   );
+  return { ...result, locked };
 }

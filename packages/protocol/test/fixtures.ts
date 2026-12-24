@@ -200,6 +200,16 @@ export const FIXTURES = [
       createdAt: "2026-11-22T03:00:00.000Z",
     },
     input: { ticket: 4471 },
+    card: {
+      action: "escalate",
+      merchantOrTarget: "ticket 4471",
+      amount: "49.90",
+      currency: "EUR",
+      targetUrl: "https://support.example/4471",
+      codedTargetUrl: "https://support.example/4471",
+      artifactSha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      stateFingerprint: "ticket:v7",
+    },
   },
   {
     ...at("harness"),
