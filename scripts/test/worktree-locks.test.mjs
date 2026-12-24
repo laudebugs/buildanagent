@@ -191,6 +191,8 @@ test("a claim on a todo whose Status row has extra words fails and leaves the fi
 test("todo-claim detects ongoing todo claimed on another git branch", () => {
   withTempDir((root) => {
     const logPath = initTempTodoRepo(root);
+    // A branch with no ongoing/ folder at all sorts before the claiming branch, so the scan must step over it.
+    execFileSync("git", ["-C", root, "branch", "docs/untouched"]);
     execFileSync("git", ["-C", root, "checkout", "-q", "-b", "feat/other-claim"]);
     execFileSync("git", [
       "-C",

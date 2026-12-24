@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Sub-second global todo claim helper backed by folder state, git worktrees/branches, and atomic lock log.
+// Claims a todo for one session, checked against folder state, the other git worktrees and branches, and a lock log
+// that every worktree of the repository shares.
 //   node scripts/todo-claim.mjs <status|claim|finish> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -63,6 +64,11 @@ function findOtherWorktreeClaim(repoDir, todoId) {
   return null;
 }
 
+/**
+ * The first branch other than main and the current one whose docs/todos/ongoing/ holds the todo, or null. Most
+ * branches share one ongoing/ tree, so each distinct tree is listed once: two git calls plus one per distinct tree,
+ * where one call per branch took seconds in a repository with a few hundred branches.
+ */
 function findOtherBranchClaim(repoDir, todoId) {
   const currentBranch = resolveCurrentBranch(repoDir);
   const refsRaw = execFileSync(
@@ -70,18 +76,33 @@ function findOtherBranchClaim(repoDir, todoId) {
     ["-C", repoDir, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"],
     { encoding: "utf8" },
   );
+  // "origin" is how git shortens refs/remotes/origin/HEAD.
   const skip = new Set(["main", "origin", "origin/main", "origin/HEAD", currentBranch, `origin/${currentBranch}`]);
-  const prefix = `docs/todos/ongoing/${todoId}`;
-  for (const ref of refsRaw.split(/\r?\n/).filter(Boolean)) {
-    if (skip.has(ref)) {
+  const refs = refsRaw.split(/\r?\n/).filter((ref) => ref && !skip.has(ref));
+  if (refs.length === 0) {
+    return null;
+  }
+  // One line per ref, in order: the id of its ongoing/ tree, or "<ref>:docs/todos/ongoing missing".
+  const treeIds = execFileSync("git", ["-C", repoDir, "cat-file", "--batch-check=%(objectname)"], {
+    encoding: "utf8",
+    input: `${refs.map((ref) => `${ref}:docs/todos/ongoing`).join("\n")}\n`,
+  })
+    .trimEnd()
+    .split(/\r?\n/);
+  const fileNameByTree = new Map();
+  for (const [index, ref] of refs.entries()) {
+    const treeId = treeIds[index];
+    if (!/^[0-9a-f]+$/.test(treeId)) {
       continue;
     }
-    const tree = execFileSync("git", ["-C", repoDir, "ls-tree", "--name-only", ref, "docs/todos/ongoing/"], {
-      encoding: "utf8",
-    });
-    const hit = tree.split(/\r?\n/).find((entry) => entry === `${prefix}.md` || entry.startsWith(`${prefix}-`));
-    if (hit) {
-      return { branch: ref, filePath: hit };
+    if (!fileNameByTree.has(treeId)) {
+      const names = execFileSync("git", ["-C", repoDir, "ls-tree", "--name-only", treeId], { encoding: "utf8" });
+      const hit = names.split(/\r?\n/).find((name) => name === `${todoId}.md` || name.startsWith(`${todoId}-`));
+      fileNameByTree.set(treeId, hit ?? null);
+    }
+    const fileName = fileNameByTree.get(treeId);
+    if (fileName !== null) {
+      return { branch: ref, filePath: `docs/todos/ongoing/${fileName}` };
     }
   }
   return null;
@@ -108,13 +129,25 @@ function resolveDefaultSession(repoDir, entries) {
   return `${process.env.USER || "agent"}@${resolveCurrentBranch(repoDir)}`;
 }
 
-export function getTodoClaimStatus({ repoDir, todoId, logPath, skipBranchScan = false }) {
+/**
+ * Where the todo stands: its folder in this worktree, and who else holds it according to the lock log, the other
+ * worktrees and the other branches. `branchClaim` is a branch scan made earlier (`scanBranchesForClaim`); when it is
+ * left out, the scan runs here, unless `skipBranchScan` is set.
+ */
+export function getTodoClaimStatus({ repoDir, todoId, logPath, skipBranchScan = false, branchClaim }) {
   const resolvedRepo = resolve(repoDir);
   const local = findTodoInRepo(resolvedRepo, todoId);
   const entries = readLockEntries(logPath);
   const activeClaim = getActiveTodoClaims(entries).get(todoId) || null;
   const otherWorktree = findOtherWorktreeClaim(resolvedRepo, todoId);
-  const otherBranch = skipBranchScan || otherWorktree ? null : findOtherBranchClaim(resolvedRepo, todoId);
+  let otherBranch = null;
+  if (!otherWorktree) {
+    if (branchClaim !== undefined) {
+      otherBranch = branchClaim;
+    } else if (!skipBranchScan) {
+      otherBranch = findOtherBranchClaim(resolvedRepo, todoId);
+    }
+  }
   const holder =
     activeClaim?.holder ||
     (otherWorktree ? `worktree:${otherWorktree.worktree}` : null) ||
@@ -151,6 +184,9 @@ function transitionTodoFile({ fromPath, toPath, nextStatus, logPath, entry }) {
 export function claimTodo({ repoDir, todoId, sessionId, logPath, branch }) {
   const resolvedRepo = resolve(repoDir);
   const lockFile = join(dirname(logPath), "todo-claim.lock");
+  // The lock guards the lock log, and other claimants wait at most two seconds for it. The branch scan reads only
+  // git refs, which the lock does not guard, so it runs before the lock is taken.
+  const branchClaim = findOtherBranchClaim(resolvedRepo, todoId);
   return withExclusiveFileLock(lockFile, () => {
     const entries = readLockEntries(logPath);
     const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
@@ -158,7 +194,7 @@ export function claimTodo({ repoDir, todoId, sessionId, logPath, branch }) {
       throw new Error("--session must be a non-empty identifier");
     }
 
-    const status = getTodoClaimStatus({ repoDir: resolvedRepo, todoId, logPath });
+    const status = getTodoClaimStatus({ repoDir: resolvedRepo, todoId, logPath, branchClaim });
     if (status.state === "missing") {
       throw new Error(`Todo "${todoId}" not found under docs/todos/{ready,ongoing,done}`);
     }
