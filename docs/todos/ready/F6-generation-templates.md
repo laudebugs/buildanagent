@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build agent platform §5.1](../../plans/build-agent-platform.md#51-stage-f-a-builds-everything-that-needs-no-engine) |
 | Round / milestone | Round F (build the agent platform), M8 |
-| Depends on | [F3](F3-gate-type-check-and-mock-tests.md), [F5](F5-agent-safety-package.md) |
+| Depends on | F3, F5 |
 | Size | M |
 
 ## Goal

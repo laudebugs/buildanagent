@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, accepted 2026-12-01) |
-| Depends on | L12k (done) and the quick starts of L12g to L12j (done), all parts of [L12](../ongoing/L12-docs-redesign.md) |
+| Depends on | L12k, L12g, L12h, L12i, L12j |
 | Size | M (a few hours) |
 
 ## Goal

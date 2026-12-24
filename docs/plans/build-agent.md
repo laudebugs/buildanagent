@@ -571,50 +571,50 @@ The guide says to start with the trusted run context and the tier table, because
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [A1](../todos/ready/A1-triage-agent-scaffold.md) | Scaffold `packages/triage-agent` | N1 | S |
-| [A2](../todos/ready/A2-trusted-context-helpdesk.md) | Trusted run context, intake, the `Helpdesk` interface and `fakeHelpdesk` | A1 | M |
-| [A3](../todos/ready/A3-tool-contract-lint.md) | Tool contract, typed errors and the contract lint | A2, B10, N11 | M |
-| [A4](../todos/ready/A4-read-internal-tools.md) | The seven T0–T2 tools, with contract tests | A3 | M |
-| [A5](../todos/ready/A5-outbound-money-tools.md) | The reply, refund and credit tools, with outbound checks and eligibility in code | A4 | M |
+| `A1` | Scaffold `packages/triage-agent` | N1 | S |
+| `A2` | Trusted run context, intake, the `Helpdesk` interface and `fakeHelpdesk` | A1 | M |
+| `A3` | Tool contract, typed errors and the contract lint | A2, B10, N11 | M |
+| `A4` | The seven T0–T2 tools, with contract tests | A3 | M |
+| `A5` | The reply, refund and credit tools, with outbound checks and eligibility in code | A4 | M |
 
 ### 4.2 Stage 2 compiles the tier table into the pipeline and adds the kill switch, the quorum and the taint rule
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [A6](../todos/ready/A6-tier-table.md) | The tier table as code and its compilation into the pipeline (AD2) | A3, N12 | M |
-| [A7](../todos/ready/A7-policy-store-kill-switch.md) | Policy store, counters and the graded kill switch, with the delay measurement (AD4) | A6 | M |
-| [A8](../todos/ready/A8-role-based-quorum.md) | Role-based quorum, the approver directory and fail-closed expiry (AD3) | A6, N14 | M |
-| [A9](../todos/ready/A9-context-taint.md) | Session taint from origin labels and the T2+ taint rule (AD5) | A6, N6 | S |
+| `A6` | The tier table as code and its compilation into the pipeline (AD2) | A3, N12 | M |
+| `A7` | Policy store, counters and the graded kill switch, with the delay measurement (AD4) | A6 | M |
+| `A8` | Role-based quorum, the approver directory and fail-closed expiry (AD3) | A6, N14 | M |
+| `A9` | Session taint from origin labels and the T2+ taint rule (AD5) | A6, N6 | S |
 
 ### 4.3 Stage 3 runs the three roles as linked turns and proves the workflow in a capstone
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [A10](../todos/ready/A10-reader-context.md) | The reader role, order-id validation and routing | A2, N7, B19 | M |
-| [A11](../todos/ready/A11-planner-context.md) | The planner role: one capped loop with T0–T2 tools and the clarification pause | A10, A4, A7, A9 | M |
-| [A12](../todos/ready/A12-drafter-reply-gate.md) | The drafter role, the reply gate and the approval card | A11, A5, A8, N13, N40 | M |
-| [A13](../todos/ready/A13-triage-workflow.md) | `triageTicket()`: linked sessions, the per-ticket budget, handoffs and clarifications | A12, N40 | M |
-| [A14](../todos/ready/A14-bundle-hash-overlays.md) | The bundle hash and per-model prompt overlays | A13 | S |
-| [A15](../todos/ready/A15-agent-capstone.md) | Agent capstone: injection, cross-customer, quorum and kill-switch cases end to end | A14, N35 | M |
-| [A16](../todos/ready/A16-workflow-host-comparison.md) | The workflow-host comparison (AD1's settling test) | A15 | S |
+| `A10` | The reader role, order-id validation and routing | A2, N7, B19 | M |
+| `A11` | The planner role: one capped loop with T0–T2 tools and the clarification pause | A10, A4, A7, A9 | M |
+| `A12` | The drafter role, the reply gate and the approval card | A11, A5, A8, N13, N40 | M |
+| `A13` | `triageTicket()`: linked sessions, the per-ticket budget, handoffs and clarifications | A12, N40 | M |
+| `A14` | The bundle hash and per-model prompt overlays | A13 | S |
+| `A15` | Agent capstone: injection, cross-customer, quorum and kill-switch cases end to end | A14, N35 | M |
+| `A16` | The workflow-host comparison (AD1's settling test) | A15 | S |
 
 ### 4.4 Stage 4 builds the eval suite and the release gate, then runs them live once the owner's inputs arrive
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [A17](../todos/ready/A17-eval-tasks-graders.md) | Eval task format, the seven graders and 30 synthetic tickets | A15, N36 | M |
-| [A18](../todos/ready/A18-release-gate-baseline.md) | The release gate, cost per resolved ticket and the single-call baseline | A17 | M |
-| [A19](../todos/ready/A19-owner-eval-inputs.md) | Owner inputs: the priority policy, 30 labelled real tickets, judge and simulator models (AD6) | A17 | M |
-| [A20](../todos/ready/A20-first-live-eval.md) | First live eval at k = 5, discordance and judge calibration (AD7) | A18, A19, N37 | M |
-| [A21](../todos/ready/A21-injection-corpus.md) | Grow the injection corpus to dozens of tasks across residual channels | A17 | M |
+| `A17` | Eval task format, the seven graders and 30 synthetic tickets | A15, N36 | M |
+| `A18` | The release gate, cost per resolved ticket and the single-call baseline | A17 | M |
+| `A19` | Owner inputs: the priority policy, 30 labelled real tickets, judge and simulator models (AD6) | A17 | M |
+| `A20` | First live eval at k = 5, discordance and judge calibration (AD7) | A18, A19, N37 | M |
+| `A21` | Grow the injection corpus to dozens of tasks across residual channels | A17 | M |
 
 ### 4.5 Stage 5 builds the rollout machinery that shadow, canary and release will need
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [A22](../todos/ready/A22-shadow-metrics.md) | Rollout stages, `shadowHelpdesk`, shadow labels and dashboard rows | A13, A17, N31 | M |
-| [A23](../todos/ready/A23-kill-switch-cli-runbook.md) | Kill-switch CLI, human-only fallback and the incident runbook | A7, A22 | S |
-| [A24](../todos/ready/A24-real-helpdesk-adapter.md) | Real helpdesk adapter and approval surface (AD14, owner supplies) | A22, N20 | M |
+| `A22` | Rollout stages, `shadowHelpdesk`, shadow labels and dashboard rows | A13, A17, N31 | M |
+| `A23` | Kill-switch CLI, human-only fallback and the incident runbook | A7, A22 | S |
+| `A24` | Real helpdesk adapter and approval surface (AD14, owner supplies) | A22, N20 | M |
 
 No todo is size L. The longest dependency chain runs A1 → A2 → A3 → A6 → A7 → A11 → A12 → A13 → A14 → A15 → A17 → A18 → A20, thirteen todos, and it waits on N35, N37 and N40 from the harness. A6 to A9 run beside A4 and A5, and A21 to A23 run beside A18 to A20.
 

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build SDK §4, Stage 1](../../plans/build-sdk.md#41-stage-1-builds-the-gateway-types-and-the-scripted-model-that-every-later-todo-tests-against) |
 | Round / milestone | Round B (build SDK), M5 |
-| Depends on | [B1](../done/B1-sdk-workspace-scaffold.md) |
+| Depends on | B1 |
 | Size | M |
 
 ## Goal

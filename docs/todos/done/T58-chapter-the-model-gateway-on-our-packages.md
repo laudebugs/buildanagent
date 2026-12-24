@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan BK8](../../plans/build-book.md#bk8-code-from-verify-now-our-own-sdk-as-its-todos-land-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T18](../done/T18-chapter-the-model-gateway.md), [B4](../done/B4-gateway-runtime.md), [B5](../done/B5-usage-cost-catalog.md), [B8](../done/B8-anthropic-adapter.md), [B9](../done/B9-openai-chat-adapter.md), [T50](T50-chapter-call-workflow-loop-on-our-sdk.md), [T51](T51-chapter-talking-to-a-model-on-our-sdk.md) |
+| Depends on | T18, B4, B5, B8, B9, T50, T51 |
 | Size | M |
 
 ## Goal

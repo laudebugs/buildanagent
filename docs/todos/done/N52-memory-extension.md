@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build harness §4, Stage 5](../../plans/build-harness.md#45-stage-5-adds-extensions-skills-and-the-mcp-client) |
 | Round / milestone | Round N (build harness), M6 |
-| Depends on | [N21](../done/N21-builtin-tools.md), [N23](../done/N23-skills-context-files.md), [N33](../done/N33-retention-schema-docs.md) |
+| Depends on | N21, N23, N33 |
 | Size | M |
 
 ## Goal

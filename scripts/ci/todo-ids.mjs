@@ -20,7 +20,7 @@ export function todoIds(root) {
   for (const state of STATES) {
     const dir = path.join(root, "docs", "todos", state);
     for (const name of safeList(dir)) {
-      const id = /^([A-Z]\d+[a-z]?)-/.exec(name)?.[1];
+      const id = /^([A-Z]\d+[a-z]?\d?)-/.exec(name)?.[1];
       if (id !== undefined) ids.add(id);
     }
   }

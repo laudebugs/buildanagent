@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §3](../../plans/build-guides.md#3-how-each-research-round-works) |
 | Round / milestone | Round G (build guides), M3 |
-| Depends on | [G1a](../done/G1a-research-agent-sdk.md), [H3](../done/H3-hn-synthesis.md), [R1](../done/R1-reverify-secondary.md) |
+| Depends on | G1a, H3, R1 |
 | Size | L |
 
 ## Goal

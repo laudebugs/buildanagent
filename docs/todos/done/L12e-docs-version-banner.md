@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs DS5](../../plans/publish-and-docs.md#ds5-the-docs-redesign-l12-proposed-2026-11-22) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs) |
-| Depends on | [L12](../ongoing/L12-docs-redesign.md) (L12b, merged) |
+| Depends on | L12a |
 | Size | S |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4](../../plans/build-guides.md#4-research-questions) |
 | Round / milestone | Round G (build guides), M3 |
-| Depends on | [G1a](../done/G1a-research-agent-sdk.md) |
+| Depends on | G1a |
 | Size | L |
 
 ## Goal

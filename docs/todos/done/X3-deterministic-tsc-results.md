@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [CI §3](../../plans/ci.md#3-the-workflows) |
 | Round / milestone | X (CI) |
-| Depends on | [X1](../done/X1-ci.md) |
+| Depends on | X1 |
 | Size | S |
 
 ## Goal

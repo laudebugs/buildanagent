@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build agent platform §5.2](../../plans/build-agent-platform.md#52-stage-f-b-connects-the-engine-and-ships-m8) |
 | Round / milestone | Round F (build the agent platform), M8 |
-| Depends on | [F12](F12-build-agent-task.md), [F9](F9-byok.md), [F13](F13-quotas-and-metering.md), [F14](F14-audit-log-and-retention.md) |
+| Depends on | F12, F9, F13, F14 |
 | Size | M |
 
 ## Goal

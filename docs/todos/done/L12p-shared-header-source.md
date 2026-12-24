@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs DS5](../../plans/publish-and-docs.md#one-shared-header-source-l12p) |
 | Round / milestone | Round L (publish and docs) |
-| Depends on | [L12](../ongoing/L12-docs-redesign.md) (L12b, merged) |
+| Depends on | L12a |
 | Size | S to M |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build the book §1](../../plans/build-book.md) |
 | Round / milestone | Round T (the book), added 2026-11-23 |
-| Depends on | [T67a](../done/T67a-manual-offline-pwa.md) |
+| Depends on | T67a |
 | Size | M (one control, its worker messages and its tests) |
 
 ## Goal

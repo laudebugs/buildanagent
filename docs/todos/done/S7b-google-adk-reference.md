@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [SDK references §4](../../plans/sdk-references.md#4-the-eight-sdks) |
 | Round / milestone | M2c (added 2026-11-18) |
-| Depends on | [S7a](../done/S7a-google-adk-verify.md) |
+| Depends on | S7a |
 | Size | M |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U15](../../plans/build-guides.md#u15-browser-use-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U12](U12-map-the-agent-building-platform-market.md) |
+| Depends on | U12 |
 | Size | L |
 
 ## Goal

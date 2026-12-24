@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4c](../../plans/build-guides.md#4c-re-verify-secondary-claims-against-primary-sources-r1-added-2026-11-18) |
 | Round / milestone | Research, before the guides |
-| Depends on | [H3](../done/H3-hn-synthesis.md) |
+| Depends on | H3 |
 | Size | M |
 
 ## Goal

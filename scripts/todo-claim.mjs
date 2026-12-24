@@ -1,0 +1,309 @@
+#!/usr/bin/env node
+// Sub-second global todo claim helper backed by folder state, git worktrees/branches, and atomic lock log.
+//   node scripts/todo-claim.mjs <status|claim|finish> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { STATES } from "./lib/todo-plans.mjs";
+import {
+  appendLockEntry,
+  getActiveTodoClaims,
+  getWorktreeOwner,
+  loadWorktreePolicy,
+  normalizeWorktreePath,
+  readFlagValue,
+  readLockEntries,
+  resolveCurrentBranch,
+  resolveLockLogPath,
+  resolveRepoRoot,
+  withExclusiveFileLock,
+} from "./lib/worktree-locks.mjs";
+
+const STATUS_ROW_RE = /^(\|\s*Status\s*\|\s*)`?(ready|ongoing|done)`?(\s*\|[ \t]*)$/im;
+
+function findTodoInRepo(repoDir, todoId) {
+  for (const state of STATES) {
+    const folder = join(repoDir, "docs", "todos", state);
+    if (!existsSync(folder)) {
+      continue;
+    }
+    const prefix = `${todoId}-`;
+    const match = readdirSync(folder).find(
+      (name) => name.endsWith(".md") && (name === `${todoId}.md` || name.startsWith(prefix)),
+    );
+    if (match) {
+      return { state, fileName: match, filePath: join(folder, match) };
+    }
+  }
+  return null;
+}
+
+function listLinkedWorktreePaths(repoDir) {
+  const out = execFileSync("git", ["-C", repoDir, "worktree", "list", "--porcelain"], {
+    encoding: "utf8",
+  });
+  return out
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("worktree "))
+    .map((line) => normalizeWorktreePath(line.slice("worktree ".length).trim()));
+}
+
+function findOtherWorktreeClaim(repoDir, todoId) {
+  const current = normalizeWorktreePath(repoDir);
+  for (const wt of listLinkedWorktreePaths(repoDir)) {
+    if (wt === current) {
+      continue;
+    }
+    const found = findTodoInRepo(wt, todoId);
+    if (found && found.state === "ongoing") {
+      return { worktree: wt, fileName: found.fileName };
+    }
+  }
+  return null;
+}
+
+function findOtherBranchClaim(repoDir, todoId) {
+  const currentBranch = resolveCurrentBranch(repoDir);
+  const refsRaw = execFileSync(
+    "git",
+    ["-C", repoDir, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"],
+    { encoding: "utf8" },
+  );
+  const skip = new Set(["main", "origin", "origin/main", "origin/HEAD", currentBranch, `origin/${currentBranch}`]);
+  const prefix = `docs/todos/ongoing/${todoId}`;
+  for (const ref of refsRaw.split(/\r?\n/).filter(Boolean)) {
+    if (skip.has(ref)) {
+      continue;
+    }
+    const tree = execFileSync("git", ["-C", repoDir, "ls-tree", "--name-only", ref, "docs/todos/ongoing/"], {
+      encoding: "utf8",
+    });
+    const hit = tree.split(/\r?\n/).find((entry) => entry === `${prefix}.md` || entry.startsWith(`${prefix}-`));
+    if (hit) {
+      return { branch: ref, filePath: hit };
+    }
+  }
+  return null;
+}
+
+function updateTodoStatusField(filePath, nextStatus) {
+  const content = readFileSync(filePath, "utf8");
+  const updated = content.replace(STATUS_ROW_RE, `$1\`${nextStatus}\`$3`);
+  writeFileSync(filePath, updated, "utf8");
+}
+
+function resolveDefaultSession(repoDir, entries) {
+  if (process.env.AGENT_SESSION_ID?.trim()) {
+    return process.env.AGENT_SESSION_ID.trim();
+  }
+  const registered = getWorktreeOwner(entries, repoDir);
+  if (registered) {
+    return registered;
+  }
+  return `${process.env.USER || "agent"}@${resolveCurrentBranch(repoDir)}`;
+}
+
+export function getTodoClaimStatus({ repoDir, todoId, logPath, skipBranchScan = false }) {
+  const resolvedRepo = resolve(repoDir);
+  const local = findTodoInRepo(resolvedRepo, todoId);
+  const entries = readLockEntries(logPath);
+  const activeClaim = getActiveTodoClaims(entries).get(todoId) || null;
+  const otherWorktree = findOtherWorktreeClaim(resolvedRepo, todoId);
+  const otherBranch = skipBranchScan || otherWorktree ? null : findOtherBranchClaim(resolvedRepo, todoId);
+  const holder =
+    activeClaim?.holder ||
+    (otherWorktree ? `worktree:${otherWorktree.worktree}` : null) ||
+    (otherBranch ? `branch:${otherBranch.branch}` : null);
+  return {
+    todoId,
+    state: local ? local.state : "missing",
+    fileName: local ? local.fileName : null,
+    holder,
+    activeClaim,
+    otherWorktree,
+    otherBranch,
+  };
+}
+
+function transitionTodoFile({ fromPath, toPath, nextStatus, logPath, entry }) {
+  const originalContent = readFileSync(fromPath, "utf8");
+  mkdirSync(dirname(toPath), { recursive: true });
+  renameSync(fromPath, toPath);
+  try {
+    updateTodoStatusField(toPath, nextStatus);
+    appendLockEntry(logPath, entry);
+  } catch (error) {
+    try {
+      writeFileSync(toPath, originalContent, "utf8");
+      renameSync(toPath, fromPath);
+    } catch {
+      // Best-effort rollback if lock log write failed.
+    }
+    throw error;
+  }
+}
+
+export function claimTodo({ repoDir, todoId, sessionId, logPath, branch }) {
+  const resolvedRepo = resolve(repoDir);
+  const lockFile = join(dirname(logPath), "todo-claim.lock");
+  return withExclusiveFileLock(lockFile, () => {
+    const entries = readLockEntries(logPath);
+    const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
+    if (!holder) {
+      throw new Error("--session must be a non-empty identifier");
+    }
+
+    const status = getTodoClaimStatus({ repoDir: resolvedRepo, todoId, logPath });
+    if (status.state === "missing") {
+      throw new Error(`Todo "${todoId}" not found under docs/todos/{ready,ongoing,done}`);
+    }
+    if (status.activeClaim && status.activeClaim.holder !== holder) {
+      throw new Error(
+        `Todo "${todoId}" is already claimed by "${status.activeClaim.holder}" (${status.activeClaim.worktree})`,
+      );
+    }
+    if (status.otherWorktree) {
+      throw new Error(`Todo "${todoId}" is already ongoing in worktree ${status.otherWorktree.worktree}`);
+    }
+    if (status.otherBranch) {
+      throw new Error(`Todo "${todoId}" is already ongoing on branch "${status.otherBranch.branch}"`);
+    }
+    if (status.state !== "ready") {
+      throw new Error(`Todo "${todoId}" is in "${status.state}/", not "ready/"`);
+    }
+
+    const fromPath = join(resolvedRepo, "docs", "todos", "ready", status.fileName);
+    const toPath = join(resolvedRepo, "docs", "todos", "ongoing", status.fileName);
+    const entry = {
+      type: "todo_claim",
+      todoId,
+      holder,
+      branch: branch || resolveCurrentBranch(resolvedRepo),
+      worktree: normalizeWorktreePath(resolvedRepo),
+      timestamp: new Date().toISOString(),
+    };
+    transitionTodoFile({ fromPath, toPath, nextStatus: "ongoing", logPath, entry });
+    return { fromPath, toPath, entry };
+  });
+}
+
+export function finishTodo({ repoDir, todoId, sessionId, logPath }) {
+  const resolvedRepo = resolve(repoDir);
+  const lockFile = join(dirname(logPath), "todo-claim.lock");
+  return withExclusiveFileLock(lockFile, () => {
+    const entries = readLockEntries(logPath);
+    const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
+    if (!holder) {
+      throw new Error("--session must be a non-empty identifier");
+    }
+
+    const status = getTodoClaimStatus({
+      repoDir: resolvedRepo,
+      todoId,
+      logPath,
+      skipBranchScan: true,
+    });
+    if (status.state !== "ongoing") {
+      throw new Error(`Todo "${todoId}" must be in "ongoing/" to finish (currently "${status.state}")`);
+    }
+    if (status.activeClaim && status.activeClaim.holder !== holder) {
+      throw new Error(`Todo "${todoId}" is held by "${status.activeClaim.holder}", not "${holder}"`);
+    }
+
+    const fromPath = join(resolvedRepo, "docs", "todos", "ongoing", status.fileName);
+    const toPath = join(resolvedRepo, "docs", "todos", "done", status.fileName);
+    const entry = {
+      type: "todo_release",
+      todoId,
+      holder,
+      worktree: normalizeWorktreePath(resolvedRepo),
+      timestamp: new Date().toISOString(),
+    };
+    transitionTodoFile({ fromPath, toPath, nextStatus: "done", logPath, entry });
+    return { fromPath, toPath, entry };
+  });
+}
+
+export function parseClaimArgs(argv) {
+  const [action, todoId, ...rest] = argv;
+  const opts = {
+    action: action || "",
+    todoId: todoId || "",
+    session: undefined,
+    repo: "",
+    log: "",
+    branch: "",
+  };
+  const valueFlags = {
+    "--session": "session",
+    "--repo": "repo",
+    "--log": "log",
+    "--branch": "branch",
+  };
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    const key = valueFlags[arg];
+    if (!key) {
+      throw new Error(`Unknown flag: ${arg}`);
+    }
+    opts[key] = readFlagValue(rest, i, arg);
+    i += 1;
+  }
+  return opts;
+}
+
+function main() {
+  const startMs = Date.now();
+  let opts;
+  try {
+    opts = parseClaimArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`todo-claim: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
+  if (!["status", "claim", "finish"].includes(opts.action) || !opts.todoId) {
+    console.error(
+      "usage: todo-claim.mjs <status|claim|finish> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]",
+    );
+    process.exit(2);
+  }
+
+  try {
+    const repoDir = opts.repo ? resolve(opts.repo) : resolveRepoRoot(process.cwd());
+    const policy = loadWorktreePolicy(repoDir);
+    const logPath = opts.log ? resolve(opts.log) : resolveLockLogPath(repoDir, policy.logPath);
+
+    if (opts.action === "status") {
+      const status = getTodoClaimStatus({ repoDir, todoId: opts.todoId, logPath });
+      const holderInfo = status.holder ? ` holder=${status.holder}` : " unclaimed";
+      console.log(`todo-claim: ${opts.todoId} state=${status.state}${holderInfo} (${Date.now() - startMs}ms)`);
+      return;
+    }
+    if (opts.action === "claim") {
+      const res = claimTodo({
+        repoDir,
+        todoId: opts.todoId,
+        sessionId: opts.session,
+        logPath,
+        branch: opts.branch,
+      });
+      console.log(`todo-claim: claimed ${opts.todoId} by ${res.entry.holder} (${Date.now() - startMs}ms)`);
+      return;
+    }
+    const res = finishTodo({
+      repoDir,
+      todoId: opts.todoId,
+      sessionId: opts.session,
+      logPath,
+    });
+    console.log(`todo-claim: finished ${opts.todoId} by ${res.entry.holder} (${Date.now() - startMs}ms)`);
+  } catch (error) {
+    console.error(`todo-claim: ${error instanceof Error ? error.message : String(error)} (${Date.now() - startMs}ms)`);
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

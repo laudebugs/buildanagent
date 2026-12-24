@@ -6,7 +6,7 @@
 | Status | `ongoing` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-11-22) |
-| Depends on | [L5](../done/L5-docs-app.md), [L6](../done/L6-api-reference.md), [L8](../done/L8-cloudflare-deploys.md) |
+| Depends on | L5, L6, L8 |
 | Size | L (the umbrella: it stays `ongoing` and closes when every sub-todo in the [split table](#tasks) is done, L12t to L12z included, as the owner accepted them on 2026-12-01) |
 
 ## Goal

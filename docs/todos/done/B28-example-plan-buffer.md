@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build SDK §4.7](../../plans/build-sdk.md#47-five-offline-examples-for-the-fast-and-slow-calls-chapter-added-2026-11-28) |
 | Round / milestone | Round B (build SDK), M5, for the book's `fast-and-slow-calls` chapter ([T76](../done/T76-chapter-fast-and-slow-calls.md)) |
-| Depends on | [B10](../done/B10-tool-runtime.md), [B11](../done/B11-loop-core.md) |
+| Depends on | B10, B11 |
 | Size | M |
 
 ## Goal
