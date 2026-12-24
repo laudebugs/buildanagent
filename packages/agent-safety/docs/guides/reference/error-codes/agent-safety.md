@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/agent-safety sets on a SafetyError: what happened, why and how to fix it.
 
-`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 14 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 15 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `invalid_outcome`
 
@@ -53,7 +53,8 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 - The object has a key outside the set, a symbol, a getter or an inherited property. `codedTargetUrl` counts as outside the set, because the builder makes it.
 - A field is not a non-empty string.
-- `amount` is not plain decimal text such as `49.99`, or it has no `currency` of three capital letters.
+- `action` or `merchantOrTarget` is missing.
+- `amount` is not plain decimal text such as `49.99`, `currency` is not three capital letters, or one of the two is there without the other.
 - `targetUrl` is not a full `http` or `https` address, or it holds a user name or password.
 - `artifactSha256` is not 64 lowercase hex digits.
 
@@ -63,9 +64,17 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 **What happened.** A card's text was refused, so nothing was signed.
 
-**Why.** The text holds a character that can hide or reorder what a person reads: a bidi control, a control character, a line break, a lone surrogate or an invisible character. The message gives the field and the character's code point, such as `U+202E`. U+200C and U+200D are accepted only where Persian, Indian and similar spellings need them, and U+200D also inside a listed emoji sequence.
+**Why.** The text holds a character that can hide or reorder what a person reads: a bidi control, a control character, a line break, a lone surrogate or an invisible character. The message gives the field and the character's code point, such as `U+202E`. U+200C and U+200D are accepted only where Persian, Indian and similar spellings need them. Inside an emoji sequence that Unicode 17 lists, every character of the sequence is accepted.
 
 **Fix.** Find where the text came from, because these characters are a common sign of spoofing. Refuse the call, or fill the field from a source you trust. Don't strip the character and carry on: the person would then approve text that differs from what the call sends.
+
+## `unsafe_card_padding`
+
+**What happened.** A card's text was refused, so nothing was signed.
+
+**Why.** The text starts or ends with a space, or holds two spaces in a row. Such padding can push the real amount or address off the screen. Every Unicode space counts, such as the no-break space U+00A0. The message names the field.
+
+**Fix.** Find where the text came from. When the extra spaces are part of an honest name, tidy the value where your app reads it, so that the card and the call use the same text.
 
 ## `invalid_plan`
 

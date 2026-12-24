@@ -130,6 +130,11 @@ declare global {
   const policy: sandbox.SandboxPolicy;
   const proxy: tools.FetchProxy;
   const registry: ToolRegistry;
+  const pipeline: NonNullable<server.HarnessOptions["pipeline"]>;
+  const signer: NonNullable<server.HarnessOptions["signer"]>;
+  type ApprovalCardFunction = server.ApprovalCardFunction;
+  const loadOrder: (input: unknown) => Promise<{ shop: string; total: string }>;
+  const answers: Parameters<sessions.Approvals["resolve"]>[1];
   const requestId: string;
   const session: sessions.Session;
   const spill: context.SpillStore;

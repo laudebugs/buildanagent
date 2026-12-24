@@ -54,7 +54,7 @@ export function parseEntries(markdown: string, where = "error-codes.md"): Entry[
   if (chunks[0]?.trim() !== "") throw new Error(`${where}: text before the first entry heading`);
   return chunks.slice(1).map((chunk) => {
     const [heading = "", ...rest] = chunk.split("\n");
-    const code = /^`([a-z]+(?:_[a-z]+)*|[A-Z]+(?:_[A-Z]+)+)`$/.exec(heading.trim())?.[1];
+    const code = /^`([a-z]+(?:_[a-z]+)*)`$/.exec(heading.trim())?.[1];
     if (code === undefined) throw new Error(`${where}: the heading "${heading}" must be a code in backticks`);
     const paragraphs = rest
       .join("\n")
@@ -129,8 +129,7 @@ function tablePage(sources: readonly Source[]): ErrorPage {
       "| Code | What happened |",
       "| --- | --- |",
       ...entries.map(
-        ({ code, happened }) =>
-          `| [\`${code}\`](/${pkg.slug}/#${code.toLowerCase()}) | ${cell(strip(happened, "What happened."))} |`,
+        ({ code, happened }) => `| [\`${code}\`](/${pkg.slug}/#${code}) | ${cell(strip(happened, "What happened."))} |`,
       ),
       "",
     );

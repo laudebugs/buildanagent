@@ -34,7 +34,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `completion_check`: the commands that checked a finished task, and whether they passed.
 - `skill_loaded` and `extension_loaded`: a skill or an extension entered the session.
 - `subagent_link`: a child session exists, and which call or step started it.
-- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request and the input it would run with), and the person's answer.
+- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer.
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `product_record`: a record the product owns, under a namespaced name.
@@ -1334,14 +1334,33 @@ When the permission pipeline's gate returns `ask`, the turn ends `awaiting_appro
 
 `createApprovals(harness)` from `@buildanagent/harness/session` reads and answers the pauses:
 
-- `pending(session)` lists the requests whose call has no result yet, each with its input. A request stays listed after an answer until its call runs.
-- `resolve(session, resolutions, options?)` throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
+- `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs.
+- `resolve(session, resolutions, options?)` returns the turn's result and `locked`, the answers it didn't apply because [their tool is locked](#three-denials-in-a-row-lock-a-tool-until-an-owner-unlocks-it). It throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
 - Each approved call goes through the permission pipeline once more before it runs. A deny rule added after the pause turns the approval into a denial result, and a question the pipeline would ask again does not stop a call a person approved.
 - `options` takes the same settings as a turn: `budgetUsd`, `signal`, `hostContext`, `clock`, `newId`, `maxSteps`, `output`, `turnRetries` and `modelOptions`, plus `model`. The log holds none of the settings except the tools, so the host passes them again.
 - The tools are the paused turn's, read from the log. A `model` that differs from the paused turn's is recorded as a `loadout`.
 - A request bound to a `hostContext` when it paused runs only when the resume passes the same value, so that value is the caller's identity. The resumed turn starts with a `turn_start` of mode `continue`.
 
 The host fills `Resolution.by`, or binds the client's connection to the approver so the dispatcher fills and checks `by` itself, only after it has authenticated the approver. An answer never ends a wait by itself: a request waits until its call has a result, so a resume the SDK refuses leaves the pause as it was. A second answer for the same request is appended after the first, and the later resume uses it. If a resume dies after it was given an allow, the call may have run. The next turn settles that call as a crash and does not ask again, even when the run died before it reached the call.
+
+### `approvalCard` gives each request a card, and a changed card runs nothing
+
+A person decides better from a few plain fields than from a raw input. Pass `approvalCard` to `createHarness()` to name those fields for each call that needs approval:
+
+```ts
+const approvalCard: ApprovalCardFunction = async ({ tool, input }) => {
+  const order = await loadOrder(input); // your own data, never text the model wrote
+  return { action: tool, merchantOrTarget: order.shop, amount: order.total, currency: "EUR" };
+};
+const harness = createHarness({ registry, model, system: "You run refunds.", pipeline, signer, approvalCard });
+```
+
+- **What the function gets.** It takes the tool's canonical name, a copy of the input, and the `hostContext` of the turn or code call.
+- **What the harness does.** It checks the fields and builds the [card](https://docs.buildanagent.fyi/agent-safety/approvals/). It signs the card with the request, stores it in the `approval_requested` entry, and `Approvals.pending(session)` returns it. `purgeSession()` removes it with the input.
+- **When it is checked again.** Before an approved call runs, the harness calls the function again and compares the two cards. If they differ, nothing runs: a turn asks again with the new card, and a code call throws `approval_refused` with the cause `card_mismatch`. A denial needs no second card, so it always stands.
+- **Requests from before.** Once you pass the function, an approval of a request signed without a card is refused, and a turn asks again.
+
+Without `approvalCard`, requests carry no card and sign the same bytes as before. A sandbox escalation never has a card.
 
 ### One answer can cover more than its call, and a quorum can ask for several
 
@@ -1358,19 +1377,21 @@ The host fills `Resolution.by`, or binds the client's connection to the approver
 
 ### Three denials in a row lock a tool until an owner unlocks it
 
-An agent that asks again after every denial can wear a person down. So once a person has denied one tool three times in a row, `resolve()` refuses every answer to that tool's requests with `APPROVAL_DENIAL_FLOOD`, a denial included. It writes nothing, and the request waits. The lock is on by default:
+An agent that asks again after every denial can wear a person down. So once a person has denied one tool three times in a row, `resolve()` applies no more answers to that tool's requests, a denial included. It lists each such answer in the result's `locked`, with the code `APPROVAL_DENIAL_FLOOD`, and the request waits. The lock is on by default:
 
 ```ts
 const approvals = createApprovals(harness, { lockoutOwners: ["olive"] });
-// Later, from your own code, for an owner you have authenticated:
-await approvals.unlockDenialLockout(session, { caseId: "refund", by: "olive" });
+const { locked } = await approvals.resolve(session, answers);
+// Ask an owner you have authenticated, then unlock each case and answer its requests again:
+for (const { caseId } of locked) await approvals.unlockDenialLockout(session, { caseId, by: "olive" });
 ```
 
+- **Read `locked`.** A lock never throws, even when every answer was for a locked tool. `locked` is empty when every answer was applied.
 - **Set `lockoutOwners`.** Only an id on that list can unlock, and without the list nobody can. A session whose tool is locked then stays paused on the request. Never offer the unlock as a tool.
 - **What counts.** Only a person's denials count, and one answer given to a group counts once. A request that expires, or that the quorum policy refuses, does not count. A person's approval and an unlock each start the count over.
 - **What is locked.** The count is per tool, by canonical name, across turns and code calls. `maxConsecutiveDenials` changes the number. `denialCaseId({ tool, input })` names a narrower case, such as one customer. Don't build that name from text the model can vary, because each new name starts a new count.
-- **What still works.** The model can still ask, so a fourth request can appear. Calls that need no approval run as before, and other tools' requests can be answered. An answer set that names one locked request is refused whole.
-- **Where the count lives.** It is read from the session's log, so it holds after a restart and in any process. The unlock is a `denial_lockout_unlocked` entry with the case and the owner. A re-run from an earlier entry counts from the denials before that entry.
+- **What still works.** The model can still ask, so a fourth request can appear. Calls that need no approval run as before, and other tools' requests can be answered. The other answers in the same `resolve()` are applied.
+- **Where the count lives.** It is read from the session's log, so it holds after a restart and in any process. The unlock is a `denial_lockout_unlocked` entry with the case and the owner. A re-run from an earlier entry counts from the denials before that entry. A client that answers a locked request over the server is asked about it again, at most three times.
 
 The lock does not cover a [sandbox escalation](#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch), which `escalation()` answers.
 
@@ -1394,7 +1415,7 @@ The call's own entries start with a `code_call` entry, which holds the call's `c
 
 The stored result is capped as a model call's is. The harness's context policy caps it and spills the full text. A result still over the store's entry bound is cut to fit, with its outcome kept at the front, so a call that ran always gets its result. A tool that throws gets an error result; for a write, its outcome is `unknown`, because the write may have taken effect.
 
-`resolve()` routes an answer by its request. An answer to a code call's request resolves that call on its own and returns a `CodeCallResult`, so it can't share a `resolve()` with any other answer (`invalid_code_call`). Before anything is written, the answer is checked against the request. The check covers the signature under a key in the ring, the bound host context, and the call and the tool. It also covers the input, which must hash to the signed hash in the `code_call` entry, the `approval_requested` entry and the request alike. A request that fails throws `approval_refused` with the cause, writes nothing and runs nothing. The answer is then written, and the quorum policy decides. `met` decides the call again with the pipeline, so a deny rule added after the pause wins, and then runs the tool with `options.hostContext` and `options.signal`. `rejected` and `expired` deny the call, and `pending` returns `awaiting_approval`. A code call's expiry is enforced when it is next answered, because `resolve(session, [])` leaves its request waiting. `sticky`, `group` and `requesterId` apply as they do for a turn, and `approvalReuse` refuses a sticky or grouped answer the same way. A code call has no step, so a grouped answer covers only its own call. `budgetUsd` and the model settings don't apply, because no model is called.
+`resolve()` routes an answer by its request. An answer to a code call's request resolves that call on its own and returns a `CodeCallResult`, so it can't share a `resolve()` with any other answer (`invalid_code_call`). Before anything is written, the answer is checked against the request. The check covers the signature under a key in the ring, the bound host context, and the call and the tool. It also covers the input, which must hash to the signed hash in the `code_call` entry, the `approval_requested` entry and the request alike. The request's card, if it has one, must be the signed one too. A request that fails throws `approval_refused` with the cause, writes nothing and runs nothing. The answer is then written, and the quorum policy decides. `met` decides the call again with the pipeline, so a deny rule added after the pause wins, and then runs the tool with `options.hostContext` and `options.signal`. `rejected` and `expired` deny the call, and `pending` returns `awaiting_approval`. A code call's expiry is enforced when it is next answered, because `resolve(session, [])` leaves its request waiting. `sticky`, `group` and `requesterId` apply as they do for a turn, and `approvalReuse` refuses a sticky or grouped answer the same way. A code call has no step, so a grouped answer covers only its own call. `budgetUsd` and the model settings don't apply, because no model is called.
 
 Every result except `denied` carries `effectKey`, the call's effect identity. It comes from the tool's business key (`effect.businessKey`) when the tool declares one, and otherwise from `effectScope(session, harness, callId)`, whose call id is the `code_call` entry's id. A tool that builds its own key with `effectScope(session, harness, ctx.callId)` therefore gets the same key, and a resolution in another process finds it again.
 

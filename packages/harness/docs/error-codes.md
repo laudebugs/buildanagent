@@ -325,17 +325,9 @@
 
 **What happened.** A signed request failed its check when it was resolved, so nothing ran and nothing was written.
 
-**Why.** A code call's or a sandbox escalation's request did not verify against its signer, or a classifier tried to approve an escalation. The message gives the check that failed.
+**Why.** A code call's or a sandbox escalation's request did not verify against its signer, a code call's approval card changed after the request was signed, or a classifier tried to approve an escalation. The message gives the check that failed, such as `card_mismatch`.
 
-**Fix.** Ask again so the harness signs a new request, and approve that one.
-
-## `APPROVAL_DENIAL_FLOOD`
-
-**What happened.** `resolve()` refused an answer, and nothing was written. The request still waits.
-
-**Why.** A person denied the same tool three times in a row, or as many times as `maxConsecutiveDenials` says. While the tool is locked, every answer to its requests is refused, a denial included. The message names the locked case.
-
-**Fix.** Have an owner look at what the agent keeps asking for, then call `unlockDenialLockout()` with an id from `lockoutOwners`, and answer the request again. Set `lockoutOwners` when you call `createApprovals()`: without it nobody can unlock.
+**Fix.** Ask again so the harness signs a new request, and approve that one. A code call whose card changed still waits: deny it, then make the call again.
 
 ## `unlock_refused`
 

@@ -52,6 +52,16 @@ Allow? [y/n]
 
 The chat shows a chained command one command per line, with the operator that joins it in front and the spaces normalised. A second command can't hide at the end of a long first one. If a quote or parenthesis never closes, the prompt adds a warning that the last line may hold more than one command. Any other input fields follow as one line of JSON. Waiting calls of one tool with the same input are shown as one group, take one answer, and say how many calls the answer covers. A clarification, a question the agent asks you, takes a line of text as its answer.
 
+If you deny one tool three times in a row, the harness locks it. Your next answer about that tool is not used, and the chat offers to unlock it:
+
+```text
+refund is locked: you denied it too many times in a row, so your last answer was not used.
+    Its request waits until you unlock it.
+Unlock? [y/n]
+```
+
+Answer `y` to unlock the tool and be asked about the request again. Answer `n` to leave it locked: the chat ends, and `buildanagent resume <session>` asks again later. You are the owner of your own sessions, so nobody else can unlock them.
+
 As of November 2026 the harness ships no built-in tools, such as a shell or a file editor, so the binary's agent only answers in text. A program that passes its own tools to `runCli()` gets the approval flow above.
 
 ## Watch the cost and the context fill

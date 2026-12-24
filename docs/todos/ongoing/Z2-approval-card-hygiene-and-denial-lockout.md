@@ -27,16 +27,20 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 
 **In scope:**
 
-- Add `assertSafeCardText()` and `CanonicalApprovalCard` descriptor builder in `packages/agent-safety/src/card-hygiene.ts`, rejecting Unicode bidi overrides (`U+202A`–`U+202E`, `U+2066`–`U+2069`, `U+200E`, `U+200F`, `U+061C`), C0/C1 control characters, zero-width spoofing chars, and over-length whitespace padding. U+200C and U+200D pass only where RFC 5892 (CONTEXTJ) allows them, and U+200D also inside an emoji sequence Unicode lists.
+- Add `assertSafeCardText()` and `CanonicalApprovalCard` descriptor builder in `packages/agent-safety/src/card-hygiene.ts`, rejecting Unicode bidi overrides (`U+202A`–`U+202E`, `U+2066`–`U+2069`, `U+200E`, `U+200F`, `U+061C`), C0/C1 control characters, zero-width spoofing chars, and over-length whitespace padding. U+200C and U+200D pass only where RFC 5892 (CONTEXTJ) allows them. U+200D, U+FE0F and tag characters pass inside an emoji on Unicode's lists. A leading or trailing space and two spaces in a row are refused with `unsafe_card_padding`.
 - Store a web address on the card as written and in its coded (`xn--`) form. The builder works out the coded form, and `cardHash` covers both.
 - Bind `cardHash` (SHA-256 of canonical host-extracted fields) into `SignedPendingRequest` verification so post-approval or preview-to-dispatch card drift fails closed (`AB10` / `card_mismatch`).
 - Add configurable `maxConsecutiveDenials` (default `3`) in `packages/harness/src/session/approvals.ts`, refusing every answer to a locked case's requests with `APPROVAL_DENIAL_FLOOD` until an owner on the app's list calls `unlockDenialLockout()`.
+- List each refused answer in `resolve()`'s result, apply the others, and never throw for a lock.
+- Add `approvalCard` to the SDK's `run()` and `continueRun()` and to `createHarness()`: it builds the card for each approval, and the card is checked again before the call runs.
+- Make the person at the terminal the owner in the CLI, which offers to unlock a locked tool.
 - Record an unlock as a new session log entry type in `@buildanagent/protocol`: who, which case and when.
 
 **Out of scope** (name the todo that covers it):
 
 - Rendering the Trusted Chrome drawer UI inside Chrome Side Panel or CEF (`Z5`, `Z6`, `Z6b`).
 - Feeding denial lockouts into the Offense Board (`Z8`).
+- A denial lockout for sandbox escalations (`Z12`).
 
 ## Target files
 
@@ -49,12 +53,16 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `packages/harness/src/session/approvals.ts` | Add per-case consecutive denial counter and `APPROVAL_DENIAL_FLOOD` lockout |
 | `packages/agent-safety/src/card-joiners.ts` | (new) Where U+200C and U+200D are allowed |
 | `packages/harness/src/session/denial-lockout.ts` | (new) The count, the lock and the unlock's checks |
-| `packages/protocol/src/entries.ts` | The `denial_lockout_unlocked` entry, with its schemas and docs |
+| `packages/protocol/src/entries.ts` | The `denial_lockout_unlocked` entry and the `card` of `approval_requested`, with their schemas and docs |
+| `packages/agent-safety/src/card-emoji.ts`, `emoji-sequences.ts` | (new) The emoji Unicode 17 lists, in a generated table |
+| `packages/sdk/src/approval-cards.ts` | (new) The `approvalCard` option of a run |
+| `packages/harness/src/session/approval-cards.ts` | (new) The `approvalCard` option of the harness |
+| `packages/cli/src/lockout.ts` | (new) The CLI as owner, and its unlock |
 | `packages/harness/test/session/approvals-lockout.test.ts` | (new) Tests verifying 3-denial lockout, reset on approve, and owner unlock |
 
 ## Steps
 
-- [ ] (Done except whitespace padding, open question 1 below.) Implement `assertSafeCardText()` and `buildCanonicalApprovalCard()` in `packages/agent-safety/src/card-hygiene.ts` with closed schema keys (`action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256`, `stateFingerprint`), a `codedTargetUrl` that only the builder sets, and zero free-form agent summary fields.
+- [x] Implement `assertSafeCardText()` and `buildCanonicalApprovalCard()` in `packages/agent-safety/src/card-hygiene.ts` with closed schema keys (`action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256`, `stateFingerprint`), a `codedTargetUrl` that only the builder sets, and zero free-form agent summary fields.
 - [x] Extend `signPending()` / `verifyResolution()` in `packages/agent-safety/src/pending.ts` to bind optional `cardHash` without breaking existing callers that omit it, and reject tampered or mismatched cards.
 - [x] Update `createApprovals()` in `packages/harness/src/session/approvals.ts` to track consecutive denials per `(sessionId, caseId)` and refuse every answer to a locked case's requests, allow or deny, with `APPROVAL_DENIAL_FLOOD` until the owner calls `unlockDenialLockout()`.
 - [x] Add complete unit tests and TSDoc for all new exports, plus a changeset (`pnpm changeset`).
@@ -66,8 +74,15 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | Title containing Right-to-Left Override `U+202E` (`"Pay \u202E05$"`) | Rejected with `unsafe_card_text` |
 | Field containing NUL (`\u0000`) or ESC (`\u001b`) | Rejected with `unsafe_card_text` |
 | Field padded with 80 trailing spaces to push real amount off-screen | Rejected with `unsafe_card_padding` |
+| One leading or trailing space, or two spaces in a row, non-ASCII spaces included | Rejected with `unsafe_card_padding` |
+| A card without `action` or `merchantOrTarget`, or with only one of `amount` and `currency` | Rejected with `invalid_card` |
+| A red heart or the flag of England; the same characters outside a listed emoji | Accepted; rejected with `unsafe_card_text` |
+| `amount` 49.9 on one card and 49.90 on the other | The same card hash |
+| A card for a request signed without one | Refused with `card_mismatch` |
+| The card changes between the request and an allow | The call does not run |
+| One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
-| 3 consecutive denials on the same case followed by 4th request | The 4th request can appear. Every answer to it, allow or deny, is refused with `APPROVAL_DENIAL_FLOOD`, nothing is written and it keeps waiting |
+| 3 consecutive denials on the same case followed by 4th request | The 4th request can appear. Every answer to it, allow or deny, is listed in `locked` with `APPROVAL_DENIAL_FLOOD`, is not written, and leaves the request waiting |
 | Locked case, and a call an allow rule or a lease covers | The call runs |
 | U+200C or U+200D outside a spelling or emoji that needs it | Rejected with `unsafe_card_text` |
 | `targetUrl` whose host has lookalike letters | Card holds the address as written and its `xn--` form |
@@ -78,7 +93,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 
 ## Acceptance criteria
 
-- [ ] Bidi, control, zero-width, and padding attacks fail closed before signing or displaying any card. (Padding is not done: open question 1 below.)
+- [x] Bidi, control, zero-width, and padding attacks fail closed before signing or displaying any card.
 - [x] After 3 consecutive denials, every answer to that case's requests is refused until owner unlock. A further prompt can still appear.
 - [ ] Existing `pending.ts` and `approvals.ts` tests remain green.
 
@@ -107,15 +122,11 @@ pnpm test
 ## Risks and open questions
 
 - Settled: `cardHash` is optional and has its own signature version, so stored pauses stay verifiable.
-- **Open, for the owner:**
-  1. How much whitespace is padding? The edge-case table settles only 80 trailing spaces, so nothing refuses padding yet.
-  2. Which card fields are required, and may a card be empty or name a currency with no amount?
-  3. Are emoji that need another invisible character allowed, such as a red heart (U+FE0F) or the flag of England (tag characters)? They are refused today, except inside a listed sequence that holds U+200D.
-  4. How do the CLI and other default hosts unlock? They set no `lockoutOwners`, so a tool stays locked for the rest of their session.
+- **Open, for the owner:** what happens to a call when the `approvalCard` function throws or returns a bad card? Today the request can't be signed, so the call does not run and nobody is asked. The choices are to deny the call, or to ask without a card.
 
 ## Implementation Record
 
-The work is not finished: the four open questions above wait for the owner.
+Everything the owner decided is built. The todo stays in `ongoing/` until the owner answers the open question above.
 
 **Owner decisions, 2026-12-24:**
 
@@ -130,14 +141,25 @@ The work is not finished: the four open questions above wait for the owner.
 9. `amount` is decimal text with a currency code. Negatives, exponents and anything not canonical are refused.
 10. The card builder stores the address as written and its coded form, and the card hash covers both.
 
-**What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The entry is `denial_lockout_unlocked` with `caseId` and `by`; the log's `formatVersion` stays 1, as it did for `code_call`.
+11. A card refuses any leading or trailing space and two or more spaces in a row, non-ASCII spaces included.
+12. Every card needs `action` and `merchantOrTarget`, and `amount` and `currency` come together.
+13. A card accepts every emoji on Unicode's official lists and refuses the same characters anywhere else.
+14. 49.9 and 49.90 are the same card. The card keeps the text as written.
+15. The app supplies a function that builds the card fields. The harness attaches the card and checks it again before the call runs.
+16. A card supplied for a request signed without one is refused.
+17. `resolve()` applies the good answers and lists the locked ones in its result. It never throws for a lock.
+18. The person at the terminal is the owner in the CLI, which offers the unlock.
+19. Sandbox escalations get their own todo, `Z12`.
+20. Four separate denials in one `resolve()` are all recorded, and the tool then locks. Going back to an earlier point in a session drops the denials after it.
+
+**What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
 **Limits:**
 
-- The lock is read when `resolve()` starts, so one set of four denials is accepted.
-- The count follows the session's current path, so a re-run from an earlier entry drops the denials after it.
-- A sandbox escalation has no lockout.
-- The SDK's `createPendingRequest()`, its loop and the harness cannot attach a card yet, so a card-bound request there is refused with `card_mismatch`.
+- A denial runs nothing, so it is not checked against a new card.
+- A remote client is asked again about a locked request, at most three times, and has no message that says the tool is locked.
+- The CLI sends one answer to a group of identical calls as one answer for each call, so a "no" to a group of three counts as three denials.
+- A sandbox escalation has no lockout (`Z12`) and no card.
 - The joiner tables come from Unicode 13.
 
 ## Definition of done

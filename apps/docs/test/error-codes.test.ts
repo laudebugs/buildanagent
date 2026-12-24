@@ -161,8 +161,7 @@ describe("the pages", () => {
   test("list every code in the table, linked to its entry", () => {
     const table = pages[0]?.text ?? "";
     for (const { pkg, entries } of readSources())
-      for (const { code } of entries)
-        assert.ok(table.includes(`[\`${code}\`](/${pkg.slug}/#${code.toLowerCase()})`), code);
+      for (const { code } of entries) assert.ok(table.includes(`[\`${code}\`](/${pkg.slug}/#${code})`), code);
   });
   test("keep descriptions within 160 characters and end with a next link", () => {
     for (const page of pages) {
