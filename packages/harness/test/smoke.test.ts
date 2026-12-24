@@ -16,6 +16,7 @@ const PLANNED_ENTRIES = [
   "./tools",
   "./mcp",
   "./permissions",
+  "./permissions/node",
   "./sandbox",
   "./sandbox/srt",
   "./sandbox/docker",

@@ -1,4 +1,5 @@
 /** The types of `@buildanagent/harness/permissions`. */
+import type { ApprovalSigner, SignedCapabilityLease } from "@buildanagent/agent-safety";
 import type { PermissionDecisionEntry, PermissionMode, SessionEntry, ShadowCallEntry } from "@buildanagent/protocol";
 import type { Interceptors, ToolCallEvent, ToolDefinition } from "@buildanagent/sdk";
 import type { RegisteredTool } from "../tools/types.js";
@@ -17,16 +18,59 @@ export interface PolicySession {
 /**
  * A rule that matches tool calls. `tool` is a name or alias (a `*` in a string matches any run of characters) or a
  * `RegExp` tested against the name and the alias. `paths` are globs (`*`, `**`, `?`) matched against the path
- * fields of the input, and `commandPrefix` is the leading words of a shell command. A rule with neither covers every
- * call to the tool.
+ * fields of the input, and `commandPrefix` is the leading words of a shell command. `hosts`, `urlPatterns`, `methods`
+ * and `partition` are matched against the call's web access, which the config's `webAccess` function for the tool
+ * gives. A rule with none of these covers every call to the tool.
+ *
+ * An allow rule matches only when every URL of the call meets its conditions and every value it names is known. A deny
+ * or ask rule matches when any URL does, and also when a value it names is unknown, so a call can't escape a
+ * restriction by hiding one. A tool that `webAccess` declares `not_web` meets no web condition of either kind.
  */
 export interface Rule {
   readonly tool: string | RegExp;
   readonly paths?: readonly string[];
   readonly commandPrefix?: readonly string[];
+  /**
+   * Hosts. `www.example.com` matches that host alone, and `*.example.com` matches `example.com` and every host below
+   * it. In an allow rule, a host covers `http` and `https` on their default ports, and another port is written out, as
+   * in `www.example.com:8443`. In a deny or ask rule, a host covers every scheme and every port, even when it is
+   * written with one.
+   */
+  readonly hosts?: readonly string[];
+  /**
+   * URL patterns, each a full URL such as `https://www.example.com/products/*`. Its scheme is matched exactly, its host
+   * follows the rules of `hosts`, and a `*` after the host matches any text, slashes included. An allow pattern
+   * therefore also matches deeper paths: `/products/*` covers `/products/1/delete`. An allow pattern must match the
+   * path and the query. A deny or ask pattern also matches with the query left out.
+   */
+  readonly urlPatterns?: readonly string[];
+  /** HTTP methods, in any letter case. */
+  readonly methods?: readonly string[];
+  /** The browser partition the call runs in: `public`, with no sign-in, or `auth`, signed in. */
+  readonly partition?: WebPartition;
   /** What the model and the approver read when this rule decides. */
   readonly reason?: string;
 }
+
+/** A browser partition: `public` holds no sign-in, and `auth` holds the user's signed-in sessions. */
+export type WebPartition = "public" | "auth";
+
+/** What one call reaches on the web. Leave out a value you can't tell: a missing value never grants a permission. */
+export interface WebAccess {
+  /** Every absolute URL the call sends a request to. */
+  readonly urls: readonly string[];
+  readonly method?: string;
+  readonly partition?: WebPartition;
+}
+
+/**
+ * Says what a call reaches on the web, or `"not_web"` for a tool that never uses it. The pipeline trusts the answer, so
+ * derive it the way the tool itself picks its address, and never from what the model says about the call.
+ */
+export type WebAccessReader = (
+  call: ToolCall,
+  ctx: PolicyContext,
+) => WebAccess | "not_web" | Promise<WebAccess | "not_web">;
 
 /** One tool call to decide. `initiator` is `code` for a call the host's own code chose to make. */
 export interface ToolCall {
@@ -63,10 +107,67 @@ export type PermissionHook = (call: ToolCall, ctx: PolicyContext) => Promise<Hoo
 export interface Decision {
   readonly decision: "allow" | "deny" | "ask";
   readonly reason: string;
-  /** The rule that decided, such as `deny[0]`, `mode:bypass` or `no_match`, or the one a hook named. */
+  /** The rule that decided, such as `deny[0]`, `mode:bypass`, `lease:<leaseId>` or `no_match`, or the one a hook named. */
   readonly rule?: string;
-  /** Who decided, when it was not a rule: `hook`, `mode`, or what the host callback gave. */
+  /** Who decided, when it was not a rule: `hook`, `mode`, `lease`, or what the host callback gave. */
   readonly by?: string;
+}
+
+/** What reserving one of a lease's daily operations gave: `used_up` when the day's limit is reached. */
+export type LeaseReservation = "reserved" | "used_up";
+
+/**
+ * Where leases keep their daily counts and their revocations. Every process that decides calls under the same leases
+ * must share one store. A call that rejects makes the pipeline ask, as if the lease did not exist.
+ */
+export interface LeaseStore {
+  /**
+   * Counts one operation of the lease on `day`, a UTC date such as `2026-12-24`, if fewer than `limit` are counted.
+   * It must be atomic: of many calls that arrive together, in any process, no more than `limit` may get `reserved`.
+   * A count is never given back.
+   */
+  reserveOperation(leaseId: string, day: string, limit: number): Promise<LeaseReservation>;
+  /** Revokes the lease for good. Once it resolves, `isRevoked()` returns true in every process that shares the store. */
+  revokeLease(leaseId: string): Promise<void>;
+  /** Whether the lease was revoked. */
+  isRevoked(leaseId: string): Promise<boolean>;
+}
+
+/** The highest price of one unit that a call would pay. */
+export interface UnitPrice {
+  readonly amount: number;
+  /** The ISO 4217 code of the currency. A lease's cap is in US dollars, so it is met only by `USD`. */
+  readonly currency: string;
+}
+
+/** What a check says about one call. */
+export type CheckVerdict = "YES" | "NO" | "CANNOT_ASSESS";
+
+/** The leases a pipeline may use, and what it needs to judge a call against them. */
+export interface LeaseConfig {
+  /** The signed leases, as stored. Each is verified again for every call. */
+  readonly signed: readonly SignedCapabilityLease[];
+  /** A signer that holds the keys the leases were signed with. */
+  readonly signer: ApprovalSigner;
+  /** Where daily counts and revocations are kept. */
+  readonly store: LeaseStore;
+  /**
+   * Gives the unit price a call would pay, or `undefined` when it isn't known. A lease with `maxUnitPriceUsd` approves
+   * nothing without it. The pipeline trusts the answer, so read the price from the shop or your own records, and never
+   * from the call's input or other text the model wrote.
+   */
+  readonly unitPrice?: (call: ToolCall, ctx: PolicyContext) => UnitPrice | undefined | Promise<UnitPrice | undefined>;
+  /**
+   * Gives the verdict of each check in `required` for this call, by check id. A lease with `requireCheckPass` approves
+   * nothing without it, and needs `YES` from every check it names.
+   */
+  readonly checkVerdicts?: (
+    call: ToolCall,
+    required: readonly string[],
+    ctx: PolicyContext,
+  ) => Readonly<Record<string, CheckVerdict>> | Promise<Readonly<Record<string, CheckVerdict>>>;
+  /** The clock that expiry and the UTC day are read from. Default the system clock. */
+  readonly clock?: () => Date;
 }
 
 /** The pipeline's settings. */
@@ -92,6 +193,19 @@ export interface PermissionConfig {
   readonly editTools?: readonly string[];
   /** The tools `read_only` allows, by name or alias. Default `read`, `grep` and `glob`. */
   readonly readOnlyTools?: readonly string[];
+  /**
+   * For each tool, by name or alias, the function that says what a call reaches on the web. For a tool with none, no
+   * lease and no allow rule with a web condition matches, and every deny or ask rule with one does.
+   */
+  readonly webAccess?: Readonly<Record<string, WebAccessReader>>;
+  /** Whether `leases` may approve calls. Default `false`: the leases are not even read. */
+  readonly leasesEnabled?: boolean;
+  /**
+   * Leases an owner signed. A valid lease that covers a call allows it without the question an ask rule, or no rule,
+   * would raise. A hook's deny or ask, a deny rule and the `read_only` limit still win. A lease that can't be used,
+   * such as an expired one, changes nothing. One whose signature is wrong refuses the calls it claims to cover.
+   */
+  readonly leases?: LeaseConfig;
 }
 
 /** The pipeline `createPermissionPipeline()` returns. */

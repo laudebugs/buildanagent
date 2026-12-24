@@ -2,8 +2,9 @@
 import { HarnessError } from "../errors.js";
 
 /**
- * Thrown when a permission configuration could never work as written. Today that is one case: an allow rule that
- * covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. A
+ * Thrown when a permission configuration could never work as written. The cases are an allow rule that covers every
+ * call to a tool while a host callback is set, so the callback could never decide a call to that tool; a rule with a
+ * host, URL pattern, method or partition that is not one; and a lease folder that can't be used. A
  * configuration of deny rules, hooks and a host callback with no allow rules never throws it.
  */
 export class PermissionConfigError extends HarnessError {

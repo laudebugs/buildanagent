@@ -1,11 +1,12 @@
 /**
  * `createPermissionPipeline()`: one ordered, deny-first decision for every tool call. The order is hooks, deny rules,
- * ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends the
+ * leases, ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends the
  * decision, and the pipeline fails closed: anything it can't read or run is a denial.
  */
 import { canonicalInputHash } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
 import { PermissionConfigError } from "./errors.js";
+import { LeaseEvaluator } from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
@@ -18,7 +19,9 @@ import type {
   PolicySession,
   Rule,
   ToolCall,
+  WebAccessReader,
 } from "./types.js";
+import { type WebTarget, webConditionsOf, webTargetOf } from "./web.js";
 
 const DEFAULT_EDIT_TOOLS = ["write", "edit", "multi_edit", "apply_patch"];
 const DEFAULT_READ_ONLY_TOOLS = ["read", "grep", "glob"];
@@ -36,12 +39,23 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
 class Pipeline implements PermissionPipeline {
   readonly #config: PermissionConfig;
   readonly #registry: ToolRegistry;
+  /** Set only when the host both supplied leases and enabled them. */
+  readonly #leases: LeaseEvaluator | undefined;
   #wrapped = false;
 
   constructor(config: PermissionConfig, registry: ToolRegistry) {
     this.#config = config;
     this.#registry = registry;
+    this.#leases =
+      config.leasesEnabled === true && config.leases !== undefined ? new LeaseEvaluator(config.leases) : undefined;
+    this.#checkWebConditions();
     this.#checkAllowRules();
+  }
+
+  /** Reads every rule's web conditions once, so a mistyped host is an error here and not a rule that never matches. */
+  #checkWebConditions(): void {
+    const { deny: denyRules = [], ask = [], allow = [] } = this.#config;
+    for (const rule of [...denyRules, ...ask, ...allow]) webConditionsOf(rule);
   }
 
   /** A rule that allows every call to a registered tool leaves the host callback nothing to decide for that tool. */
@@ -52,7 +66,7 @@ class Pipeline implements PermissionPipeline {
       const shadowed = this.#registry.list().find((tool) => toolMatches(rule.tool, this.#namesOf(tool.canonicalName)));
       if (shadowed !== undefined) {
         throw new PermissionConfigError(
-          `allow[${index}] allows every call to ${shadowed.canonicalName}, so the host callback could never decide one; narrow the rule with paths or a commandPrefix, or remove it`,
+          `allow[${index}] allows every call to ${shadowed.canonicalName}, so the host callback could never decide one; narrow the rule with paths, a commandPrefix or a web condition, or remove it`,
         );
       }
     });
@@ -140,8 +154,16 @@ class Pipeline implements PermissionPipeline {
     });
   }
 
+  /** What the host's function for the tool says the call reaches on the web. */
+  #webTargetOf(names: readonly string[], call: ToolCall, ctx: PolicyContext): Promise<WebTarget | undefined> {
+    const readers: Readonly<Record<string, WebAccessReader>> = this.#config.webAccess ?? {};
+    const name = names.find((candidate) => Object.hasOwn(readers, candidate));
+    return webTargetOf(name === undefined ? undefined : readers[name], call, ctx);
+  }
+
   async #evaluate(call: ToolCall, ctx: PolicyContext): Promise<Decision> {
-    const target = targetOf(this.#namesOf(call.tool), call.input);
+    const names = this.#namesOf(call.tool);
+    const target = targetOf(names, call.input, await this.#webTargetOf(names, call, ctx));
     const hook = await this.#runHooks(call, ctx);
     if (hook?.decision === "deny") return hook;
     const denied = this.#firstMatch("deny", this.#config.deny, target);
@@ -151,7 +173,13 @@ class Pipeline implements PermissionPipeline {
     if (readOnly?.decision === "deny") return readOnly;
     // Nothing runs in shadow mode, so a question to a person would have no call to wait for.
     const shadow = ctx.mode === "shadow";
+    const leases = await this.#leases?.open(call, ctx, target);
+    // A lease's refusal is a deny like any other, so it comes before a hook's question. Its approval comes after.
+    const refused = await leases?.refusal();
+    if (refused !== undefined) return refused;
     if (hook !== undefined && !shadow) return hook;
+    const leased = shadow ? undefined : await leases?.approval();
+    if (leased !== undefined) return leased;
     const asked = shadow ? undefined : this.#firstMatch("ask", this.#config.ask, target);
     if (asked !== undefined) return asked;
     return (
