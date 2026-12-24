@@ -14,7 +14,7 @@ Jaxon and `finagent` have already proved deterministic patterns for each of thes
 
 1. **Wire sandboxed `check.ts` verifiers as a `PermissionHook`.** Verifiers execute under Node `--permission --allow-fs-read=<skillDir>` with `globalThis.fetch` disabled and a 5-second timeout. `NO` hard-denies the call; `CANNOT_ASSESS` triggers `@buildanagent/sdk`'s `clarification_pause_v1` with the verbatim source span; `YES` allows evaluation to continue.
 2. **Harden approval cards and prevent approval fatigue.** Reject Unicode bidi, control, and padding characters on all approval card inputs; construct approval card payloads strictly from closed host-extracted fields (zero LLM prose); and enforce a 3-denial flood lockout per case inside `createApprovals()`.
-3. **Add live Say-Do gating and Ed25519 7-hop receipts.** Check outbound assistant claims (`D1`–`D4`, `D12`) against signed `tool_result` records before display, and support `node:crypto` Ed25519 signing plus SHA-256 hash-chained 7-hop receipts over `SessionStore`.
+3. **Add live Say-Do gating and Ed25519 7-hop receipts.** Check outbound assistant claims (`D1`–`D4`, `D12`) against signed `tool_result` records before display, and support Web Crypto (`crypto.subtle`) Ed25519 signing plus SHA-256 hash-chained 7-hop receipts over `SessionStore`.
 4. **Close the adaptive trust loop safely.** Route runtime denials, Say-Do discrepancies, and AB10 swap attempts into an Offense Board observer that revokes Tier 3 leases and benches offending models at `benchThreshold = 5`. Route human denials with reasons into read-only `draft_approve` Taste Loop proposals that only the owner can apply.
 
 ## Consequences

@@ -9,7 +9,7 @@
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z6b-cross-platform-cpp-cef-host-shell` |
 | PR title | `feat(browser-boundary): add reusable cross-platform C++ CEF 156 Hybrid Views host shell` |
-| Size | M |
+| Size | L (over 400: split before you start) |
 | PR | — |
 
 ## Goal
@@ -18,10 +18,10 @@ Ship one reusable, thin cross-platform C++ **CEF 156 Hybrid Views host shell** (
 
 ## Context
 
-- [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): documents Option 1 (Thin cross-platform C++ CEF 156 Hybrid Views shell + Node 24 `buildanagent`/`jaxon` broker + React/Vite UI) verified live on macOS ARM64 (`Chromium 156.0.8078.149`).
-- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): locks in Option 1 as primary desktop shell across macOS, Windows, and Linux.
+- [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): documents Shell A (the thin cross-platform C++ CEF 156 Hybrid Views shell with a Node 24 `buildanagent`/`jaxon` broker and a React/Vite UI), verified live on macOS ARM64 (`Chromium 156.0.8078.149`).
+- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): locks in that CEF 156 Hybrid Views shell as primary desktop shell across macOS, Windows, and Linux.
 - Reference macOS ARM64 spike verified in the sibling Harmattan repository (`harmattan.git/main/cef-spike/harmattan-cef/`: `CMakeLists.txt`, `hybrid_shell.h`, `hybrid_shell.cc`, `main_mac.mm`, `helper_mac.cc`).
-- `packages/browser-boundary/src/shells/cef-bridge-protocol.ts` and `cef-chrome-runtime.ts` (from `Z6`): exact JSON-RPC contract the C++ host implements.
+- `packages/browser-boundary/src/shells/cef-bridge-protocol.ts` and `cef-hybrid-views.ts` (from `Z6`): exact JSON-RPC contract the C++ host implements.
 
 ## Scope
 
@@ -64,7 +64,7 @@ Ship one reusable, thin cross-platform C++ **CEF 156 Hybrid Views host shell** (
 - [ ] Implement the 256-bit bearer-token JSON-RPC server over Unix domain socket (`chmod 0600`) on macOS/Linux and user-SID-restricted named pipe on Windows, completing the per-pane handshake (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy"`) expected by `Z6`.
 - [ ] Wire `setDrawerState` (`inside_border_insets` split layout), host-pushed `onVerifiedOriginChanged` from `CefDisplayHandler::OnAddressChange`, fail-closed `CefRequestHandler::OnBeforeResourceLoad`, and CDP `Input.insertText` + `DOM.setFileInputFiles`.
 - [ ] Add `main_win.cc`, `main_linux.cc`, and CPack / `cargo-packager` packaging configs, verifying zero User-Agent/header spoofing exists anywhere in the C++ code.
-- [ ] Verify macOS local CMake build and end-to-end IPC handshake test against `Z6`'s `CefChromeRuntimeAdapter`.
+- [ ] Verify macOS local CMake build and end-to-end IPC handshake test against `Z6`'s `CefHybridViewsAdapter`.
 
 ## Edge cases (must be covered)
 
@@ -79,13 +79,13 @@ Ship one reusable, thin cross-platform C++ **CEF 156 Hybrid Views host shell** (
 
 ## Acceptance criteria
 
-- [ ] `packages/browser-boundary/native/cef-host/` compiles cleanly on macOS ARM64 against CEF 156+ and passes an end-to-end handshake + drawer + `OnBeforeResourceLoad` smoke test with `Z6`'s `CefChromeRuntimeAdapter`.
+- [ ] `packages/browser-boundary/native/cef-host/` compiles cleanly on macOS ARM64 against CEF 156+ and passes an end-to-end handshake + drawer + `OnBeforeResourceLoad` smoke test with `Z6`'s `CefHybridViewsAdapter`.
 - [ ] `CMakeLists.txt` and platform entrypoints (`main_mac.mm`, `main_win.cc`, `main_linux.cc`) plus packaging configs cover macOS, Windows, and Linux cleanly.
 - [ ] Zero User-Agent, `Sec-CH-UA`, or TLS/fingerprint spoofing exists anywhere in the C++ host.
 
 ## Tests
 
-- Native CMake build check + end-to-end IPC integration test connecting `Z6`'s `CefChromeRuntimeAdapter` to the compiled `cef-host` binary (skipped cleanly when `CEF_ROOT` is unset in unit-only CI, run in the dedicated native build workflow).
+- Native CMake build check + end-to-end IPC integration test connecting `Z6`'s `CefHybridViewsAdapter` to the compiled `cef-host` binary (skipped cleanly when `CEF_ROOT` is unset in unit-only CI, run in the dedicated native build workflow).
 
 ## Verification
 
@@ -104,6 +104,7 @@ pnpm test
 
 ## Risks and open questions
 
+- This todo is size L, so split it into chained todos (`Z6b1`, `Z6b2`, …) before anyone claims it: nine new native files, three platform entrypoints, CI and packaging exceed one reviewable pull request.
 - Confirm CI runner disk/cache budget for pre-built Spotify CEF tarballs (~200 MB compressed per platform) on GitHub Actions or self-hosted runners.
 - On Linux Wayland vs X11, verify Ozone/Views focus behavior for `AddOverlayView` during `setDrawerState` transitions.
 

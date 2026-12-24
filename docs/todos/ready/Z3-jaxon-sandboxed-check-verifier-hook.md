@@ -27,8 +27,8 @@ Run deterministic domain verifiers (`check.ts`) inside an OS-sandboxed Node chil
 
 **In scope:**
 
-- Implement `runSandboxedCheck()` in `packages/harness/src/permissions/check-runner.ts` executing a verifier module under `node --permission --allow-fs-read=<verifierDir>` with `globalThis.fetch` stripped, symlink escape rejection (`realpathSync` containment check), and strict 5,000 ms timeout.
-- Implement `createVerifierHook()` in `packages/harness/src/permissions/verifier-hook.ts` mapping `NO` -> `{ decision: "deny", rule: "check:<id>" }`, `CANNOT_ASSESS` -> structured clarification pause trigger with verbatim span citation, and `YES` -> pass-through (feeding required check IDs into `Z1`'s `LeaseEvaluator`).
+- Implement `runSandboxedCheck()` in `packages/harness/src/permissions/node.ts`, the Node-only `@buildanagent/harness/permissions/node` entry (the pattern of `memory/node.ts` and `@buildanagent/harness/memory/node`), executing a verifier module under `node --permission --allow-fs-read=<verifierDir>` with `globalThis.fetch` stripped, symlink escape rejection (`realpathSync` containment check), and strict 5,000 ms timeout.
+- Implement `createVerifierHook()` in `packages/harness/src/permissions/verifier-hook.ts`, which stays portable by taking the runner as an option, mapping `NO` -> `{ decision: "deny", rule: "check:<id>" }`, `CANNOT_ASSESS` -> structured clarification pause trigger with verbatim span citation, and `YES` -> pass-through (feeding required check IDs into `Z1`'s `LeaseEvaluator`).
 - Add deterministic numeric/unit/caveat fidelity helper (`checkProposalFidelity()`) in `packages/harness/src/permissions/fidelity.ts` to catch dropped caveats (such as `"Final Sale"`) or altered prices before approval cards render.
 - Ship 3 offline fixture verifiers in tests (`no-fake-sale-30d`, `cart-budget-cap`, `resume-fact-citations-required`).
 
@@ -40,17 +40,19 @@ Run deterministic domain verifiers (`check.ts`) inside an OS-sandboxed Node chil
 
 | File | Change |
 | --- | --- |
-| `packages/harness/src/permissions/check-runner.ts` | (new) Node `--permission` sandboxed `check.ts` runner with symlink containment and 5s timeout |
+| `packages/harness/src/permissions/node.ts` | (new) Node-only entry: Node `--permission` sandboxed `check.ts` runner with symlink containment and 5s timeout |
+| `packages/harness/package.json` | Add the `./permissions/node` entry to `exports` and `publishConfig.exports` |
+| `packages/gateway/test/portability.test.ts` | List `permissions/node.ts` in `nodeOnlyFiles` |
 | `packages/harness/src/permissions/verifier-hook.ts` | (new) `PermissionHook` adapter routing `YES`/`NO`/`CANNOT_ASSESS` |
 | `packages/harness/src/permissions/fidelity.ts` | (new) Deterministic numeric/unit/caveat parity check for proposals |
 | `packages/harness/src/permissions/leases.ts` | Consume verified `YES` check IDs for `requireCheckPass[]` |
-| `packages/harness/src/index.ts` | Export verifier hook, runner, and fidelity helper |
+| `packages/harness/src/index.ts` | Export the verifier hook and fidelity helper (the runner is exported only from `./permissions/node`) |
 | `packages/harness/test/permissions/check-runner.test.ts` | (new) Sandbox escape, timeout, tri-state, and fidelity tests |
 
 ## Steps
 
-- [ ] Implement `packages/harness/src/permissions/check-runner.ts` using `child_process.execFile` with `--permission --allow-fs-read=<resolvedDir>`, rejecting symlinks outside `<resolvedDir>`, disabling `fetch`, and parsing strict JSON `{ verdict: "YES" | "NO" | "CANNOT_ASSESS", reason, span? }`.
-- [ ] Implement `verifier-hook.ts` so malformed output, non-zero exit, or timeout always fails closed as `CANNOT_ASSESS` or `NO` (never `YES`).
+- [ ] Implement `packages/harness/src/permissions/node.ts` using `execFile` from `node:child_process` with `--permission --allow-fs-read=<resolvedDir>`, rejecting symlinks outside `<resolvedDir>`, disabling `fetch`, and parsing strict JSON `{ verdict: "YES" | "NO" | "CANNOT_ASSESS", reason, span? }`.
+- [ ] Implement `verifier-hook.ts` with no `node:*` import (the caller passes `runSandboxedCheck` in), so the portable `./permissions` entry never imports `node.ts`, and so malformed output, non-zero exit, or timeout always fails closed as `CANNOT_ASSESS` or `NO` (never `YES`).
 - [ ] Connect verified `YES` check IDs into `LeaseEvaluator` so `requireCheckPass[]` succeeds only when every named check returned `YES` in the current evaluation.
 - [ ] Implement `fidelity.ts` to verify numbers, currencies, units, and required caveat tokens appear verbatim between raw evidence and proposal.
 - [ ] Add fixture tests for `no-fake-sale-30d`, `cart-budget-cap`, `resume-fact-citations-required`, network/fs escape attempts, and timeout enforcement.
@@ -91,7 +93,7 @@ pnpm test
 ## Docs to update
 
 - `packages/harness/README.md` and `llms.txt` (`--write`).
-- `biome.json` (`noRestrictedGlobals` override list if `check-runner.ts` uses `process` directly; keep pure helpers separate).
+- `biome.json` (add `packages/harness/src/permissions/node.ts` to the `noRestrictedGlobals` exclusions only if it uses `process` or `Buffer` directly; keep pure helpers separate).
 
 ## Risks and open questions
 

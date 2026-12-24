@@ -13,7 +13,7 @@ A live macOS ARM64 spike on **CEF 156 (`Chromium 156.0.8078.149`)** verified a H
 ## Decision
 
 1. **Separate the browser security core from the browser shell.** `@buildanagent/browser-boundary` defines a pure TypeScript broker core (partition routing, egress policy checks, OS-vault `KeyStore` backed by `@napi-rs/keyring`, blind CDP `Input.insertText` fills, SHA-256-verified `blindUploadApprovedFile` via CDP `DOM.setFileInputFiles`, `scrubSecrets()` snapshot redaction, `setDrawerState`, un-spoofable `onVerifiedOriginChanged` origin events, and `interactive_handoff_v1` pause orchestration) communicating through a shell-agnostic `BrowserShellAdapter` interface and token-authenticated local IPC bridge.
-2. **Standardize on Option 1 (Thin cross-platform C++ CEF 156 Hybrid Views shell + Node 24 broker + React/Vite UI) as the primary desktop shell (`Z6`, `Z6b`):**
+2. **Standardize on the thin cross-platform C++ CEF 156 Hybrid Views shell, with a Node 24 broker and a React/Vite UI, as the primary desktop shell (`Z6`, `Z6b`):**
    - Uses pre-built Spotify CEF binaries on macOS, Windows, and Linux without compiling Chromium from source.
    - Hosts at most one `CEF_RUNTIME_STYLE_CHROME` `CefBrowserView` (`CEF_CTT_NONE`) for the live external site drawer paired with a `CEF_RUNTIME_STYLE_ALLOY` `CefBrowserView` (`AddOverlayView`) for the 100% chromeless Trusted App UI.
    - Validates per-pane runtime styles on handshake (`storePaneRuntimeStyle: "chrome"` required; `appPaneRuntimeStyle: "alloy" | "chrome"`).

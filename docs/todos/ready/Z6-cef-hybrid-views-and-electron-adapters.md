@@ -1,4 +1,4 @@
-# Z6: Build primary CEF 156 Hybrid Views adapter and Electron compatibility adapter for `@buildanagent/browser-boundary`
+# Z6: Build the TypeScript adapter for the CEF 156 Hybrid Views shell and the Electron compatibility adapter for `@buildanagent/browser-boundary`
 
 | Field | Value |
 | --- | --- |
@@ -7,14 +7,14 @@
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
-| Branch | `todo/Z6-cef-chrome-runtime-shell-adapter` |
-| PR title | `feat(browser-boundary): add primary CEF 156 Hybrid Views and Electron adapters` |
+| Branch | `todo/Z6-cef-hybrid-views-and-electron-adapters` |
+| PR title | `feat(browser-boundary): add CEF 156 Hybrid Views and Electron adapters` |
 | Size | M |
 | PR | — |
 
 ## Goal
 
-Implement the primary **`CefChromeRuntimeAdapter`** (`kind: "cef-chrome-runtime"`) in `@buildanagent/browser-boundary` to drive our standalone cross-platform **CEF 156 Hybrid Views desktop shell** (`CEF_RUNTIME_STYLE_CHROME` store drawer + `CEF_RUNTIME_STYLE_ALLOY` chromeless Trusted App overlay) over a token-authenticated local IPC + CDP bridge, alongside a thin **`ElectronShellAdapter`** compatibility wrapper. Both adapters share the exact same `BrowserBroker` security guarantees with zero User-Agent/fingerprint spoofing and compliant `openExternal` fallback for Google OAuth, Widevine, or H.264-only media limits.
+Implement **`CefHybridViewsAdapter`** (`kind: "cef-hybrid-views"`) in `@buildanagent/browser-boundary`, the TypeScript side of our primary desktop shell. The adapter drives the standalone cross-platform **CEF 156 Hybrid Views host** that `Z6b` builds (`CEF_RUNTIME_STYLE_CHROME` store drawer + `CEF_RUNTIME_STYLE_ALLOY` chromeless Trusted App overlay) over a token-authenticated local IPC + CDP bridge, alongside a thin **`ElectronShellAdapter`** compatibility wrapper. Both adapters share the exact same `BrowserBroker` security guarantees with zero User-Agent/fingerprint spoofing and compliant `openExternal` fallback for Google OAuth, Widevine, or H.264-only media limits.
 
 ## Context
 
@@ -32,7 +32,7 @@ Implement the primary **`CefChromeRuntimeAdapter`** (`kind: "cef-chrome-runtime"
   - **Drawer visibility and verified-origin RPCs:** `setDrawerState({ visible, url?, showLocationBar? })` driving the `inside_border_insets` split layout, plus host-pushed `onVerifiedOriginChanged({ url, host, isHttps })` emitted strictly from `CefDisplayHandler::OnAddressChange`.
   - **Fail-closed egress and blind CDP actions:** `CefRequestHandler::OnBeforeBrowse` / `OnBeforeResourceLoad` egress decision hook, CDP `Accessibility.getFullAXTree` snapshot capture (scrubbed via `redactBrowserSnapshot()`), CDP `Input.insertText` blind credential fill, and SHA-256-verified CDP `DOM.setFileInputFiles` (`blindUploadApprovedFile`).
   - **Compliant fallbacks:** automatic `interactive_handoff_v1` + optional `openExternal` escalation for Google Sign-In (`accounts.google.com`), 2FA/OTP, payment, `403`/CAPTCHA responses, or H.264/Widevine media limits.
-- Implement `CefChromeRuntimeAdapter` (`packages/browser-boundary/src/shells/cef-chrome-runtime.ts`) talking over Unix domain socket (`0600`) / Windows named pipe JSON-RPC authenticated with a per-launch 256-bit random bearer token.
+- Implement `CefHybridViewsAdapter` (`packages/browser-boundary/src/shells/cef-hybrid-views.ts`) talking over Unix domain socket (`0600`) / Windows named pipe JSON-RPC authenticated with a per-launch 256-bit random bearer token.
 - Implement `ElectronShellAdapter` (`packages/browser-boundary/src/shells/electron.ts`) wrapping injected `WebContentsView` + `session` delegates (zero direct `electron` runtime dependency) for legacy spikes and offline tests.
 - Run `Z4`'s shared `BrowserBroker` conformance suite offline against both adapters using scripted mock IPC/delegate doubles.
 
@@ -46,15 +46,15 @@ Implement the primary **`CefChromeRuntimeAdapter`** (`kind: "cef-chrome-runtime"
 | File | Change |
 | --- | --- |
 | `packages/browser-boundary/src/shells/cef-bridge-protocol.ts` | (new) Typed JSON-RPC protocol for CEF 156 Hybrid Views hosts (per-pane handshake, drawer state, verified origin push, `OnBeforeResourceLoad`, CDP fill/upload) |
-| `packages/browser-boundary/src/shells/cef-chrome-runtime.ts` | (new) `CefChromeRuntimeAdapter` over token-authenticated Unix socket / Windows named pipe IPC |
+| `packages/browser-boundary/src/shells/cef-hybrid-views.ts` | (new) `CefHybridViewsAdapter` over token-authenticated Unix socket / Windows named pipe IPC |
 | `packages/browser-boundary/src/shells/electron.ts` | (new) Zero-dependency `ElectronShellAdapter` delegate wrapper with `openExternal` fallback |
-| `packages/browser-boundary/src/index.ts` | Export `CefChromeRuntimeAdapter`, `ElectronShellAdapter`, and CEF protocol types |
+| `packages/browser-boundary/src/index.ts` | Export `CefHybridViewsAdapter`, `ElectronShellAdapter`, and CEF protocol types |
 | `packages/browser-boundary/test/cef-and-electron.test.ts` | (new) Offline conformance and IPC security tests for both adapters |
 
 ## Steps
 
 - [ ] Define `cef-bridge-protocol.ts` validating per-pane runtime styles (`storePaneRuntimeStyle: "chrome"` required; `appPaneRuntimeStyle: "alloy" | "chrome"`), `CefRequestContext` mode declarations (`global-disk` for live `auth` store pane, `in-memory` for Alloy App UI), `setDrawerState`, host-pushed `onVerifiedOriginChanged`, `onBeforeResourceLoad`, CDP snapshot/blind-fill/approved-upload, and `openExternal`.
-- [ ] Implement `CefChromeRuntimeAdapter` requiring a per-session 256-bit random IPC bearer token on every Unix socket / Windows named pipe message and rejecting unauthenticated handshakes or any handshake where `storePaneRuntimeStyle !== "chrome"`.
+- [ ] Implement `CefHybridViewsAdapter` requiring the per-launch 256-bit random IPC bearer token on every Unix socket / Windows named pipe message and rejecting unauthenticated handshakes or any handshake where `storePaneRuntimeStyle !== "chrome"`.
 - [ ] Wire host-pushed `onVerifiedOriginChanged` subscription so `BrowserBroker` tracks active host/HTTPS status strictly from `CefDisplayHandler::OnAddressChange`.
 - [ ] Wire `blindUploadApprovedFile()` to send the host-verified `artifactPath` + `expectedSha256` to CDP `DOM.setFileInputFiles` only after `Z4`'s broker SHA-256 check passes.
 - [ ] Wire automatic `openExternal` suggestion metadata on `interactive_handoff_v1` when `accounts.google.com` or Widevine/embedded-OAuth errors occur in CEF.
@@ -68,7 +68,7 @@ Implement the primary **`CefChromeRuntimeAdapter`** (`kind: "cef-chrome-runtime"
 | CEF handshake reports `storePaneRuntimeStyle: "chrome"` and `appPaneRuntimeStyle: "alloy"` | Accepted (valid CEF 156 Hybrid Views layout) |
 | CEF handshake reports `storePaneRuntimeStyle: "alloy"` or omits `storePaneRuntimeStyle` | Rejected fail-closed (`UNSUPPORTED_STORE_RUNTIME_STYLE`) |
 | CEF handshake reports `appPaneRuntimeStyle: "unknown"` | Rejected fail-closed (`UNSUPPORTED_APP_RUNTIME_STYLE`) |
-| Local IPC message missing or carrying wrong per-session bearer token | Rejected with `IPC_UNAUTHORIZED` |
+| Local IPC message missing or carrying wrong per-launch bearer token | Rejected with `IPC_UNAUTHORIZED` |
 | `onBeforeResourceLoad` decision times out or broker unreachable | Native host contract enforces fail-closed `cancel` |
 | `setDrawerState({ visible: true, url: "https://evil.example" })` for non-allowlisted host | Blocked by broker egress policy before IPC send |
 | Navigation hits `accounts.google.com` inside CEF | Triggers `interactive_handoff_v1` with `reason: "oauth"` and `fallbackExternalUrl` |
@@ -77,7 +77,7 @@ Implement the primary **`CefChromeRuntimeAdapter`** (`kind: "cef-chrome-runtime"
 
 ## Acceptance criteria
 
-- [ ] Both `CefChromeRuntimeAdapter` and `ElectronShellAdapter` pass 100% of `Z4`'s shared `BrowserBroker` conformance suite offline.
+- [ ] Both `CefHybridViewsAdapter` and `ElectronShellAdapter` pass 100% of `Z4`'s shared `BrowserBroker` conformance suite offline.
 - [ ] Handshake accepts Hybrid (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" | "chrome"`) and rejects non-Chrome store panes fail-closed.
 - [ ] `@buildanagent/browser-boundary` stays dependency-free from native CEF or Electron binaries (`pnpm check:deps` and `pnpm check:unused` green).
 - [ ] Zero User-Agent, `Sec-CH-UA`, or fingerprint spoofing exists anywhere in the package.

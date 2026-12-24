@@ -33,7 +33,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 
 **Out of scope** (name the todo that covers it):
 
-- Rendering the Trusted Chrome drawer UI inside Chrome Side Panel or CEF (`Z5`, `Z6`).
+- Rendering the Trusted Chrome drawer UI inside Chrome Side Panel or CEF (`Z5`, `Z6`, `Z6b`).
 - Feeding denial lockouts into the Offense Board (`Z8`).
 
 ## Target files

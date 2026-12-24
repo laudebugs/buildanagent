@@ -19,7 +19,7 @@ Add the **`interactive_handoff_v1`** pause kind to `@buildanagent/sdk` (for logi
 ## Context
 
 - [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): defines `BrowserShellAdapter` so our primary CEF 156 Hybrid Views shell (`Z6`, `Z6b`), Electron (`Z6`), and optional Chrome Side Panel (`Z5`) share one security broker with zero spoofing.
-- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): locks in Option 1 (CEF 156 Hybrid Views + Node 24 broker) as primary, prohibits UA/fingerprint spoofing, and requires `interactive_handoff_v1` / `openExternal` for auth and anti-bot challenges.
+- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): locks in the thin cross-platform C++ CEF 156 Hybrid Views shell with a Node 24 broker as primary, prohibits UA/fingerprint spoofing, and requires `interactive_handoff_v1` / `openExternal` for auth and anti-bot challenges.
 - `packages/sdk/src/capabilities.ts` and `pauses.ts`: existing `approval_pause_v1` and `clarification_pause_v1` contracts.
 - `packages/harness/src/credentials/egress-proxy.ts` and `scrub.ts`: host proxy and three-offset base64 scrubber to reuse directly.
 

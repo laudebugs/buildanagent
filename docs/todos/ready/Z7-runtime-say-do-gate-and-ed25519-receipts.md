@@ -14,7 +14,7 @@
 
 ## Goal
 
-Stop false assistant action claims in real time by adding a deterministic outbound **Say-Do Gate** (`D1`–`D4`, `D12`) that verifies assistant text against signed `tool_result` records before display, paired with a `node:crypto` **Ed25519 `ApprovalSigner`** and a **7-hop SHA-256 hash-chained receipt wrapper** over `SessionStore`.
+Stop false assistant action claims in real time by adding a deterministic outbound **Say-Do Gate** (`D1`–`D4`, `D12`) that verifies assistant text against signed `tool_result` records before display, paired with a Web Crypto (`crypto.subtle`) **Ed25519 `ApprovalSigner`** and a **7-hop SHA-256 hash-chained receipt wrapper** over `SessionStore`.
 
 ## Context
 
@@ -27,7 +27,7 @@ Stop false assistant action claims in real time by adding a deterministic outbou
 
 **In scope:**
 
-- Implement `ed25519Signer()` (`node:crypto` Ed25519 implementing `ApprovalSigner` + public-key verification) in `packages/agent-safety/src/ed25519-signer.ts`.
+- Implement `ed25519Signer()` (Web Crypto `crypto.subtle` Ed25519 implementing `ApprovalSigner` + public-key verification) in `packages/agent-safety/src/ed25519-signer.ts`.
 - Implement `ReceiptChain` (`packages/agent-safety/src/receipt-chain.ts`) building and verifying 7-hop SHA-256 hash-chained receipts (`goal -> policy -> evidence -> check -> approval -> effect -> reply`) signed with Ed25519 or HMAC.
 - Implement live outbound `evaluateSayDoGate()` (`packages/harness/src/session/say-do-gate.ts`) inspecting assistant reply claims (submitted order, sent message, applied to job, added to cart, updated file) against actual recorded `tool_result` outcomes (`applied`, `not_applied`, `unknown`, `denied`), emitting typed `D1`–`D4`/`D12` discrepancy codes and blocking ghost claims before they reach the user.
 
@@ -39,7 +39,7 @@ Stop false assistant action claims in real time by adding a deterministic outbou
 
 | File | Change |
 | --- | --- |
-| `packages/agent-safety/src/ed25519-signer.ts` | (new) `ed25519Signer()` using `node:crypto` WebCrypto / KeyObject |
+| `packages/agent-safety/src/ed25519-signer.ts` | (new) `ed25519Signer()` using Web Crypto (`crypto.subtle`, Ed25519) |
 | `packages/agent-safety/src/receipt-chain.ts` | (new) 7-hop SHA-256 hash-chained receipt builder and offline verifier |
 | `packages/agent-safety/src/index.ts` | Export `ed25519Signer` and `ReceiptChain` helpers |
 | `packages/agent-safety/test/receipt-chain.test.ts` | (new) Ed25519 signing, tamper detection, broken-link, and 7-hop verification tests |
