@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-12-04) |
-| Depends on | [L15c](../done/L15c-site-theme-switcher-and-highlighting.md) |
+| Depends on | L15c |
 | Size | M (a few hours) |
 
 ## Goal

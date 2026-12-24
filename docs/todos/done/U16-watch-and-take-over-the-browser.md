@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U16](../../plans/build-guides.md#u16-watch-and-take-over-the-browser-added-2026-11-19) |
 | Round / milestone | Research (added 2026-11-19) |
-| Depends on | [U15](U15-research-browser-use.md) |
+| Depends on | U15 |
 | Size | M |
 
 ## Goal

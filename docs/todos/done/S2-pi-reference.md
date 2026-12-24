@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [SDK references §4 S2](../../plans/sdk-references.md#s2-pi-done) |
 | Round / milestone | Round S (SDK references), M1 |
-| Depends on | [S1](../done/S1-claude-reference.md) |
+| Depends on | S1 |
 | Size | L |
 
 ## Goal

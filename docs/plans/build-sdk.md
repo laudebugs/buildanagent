@@ -114,7 +114,7 @@ Each decision answers one open decision in [guide §12][g12], in the same order,
 
 **Note (2026-11-18).** `ephemeralSigner()` cannot resume a pause on any serverless host, because an isolate or function may be recycled between the pause and its resume. The SDK's docs say so; hosts on Cloudflare, AWS or Vercel pass `hmacSigner()` over a persistent `KeyStore` ([ADR 0035](../decisions/0035-read-only-key-store.md); [portable agents report](../research/deployment/portable-agents.md#the-sdk-travels-the-harness-is-bound-to-one-host-in-six-places)).
 
-**Revision (plan review 2, 2026-11-19).** [ADR 0043](../decisions/0043-standalone-safety-core.md) (accepted) moves this decision's code into `@buildanagent/agent-safety` without changing its rules, fields or shapes. The package defines the `ApprovalSigner` interface, the signers `hmacSigner()` and `ephemeralSigner()`, `canonicalInputHash()`, and the `SignedPendingRequest` and `Resolution` types. [E1](../todos/done/E1-safety-core-outcomes.md) builds the hash and [E3](../todos/done/E3-signed-approvals-third-party.md) the rest. The SDK re-exports all of them, so callers keep the import paths in §3.3, and B15 imports them instead of defining them. ADR 0043 does not list `SignedPendingRequest` and `Resolution`; the owner confirmed on 2026-11-19 that the package owns them too ([plan review 2 §6](reviews/plan-review-2.md#6-eleven-owner-actions-are-still-open-and-only-one-a-test-project-for-n50-touches-waves-15), action 2).
+**Revision (plan review 2, 2026-11-19).** [ADR 0043](../decisions/0043-standalone-safety-core.md) (accepted) moves this decision's code into `@buildanagent/agent-safety` without changing its rules, fields or shapes. The package defines the `ApprovalSigner` interface, the signers `hmacSigner()` and `ephemeralSigner()`, `canonicalInputHash()`, and the `SignedPendingRequest` and `Resolution` types. `E1` builds the hash and `E3` the rest. The SDK re-exports all of them, so callers keep the import paths in §3.3, and B15 imports them instead of defining them. ADR 0043 does not list `SignedPendingRequest` and `Resolution`; the owner confirmed on 2026-11-19 that the package owns them too ([plan review 2 §6](reviews/plan-review-2.md#6-eleven-owner-actions-are-still-open-and-only-one-a-test-project-for-n50-touches-waves-15), action 2).
 
 ### D6. Our six moment-named interceptors, with run-level hooks as observers
 
@@ -154,7 +154,7 @@ Each decision answers one open decision in [guide §12][g12], in the same order,
 
 **Choice: before each call.** The loop projects the next call's cost: the input estimate times the model's input rate, plus `maxOutputTokens` (the call's option, else `Model.caps.maxOutputTokens`) times the output rate. B14 exports the projection as `projectCallCost()`, so a caller that uses `Model.complete()` outside the loop, such as the harness's summary layer, applies the same formula ([harness plan, HD9][har-hd9]). If the spend plus the projection exceeds the cap, the run ends with `stopReason: "budget"` before the call. The input estimate is the previous call's reported total input plus a character-based estimate of the messages added since. Actual cost is still recorded after each call, so any remaining overshoot shows in the result.
 
-**Revision (plan review 2, 2026-11-19).** Under [ADR 0043](../decisions/0043-standalone-safety-core.md), `projectCallCost()` and the token-level `projectCost()` it calls move to `@buildanagent/gateway`, beside the catalog ([B5](../todos/done/B5-usage-cost-catalog.md)). The loop and the safety package's AI SDK guard ([E5](../todos/done/E5-pre-call-cost-guard.md)) then share one formula. B14's check imports `projectCallCost()` from the gateway, and the SDK re-exports it for the harness's summary layer.
+**Revision (plan review 2, 2026-11-19).** Under [ADR 0043](../decisions/0043-standalone-safety-core.md), `projectCallCost()` and the token-level `projectCost()` it calls move to `@buildanagent/gateway`, beside the catalog (`B5`). The loop and the safety package's AI SDK guard (`E5`) then share one formula. B14's check imports `projectCallCost()` from the gateway, and the SDK re-exports it for the harness's summary layer.
 
 **Evidence.** Claude's `maxBudgetUsd` acts only after the response that crosses it, and harness decision 18 asks for a pre-emptive check ([guide §3][g3]). The HN synthesis makes the same change, because loops cause the runaway-cost anecdotes ([HN §4.1][hn41]). Inspect checks cost limits at each `generate()`, which matches the pre-emptive rule ([harness guide §10][hg10]). The guide's settling test measures overshoot on our longest recorded runs. We have none yet, so B14 instead asserts a bound with the scripted model: with the pre-emptive check, the overshoot is at most the error of one call's projection, and a post-response check would overshoot by a full call. N39 reruns the measurement on recorded runs.
 
@@ -230,7 +230,7 @@ packages/
     src/                        outcomes, canonicalInputHash (E1); effect identity (E2); signers, pending record (E3)
 ```
 
-**Dependencies.** The gateway has no runtime dependencies, and it uses `fetch`, Web Streams and Web Crypto from Node 22. Nothing in the gateway names an SDK type, so the dependency runs one way: `Context`, which holds the `SignedPendingRequest` the SDK re-exports, lives in `@buildanagent/sdk`, and the gateway's own request shape is `ModelContext`. The safety package depends only on the gateway, and its root export imports no third-party SDK ([E1](../todos/done/E1-safety-core-outcomes.md)). The owner has yet to confirm that ADR 0043's "depends only on the gateway" means the root export, with adapters in subpaths ([plan review 2 §6](reviews/plan-review-2.md#6-eleven-owner-actions-are-still-open-and-only-one-a-test-project-for-n50-touches-waves-15)). The SDK depends on the gateway and on `@buildanagent/agent-safety` (both `workspace:*`, the safety package through its root export only), on `@earendil-works/pi-schema` 1.5.2 (D7) and on `@standard-schema/spec` 1.1.0 for types, which the lockfile already holds. The OTel observer accepts a structural `Tracer` interface, so `@opentelemetry/api` is not a runtime dependency; its tests use `@opentelemetry/sdk-trace` 2.12.1 as an exact-pinned dev dependency. That version is already in the lockfile, because `@opentelemetry/exporter-trace-otlp-http` 0.223.2 depends on it. *(Revision, plan review 2, 2026-11-19: the plan first named `@opentelemetry/sdk-trace-base` 2.12.0. As of November 2026, npm marks every `sdk-trace-base` release except 2.12.1 deprecated in favour of `sdk-trace`, including 2.12.0, the `latest` tag; 2.12.1 is a wrapper that itself depends on `sdk-trace` 2.12.1.)* Every new pin follows [AGENTS.md "Versions"](../../AGENTS.md#coding-standards): an exact version at least a week old, or the latest fixed release when an advisory applies. *(Revision, B10, 2026-11-19: until `@buildanagent/agent-safety` is published, the SDK cannot depend on it, so it carries byte-identical copies of the package's outcome files in `packages/sdk/src/vendor/agent-safety/`, checked by a drift test. The SDK switches to the root export once the package publishes.)*
+**Dependencies.** The gateway has no runtime dependencies, and it uses `fetch`, Web Streams and Web Crypto from Node 22. Nothing in the gateway names an SDK type, so the dependency runs one way: `Context`, which holds the `SignedPendingRequest` the SDK re-exports, lives in `@buildanagent/sdk`, and the gateway's own request shape is `ModelContext`. The safety package depends only on the gateway, and its root export imports no third-party SDK (`E1`). The owner has yet to confirm that ADR 0043's "depends only on the gateway" means the root export, with adapters in subpaths ([plan review 2 §6](reviews/plan-review-2.md#6-eleven-owner-actions-are-still-open-and-only-one-a-test-project-for-n50-touches-waves-15)). The SDK depends on the gateway and on `@buildanagent/agent-safety` (both `workspace:*`, the safety package through its root export only), on `@earendil-works/pi-schema` 1.5.2 (D7) and on `@standard-schema/spec` 1.1.0 for types, which the lockfile already holds. The OTel observer accepts a structural `Tracer` interface, so `@opentelemetry/api` is not a runtime dependency; its tests use `@opentelemetry/sdk-trace` 2.12.1 as an exact-pinned dev dependency. That version is already in the lockfile, because `@opentelemetry/exporter-trace-otlp-http` 0.223.2 depends on it. *(Revision, plan review 2, 2026-11-19: the plan first named `@opentelemetry/sdk-trace-base` 2.12.0. As of November 2026, npm marks every `sdk-trace-base` release except 2.12.1 deprecated in favour of `sdk-trace`, including 2.12.0, the `latest` tag; 2.12.1 is a wrapper that itself depends on `sdk-trace` 2.12.1.)* Every new pin follows [AGENTS.md "Versions"](../../AGENTS.md#coding-standards): an exact version at least a week old, or the latest fixed release when an advisory applies. *(Revision, B10, 2026-11-19: until `@buildanagent/agent-safety` is published, the SDK cannot depend on it, so it carries byte-identical copies of the package's outcome files in `packages/sdk/src/vendor/agent-safety/`, checked by a drift test. The SDK switches to the root export once the package publishes.)*
 
 **Tooling.** Both packages are ESM, extend `tsconfig.base.json`, and run tests with Vitest (`vitest run`). *Revised 2026-11-19 by [ADR 0046](../decisions/0046-vitest-test-runner.md): the plan first chose `node:test` through tsx, so that no test framework was added; Vitest replaced it so that the same suites can run inside workerd through Cloudflare's Vitest plugin.* Each package's `typecheck` script runs `tsc -p`, and its `test` script runs its tests, so the root `pnpm typecheck` and `pnpm test` pick them up unchanged. Biome already covers `packages/`. `noExplicitAny` stays on there, because it is off only in `verify/*/examples`.
 
@@ -547,58 +547,58 @@ declare function recordPairs(model: Model, stamp: RecordingStamp): { model: Mode
 declare function replayPairs(pairs: RecordedPair[]): ScriptedModel;   // rejects expired or mismatched stamps
 ```
 
-**Revision (B11, 2026-11-19).** B11 builds the loop with these departures from the sketch above, each recorded in [its outcome](../todos/done/B11-loop-core.md#outcome):
+**Revision (B11, 2026-11-19).** B11 builds the loop with these departures from the sketch above, each recorded in its outcome (`B11`):
 - `Context` has no `pending` yet, and `RunResult` has no `budget`, `no_progress` or pause variants yet, because `SignedPendingRequest`, the budget and progress detection arrive with B14 and B15. The `error` variant is its own member, whose `error` is required.
 - `ResultBase.messages` holds only the messages a run added; `context.messages` holds the whole conversation.
 - `AgentEvent` declares only the types the loop emits: `hook_error`, `context_transformed`, `approval_request`, `steer_applied` and `raw` join it with the todos that emit them; B11c added `raw`. `warning.code` is `"max_steps" | "model_warning"`, the second carrying a gateway `warning`. `model_call_start.request` is a `ModelCallRequest` (model, context, options), because the loop can't see the gateway's per-attempt `RequestDump`.
 - `RunOptions` holds `model`, `tools`, `output`, `maxSteps`, `signal`, `modelOptions`, `clock` and `idGenerator`; the other options arrive with their todos. `Run` has `id`, `result`, `abort()` and iteration, and B13 and B16 add `on()`, `steer()` and `followUp()`.
 - `RunStoppedError` and `UnexpectedModelCallError` extend `SdkError`, and the gateway's `StreamContractError` and `ModelRequestsDisabledError` extend `GatewayError`, so each package keeps one error class ([typescript.md](../guidelines/typescript.md#each-package-has-one-error-class-with-a-typed-code)).
 
-**Revision (B12, 2026-11-19).** B12 adds two things to the sketch: `annotations: { readOnlyHint }` on `ToolDefinition`, which gives the sketch's `readOnlyHint` a home, and the `not_run` failure reason `sibling_failed`. A step's calls start together and their results are appended in model order; see [its outcome](../todos/done/B12-parallel-tools.md#outcome).
+**Revision (B12, 2026-11-19).** B12 adds two things to the sketch: `annotations: { readOnlyHint }` on `ToolDefinition`, which gives the sketch's `readOnlyHint` a home, and the `not_run` failure reason `sibling_failed`. A step's calls start together and their results are appended in model order; see its outcome (`B12`).
 
-**Revision (B13, 2026-11-19).** B13 adds the interceptors and observers with these departures from the sketch above, each recorded in [its outcome](../todos/done/B13-interceptors-observers.md#outcome):
+**Revision (B13, 2026-11-19).** B13 adds the interceptors and observers with these departures from the sketch above, each recorded in its outcome (`B13`):
 - `onFailure` covers all six interceptors and defaults to `fail_closed`: a gate denies, `afterToolCall` withholds the result, and the others end the run with `error.kind: "hook"`. `RunResult` gains `no_progress` with a required `reason`, and `RunError.kind` gains `"hook"`.
 - `activeTools` is the complete list of tools a request sends, for that call only. `afterToolCall` takes a patch without `outcome`. Until B15, `ask` blocks the call like `deny`.
 - `composeInterceptors()` joins interceptor objects, and `Interceptors` hooks may be plain or `async`. Each observer has its own queue, and the run waits for the queues before `agent_settled` and before it settles, for at most `observerTimeoutMs` each time.
 - `SdkError` gains the codes `invalid_hook_result` and `hook_failed`, and the loop starts one microtask after `run()` so `run.on()` sees every event but `run_start`.
 
-**Revision (B14, 2026-11-19).** B14 adds the three guards with these departures from the sketch above, each recorded in [its outcome](../todos/done/B14-budget-progress.md#outcome):
+**Revision (B14, 2026-11-19).** B14 adds the three guards with these departures from the sketch above, each recorded in its outcome (`B14`):
 - `RunResult` gains `budget` (with `reason`, `budgetUsd`, `spentUsd` and `projectedUsd`), and `RunError.kind` gains `"unknown_price"`. `RunOptions` gains `budgetUsd`, `progress` (`{ maxIdenticalFailures: 3, maxSameKeyCalls: 5 }` or `false`), `depth` and `maxDepth` (default 2); `ToolDefinition` gains `progressKey()`.
 - The progress policy is a `shouldStop` interceptor that `run()` joins after the caller's own, so a caller's `{ continue }` cannot keep a stuck run going. It hashes inputs with the SDK's vendored copy of `canonicalInputHash()`.
 - `run()` throws `SdkError` code `max_depth_exceeded` for a run whose `depth` is above `maxDepth`, and `nestedRunDepth(ctx)` builds a child run's options.
 
-**Revision (B16, 2026-11-19).** B16 adds steering with these choices, each recorded in [its outcome](../todos/done/B16-steering.md#outcome):
+**Revision (B16, 2026-11-19).** B16 adds steering with these choices, each recorded in its outcome (`B16`):
 - `Run` gains `steer()` and `followUp()`, and `AgentEvent` gains `steer_applied`. A steer is applied at the start of the next step, before its model call. A follow-up is applied only when the model has answered without a tool call; a waiting steer goes first. The extra call counts against `maxSteps`.
 - A receipt rejects with `SdkError` code `undelivered_message` when the run ends before the message is applied. `receipt.id` is `<runId>:message-<n>`.
 
-**Revision (B17, 2026-11-19).** B17 adds the OTel observer with these choices, each recorded in [its outcome](../todos/done/B17-otel-observer.md#outcome):
+**Revision (B17, 2026-11-19).** B17 adds the OTel observer with these choices, each recorded in its outcome (`B17`):
 - `TracerLike.startSpan` takes a third `context` argument and a span `kind`, and `SpanLike` gains an optional `setStatus`, so a real OpenTelemetry `Tracer` fits without a wrapper. The observer gets the trace context through `parentContext` and a required `childContext`, not from ambient storage, so its model and tool spans always join the run's trace.
 - `endRun(runId, error)` ends the spans of a run whose `result` rejected, because such a run sends no `run_end`.
 - The run, model-call and tool spans follow the in-process conventions of [the fact-check log](reviews/fact-check-otel-observer.md), rows B17-2 to B17-4.
 
-**Revision (B15, 2026-11-19).** B15 adds signed pauses with these choices, each recorded in [its outcome](../todos/done/B15-signed-pauses.md#outcome):
+**Revision (B15, 2026-11-19).** B15 adds signed pauses with these choices, each recorded in its outcome (`B15`):
 - `RunResult` gains `AwaitingApprovalResult` (`stopReason: "awaiting_approval"`, `pending`), `Context` gains `pending`, and `AgentEvent` gains `approval_request`, which follows the paused call's `tool_call_start`; the paused call gets no tool result and no `tool_call_end`. The step's other calls run or are denied as usual, and a pause wins over a finished answer in the same step.
 - `RunOptions` gains `signer` (default `ephemeralSigner()`). Request ids come from `idGenerator`; a request whose id repeats, or whose signing throws, blocks its call with a `hook_error` whose `hook` is `signer` and whose text holds only the safety package's error code.
 - `createPendingRequest(fields, signer, options?)` takes an optional third argument, the safety package's `SignPendingOptions`, so a caller can fix the id and time. Its fields add an unsigned `reason`. The SDK also re-exports `SafetyError`, `isSafetyError()`, `HmacSignerOptions` and `SignPendingOptions`, because the re-exported signers throw `SafetyError`.
 - The SDK vendors the safety package's `bytes.ts`, `signer.ts` and `pending.ts` beside B10's copies. Until B15b, `continueRun()` throws `invalid_run_options` for a context with pending requests.
 - The owner decided on 2026-11-19 to keep D5's request kinds, `"approval" | "clarification"`, with no `"plan"` kind ([SG5](close-sdk-gaps.md#sg5-a-plan-approval-keeps-its-own-signature-separate-from-d5s-signed-request-kinds-accepted)).
 
-**Revision (B15b, 2026-11-19).** B15b resumes signed pauses with these choices, each recorded in [its outcome](../todos/done/B15b-continue-run.md#outcome):
+**Revision (B15b, 2026-11-19).** B15b resumes signed pauses with these choices, each recorded in its outcome (`B15b`):
 - `continueRun(context, options)` takes `ContinueOptions`, which add `resolutions` and `recheck` (the safety package's `Recheck`) to `RunOptions`. Before the first model call it verifies each waiting call's stored request against the transcript's call and the input in `context.pendingInputs`. A verified `allow` runs the call once with the signed input and without `beforeToolCall`, after `recheck` allows it. A `deny` or an `answer` becomes a tool result, and an unnamed request still waits. A request or resolution that fails a check runs nothing and emits the new `resolution_rejected` event. The call then asks again with a new request, through the gate but never running. Settling requests is not a step.
 - The owner decided on 2026-11-19 that `continueRun()` refuses, with `invalid_run_options`, a context whose last assistant message has a call with no result and no matching pending request, so a lost pause record fails loudly instead of reaching the model as "No result was recorded".
 - The clarification pause is the sketch's `clarification_requested` variant, `ClarificationRequestedResult`; a step that also paused an approval ends `awaiting_approval` with both requests. `approval_request` reports both kinds, as the sketch says.
 - `blockingApprovals(handler)` returns an `Interceptors` object that carries its handler outside the six hooks, and `composeInterceptors()` passes it on. Its handler also receives the signed input and the run's signal.
 - Single use across processes stays the host's store's job; within one `continueRun()`, two resolutions for one request are refused as `replayed`.
 
-**Revision (B18, 2026-11-19).** B18 finishes both `testing` exports with these departures from the sketch above, each recorded in [its outcome](../todos/done/B18-testing-export.md#outcome):
+**Revision (B18, 2026-11-19).** B18 finishes both `testing` exports with these departures from the sketch above, each recorded in its outcome (`B18`):
 - `recordPairs(model, options)` takes `RecordOptions` (`providerVersion`, `expiresAt` and an optional `clock`) rather than a whole `RecordingStamp`, and fills in the SDK version and the model's API, provider, id and caps itself. It returns a `Recorder` with `model` and `pairs()`. A `RecordedPair` holds the stamp, the normalised request and a `StreamScript`: every event the call streamed except `retry` events, which `ScriptedModel` now plays back exactly. The recorder leaves out every property named like a credential header or an API key, at any depth.
 - `replayPairs(pairs, options?)` returns a `ReplayModel`, a `ScriptedModel` subclass with `modelId`. It throws `RecordingError` (codes `invalid_recording`, `recording_expired` and `recording_mismatch`, added to `SdkErrorCode`) for an expired recording, pairs whose stamps differ, a stamp that differs from `options.expect`, or an SDK from another release line. A call whose request differs from the recorded one fails, and `assertComplete()` rethrows it.
 - `autoResponder()` always keeps the default deny list, and `denyTools` adds to it. `synthesizeInput()` is exported beside it. `scriptedApprovals()` takes answers whose `requestId` is optional and returns interceptors with `requests` and `assertComplete()`; `scriptedMcpServer()` is the MCP double. `testSigner()` and `TEST_KEY_ID` come from a vendored copy of the safety package's `test-signer.ts`, which its `testing` subpath re-exports.
 - `startMockServer()` also takes `host` and `port`, accepts only 127.0.0.0/8 and `::1`, and returns `requests` and a mock-marked `transport` that reaches only the server. It is a Node-only file of the gateway's testing export, which imports `node:http` when a server starts. The gateway also exports `CREDENTIAL_HEADERS`, `REDACTED`, `isCredentialName()`, `redactHeaders()`, `redactUrl()` and `stripCredentials()`.
 
-**Revision (B19b, 2026-11-20).** The SDK also re-exports the safety package's `verifyResolution()`, with its `ResolutionCheck`, `VerifyResolutionOptions` and `PendingCall` types. A caller of `createPendingRequest()` needs it to check a person's answer before the call runs, and the reference loop checks stored requests with it, as `continueRun()` does ([B19b's outcome](../todos/done/B19b-reference-loop.md#outcome)).
+**Revision (B19b, 2026-11-20).** The SDK also re-exports the safety package's `verifyResolution()`, with its `ResolutionCheck`, `VerifyResolutionOptions` and `PendingCall` types. A caller of `createPendingRequest()` needs it to check a person's answer before the call runs, and the reference loop checks stored requests with it, as `continueRun()` does (`B19b`'s outcome).
 
-**Revision (B11b, 2026-11-20).** B11b adds turn-level retries with these choices, each recorded in [its outcome](../todos/done/B11b-turn-retries.md#outcome). The owner decided the first two on 2026-11-19.
+**Revision (B11b, 2026-11-20).** B11b adds turn-level retries with these choices, each recorded in its outcome (`B11b`). The owner decided the first two on 2026-11-19.
 - `RunOptions` gains `turnRetries` (default 0, so the run ends `error` on the first failure as before; `3` retries as Pi does), `turnRetryDelayMs` (default 2000, doubling per retry of a streak, capped at 60 s, or the failure's `retryAfterMs` when longer) and `sleep`, shaped like the gateway's `Sleep`. Only `retryable` failures retry, and one whose `retryAfterMs` is over the gateway's 60 s cap is final.
 - A turn retry counts against `maxSteps`, so `maxSteps` still bounds the worst case. A run that `maxSteps` stops mid-streak ends `max_steps`, with the last failed message in its transcript; a first failure on the last step ends `error`.
 - A failed attempt ends with `model_call_end` carrying the failed message, because its usage is real. A `retry` event with `layer: "turn"` then marks that message superseded; after the wait, the failed attempt's `step_end` and the retry's own `step_start` follow. The message never enters `result.context.messages`, `afterModelCall` does not see it, and its usage and cost go into the result and the budget. A UI discards the failed call's streamed deltas when the `retry` event arrives.
@@ -634,45 +634,45 @@ The guide says to start with the gateway and the test model, because every other
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B1](../todos/done/B1-sdk-workspace-scaffold.md) | Scaffold `packages/gateway` and `packages/sdk` in the workspace | P4 | S |
-| [B2](../todos/done/B2-gateway-core-types.md) | Gateway core types, the v1 model spec, the stream contract and `complete()` | B1 | M |
-| [B3](../todos/done/B3-scripted-model.md) | `ScriptedModel`, chunked streams, determinism options and `allowModelRequests` | B2 | M |
-| [B4](../todos/done/B4-gateway-runtime.md) | Gateway runtime: `createModel`, retries, middleware, `onPayload` and the request dump | B3 | M |
-| [B5](../todos/done/B5-usage-cost-catalog.md) | Usage, the cost catalog and fold, and the caching policy | B4 | M |
+| `B1` | Scaffold `packages/gateway` and `packages/sdk` in the workspace | P4 | S |
+| `B2` | Gateway core types, the v1 model spec, the stream contract and `complete()` | B1 | M |
+| `B3` | `ScriptedModel`, chunked streams, determinism options and `allowModelRequests` | B2 | M |
+| `B4` | Gateway runtime: `createModel`, retries, middleware, `onPayload` and the request dump | B3 | M |
+| `B5` | Usage, the cost catalog and fold, and the caching policy | B4 | M |
 
 ### 4.2 Stage 2 adds the two wire adapters and the replay pass between them
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B6](../todos/done/B6-transform-messages.md) | The cross-provider `transformMessages` pass | B3 | M |
-| [B7](../todos/done/B7-tool-name-table.md) | Per-provider tool-name table and the canonical name rule | B1 | S |
-| [B8](../todos/done/B8-anthropic-adapter.md) | Anthropic Messages adapter and its mock transport | B5, B6, B7 | L |
-| [B9](../todos/done/B9-openai-chat-adapter.md) | OpenAI-compatible Chat Completions adapter and its mock transport | B5, B6, B7 | L |
+| `B6` | The cross-provider `transformMessages` pass | B3 | M |
+| `B7` | Per-provider tool-name table and the canonical name rule | B1 | S |
+| `B8` | Anthropic Messages adapter and its mock transport | B5, B6, B7 | L |
+| `B9` | OpenAI-compatible Chat Completions adapter and its mock transport | B5, B6, B7 | L |
 
 ### 4.3 Stage 3 builds the loop, its tools, hooks, budget and signed pauses
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B10](../todos/done/B10-tool-runtime.md) | Tool definitions, the validation pipeline and the validator check (D7) | B3, B7, E1 | M |
-| [B11](../todos/done/B11-loop-core.md) | Loop core: `run`, the closed event union, stop reasons, aborts and `runOrThrow` | B4, B10 | L |
-| [B11b](../todos/done/B11b-turn-retries.md) | Turn-level retries: the loop retries a retryable error that ends a turn (added 2026-11-19, a B11 follow-up) | B11 | M |
-| [B11c](../todos/done/B11c-raw-provider-events.md) | Raw provider events: `includeRaw` and the `raw` event, from the adapters up to the loop (added 2026-11-19, a B11 follow-up) | B11, B4, B8, B9 | L |
-| [B12](../todos/done/B12-parallel-tools.md) | Parallel tool scheduling, per-resource serialisation and sibling cancellation | B11 | M |
-| [B13](../todos/done/B13-interceptors-observers.md) | The six interceptors and observers | B11 | M |
-| [B14](../todos/done/B14-budget-progress.md) | Pre-emptive USD budget, progress detection and the depth cap | B5, B13, E1 | M |
-| [B15](../todos/done/B15-signed-pauses.md) | Signed pauses in the loop on the safety package's signers, and `createPendingRequest` | B13, E3 | M |
-| [B15b](../todos/done/B15b-continue-run.md) | `continueRun`, `blockingApprovals()` and the clarification pause | B15 | M |
-| [B16](../todos/done/B16-steering.md) | Steering and follow-up with delivery receipts | B11 | S |
+| `B10` | Tool definitions, the validation pipeline and the validator check (D7) | B3, B7, E1 | M |
+| `B11` | Loop core: `run`, the closed event union, stop reasons, aborts and `runOrThrow` | B4, B10 | L |
+| `B11b` | Turn-level retries: the loop retries a retryable error that ends a turn (added 2026-11-19, a B11 follow-up) | B11 | M |
+| `B11c` | Raw provider events: `includeRaw` and the `raw` event, from the adapters up to the loop (added 2026-11-19, a B11 follow-up) | B11, B4, B8, B9 | L |
+| `B12` | Parallel tool scheduling, per-resource serialisation and sibling cancellation | B11 | M |
+| `B13` | The six interceptors and observers | B11 | M |
+| `B14` | Pre-emptive USD budget, progress detection and the depth cap | B5, B13, E1 | M |
+| `B15` | Signed pauses in the loop on the safety package's signers, and `createPendingRequest` | B13, E3 | M |
+| `B15b` | `continueRun`, `blockingApprovals()` and the clarification pause | B15 | M |
+| `B16` | Steering and follow-up with delivery receipts | B11 | S |
 
 ### 4.4 Stage 4 ships telemetry, the testing exports, the capstone and the docs checks
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B17](../todos/done/B17-otel-observer.md) | OTel `gen_ai.*` observer with content off | B13, B5 | M |
-| [B18](../todos/done/B18-testing-export.md) | Complete the `testing` exports: `autoResponder`, seam doubles, record and replay, mock server | B8, B9, B15b | M |
-| [B19](../todos/done/B19-triage-capstone.md) | Triage capstone and the conformance suite | B12, B14, B15b, B16, B18 | M |
-| [B19b](../todos/done/B19b-reference-loop.md) | The readable reference loop, passing the capstone | B19 | M |
-| [B20](../todos/done/B20-versioning-docs.md) | Versioning policy, defaults hash, compiled docs, `llms.txt` and the export diffs | B17, B19 | M |
+| `B17` | OTel `gen_ai.*` observer with content off | B13, B5 | M |
+| `B18` | Complete the `testing` exports: `autoResponder`, seam doubles, record and replay, mock server | B8, B9, B15b | M |
+| `B19` | Triage capstone and the conformance suite | B12, B14, B15b, B16, B18 | M |
+| `B19b` | The readable reference loop, passing the capstone | B19 | M |
+| `B20` | Versioning policy, defaults hash, compiled docs, `llms.txt` and the export diffs | B17, B19 | M |
 
 The longest dependency chain runs B1 → B2 → B3 → B4 → B11 → B13 → B15 → B15b → B18 → B19 → B20, eleven todos. B6, B7, B10 and B19b can run beside it. Round E feeds this stage: E1 ─► B10 and B14, and E3 ─► B15 ([close-sdk-gaps plan §4](close-sdk-gaps.md#4-round-e-and-its-todos)). Weighted by size, E1 → B10 (two M todos) is longer than B4 (one M todo), so E1, not B4, sits on the loop's critical path. Four todos are size L: the two adapters (B8, B9), the loop core (B11) and the raw events (B11c).
 
@@ -682,28 +682,28 @@ The fine-tuning research (U21) found that the gateway prices a tuned model corre
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B21](../todos/done/B21-catalog-tuned-model-docs.md) | Document how a tuned model gets a price: a catalog entry in a catalog that lists every model | B5 | S |
-| [B22](../todos/done/B22-catalog-retirement-date.md) | An optional retirement date on catalog entries, with a CI warning 90 days before it | B5, B21 | S |
+| `B21` | Document how a tuned model gets a price: a catalog entry in a catalog that lists every model | B5 | S |
+| `B22` | An optional retirement date on catalog entries, with a CI warning 90 days before it | B5, B21 | S |
 
 ### 4.6 Trusted app data for tools, from the book's Chapter 3 (added 2026-11-19)
 
-Chapter 3 of the book teaches that a tool reads the signed-in user from trusted context, never from an argument the model fills in, and its table shows what each SDK hands a tool beside its arguments. Writing that chapter showed that our own `ToolContext` carries nothing of the caller's as of B10, so a tool on our SDK can only close over the user ([T12's Outcome](../todos/done/T12-chapter-tools.md#outcome)). The agent guide asks for the missing piece as requirement R2, "a trusted run context that the model cannot write" ([agent guide §3][ag3]). The owner accepted the follow-up on 2026-11-19 ("yes, i accept these"). B23 needs only B10 and B11, which are done, so it can run now. B23's `app` field has landed, and the book's [T52](../todos/done/T52-chapter-tools-on-our-sdk.md) reads it as `ctx.app` in its identity tab.
+Chapter 3 of the book teaches that a tool reads the signed-in user from trusted context, never from an argument the model fills in, and its table shows what each SDK hands a tool beside its arguments. Writing that chapter showed that our own `ToolContext` carries nothing of the caller's as of B10, so a tool on our SDK can only close over the user (`T12`'s Outcome). The agent guide asks for the missing piece as requirement R2, "a trusted run context that the model cannot write" ([agent guide §3][ag3]). The owner accepted the follow-up on 2026-11-19 ("yes, i accept these"). B23 needs only B10 and B11, which are done, so it can run now. B23's `app` field has landed, and the book's `T52` reads it as `ctx.app` in its identity tab.
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B23](../todos/done/B23-tool-context-app-data.md) | Give `ToolContext` typed app data that the caller sets when a run starts and the model never sees | B10, B11 | M |
+| `B23` | Give `ToolContext` typed app data that the caller sets when a run starts and the model never sees | B10, B11 | M |
 
 ### 4.7 Five offline examples for the fast-and-slow-calls chapter (added 2026-11-28)
 
-The [model-routing report](../research/model-routing/system-1-system-2-and-model-routing.md) proposed five scripted examples for the book's `fast-and-slow-calls` chapter ([T76](../todos/done/T76-chapter-fast-and-slow-calls.md)), and the owner approved them on 2026-11-28. None needs a new SDK or gateway feature. A cascade is a `shouldStop` hook that checks the fast model's text answer and, on a failure, returns `{ continue }` with a re-ask. A `beforeModelCall` hook then returns another model from `createModel()` and the original task as `messages` for that re-ask. The slow call sends a fresh prompt, so B24's figures of 2,000 input tokens and $0.006 a call hold. B24 comes first.
+The [model-routing report](../research/model-routing/system-1-system-2-and-model-routing.md) proposed five scripted examples for the book's `fast-and-slow-calls` chapter (`T76`), and the owner approved them on 2026-11-28. None needs a new SDK or gateway feature. A cascade is a `shouldStop` hook that checks the fast model's text answer and, on a failure, returns `{ continue }` with a re-ask. A `beforeModelCall` hook then returns another model from `createModel()` and the original task as `messages` for that re-ask. The slow call sends a fresh prompt, so B24's figures of 2,000 input tokens and $0.006 a call hold. B24 comes first.
 
 | ID | Title | Depends on | Size |
 | --- | --- | --- | --- |
-| [B24](../todos/done/B24-example-cascade-with-check.md) | Example: a cascade whose check decides what the cascade costs | B5, B11, B13 | M |
-| [B25](../todos/done/B25-example-decision-gate.md) | Example: thresholds that scale with risk, over a decision-model stand-in | B10, B11, B13 | M |
-| [B26](../todos/done/B26-example-switch-or-stay.md) | Example: what a model switch costs under a per-model cache (in `packages/gateway/examples`) | B4, B5 | M |
-| [B27](../todos/done/B27-example-cost-per-solved-task.md) | Example: rank candidates by cost per solved task and call a difference noise | B5 | M |
-| [B28](../todos/done/B28-example-plan-buffer.md) | Example: a slow planner's buffer funds several fast steps, and a stuck rule takes control back | B10, B11 | M |
+| `B24` | Example: a cascade whose check decides what the cascade costs | B5, B11, B13 | M |
+| `B25` | Example: thresholds that scale with risk, over a decision-model stand-in | B10, B11, B13 | M |
+| `B26` | Example: what a model switch costs under a per-model cache (in `packages/gateway/examples`) | B4, B5 | M |
+| `B27` | Example: rank candidates by cost per solved task and call a difference noise | B5 | M |
+| `B28` | Example: a slow planner's buffer funds several fast steps, and a stuck rule takes control back | B10, B11 | M |
 
 ## 5. Test strategy
 

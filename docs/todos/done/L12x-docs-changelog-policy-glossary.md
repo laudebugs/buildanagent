@@ -6,8 +6,10 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, accepted 2026-12-01) |
-| Depends on | L12c (done, a part of [L12](../ongoing/L12-docs-redesign.md)) |
+| Depends on | L12a |
 | Size | S (one sitting) |
+
+**Dependency note:** The cell first read "L12c (done, a part of L12)". L12c merged without a todo file, so the cell names L12a, which L12c depends on in L12's split table.
 
 ## Goal
 

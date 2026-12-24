@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build harness §4, Stage 4](../../plans/build-harness.md#44-stage-4-adds-the-sandbox-backends-and-the-credential-proxy) |
 | Round / milestone | Round N (build harness), M6 |
-| Depends on | [N1](../done/N1-harness-workspace-scaffold.md) |
+| Depends on | N1 |
 | Size | M |
 
 ## Goal

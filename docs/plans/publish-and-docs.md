@@ -126,7 +126,7 @@ The alphas don't count as releases here (L4b, 2026-11-19). A prerelease's tag, s
 
 ### DS5. The docs redesign (L12, proposed 2026-11-22)
 
-**Proposed on 2026-11-22; the owner answered questions 1, 3 and 5 the same day, and answered question 9b, a strict CSP, yes on 2026-11-26 ([L12](../todos/ongoing/L12-docs-redesign.md#owner-questions)).** The owner asked for `docs.buildanagent.fyi` to look like the book, with diagrams, tested examples and pages for the protocol, harness, CLI and agent-safety. A read-only study of the docs app, the book's design pipeline and the Lamina PDF practices produced this design; the Lamina practices come from the manager session's digest, as [L12](../todos/ongoing/L12-docs-redesign.md) explains.
+**Proposed on 2026-11-22; the owner answered questions 1, 3 and 5 the same day, and answered question 9b, a strict CSP, yes on 2026-11-26 (`L12`).** The owner asked for `docs.buildanagent.fyi` to look like the book, with diagrams, tested examples and pages for the protocol, harness, CLI and agent-safety. A read-only study of the docs app, the book's design pipeline and the Lamina PDF practices produced this design; the Lamina practices come from the manager session's digest, as `L12` explains.
 
 **Decision summary.** L12 is an umbrella todo with nineteen accepted sub-todos (L12a to L12s) and seven more that the owner accepted on 2026-12-01 (L12t to L12z). The docs reuse the book's tokens, fonts and figure kit by package name, split the sidebar into topics before they add the four packages' reference, draw nine figures with scripts and build every new page from tested example files. The owner chose logo 3, "the prompt", whose files the manager hands over: the header shows the mark plus the wordmark "Build An Agent docs". L12o redesigns the docs home, and L12p adds one shared header source that keeps the links and marks of the book, the docs and the site in step.
 
@@ -157,7 +157,7 @@ The docs keep Starlight's `ThemeSelect` (Auto, Light, Dark), restyled. A reader'
 | Search | Pagefind | Token styling; lower `data-pagefind-weight` on generated pages | Keep Pagefind |
 | Copy buttons | Expressive Code | Restyling | Adopt |
 | Versioning | None | A header tag, the "unreleased" banner and an `@alpha` install-line test (next section) | Adopt all three |
-| Header logo and wordmark | The `logo` option or a `SiteTitle` override | A `SiteTitle` override with the inline mark, the wordmark "Build An Agent docs" and a `favicon.svg` that sets its own colours | Logo 3 (see [L12](../todos/ongoing/L12-docs-redesign.md), Out of scope); check the favicon at 16 px |
+| Header logo and wordmark | The `logo` option or a `SiteTitle` override | A `SiteTitle` override with the inline mark, the wordmark "Build An Agent docs" and a `favicon.svg` that sets its own colours | Logo 3 (see `L12`, Out of scope); check the favicon at 16 px |
 | Diagrams | None | A figure pipeline on the book's `svgkit`: scripts in `apps/docs/figures/`, a stale-file test and a `::figure` directive that inlines the SVG and fails without alt text | Nine figures |
 | Markdown twins | None | `/<page>.md` from an endpoint that resolves `file=` fences, `llms.txt`, `llms-full.txt` and a test | Adopt |
 | Strict CSP | None | `apps/docs/public/_headers` with script hashes and a test that rebuilds and compares them | Adopted in L12m after the owner agreed on 2026-11-26, except that code colours stay as `style=` attributes |
@@ -165,13 +165,13 @@ The docs keep Starlight's `ThemeSelect` (Auto, Light, Dark), restyled. A reader'
 
 #### The versioning design
 
-DS4 stays as accepted: `main` deploys `docs.buildanagent.fyi` until the first stable release, and from then on `main` deploys `next.docs.buildanagent.fyi`. `docs-deploy.yml` builds `main` once and deploys that one build to either host, so the build cannot know which host it will serve. The "Unreleased docs for `main`" banner is therefore a small script that shows it when `location.hostname` begins with `next.`, not a build flag. Without JavaScript the `next.` site shows no banner, so human readers get no warning; search engines are still kept out, because `site-stage-dist.mjs` already sends `X-Robots-Tag: noindex`. The header's version tag is read at build time from the shared package version. A test fails when an install line omits `@alpha`. A "Docs for main" link stands in for a switcher, which waits until old releases are archived. The owner decided on 2026-11-22 that the first stable release, and so the switch, waits until the harness work is finished, which is paused; see the risks in [L12](../todos/ongoing/L12-docs-redesign.md#risks-and-open-questions).
+DS4 stays as accepted: `main` deploys `docs.buildanagent.fyi` until the first stable release, and from then on `main` deploys `next.docs.buildanagent.fyi`. `docs-deploy.yml` builds `main` once and deploys that one build to either host, so the build cannot know which host it will serve. The "Unreleased docs for `main`" banner is therefore a small script that shows it when `location.hostname` begins with `next.`, not a build flag. Without JavaScript the `next.` site shows no banner, so human readers get no warning; search engines are still kept out, because `site-stage-dist.mjs` already sends `X-Robots-Tag: noindex`. The header's version tag is read at build time from the shared package version. A test fails when an install line omits `@alpha`. A "Docs for main" link stands in for a switcher, which waits until old releases are archived. The owner decided on 2026-11-22 that the first stable release, and so the switch, waits until the harness work is finished, which is paused; see the risks in `L12`.
 
 #### The sub-todos and the owner's questions
 
-The sub-todos, with their dependencies, sizes and models, are in the table in [L12](../todos/ongoing/L12-docs-redesign.md): sixteen at first (L12a to L12p), and nineteen since L12q, L12r and L12s were added. All seven that the owner accepted on 2026-12-01, L12t to L12z, are done. [L12's owner questions](../todos/ongoing/L12-docs-redesign.md#owner-questions) hold the answers and the defaults the sub-todos assume: nine questions at first, and ten since 2026-11-25.
+The sub-todos, with their dependencies, sizes and models, are in the table in `L12`: sixteen at first (L12a to L12p), and nineteen since L12q, L12r and L12s were added. All seven that the owner accepted on 2026-12-01, L12t to L12z, are done. `L12`'s owner questions hold the answers and the defaults the sub-todos assume: nine questions at first, and ten since 2026-11-25.
 
-**Note of 2026-11-25: a direct read of Lamina PDF widened the comparison and proposed seven more sub-todos.** A second study read the Lamina PDF repository itself, at `db8e3b0`, where the first judged a ten-item digest. [L12's comparison](../todos/ongoing/L12-docs-redesign.md#the-lamina-pdf-comparison) now marks each Lamina practice adopted, partly adopted, deferred or rejected, and names where it lives in this repository. The same read amended the five sub-todos that have not started (L12g, L12h, L12i, L12j and L12m) and proposed seven new ones, L12t to L12z, which L12's split table describes. The owner [accepted all seven on 2026-12-01](../todos/ongoing/L12-docs-redesign.md#seven-sub-todos-were-proposed-on-2026-11-25-and-the-owner-accepted-them-on-2026-12-01) and asked for them one at a time. The same read added owner question 10, on a "which SDK should I use" page. One more proposal sits outside L12: [X5](../todos/done/X5-repository-link-check.md), a check of the repository's relative links, done.
+**Note of 2026-11-25: a direct read of Lamina PDF widened the comparison and proposed seven more sub-todos.** A second study read the Lamina PDF repository itself, at `db8e3b0`, where the first judged a ten-item digest. `L12`'s comparison now marks each Lamina practice adopted, partly adopted, deferred or rejected, and names where it lives in this repository. The same read amended the five sub-todos that have not started (L12g, L12h, L12i, L12j and L12m) and proposed seven new ones, L12t to L12z, which L12's split table describes. The owner accepted all seven on 2026-12-01 (`L12`) and asked for them one at a time. The same read added owner question 10, on a "which SDK should I use" page. One more proposal sits outside L12: `X5`, a check of the repository's relative links, done.
 
 #### One shared header source (L12p)
 
@@ -201,41 +201,41 @@ Round L runs beside Round B. L9 to L11 (added 2026-11-22) extend it to the proto
 
 | Todo | What it delivers | Depends on | Size |
 | --- | --- | --- | --- |
-| [L1](../todos/done/L1-build-dist-packages.md) | `tsc` builds `dist/` for both packages, with `types`-first exports and a `source` condition | Q1 | M |
-| [L2](../todos/done/L2-changesets.md) | Changesets config, a fixed group, and a CI check for missing changesets, switched on in L4b | L1 | S |
-| [L3](../todos/done/L3-release-workflow.md) | `release.yml`: trusted publishing with provenance and the "Version packages" pull request, switched on in L4b | L2 | M |
-| [L4a](../todos/done/L4a-bootstrap-and-trusted-publishers.md) | Drop `private`, and check that the placeholders and dist-tags are as PB2 records | B4, B8, L3 | S |
-| [L4b](../todos/done/L4b-release-0-1-0.md) | Add the trusted publishers, publish 0.1.0-alpha.0 through trusted publishing, publish an alpha on every package change, switch on the changeset gate | L4a | S |
-| [L5](../todos/done/L5-docs-app.md) | `apps/docs` on Starlight, with the docs structure and the first pages | B3 | M |
-| [L6](../todos/done/L6-api-reference.md) | The API reference from TSDoc, and TypeDoc's undocumented-export check | L1, L5 | M |
-| [L7](../todos/done/L7-website-app.md) | `apps/site`, the website for `buildanagent.fyi` | None | S |
-| [L8](../todos/done/L8-cloudflare-deploys.md) | Deploy workflows for both sites, with per-PR Previews | L5, L7 | M |
-| [L9](../todos/done/L9-publish-protocol-harness-cli-decision.md) | The decision to publish the protocol, harness, CLI and agent-safety: ADR 0058, PB4, and todos L10 and L11 | None | S |
-| [L10](../todos/done/L10-make-protocol-harness-cli-publishable.md) | Make the four packages publishable while they stay private: built `dist/`, docs checks, pack tests, the fixed group | L9 | L |
-| [L11](../todos/done/L11-bootstrap-and-release-protocol-harness-cli.md) | Drop `private`, hand the owner the new `release.yml`, and publish the four together through trusted publishing | L9, L10, N29, N30 | M |
-| [L12](../todos/ongoing/L12-docs-redesign.md) | Redesign `apps/docs` to match the book's theme, with diagrams, tested examples and the harness packages' pages | L5, L6, L8 | L |
-| [L12n](../todos/done/L12n-docs-writing-diagrams-callouts-tabs.md) | The diagram, callout and tab rules in `docs-writing.md`, first piece of the L12 docs redesign | None | S |
-| [L12a](../todos/done/L12a-docs-theme-foundation.md) | The docs app takes the book's theme: generated tokens, shared fonts, a Starlight mapping and contrast tests, first build step of the L12 docs redesign | None | M |
-| [L12d](../todos/done/L12d-docs-figure-pipeline.md) | The docs figure pipeline on the book's `svgkit`, with the `package-map` and `run-loop` figures | L12a | M |
-| [L12f](../todos/done/L12f-docs-api-reference-four-packages.md) | Generated API reference for `agent-safety`, `protocol`, `harness` and `cli`, with `sidebar: "modules"` on `harness` and six-package measurements | L12c | S to M |
-| [L12g](../todos/done/L12g-docs-protocol-cli-pages.md) | The protocol and CLI pages, a quick start for each, figure 9 and CLI transcripts that a test re-runs | L12d, L12f | M |
-| [L12g1](../todos/done/L12g1-cli-reports-harness-version.md) | The CLI reports the harness's real version in `initialize` and each session header, through a new `HARNESS_VERSION` export | L12g | S |
-| [L12h](../todos/done/L12h-docs-harness-pages-1.md) | The harness quick start, overview, sessions, context and tools pages, figure 7 and a Problems and fixes page | L12g | M |
-| [L12i](../todos/done/L12i-docs-harness-pages-2.md) | The harness permissions, sandbox and credentials, server and extensions pages, figure 8 and fourteen more Problems and fixes entries | L12h | M |
-| [L12h1](../todos/done/L12h1-harness-example-friction.md) | `memoryLock()`, `TurnResult.answer` and a registry that takes `defineTool()` results, after the owner's decisions of 2026-11-28, so the harness examples drop three workarounds | L12h | S |
-| [L12j](../todos/done/L12j-docs-agent-safety-pages.md) | The agent-safety quick start, write outcomes, signed approvals, cost cap and own-key guard pages, and a Problems and fixes page with fourteen entries | L12f | M |
-| [L12k](../todos/done/L12k-docs-fences-gateway-figures.md) | `file=` fences on the docs' inline examples, a gateway page and figures 3 to 6 | L12d | M |
-| [L12p](../todos/done/L12p-shared-header-source.md) | One shared header source (`@buildanagent/manual/site-chrome`) read by `apps/manual`, `apps/docs` and `apps/site`, with built-header tests in each app | L12b | S to M |
-| [L12q](../todos/done/L12q-docs-examples.md) | The new tested examples the docs pages need: protocol, a harness sandbox and compaction, and an agent-safety bring-your-own-key guard | L12k | M |
-| [L12r](../todos/done/L12r-docs-body-font-inter.md) | The docs' body text in Inter, with Instrument Serif kept for titles, after the owner's decision of 2026-11-24 | L12a | S |
-| [L12s](../todos/done/L12s-docs-body-font-plex.md) | The docs' body text in IBM Plex Sans in place of Inter, after the owner's decision of 2026-11-24 | L12r | S |
-| [L12m](../todos/done/L12m-docs-csp.md) | A Content Security Policy for the docs in `public/_headers`, derived from the built pages, with script hashes, an exception for `style=` attributes and a 1,900-character line limit | L12b, L12l | S to M |
-| [L13](../todos/done/L13-landing-page.md) | The landing page of `apps/site`: the owner's figure-first design with the book's tokens, a scripted figure and a fact-checked copy | L7 | L |
-| [L14](../todos/done/L14-favicons.md) | The site's favicon on the manual and the docs, with a test in each app | L13 | S |
-| [L15a](../todos/done/L15a-blog-section.md) | A blog on `apps/site` at `/blog/`, for writing about LLMs and agents: an index, a post layout and build tests | None | M |
-| [L15b](../todos/ready/L15b-article-running-an-agent-in-a-browser.md) | The blog's first article, on running an agent in a browser: five conjectures, each tested against the 2026-11-29 small-model measurements | L15a | M |
-| [L15c](../todos/done/L15c-site-theme-switcher-and-highlighting.md) | The manual's theme switcher in the site's header and the manual's syntax highlighting on the site's code blocks, shared through the manual's `exports` | L15a | M |
-| [L15d](../todos/done/L15d-site-font-switcher.md) | The manual's reading settings (typeface pairings and text size) in the site's header, mapped onto the site's type tokens and shared through the manual's `exports` | L15c | M |
+| `L1` | `tsc` builds `dist/` for both packages, with `types`-first exports and a `source` condition | Q1 | M |
+| `L2` | Changesets config, a fixed group, and a CI check for missing changesets, switched on in L4b | L1 | S |
+| `L3` | `release.yml`: trusted publishing with provenance and the "Version packages" pull request, switched on in L4b | L2 | M |
+| `L4a` | Drop `private`, and check that the placeholders and dist-tags are as PB2 records | B4, B8, L3 | S |
+| `L4b` | Add the trusted publishers, publish 0.1.0-alpha.0 through trusted publishing, publish an alpha on every package change, switch on the changeset gate | L4a | S |
+| `L5` | `apps/docs` on Starlight, with the docs structure and the first pages | B3 | M |
+| `L6` | The API reference from TSDoc, and TypeDoc's undocumented-export check | L1, L5 | M |
+| `L7` | `apps/site`, the website for `buildanagent.fyi` | None | S |
+| `L8` | Deploy workflows for both sites, with per-PR Previews | L5, L7 | M |
+| `L9` | The decision to publish the protocol, harness, CLI and agent-safety: ADR 0058, PB4, and todos L10 and L11 | None | S |
+| `L10` | Make the four packages publishable while they stay private: built `dist/`, docs checks, pack tests, the fixed group | L9 | L |
+| `L11` | Drop `private`, hand the owner the new `release.yml`, and publish the four together through trusted publishing | L9, L10, N29, N30 | M |
+| `L12` | Redesign `apps/docs` to match the book's theme, with diagrams, tested examples and the harness packages' pages | L5, L6, L8 | L |
+| `L12n` | The diagram, callout and tab rules in `docs-writing.md`, first piece of the L12 docs redesign | None | S |
+| `L12a` | The docs app takes the book's theme: generated tokens, shared fonts, a Starlight mapping and contrast tests, first build step of the L12 docs redesign | None | M |
+| `L12d` | The docs figure pipeline on the book's `svgkit`, with the `package-map` and `run-loop` figures | L12a | M |
+| `L12f` | Generated API reference for `agent-safety`, `protocol`, `harness` and `cli`, with `sidebar: "modules"` on `harness` and six-package measurements | L12c | S to M |
+| `L12g` | The protocol and CLI pages, a quick start for each, figure 9 and CLI transcripts that a test re-runs | L12d, L12f | M |
+| `L12g1` | The CLI reports the harness's real version in `initialize` and each session header, through a new `HARNESS_VERSION` export | L12g | S |
+| `L12h` | The harness quick start, overview, sessions, context and tools pages, figure 7 and a Problems and fixes page | L12g | M |
+| `L12i` | The harness permissions, sandbox and credentials, server and extensions pages, figure 8 and fourteen more Problems and fixes entries | L12h | M |
+| `L12h1` | `memoryLock()`, `TurnResult.answer` and a registry that takes `defineTool()` results, after the owner's decisions of 2026-11-28, so the harness examples drop three workarounds | L12h | S |
+| `L12j` | The agent-safety quick start, write outcomes, signed approvals, cost cap and own-key guard pages, and a Problems and fixes page with fourteen entries | L12f | M |
+| `L12k` | `file=` fences on the docs' inline examples, a gateway page and figures 3 to 6 | L12d | M |
+| `L12p` | One shared header source (`@buildanagent/manual/site-chrome`) read by `apps/manual`, `apps/docs` and `apps/site`, with built-header tests in each app | L12b | S to M |
+| `L12q` | The new tested examples the docs pages need: protocol, a harness sandbox and compaction, and an agent-safety bring-your-own-key guard | L12k | M |
+| `L12r` | The docs' body text in Inter, with Instrument Serif kept for titles, after the owner's decision of 2026-11-24 | L12a | S |
+| `L12s` | The docs' body text in IBM Plex Sans in place of Inter, after the owner's decision of 2026-11-24 | L12r | S |
+| `L12m` | A Content Security Policy for the docs in `public/_headers`, derived from the built pages, with script hashes, an exception for `style=` attributes and a 1,900-character line limit | L12b, L12l | S to M |
+| `L13` | The landing page of `apps/site`: the owner's figure-first design with the book's tokens, a scripted figure and a fact-checked copy | L7 | L |
+| `L14` | The site's favicon on the manual and the docs, with a test in each app | L13 | S |
+| `L15a` | A blog on `apps/site` at `/blog/`, for writing about LLMs and agents: an index, a post layout and build tests | None | M |
+| `L15b` | The blog's first article, on running an agent in a browser: five conjectures, each tested against the 2026-11-29 small-model measurements | L15a | M |
+| `L15c` | The manual's theme switcher in the site's header and the manual's syntax highlighting on the site's code blocks, shared through the manual's `exports` | L15a | M |
+| `L15d` | The manual's reading settings (typeface pairings and text size) in the site's header, mapped onto the site's type tokens and shared through the manual's `exports` | L15c | M |
 
 B20's README type-checking, `llms.txt`, `defaultsHash` and second export diff stay in B20; its revision moves the docs site and the first export diff here.
 

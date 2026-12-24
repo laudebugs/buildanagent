@@ -6,8 +6,10 @@
 | Status | `ready` |
 | Plan | [SDK references §4, S9](../../plans/sdk-references.md#s9-strands-agents-added-2026-11-18) |
 | Round / milestone | M2d (added 2026-11-18) |
-| Depends on | [S8b](../done/S8b-copilot-reference.md), [U10](../done/U10-strands-harness-sdk.md); start on or after 2026-11-20 |
+| Depends on | S8b, U10 |
 | Size | L (split into S9a1/S9a2 if the mirror and harness outgrow one batch) |
+
+**Dependency note:** Start on or after 2026-11-20.
 
 ## Goal
 

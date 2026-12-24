@@ -46,6 +46,11 @@ jobs:
       - run: pnpm check:duplicates
       - run: pnpm check:unused
       - run: pnpm check:ids
+      # The todo board (docs/todos/README.md): each todo's status matches its folder, every dependency exists and none
+      # forms a cycle, and no plan links into a state folder. Then the tests of the board's scripts and of the
+      # create-kanban skill; both need only Node and git.
+      - run: pnpm check:todos
+      - run: pnpm test:todos
       # Checks row ids, verdicts, row citations and totals in docs/plans/reviews/fact-check-*.md; needs no install.
       # `pnpm fact-check-logs --write` fixes a wrong totals line.
       - run: node scripts/ci/fact-check-log.mjs

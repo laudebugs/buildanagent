@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan BK8](../../plans/build-book.md#bk8-code-from-verify-now-our-own-sdk-as-its-todos-land-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T11](../done/T11-chapter-talking-to-a-model.md), [T50](T50-chapter-call-workflow-loop-on-our-sdk.md), [B4](../done/B4-gateway-runtime.md), [B5](../done/B5-usage-cost-catalog.md) |
+| Depends on | T11, T50, B4, B5 |
 | Size | M |
 
 ## Goal

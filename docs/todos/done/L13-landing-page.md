@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-11-22) |
-| Depends on | [L7](../done/L7-website-app.md) |
+| Depends on | L7 |
 | Size | L (split the figure from the page if the pull request grows past one review) |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U12](../../plans/build-guides.md#u12-agent-building-platforms-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U11](U11-research-portable-deployment-and-cloud-c.md) |
+| Depends on | U11 |
 | Size | L |
 
 ## Goal

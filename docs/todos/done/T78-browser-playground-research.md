@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan §BK9, tier 4](../../plans/build-book.md#bk9-listings-come-from-real-regions-and-become-interactive-in-three-tiers-accepted-the-mechanism-is-proposed) |
 | Round / milestone | Round T (textbook) |
-| Depends on | [T5](../done/T5-book-interactive-listings.md) |
+| Depends on | T5 |
 | Size | M |
 
 ## Goal

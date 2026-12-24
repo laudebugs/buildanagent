@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U23](../../plans/build-guides.md#u23-fold-u22-into-the-build-guides-and-the-books-todos-added-2026-11-19) |
 | Round / milestone | Research (added 2026-11-19) |
-| Depends on | [U22](../done/U22-survey-agent-research-papers.md) |
+| Depends on | U22 |
 | Size | M |
 
 ## Goal

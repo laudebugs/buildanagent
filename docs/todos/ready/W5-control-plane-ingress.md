@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build coding agent §5](../../plans/build-coding-agent.md#52-round-w-builds-the-coding-agent) |
 | Round / milestone | Round W (build the coding agent), M7 |
-| Depends on | [W4](W4-durable-object-task-runner.md) |
+| Depends on | W4 |
 | Size | M |
 
 ## Goal

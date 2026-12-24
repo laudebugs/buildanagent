@@ -11,8 +11,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { STATES, TODO_ID_SOURCE } from "../lib/todo-plans.mjs";
 
-const STATES = ["ready", "ongoing", "done"];
+/** A todo file's name starts with its ID and a hyphen; the ID is group 1. */
+const TODO_FILE_ID = new RegExp(`^(${TODO_ID_SOURCE})-`);
 
 /** The todo ids that docs/todos/<state>/ names, such as `B4`, `E2a` and `T31`. */
 export function todoIds(root) {
@@ -20,7 +22,7 @@ export function todoIds(root) {
   for (const state of STATES) {
     const dir = path.join(root, "docs", "todos", state);
     for (const name of safeList(dir)) {
-      const id = /^([A-Z]\d+[a-z]?)-/.exec(name)?.[1];
+      const id = TODO_FILE_ID.exec(name)?.[1];
       if (id !== undefined) ids.add(id);
     }
   }

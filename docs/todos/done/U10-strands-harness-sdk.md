@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U10](../../plans/build-guides.md#u10-strands-harness-sdk-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U9](U9-twelve-factor-agents.md) |
+| Depends on | U9 |
 | Size | S |
 
 ## Goal

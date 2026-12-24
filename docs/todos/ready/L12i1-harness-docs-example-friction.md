@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (found while writing the L12i harness pages) |
 | Round / milestone | Round L (publish and docs, added 2026-11-26) |
-| Depends on | [L12i](../done/L12i-docs-harness-pages-2.md) |
+| Depends on | L12i |
 | Size | S (one sitting) |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [SDK comparison §4](../../plans/sdk-comparison.md#4-todos) |
 | Round / milestone | M2d (added 2026-11-18) |
-| Depends on | [S9b](S9b-strands-reference.md) |
+| Depends on | S9b |
 | Size | M |
 
 ## Goal

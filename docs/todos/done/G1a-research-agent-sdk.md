@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4](../../plans/build-guides.md#4-research-questions) |
 | Round / milestone | Round G (build guides), M3 |
-| Depends on | [K2](../done/K2-sdk-skills.md) |
+| Depends on | K2 |
 | Size | L |
 
 ## Goal

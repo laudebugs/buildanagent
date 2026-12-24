@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build coding agent §5](../../plans/build-coding-agent.md#52-round-w-builds-the-coding-agent) |
 | Round / milestone | Round W (build the coding agent), M7 |
-| Depends on | [N38](N38-seed-suite-baseline.md), [W2](W2-coding-tool-profile.md) |
+| Depends on | N38, W2 |
 | Size | M |
 
 ## Goal
