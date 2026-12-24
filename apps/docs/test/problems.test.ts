@@ -46,7 +46,7 @@ export function rejectionCausesIn(source: string): string[] {
 
 function unionMembers(source: string, union: RegExp): string[] {
   return [...source.matchAll(union)].flatMap((match) =>
-    [...(match[1] ?? "").matchAll(/"([a-z]+(?:_[a-z]+)+)"/g)].map((m) => m[1] ?? ""),
+    [...(match[1] ?? "").matchAll(/"([a-z]+(?:_[a-z]+)+|[A-Z]+(?:_[A-Z]+)+)"/g)].map((m) => m[1] ?? ""),
   );
 }
 
