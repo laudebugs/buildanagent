@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { readLockEntries, resolveLockLogPath } from "../lib/worktree-locks.mjs";
-import { claimTodo, finishTodo, getTodoClaimStatus, parseClaimArgs } from "../todo-claim.mjs";
+import { claimTodo, finishTodo, getTodoClaimStatus, parseClaimArgs, releaseTodo } from "../todo-claim.mjs";
 import { evaluateWriteRequest, parseWriteRequestArgs, registerWorktreeOwner } from "../worktree-write-request.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -185,6 +185,60 @@ test("a claim on a todo whose Status row has extra words fails and leaves the fi
     assert.equal(readFileSync(readyPath, "utf8"), blockedTodo);
     assert.equal(existsSync(join(root, "docs", "todos", "ongoing", "T1-sample-task.md")), false);
     assert.deepEqual(readLockEntries(logPath), []);
+  });
+});
+
+test("releasing a claim moves the todo back to ready/, and another session can then claim it", () => {
+  withTempDir((root) => {
+    const logPath = initTempTodoRepo(root);
+    claimTodo({ repoDir: root, todoId: "T1", sessionId: "session-a", logPath });
+
+    const released = releaseTodo({ repoDir: root, todoId: "T1", sessionId: "session-a", logPath });
+
+    assert.match(released.toPath, /ready\/T1-sample-task\.md$/);
+    assert.match(readFileSync(released.toPath, "utf8"), /\| Status \| `ready` \|/);
+    assert.equal(getTodoClaimStatus({ repoDir: root, todoId: "T1", logPath }).holder, null);
+    const reclaimed = claimTodo({ repoDir: root, todoId: "T1", sessionId: "session-b", logPath });
+    assert.equal(reclaimed.entry.holder, "session-b");
+  });
+});
+
+test("only the holder releases a claim, and the refusal says how to release for another session", () => {
+  withTempDir((root) => {
+    const logPath = initTempTodoRepo(root);
+    claimTodo({ repoDir: root, todoId: "T1", sessionId: "session-a", logPath });
+
+    assert.throws(
+      () => releaseTodo({ repoDir: root, todoId: "T1", sessionId: "session-b", logPath }),
+      /held by "session-a", not "session-b"; pass --session "session-a"/,
+    );
+    assert.equal(getTodoClaimStatus({ repoDir: root, todoId: "T1", logPath }).holder, "session-a");
+  });
+});
+
+test("a claim whose worktree is gone is released in the lock log alone, leaving the ready/ file as it is", () => {
+  withTempDir((root) => {
+    const logPath = initTempTodoRepo(root);
+    const readyPath = join(root, "docs", "todos", "ready", "T1-sample-task.md");
+    const before = readFileSync(readyPath, "utf8");
+    // What a claim made in another worktree leaves behind once that worktree is deleted: an entry and no moved file.
+    writeFileSync(logPath, `${JSON.stringify({ type: "todo_claim", todoId: "T1", holder: "session-gone" })}\n`);
+
+    const released = releaseTodo({ repoDir: root, todoId: "T1", sessionId: "session-gone", logPath });
+
+    assert.equal(released.toPath, null);
+    assert.equal(readFileSync(readyPath, "utf8"), before);
+    assert.equal(getTodoClaimStatus({ repoDir: root, todoId: "T1", logPath }).holder, null);
+  });
+});
+
+test("releasing a todo that nobody claimed fails", () => {
+  withTempDir((root) => {
+    const logPath = initTempTodoRepo(root);
+    assert.throws(
+      () => releaseTodo({ repoDir: root, todoId: "T1", sessionId: "session-a", logPath }),
+      /has no claim to release/,
+    );
   });
 });
 

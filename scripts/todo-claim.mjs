@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Claims a todo for one session, checked against folder state, the other git worktrees and branches, and a lock log
 // that every worktree of the repository shares.
-//   node scripts/todo-claim.mjs <status|claim|finish> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]
+//   node scripts/todo-claim.mjs <status|claim|finish|release> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -265,6 +265,56 @@ export function finishTodo({ repoDir, todoId, sessionId, logPath }) {
   });
 }
 
+/**
+ * Gives an abandoned claim back, so another session can claim the todo. A todo in this worktree's ongoing/ moves
+ * back to ready/. A todo that is already in ready/ here, because the claim was made in a worktree that is gone, only
+ * has its claim ended in the lock log. Like finish, only the claim's holder may release it; pass the holder's id as
+ * `sessionId` to release for a session that no longer runs.
+ */
+export function releaseTodo({ repoDir, todoId, sessionId, logPath }) {
+  const resolvedRepo = resolve(repoDir);
+  const lockFile = join(dirname(logPath), "todo-claim.lock");
+  return withExclusiveFileLock(lockFile, () => {
+    const entries = readLockEntries(logPath);
+    const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
+    if (!holder) {
+      throw new Error("--session must be a non-empty identifier");
+    }
+
+    const status = getTodoClaimStatus({
+      repoDir: resolvedRepo,
+      todoId,
+      logPath,
+      skipBranchScan: true,
+    });
+    if (status.activeClaim && status.activeClaim.holder !== holder) {
+      throw new Error(
+        `Todo "${todoId}" is held by "${status.activeClaim.holder}", not "${holder}"; pass --session "${status.activeClaim.holder}" to release it for that session`,
+      );
+    }
+    const entry = {
+      type: "todo_release",
+      todoId,
+      holder,
+      worktree: normalizeWorktreePath(resolvedRepo),
+      timestamp: new Date().toISOString(),
+    };
+    if (status.state === "ongoing") {
+      const fromPath = join(resolvedRepo, "docs", "todos", "ongoing", status.fileName);
+      const toPath = join(resolvedRepo, "docs", "todos", "ready", status.fileName);
+      transitionTodoFile({ fromPath, toPath, nextStatus: "ready", logPath, entry });
+      return { fromPath, toPath, entry };
+    }
+    if (status.state === "ready" && status.activeClaim) {
+      appendLockEntry(logPath, entry);
+      return { fromPath: null, toPath: null, entry };
+    }
+    throw new Error(
+      `Todo "${todoId}" has no claim to release (it is in "${status.state}/" with no claim in the lock log)`,
+    );
+  });
+}
+
 export function parseClaimArgs(argv) {
   const [action, todoId, ...rest] = argv;
   const opts = {
@@ -302,9 +352,9 @@ function main() {
     console.error(`todo-claim: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
-  if (!["status", "claim", "finish"].includes(opts.action) || !opts.todoId) {
+  if (!["status", "claim", "finish", "release"].includes(opts.action) || !opts.todoId) {
     console.error(
-      "usage: todo-claim.mjs <status|claim|finish> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]",
+      "usage: todo-claim.mjs <status|claim|finish|release> <todo-id> [--session <id>] [--repo <dir>] [--branch <name>] [--log <path>]",
     );
     process.exit(2);
   }
@@ -329,6 +379,16 @@ function main() {
         branch: opts.branch,
       });
       console.log(`todo-claim: claimed ${opts.todoId} by ${res.entry.holder} (${Date.now() - startMs}ms)`);
+      return;
+    }
+    if (opts.action === "release") {
+      const res = releaseTodo({
+        repoDir,
+        todoId: opts.todoId,
+        sessionId: opts.session,
+        logPath,
+      });
+      console.log(`todo-claim: released ${opts.todoId} by ${res.entry.holder} (${Date.now() - startMs}ms)`);
       return;
     }
     const res = finishTodo({
