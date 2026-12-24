@@ -9,7 +9,7 @@
 | ADRs | [0063](../../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) |
 | Branch | `todo/Z1-http-browser-rules-and-bounded-leases` |
 | PR title | `feat(harness): add HTTP/browser permission rules and opt-in Tier 3 bounded leases` |
-| Size | M |
+| Size | L (the owner's decisions of 2026-12-24 added the saved lease store and its conformance suite) |
 | PR | — |
 
 ## Goal
@@ -29,34 +29,44 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 
 - Extend `Rule` in `packages/harness/src/permissions/types.ts` and matcher in `rules.ts` with optional `hosts?: readonly string[]`, `urlPatterns?: readonly string[]`, `methods?: readonly string[]`, and `partition?: "public" | "auth"`.
 - Add `CapabilityLease`, `SignedCapabilityLease`, `signLease()`, and `verifyLease()` in `packages/agent-safety/src/lease.ts` (exported from `@buildanagent/agent-safety`), binding `leaseId`, `scope`, `expiresAt`, `revocableImmediately`, and `policyVersion`.
-- Add `LeaseEvaluator` and revocable lease registry in `packages/harness/src/permissions/leases.ts` integrated into `PermissionPipeline` after `deny[]` and `hooks`, enforcing host/method allowlists, `denyTools`, unit price caps, daily operation counters, TTL expiry, and explicit `enabled` opt-in (`false` by default).
+- Add `LeaseEvaluator` and revocable lease registry in `packages/harness/src/permissions/leases.ts` integrated into `PermissionPipeline` after `deny[]` and `hooks`, enforcing host/method allowlists, `denyTools`, unit price caps, daily operation counters, TTL expiry, and an explicit `leasesEnabled` opt-in (`false` by default).
+- Add an optional `hasKey()` to `ApprovalSigner`, so a tampered lease (deny) is told apart from one signed with a rotated key (ask).
+- Take each call's URLs, method and partition from an app-supplied `webAccess` function, and its unit price from an app-supplied `unitPrice` function, never from an input field.
+- Add the `LeaseStore` interface, `memoryLeaseStore()` for tests, `fileLeaseStore()` behind `@buildanagent/harness/permissions/node`, and one conformance suite that both pass.
 
 **Out of scope** (name the todo that covers it):
 
 - Executing `requireCheckPass[]` inside Node `--permission` sandboxes (`Z3`).
 - Automatic lease revocation from Offense Board thresholds (`Z8`).
+- Lease stores on Cloudflare (`Z9`), DynamoDB (`Z10`) and Postgres (`Z11`).
 
 ## Target files
 
 | File | Change |
 | --- | --- |
 | `packages/agent-safety/src/lease.ts` | (new) `CapabilityLease`, `SignedCapabilityLease`, `signLease()`, `verifyLease()` |
+| `packages/agent-safety/src/signer.ts`, `errors.ts` | Optional `hasKey()`; the `invalid_lease` code. The SDK's vendored copies change with them |
 | `packages/agent-safety/src/index.ts` | Export lease types and functions |
 | `packages/agent-safety/test/lease.test.ts` | (new) Unit tests for lease signing, tampering, expiry, and scope validation |
 | `packages/harness/src/permissions/types.ts` | Add HTTP/browser fields to `Rule` and optional `leases` config to pipeline options |
 | `packages/harness/src/permissions/rules.ts` | Implement exact/wildcard host, URL pattern, HTTP method, and partition matching |
-| `packages/harness/src/permissions/leases.ts` | (new) Opt-in Tier 3 lease evaluation, daily counter tracking, and instant revocation |
-| `packages/harness/src/permissions/pipeline.ts` | Consult opt-in `LeaseEvaluator` only after `hooks` and `deny[]` pass |
+| `packages/harness/src/permissions/web.ts` | (new) Host, URL pattern, method and partition parsing and matching |
+| `packages/harness/src/permissions/leases.ts` | (new) Opt-in Tier 3 lease evaluation and `memoryLeaseStore()` |
+| `packages/harness/src/permissions/file-lease-store.ts`, `node.ts` | (new) `fileLeaseStore()` and the Node-only `./permissions/node` entry |
+| `packages/harness/src/testing/lease-store-conformance.ts` | (new) The suite every `LeaseStore` passes |
+| `packages/harness/examples/shopping-lease.ts` | (new) A tested example that the permissions guide shows |
+| `packages/harness/src/permissions/pipeline.ts` | Refuse for a tampered lease or `denyTools` after `deny[]`; let a lease approve only after a hook's held ask |
 | `packages/harness/test/permissions/http-leases.test.ts` | (new) Pipeline tests covering HTTP rules, opt-in default-off, caps, and revocation |
+| `packages/harness/test/permissions/file-lease-store.test.ts` | (new) Conformance, restart and concurrent-process tests |
 
 ## Steps
 
-- [ ] Implement `packages/agent-safety/src/lease.ts` using RFC 8785 canonical serialization and `ApprovalSigner` (verifying `expiresAt`, non-empty `scope.tools`, non-empty `scope.allowedHosts`, and rejecting wildcard `"*"` on write tools).
-- [ ] Export `signLease`, `verifyLease`, and lease types from `packages/agent-safety/src/index.ts` with complete TSDoc.
-- [ ] Extend `Rule` in `packages/harness/src/permissions/types.ts` and `matchRule()` in `rules.ts` to match normalized lowercase hosts (preventing `evil-zara.com` suffix spoofing), HTTP methods, URL path globs, and browser partition (`"public"` vs `"auth"`).
-- [ ] Implement `packages/harness/src/permissions/leases.ts` with default-off opt-in (`leasesEnabled: false`), per-lease daily counter tracking, `maxUnitPriceUsd` checks, `denyTools` precedence, and `revokeLease(leaseId)`.
-- [ ] Wire `leases.ts` into `PermissionPipeline` strictly after `hooks` and `deny[]` so a `deny` rule or `PermissionHook` always overrides any lease.
-- [ ] Add unit and integration tests covering all edge cases and add a changeset (`pnpm changeset`).
+- [x] Implement `packages/agent-safety/src/lease.ts` using RFC 8785 canonical serialization and `ApprovalSigner` (verifying `expiresAt`, non-empty `scope.tools`, non-empty `scope.allowedHosts`, and rejecting wildcard `"*"` on write tools).
+- [x] Export `signLease`, `verifyLease`, and lease types from `packages/agent-safety/src/index.ts` with complete TSDoc.
+- [x] Extend `Rule` in `packages/harness/src/permissions/types.ts` and `matchRule()` in `rules.ts` to match normalized lowercase hosts (preventing `evil-zara.com` suffix spoofing), HTTP methods, URL path globs, and browser partition (`"public"` vs `"auth"`).
+- [x] Implement `packages/harness/src/permissions/leases.ts` with default-off opt-in (`leasesEnabled: false`), per-lease daily counter tracking, `maxUnitPriceUsd` checks, `denyTools` precedence, and `revokeLease(leaseId)`.
+- [x] Wire `leases.ts` into `PermissionPipeline` strictly after `hooks` and `deny[]` so a `deny` rule or `PermissionHook` always overrides any lease.
+- [x] Add unit and integration tests covering all edge cases and add a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -65,17 +75,25 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | No leases configured or `leasesEnabled` omitted | External write falls through to Tier 4 `ask` (default-off) |
 | Host `www.zara.com.evil.test` against allowed host `www.zara.com` | Does not match; denied or escalated |
 | Lease expired by 1 ms (`now >= expiresAt`) | Lease ignored; call escalated to Tier 4 `ask` |
-| Tool in both `scope.tools` and `scope.denyTools` | Hard deny (`denyTools` always wins) |
+| Tool in both `scope.tools` and `scope.denyTools` | Hard deny on the hosts the lease covers; elsewhere the normal rules decide |
 | `maxDailyOps: 2` reached on 3rd call | 3rd call rejected by lease; escalates to Tier 4 `ask` |
 | `revokeLease(leaseId)` called before next dispatch | Subsequent call immediately fails lease check |
-| Tampered `maxUnitPriceUsd` on signed lease | `verifyLease()` fails with `invalid_signature` |
-| Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Fail closed; lease cannot approve without `YES` verdicts |
+| Tampered `maxUnitPriceUsd` on signed lease | `verifyLease()` fails with `invalid_signature`; the pipeline denies calls to the lease's claimed tools and hosts, even if another valid lease covers them |
+| Lease signed with a key no longer in the ring | `unknown_key`; the call asks as usual |
+| Unknown price, currency or host, wrong `policyVersion`, malformed lease, or failing store | The lease does not approve; the call asks as usual |
+| Lease covers a call that an `ask[]` rule names | Lease approves; a hook's ask, `deny[]` and `read_only` still win |
+| `*.zara.com` against `zara.com`, `a.b.zara.com` and `evil-zara.com` | Matches the first two, never the third |
+| Host with an unusual port | Lease and `allow[]` need the port written out; `deny[]` and `ask[]` cover every port |
+| Tool with no `webAccess` function | `allow[]` rules and leases with web conditions don't match; `deny[]` and `ask[]` rules with them do, unless the app marks the tool `not_web` |
+| Revocation or a used-up count, then a restart or another process | Still revoked, still used up |
+| Shadow mode | Takes nothing from the daily count |
+| Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Lease cannot approve without `YES` verdicts; the call asks as usual |
 
 ## Acceptance criteria
 
-- [ ] `Rule` matches `hosts`, `urlPatterns`, `methods`, and `partition` deterministically without regex backtracking vulnerabilities.
-- [ ] Tier 3 leases stay disabled by default and never override `hooks` or `deny[]`.
-- [ ] Every exported symbol has TSDoc (`pnpm check:api-docs` green).
+- [x] `Rule` matches `hosts`, `urlPatterns`, `methods`, and `partition` deterministically without regex backtracking vulnerabilities.
+- [x] Tier 3 leases stay disabled by default and never override `hooks` or `deny[]`.
+- [x] Every exported symbol has TSDoc (`pnpm check:api-docs` green).
 
 ## Tests
 
@@ -106,10 +124,47 @@ pnpm test
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z1`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z1`) in the last work commit and added an **Implementation Record**
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z1`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z1`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes
+
+## Implementation Record
+
+### Decisions the owner made on 2026-12-24
+
+1. A lease answers an `ask[]` rule as well as a call that no rule matches. A hook's deny or ask, `deny[]` and `read_only` beat it.
+2. A lease whose signature is wrong under a key the signer holds denies the calls its claimed tools and hosts cover, even if another valid lease covers them.
+3. A lease signed with a key that left the ring is ordinary doubt, so the call asks. `ApprovalSigner` gained the optional `hasKey()` for this.
+4. All other doubt leaves the call to the normal question: an expired or revoked lease, a used-up limit, an unreadable price, an unknown host, another `policyVersion`, a failing store, a missing verdict or a malformed record.
+5. The unit price comes only from a function the app supplies.
+6. The URLs, method and partition come only from a function the app supplies for each tool, which can mark the tool as not using the web. Without a readable value, leases and `allow[]` don't match, and `deny[]` and `ask[]` rules that name the value apply.
+7. An exact host matches itself alone. `*.zara.com` matches `zara.com` and its subdomains at any depth.
+8. A lease or `allow[]` rule covers `http` and `https` on their default ports, and other ports only when written out. `deny[]` and `ask[]` cover every port.
+9. A `*` in a URL pattern matches any text, slashes included, and cannot stand in the scheme or host.
+10. `denyTools` blocks a tool only on the hosts the lease covers.
+11. The daily count is taken when a call is approved and never refunded. Shadow mode takes none.
+12. Counts and revocations live in one `LeaseStore`: in memory for tests, and in local files that several processes share. Both pass one conformance suite.
+13. The Cloudflare, DynamoDB and Postgres stores are todos of their own: `Z9`, `Z10` and `Z11`.
+
+### Behaviour the todo and the decisions leave open
+
+The code does the following, and the owner has not confirmed any of it:
+
+- A lease must name `tools`, `allowedHosts`, `expiresAt` and `policyVersion`. A lease without `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` has no limit of that kind.
+- No tool name in a lease may hold a `*`, `denyTools` included, because a lease does not know which tools write.
+- A URL pattern's scheme must match exactly, so a deny pattern for `https://` does not cover `http://`. An allow pattern must match the query; a deny or ask pattern also matches without it.
+- Several leases are tried in order, so their daily limits add up.
+- A covered call takes a count even in `bypass` mode. A call decided twice, such as one that resumes after an approval, can take two.
+- A tampered lease or `denyTools` refuses before a hook's ask, and refuses nothing when the call's host is unknown.
+- Only a price in `USD` meets `maxUnitPriceUsd`, and a price equal to the cap is allowed.
+
+### Limits
+
+- The pipeline trusts what `webAccess`, `unitPrice` and `checkVerdicts` return.
+- A signer without `hasKey()` cannot show that a lease was tampered with, so such a lease asks.
+- While the store fails, `denyTools` refuses nothing, because the pipeline cannot tell whether the lease was revoked.
+- `fileLeaseStore()` needs a local disk, keeps old days' files, and forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
