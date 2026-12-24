@@ -28,6 +28,7 @@ export type SafetyErrorCode =
   | "invalid_pending"
   | "invalid_card"
   | "unsafe_card_text"
+  | "unsafe_card_padding"
   | "invalid_plan"
   | "invalid_byok_config"
   | "egress_refused"

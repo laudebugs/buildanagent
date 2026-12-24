@@ -281,7 +281,7 @@ The adapter rests on two functions in the root entry, which any host can call. `
 
 ## An approval card shows checked facts and no model text
 
-A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes seven optional fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
+A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes seven fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
 
 ```ts
 const card = buildCanonicalApprovalCard({ action: "purchase", merchantOrTarget: "Example Books", amount: "49.99", currency: "EUR" });
@@ -289,12 +289,15 @@ const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
 const pending = await signPending({ kind: "approval", ...call, card }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
 ```
 
-- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint`, each a non-empty string. `amount` is plain decimal text, such as `49.99`, with a currency of three capital letters. A sign, an exponent, a separator or a leading zero is refused.
+- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint`, each a non-empty string. Every card needs `action` and `merchantOrTarget`, and the others are optional.
+- **Amounts.** `amount` is plain decimal text, such as `49.99`, and comes together with a `currency` of three capital letters. A sign, an exponent, a separator or a leading zero is refused. The card keeps the amount as you wrote it, and its hash ignores trailing zeros, so `49.9` and `49.90` are one card.
 - **Lookalike addresses.** The builder adds `codedTargetUrl`, the address with its host name in ASCII. An address whose first letter is a Cyrillic а reads like the real one in `targetUrl` and starts with `xn--` in `codedTargetUrl`, so show both.
 - **Hidden characters.** `assertSafeCardText()` checks every field and throws `unsafe_card_text` for a bidi control, a control character or an invisible character. It never strips one, because the card would then differ from what the call sends.
-- **Two exceptions.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. U+200D also passes inside an emoji sequence that Unicode lists. The letter tables come from Unicode 13, so a script encoded later is refused.
+- **Padding.** Spaces can push the real amount off the screen, so a space at either end of a field, or two in a row, throws `unsafe_card_padding`. The rule covers every Unicode space, such as the no-break space.
+- **Joiners in words.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. The letter tables come from Unicode 13, so a script encoded later is refused.
+- **Emoji.** The red heart, the flag of England and many other emoji are made with invisible characters: U+FE0F, U+200D or tag characters. A card accepts every sequence on Unicode 17's emoji lists and refuses the same characters anywhere else. The lists are a table in the package, so every runtime gives the same answer.
 
-`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify.
+`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 

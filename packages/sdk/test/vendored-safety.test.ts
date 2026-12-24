@@ -15,8 +15,10 @@ test("each vendored safety file is identical to its source in the safety package
   const files = readdirSync(vendored).filter((name) => name.endsWith(".ts"));
   assert.deepEqual(files.sort(), [
     "bytes.ts",
+    "card-emoji.ts",
     "card-hygiene.ts",
     "card-joiners.ts",
+    "emoji-sequences.ts",
     "errors.ts",
     "hash.ts",
     "outcome.ts",

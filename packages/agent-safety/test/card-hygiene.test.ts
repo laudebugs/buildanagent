@@ -12,6 +12,7 @@ import {
 } from "@buildanagent/agent-safety";
 import { testSigner } from "@buildanagent/agent-safety/testing";
 import { describe, test } from "vitest";
+import { EMOJI_SEQUENCE_KEYS } from "../src/emoji-sequences.js";
 
 const CALL = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
 const FIXED = { generateId: () => "req_1", now: () => new Date("2026-11-19T12:00:00.000Z") };
@@ -34,6 +35,20 @@ const refusesText = (text: string) =>
   assert.throws(() => assertSafeCardText(text, "action"), code("unsafe_card_text"), JSON.stringify(text));
 const refusesCard = (fields: unknown) =>
   assert.throws(() => buildCanonicalApprovalCard(fields as ApprovalCardFields), code("invalid_card"));
+const refusesPadding = (text: string) =>
+  assert.throws(() => assertSafeCardText(text, "action"), code("unsafe_card_padding"), JSON.stringify(text));
+
+const TONES = [0x1f3fb, 0x1f3fc, 0x1f3fd, 0x1f3fe, 0x1f3ff];
+/** Every emoji a line of the generated table stands for: one for each pair of skin tones it allows. */
+function emojiOf(key: string): string[] {
+  const written = (first: number, second: number) =>
+    String.fromCodePoint(
+      ...key.split(" ").map((part) => (part === "T" ? first : part === "D" ? second : Number.parseInt(part, 16))),
+    );
+  const pairs = TONES.flatMap((first) => TONES.filter((second) => second !== first).map((second) => [first, second]));
+  return [...new Set(pairs.map(([first, second]) => written(first as number, second as number)))];
+}
+
 /** Every code point from `from` to `to`, as one-character strings. */
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => String.fromCodePoint(from + index));
@@ -109,8 +124,70 @@ describe("card text", () => {
     assert.doesNotThrow(() => assertSafeCardText("\u2764\ufe0f\u200d\u{1f525}", "action"));
     refusesText("\u{1f4da}\u200d\u{1f4b0}");
     refusesText("\u{1f468}\u200d");
-    refusesText("\u2764\ufe0f"); // The variation selector is invisible, and no joiner needs it here.
     refusesText("\u{1f468}\u200dpay");
+  });
+});
+
+describe("emoji", () => {
+  const listed = EMOJI_SEQUENCE_KEYS.trim().split("\n").flatMap(emojiOf);
+
+  test("every listed emoji that holds an invisible character passes, alone and inside text", () => {
+    assert.equal(new Set(listed).size, 1836, "the sequences of Unicode 17 that hold one");
+    for (const emoji of listed) {
+      assert.doesNotThrow(() => assertSafeCardText(emoji, "action"));
+      assert.doesNotThrow(() => assertSafeCardText(`Pay ${emoji}${emoji} now`, "action"));
+    }
+  });
+
+  test("the red heart, a keycap and the flag of England are among them", () => {
+    const england = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+    for (const emoji of ["\u2764\ufe0f", "1\ufe0f\u20e3", england]) {
+      assert.ok(listed.includes(emoji));
+      assert.doesNotThrow(() => assertSafeCardText(emoji, "action"));
+    }
+  });
+
+  test("the same invisible characters are refused outside a listed emoji", () => {
+    const flag = "\u{1f3f4}";
+    const hidden = "\u{e0070}\u{e0061}\u{e0079}"; // "pay" in tag characters.
+    refusesText(`${flag}${hidden}\u{e007f}`);
+    refusesText(`${flag}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}`); // England without its end tag.
+    refusesText(`${flag}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}${hidden}\u{e007f}`);
+    refusesText(`\u2764\ufe0f${hidden}`);
+    refusesText("\u2764\ufe0f\ufe0f");
+    refusesText("\u2764\ufe0e"); // The text form of the heart is on no emoji list.
+    refusesText("1\ufe0f");
+    refusesText("a\ufe0f");
+  });
+
+  test("two people whose skin tones repeat pass only where Unicode lists the pair", () => {
+    const couple = (second: string) => `\u{1f469}\u{1f3fb}\u200d\u{1f91d}\u200d\u{1f469}${second}`;
+    assert.doesNotThrow(() => assertSafeCardText(couple("\u{1f3ff}"), "action"));
+    refusesText(couple("\u{1f3fb}")); // One character stands for this pair, so the joined form is on no list.
+  });
+});
+
+describe("padding", () => {
+  test("a space at either end and two in a row are refused, whatever their width", () => {
+    const spaces = [" ", "\u00a0", "\u1680", ...range(0x2000, 0x200a), "\u202f", "\u205f", "\u3000"];
+    for (const space of spaces) {
+      refusesPadding(`${space}Pay`);
+      refusesPadding(`Pay${space}`);
+      refusesPadding(`Pay ${space}5`);
+      refusesPadding(`Pay${space} 5`);
+      assert.doesNotThrow(() => assertSafeCardText(`Pay${space}5`, "action"));
+    }
+    refusesPadding(`Pay 5${" ".repeat(80)}`);
+    refusesPadding(" ");
+  });
+
+  test("the builder refuses padding in every field and names the field", () => {
+    for (const field of Object.keys(FIELDS)) {
+      assert.throws(
+        () => buildCanonicalApprovalCard({ ...FIELDS, [field]: `${FIELDS[field as keyof ApprovalCardFields]} ` }),
+        (error) => code("unsafe_card_padding")(error) && (error as Error).message.includes(field),
+      );
+    }
   });
 });
 
@@ -144,6 +221,20 @@ describe("the card builder", () => {
     for (const value of [null, undefined, "card", [], new Date(0), new Map()]) refusesCard(value);
   });
 
+  test("a card needs an action and a target, and nothing else", () => {
+    const least = { action: "purchase", merchantOrTarget: "Example Books" };
+    assert.deepEqual({ ...buildCanonicalApprovalCard(least) }, least);
+    for (const fields of [{}, { action: "purchase" }, { merchantOrTarget: "Example Books" }]) refusesCard(fields);
+    refusesCard({ ...least, action: undefined });
+  });
+
+  test("an amount and its currency come together", () => {
+    const { amount: _amount, ...noAmount } = FIELDS;
+    const { currency: _currency, ...noCurrency } = FIELDS;
+    refusesCard(noAmount);
+    refusesCard(noCurrency);
+  });
+
   test("every field must be a non-empty string", () => {
     for (const field of Object.keys(FIELDS)) {
       for (const value of [1, null, "", {}, ["x"], true]) refusesCard({ ...FIELDS, [field]: value });
@@ -163,24 +254,8 @@ describe("the card builder", () => {
   test("an amount is plain decimal text with a currency", () => {
     for (const amount of ["0", "0.50", "1200", "49.99"])
       assert.equal(buildCanonicalApprovalCard({ ...FIELDS, amount }).amount, amount);
-    const refused = [
-      "-1",
-      "+1",
-      "1e3",
-      "1E3",
-      "NaN",
-      "Infinity",
-      "01",
-      ".5",
-      "5.",
-      "1,000",
-      "1 000",
-      "0x10",
-      " 5",
-      "\u0665",
-    ];
+    const refused = ["-1", "+1", "1e3", "1E3", "NaN", "Infinity", "01", ".5", "5.", "1,000", "1 000", "0x10", "\u0665"];
     for (const amount of refused) refusesCard({ ...FIELDS, amount });
-    refusesCard({ amount: "5" });
     for (const currency of ["eur", "EURO", "\u20ac", "EU"]) refusesCard({ ...FIELDS, currency });
   });
 
@@ -314,7 +389,30 @@ describe("a signed card", () => {
     }
   });
 
-  test("a request that binds no card ignores one", async () => {
-    assert.equal(await check(await sign(), { card }), "ok");
+  test("a card passed for a request that binds none is refused, and no card is fine", async () => {
+    assert.equal(await check(await sign(), { card }), "card_mismatch");
+    assert.equal(await check(await sign()), "ok");
+  });
+
+  test("amounts that differ only in trailing zeros are one card, each shown as it was written", async () => {
+    const priced = (amount: string) => buildCanonicalApprovalCard({ ...FIELDS, amount });
+    for (const [written, same] of [
+      ["49.9", "49.90"],
+      ["49", "49.00"],
+      ["0", "0.0"],
+      ["100", "100.0"],
+    ] as const) {
+      assert.equal(priced(same).amount, same);
+      assert.equal(await check(await sign({ card: priced(written) }), { card: priced(same) }), "ok");
+      assert.equal(await check(await sign({ card: priced(same) }), { card: priced(written) }), "ok");
+    }
+    for (const [signed, other] of [
+      ["100", "1"],
+      ["10", "100"],
+      ["1.05", "1.5"],
+      ["0.10", "0.01"],
+    ] as const) {
+      assert.equal(await check(await sign({ card: priced(signed) }), { card: priced(other) }), "card_mismatch");
+    }
   });
 });

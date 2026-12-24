@@ -102,8 +102,8 @@ export interface PendingCall {
  * `unknown_request`: the resolution names another request. `signature_invalid`: the signature is wrong, or its key id
  * isn't in the ring. `call_mismatch`: the call id or tool differs from the call about to run. `input_changed`: the
  * input differs from the one that was signed. `app_mismatch`: the request is bound to app data, and the host passed
- * none or other data. `card_mismatch`: the request is bound to an approval card, and the host passed none or one that
- * differs. `resolution_mismatch`: the resolution doesn't fit the request's kind.
+ * none or other data. `card_mismatch`: the request is bound to an approval card and the host passed none or one that
+ * differs, or the host passed a card and the request is bound to none. `resolution_mismatch`: the resolution doesn't fit the request's kind.
  */
 export type RejectionCause =
   | "malformed"
@@ -134,7 +134,8 @@ export interface VerifyResolutionOptions {
   readonly app?: unknown;
   /**
    * The card built from what the call will do now. A request bound to a card is refused with `card_mismatch` unless this
-   * card has the signed hash, so leaving it out refuses a bound request. A request that binds none ignores it.
+   * card has the signed hash, so leaving it out refuses a bound request. A request signed without a card is refused the
+   * same way when you pass one, because nobody saw that card.
    */
   readonly card?: CanonicalApprovalCard;
 }
@@ -270,10 +271,9 @@ async function appMatches(pending: SignedPendingRequest, app: unknown, signer: A
 
 const isSameHash = (a: string, b: string): boolean => constantTimeEqual(ENCODER.encode(a), ENCODER.encode(b));
 
-/** A request bound to a card needs a card with the signed hash. A card the builder would not make can't match. */
+/** A request and the host must both have a card, with one hash, or neither. A card the builder would not make can't match. */
 async function cardMatches(pending: SignedPendingRequest, card: CanonicalApprovalCard | undefined): Promise<boolean> {
-  if (pending.cardHash === undefined) return true;
-  if (card === undefined) return false;
+  if (pending.cardHash === undefined || card === undefined) return pending.cardHash === card;
   try {
     return isSameHash(await approvalCardHash(card), pending.cardHash);
   } catch {
@@ -294,9 +294,8 @@ async function inputMatches(pending: SignedPendingRequest, input: unknown): Prom
  * Checks a resolution against its stored pending request before the call runs, failing closed. It accepts only when
  * the request is well formed, the resolution names it, the signature verifies under a key the signer holds, a request
  * bound to app data gets the same app data back, the call id and tool match the call about to run, that call's input
- * hashes to the signed hash, a request bound to a card gets a card with the signed hash, and the resolution fits the
- * request's kind. The app is checked right after the
- * signature, so a host resuming as another caller is told so whatever else is wrong with the request. Otherwise it
+ * hashes to the signed hash, the host's card is the one the request is bound to, and the resolution fits the request's
+ * kind. The app is checked right after the signature, so a host resuming as another caller is told so whatever else is wrong with the request. Otherwise it
  * returns `ok: false` with the first cause it found, and never throws for bad input.
  *
  * A passing check says the request is authentic and unchanged. It doesn't say current policy still allows the call:

@@ -1,8 +1,7 @@
 /**
  * Where a card may hold the two joiners, U+200C (ZWNJ) and U+200D (ZWJ). They are invisible, so they can hide in a word,
- * yet Persian and several Indian scripts need them for correct spelling, and many emoji are joined by one. A joiner is
- * accepted in the contexts of RFC 5892, Appendix A.1 and A.2 (the IDNA CONTEXTJ rules), and a ZWJ also inside an emoji
- * sequence that Unicode lists for general interchange (UTS #51, `RGI_Emoji`).
+ * yet Persian and several Indian scripts need them for correct spelling. A joiner is accepted in the contexts of
+ * RFC 5892, Appendix A.1 and A.2 (the IDNA CONTEXTJ rules). card-emoji.ts accepts the joiners inside emoji.
  */
 
 const ZWNJ = 0x200c;
@@ -45,21 +44,10 @@ const TRANSPARENT = String.raw`\p{Mn}\p{Me}`;
 const ENDS_WITH_VIRAMA = new RegExp(`[${VIRAMA}]$`, "u");
 const ENDS_WITH_LEFT_CONTEXT = new RegExp(`[${LEFT_JOINING}${DUAL_JOINING}][${TRANSPARENT}]*$`, "u");
 const STARTS_WITH_RIGHT_CONTEXT = new RegExp(`^[${TRANSPARENT}]*[${RIGHT_JOINING}${DUAL_JOINING}]`, "u");
-const EMOJI = /\p{RGI_Emoji}/gv;
 
 /** Whether the joiner `codePoint` may stand between `before` and `after`, by the CONTEXTJ rules of RFC 5892. */
 export function isJoinerInContext(codePoint: number, before: string, after: string): boolean {
   if (codePoint !== ZWNJ && codePoint !== ZWJ) return false;
   if (ENDS_WITH_VIRAMA.test(before)) return true;
   return codePoint === ZWNJ && ENDS_WITH_LEFT_CONTEXT.test(before) && STARTS_WITH_RIGHT_CONTEXT.test(after);
-}
-
-/** The indexes in `text` that a joined emoji sequence covers, such as each code unit of a family emoji. */
-export function joinedEmojiIndexes(text: string): ReadonlySet<number> {
-  const covered = new Set<number>();
-  for (const match of text.matchAll(EMOJI)) {
-    if (!match[0].includes("\u200D")) continue;
-    for (let offset = 0; offset < match[0].length; offset += 1) covered.add(match.index + offset);
-  }
-  return covered;
 }
