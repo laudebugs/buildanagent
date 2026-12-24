@@ -29,10 +29,10 @@ Ship one reusable, thin cross-platform C++ **CEF 156 Hybrid Views host shell** (
 
 - Add the reusable native CEF 156 host template under `packages/browser-boundary/native/cef-host/`:
   - `CMakeLists.txt` (fetching/linking pinned pre-built Spotify CEF 156+ binary distributions for macOS ARM64/x64, Windows x64, and Linux x64/ARM64 without compiling Chromium from source),
-  - `hybrid_shell.h` and `hybrid_shell.cc`: single chromeless Chrome-style `CefWindow` hosting one `CEF_RUNTIME_STYLE_CHROME` `CefBrowserView` (`CEF_CTT_NONE`, global `CefRequestContext` backed by `settings.root_cache_path`) for the live external site drawer plus one `CEF_RUNTIME_STYLE_ALLOY` `CefBrowserView` (`AddOverlayView`, isolated in-memory `CefRequestContext`) for the 100% chromeless Trusted App UI,
+  - `hybrid_shell.h` and `hybrid_shell.cc`: single chromeless Chrome-style `CefWindow` hosting one `CEF_RUNTIME_STYLE_CHROME` `CefBrowserView` (`CEF_CTT_NONE`, global `CefRequestContext` backed by `settings.root_cache_path`; confirm here that it persists, because CEF documents `cache_path` as the disk location) for the live external site drawer plus one `CEF_RUNTIME_STYLE_ALLOY` `CefBrowserView` (`AddOverlayView`, isolated in-memory `CefRequestContext`) for the 100% chromeless Trusted App UI,
   - `inside_border_insets` split layout controlled by `setDrawerState({ visible, url?, showLocationBar? })`,
   - `CefDisplayHandler::OnAddressChange` pushing un-spoofable `onVerifiedOriginChanged({ url, host, isHttps })` events to the broker,
-  - Fail-closed `CefRequestHandler::OnBeforeBrowse` and `CefRequestHandler::OnBeforeResourceLoad` calling the Node 24 broker (canceling on deny, error, or timeout),
+  - Fail-closed `CefRequestHandler::OnBeforeBrowse` and `CefResourceRequestHandler::OnBeforeResourceLoad` calling the Node 24 broker (canceling on deny, error, or timeout),
   - CDP client wiring for `Accessibility.getFullAXTree`, `Input.insertText` (blind Keychain fill), and `DOM.setFileInputFiles` (only after broker SHA-256 verification),
   - Token-authenticated local IPC server: Unix domain socket (`0600` permissions) on macOS/Linux and current-user-ACL Windows named pipe (`\\.\pipe\...`) on Windows, requiring the per-launch 256-bit random bearer token passed via env/stdin FD (never argv),
   - Platform entrypoints: `main_mac.mm` + `helper_mac.cc` (macOS `.app` bundle + helper apps), `main_win.cc` (Windows sandbox/subsystem entry), and `main_linux.cc` (GTK/Ozone Views entry).
@@ -62,7 +62,7 @@ Ship one reusable, thin cross-platform C++ **CEF 156 Hybrid Views host shell** (
 - [ ] Port and generalize the verified Harmattan CEF 156 macOS spike (`hybrid_shell.h`, `hybrid_shell.cc`, `main_mac.mm`, `helper_mac.cc`, `CMakeLists.txt`) into `packages/browser-boundary/native/cef-host/` with app title, app URL, cache dir, and IPC socket/pipe path passed via configuration rather than hardcoded strings.
 - [ ] Enforce CEF 156 `CefRequestContext` rules in `hybrid_shell.cc`: use already-initialized global `nullptr` context (`settings.root_cache_path`) for the persistent Chrome store pane and isolated in-memory `CefRequestContext` for the Alloy App UI pane (never synchronous disk `CefRequestContext` inside `OnWindowCreated`).
 - [ ] Implement the 256-bit bearer-token JSON-RPC server over Unix domain socket (`chmod 0600`) on macOS/Linux and user-SID-restricted named pipe on Windows, completing the per-pane handshake (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy"`) expected by `Z6`.
-- [ ] Wire `setDrawerState` (`inside_border_insets` split layout), host-pushed `onVerifiedOriginChanged` from `CefDisplayHandler::OnAddressChange`, fail-closed `CefRequestHandler::OnBeforeResourceLoad`, and CDP `Input.insertText` + `DOM.setFileInputFiles`.
+- [ ] Wire `setDrawerState` (`inside_border_insets` split layout), host-pushed `onVerifiedOriginChanged` from `CefDisplayHandler::OnAddressChange`, fail-closed `CefResourceRequestHandler::OnBeforeResourceLoad`, and CDP `Input.insertText` + `DOM.setFileInputFiles`.
 - [ ] Add `main_win.cc`, `main_linux.cc`, and CPack / `cargo-packager` packaging configs, verifying zero User-Agent/header spoofing exists anywhere in the C++ code.
 - [ ] Verify macOS local CMake build and end-to-end IPC handshake test against `Z6`'s `CefHybridViewsAdapter`.
 

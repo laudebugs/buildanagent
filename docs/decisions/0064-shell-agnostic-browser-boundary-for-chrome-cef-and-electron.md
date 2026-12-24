@@ -17,7 +17,7 @@ A live macOS ARM64 spike on **CEF 156 (`Chromium 156.0.8078.149`)** verified a H
    - Uses pre-built Spotify CEF binaries on macOS, Windows, and Linux without compiling Chromium from source.
    - Hosts at most one `CEF_RUNTIME_STYLE_CHROME` `CefBrowserView` (`CEF_CTT_NONE`) for the live external site drawer paired with a `CEF_RUNTIME_STYLE_ALLOY` `CefBrowserView` (`AddOverlayView`) for the 100% chromeless Trusted App UI.
    - Validates per-pane runtime styles on handshake (`storePaneRuntimeStyle: "chrome"` required; `appPaneRuntimeStyle: "alloy" | "chrome"`).
-   - Uses the already-initialized global `CefRequestContext` (`nullptr` backed by `settings.root_cache_path`) for the persistent live `auth`/store Chrome pane, an isolated in-memory `CefRequestContext` for the Alloy App UI pane, and host `fetch()` (or async `OnRequestContextInitialized()` context) for unauthenticated `public` reads.
+   - Uses the already-initialized global `CefRequestContext` (`nullptr` backed by `settings.root_cache_path`; persistence to be confirmed in `Z6b`, because CEF documents `cache_path` as the disk location) for the persistent live `auth`/store Chrome pane, an isolated in-memory `CefRequestContext` for the Alloy App UI pane, and host `fetch()` (or async `OnRequestContextInitialized()` context) for unauthenticated `public` reads.
    - Ships one reusable C++ CEF Views host (`Z6b`) shared across Harmattan, the Job Agent app, and future desktop apps.
 3. **Keep Electron compatibility (`Z6`) and Real Chrome Side Panel (`Z5`) as secondary adapters:**
    - **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`):** Optional zero-bundle shell inside the user's installed Chrome browser.
@@ -29,4 +29,4 @@ A live macOS ARM64 spike on **CEF 156 (`Chromium 156.0.8078.149`)** verified a H
 - Both Harmattan and the Job Agent app share one cross-platform C++ CEF 156 Views host (`Z6b`) and one TypeScript security broker (`Z4`, `Z6`), eliminating duplicated native glue and Electron Akamai blocks.
 - Resume and document uploads in the Job Agent app (`Workday`, `Ashby`, `Greenhouse`, `Lever`, `Indeed`) require owner-approved SHA-256 verification before CDP `DOM.setFileInputFiles`, preventing prompt injection from exfiltrating arbitrary local files.
 - Swapping between the primary CEF desktop app and the optional Chrome Side Panel extension changes only the `BrowserShellAdapter` transport; every policy rule, capability lease, `check.ts` verifier, approval card, and receipt remains identical.
-- The project avoids the 4-week security rebase and build infrastructure burden of a custom Chromium fork.
+- The project avoids the two-week Chromium milestone rebase, the weekly security refreshes (as of December 2026) and the build infrastructure burden of a custom Chromium fork.
