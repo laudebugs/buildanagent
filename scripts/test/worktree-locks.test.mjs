@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -168,6 +168,23 @@ test("todo-claim supports claim -> finish with deterministic default session (no
         process.env.AGENT_SESSION_ID = prevEnv;
       }
     }
+  });
+});
+
+test("a claim on a todo whose Status row has extra words fails and leaves the file in ready/", () => {
+  withTempDir((root) => {
+    const logPath = initTempTodoRepo(root);
+    const readyPath = join(root, "docs", "todos", "ready", "T1-sample-task.md");
+    const blockedTodo = "# T1: Sample task\n\n| Field | Value |\n|---|---|\n| Status | ready (blocked) |\n";
+    writeFileSync(readyPath, blockedTodo, "utf8");
+
+    assert.throws(
+      () => claimTodo({ repoDir: root, todoId: "T1", sessionId: "session-a", logPath }),
+      /has no Status row that reads ready, ongoing or done/,
+    );
+    assert.equal(readFileSync(readyPath, "utf8"), blockedTodo);
+    assert.equal(existsSync(join(root, "docs", "todos", "ongoing", "T1-sample-task.md")), false);
+    assert.deepEqual(readLockEntries(logPath), []);
   });
 });
 

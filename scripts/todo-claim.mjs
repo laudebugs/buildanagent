@@ -89,6 +89,10 @@ function findOtherBranchClaim(repoDir, todoId) {
 
 function updateTodoStatusField(filePath, nextStatus) {
   const content = readFileSync(filePath, "utf8");
+  if (!STATUS_ROW_RE.test(content)) {
+    // Moving the file without its Status would leave the two out of step, which check-todos.mjs rejects.
+    throw new Error(`${filePath} has no Status row that reads ready, ongoing or done, so its status cannot be updated`);
+  }
   const updated = content.replace(STATUS_ROW_RE, `$1\`${nextStatus}\`$3`);
   writeFileSync(filePath, updated, "utf8");
 }
