@@ -211,8 +211,6 @@ export function withExclusiveFileLock(lockFilePath, fn) {
   while (fd === null) {
     try {
       fd = openSync(lockFilePath, "wx");
-      writeFileSync(fd, `${process.pid}\n`, "utf8");
-      ownedIno = fstatSync(fd).ino;
     } catch (error) {
       if (error?.code !== "EEXIST") {
         throw error;
@@ -225,6 +223,17 @@ export function withExclusiveFileLock(lockFilePath, fn) {
       }
       sleepSyncMs(LOCK_WAIT_STEP_MS);
     }
+  }
+
+  try {
+    writeFileSync(fd, `${process.pid}\n`, "utf8");
+    ownedIno = fstatSync(fd).ino;
+  } catch (error) {
+    // The lock file exists but this call never ran fn, so give the lock up now; left behind, it would block every
+    // caller until it went stale.
+    closeSync(fd);
+    unlinkSync(lockFilePath);
+    throw error;
   }
 
   try {
