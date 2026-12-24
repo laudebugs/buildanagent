@@ -1,7 +1,7 @@
 // Writes src/emoji-sequences.ts: every emoji sequence on Unicode's lists that holds an invisible character. The two
 // lists are pinned by version and SHA-256, so the file changes only when someone moves the pin.
 //
-//   node packages/agent-safety/scripts/generate-emoji-sequences.mjs
+//   pnpm --filter @buildanagent/agent-safety emoji
 //
 // The runtime's own `\p{RGI_Emoji}` can't replace it: Node 22 knows Unicode 16 and Node 24 knows Unicode 17, so a card
 // signed on one would be refused on the other.
