@@ -12,6 +12,10 @@
     ".": {
       "entry": [],
       "project": [],
+      // The root's `test:todos` script runs `node --test`, which switches on knip's Node.js plugin. Its default test
+      // patterns (`**/*-test.ts`, `**/test.ts`) would then read the mirrored Pi examples under docs/reference/ as our
+      // tests and report their imports as unlisted dependencies. The root has no test files knip should follow.
+      "node": false,
       // The tools the check:* scripts run; dependency-cruiser loads @swc/core by name, as its TypeScript 7 parser.
       "ignoreDependencies": ["@swc/core"],
       "ignoreBinaries": ["wrangler"]
