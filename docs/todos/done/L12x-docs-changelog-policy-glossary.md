@@ -9,6 +9,8 @@
 | Depends on | L12a |
 | Size | S (one sitting) |
 
+**Dependency note:** The cell first read "L12c (done, a part of L12)". L12c merged without a todo file, so the cell names L12a, which L12c depends on in L12's split table.
+
 ## Goal
 
 Give the docs site three pages it lacks: a changelog that shows what changed in each version, a versioning-policy page that states the 0.x rule, and a glossary of the terms the concept pages define. Today each package has a `CHANGELOG.md` that readers of the site never see, and the 0.x rule is written only in the contributor-facing `.changeset/README.md`. The todo also links the gateway's and the SDK's generated reference indexes to their guides, the one reference link that no other todo covers.

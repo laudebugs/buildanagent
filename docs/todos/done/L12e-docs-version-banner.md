@@ -9,6 +9,8 @@
 | Depends on | L12a |
 | Size | S |
 
+**Dependency note:** The cell first read "L12 (L12b, merged)". L12b merged without a todo file, so the cell names L12a, which L12b depends on in L12's split table.
+
 ## Goal
 
 The docs header shows the SDK's version, read at build time. A small script shows an "Unreleased docs for main" banner when the page is served from a host that begins with `next.`, and nowhere else. Once the SDK is stable, a "Docs for main" link stands in for a version switcher. A test keeps every install line on the `@alpha` tag while only alphas exist.

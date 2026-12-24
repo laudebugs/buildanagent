@@ -9,6 +9,8 @@
 | Depends on | L9 |
 | Size | L |
 
+**Dependency note:** L9 records the owner's choice to publish `agent-safety` ([ADR 0058](../../decisions/0058-publish-protocol-harness-and-cli.md), decision 9).
+
 ## Goal
 
 Bring `@buildanagent/protocol`, `@buildanagent/harness`, `@buildanagent/cli` and `@buildanagent/agent-safety` up to the standard the gateway and SDK met in L1, L2 and B20, with `private: true` still set, so L11 only has to verify their placeholders and publish them ([PB4](../../plans/publish-and-docs.md#pb4-publish-the-protocol-harness-and-cli-packages-after-the-gateway-and-sdk-accepted), [ADR 0058](../../decisions/0058-publish-protocol-harness-and-cli.md)). Split it into L10a, L10b and so on if one pull request grows too large; N30 may land before or after it, and the CLI parts that need N30's binary wait for it.

@@ -9,6 +9,8 @@
 | Depends on | L12k, L12g, L12h, L12i, L12j |
 | Size | M (a few hours) |
 
+**Dependency note:** The cell first read "L12k (done) and the quick starts of L12g to L12j (done), all parts of L12". L12u needs L12g, L12h, L12i and L12j only for the four packages' quick starts.
+
 ## Goal
 
 Show readers what an example prints or returns, next to its code. Today no docs page shows an example's output, so a reader runs the code to learn what it does, and the agent-safety quick start shows two sentences typed by hand that no test checks. This todo adds an `output="…"` attribute to the docs' `file=` fences. The page then shows the output in a panel below the code, read from a committed file that the example's own test writes and compares. A changed output fails that test until someone rewrites the file, so a page never shows output the example no longer produces.

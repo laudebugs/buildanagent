@@ -9,6 +9,8 @@
 | Depends on | L12a |
 | Size | S to M |
 
+**Dependency note:** The cell first read "L12 (L12c, merged)". L12c merged without a todo file, so the cell names L12a, which L12c depends on in L12's split table.
+
 ## Goal
 
 Add `@buildanagent/protocol`, `@buildanagent/harness`, `@buildanagent/cli` and `@buildanagent/agent-safety` to the docs site's generated API reference, so every published package has its own sidebar topic and export pages at `docs.buildanagent.fyi`. Verify that every built HTML page stays inside the 200 KiB budget, and record the site's page count, page sizes (mean and largest), `dist/` size, Pagefind index size and build time.

@@ -9,6 +9,8 @@
 | Depends on | L12a |
 | Size | M |
 
+**Dependency note:** The cell first read "L12 (L12b has no todo file of its own)". L12b merged without a todo file, so the cell names L12a, which L12b depends on in L12's split table.
+
 ## Goal
 
 Agents and readers get each docs page as plain Markdown, without the HTML around it. A post-build step writes `/<page>.md` beside every page, `llms.txt` lists the twins, `llms-full.txt` joins them, and a "Copy as Markdown" button under each title copies the twin. The build fails on a page without its twin or its `<link rel="alternate" type="text/markdown">`.

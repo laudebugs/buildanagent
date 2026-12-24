@@ -9,6 +9,8 @@
 | Depends on | L12a, L12l |
 | Size | M (a few hours) |
 
+**Dependency note:** The cell first read "L12b and L12l (both done, parts of L12)". L12b merged without a todo file, so the cell names L12a, which L12b depends on in L12's split table.
+
 ## Goal
 
 Check the built docs in a real browser on every pull request. Today `docs-build.yml` runs no browser, so nothing in CI sees what a reader sees: the colours axe would flag, the `next.` banner, the favicon at tab size, the clipboard and the figure labels on a phone. `test/logo.test.ts` draws the favicon only where Playwright is installed, which CI lacks, and `test/copy-markdown.test.ts` drives a fake clipboard. This todo adds one browser suite, `check:browser`, that runs against a built site in headless Chrome, and one step in `docs-build.yml` that runs it on the pinned Chrome for Testing build the book's CI already installs.

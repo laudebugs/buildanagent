@@ -9,6 +9,8 @@
 | Depends on | L12a |
 | Size | S to M |
 
+**Dependency note:** The cell first read "L12 (L12b, merged)". L12b merged without a todo file, so the cell names L12a, which L12b depends on in L12's split table.
+
 ## Goal
 
 Give `apps/manual`, `apps/docs` and `apps/site` one shared data source for their header chrome: the four cross-site links (Docs, Manual, Site and GitHub), each site's wordmark and the inline prompt mark SVG. Each app keeps its own markup and adds a test proving its rendered header matches the shared source.

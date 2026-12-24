@@ -9,6 +9,8 @@
 | Depends on | S8b, U10 |
 | Size | L (split into S9a1/S9a2 if the mirror and harness outgrow one batch) |
 
+**Dependency note:** Start on or after 2026-11-20.
+
 ## Goal
 
 Do steps 1–5 of the [SDK process](../../../AGENTS.md#process-for-documenting-an-sdk) for Strands Agents in TypeScript: pin, mirror, lay out, verify the doc examples in tiers, and write behavioral examples ending in the triage-agent capstone.

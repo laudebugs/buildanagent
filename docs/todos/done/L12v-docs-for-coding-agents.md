@@ -9,6 +9,8 @@
 | Depends on | L12l, L12g, L12h, L12i, L12j |
 | Size | M (a few hours) |
 
+**Dependency note:** The cell first read "L12l (done) and L12g to L12j (done), all parts of L12". L12v needs L12g, L12h, L12i and L12j only for the four packages' content.
+
 ## Goal
 
 Put each package's guides where a coding agent looks: inside the installed package. Today each tarball holds only `package.json`, the README, the changelog, `llms.txt`, the licences and `dist/`, so an agent that reads `node_modules` finds no guide. After this todo, `pnpm pack` lists a `docs/` folder with the package's guides as Markdown and an index stamped with the package's version. Each package also offers a short `AGENTS.md` snippet for a user's own repository, and a "Use with a coding agent" page shows the snippets and says how to point an agent at the folder.

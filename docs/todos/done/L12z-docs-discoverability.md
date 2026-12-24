@@ -9,6 +9,8 @@
 | Depends on | L12e |
 | Size | S to M |
 
+**Dependency note:** The cell first read "L12e (done, a part of L12)".
+
 ## Goal
 
 Make the docs easy for search engines and link previews to read, and make a moved page impossible to miss. A build writes `sitemap-index.xml` and no `robots.txt`. Its pages carry no `og:image` and no JSON-LD, `astro.config.mjs` has no `redirects`, and no test guards a published path. This todo adds the five missing pieces, each with a test that fails when it breaks.

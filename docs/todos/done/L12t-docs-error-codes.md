@@ -9,6 +9,8 @@
 | Depends on | L12f |
 | Size | M (a few hours) |
 
+**Dependency note:** The cell first read "L12f (done, a part of L12)".
+
 ## Goal
 
 Give each error code a written entry. Each of the six published packages exports an error-code union (`GatewayErrorCode`, `SdkErrorCode`, `SafetyErrorCode`, `ProtocolErrorCode`, `HarnessErrorCode` and `CliErrorCode`), and today a reader meets a code only as a union in the generated reference. Each entry says what happened, why, and how to fix it. One table page lists the codes by package, and a test keeps the entries and the unions in step.

@@ -9,6 +9,8 @@
 | Depends on | L12a, L12l |
 | Size | S to M |
 
+**Dependency note:** The cell first read "L12 (L12b has no todo file of its own), L12l". L12b merged without a todo file, so the cell names L12a, which L12b depends on in L12's split table.
+
 ## Goal
 
 docs.buildanagent.fyi sends a Content Security Policy (CSP): a response header that tells the browser which scripts, styles and other files a page may load and run. The policy allows the docs' own files and allows each inline script by the hash of its exact text. Its one exception lets `style=` attributes through, and it does not stop navigation to another site. The owner answered yes to question 9b, "Strict CSP", on 2026-11-26.

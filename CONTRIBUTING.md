@@ -12,12 +12,13 @@ Pin every dependency to an exact version, and choose a release at least one week
 
 ## Open one branch and pull request per piece of work
 
-Branch from the latest `main`, name the branch for the work, and open a pull request against `main`. Before you open it, run the same three checks that CI runs:
+Branch from the latest `main`, name the branch for the work, and open a pull request against `main`. Before you open it, run these four checks, which CI also runs:
 
 ```bash
-pnpm check       # Biome lint and format
-pnpm typecheck   # type-check every package
-pnpm test        # run every harness's examples offline
+pnpm check        # Biome lint and format
+pnpm typecheck    # type-check every package
+pnpm test         # run every harness's examples offline
+pnpm check:todos  # the todo board: each todo's status, dependencies and plan links
 ```
 
 We squash-merge a pull request once CI passes and its review findings are fixed. Branch names, commit messages and the merge rules are in [AGENTS.md](AGENTS.md#git).

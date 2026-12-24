@@ -13,9 +13,17 @@
     { "prefix": "F", "label": "Agent Platform" },
     { "prefix": "L", "label": "Publish & Docs" },
     { "prefix": "T", "label": "Manual & Textbook" },
+    { "prefix": "J", "label": "Book Reader Notes" },
     { "prefix": "Q", "label": "Code Quality" },
     { "prefix": "X", "label": "CI & Release" },
     { "prefix": "U", "label": "Research" },
-    { "prefix": "A", "label": "Triage Agent (Deferred)" }
+    { "prefix": "A", "label": "Triage Agent (Deferred)" },
+    { "prefix": "S", "label": "SDK References" },
+    { "prefix": "C", "label": "SDK Comparison" },
+    { "prefix": "K", "label": "Agent Skills" },
+    { "prefix": "H", "label": "Hacker News Research" },
+    { "prefix": "R", "label": "Re-verification" },
+    { "prefix": "G", "label": "Build Guides" },
+    { "prefix": "P", "label": "Implementation Plans" }
   ]
 }
