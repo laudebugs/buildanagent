@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z1` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | None |
 | ADRs | [0063](../../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) |
@@ -127,7 +127,7 @@ pnpm test
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z1`)
 - [x] Follows the applicable guidelines
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [x] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z1`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes
@@ -168,3 +168,12 @@ The code does the following, and the owner has not confirmed any of it:
 - A signer without `hasKey()` cannot show that a lease was tampered with, so such a lease asks.
 - While the store fails, `denyTools` refuses nothing, because the pipeline cannot tell whether the lease was revoked.
 - `fileLeaseStore()` needs a local disk, keeps old days' files, and forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
+
+### Checks on this machine
+
+Every command in the Verification section passes except `pnpm test`, so its box stays unticked. No remaining failure comes from this branch:
+
+- `verify/copilot-sdk` needs Linux's `unshare` and refuses to run on macOS, which stops the whole command.
+- Five harness tests and one SDK test fail on the base commit too. The SDK test fails because macOS adds `__CF_USER_TEXT_ENCODING` to a child's environment.
+- The harness's WebSocket write-timeout test times out now and then under load, on the base commit as well.
+- Six manual tests failed under load and passed when run alone.
