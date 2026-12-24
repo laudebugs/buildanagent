@@ -29,6 +29,7 @@ export { canonicalInputHash } from "./hash.js";
 export { type KeyRing, type KeyStore, parseKeyRing, signerFromKeyStore } from "./key-store.js";
 export {
   type CapabilityLease,
+  type ClaimedLease,
   type LeaseCheck,
   type LeaseFields,
   type LeaseRejectionCause,

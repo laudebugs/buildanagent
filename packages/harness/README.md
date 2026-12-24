@@ -616,11 +616,11 @@ A lease is a record an owner signs with `signLease()` from `@buildanagent/agent-
 
 - **What a lease answers.** It allows a call that an ask rule, or no rule, would have asked about. The decision's rule is `lease:<leaseId>`. A hook's deny or ask, a deny rule and the `read_only` limit all beat it.
 - **Doubt asks.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The call goes on to the normal question. So does a call past the daily limit, one with an unknown price or host, and one the lease store can't answer for.
-- **A changed lease refuses.** When the key is known and the signature is wrong, the pipeline denies the calls that the lease claims to cover, even if another lease allows them. Calls to other tools and hosts are unaffected.
+- **A changed lease refuses.** When the signer holds the key and the record is not what was signed, the pipeline denies the calls that the lease claims to cover, even if another lease allows them. A limit taken out counts as a change, and so does a field put in. Calls to other tools and hosts are unaffected. If no tool or host can be read, the call goes on to the normal question.
 - **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide.
 - **Several leases.** When more than one active lease covers a call, every one of them must approve it, so the strictest wins. Each counts the call. An expired or revoked lease, or one for another `policyVersion`, plays no part.
 - **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that.
-- **Daily limit.** The lease counts a call when it approves it, and never gives the count back, even if the tool then fails. A new count starts each UTC day. Shadow mode takes none.
+- **Daily limit.** The lease counts a call when it approves it, and keeps the count even if the tool then fails. When two leases cover a call and the second refuses it after the first counted it, the first gets its count back. A process that crashes between the two leaves that count taken. A new count starts each UTC day. Shadow mode takes none.
 - **One count for each call.** A call that is decided again, such as when a turn resumes after an approval, takes nothing more. A changed input, a fork or a re-run is a new call. A turn supplies what this needs. If you call the pipeline yourself, pass `entries` and `sessionScope`, or each decision takes a count.
 - **Checks.** `requireCheckPass` needs a `checkVerdicts` function that answers `YES` for every check it names.
 
@@ -633,7 +633,7 @@ const store = fileLeaseStore({ dir: "/var/lib/shopper/leases" });
 await store.revokeLease("lease-1");
 ```
 
-Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps a small file for every call it counts and deletes none. A folder other users can write to is refused. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
+Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps small files for the calls it counts. Once a lease has expired, the pipeline has the store delete them, checking at most once an hour, and one empty file marks the lease as ended. Revocations stay. A folder other users can write to is refused. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
 
 ## A session belongs to a user, and every store call names both
 

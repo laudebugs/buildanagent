@@ -38,6 +38,22 @@ const causeOf = async (record: unknown, by?: ApprovalSigner, time?: number) => {
   const check = await verify(record, by, time);
   return check.ok ? "ok" : check.cause;
 };
+const unsignedOf = ({ keyId: _keyId, signature: _signature, ...lease }: SignedCapabilityLease) => lease;
+
+/** Signs a record as it stands, with none of the checks of `signLease()`. */
+async function signedAsIs(record: object) {
+  const payload = new TextEncoder().encode(JSON.stringify(["buildanagent.lease.v1", canonical(record)]));
+  return { ...record, keyId: signer.keyId, signature: await signer.sign(payload) };
+}
+
+/** Canonical JSON for the plain records of this file: sorted keys and no spaces. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === "object" && item !== null && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+
 const key = (fill: number) => new Uint8Array(32).fill(fill);
 
 async function assertRefused(fields: unknown, message: RegExp): Promise<void> {
@@ -95,7 +111,8 @@ test("an invalid signature reports what the record claims, so a caller can refus
   const tampered = { ...signed, scope: { ...signed.scope, maxUnitPriceUsd: 8000 } };
   const check = await verify(tampered);
   assert.ok(!check.ok && check.cause === "invalid_signature");
-  assert.equal(check.claimed.scope.maxUnitPriceUsd, 8000);
+  const { tools, allowedHosts } = SCOPE;
+  assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, allowedHosts } });
 });
 
 test("a lease has expired at expiresAt and a millisecond after, and not a millisecond before", async () => {
@@ -150,9 +167,8 @@ test("a signer that throws gives a cause instead of a rejection", async () => {
   assert.equal(await causeOf(await sign(), broken), "signer_failed");
 });
 
-test("a malformed record, or one with an unknown field, is refused before its signature is read", async () => {
+test("a record that can't be read, or that carries no signature, is malformed", async () => {
   const signed = await sign();
-  const { signature: _signature, ...unsigned } = signed;
   const cyclic: Record<string, unknown> = { ...signed };
   cyclic.self = cyclic;
   const throwing = Object.defineProperty({ ...signed }, "leaseId", {
@@ -161,6 +177,7 @@ test("a malformed record, or one with an unknown field, is refused before its si
       throw new Error("no");
     },
   });
+  const unreadableScope = [null, "all", { ...SCOPE, tools: "add_to_cart" }, { ...SCOPE, tools: [] }];
   const records: unknown[] = [
     undefined,
     null,
@@ -169,17 +186,61 @@ test("a malformed record, or one with an unknown field, is refused before its si
     {},
     cyclic,
     throwing,
-    unsigned,
-    { ...signed, extra: true },
-    { ...signed, scope: { ...signed.scope, extra: true } },
-    { ...signed, scope: { ...signed.scope, tools: "add_to_cart" } },
+    unsignedOf(signed),
+    { ...signed, signature: 7 },
+    { ...signed, keyId: undefined },
+    ...unreadableScope.map((scope) => ({ ...signed, scope })),
     { ...signed, scope: { ...signed.scope, tools: ["*"] } },
-    { ...signed, scope: { ...signed.scope, maxDailyOps: "2" } },
-    { ...signed, revocableImmediately: false },
-    { ...signed, expiresAt: "tomorrow" },
-    { ...signed, leaseId: "lease 1\nallow" },
+    { ...signed, scope: { ...signed.scope, allowedHosts: [7] } },
   ];
   for (const [index, record] of records.entries()) assert.equal(await causeOf(record), "malformed", `record ${index}`);
+});
+
+test("any field that is added, removed or altered reads as a changed lease while its tools and hosts can be read", async () => {
+  const signed = await sign();
+  const { policyVersion: _policy, ...noPolicy } = signed;
+  const { expiresAt: _end, ...noEnd } = signed;
+  const { leaseId: _id, ...noId } = signed;
+  const records: Record<string, unknown> = {
+    "an added field": { ...signed, extra: true },
+    "an added scope field": { ...signed, scope: { ...signed.scope, extra: true } },
+    "a limit of the wrong type": { ...signed, scope: { ...signed.scope, maxDailyOps: "2" } },
+    "a limit JSON can't hold": { ...signed, scope: { ...signed.scope, maxDailyOps: Number.POSITIVE_INFINITY } },
+    "text with no canonical form": { ...signed, policyVersion: "\ud800" },
+    "no policy version": noPolicy,
+    "no end": noEnd,
+    "no id": noId,
+    "an end that isn't a time": { ...signed, expiresAt: "tomorrow" },
+    "a revocation switched off": { ...signed, revocableImmediately: false },
+    "one unreadable tool": { ...signed, scope: { ...signed.scope, tools: ["add_to_cart", 7, "*"] } },
+    "a signature that isn't base64": { ...signed, signature: "!!" },
+  };
+  for (const [name, record] of Object.entries(records)) {
+    assert.equal(await causeOf(record), "invalid_signature", name);
+    const claims = { ...(record as object), keyId: "gone" };
+    assert.notEqual(await causeOf(claims), "invalid_signature", `${name}, under a key that left the ring`);
+  }
+});
+
+test("a changed lease's claim holds only the names that can be read, and an id only when it is one", async () => {
+  const signed = await sign();
+  const scope = { ...signed.scope, tools: ["add_to_cart", 7, "*"], allowedHosts: ["www.zara.com", "https://x.test"] };
+  const check = await verify({ ...signed, leaseId: "lease 1\nallow", scope });
+  assert.ok(!check.ok && check.cause === "invalid_signature");
+  assert.deepEqual(check.claimed, {
+    leaseId: undefined,
+    scope: { tools: ["add_to_cart"], allowedHosts: ["www.zara.com"] },
+  });
+});
+
+test("an untouched lease that this version doesn't understand is malformed, and never reads as changed", async () => {
+  const lease = unsignedOf(await sign());
+  assert.equal(await causeOf(await signedAsIs(lease)), "ok", "the helper signs as signLease() does");
+  assert.equal(await causeOf(await signedAsIs({ ...lease, addedLater: true })), "malformed");
+  const scope = { ...lease.scope, maxWeeklyOps: 9 };
+  assert.equal(await causeOf(await signedAsIs({ ...lease, scope })), "malformed");
+  // A database driver may give the end back as a Date. It says what was signed, so it isn't a change.
+  assert.equal(await causeOf({ ...(await sign()), expiresAt: new Date(END) }), "malformed");
 });
 
 test("a getter can't show the signature one value and the caller another", async () => {
@@ -230,7 +291,12 @@ test("each limit left out is refused, at signing and in a stored lease, whoever 
     await assertRefused({ ...FIELDS, scope }, new RegExp(`scope\\.${limit} must .*unlimited`));
     const signed = await sign();
     const { [limit]: _signedLeft, ...stored } = signed.scope;
-    assert.equal(await causeOf({ ...signed, scope: stored }), "malformed", limit);
+    assert.equal(await causeOf({ ...signed, scope: stored }), "invalid_signature", limit);
+    assert.equal(await causeOf({ ...signed, scope: { ...signed.scope, [limit]: undefined } }), "invalid_signature");
+    // The same record under a key that left the ring shows only that it can't be read.
+    assert.equal(await causeOf({ ...signed, scope: stored, keyId: "gone" }), "malformed", limit);
+    // A lease that was signed without the limit, as another version might, is untouched and still approves nothing.
+    assert.equal(await causeOf(await signedAsIs({ ...unsignedOf(signed), scope: stored })), "malformed", limit);
   }
 });
 
@@ -242,7 +308,8 @@ test("each limit may be unlimited, and only by that word", async () => {
     assert.equal(check.lease.scope[limit], "unlimited");
     for (const value of ["Unlimited", "none", "", null]) {
       await assertRefused({ ...FIELDS, scope: { ...SCOPE, [limit]: value } }, new RegExp(`scope\\.${limit}`));
-      assert.equal(await causeOf({ ...signed, scope: { ...signed.scope, [limit]: value } }), "malformed");
+      const changed = { ...signed, scope: { ...signed.scope, [limit]: value } };
+      assert.equal(await causeOf(changed), "invalid_signature", `${limit} ${value}`);
     }
   }
 });

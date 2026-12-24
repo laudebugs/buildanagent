@@ -129,12 +129,16 @@ export interface Decision {
 /** One call to count against a lease's daily limit. */
 export interface LeaseOperation {
   readonly leaseId: string;
+  /** When the lease ends, as signed. Counts are kept for each id and end, so a lease signed again starts its own. */
+  readonly expiresAt: string;
   /** The UTC date the call is counted on, such as `2026-12-24`. */
   readonly day: string;
   /** How many calls the lease approves on one day. */
   readonly limit: number;
   /** The call's key. It is the same each time one call is decided, and no two calls share one. */
   readonly call: string;
+  /** The decision that counts the call. Each decision has an id of its own, so it can take back only its own count. */
+  readonly decision: string;
 }
 
 /** What counting an operation gave: `used_up` when the day's limit is reached and the call was not counted before. */
@@ -148,15 +152,28 @@ export interface LeaseStore {
   /**
    * Counts the operation if fewer than `limit` calls are counted on its day. A call the lease has already counted, on
    * any day, gets `reserved` again and takes nothing more. It must be atomic: of many calls that arrive together, in
-   * any process, no more than `limit` may be counted, and one call is counted once. A count is never given back.
+   * any process, no more than `limit` may be counted, and one call is counted once. After `deleteExpired()` has
+   * deleted the lease's counts, it answers `used_up`.
    */
   reserveOperation(operation: LeaseOperation): Promise<LeaseReservation>;
+  /**
+   * Takes back what `reserveOperation()` counted for this operation's `decision`. A call that another decision counted
+   * too stays counted. It must be atomic, and undoing an operation twice, or one never counted, changes nothing. The
+   * pipeline calls it only when one lease counted a call and another then did not approve it.
+   */
+  undoReservation(operation: LeaseOperation): Promise<void>;
   /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */
   hasRoom(operation: LeaseOperation): Promise<boolean>;
   /** Revokes the lease for good. Once it resolves, `isRevoked()` returns true in every process that shares the store. */
   revokeLease(leaseId: string): Promise<void>;
   /** Whether the lease was revoked. */
   isRevoked(leaseId: string): Promise<boolean>;
+  /**
+   * Deletes the counts of every lease whose `expiresAt` is at or before `now`. It keeps every revocation, and enough to
+   * answer `used_up` if a process whose clock runs behind still uses the lease. The pipeline calls it at most once an
+   * hour and does not wait for it, and a failure changes no decision.
+   */
+  deleteExpired(now: Date): Promise<void>;
 }
 
 /** The highest price of one unit that a call would pay. */

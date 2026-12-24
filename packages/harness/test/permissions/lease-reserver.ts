@@ -14,7 +14,14 @@ const [dir, leaseId, day, limit, tries, name] = process.argv.slice(2) as [
 const store = fileLeaseStore({ dir });
 let reserved = 0;
 for (let attempt = 0; attempt < Number(tries); attempt += 1) {
-  const operation = { leaseId, day, limit: Number(limit), call: `${name}-${attempt}` };
+  const operation = {
+    leaseId,
+    expiresAt: "2026-12-31T00:00:00.000Z",
+    day,
+    limit: Number(limit),
+    call: `${name}-${attempt}`,
+    decision: `${process.pid}-${attempt}`,
+  };
   if ((await store.reserveOperation(operation)) === "reserved") reserved += 1;
 }
 console.log(JSON.stringify({ reserved, revoked: await store.isRevoked(leaseId) }));

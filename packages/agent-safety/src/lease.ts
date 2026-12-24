@@ -37,7 +37,7 @@ export interface LeaseScope {
 
 /** A time-limited, revocable permission for an agent to make certain calls without asking. */
 export interface CapabilityLease {
-  /** The lease's own id, which its daily count and its revocation are kept under. */
+  /** The lease's own id, which its revocation and, with `expiresAt`, its daily count are kept under. */
   readonly leaseId: string;
   readonly scope: LeaseScope;
   /** When the lease ends, as an ISO 8601 timestamp in UTC. At this instant it has already ended. */
@@ -63,7 +63,8 @@ export type LeaseFields = Pick<CapabilityLease, "scope" | "expiresAt" | "policyV
 export interface SignLeaseOptions {
   /**
    * Returns a fresh lease id: 1 to 64 letters, digits, `.`, `_`, `:` or `-`, starting with a letter or digit.
-   * Defaults to `crypto.randomUUID()`. Two leases with one id share a daily count and a revocation.
+   * Defaults to `crypto.randomUUID()`. Leases with one id share a revocation, and those
+   * that also end at the same time share a daily count.
    */
   readonly generateId?: () => string;
   /** Returns the current time. Defaults to `new Date()`. */
@@ -79,20 +80,29 @@ export interface VerifyLeaseOptions {
 }
 
 /**
- * Why `verifyLease()` refused. `malformed`: the record isn't a well-formed signed lease. `unknown_key`: the signature
- * did not verify, and the signer does not hold the key it names, as after a rotation, or can't say whether it does.
- * `invalid_signature`: the signer holds the key and the signature is wrong, so the record was changed after it was
- * signed or was never signed. `expired`: the lease has ended. `signer_failed`: the signer threw.
+ * Why `verifyLease()` refused. `invalid_signature`: the signer holds the key and the signature doesn't match the
+ * record, so a field was added, removed or altered after it was signed, or it was never signed. `unknown_key`: the
+ * signature did not verify, and the signer does not hold the key it names, as after a rotation, or can't say whether it
+ * does. `malformed`: the record isn't a well-formed signed lease, and nothing shows that a readable one was changed.
+ * `expired`: the lease has ended. `signer_failed`: the signer threw.
  */
 export type LeaseRejectionCause = "malformed" | "unknown_key" | "invalid_signature" | "expired" | "signer_failed";
 
+/** The tools and hosts a changed lease says it covers. Nobody signed them, so use them only to refuse a call. */
+export interface ClaimedLease {
+  /** `undefined` when the record's id isn't a lease id. */
+  readonly leaseId: string | undefined;
+  /** The tool names and hosts that can be read. Each list holds at least one. */
+  readonly scope: Pick<LeaseScope, "tools" | "allowedHosts">;
+}
+
 /**
  * What `verifyLease()` returns: a copy of the lease once every check passed, or why it refused. With
- * `invalid_signature`, `claimed` holds what the record says. Nobody signed it, so use it only to refuse a call.
+ * `invalid_signature`, `claimed` holds what the record says it covers.
  */
 export type LeaseCheck =
   | { readonly ok: true; readonly lease: CapabilityLease }
-  | { readonly ok: false; readonly cause: "invalid_signature"; readonly claimed: CapabilityLease }
+  | { readonly ok: false; readonly cause: "invalid_signature"; readonly claimed: ClaimedLease }
   | { readonly ok: false; readonly cause: Exclude<LeaseRejectionCause, "invalid_signature"> };
 
 // Ties a signature to this record and its layout, so it can't verify as some other signed record of this package.
@@ -105,11 +115,11 @@ const HOST = /^(?:\*\.)?[^\s*/\\?#@]+$/;
 // What an owner writes in place of a limit, so a limit left out by mistake is an error.
 const UNLIMITED = "unlimited";
 const LEASE_KEYS = ["leaseId", "scope", "expiresAt", "revocableImmediately", "policyVersion"];
-const SIGNED_KEYS = [...LEASE_KEYS, "keyId", "signature"];
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
-const isExactName = (value: unknown): boolean => isText(value) && !value.includes("*");
-const isHost = (value: unknown): boolean => typeof value === "string" && HOST.test(value);
+const isLeaseId = (value: unknown): value is string => typeof value === "string" && LEASE_ID.test(value);
+const isExactName = (value: unknown): value is string => isText(value) && !value.includes("*");
+const isHost = (value: unknown): value is string => typeof value === "string" && HOST.test(value);
 
 const isListOf = (value: unknown, isItem: (item: unknown) => boolean): boolean =>
   Array.isArray(value) && value.every(isItem);
@@ -171,7 +181,9 @@ function scopeProblem(scope: unknown): string | undefined {
 
 /** What is wrong with a lease's fields, or `undefined`. Signing and verifying share it, so neither accepts more. */
 function leaseProblem(lease: Record<string, unknown>): string | undefined {
-  if (typeof lease.leaseId !== "string" || !LEASE_ID.test(lease.leaseId)) {
+  const extra = unknownKey(lease, LEASE_KEYS);
+  if (extra !== undefined) return `it has an unknown field, ${JSON.stringify(extra)}`;
+  if (!isLeaseId(lease.leaseId)) {
     return "leaseId must be 1 to 64 letters, digits, '.', '_', ':' or '-', starting with a letter or digit";
   }
   if (!isTimestamp(lease.expiresAt)) return "expiresAt must be a UTC timestamp such as 2026-12-31T00:00:00.000Z";
@@ -184,7 +196,7 @@ function leaseProblem(lease: Record<string, unknown>): string | undefined {
 const snapshot = (value: unknown): unknown => JSON.parse(canonicalJson(value));
 
 /** The bytes a lease's signature covers: a tag, then the canonical JSON of every field but the key id and signature. */
-function leasePayload(lease: CapabilityLease): Uint8Array {
+function leasePayload(lease: object): Uint8Array {
   return ENCODER.encode(JSON.stringify([LEASE_TAG, canonicalJson(lease)]));
 }
 
@@ -221,39 +233,68 @@ function hasEnded(lease: CapabilityLease, now: () => Date = () => new Date()): b
   return !(now().getTime() < Date.parse(lease.expiresAt));
 }
 
-/** Reads an untrusted record into a plain signed lease, or `undefined` when any field is malformed or unknown. */
-function readSigned(record: unknown): SignedCapabilityLease | undefined {
-  let copy: unknown;
+/** An untrusted record as plain data. `isExact` is false when it held a value that JSON can't carry unchanged. */
+interface StoredRecord {
+  readonly data: Record<string, unknown>;
+  readonly isExact: boolean;
+}
+
+/** Runs `read`, or returns `undefined` when it throws. */
+function attempt<T>(read: () => T): T | undefined {
   try {
-    copy = snapshot(record);
+    return read();
   } catch {
-    // A value with no canonical JSON form can't be a lease, which was signed over one.
     return undefined;
   }
-  if (!isRecord(copy) || unknownKey(copy, SIGNED_KEYS) !== undefined) return undefined;
-  if (!isText(copy.keyId) || !isText(copy.signature) || leaseProblem(copy) !== undefined) return undefined;
-  return copy as unknown as SignedCapabilityLease;
+}
+
+/** Reads a record, or returns `undefined` when it isn't an object or JSON can't write it at all. */
+function readRecord(record: unknown): StoredRecord | undefined {
+  const exact = attempt(() => snapshot(record));
+  // A value such as `Infinity` was never signed, but the record may still say which calls it claims.
+  const data = exact ?? attempt((): unknown => JSON.parse(JSON.stringify(record)));
+  return isRecord(data) ? { data, isExact: exact !== undefined } : undefined;
+}
+
+/** What an unverified record says it covers, or `undefined` when it names no readable tool or no readable host. */
+function claimOf({ leaseId, scope }: Record<string, unknown>): ClaimedLease | undefined {
+  if (!isRecord(scope)) return undefined;
+  const tools = Array.isArray(scope.tools) ? scope.tools.filter(isExactName) : [];
+  const allowedHosts = Array.isArray(scope.allowedHosts) ? scope.allowedHosts.filter(isHost) : [];
+  if (tools.length === 0 || allowedHosts.length === 0) return undefined;
+  // Only a plain id is repeated, because it goes into the log.
+  return { leaseId: isLeaseId(leaseId) ? leaseId : undefined, scope: { tools, allowedHosts } };
 }
 
 /**
- * Checks a stored lease, failing closed: the record must be well formed with no unknown field, its signature must
- * verify under a key the signer holds, and it must not have expired. It returns `ok: false` with the first cause it
+ * Checks a stored lease, failing closed: its signature must verify under a key the signer holds, the record must be
+ * well formed with no unknown field, and it must not have expired. It returns `ok: false` with the first cause it
  * found, and never throws for a bad record or a signer that fails.
  *
  * A passing check says the lease is authentic and unexpired. It doesn't say that the lease covers a call, that it
  * matches the current policy version or that nobody revoked it. The harness's permission pipeline checks those.
  */
 export async function verifyLease(record: unknown, options: VerifyLeaseOptions): Promise<LeaseCheck> {
-  const signed = readSigned(record);
-  if (signed === undefined) return { ok: false, cause: "malformed" };
-  const { keyId, signature, ...lease } = signed;
+  const malformed = { ok: false, cause: "malformed" } as const;
+  const stored = readRecord(record);
+  if (stored === undefined) return malformed;
+  const { keyId, signature, ...fields } = stored.data;
+  if (!isText(keyId) || !isText(signature)) return malformed;
   const { signer } = options;
   try {
-    // The signature comes first: until it verifies, no other field of the stored lease is trusted.
-    if ((await signer.verify(keyId, leasePayload(lease), signature)) !== true) {
-      const holdsKey = signer.hasKey?.(keyId) === true;
-      return holdsKey ? { ok: false, cause: "invalid_signature", claimed: lease } : { ok: false, cause: "unknown_key" };
+    // The signature is checked over the record as stored, before its shape. An untouched lease with a field this version
+    // doesn't know, which a later version may sign, is therefore malformed and never reads as a changed one.
+    const payload = attempt(() => leasePayload(fields));
+    const isSigned = payload !== undefined && (await signer.verify(keyId, payload, signature)) === true;
+    const isWellFormed = stored.isExact && leaseProblem(fields) === undefined;
+    if (!isSigned) {
+      const claimed = signer.hasKey?.(keyId) === true ? claimOf(fields) : undefined;
+      if (claimed !== undefined) return { ok: false, cause: "invalid_signature", claimed };
+      return isWellFormed ? { ok: false, cause: "unknown_key" } : malformed;
     }
+    if (!isWellFormed) return malformed;
+    // Every field has just been checked.
+    const lease = fields as unknown as CapabilityLease;
     return hasEnded(lease, options.now) ? { ok: false, cause: "expired" } : { ok: true, lease };
   } catch {
     return { ok: false, cause: "signer_failed" };

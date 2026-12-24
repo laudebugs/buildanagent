@@ -30,18 +30,21 @@ type Outcome = { readonly skipped: string } | undefined;
 const LEASE = "lease-1";
 const DAY = "2026-12-24";
 const NEXT_DAY = "2026-12-25";
+const END = "2026-12-31T00:00:00.000Z";
 const NO_REOPEN = { skipped: "the factory gives no reopen()" };
 
 function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(`LeaseStore conformance: ${message}`);
 }
 
-/** An operation of the first lease on the first day, with a limit of 1, changed by `change`. */
+/** An operation of the first lease on the first day, with a limit of 1, by one decision for each call. */
 const operation = (call: string, change: Partial<LeaseOperation> = {}): LeaseOperation => ({
   leaseId: LEASE,
+  expiresAt: END,
   day: DAY,
   limit: 1,
   call,
+  decision: `first-${call}`,
   ...change,
 });
 
@@ -126,6 +129,8 @@ async function countsACallOnce({ store }: LeaseStoreUnderTest): Promise<Outcome>
   const nextDay = await store.reserveOperation(operation("c", { day: NEXT_DAY }));
   check(nextDay === "reserved", "a repeated call was counted again on another day");
   // Another lease has not counted the call yet, so it must count it for itself.
+  const again = await store.reserveOperation(operation("a", { decision: "second" }));
+  check(again === "reserved", "a second decision on a counted call was refused");
   await store.reserveOperation(operation("a", { leaseId: "lease-2" }));
   const other = await store.reserveOperation(operation("b", { leaseId: "lease-2" }));
   check(other === "used_up", "a call that one lease counted was not counted by another");
@@ -167,6 +172,78 @@ async function countsARepeatedCallOnceAtOnce({ store, reopen }: LeaseStoreUnderT
   return undefined;
 }
 
+async function undoesACount({ store }: LeaseStoreUnderTest): Promise<Outcome> {
+  await store.undoReservation(operation("a"));
+  await store.reserveOperation(operation("a"));
+  await store.undoReservation(operation("b"));
+  check((await store.reserveOperation(operation("b"))) === "used_up", "undoing a call never counted freed a place");
+  await store.undoReservation(operation("a"));
+  await store.undoReservation(operation("a"));
+  check((await store.reserveOperation(operation("b"))) === "reserved", "an undone count still filled the day");
+  check((await store.reserveOperation(operation("c"))) === "used_up", "undoing twice freed two places");
+  check((await store.reserveOperation(operation("a"))) === "used_up", "an undone call was remembered as counted");
+  return undefined;
+}
+
+async function undoesOnlyItsOwn({ store, reopen }: LeaseStoreUnderTest): Promise<Outcome> {
+  const other = (await reopen?.()) ?? store;
+  const first = operation("a");
+  const second = operation("a", { decision: "second", day: NEXT_DAY });
+  await store.reserveOperation(first);
+  await other.reserveOperation(second);
+  await other.undoReservation(second);
+  check((await store.reserveOperation(operation("b"))) === "used_up", "undoing one decision undid an earlier one");
+  await other.reserveOperation(second);
+  await store.undoReservation(first);
+  check((await store.reserveOperation(operation("b"))) === "used_up", "undoing one decision undid a later one");
+  await other.undoReservation(second);
+  check((await store.reserveOperation(operation("b"))) === "reserved", "a call no decision holds was still counted");
+  return undefined;
+}
+
+async function undoesTogether({ store, reopen }: LeaseStoreUnderTest): Promise<Outcome> {
+  if (reopen === undefined) return NO_REOPEN;
+  const clients = [store, await reopen(), await reopen()];
+  const clientOf = (index: number) => clients[index % clients.length] as LeaseStore;
+  const operations = Array.from({ length: 9 }, (_, index) => operation(`undone-${index}`, { limit: 9 }));
+  await Promise.all(operations.map((each, index) => clientOf(index).reserveOperation(each)));
+  // Each count is undone from two clients at once while other calls are being counted.
+  const undone = operations
+    .slice(0, 6)
+    .flatMap((each, index) => [clientOf(index).undoReservation(each), clientOf(index + 1).undoReservation(each)]);
+  const [granted] = await Promise.all([reserveTogether(clients, 12, 9), ...undone]);
+  const after = await reserveTogether([await reopen()], 24, 9);
+  // Calls 0 to 11 are repeated here, so `after` holds every call counted and not undone.
+  check(granted <= after && after === 6, `nine counts with six undone left ${after} places and not 6`);
+  return undefined;
+}
+
+async function deletesExpired({ store, reopen }: LeaseStoreUnderTest): Promise<Outcome> {
+  const other = (await reopen?.()) ?? store;
+  const renewed = { expiresAt: "2027-12-31T00:00:00.000Z" };
+  await store.reserveOperation(operation("a", { limit: 5 }));
+  await other.reserveOperation(operation("a", renewed));
+  await other.revokeLease("lease-2");
+  await store.deleteExpired(new Date(Date.parse(END) - 1));
+  check((await store.reserveOperation(operation("b"))) === "used_up", "a count was deleted before its lease ended");
+  await store.deleteExpired(new Date(END));
+  await other.deleteExpired(new Date(END));
+  for (const client of [store, other]) {
+    // A process whose clock runs behind may still ask, and must not find an empty day.
+    for (const call of ["a", "b"]) {
+      check(!(await client.hasRoom(operation(call, { limit: 5 }))), "a lease with deleted counts has room");
+      const answer = await client.reserveOperation(operation(call, { limit: 5 }));
+      check(answer === "used_up", "a lease with deleted counts was counted again");
+    }
+    await client.undoReservation(operation("a", { limit: 5 }));
+    const live = await client.reserveOperation(operation("b", renewed));
+    check(live === "used_up", "a lease that has not ended lost its count");
+    check(await client.hasRoom(operation("a", renewed)), "a lease that has not ended lost a counted call");
+  }
+  check(await store.isRevoked("lease-2"), "deleting counts deleted a revocation");
+  return undefined;
+}
+
 async function tellsRoom({ store }: LeaseStoreUnderTest): Promise<Outcome> {
   for (const _ of [1, 2])
     check(await store.hasRoom(operation("a")), "hasRoom() counted, or saw no room in an empty day");
@@ -186,6 +263,10 @@ const CASES: readonly (readonly [string, (made: LeaseStoreUnderTest) => Promise<
   ["a call that was refused is counted when there is room", forgetsARefusedCall],
   ["one call decided many times at once, from several clients, is counted once", countsARepeatedCallOnceAtOnce],
   ["hasRoom says whether a call would be granted, and counts nothing", tellsRoom],
+  ["undoReservation gives back one count, and undoing it twice is fine", undoesACount],
+  ["undoReservation leaves a call counted while another decision counts it", undoesOnlyItsOwn],
+  ["counts undone and taken together, from several clients, add up", undoesTogether],
+  ["deleteExpired deletes the counts of ended leases alone, and none of them counts again", deletesExpired],
   ["revokeLease revokes one lease, and revoking it twice is fine", revokes],
   ["a revocation reaches every client of the same data", sharesRevocation],
   ["a count outlives the client that made it", keepsCount],

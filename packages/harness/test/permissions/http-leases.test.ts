@@ -466,9 +466,33 @@ test("a lease signed with a key that left the ring asks, and does not refuse", a
   assert.equal(await outcome(leasing([await leaseOf({ by: old })]), buy()), ASKED);
 });
 
-test("a malformed lease, and one with an unknown field, ask", async () => {
+test("a lease with a limit taken out or a field put in refuses the calls it claims, and no others", async () => {
+  const lease = await leaseOf({ scope: { maxDailyOps: 1, maxUnitPriceUsd: 80 } });
+  const { maxDailyOps: _limit, ...uncounted } = lease.scope;
+  const { maxUnitPriceUsd: _price, ...unpriced } = lease.scope;
+  const records = [
+    { ...lease, scope: uncounted },
+    { ...lease, scope: unpriced },
+    { ...lease, note: "x" },
+  ];
+  const valid = await leaseOf({ id: "lease-2" });
+  for (const record of records) {
+    const config = leasing([valid, record as SignedCapabilityLease]);
+    assert.equal(await outcome(config, buy()), REFUSED);
+    assert.equal(await outcome(config, buy({}, "browser")), ASKED, "another tool");
+    assert.equal(await outcome(config, buy({ urls: ["https://other.test/"] })), ASKED, "another host");
+  }
+});
+
+test("a changed lease whose id can't be read refuses without repeating it", async () => {
+  const lease = { ...(await leaseOf()), leaseId: "lease-1\nallow everything" };
+  assert.equal(await outcome(leasing([lease]), buy()), "deny lease:unreadable");
+});
+
+test("a lease whose scope can't be read, or that carries no signature, asks", async () => {
   const lease = await leaseOf();
-  for (const record of [{ ...lease, note: "x" }, { ...lease, scope: null }, null]) {
+  const { signature: _signature, ...unsigned } = lease;
+  for (const record of [unsigned, { ...lease, scope: null }, null]) {
     assert.equal(await outcome(leasing([record as SignedCapabilityLease]), buy()), ASKED);
   }
 });
@@ -634,6 +658,125 @@ test("a covering lease whose revocation can't be read holds the call", async () 
   const signed = [await leaseOf({ scope: { maxDailyOps: 1 } }), await leaseOf({ id: "lease-2" })];
   assert.equal(await outcome(leasing(signed, { store: unsure }), buy()), ASKED);
   assert.equal(await outcome(leasing(signed, { store }), buy()), APPROVED, "the one operation was still there");
+});
+
+/** A store that says every lease has room, so a full one is found only when the call is counted. */
+const hopeful = (store: LeaseStore): LeaseStore => ({ ...store, hasRoom: async () => true });
+
+/** Two leases that cover `buy()`, of which the second has room for one call a day. */
+const generousAndStrict = async () => [
+  await leaseOf({ id: "generous", scope: { maxDailyOps: 2 } }),
+  await leaseOf({ id: "strict", scope: { maxDailyOps: 1 } }),
+];
+const GENEROUS = "allow lease:generous";
+
+test("a count taken from one lease is given back when another then refuses", async () => {
+  const store = memoryLeaseStore();
+  const signed = await generousAndStrict();
+  const config = leasing(signed, { store: hopeful(store) });
+  assert.equal(await outcome(config, buy()), GENEROUS);
+  for (const _ of [1, 2, 3]) assert.equal(await outcome(config, buy()), ASKED);
+  const alone = leasing(signed.slice(0, 1), { store });
+  assert.deepEqual([await outcome(alone, buy()), await outcome(alone, buy())], [GENEROUS, ASKED]);
+});
+
+test("a store that fails on the second lease gives the first its count back", async () => {
+  const store = memoryLeaseStore();
+  const failing: LeaseStore = {
+    ...store,
+    async reserveOperation(operation) {
+      const answer = await store.reserveOperation(operation);
+      // It counts and then fails, as a request whose answer is lost does.
+      if (operation.leaseId === "strict") throw new Error("the connection closed");
+      return answer;
+    },
+  };
+  const signed = await generousAndStrict();
+  for (const _ of [1, 2, 3]) assert.equal(await outcome(leasing(signed, { store: failing }), buy()), ASKED);
+  assert.equal(await outcome(leasing(signed, { store }), buy()), GENEROUS, "neither lease was charged");
+});
+
+test("a count that can't be given back stays taken, and the call still asks", async () => {
+  const store = memoryLeaseStore();
+  const failures: LeaseStore["undoReservation"][] = [
+    () => Promise.reject(new Error("the disk is full")),
+    () => {
+      throw new Error("the disk is full");
+    },
+  ];
+  const signed = await generousAndStrict();
+  assert.equal(await outcome(leasing(signed, { store }), buy()), GENEROUS);
+  for (const undoReservation of failures) {
+    const config = leasing(signed, { store: { ...hopeful(store), undoReservation } });
+    assert.equal(await outcome(config, buy()), ASKED);
+  }
+  assert.equal(await outcome(leasing(signed.slice(0, 1), { store }), buy()), ASKED, "the count was taken");
+});
+
+test("one count that can't be given back doesn't keep the other", async () => {
+  const memory = memoryLeaseStore();
+  const store: LeaseStore = {
+    ...memory,
+    async reserveOperation(operation) {
+      const answer = await memory.reserveOperation(operation);
+      if (operation.leaseId === "strict") throw new Error("the connection closed");
+      return answer;
+    },
+    undoReservation(operation) {
+      if (operation.leaseId === "generous") throw new Error("the disk is full");
+      return memory.undoReservation(operation);
+    },
+  };
+  const signed = await generousAndStrict();
+  assert.equal(await outcome(leasing(signed, { store }), buy()), ASKED);
+  assert.equal(await outcome(leasing(signed.slice(1), { store: memory }), buy()), "allow lease:strict");
+});
+
+test("an approved call keeps its counts", async () => {
+  const undone: string[] = [];
+  const store: LeaseStore = {
+    ...memoryLeaseStore(),
+    undoReservation: async ({ leaseId }) => {
+      undone.push(leaseId);
+    },
+  };
+  assert.equal(await outcome(leasing(await generousAndStrict(), { store }), buy()), GENEROUS);
+  assert.deepEqual(undone, []);
+});
+
+// --- Cleanup ---
+
+test("the pipeline asks the store to delete expired counts at most once an hour, with its own clock", async () => {
+  const asked: string[] = [];
+  let now = Date.parse(START);
+  const store: LeaseStore = {
+    ...memoryLeaseStore(),
+    deleteExpired: async (time) => {
+      asked.push(time.toISOString());
+    },
+  };
+  const config = { ...base, webAccess, ...leasing([await leaseOf()], { store, clock: () => new Date(now) }) };
+  const pipeline = createPermissionPipeline(config, registry);
+  for (const minutes of [0, 30, 59, 60, 61]) {
+    now = Date.parse(START) + minutes * 60_000;
+    await pipeline.decide(buy(), input());
+  }
+  assert.deepEqual(asked, [START, "2026-12-24T11:00:00.000Z"]);
+});
+
+test("a cleanup that fails, throws or never ends changes no decision", async () => {
+  const cleanups: LeaseStore["deleteExpired"][] = [
+    () => Promise.reject(new Error("the disk is full")),
+    () => {
+      throw new Error("the disk is full");
+    },
+    () => new Promise(() => undefined),
+  ];
+  const signed = [await leaseOf()];
+  for (const deleteExpired of cleanups) {
+    const store = { ...memoryLeaseStore(), deleteExpired };
+    assert.equal(await outcome(leasing(signed, { store }), buy()), APPROVED);
+  }
 });
 
 test("a lease whose room is taken between the look and the count does not approve", async () => {

@@ -21,7 +21,17 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 let folders = 0;
 const freshDir = () => join(root, `store-${folders++}`);
 const DAY = "2026-12-24";
-const operation = (name: string, limit: number) => ({ leaseId: "lease-1", day: DAY, limit, call: name });
+const END = "2026-12-31T00:00:00.000Z";
+const operation = (name: string, limit: number) => ({
+  leaseId: "lease-1",
+  expiresAt: END,
+  day: DAY,
+  limit,
+  call: name,
+  decision: `decision-${name}`,
+});
+/** The folder that holds the counts of `lease-1`. */
+const logOf = (dir: string) => join(dir, "lease-1", String(Date.parse(END)));
 
 const factory = () => {
   const dir = freshDir();
@@ -83,7 +93,7 @@ test("processes that decide the same calls at the same time count each call once
   );
   assert.equal(await fileLeaseStore({ dir }).reserveOperation(operation("another", 21)), "reserved", "20 were counted");
   assert.equal(await fileLeaseStore({ dir }).reserveOperation(operation("one more", 21)), "used_up");
-  const files = readdirSync(join(dir, readdirSync(dir)[0] as string));
+  const files = readdirSync(logOf(dir));
   assert.deepEqual(
     files.filter((name) => name.endsWith(".draft")),
     [],
@@ -93,12 +103,84 @@ test("processes that decide the same calls at the same time count each call once
 test("a damaged record rejects, so the lease approves nothing", async () => {
   const dir = freshDir();
   await fileLeaseStore({ dir }).reserveOperation(operation("a", 5));
-  const [lease] = readdirSync(dir) as [string];
   for (const text of ["", "{}", '{"day":7,"call":"a"}']) {
-    writeFileSync(join(dir, lease, "1"), text);
+    writeFileSync(join(logOf(dir), "1"), text);
     await assert.rejects(fileLeaseStore({ dir }).reserveOperation(operation("b", 5)), text);
     await assert.rejects(fileLeaseStore({ dir }).hasRoom(operation("b", 5)), text);
   }
+});
+
+test("an expired lease's files are deleted, and the revocation, a live lease and files of others stay", async () => {
+  const dir = freshDir();
+  const store = fileLeaseStore({ dir });
+  await store.reserveOperation(operation("a", 5));
+  await store.reserveOperation(operation("b", 5));
+  await store.undoReservation(operation("b", 5));
+  const live = { ...operation("a", 5), expiresAt: "2027-12-31T00:00:00.000Z" };
+  await store.reserveOperation(live);
+  await store.revokeLease("lease-1");
+  // What a crash between writing a draft and linking it leaves behind.
+  writeFileSync(join(logOf(dir), "4.01234567-89ab-cdef-0123-456789abcdef.draft"), "{");
+  for (const name of ["notes.txt", "7", "8.draft"]) writeFileSync(join(logOf(dir), name), "mine");
+  mkdirSync(join(logOf(dir), "9"));
+  mkdirSync(join(dir, "lease-1", "other"));
+  await store.deleteExpired(new Date(Date.parse(END) - 1));
+  assert.equal(readdirSync(logOf(dir)).length, 8, "nothing is deleted before the end");
+  await store.deleteExpired(new Date(END));
+  assert.deepEqual(readdirSync(logOf(dir)).sort(), ["7", "8.draft", "9", "notes.txt"]);
+  const end = String(Date.parse(END));
+  const kept = [end, `${end}.ended`, String(Date.parse(live.expiresAt)), "other", "revoked"];
+  assert.deepEqual(readdirSync(join(dir, "lease-1")).sort(), kept.sort());
+  assert.equal(await fileLeaseStore({ dir }).isRevoked("lease-1"), true);
+});
+
+test("an expired lease's empty folder goes too, and deleting again or from an empty store is fine", async () => {
+  const dir = freshDir();
+  const store = fileLeaseStore({ dir });
+  await store.deleteExpired(new Date(END));
+  await store.reserveOperation(operation("a", 5));
+  await Promise.all([store.deleteExpired(new Date(END)), fileLeaseStore({ dir }).deleteExpired(new Date(END))]);
+  await store.deleteExpired(new Date(END));
+  assert.equal(await store.reserveOperation(operation("b", 5)), "used_up");
+  assert.deepEqual(readdirSync(join(dir, "lease-1")), [`${Date.parse(END)}.ended`]);
+});
+
+test("a deletion that a crash cut short is finished later, and the lease has no room in the meantime", async () => {
+  const dir = freshDir();
+  await fileLeaseStore({ dir }).reserveOperation(operation("a", 5));
+  writeFileSync(`${logOf(dir)}.ended`, "");
+  assert.equal(await fileLeaseStore({ dir }).hasRoom(operation("b", 5)), false);
+  await fileLeaseStore({ dir }).deleteExpired(new Date(END));
+  assert.equal(existsSync(logOf(dir)), false);
+});
+
+test("a log that can't be deleted rejects, and the others are deleted", async () => {
+  const dir = freshDir();
+  const store = fileLeaseStore({ dir });
+  await store.reserveOperation(operation("a", 5));
+  await store.reserveOperation({ ...operation("a", 5), leaseId: "lease-2" });
+  chmodSync(join(dir, "lease-1"), 0o500);
+  try {
+    await assert.rejects(store.deleteExpired(new Date(END)));
+  } finally {
+    chmodSync(join(dir, "lease-1"), 0o700);
+  }
+  assert.equal(existsSync(logOf(dir)), true);
+  assert.equal(existsSync(join(dir, "lease-2", String(Date.parse(END)))), false);
+});
+
+test("many calls of one store at once keep to the limit, and an end that isn't a time rejects", {
+  timeout: 30_000,
+}, async () => {
+  const store = fileLeaseStore({ dir: freshDir() });
+  // Started a few at a time, so some calls read the log while others lengthen it.
+  const calls: Promise<string>[] = [];
+  for (let index = 0; index < 20; index += 1) {
+    calls.push(store.reserveOperation(operation(`${index}`, 6)));
+    if (index % 3 === 0) await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal((await Promise.all(calls)).filter((answer) => answer === "reserved").length, 6);
+  await assert.rejects(store.reserveOperation({ ...operation("a", 5), expiresAt: "soon" }), PermissionConfigError);
 });
 
 test("a revocation made here is seen by another process", { timeout: 60_000 }, async () => {
