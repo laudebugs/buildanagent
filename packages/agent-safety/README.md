@@ -279,6 +279,24 @@ const messages = settleDeniedApprovals(agent.messages, deniedCallIds);
 
 The adapter rests on two functions in the root entry, which any host can call. `signPending()` hashes a call's input and signs the pending request, and `verifyResolution()` checks a person's answer against it before the call runs. `verifyResolution()` never throws for bad input; it returns `ok: false` with the first check that failed. A host that runs a call for a particular caller can bind the request to that caller. Pass `signPending()` the caller's data as `app`, which signs its canonical JSON with the signer and stores the MAC as `appHash`, and pass `verifyResolution()` the `app` it has now. A bound request is refused with `app_mismatch` when the app is missing or different. The check comes right after the signature, so a resume as another caller is told so whatever else is wrong. The MAC is keyed and verified under the request's own key, so it reveals nothing about a small value and survives a key rotation that keeps the old key in the ring. The MAC joins the signed fields under a second signature layout, so a request without one keeps the first layout and a reader that doesn't know the field refuses a bound request.
 
+## A signed lease lets an owner allow some calls in advance
+
+An approval covers one call, and asking about each cheap, routine write wears an owner out. With a capability lease, an owner signs one record that names the tools, the hosts and the limits under which an agent may act without asking. A lease always has an end, and the owner can revoke it sooner. `signLease()` signs it:
+
+```ts
+const scope = { tools: ["add_to_cart"], allowedHosts: ["www.shop.example"], maxDailyOps: 3 };
+const lease = await signLease({ scope, expiresAt: "2027-01-31T00:00:00.000Z", policyVersion: "shop-1" }, signer);
+const check = await verifyLease(lease, { signer });
+```
+
+- **What the signature covers.** It covers every field, under a tag that no other signed record uses, so a changed limit fails and an approval never passes as a lease. Field order doesn't matter, because the signature is over canonical JSON.
+- **What signing refuses.** `signLease()` throws `invalid_lease` for a scope that names no tool or no host, a `*` in a tool name, a `*` in a host other than a leading `*.`, an unknown field, or an end that has passed.
+- **Limits you leave out don't apply.** A lease with no `allowedMethods`, `maxUnitPriceUsd` or `maxDailyOps` sets no limit of that kind, so sign the ones you need.
+- **Why a check refuses.** `verifyLease()` never throws for a bad record. It returns `malformed`, `unknown_key`, `invalid_signature`, `expired` or `signer_failed`.
+- **A changed lease and a rotated key are told apart.** `invalid_signature` means the signer holds the key and the signature is wrong. `unknown_key` means the key has left the ring. A signer reports which keys it holds through the optional `hasKey()`; without it, every failed signature is an `unknown_key`.
+
+`verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, counts its daily operations and checks its revocation.
+
 ## One signed approval covers a whole plan whose pivot can't be undone
 
 A per-call approval breaks a plan with an irreversible step. Suppose an agent marks an order, refunds it and then emails the customer. If the person approves the email only after the refund has gone out, a rejected or edited email strands the plan past a step nobody can take back. A plan approval asks once, before the first step, and its signature covers every step's exact input. Before each step runs, `verifyPlanBeforeStep()` checks that the step is the signed one and, until the irreversible step has run, that the state the plan was computed from still holds.

@@ -201,6 +201,19 @@ test("a signature made for a pending approval never verifies as a lease", async 
   assert.equal(await causeOf({ ...signed, signature: pending.signature }), "invalid_signature");
 });
 
+test("the signed bytes start with a tag that no other signed record uses", async () => {
+  const payloads: string[] = [];
+  const recording: ApprovalSigner = {
+    ...signer,
+    sign: (payload) => {
+      payloads.push(new TextDecoder().decode(payload));
+      return signer.sign(payload);
+    },
+  };
+  await sign(FIELDS, recording);
+  assert.equal(JSON.parse(payloads[0] as string)[0], "buildanagent.lease.v1");
+});
+
 test("signing refuses a wildcard tool, and a host wildcard anywhere but a leading label", async () => {
   await assertRefused({ ...FIELDS, scope: { ...SCOPE, tools: ["*"] } }, /scope\.tools/);
   await assertRefused({ ...FIELDS, scope: { ...SCOPE, tools: ["cart_*"] } }, /scope\.tools/);

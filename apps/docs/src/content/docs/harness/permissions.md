@@ -14,10 +14,11 @@ A rule names a tool and may add a reason. The pipeline decides in this order, an
 1. **Hooks**, functions you write that may deny or ask about a call and never allow it.
 2. **Deny rules.**
 3. **The `read_only` limit**, which applies only in `read_only` mode.
-4. **Ask rules.**
-5. **The mode**, a standing setting such as `bypass`.
-6. **Allow rules.**
-7. **The host callback**, an optional function that decides what no rule settled. With a callback set, an allow rule that covers every call to a registered tool makes `createPermissionPipeline()` throw `invalid_permission_config`, because the callback could never decide a call to that tool.
+4. **Leases**, permissions an owner signed in advance. They are off unless you [turn them on](#a-lease-allows-some-calls-in-advance).
+5. **Ask rules.**
+6. **The mode**, a standing setting such as `bypass`.
+7. **Allow rules.**
+8. **The host callback**, an optional function that decides what no rule settled. With a callback set, an allow rule that covers every call to a registered tool makes `createPermissionPipeline()` throw `invalid_permission_config`, because the callback could never decide a call to that tool.
 
 A deny rule therefore wins over every mode, including `bypass`. The example pipeline lets a support agent look a customer up, asks a person before it pages an engineer and refuses any `rm` command. The `interactive` setting says whether a person can answer a question:
 
@@ -53,6 +54,34 @@ A rule can add `paths`, globs matched against the path fields of a call's input,
 The command reader has limits. It does not follow aliases, shell functions, variables, here-documents or a script that the command writes first. A command nested more than three levels deep counts as a match for every deny and ask rule that has a `commandPrefix` for its tool. Run untrusted commands in a [sandbox](/harness/sandbox/) as well.
 
 An allow rule with a `commandPrefix` never covers a command that hides commands in a substitution, because the rule cannot read every part. An allow rule that names a tool alone, with no `commandPrefix`, does not check the command's words, so it allows such a command.
+
+## Rules can match where a call goes on the web
+
+A rule can name `hosts`, `urlPatterns`, `methods` and a `partition`, which is `public` for a browser with no sign-in and `auth` for a signed-in one. The pipeline does not guess these from a call's input. Your `webAccess` functions, one for each tool, say which URLs a call requests, and the pipeline trusts them.
+
+This shopping agent browses one shop freely and asks before it changes the cart. `leases` is explained in the next section:
+
+```ts file="packages/harness/examples/shopping-lease.ts" region="pipeline"
+```
+
+`*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths.
+
+A value the pipeline cannot read never grants a permission. When a tool has no `webAccess` function, an allow rule with a web condition does not match it, and a deny or ask rule with one does. For a tool that never uses the web, return `"not_web"`, and no web condition applies to it.
+
+## A lease allows some calls in advance
+
+A lease is a record an owner signs to let the agent make some calls without asking. It names the tools and the hosts, it can cap the price and the number of calls a day, and it ends at a set time. This function signs one:
+
+```ts file="packages/harness/examples/shopping-lease.ts" region="lease"
+```
+
+With `leasesEnabled` set to `true`, the lease answers the question that an ask rule, or no rule, would have asked. Hooks, deny rules and the `read_only` limit still win. A tool in `denyTools` is denied on the lease's hosts.
+
+When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover.
+
+The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input.
+
+A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from the next call. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
 
 ## An ask becomes a signed pause that any process can resume
 

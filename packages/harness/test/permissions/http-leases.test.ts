@@ -415,6 +415,7 @@ test("a changed lease refuses the calls it claims, and a valid lease beside it d
 
 test("a changed lease leaves calls outside its claimed tools and hosts alone", async () => {
   const config = leasing([tampered(await leaseOf())]);
+  assert.equal(await outcome(config, buy({}, "browser")), ASKED, "another tool on the claimed host");
   assert.equal(await outcome(config, buy({ urls: ["https://other.test/"] })), ASKED);
   assert.equal(await outcome({ ...config, allow: [{ tool: "read" }] }, call("read")), "allow allow[0]");
   assert.equal(await outcome({ ...config, webAccess: {} }, buy()), ASKED, "a call whose host is unknown");

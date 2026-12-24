@@ -582,7 +582,7 @@ Each tool's contract:
 
 ## One pipeline decides every tool call, and a call no rule settles is denied when nobody can answer
 
-`@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
+`@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, leases, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
 
 - **No match.** With no host callback, a call that no rule settles asks when `interactive` is `true` and is denied when it is `false`.
 - **Hooks.** A hook returns a deny, an ask or nothing, and its type has no allow. A hook that returns an allow, or anything else, denies the call. A hook's ask stands unless a deny rule matches later, and a hook that throws denies. A classifier belongs in a hook, which can only restrict, or in the host callback, whose allows carry `by: "classifier:<id>"` in the log.
@@ -591,9 +591,46 @@ Each tool's contract:
 - **Shell parsing fails closed.** A command with a substitution, or an `$'...'` word with an escape, is never allowed by a rule, because its parts can't all be read. An allow rule with a `commandPrefix` does not cover a redirection to or from a file, only a copy of one stream to another and a redirect to `/dev/null`. A command nested deeper than three levels, or carried in a field the parser doesn't know, counts as a match for every deny and ask rule that has a `commandPrefix` for the tool.
 - **What it does not read.** The parser does not decode escapes or follow aliases, functions, variables, here-documents or a script the command writes first, and a deny or ask rule does not read a redirection's target as a path. Run untrusted commands in a sandbox as well.
 - **Modes.** `default` adds nothing. `accept_edits` allows `editTools` (default `write`, `edit`, `multi_edit`, `apply_patch`). `read_only` allows `readOnlyTools` (default `read`, `grep`, `glob`) and denies every other tool, whatever allow rules, ask rules and hooks' asks say, because an approval must not widen a limit. `bypass` allows whatever no hook, deny rule or ask rule stopped. `shadow` allows the same calls and skips asks, because nothing runs. `pipeline.shadowWrapper(session)` gives `registry.definitions()` a wrapper that writes a `shadow_call` entry and returns a fixed result in place of each tool's `execute`, and a pipeline in `shadow` mode refuses every call until that wrapper has been taken.
-- **A shadowed callback is a startup error.** An allow rule with no `paths` and no `commandPrefix`, for a registered tool, throws `PermissionConfigError` while a host callback is set, because the callback could never decide a call to that tool. Deny rules, hooks and a host callback with no allow rules start cleanly. A tool registered later is checked when a call reaches the rule, and the call is refused and logged.
+- **A shadowed callback is a startup error.** An allow rule with no `paths`, no `commandPrefix` and no web condition, for a registered tool, throws `PermissionConfigError` while a host callback is set, because the callback could never decide a call to that tool. Deny rules, hooks and a host callback with no allow rules start cleanly. A tool registered later is checked when a call reaches the rule, and the call is refused and logged.
 - **Every decision is logged.** Each `decide()` appends one `permission_decision` entry, allows included, with the decision, the rule, who decided, the `policyVersion` and the hash of the input. The pipeline fails closed: an entry that can't be written rejects the decision and the gate denies the call, and an input with no canonical form is denied.
 - **Default ask rules.** `defaultAskRules` asks for a change to a test file and to a hook, CI configuration or a rules file, and for `git rm`. They match by path, so they ask for every change to such a file and can't tell a deleted test from an edited one; a hook can.
+
+## Web rules match a call's host, URL, method and partition
+
+A rule can also name where a call goes on the web, with `hosts`, `urlPatterns`, `methods` and `partition`. The pipeline never guesses these from a call's input. You give a `webAccess` function for each tool, and it returns the URLs, the method and the browser partition, `public` or `auth`, that the call really uses. The pipeline trusts that answer.
+
+- **A missing value never grants a permission.** When a tool has no function, or the function throws or leaves a value out, an allow rule that names the value doesn't match. A deny or ask rule that names it does.
+- **Mark the tools that never use the web.** A function that returns `"not_web"` takes its tool out of every web condition. Without that, a deny rule for every tool, such as `{ tool: "*", hosts: ["evil.test"] }`, also denies `read`.
+- **Hosts.** `www.shop.example` matches that host alone. `*.shop.example` matches `shop.example` and every host below it. Letter case, a trailing dot, user info and punycode make no difference, and `www.shop.example.evil.test` never matches.
+- **Ports and schemes.** An allow rule covers `http` and `https` on their default ports, so write another port out, as in `www.shop.example:8443`. A deny or ask rule covers its host on every port, even one written with a port, and `hosts` covers every scheme.
+- **URL patterns.** A pattern is a full URL such as `https://www.shop.example/products/*`. Its scheme must match, and a `*` stands only after the host, where it matches any text, slashes included. An allow pattern for `/products/*` therefore also covers `/products/1/delete`.
+- **Odd spellings.** An allow pattern must match the query too, and never covers a path with an encoded slash. A deny or ask pattern also matches with the query left out, and with the path decoded.
+- **Every URL counts.** An allow rule needs all of a call's URLs to match, and a deny or ask rule needs one.
+
+A host, pattern, method or partition that isn't one throws `PermissionConfigError` when the pipeline is created.
+
+## Leases allow some calls in advance, and are off until you turn them on
+
+A lease is a record an owner signs with `signLease()` from `@buildanagent/agent-safety`. It lets the agent make some calls without asking, on named hosts, within limits and until a set time. The pipeline reads leases only when `leasesEnabled` is `true` and `leases` holds some. The [shopping example](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/shopping-lease.ts) puts the parts together.
+
+- **What a lease answers.** It allows a call that an ask rule, or no rule, would have asked about. The decision's rule is `lease:<leaseId>`. A hook's deny or ask, a deny rule and the `read_only` limit all beat it.
+- **Doubt asks.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The call goes on to the normal question. So does a call past the daily limit, one with an unknown price or host, and one the lease store can't answer for.
+- **A changed lease refuses.** When the key is known and the signature is wrong, the pipeline denies the calls that the lease claims to cover, even if another lease allows them. Calls to other tools and hosts are unaffected.
+- **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide.
+- **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that.
+- **Daily limit.** The lease counts a call when it approves it, and never gives the count back, even if the tool then fails. A new count starts each UTC day. A call that is decided twice, such as one that resumes after an approval, can take two. Shadow mode takes none.
+- **Checks.** `requireCheckPass` needs a `checkVerdicts` function that answers `YES` for every check it names.
+
+`leases.store` keeps the counts and the revocations. `memoryLeaseStore()` forgets both when the process ends, so use it only in tests. This store keeps them in a folder that every process on the machine can share, and `revokeLease()` stops a lease from the next call:
+
+```ts
+import { fileLeaseStore } from "@buildanagent/harness/permissions/node";
+
+const store = fileLeaseStore({ dir: "/var/lib/shopper/leases" });
+await store.revokeLease("lease-1");
+```
+
+Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. A folder other users can write to is refused. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
 
 ## A session belongs to a user, and every store call names both
 

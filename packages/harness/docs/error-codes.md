@@ -160,9 +160,13 @@
 
 **What happened.** The permission setup was refused before any call.
 
-**Why.** An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. The error is a `PermissionConfigError`. A quorum whose number of approvers is not a whole number of at least 1 throws this code too.
+**Why.** The first three causes throw a `PermissionConfigError`:
+- An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool.
+- A rule's `hosts`, `urlPatterns`, `methods` or `partition` holds a value that is not one, such as a host with a scheme.
+- `fileLeaseStore()` got a relative path, or its folder can be written by other users.
+- A quorum's number of approvers is not a whole number of at least 1.
 
-**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Give a quorum a whole number of approvers. See [permissions](/harness/permissions/).
+**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, and run `chmod 700` on its folder. Give a quorum a whole number of approvers. See [permissions](/harness/permissions/).
 
 ## `invalid_lock_options`
 

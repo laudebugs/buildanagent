@@ -54,6 +54,19 @@
 
 **Fix.** Run `lintPlan()` on the steps and fix what it reports. Pass `runPlan()` the same steps you signed, give `compensate` and `reconcileCompensation` only to compensable steps, and keep a business key off the compensation prefix.
 
+## `invalid_lease`
+
+**What happened.** A capability lease could not be signed.
+
+**Why.** The message names the field. These are the causes:
+- `scope` names no tool or no host, or holds a field the lease doesn't have.
+- A tool name holds a `*`, or a host holds one anywhere but as a leading `*.`, or has a scheme or a path.
+- `allowedMethods` is set but empty, `maxUnitPriceUsd` is negative or not finite, or `maxDailyOps` is not a whole number of at least 1.
+- `expiresAt` is not a UTC timestamp such as `2027-01-31T00:00:00.000Z`, or it has passed.
+- `policyVersion` is empty, or the id from `generateId` is not 1 to 64 letters, digits, `.`, `_`, `:` or `-`.
+
+**Fix.** Correct the field. Name each tool in full, and write a host as `www.shop.example` or `*.shop.example`.
+
 ## `invalid_byok_config`
 
 **What happened.** A model provider's configuration was refused before any request.
