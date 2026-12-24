@@ -14,7 +14,7 @@
 
 ## Goal
 
-Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's daily count and its revocation in a Durable Object's SQLite storage. `Z1` ships only a store on a local disk, so a host on Cloudflare has nowhere to keep a daily limit or a revocation that every instance sees.
+Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls and its revocation in a Durable Object's SQLite storage. `Z1` ships only a store on a local disk, so a host on Cloudflare has nowhere to keep a daily limit or a revocation that every instance sees.
 
 ## Context
 
@@ -46,8 +46,8 @@ Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's daily count and its
 
 ## Steps
 
-- [ ] Create the tables for counts and revocations with `CREATE TABLE IF NOT EXISTS`.
-- [ ] Count an operation in one synchronous step inside the Durable Object, so no other request runs between the check and the write.
+- [ ] Create the tables for counted calls and revocations with `CREATE TABLE IF NOT EXISTS`.
+- [ ] Count an operation in one synchronous step inside the Durable Object: look for the call's key, count the day and insert, so no other request runs in between.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.
 
@@ -57,6 +57,9 @@ Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's daily count and its
 | --- | --- |
 | 40 calls at once from two clients with a limit of 10 | Exactly 10 get `reserved` |
 | A limit already reached, then a new client of the same data | `used_up` |
+| One call reserved again, from either client, on the same day or the next | `reserved`, and one count |
+| A call that got `used_up`, reserved again on a day with room | `reserved`, and one count |
+| `hasRoom()` for a full day, and for a call already counted | `false`, then `true`; it counts nothing |
 | `revokeLease()` from one client | `isRevoked()` is true in the other from its next call |
 | `revokeLease()` twice, or for a lease never used | Resolves, and the lease is revoked |
 | The object is evicted and starts again | Counts and revocations are still there |
@@ -91,7 +94,7 @@ pnpm test
 ## Risks and open questions
 
 - The owner decides whether all of a user's leases share one Durable Object or each lease has its own. One object is simpler to set up; one for each lease avoids a bottleneck. Two objects never share a count, so an app that routes one lease to both would double its limit.
-- The owner decides whether old days' counts are deleted, and after how long.
+- The owner decides whether counted calls are ever deleted, and how long after the lease ends. A call whose key is gone would count again. A revocation must never expire.
 
 ## Definition of done
 

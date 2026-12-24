@@ -337,7 +337,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `defaultAskRules`: The ask rules the harness ships: a change to a test file, and a change to a hook, CI configuration or a rules file.
 - `interface HookDecision`: What a hook may return: a refusal or a question, never an allow.
 - `interface LeaseConfig`: The leases a pipeline may use, and what it needs to judge a call against them.
-- `type LeaseReservation`: What reserving one of a lease's daily operations gave: `used_up` when the day's limit is reached.
+- `interface LeaseOperation`: One call to count against a lease's daily limit.
+- `type LeaseReservation`: What counting an operation gave: `used_up` when the day's limit is reached and the call was not counted before.
 - `interface LeaseStore`: Where leases keep their daily counts and their revocations.
 - `memoryLeaseStore()`: A `LeaseStore` in this process's memory, for tests.
 - `interface PermissionConfig`: The pipeline's settings.
@@ -350,6 +351,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface PolicySession`: The part of a session the permission code needs: somewhere to append the entries it writes.
 - `type RecordedEntry`: The entries the permission code writes.
 - `interface Rule`: A rule that matches tool calls.
+- `interface SessionScope`: A session and the branch its log is on.
 - `interface ToolCall`: One tool call to decide.
 - `interface UnitPrice`: The highest price of one unit that a call would pay.
 - `interface WebAccess`: What one call reaches on the web.

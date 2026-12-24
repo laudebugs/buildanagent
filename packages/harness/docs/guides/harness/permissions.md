@@ -101,13 +101,13 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
 }
 ```
 
-`*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths.
+`*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths. A deny or ask pattern for `https` also covers `http`, and the other way round. An allow pattern covers only the scheme it names.
 
 A value the pipeline cannot read never grants a permission. When a tool has no `webAccess` function, an allow rule with a web condition does not match it, and a deny or ask rule with one does. For a tool that never uses the web, return `"not_web"`, and no web condition applies to it.
 
 ## A lease allows some calls in advance
 
-A lease is a record an owner signs to let the agent make some calls without asking. It names the tools and the hosts, it can cap the price and the number of calls a day, and it ends at a set time. This function signs one:
+A lease is a record an owner signs to let the agent make some calls without asking. It names the tools and the hosts, and it ends at a set time. It also sets three limits: the HTTP methods, the price and the number of calls a day. Write `"unlimited"` for a limit you don't want, because `signLease()` refuses a lease that leaves one out. This function signs one:
 
 ```ts title="shopping-lease.ts"
 /** Signs the owner's permission to add up to three items a day, at $50 or less each, until `expiresAt`. */
@@ -125,6 +125,8 @@ export function signCartLease(signer: ApprovalSigner, expiresAt: string, now: ()
 ```
 
 With `leasesEnabled` set to `true`, the lease answers the question that an ask rule, or no rule, would have asked. Hooks, deny rules and the `read_only` limit still win. A tool in `denyTools` is denied on the lease's hosts.
+
+When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval.
 
 When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover.
 

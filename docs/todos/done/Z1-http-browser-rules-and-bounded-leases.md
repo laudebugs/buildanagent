@@ -52,6 +52,9 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | `packages/harness/src/permissions/rules.ts` | Implement exact/wildcard host, URL pattern, HTTP method, and partition matching |
 | `packages/harness/src/permissions/web.ts` | (new) Host, URL pattern, method and partition parsing and matching |
 | `packages/harness/src/permissions/leases.ts` | (new) Opt-in Tier 3 lease evaluation and `memoryLeaseStore()` |
+| `packages/harness/src/permissions/operation-log.ts`, `call-key.ts` | (new) What a store remembers of a lease's counted calls, and the key each call is counted under |
+| `packages/harness/src/session/effect-scope.ts`, `runner.ts`, `code-call.ts`, `sandbox/escalation.ts` | Give the pipeline the session and branch of each call |
+| `packages/harness/test/permissions/lease-session.test.ts` | (new) One count for each call in a real session |
 | `packages/harness/src/permissions/file-lease-store.ts`, `node.ts` | (new) `fileLeaseStore()` and the Node-only `./permissions/node` entry |
 | `packages/harness/src/testing/lease-store-conformance.ts` | (new) The suite every `LeaseStore` passes |
 | `packages/harness/examples/shopping-lease.ts` | (new) A tested example that the permissions guide shows |
@@ -76,7 +79,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Host `www.zara.com.evil.test` against allowed host `www.zara.com` | Does not match; denied or escalated |
 | Lease expired by 1 ms (`now >= expiresAt`) | Lease ignored; call escalated to Tier 4 `ask` |
 | Tool in both `scope.tools` and `scope.denyTools` | Hard deny on the hosts the lease covers; elsewhere the normal rules decide |
-| `maxDailyOps: 2` reached on 3rd call | 3rd call rejected by lease; escalates to Tier 4 `ask` |
+| `maxDailyOps: 2` reached on 3rd call | 3rd call not approved by the lease; escalates to Tier 4 `ask` |
 | `revokeLease(leaseId)` called before next dispatch | Subsequent call immediately fails lease check |
 | Tampered `maxUnitPriceUsd` on signed lease | `verifyLease()` fails with `invalid_signature`; the pipeline denies calls to the lease's claimed tools and hosts, even if another valid lease covers them |
 | Lease signed with a key no longer in the ring | `unknown_key`; the call asks as usual |
@@ -87,6 +90,11 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Tool with no `webAccess` function | `allow[]` rules and leases with web conditions don't match; `deny[]` and `ask[]` rules with them do, unless the app marks the tool `not_web` |
 | Revocation or a used-up count, then a restart or another process | Still revoked, still used up |
 | Shadow mode | Takes nothing from the daily count |
+| A lease that leaves out `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` | `signLease()` throws `invalid_lease`; `verifyLease()` returns `malformed` |
+| Deny pattern `https://www.zara.com/pay*` and a call over `http`, or the reverse | Denied; an allow pattern matches only its own scheme |
+| Two active leases cover one call, with limits of 3 and 2 a day | The third call asks, and takes no count from either |
+| One call decided twice, by one process or several | One count |
+| The same call id with another input, message, session or branch | A count of its own |
 | Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Lease cannot approve without `YES` verdicts; the call asks as usual |
 
 ## Acceptance criteria
@@ -150,15 +158,36 @@ pnpm test
 12. Counts and revocations live in one `LeaseStore`: in memory for tests, and in local files that several processes share. Both pass one conformance suite.
 13. The Cloudflare, DynamoDB and Postgres stores are todos of their own: `Z9`, `Z10` and `Z11`.
 
+### Decisions the owner made after the first build, on 2026-12-24
+
+14. `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` must each be set or be `"unlimited"`. `signLease()` refuses a lease that leaves one out, and `verifyLease()` calls it `malformed`.
+15. A deny or ask pattern for `http` or `https` covers both. An allow pattern covers the scheme it names.
+16. When several active leases cover a call, each must approve it and each counts it, so the strictest wins. An expired or revoked lease, or one for another `policyVersion`, plays no part.
+17. A lease counts a call once, however often the call is decided.
+18. A covered call uses up the count in `bypass` mode too.
+19. A `denyTools` ban lapses to the normal rules while the store fails.
+20. Tool names in a lease are exact, `denyTools` included.
+21. An allow pattern must match the query.
+
+### How a call is recognised
+
+The key a lease counts a call under is a hash of the tenant, the user, the session, its branch, the log entry that made the call, the call's id, the tool and the input. A provider may use a call id twice, so the id alone is not enough. A fork, a revert or a checkout changes the session or the branch, so a call that runs again there counts again. When the pipeline can't identify a call, each decision takes a count: a host that passes no `sessionScope` or `entries`, and a message that holds one call id twice.
+
+### Questions for the owner
+
+The code does the first option of each, and the owner has not confirmed it:
+
+- **A count taken from one lease when another then refuses.** The pipeline asks every lease whether it has room before it counts, so this needs another call to take the last place in between, or the store to fail. The count then stays taken. The other option is to give it back.
+- **How long counted calls are remembered.** They are kept for good, so a lease's folder grows with its use. The other option is to delete them some time after the lease ends.
+
 ### Behaviour the todo and the decisions leave open
 
-The code does the following, and the owner has not confirmed any of it:
+The owner has not confirmed these:
 
-- A lease must name `tools`, `allowedHosts`, `expiresAt` and `policyVersion`. A lease without `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` has no limit of that kind.
-- No tool name in a lease may hold a `*`, `denyTools` included, because a lease does not know which tools write.
-- A URL pattern's scheme must match exactly, so a deny pattern for `https://` does not cover `http://`. An allow pattern must match the query; a deny or ask pattern also matches without it.
-- Several leases are tried in order, so their daily limits add up.
-- A covered call takes a count even in `bypass` mode. A call decided twice, such as one that resumes after an approval, can take two.
+- A lease whose `allowedMethods` leaves out the call's method doesn't cover the call, so another lease can still approve it.
+- When several leases approve a call, the log's rule names the first, and the reason names them all.
+- A sandbox rerun that a person approved is a call of its own, so it takes a count of its own.
+- A stored lease that lost a limit is `malformed`, so its calls ask. Any other change to a lease denies them.
 - A tampered lease or `denyTools` refuses before a hook's ask, and refuses nothing when the call's host is unknown.
 - Only a price in `USD` meets `maxUnitPriceUsd`, and a price equal to the cap is allowed.
 
@@ -167,7 +196,7 @@ The code does the following, and the owner has not confirmed any of it:
 - The pipeline trusts what `webAccess`, `unitPrice` and `checkVerdicts` return.
 - A signer without `hasKey()` cannot show that a lease was tampered with, so such a lease asks.
 - While the store fails, `denyTools` refuses nothing, because the pipeline cannot tell whether the lease was revoked.
-- `fileLeaseStore()` needs a local disk, keeps old days' files, and forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
+- `fileLeaseStore()` needs a local disk, keeps a file for every call it counted, and forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
 
 ### Checks on this machine
 

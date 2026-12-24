@@ -14,7 +14,7 @@
 
 ## Goal
 
-Add `dynamoLeaseStore()`, a `LeaseStore` that keeps each lease's daily count and its revocation in a DynamoDB table. `Z1` ships only a store on a local disk, so a host on DynamoDB has nowhere to keep a daily limit or a revocation that every instance sees.
+Add `dynamoLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls and its revocation in a DynamoDB table. `Z1` ships only a store on a local disk, so a host on DynamoDB has nowhere to keep a daily limit or a revocation that every instance sees.
 
 ## Context
 
@@ -46,7 +46,7 @@ Add `dynamoLeaseStore()`, a `LeaseStore` that keeps each lease's daily count and
 
 ## Steps
 
-- [ ] Count an operation with one conditional `UpdateItem` that adds 1 only while the count is below the limit, and map a failed condition to `used_up`.
+- [ ] Count an operation with one `TransactWriteItems`: put an item for the call's key if none exists, and add 1 to the day's count only while it is below the limit. Map a failed first condition to `reserved` and a failed second one to `used_up`.
 - [ ] Read a revocation with a strongly consistent read, so a revoked lease stops at the next call.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.
@@ -57,10 +57,13 @@ Add `dynamoLeaseStore()`, a `LeaseStore` that keeps each lease's daily count and
 | --- | --- |
 | 40 calls at once from two clients with a limit of 10 | Exactly 10 get `reserved` |
 | A limit already reached, then a new client of the same data | `used_up` |
+| One call reserved again, from either client, on the same day or the next | `reserved`, and one count |
+| A call that got `used_up`, reserved again on a day with room | `reserved`, and one count |
+| `hasRoom()` for a full day, and for a call already counted | `false`, then `true`; it counts nothing |
 | `revokeLease()` from one client | `isRevoked()` is true in the other from its next call |
 | `revokeLease()` twice, or for a lease never used | Resolves, and the lease is revoked |
 | A throttled or failed request | The call rejects, so the pipeline asks |
-| A retried `UpdateItem` whose first try succeeded | May count twice, never too few |
+| A retried transaction whose first try succeeded | `reserved`, and still one count |
 
 ## Acceptance criteria
 
@@ -92,7 +95,7 @@ pnpm test
 ## Risks and open questions
 
 - The owner decides whether leases share the session table or have their own. A shared table needs less setup; a separate one can have narrower IAM permissions.
-- The owner decides whether a TTL attribute deletes old days' counts. A revocation must never expire.
+- The owner decides whether counted calls are ever deleted, and how long after the lease ends. A call whose key is gone would count again. A revocation must never expire.
 
 ## Definition of done
 

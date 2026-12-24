@@ -603,7 +603,8 @@ A rule can also name where a call goes on the web, with `hosts`, `urlPatterns`, 
 - **Mark the tools that never use the web.** A function that returns `"not_web"` takes its tool out of every web condition. Without that, a deny rule for every tool, such as `{ tool: "*", hosts: ["evil.test"] }`, also denies `read`.
 - **Hosts.** `www.shop.example` matches that host alone. `*.shop.example` matches `shop.example` and every host below it. Letter case, a trailing dot, user info and punycode make no difference, and `www.shop.example.evil.test` never matches.
 - **Ports and schemes.** An allow rule covers `http` and `https` on their default ports, so write another port out, as in `www.shop.example:8443`. A deny or ask rule covers its host on every port, even one written with a port, and `hosts` covers every scheme.
-- **URL patterns.** A pattern is a full URL such as `https://www.shop.example/products/*`. Its scheme must match, and a `*` stands only after the host, where it matches any text, slashes included. An allow pattern for `/products/*` therefore also covers `/products/1/delete`.
+- **URL patterns.** A pattern is a full URL such as `https://www.shop.example/products/*`. A `*` stands only after the host, where it matches any text, slashes included. An allow pattern for `/products/*` therefore also covers `/products/1/delete`.
+- **A pattern's scheme.** An allow pattern matches its own scheme alone. A deny or ask pattern for `http` or `https` covers both, so a page blocked over one is blocked over the other.
 - **Odd spellings.** An allow pattern must match the query too, and never covers a path with an encoded slash. A deny or ask pattern also matches with the query left out, and with the path decoded.
 - **Every URL counts.** An allow rule needs all of a call's URLs to match, and a deny or ask rule needs one.
 
@@ -617,8 +618,10 @@ A lease is a record an owner signs with `signLease()` from `@buildanagent/agent-
 - **Doubt asks.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The call goes on to the normal question. So does a call past the daily limit, one with an unknown price or host, and one the lease store can't answer for.
 - **A changed lease refuses.** When the key is known and the signature is wrong, the pipeline denies the calls that the lease claims to cover, even if another lease allows them. Calls to other tools and hosts are unaffected.
 - **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide.
+- **Several leases.** When more than one active lease covers a call, every one of them must approve it, so the strictest wins. Each counts the call. An expired or revoked lease, or one for another `policyVersion`, plays no part.
 - **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that.
-- **Daily limit.** The lease counts a call when it approves it, and never gives the count back, even if the tool then fails. A new count starts each UTC day. A call that is decided twice, such as one that resumes after an approval, can take two. Shadow mode takes none.
+- **Daily limit.** The lease counts a call when it approves it, and never gives the count back, even if the tool then fails. A new count starts each UTC day. Shadow mode takes none.
+- **One count for each call.** A call that is decided again, such as when a turn resumes after an approval, takes nothing more. A changed input, a fork or a re-run is a new call. A turn supplies what this needs. If you call the pipeline yourself, pass `entries` and `sessionScope`, or each decision takes a count.
 - **Checks.** `requireCheckPass` needs a `checkVerdicts` function that answers `YES` for every check it names.
 
 `leases.store` keeps the counts and the revocations. `memoryLeaseStore()` forgets both when the process ends, so use it only in tests. This store keeps them in a folder that every process on the machine can share, and `revokeLease()` stops a lease from the next call:
@@ -630,7 +633,7 @@ const store = fileLeaseStore({ dir: "/var/lib/shopper/leases" });
 await store.revokeLease("lease-1");
 ```
 
-Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. A folder other users can write to is refused. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
+Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps a small file for every call it counts and deletes none. A folder other users can write to is refused. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
 
 ## A session belongs to a user, and every store call names both
 

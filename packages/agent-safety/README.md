@@ -284,14 +284,15 @@ The adapter rests on two functions in the root entry, which any host can call. `
 An approval covers one call, and asking about each cheap, routine write wears an owner out. With a capability lease, an owner signs one record that names the tools, the hosts and the limits under which an agent may act without asking. A lease always has an end, and the owner can revoke it sooner. `signLease()` signs it:
 
 ```ts
-const scope = { tools: ["add_to_cart"], allowedHosts: ["www.shop.example"], maxDailyOps: 3 };
+const limits = { allowedMethods: ["POST"], maxUnitPriceUsd: 50, maxDailyOps: 3 };
+const scope = { tools: ["add_to_cart"], allowedHosts: ["www.shop.example"], ...limits };
 const lease = await signLease({ scope, expiresAt: "2027-01-31T00:00:00.000Z", policyVersion: "shop-1" }, signer);
 const check = await verifyLease(lease, { signer });
 ```
 
 - **What the signature covers.** It covers every field, under a tag that no other signed record uses, so a changed limit fails and an approval never passes as a lease. Field order doesn't matter, because the signature is over canonical JSON.
-- **What signing refuses.** `signLease()` throws `invalid_lease` for a scope that names no tool or no host, a `*` in a tool name, a `*` in a host other than a leading `*.`, an unknown field, or an end that has passed.
-- **Limits you leave out don't apply.** A lease with no `allowedMethods`, `maxUnitPriceUsd` or `maxDailyOps` sets no limit of that kind, so sign the ones you need.
+- **What signing refuses.** `signLease()` throws `invalid_lease` for a scope that names no tool or no host, an unknown field, a limit left out, or an end that has passed. It also refuses a `*` in a tool name, and one in a host other than a leading `*.`.
+- **Every limit is written down.** `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` each hold a limit or the word `"unlimited"`. A limit left out by mistake is an error, and `verifyLease()` calls a stored lease without one `malformed`.
 - **Why a check refuses.** `verifyLease()` never throws for a bad record. It returns `malformed`, `unknown_key`, `invalid_signature`, `expired` or `signer_failed`.
 - **A changed lease and a rotated key are told apart.** `invalid_signature` means the signer holds the key and the signature is wrong. `unknown_key` means the key has left the ring. A signer reports which keys it holds through the optional `hasKey()`; without it, every failed signature is an `unknown_key`.
 
