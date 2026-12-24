@@ -10,6 +10,7 @@ export type {
   CodeCallEntry,
   CompactionEntry,
   CompletionCheckEntry,
+  DenialLockoutUnlockedEntry,
   EntryBase,
   EnvStampEntry,
   ExtensionLoadedEntry,

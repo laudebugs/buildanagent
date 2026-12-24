@@ -192,6 +192,7 @@ export const FIXTURES = [
       inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       policyVersion: "p1",
       appHash: "bWFj",
+      cardHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       question: "Which queue?",
       reason: "Escalating a ticket tells the customer.",
       keyId: "k1",
@@ -220,6 +221,7 @@ export const FIXTURES = [
     groupId: "grp-1",
     quorum: "pending",
   },
+  { ...at("user"), type: "denial_lockout_unlocked", caseId: "refund", by: "ada" },
   { ...at("harness"), type: "shadow_call", callId: "c3", tool: "escalate", inputHash: "sha256:ghi" },
   { ...at("harness"), type: "product_record", name: "triage.record", data: { category: "bug", priority: "high" } },
   {

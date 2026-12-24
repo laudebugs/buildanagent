@@ -349,6 +349,7 @@ type SessionEntry = EntryBase & (
   | { type: "skill_loaded"; name: string; path: string }
   | { type: "extension_loaded"; name: string; tier: "in_process" | "mcp" | "skill"; contentHash: string }
   | { type: "subagent_link"; childSession: string; spawningCallId?: string; stepId?: string } // Revision (agent AH3): one of the two
+  | { type: "denial_lockout_unlocked"; caseId: string; by: string }   // revision (security plan SB5): an owner unlocked a denied case
   | { type: "shadow_call"; callId: string; tool: string; inputHash: string }  // R5 hook (§3.7)
   | { type: "product_record"; name: string; data: unknown }   // Revision (agent AH8): name is namespaced ("triage.record");
 );                                                            // data sits outside HD11's stable surface

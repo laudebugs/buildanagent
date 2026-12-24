@@ -28,6 +28,7 @@ export const SignedPendingRequest = z.strictObject({
   inputHash: z.string(),
   policyVersion: z.string().optional(),
   appHash: z.string().optional(),
+  cardHash: z.string().optional(),
   question: z.string().optional(),
   reason: z.string().optional(),
   keyId: z.string(),
@@ -218,6 +219,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     groupId: z.string().optional(),
     quorum: z.literal("pending").optional(),
   }),
+  entry("denial_lockout_unlocked", { caseId: z.string(), by: z.string() }),
   entry("shadow_call", { callId: z.string(), tool: z.string(), inputHash: z.string() }),
   entry("product_record", { name: z.string(), data: z.unknown() }),
 ]);

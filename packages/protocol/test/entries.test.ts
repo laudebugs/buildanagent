@@ -21,7 +21,7 @@ const sameType: Equal<(typeof SESSION_ENTRY_TYPES)[number], SessionEntry["type"]
 test("SESSION_ENTRY_TYPES lists every type of the union once, which pnpm typecheck enforces", () => {
   assert.equal(sameType, true);
   assert.equal(new Set(SESSION_ENTRY_TYPES).size, SESSION_ENTRY_TYPES.length);
-  assert.equal(SESSION_ENTRY_TYPES.length, 21, "the plan lists 21 types");
+  assert.equal(SESSION_ENTRY_TYPES.length, 22);
 });
 
 test("every entry type has a fixture, and parseEntry() reads each as a line and as a value", () => {

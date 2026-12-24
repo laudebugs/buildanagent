@@ -20,6 +20,7 @@ export const PENDING = {
   inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   policyVersion: "p1",
   appHash: "bWFj",
+  cardHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   reason: "Escalating a ticket tells the customer.",
   keyId: "k1",
   signature: "c2lnbmF0dXJl",

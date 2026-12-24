@@ -41,6 +41,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface CompletionCheckEntry`: The commands that checked a finished task, and whether they passed.
 - `decode()`: Reads one message from a line of JSON text or a parsed value, and checks its envelope.
 - `DEFAULT_MAX_LINE_BYTES`: The default bound on one line, in bytes.
+- `interface DenialLockoutUnlockedEntry`: An owner unlocked a case that a person had denied too many times in a row, so its requests can be answered again and its count of denials starts over.
 - `type Disposition`: The answer to a turn command: the server took it, or why it did not.
 - `encode()`: Turns a message into one line of JSON ending in `\n`, after the same envelope check `decode()` makes.
 - `interface EntryBase`: The fields every entry has, with its `type`.

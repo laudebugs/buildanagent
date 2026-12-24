@@ -1466,7 +1466,7 @@
     },
     "shape-44136fa355": {},
     "SignedPendingRequest": {
-      "$ref": "#/$defs/shape-e8d48d7dfc"
+      "$ref": "#/$defs/shape-844c4f1e40"
     },
     "shape-be91c07e70": {
       "type": "string",
@@ -1475,7 +1475,7 @@
         "clarification"
       ]
     },
-    "shape-e8d48d7dfc": {
+    "shape-844c4f1e40": {
       "type": "object",
       "properties": {
         "id": {
@@ -1497,6 +1497,9 @@
           "$ref": "#/$defs/shape-00404e6864"
         },
         "appHash": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "cardHash": {
           "$ref": "#/$defs/shape-00404e6864"
         },
         "question": {
@@ -1581,10 +1584,13 @@
           "$ref": "#/$defs/shape-16c3a65781"
         },
         {
-          "$ref": "#/$defs/shape-0372685c9f"
+          "$ref": "#/$defs/shape-c16108f4da"
         },
         {
           "$ref": "#/$defs/shape-ef77d5988f"
+        },
+        {
+          "$ref": "#/$defs/shape-f179221f58"
         },
         {
           "$ref": "#/$defs/shape-0ae3e72e7c"
@@ -2815,7 +2821,7 @@
       ],
       "additionalProperties": false
     },
-    "shape-0372685c9f": {
+    "shape-c16108f4da": {
       "type": "object",
       "properties": {
         "id": {
@@ -2838,7 +2844,7 @@
           "const": "approval_requested"
         },
         "request": {
-          "$ref": "#/$defs/shape-e8d48d7dfc"
+          "$ref": "#/$defs/shape-844c4f1e40"
         },
         "input": {}
       },
@@ -2926,6 +2932,47 @@
         "origin",
         "type",
         "resolution"
+      ],
+      "additionalProperties": false
+    },
+    "shape-f179221f58": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/shape-f0ebe3aa93"
+        },
+        "parentId": {
+          "$ref": "#/$defs/shape-174e29b899"
+        },
+        "seq": {
+          "$ref": "#/$defs/shape-83f6485d0d"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/shape-4a251fc3b0"
+        },
+        "origin": {
+          "$ref": "#/$defs/shape-3a32340578"
+        },
+        "type": {
+          "type": "string",
+          "const": "denial_lockout_unlocked"
+        },
+        "caseId": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "parentId",
+        "seq",
+        "timestamp",
+        "origin",
+        "type",
+        "caseId",
+        "by"
       ],
       "additionalProperties": false
     },

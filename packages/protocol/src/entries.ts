@@ -300,6 +300,19 @@ export interface ApprovalResolvedEntry {
   quorum?: "pending";
 }
 
+/**
+ * An owner unlocked a case that a person had denied too many times in a row, so its requests can be answered again and
+ * its count of denials starts over. `timestamp` says when.
+ */
+export interface DenialLockoutUnlockedEntry {
+  /** The entry type name. @stable */
+  type: "denial_lockout_unlocked";
+  /** The case that was unlocked: the tool's canonical name, unless the host names its cases itself. */
+  caseId: string;
+  /** The id of the owner who unlocked it, as the host authenticated them. */
+  by: string;
+}
+
 /** A call that shadow mode recorded and did not run. */
 export interface ShadowCallEntry {
   /** The entry type name. @stable */
@@ -339,6 +352,7 @@ export type SessionEntry = EntryBase &
     | SubagentLinkEntry
     | ApprovalRequestedEntry
     | ApprovalResolvedEntry
+    | DenialLockoutUnlockedEntry
     | ShadowCallEntry
     | ProductRecordEntry
   );
@@ -364,6 +378,7 @@ export const SESSION_ENTRY_TYPES = [
   "subagent_link",
   "approval_requested",
   "approval_resolved",
+  "denial_lockout_unlocked",
   "shadow_call",
   "product_record",
 ] as const satisfies readonly SessionEntry["type"][];
