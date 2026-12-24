@@ -3,37 +3,78 @@
  * pauses for a person, the requests are asked about at the terminal and the turn goes on once they are answered.
  * Resuming a session first asks about whatever it was left waiting on.
  */
+import type { LockedAnswer } from "@buildanagent/harness/session";
 import type { TurnResultSummary } from "@buildanagent/protocol";
-import { askPerson } from "../ask.js";
+import { askPerson, askToUnlock } from "../ask.js";
 import { CliError } from "../errors.js";
 import type { CliIo } from "../io.js";
 import { type Live, reportSettled, startLive, withLive } from "../live.js";
+import type { Unlocker } from "../lockout.js";
 import type { CommandContext } from "../options.js";
 import { runTurn, type SessionWatch, WAITING_REASONS } from "../watch.js";
 
 const QUIT = new Set(["/exit", "/quit"]);
 
 /**
- * Asks about each request the turn waits on and follows the resumes until the turn no longer waits, or until input
- * ends or no answer of ours is left for a turn to settle, such as one another process settled first.
+ * Offers to unlock each tool whose lock refused an answer, once the server has asked about the refused requests again.
+ * Resolves `false` as soon as the person leaves a tool locked.
  */
-export async function settle(io: CliIo, watch: SessionWatch, first: TurnResultSummary): Promise<TurnResultSummary> {
+async function offerUnlocks(
+  io: CliIo,
+  watch: SessionWatch,
+  lockout: Unlocker,
+  refused: readonly LockedAnswer[],
+): Promise<boolean> {
+  await watch.whenAsked(refused.map((answer) => answer.requestId));
+  for (const caseId of new Set(refused.map((answer) => answer.caseId))) {
+    if (!(await askToUnlock(io, caseId))) return false;
+    await lockout.unlock(watch.session, caseId);
+  }
+  return true;
+}
+
+/**
+ * Asks about each request the turn waits on and follows the resumes until the turn no longer waits. It also stops when
+ * input ends, when the person leaves a tool locked, and when no answer of ours is left for a turn to settle, such as one
+ * another process settled first.
+ */
+export async function settle(
+  io: CliIo,
+  watch: SessionWatch,
+  first: TurnResultSummary,
+  lockout: Unlocker,
+): Promise<TurnResultSummary> {
   let result = first;
+  const refused: LockedAnswer[] = [];
   while (WAITING_REASONS.has(result.stopReason)) {
-    if (watch.asked.size > 0 && !(await askPerson(io, watch))) return result;
-    if (!(await watch.settlePending())) return result;
-    result = (await watch.nextSettled()).result;
+    for (const answer of lockout.takeRefused(watch.session)) {
+      watch.forgetAnswer(answer.requestId);
+      refused.push(answer);
+    }
+    // Each answer resumes the session on its own, so the others are settled before anything more is asked: an unlock
+    // needs the session's lock, which a resume holds.
+    if (await watch.settlePending()) {
+      result = (await watch.nextSettled()).result;
+      continue;
+    }
+    if (refused.length > 0 && !(await offerUnlocks(io, watch, lockout, refused.splice(0)))) return result;
+    if (watch.asked.size === 0 || !(await askPerson(io, watch))) return result;
   }
   return result;
+}
+
+/** Settles a turn and reports how it ended. Resolves `false` when it still waits for an answer, so no turn can follow. */
+async function settleAndReport(context: CommandContext, live: Live, first: TurnResultSummary): Promise<boolean> {
+  const result = await settle(context.io, live.watch, first, live.host.lockout);
+  reportSettled(live, result);
+  return !(WAITING_REASONS.has(result.stopReason) && live.watch.asked.size > 0);
 }
 
 async function converse(context: CommandContext, live: Live): Promise<void> {
   if (live.pending.length > 0) {
     await live.watch.whenAsked(live.pending);
-    reportSettled(
-      live,
-      await settle(context.io, live.watch, { stopReason: "awaiting_approval", steps: 0, costUsd: null }),
-    );
+    const waiting = { stopReason: "awaiting_approval", steps: 0, costUsd: null } as const;
+    if (!(await settleAndReport(context, live, waiting))) return;
   }
   for (;;) {
     context.io.error("> ");
@@ -41,7 +82,7 @@ async function converse(context: CommandContext, live: Live): Promise<void> {
     if (line === undefined || QUIT.has(line.trim())) return;
     if (line.trim() === "") continue;
     const result = await runTurn(live.host.client, live.watch, line);
-    reportSettled(live, await settle(context.io, live.watch, result));
+    if (!(await settleAndReport(context, live, result))) return;
   }
 }
 

@@ -6,6 +6,7 @@ import type { InProcessClient } from "@buildanagent/harness/server";
 import type { ServerMessage, TurnResultSummary } from "@buildanagent/protocol";
 import { test } from "vitest";
 import { settle } from "../src/commands/chat.js";
+import type { Unlocker } from "../src/lockout.js";
 import { SessionWatch } from "../src/watch.js";
 import { callTool, cli, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -64,6 +65,12 @@ const settledAs = (turn: string, stopReason: string) => ({
 });
 const waiting: TurnResultSummary = { stopReason: "awaiting_approval", steps: 1, costUsd: null };
 
+/** The lockout of a session with no locked tool. */
+const UNLOCKED: Unlocker = {
+  takeRefused: () => [],
+  unlock: () => Promise.reject(new Error("nothing is locked")),
+};
+
 /** Resolves with `promise`'s value, or with "hung" when it has not settled after `ms`. */
 const within = <T>(promise: Promise<T>, ms = 500): Promise<T | "hung"> =>
   Promise.race([promise, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), ms))]);
@@ -82,7 +89,7 @@ test("settle waits for the resume that is still running after an earlier one set
   server.send(settledAs("r1", "awaiting_approval"));
   server.send(written("rB"));
   setTimeout(() => server.send(settledAs("r2", "done")), 20);
-  const result = await within(settle(terminal().io, watch, waiting));
+  const result = await within(settle(terminal().io, watch, waiting, UNLOCKED));
   assert.notEqual(result, "hung");
   assert.equal((result as TurnResultSummary).stopReason, "done");
 });
@@ -102,7 +109,7 @@ test("settle returns when the answered request was settled elsewhere, so no resu
       return readLine();
     },
   };
-  const result = await within(settle(racing, watch, waiting));
+  const result = await within(settle(racing, watch, waiting, UNLOCKED));
   assert.deepEqual(result, waiting);
   assert.equal(server.responded.length, 1);
 });

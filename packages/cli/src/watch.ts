@@ -177,6 +177,15 @@ export class SessionWatch {
   }
 
   /**
+   * Forgets an answer the server did not apply, because its tool is locked. The server asks about the request again, so
+   * no turn will settle for that answer.
+   */
+  forgetAnswer(requestId: string): void {
+    this.#unwritten.delete(requestId);
+    this.#answered.delete(requestId);
+  }
+
+  /**
    * Whether another turn will settle for an answer this client gave: a settled turn is ready to take, a resume has
    * written one of the answers and still runs, or the log still shows an answered request waiting, so a resume will
    * take it. An answered request the log no longer shows, and that no resume of ours wrote, was settled by another

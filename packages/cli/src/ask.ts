@@ -73,16 +73,28 @@ function describe(group: Group): string {
   return `${who}${reason}\n${shown.map((line) => `    ${line}\n`).join("")}`;
 }
 
-/** Reads `y` or `n` until the person gives one, or `undefined` once input ends. */
-async function readDecision(io: CliIo): Promise<"allow" | "deny" | undefined> {
+/** Asks `question` until the person answers `y` or `n`, or returns `undefined` once input ends. */
+async function readYesOrNo(io: CliIo, question: string): Promise<"yes" | "no" | undefined> {
   for (;;) {
-    io.error("Allow? [y/n] ");
+    io.error(`${question} [y/n] `);
     const line = await io.readLine();
     if (line === undefined) return undefined;
     const word = line.trim().toLowerCase();
-    if (word === "y" || word === "yes") return "allow";
-    if (word === "n" || word === "no") return "deny";
+    if (word === "y" || word === "yes") return "yes";
+    if (word === "n" || word === "no") return "no";
   }
+}
+
+/**
+ * Tells the person that a tool is locked, because they denied it too many times in a row, and asks whether to unlock it.
+ * Input that ends unlocks nothing.
+ */
+export async function askToUnlock(io: CliIo, caseId: string): Promise<boolean> {
+  io.error(
+    `${visible(caseId)} is locked: you denied it too many times in a row, so your last answer was not used.\n` +
+      "    Its request waits until you unlock it.\n",
+  );
+  return (await readYesOrNo(io, "Unlock?")) === "yes";
 }
 
 async function askClarification(io: CliIo, watch: SessionWatch, request: PersonRequest): Promise<boolean> {
@@ -110,8 +122,9 @@ export async function askPerson(io: CliIo, watch: SessionWatch): Promise<boolean
       continue;
     }
     io.error(describe(group));
-    const decision = await readDecision(io);
-    if (decision === undefined) return false;
+    const answer = await readYesOrNo(io, "Allow?");
+    if (answer === undefined) return false;
+    const decision = answer === "yes" ? "allow" : "deny";
     for (const request of group.requests) {
       watch.answer(request, { requestId: request.params.request.id, decision });
     }

@@ -20,6 +20,7 @@ import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness
 import { hmacSigner, type Observer } from "@buildanagent/sdk";
 import { otelObserver } from "@buildanagent/sdk/otel";
 import { CliError } from "./errors.js";
+import { terminalLockout, type Unlocker } from "./lockout.js";
 import { type OtlpTracer, otlpTracer } from "./otlp.js";
 
 /** The system prompt every turn starts from. */
@@ -69,6 +70,8 @@ export interface Host {
   readonly harness: Harness;
   readonly dispatcher: Dispatcher;
   readonly client: InProcessClient;
+  /** The tools a person denied too often, and the way to unlock them. */
+  readonly lockout: Unlocker;
   readonly paths: StatePaths;
   /** Ends every turn, closes the client and sends any spans. */
   close(): Promise<void>;
@@ -151,12 +154,17 @@ export async function openHost(options: HostOptions): Promise<Host> {
     observers,
     ...(signer === undefined ? {} : { signer }),
   });
-  const dispatcher = createDispatcher({
-    harness,
+  const files = {
     store: jsonlStore({ dir: paths.sessions }),
     index: fileIndex({ dir: paths.sessions }),
     lock: fileLock({ dir: paths.locks }),
     userId: USER_ID,
+  };
+  const lockout = terminalLockout(harness, files);
+  const dispatcher = createDispatcher({
+    harness,
+    ...files,
+    approvals: lockout.approvals,
     serverName: "buildanagent",
     ...(options.budgetUsd === undefined ? {} : { turn: { budgetUsd: options.budgetUsd } }),
   });
@@ -165,6 +173,7 @@ export async function openHost(options: HostOptions): Promise<Host> {
     harness,
     dispatcher,
     client,
+    lockout,
     paths,
     async close() {
       await dispatcher.close();
