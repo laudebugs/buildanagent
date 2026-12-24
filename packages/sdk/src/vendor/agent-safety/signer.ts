@@ -19,6 +19,11 @@ export interface ApprovalSigner {
   sign(payload: Uint8Array): Promise<string>;
   /** True only when `signature` is the signature of `payload` under the key named `keyId`. */
   verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
+  /**
+   * True when the signer holds the key named `keyId`, so a caller can tell a wrong signature from one made with a key
+   * that has left the ring. It is optional: a signer without it can't tell the two apart.
+   */
+  hasKey?(keyId: string): boolean;
 }
 
 /** The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with. */
@@ -47,8 +52,12 @@ function checkKeyId(keyId: unknown, what: string): string {
   return keyId;
 }
 
-/** A signer over `keyFor`, which returns the key for an id it holds and `undefined` for any other. */
-function macSigner(keyId: string, keyFor: (id: string) => Promise<CryptoKey> | undefined): ApprovalSigner {
+/** A signer over `keyFor`, which returns the key for an id it holds and `undefined` for any other, as `hasKey` says. */
+function macSigner(
+  keyId: string,
+  keyFor: (id: string) => Promise<CryptoKey> | undefined,
+  hasKey: (id: string) => boolean,
+): ApprovalSigner {
   // A copy of the view's own bytes: `new Uint8Array(view)` would read a DataView as empty and convert a wider typed
   // array element by element, so two different payloads could share a MAC.
   const bytesOf = (payload: ArrayBufferView) =>
@@ -57,6 +66,7 @@ function macSigner(keyId: string, keyFor: (id: string) => Promise<CryptoKey> | u
     new Uint8Array(await crypto.subtle.sign("HMAC", await key, bytesOf(payload)));
   return Object.freeze({
     keyId,
+    hasKey,
     async sign(payload: Uint8Array): Promise<string> {
       if (!ArrayBuffer.isView(payload)) throw new SafetyError("invalid_pending", "a signed payload must be bytes");
       // keyFor() holds the current key by construction, so it is present.
@@ -105,7 +115,7 @@ export function hmacSigner(options: HmacSignerOptions): ApprovalSigner {
   const current = checkKeyId(options.current, "current");
   if (!ring.has(current)) throw invalidRing(`current names the key ${JSON.stringify(current)}, which keys lacks`);
   const imported = new Map<string, Promise<CryptoKey>>();
-  return macSigner(current, (id) => {
+  const keyFor = (id: string): Promise<CryptoKey> | undefined => {
     const cached = imported.get(id);
     if (cached !== undefined) return cached;
     const bytes = ring.get(id);
@@ -116,7 +126,8 @@ export function hmacSigner(options: HmacSignerOptions): ApprovalSigner {
     bytes.fill(0);
     ring.delete(id);
     return key;
-  });
+  };
+  return macSigner(current, keyFor, (id) => imported.has(id) || ring.has(id));
 }
 
 let ephemeral: ApprovalSigner | undefined;
@@ -138,13 +149,15 @@ export function ephemeralSigner(): ApprovalSigner {
   if (ephemeral === undefined) {
     const keyId = `ephemeral-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
     let key: Promise<CryptoKey> | undefined;
-    ephemeral = macSigner(keyId, (id) => {
-      if (id !== keyId) return undefined;
+    const hasKey = (id: string) => id === keyId;
+    const keyFor = (id: string) => {
+      if (!hasKey(id)) return undefined;
       // Generated on first use and never extractable, so the key's bytes never exist outside Web Crypto. An HMAC key
       // is one secret key, never a pair, which the Workers types' wider return type doesn't express.
       key ??= crypto.subtle.generateKey({ ...HMAC, length: 256 }, false, ["sign"]) as Promise<CryptoKey>;
       return key;
-    });
+    };
+    ephemeral = macSigner(keyId, keyFor, hasKey);
   }
   return ephemeral;
 }

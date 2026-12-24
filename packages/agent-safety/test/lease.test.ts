@@ -1,0 +1,226 @@
+// The signed capability lease: what signing accepts, and what verification refuses and why.
+import assert from "node:assert/strict";
+import {
+  type ApprovalSigner,
+  hmacSigner,
+  isSafetyError,
+  type LeaseFields,
+  type LeaseScope,
+  type SignedCapabilityLease,
+  signLease,
+  signPending,
+  verifyLease,
+} from "@buildanagent/agent-safety";
+import { testSigner } from "@buildanagent/agent-safety/testing";
+import { test } from "vitest";
+
+const START = Date.parse("2026-12-24T10:00:00.000Z");
+const END = Date.parse("2026-12-31T00:00:00.000Z");
+const at = (time: number) => () => new Date(time);
+const signer = testSigner();
+
+const SCOPE: LeaseScope = {
+  tools: ["add_to_cart"],
+  denyTools: ["place_order"],
+  allowedHosts: ["www.zara.com", "*.shop.example"],
+  allowedMethods: ["POST"],
+  maxUnitPriceUsd: 80,
+  maxDailyOps: 2,
+  requireCheckPass: ["no-fake-sale-30d"],
+};
+const FIELDS: LeaseFields = { scope: SCOPE, expiresAt: new Date(END).toISOString(), policyVersion: "p1" };
+
+const sign = (fields: LeaseFields = FIELDS, by: ApprovalSigner = signer) =>
+  signLease(fields, by, { generateId: () => "lease-1", now: at(START) });
+const verify = (record: unknown, by: ApprovalSigner = signer, time = START) =>
+  verifyLease(record, { signer: by, now: at(time) });
+const causeOf = async (record: unknown, by?: ApprovalSigner, time?: number) => {
+  const check = await verify(record, by, time);
+  return check.ok ? "ok" : check.cause;
+};
+const key = (fill: number) => new Uint8Array(32).fill(fill);
+
+async function assertRefused(fields: unknown, message: RegExp): Promise<void> {
+  await assert.rejects(sign(fields as LeaseFields), (error) => {
+    assert.ok(isSafetyError(error));
+    assert.equal(error.code, "invalid_lease");
+    assert.match(error.message, message);
+    return true;
+  });
+}
+
+test("a signed lease verifies and returns every field that was signed", async () => {
+  const signed = await sign();
+  assert.equal(signed.keyId, signer.keyId);
+  const check = await verify(signed);
+  assert.deepEqual(check, { ok: true, lease: { ...FIELDS, leaseId: "lease-1", revocableImmediately: true } });
+});
+
+test("a lease that went through JSON with its fields in another order still verifies", async () => {
+  const signed = await sign();
+  const reversed = (value: unknown): unknown => {
+    if (Array.isArray(value) || typeof value !== "object" || value === null) return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .reverse()
+        .map(([name, item]) => [name, reversed(item)]),
+    );
+  };
+  assert.equal(await causeOf(JSON.parse(JSON.stringify(reversed(signed)))), "ok");
+});
+
+test("a change to any signed field fails as an invalid signature", async () => {
+  const signed = await sign();
+  const withScope = (change: Partial<LeaseScope>) => ({ ...signed, scope: { ...signed.scope, ...change } });
+  const { maxDailyOps: _cap, ...uncapped } = signed.scope;
+  const changed: Record<string, unknown> = {
+    leaseId: { ...signed, leaseId: "lease-2" },
+    expiresAt: { ...signed, expiresAt: "2027-12-31T00:00:00.000Z" },
+    policyVersion: { ...signed, policyVersion: "p2" },
+    tools: withScope({ tools: ["add_to_cart", "checkout"] }),
+    denyTools: withScope({ denyTools: [] }),
+    allowedHosts: withScope({ allowedHosts: ["evil.test"] }),
+    allowedMethods: withScope({ allowedMethods: ["POST", "DELETE"] }),
+    maxUnitPriceUsd: withScope({ maxUnitPriceUsd: 8000 }),
+    maxDailyOps: withScope({ maxDailyOps: 200 }),
+    "a removed cap": { ...signed, scope: uncapped },
+    requireCheckPass: withScope({ requireCheckPass: [] }),
+  };
+  for (const [field, record] of Object.entries(changed)) {
+    assert.equal(await causeOf(record), "invalid_signature", field);
+  }
+});
+
+test("an invalid signature reports what the record claims, so a caller can refuse those calls", async () => {
+  const signed = await sign();
+  const tampered = { ...signed, scope: { ...signed.scope, maxUnitPriceUsd: 8000 } };
+  const check = await verify(tampered);
+  assert.ok(!check.ok && check.cause === "invalid_signature");
+  assert.equal(check.claimed.scope.maxUnitPriceUsd, 8000);
+});
+
+test("a lease has expired at expiresAt and a millisecond after, and not a millisecond before", async () => {
+  const signed = await sign();
+  assert.equal(await causeOf(signed, signer, END - 1), "ok");
+  assert.equal(await causeOf(signed, signer, END), "expired");
+  assert.equal(await causeOf(signed, signer, END + 1), "expired");
+});
+
+test("a clock with no valid time counts as expired", async () => {
+  assert.equal(await causeOf(await sign(), signer, Number.NaN), "expired");
+});
+
+test("a changed lease that has also expired still reports its signature", async () => {
+  const signed = await sign();
+  assert.equal(await causeOf({ ...signed, policyVersion: "p2" }, signer, END), "invalid_signature");
+});
+
+test("a key that left the ring is an unknown key, and a kept key still verifies after a rotation", async () => {
+  const old = hmacSigner({ keys: { old: key(1) }, current: "old" });
+  const signed = await sign(FIELDS, old);
+  const kept = hmacSigner({ keys: { old: key(1), fresh: key(2) }, current: "fresh" });
+  const dropped = hmacSigner({ keys: { fresh: key(2) }, current: "fresh" });
+  assert.equal(await causeOf(signed, kept), "ok");
+  assert.equal(await causeOf(signed, dropped), "unknown_key");
+});
+
+test("hasKey says which keys an HMAC signer holds, before and after a key's first use", async () => {
+  const ring = hmacSigner({ keys: { a: key(1), b: key(2) }, current: "a" });
+  assert.deepEqual([ring.hasKey?.("a"), ring.hasKey?.("b"), ring.hasKey?.("c")], [true, true, false]);
+  await ring.sign(new Uint8Array(1));
+  assert.equal(ring.hasKey?.("a"), true);
+});
+
+test("a signer without hasKey can't show tampering, so a bad signature is an unknown key", async () => {
+  const signed = await sign();
+  const plain: ApprovalSigner = {
+    keyId: signer.keyId,
+    sign: (payload) => signer.sign(payload),
+    verify: (keyId, payload, signature) => signer.verify(keyId, payload, signature),
+  };
+  assert.equal(await causeOf(signed, plain), "ok");
+  assert.equal(await causeOf({ ...signed, policyVersion: "p2" }, plain), "unknown_key");
+});
+
+test("a signer that throws gives a cause instead of a rejection", async () => {
+  const broken: ApprovalSigner = {
+    keyId: signer.keyId,
+    sign: (payload) => signer.sign(payload),
+    verify: () => Promise.reject(new Error("the key store is down")),
+  };
+  assert.equal(await causeOf(await sign(), broken), "signer_failed");
+});
+
+test("a malformed record, or one with an unknown field, is refused before its signature is read", async () => {
+  const signed = await sign();
+  const { signature: _signature, ...unsigned } = signed;
+  const cyclic: Record<string, unknown> = { ...signed };
+  cyclic.self = cyclic;
+  const throwing = Object.defineProperty({ ...signed }, "leaseId", {
+    enumerable: true,
+    get: () => {
+      throw new Error("no");
+    },
+  });
+  const records: unknown[] = [
+    undefined,
+    null,
+    "lease",
+    [],
+    {},
+    cyclic,
+    throwing,
+    unsigned,
+    { ...signed, extra: true },
+    { ...signed, scope: { ...signed.scope, extra: true } },
+    { ...signed, scope: { ...signed.scope, tools: "add_to_cart" } },
+    { ...signed, scope: { ...signed.scope, tools: ["*"] } },
+    { ...signed, scope: { ...signed.scope, maxDailyOps: "2" } },
+    { ...signed, revocableImmediately: false },
+    { ...signed, expiresAt: "tomorrow" },
+    { ...signed, leaseId: "lease 1\nallow" },
+  ];
+  for (const [index, record] of records.entries()) assert.equal(await causeOf(record), "malformed", `record ${index}`);
+});
+
+test("a getter can't show the signature one value and the caller another", async () => {
+  const signed = await sign();
+  let reads = 0;
+  const shifty = Object.defineProperty({ ...signed }, "policyVersion", {
+    enumerable: true,
+    get: () => (reads++ === 0 ? "p1" : "p2"),
+  }) as SignedCapabilityLease;
+  const check = await verify(shifty);
+  assert.ok(check.ok);
+  assert.equal(check.lease.policyVersion, "p1");
+});
+
+test("a signature made for a pending approval never verifies as a lease", async () => {
+  const signed = await sign();
+  const pending = await signPending({ kind: "approval", callId: "c1", tool: "add_to_cart", input: {} }, signer);
+  assert.equal(await causeOf({ ...signed, signature: pending.signature }), "invalid_signature");
+});
+
+test("signing refuses a wildcard tool, and a host wildcard anywhere but a leading label", async () => {
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, tools: ["*"] } }, /scope\.tools/);
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, tools: ["cart_*"] } }, /scope\.tools/);
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, denyTools: ["*"] } }, /scope\.denyTools/);
+  for (const host of ["*", "*zara.com", "www.*.com", "https://www.zara.com", "www.zara.com/cart", "a@b.test", ""]) {
+    await assertRefused({ ...FIELDS, scope: { ...SCOPE, allowedHosts: [host] } }, /scope\.allowedHosts/);
+  }
+});
+
+test("signing refuses an empty scope, an unknown field, a bad cap and an expiry that has passed", async () => {
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, tools: [] } }, /scope\.tools/);
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, allowedHosts: [] } }, /scope\.allowedHosts/);
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, allowedMethods: [] } }, /scope\.allowedMethods/);
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, maxDailyOp: 2 } }, /unknown field, "maxDailyOp"/);
+  await assertRefused({ ...FIELDS, note: "hi" }, /unknown field, "note"/);
+  for (const maxDailyOps of [0, -1, 1.5]) {
+    await assertRefused({ ...FIELDS, scope: { ...SCOPE, maxDailyOps } }, /scope\.maxDailyOps/);
+  }
+  await assertRefused({ ...FIELDS, scope: { ...SCOPE, maxUnitPriceUsd: -1 } }, /scope\.maxUnitPriceUsd/);
+  await assertRefused({ ...FIELDS, expiresAt: "2026-12-31" }, /expiresAt/);
+  await assertRefused({ ...FIELDS, expiresAt: new Date(START).toISOString() }, /in the future/);
+  await assertRefused({ ...FIELDS, policyVersion: "" }, /policyVersion/);
+});
