@@ -24,7 +24,7 @@
     "check:todos": "node scripts/check-todos.mjs",
     "todos": "node scripts/check-todos.mjs --board",
     "todo:claim": "node scripts/todo-claim.mjs",
-    "test:todos": "node --test scripts/test/todo-plans.test.mjs scripts/test/worktree-locks.test.mjs .agents/skills/create-kanban/tests/*.test.mjs",
+    "test:todos": "node --test scripts/test/*.test.mjs .agents/skills/create-kanban/tests/*.test.mjs",
     "check:links": "node scripts/ci/markdown-links.mjs",
     "check:api-docs": "pnpm --filter @buildanagent/docs check:api-docs"
   },
