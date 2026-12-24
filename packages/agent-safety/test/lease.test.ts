@@ -72,7 +72,6 @@ test("a lease that went through JSON with its fields in another order still veri
 test("a change to any signed field fails as an invalid signature", async () => {
   const signed = await sign();
   const withScope = (change: Partial<LeaseScope>) => ({ ...signed, scope: { ...signed.scope, ...change } });
-  const { maxDailyOps: _cap, ...uncapped } = signed.scope;
   const changed: Record<string, unknown> = {
     leaseId: { ...signed, leaseId: "lease-2" },
     expiresAt: { ...signed, expiresAt: "2027-12-31T00:00:00.000Z" },
@@ -83,7 +82,7 @@ test("a change to any signed field fails as an invalid signature", async () => {
     allowedMethods: withScope({ allowedMethods: ["POST", "DELETE"] }),
     maxUnitPriceUsd: withScope({ maxUnitPriceUsd: 8000 }),
     maxDailyOps: withScope({ maxDailyOps: 200 }),
-    "a removed cap": { ...signed, scope: uncapped },
+    "a lifted cap": withScope({ maxDailyOps: "unlimited" }),
     requireCheckPass: withScope({ requireCheckPass: [] }),
   };
   for (const [field, record] of Object.entries(changed)) {
@@ -220,6 +219,31 @@ test("signing refuses a wildcard tool, and a host wildcard anywhere but a leadin
   await assertRefused({ ...FIELDS, scope: { ...SCOPE, denyTools: ["*"] } }, /scope\.denyTools/);
   for (const host of ["*", "*zara.com", "www.*.com", "https://www.zara.com", "www.zara.com/cart", "a@b.test", ""]) {
     await assertRefused({ ...FIELDS, scope: { ...SCOPE, allowedHosts: [host] } }, /scope\.allowedHosts/);
+  }
+});
+
+const LIMITS = ["allowedMethods", "maxUnitPriceUsd", "maxDailyOps"] as const;
+
+test("each limit left out is refused, at signing and in a stored lease, whoever signed it", async () => {
+  for (const limit of LIMITS) {
+    const { [limit]: _left, ...scope } = SCOPE;
+    await assertRefused({ ...FIELDS, scope }, new RegExp(`scope\\.${limit} must .*unlimited`));
+    const signed = await sign();
+    const { [limit]: _signedLeft, ...stored } = signed.scope;
+    assert.equal(await causeOf({ ...signed, scope: stored }), "malformed", limit);
+  }
+});
+
+test("each limit may be unlimited, and only by that word", async () => {
+  for (const limit of LIMITS) {
+    const signed = await sign({ ...FIELDS, scope: { ...SCOPE, [limit]: "unlimited" } });
+    const check = await verify(signed);
+    assert.ok(check.ok, limit);
+    assert.equal(check.lease.scope[limit], "unlimited");
+    for (const value of ["Unlimited", "none", "", null]) {
+      await assertRefused({ ...FIELDS, scope: { ...SCOPE, [limit]: value } }, new RegExp(`scope\\.${limit}`));
+      assert.equal(await causeOf({ ...signed, scope: { ...signed.scope, [limit]: value } }), "malformed");
+    }
   }
 });
 

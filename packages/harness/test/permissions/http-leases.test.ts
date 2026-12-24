@@ -17,9 +17,11 @@ import {
   PermissionConfigError,
   type PermissionHook,
   type Rule,
+  type SessionScope,
   type WebAccess,
 } from "@buildanagent/harness/permissions";
 import { runLeaseStoreConformance } from "@buildanagent/harness/testing";
+import type { SessionEntry } from "@buildanagent/protocol";
 import { testSigner } from "@buildanagent/sdk/testing";
 import { test } from "vitest";
 import { base, call, input, recorder, registryOf } from "./helpers.js";
@@ -181,6 +183,38 @@ test("a pattern built to make a backtracking matcher hang is decided at once", a
   assert.equal(await allowRule({ urlPatterns }, visit(`https://www.zara.com/${"a".repeat(200_000)}`)), ASKED);
 });
 
+test("a deny or ask pattern covers http and https alike, whichever it names, and an allow pattern only its own", async () => {
+  const urls = { http: "http://www.zara.com/pay", https: "https://www.zara.com/pay" };
+  for (const named of ["http", "https"] as const) {
+    const urlPatterns = [`${named}://www.zara.com/pay*`];
+    for (const used of ["http", "https"] as const) {
+      const label = `${named} pattern, ${used} call`;
+      const ports = used === "http" ? ["", ":80", ":443", ":8080"] : ["", ":443", ":80", ":8443"];
+      for (const port of ports) {
+        const toDecide = visit(`${used}://www.zara.com${port}/pay`);
+        assert.equal(await denyRule({ urlPatterns }, toDecide), DENIED, label + port);
+        assert.equal(await outcome({ ask: [{ tool: "browser", urlPatterns }] }, toDecide), "ask ask[0]", label + port);
+      }
+      assert.equal(await allowRule({ urlPatterns }, visit(urls[used])), named === used ? ALLOWED : ASKED, label);
+    }
+  }
+});
+
+test("a deny pattern with a port written out covers the other scheme's default port too", async () => {
+  const urlPatterns = ["https://www.zara.com:443/pay"];
+  assert.equal(await denyRule({ urlPatterns }, visit("http://www.zara.com/pay")), DENIED);
+  assert.equal(
+    await denyRule({ urlPatterns: ["http://www.zara.com:80/pay"] }, visit("https://www.zara.com/pay")),
+    DENIED,
+  );
+});
+
+test("a deny pattern for a scheme other than http and https matches that scheme alone", async () => {
+  assert.equal(await denyRule({ urlPatterns: ["ftp://evil.test/*"] }, visit("https://evil.test/a")), ASKED);
+  assert.equal(await denyRule({ urlPatterns: ["https://evil.test/*"] }, visit("ftp://evil.test/a")), ASKED);
+  assert.equal(await denyRule({ urlPatterns: ["ftp://evil.test/*"] }, visit("ftp://evil.test/a")), DENIED);
+});
+
 // --- Rules: methods, partition and unknown values ---
 
 test("a method matches in any letter case, and a partition keeps public reads apart from signed-in ones", async () => {
@@ -289,7 +323,13 @@ test("a host, method or partition that is not one is a configuration error", () 
 
 // --- Leases ---
 
-const SCOPE: LeaseScope = { tools: ["add_to_cart"], allowedHosts: ["www.zara.com"], allowedMethods: ["POST"] };
+const SCOPE: LeaseScope = {
+  tools: ["add_to_cart"],
+  allowedHosts: ["www.zara.com"],
+  allowedMethods: ["POST"],
+  maxUnitPriceUsd: "unlimited",
+  maxDailyOps: "unlimited",
+};
 const buy = (web: Partial<WebAccess> = {}, tool = "add_to_cart") =>
   call(tool, { web: { urls: [ZARA], method: "POST", ...web } });
 
@@ -532,6 +572,150 @@ test("doubt about the price or a check takes no daily operation", async () => {
   assert.equal(await outcome(config, buy()), ASKED);
   price = 70;
   assert.equal(await outcome(config, buy()), APPROVED);
+});
+
+// --- Several leases ---
+
+test("when two leases cover a call, the one with the lower daily limit decides, and both count it", async () => {
+  const store = memoryLeaseStore();
+  const signed = [
+    await leaseOf({ id: "lease-1", scope: { maxDailyOps: 3 } }),
+    await leaseOf({ id: "lease-2", scope: { maxDailyOps: 2 } }),
+  ];
+  const config = leasing(signed, { store });
+  assert.deepEqual([await outcome(config, buy()), await outcome(config, buy())], [APPROVED, APPROVED]);
+  assert.equal(await outcome(config, buy()), ASKED);
+  assert.equal(await outcome(leasing(signed.toReversed(), { store }), buy()), ASKED, "in either order");
+  // The refused calls took nothing from the first lease, so once the second is revoked one more call fits.
+  await store.revokeLease("lease-2");
+  assert.deepEqual([await outcome(config, buy()), await outcome(config, buy())], [APPROVED, ASKED]);
+});
+
+test("one covering lease that refuses the price or a check holds the call, and no lease counts it", async () => {
+  const strict: Partial<LeaseScope>[] = [{ maxUnitPriceUsd: 10 }, { requireCheckPass: ["in-stock"] }];
+  for (const scope of strict) {
+    const store = memoryLeaseStore();
+    const generous = await leaseOf({ scope: { maxDailyOps: 1 } });
+    const signed = [generous, await leaseOf({ id: "lease-2", scope })];
+    const unitPrice = () => ({ amount: 50, currency: "USD" });
+    assert.equal(await outcome(leasing(signed, { store, unitPrice }), buy()), ASKED);
+    assert.equal(await outcome(leasing([generous], { store }), buy()), APPROVED, "the one operation was still there");
+  }
+});
+
+test("a lease that is not in force, or doesn't cover the call, plays no part", async () => {
+  const store = memoryLeaseStore();
+  await store.revokeLease("revoked");
+  const scope = { maxUnitPriceUsd: 0 };
+  const old = hmacSigner({ keys: { old: new Uint8Array(32).fill(1) }, current: "old" });
+  const idle = [
+    await leaseOf({ id: "revoked", scope }),
+    await leaseOf({ id: "other-policy", scope, policyVersion: "p0" }),
+    await leaseOf({ id: "rotated", scope, by: old }),
+    await leaseOf({ id: "other-tool", scope: { ...scope, tools: ["place_order"] } }),
+    await signLease(
+      { scope: { ...SCOPE, ...scope }, expiresAt: "2026-12-24T09:00:00.000Z", policyVersion: "p1" },
+      signer,
+      {
+        generateId: () => "expired",
+        now: () => new Date("2026-12-24T08:00:00.000Z"),
+      },
+    ),
+  ];
+  assert.equal(await outcome(leasing([...idle, await leaseOf()], { store }), buy()), APPROVED);
+});
+
+test("a covering lease whose revocation can't be read holds the call", async () => {
+  const store = memoryLeaseStore();
+  const unsure: LeaseStore = {
+    ...store,
+    isRevoked: (id) => (id === "lease-2" ? Promise.reject(new Error("the disk is full")) : store.isRevoked(id)),
+  };
+  const signed = [await leaseOf({ scope: { maxDailyOps: 1 } }), await leaseOf({ id: "lease-2" })];
+  assert.equal(await outcome(leasing(signed, { store: unsure }), buy()), ASKED);
+  assert.equal(await outcome(leasing(signed, { store }), buy()), APPROVED, "the one operation was still there");
+});
+
+test("a lease whose room is taken between the look and the count does not approve", async () => {
+  const store: LeaseStore = { ...memoryLeaseStore(), hasRoom: async () => true };
+  const config = leasing([await leaseOf({ scope: { maxDailyOps: 1 } })], { store });
+  assert.deepEqual([await outcome(config, buy()), await outcome(config, buy())], [APPROVED, ASKED]);
+});
+
+test("the reason names every lease that approved", async () => {
+  const signed = [await leaseOf(), await leaseOf({ id: "lease-2" })];
+  const pipeline = createPermissionPipeline({ ...base, webAccess, ...leasing(signed) }, registry);
+  const { reason, rule } = await pipeline.decide(buy(), input());
+  assert.equal(rule, "lease:lease-1");
+  assert.match(reason, /lease-1 .*lease-2/);
+});
+
+// --- One count for each call ---
+
+const SCOPE_OF_SESSION: SessionScope = { tenant: "t", userId: "ada", sessionId: "s1", branch: "s1" };
+
+/** The log entry of a model's message that makes a call with the id `c1`. */
+const madeBy = (entryId: string, messageId = entryId): SessionEntry => ({
+  id: entryId,
+  parentId: null,
+  seq: 0,
+  timestamp: START,
+  origin: "model",
+  type: "message_block",
+  messageId,
+  role: "assistant",
+  index: 0,
+  block: { type: "tool_call", callId: "c1", name: "add_to_cart", input: {} },
+});
+
+interface Occasion {
+  readonly toDecide?: ReturnType<typeof buy>;
+  readonly entries?: readonly SessionEntry[];
+  readonly scope?: SessionScope | undefined;
+}
+
+/** Decides `first` and then `second` under a limit of one call a day, and says whether the second was approved. */
+async function secondFits(first: Occasion, second: Occasion): Promise<boolean> {
+  const config = leasing([await leaseOf({ scope: { maxDailyOps: 1 } })]);
+  const pipeline = createPermissionPipeline({ ...base, webAccess, ...config }, registry);
+  const decide = async (occasion: Occasion) => {
+    const { toDecide = buy(), entries = [madeBy("e1")] } = occasion;
+    const sessionScope = "scope" in occasion ? occasion.scope : SCOPE_OF_SESSION;
+    const known = sessionScope === undefined ? {} : { sessionScope };
+    return (await pipeline.decide(toDecide, { ...input(), entries, ...known })).rule === "lease:lease-1";
+  };
+  assert.equal(await decide(first), true);
+  return decide(second);
+}
+
+test("the same call decided again takes no second count", async () => {
+  assert.equal(await secondFits({}, {}), true);
+  const later = { ...madeBy("e2"), block: { type: "text", text: "hi" } } as SessionEntry;
+  assert.equal(await secondFits({}, { entries: [madeBy("e1"), later] }), true, "with a longer log");
+});
+
+test("two calls never share a count", async () => {
+  const other: Record<string, Occasion> = {
+    "a changed input": { toDecide: buy({ urls: [`${ZARA}?item=2`] }) },
+    "a call id used again by a later message": { entries: [madeBy("e1"), madeBy("e2")] },
+    "another session": { scope: { ...SCOPE_OF_SESSION, sessionId: "s2" } },
+    "another user": { scope: { ...SCOPE_OF_SESSION, userId: "bob" } },
+    "another tenant": { scope: { ...SCOPE_OF_SESSION, tenant: "u" } },
+    "another branch": { scope: { ...SCOPE_OF_SESSION, branch: "s1@checkout" } },
+  };
+  for (const [name, second] of Object.entries(other)) assert.equal(await secondFits({}, second), false, name);
+});
+
+test("a call that can't be told apart from another counts each time", async () => {
+  const twins = { entries: [madeBy("e1", "m1"), madeBy("e2", "m1")] };
+  const unknown: Record<string, Occasion> = {
+    "no session": { scope: undefined },
+    "no log": { entries: [] },
+    "one id twice in one message": twins,
+  };
+  for (const [name, occasion] of Object.entries(unknown)) {
+    assert.equal(await secondFits(occasion, occasion), false, name);
+  }
 });
 
 test("the memory lease store passes the conformance suite", async () => {

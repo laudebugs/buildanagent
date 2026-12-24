@@ -10,7 +10,10 @@ import { SafetyError } from "./errors.js";
 import { canonicalJson } from "./hash.js";
 import type { ApprovalSigner } from "./signer.js";
 
-/** What a lease covers, and the limits on each call it approves. */
+/**
+ * What a lease covers, and the limits on each call it approves. The three limits, `allowedMethods`, `maxUnitPriceUsd`
+ * and `maxDailyOps`, are required, so a lease has no limit of a kind only when its owner wrote `"unlimited"`.
+ */
 export interface LeaseScope {
   /** The tools the lease approves, each by its exact name. A `*` is refused, so every tool is named. */
   readonly tools: readonly string[];
@@ -22,12 +25,12 @@ export interface LeaseScope {
    * `www.example.com:8443`.
    */
   readonly allowedHosts: readonly string[];
-  /** The HTTP methods a call may use, in any letter case. Without it, the lease covers every method. */
-  readonly allowedMethods?: readonly string[];
-  /** The highest unit price a call may pay, in US dollars. Without it, the lease sets no price limit. */
-  readonly maxUnitPriceUsd?: number;
-  /** How many calls the lease approves per UTC day. Without it, the lease sets no daily limit. */
-  readonly maxDailyOps?: number;
+  /** The HTTP methods a call may use, in any letter case, or `"unlimited"` for every method. */
+  readonly allowedMethods: readonly string[] | "unlimited";
+  /** The highest unit price a call may pay, in US dollars, or `"unlimited"` for no price limit. */
+  readonly maxUnitPriceUsd: number | "unlimited";
+  /** How many calls the lease approves per UTC day, or `"unlimited"` for no daily limit. */
+  readonly maxDailyOps: number | "unlimited";
   /** The ids of the checks that must each answer `YES` for a call before the lease approves it. */
   readonly requireCheckPass?: readonly string[];
 }
@@ -99,6 +102,8 @@ const ENCODER = new TextEncoder();
 const LEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // A host with an optional leading `*.` and an optional port, such as `*.example.com` or `[::1]:8080`. No scheme or path.
 const HOST = /^(?:\*\.)?[^\s*/\\?#@]+$/;
+// What an owner writes in place of a limit, so a limit left out by mistake is an error.
+const UNLIMITED = "unlimited";
 const LEASE_KEYS = ["leaseId", "scope", "expiresAt", "revocableImmediately", "policyVersion"];
 const SIGNED_KEYS = [...LEASE_KEYS, "keyId", "signature"];
 
@@ -135,19 +140,16 @@ const SCOPE_RULES: Readonly<Record<keyof LeaseScope, FieldRule>> = {
     must: "name at least one host, with a * only as a leading *. and no scheme or path",
   },
   allowedMethods: {
-    isValid: (value) => isFilledListOf(value, isExactName),
-    must: "name at least one HTTP method when it is set",
-    optional: true,
+    isValid: (value) => value === UNLIMITED || isFilledListOf(value, isExactName),
+    must: 'name at least one HTTP method, or be "unlimited"',
   },
   maxUnitPriceUsd: {
-    isValid: (value) => typeof value === "number" && Number.isFinite(value) && value >= 0,
-    must: "be a finite number of dollars, 0 or more",
-    optional: true,
+    isValid: (value) => value === UNLIMITED || (typeof value === "number" && Number.isFinite(value) && value >= 0),
+    must: 'be a finite number of dollars, 0 or more, or "unlimited"',
   },
   maxDailyOps: {
-    isValid: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
-    must: "be a whole number, 1 or more",
-    optional: true,
+    isValid: (value) => value === UNLIMITED || (Number.isSafeInteger(value) && (value as number) >= 1),
+    must: 'be a whole number, 1 or more, or "unlimited"',
   },
   requireCheckPass: { isValid: (value) => isListOf(value, isText), must: "list check ids", optional: true },
 };
@@ -190,7 +192,7 @@ function leasePayload(lease: CapabilityLease): Uint8Array {
  * Signs a lease with the signer's current key, and returns the record to store. Call it only once the owner has seen
  * and accepted these exact fields, and never with fields an agent wrote.
  *
- * Throws a `SafetyError`, code `invalid_lease`, for a malformed or unknown field, a `*` in a tool name, a `*` in a
+ * Throws a `SafetyError`, code `invalid_lease`, for a malformed or unknown field, a limit left out, a `*` in a tool name, a `*` in a
  * host other than a leading `*.`, or an `expiresAt` that has passed. It throws code `invalid_input` for fields with no
  * canonical JSON form.
  */

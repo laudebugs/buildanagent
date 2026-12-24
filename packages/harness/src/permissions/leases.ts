@@ -1,19 +1,24 @@
 /**
  * Leases in the permission pipeline: whether a signed lease approves a call that would otherwise wait for a person, and
- * whether one refuses it. A lease approves only when everything it asks for is known and met. Any doubt, a store that
- * fails included, leaves the call to the normal question. A lease changed after it was signed is not doubt: it refuses
+ * whether one refuses it. A lease approves only when everything it asks for is known and met, and when several active
+ * leases cover a call, all of them must approve it. Any doubt, a store that fails included, leaves the call to the normal question. A lease changed after it was signed is not doubt: it refuses
  * the calls it claims to cover.
  */
 import { type CapabilityLease, type LeaseCheck, verifyLease } from "@buildanagent/agent-safety";
+import { callKeyOf } from "./call-key.js";
+import { OperationLog } from "./operation-log.js";
 import type { Target } from "./rules.js";
-import type { Decision, LeaseConfig, LeaseStore, PolicyContext, ToolCall } from "./types.js";
+import type { Decision, LeaseConfig, LeaseOperation, LeaseStore, PolicyContext, ToolCall } from "./types.js";
 import { hostCovers, type MatchFor, type WebUrl } from "./web.js";
 
 /** The leases as they stand for one call. */
 export interface OpenLeases {
   /** The denial of the first lease that refuses the call: a changed one that claims it, or one that forbids the tool. */
   refusal(): Promise<Decision | undefined>;
-  /** The approval of the first lease that covers the call. It takes one of that lease's daily operations. */
+  /**
+   * The approval of every active lease that covers the call. If one of them doesn't approve, there is none. It counts
+   * the call once against each.
+   */
   approval(): Promise<Decision | undefined>;
 }
 
@@ -39,8 +44,10 @@ function covers(lease: CapabilityLease, target: Target): boolean {
   const { tools, denyTools, allowedMethods } = lease.scope;
   const { web } = target;
   if (web === undefined || !namesAny(tools, target) || namesAny(denyTools, target)) return false;
-  const methods = allowedMethods?.map((method) => method.toUpperCase());
-  if (methods !== undefined && (web.method === undefined || !methods.includes(web.method))) return false;
+  if (allowedMethods !== "unlimited") {
+    const methods = allowedMethods.map((method) => method.toUpperCase());
+    if (web.method === undefined || !methods.includes(web.method)) return false;
+  }
   return web.urls.every((url) => onAllowedHost(lease, url, "permit"));
 }
 
@@ -76,53 +83,55 @@ export class LeaseEvaluator {
       }
       const { lease } = check;
       const forbids = namesAny(lease.scope.denyTools, target) && reaches(lease, target);
-      if (forbids && (await this.#isActive(lease, ctx))) return decide(lease, "deny", "forbids this tool on this host");
+      // While the store can't say whether the lease was revoked, the call is left to the other rules.
+      if (forbids && (await this.#isActive(lease, ctx).catch(() => false)))
+        return decide(lease, "deny", "forbids this tool on this host");
     }
     return undefined;
   }
 
+  /** Anything that throws is doubt, and doubt approves nothing. */
   async #approval(
     checks: readonly LeaseCheck[],
     call: ToolCall,
     ctx: PolicyContext,
     target: Target,
   ): Promise<Decision | undefined> {
-    for (const check of checks) {
-      if (check.ok && covers(check.lease, target) && (await this.#approves(check.lease, call, ctx))) {
-        return decide(check.lease, "allow", "covers this call");
+    try {
+      const leases = await this.#activeLeases(checks, ctx, target);
+      const [first] = leases;
+      if (first === undefined) return undefined;
+      for (const lease of leases) {
+        if (!(await this.#isWithinPrice(lease, call, ctx)) || !(await this.#passesChecks(lease, call, ctx))) {
+          return undefined;
+        }
       }
-    }
-    return undefined;
-  }
-
-  /** Whether a lease that covers the call approves it. Anything that throws is doubt, and doubt approves nothing. */
-  async #approves(lease: CapabilityLease, call: ToolCall, ctx: PolicyContext): Promise<boolean> {
-    try {
-      return (
-        (await this.#isActive(lease, ctx)) &&
-        (await this.#isWithinPrice(lease, call, ctx)) &&
-        (await this.#passesChecks(lease, call, ctx)) &&
-        // Last, because a count that was taken is never given back.
-        (await this.#takeOperation(lease))
-      );
+      // Last, because a count that was taken is never given back.
+      if (!(await this.#countsAll(leases, call, ctx))) return undefined;
+      const others = leases.slice(1).map(({ leaseId }) => leaseId);
+      return decide(first, "allow", ["covers this call", ...others].join(", as does "));
     } catch {
-      return false;
+      return undefined;
     }
   }
 
-  /** Whether the lease was signed for the current policy and is known not to be revoked. */
+  /** The leases that cover the call and are in force. */
+  async #activeLeases(checks: readonly LeaseCheck[], ctx: PolicyContext, target: Target): Promise<CapabilityLease[]> {
+    const active: CapabilityLease[] = [];
+    for (const check of checks) {
+      if (check.ok && covers(check.lease, target) && (await this.#isActive(check.lease, ctx))) active.push(check.lease);
+    }
+    return active;
+  }
+
+  /** Whether the lease was signed for the current policy and is not revoked. Rejects when the store can't tell. */
   async #isActive(lease: CapabilityLease, ctx: PolicyContext): Promise<boolean> {
-    if (lease.policyVersion !== ctx.policyVersion) return false;
-    try {
-      return (await this.#config.store.isRevoked(lease.leaseId)) === false;
-    } catch {
-      return false;
-    }
+    return lease.policyVersion === ctx.policyVersion && !(await this.#config.store.isRevoked(lease.leaseId));
   }
 
   async #isWithinPrice(lease: CapabilityLease, call: ToolCall, ctx: PolicyContext): Promise<boolean> {
     const cap = lease.scope.maxUnitPriceUsd;
-    if (cap === undefined) return true;
+    if (cap === "unlimited") return true;
     const price = await this.#config.unitPrice?.(call, ctx);
     if (price === undefined || price.currency !== "USD") return false;
     return Number.isFinite(price.amount) && price.amount >= 0 && price.amount <= cap;
@@ -136,11 +145,18 @@ export class LeaseEvaluator {
     return required.every((id) => Object.hasOwn(verdicts, id) && verdicts[id] === "YES");
   }
 
-  async #takeOperation(lease: CapabilityLease): Promise<boolean> {
-    const limit = lease.scope.maxDailyOps;
-    if (limit === undefined) return true;
+  /** Counts the call against every lease with a daily limit, and says whether each had room for it. */
+  async #countsAll(leases: readonly CapabilityLease[], call: ToolCall, ctx: PolicyContext): Promise<boolean> {
+    const { store } = this.#config;
     const day = this.#clock().toISOString().slice(0, "2026-12-24".length);
-    return (await this.#config.store.reserveOperation(lease.leaseId, day, limit)) === "reserved";
+    const key = await callKeyOf(call, ctx);
+    const operations = leases.flatMap(({ leaseId, scope }): LeaseOperation[] =>
+      scope.maxDailyOps === "unlimited" ? [] : [{ leaseId, day, limit: scope.maxDailyOps, call: key }],
+    );
+    // Every lease is asked before any counts, so a lease that is used up doesn't cost the others a count.
+    for (const operation of operations) if ((await store.hasRoom(operation)) !== true) return false;
+    for (const operation of operations) if ((await store.reserveOperation(operation)) !== "reserved") return false;
+    return true;
   }
 }
 
@@ -150,16 +166,20 @@ export class LeaseEvaluator {
  * from `@buildanagent/harness/permissions/node`.
  */
 export function memoryLeaseStore(): LeaseStore {
-  const counts = new Map<string, number>();
+  const logs = new Map<string, OperationLog>();
   const revoked = new Set<string>();
   return {
     // Nothing awaits between the read and the write, so the count is atomic within the process.
-    async reserveOperation(leaseId, day, limit) {
-      const key = JSON.stringify([leaseId, day]);
-      const used = counts.get(key) ?? 0;
-      if (used >= limit) return "used_up";
-      counts.set(key, used + 1);
+    async reserveOperation(operation) {
+      const log = logs.get(operation.leaseId) ?? new OperationLog();
+      const standing = log.standing(operation);
+      if (standing !== "open") return standing;
+      log.add(operation);
+      logs.set(operation.leaseId, log);
       return "reserved";
+    },
+    async hasRoom(operation) {
+      return (logs.get(operation.leaseId) ?? new OperationLog()).standing(operation) !== "used_up";
     },
     async revokeLease(leaseId) {
       revoked.add(leaseId);

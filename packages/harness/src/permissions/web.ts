@@ -4,7 +4,7 @@
  * where a tool really sends a request.
  *
  * Matching is one-sided on purpose. `permit` reads narrowly: default ports only, and the whole address must match.
- * `restrict` reads widely: every port, and any reading of the address that a server could take. So a value written an
+ * `restrict` reads widely: every port, `http` and `https` alike, and any reading of the address that a server could take. So a value written an
  * odd way loses a permission and never escapes a refusal.
  */
 import { PermissionConfigError } from "./errors.js";
@@ -196,10 +196,14 @@ function decoded(path: string): string {
   }
 }
 
+/** Whether the schemes match. A restriction on `http` or `https` covers both, so switching between them is no way out. */
+const schemeHits = (pattern: string, scheme: string, use: MatchFor): boolean =>
+  pattern === scheme || (use === "restrict" && WEB_SCHEMES.includes(pattern) && WEB_SCHEMES.includes(scheme));
+
 const ENCODED_SEPARATOR = /%2f|%5c/i;
 
 function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor): boolean {
-  if (url.scheme !== pattern.scheme || !hostHits(pattern.host, url, use)) return false;
+  if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
   const whole = url.path + url.query;
   // Some servers decode %2F before they route, so a path that holds one may lead somewhere the pattern doesn't say.
   if (use === "permit") return !ENCODED_SEPARATOR.test(url.path) && wildcardMatches(pattern.rest, whole);

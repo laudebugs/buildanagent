@@ -38,10 +38,10 @@ export interface Rule {
    */
   readonly hosts?: readonly string[];
   /**
-   * URL patterns, each a full URL such as `https://www.example.com/products/*`. Its scheme is matched exactly, its host
-   * follows the rules of `hosts`, and a `*` after the host matches any text, slashes included. An allow pattern
-   * therefore also matches deeper paths: `/products/*` covers `/products/1/delete`. An allow pattern must match the
-   * path and the query. A deny or ask pattern also matches with the query left out.
+   * URL patterns, each a full URL such as `https://www.example.com/products/*`. Its host follows the rules of `hosts`,
+   * and a `*` after the host matches any text, slashes included. An allow pattern therefore also matches deeper paths:
+   * `/products/*` covers `/products/1/delete`. An allow pattern matches its own scheme alone, and must match the path
+   * and the query. A deny or ask pattern for `http` or `https` covers both, and also matches with the query left out.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */
@@ -85,6 +85,19 @@ export interface PolicyInput {
   readonly session: PolicySession;
   readonly hostContext: unknown;
   readonly entries: readonly SessionEntry[];
+  /**
+   * Which session the call belongs to. A lease needs it, with `entries`, to count a call once however often it is
+   * decided. Without it, each decision a lease approves takes a count.
+   */
+  readonly sessionScope?: SessionScope;
+}
+
+/** A session and the branch its log is on. A fork, a revert or a checkout changes the session or the branch. */
+export interface SessionScope {
+  readonly tenant: string;
+  readonly userId: string;
+  readonly sessionId: string;
+  readonly branch: string;
 }
 
 /** What a hook or the host callback receives: `PolicyInput` plus the pipeline's own mode and policy version. */
@@ -113,7 +126,18 @@ export interface Decision {
   readonly by?: string;
 }
 
-/** What reserving one of a lease's daily operations gave: `used_up` when the day's limit is reached. */
+/** One call to count against a lease's daily limit. */
+export interface LeaseOperation {
+  readonly leaseId: string;
+  /** The UTC date the call is counted on, such as `2026-12-24`. */
+  readonly day: string;
+  /** How many calls the lease approves on one day. */
+  readonly limit: number;
+  /** The call's key. It is the same each time one call is decided, and no two calls share one. */
+  readonly call: string;
+}
+
+/** What counting an operation gave: `used_up` when the day's limit is reached and the call was not counted before. */
 export type LeaseReservation = "reserved" | "used_up";
 
 /**
@@ -122,11 +146,13 @@ export type LeaseReservation = "reserved" | "used_up";
  */
 export interface LeaseStore {
   /**
-   * Counts one operation of the lease on `day`, a UTC date such as `2026-12-24`, if fewer than `limit` are counted.
-   * It must be atomic: of many calls that arrive together, in any process, no more than `limit` may get `reserved`.
-   * A count is never given back.
+   * Counts the operation if fewer than `limit` calls are counted on its day. A call the lease has already counted, on
+   * any day, gets `reserved` again and takes nothing more. It must be atomic: of many calls that arrive together, in
+   * any process, no more than `limit` may be counted, and one call is counted once. A count is never given back.
    */
-  reserveOperation(leaseId: string, day: string, limit: number): Promise<LeaseReservation>;
+  reserveOperation(operation: LeaseOperation): Promise<LeaseReservation>;
+  /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */
+  hasRoom(operation: LeaseOperation): Promise<boolean>;
   /** Revokes the lease for good. Once it resolves, `isRevoked()` returns true in every process that shares the store. */
   revokeLease(leaseId: string): Promise<void>;
   /** Whether the lease was revoked. */
@@ -152,7 +178,7 @@ export interface LeaseConfig {
   /** Where daily counts and revocations are kept. */
   readonly store: LeaseStore;
   /**
-   * Gives the unit price a call would pay, or `undefined` when it isn't known. A lease with `maxUnitPriceUsd` approves
+   * Gives the unit price a call would pay, or `undefined` when it isn't known. A lease with a price limit approves
    * nothing without it. The pipeline trusts the answer, so read the price from the shop or your own records, and never
    * from the call's input or other text the model wrote.
    */
@@ -202,7 +228,7 @@ export interface PermissionConfig {
   readonly leasesEnabled?: boolean;
   /**
    * Leases an owner signed. A valid lease that covers a call allows it without the question an ask rule, or no rule,
-   * would raise. A hook's deny or ask, a deny rule and the `read_only` limit still win. A lease that can't be used,
+   * would raise. When several cover it, each must approve it and each counts it, so the strictest wins. A hook's deny or ask, a deny rule and the `read_only` limit still win. A lease that can't be used,
    * such as an expired one, changes nothing. One whose signature is wrong refuses the calls it claims to cover.
    */
   readonly leases?: LeaseConfig;

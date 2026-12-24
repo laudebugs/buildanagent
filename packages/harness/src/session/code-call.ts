@@ -22,7 +22,7 @@ import type { Decision, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { writeCodeCallResult } from "./code-call-result.js";
-import { effectScope } from "./effect-scope.js";
+import { effectScope, sessionScope } from "./effect-scope.js";
 import { interruptedResult } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
@@ -214,7 +214,12 @@ async function decide<H>(
   const pipeline = harness.pipeline as NonNullable<Harness<H>["pipeline"]>;
   const decision = await pipeline.decide(
     { callId: call.callId, tool: call.tool, input: call.input, initiator: "code" },
-    { session: policySession, hostContext, entries: await session.path() },
+    {
+      session: policySession,
+      hostContext,
+      entries: await session.path(),
+      sessionScope: sessionScope(session, harness),
+    },
   );
   return { decision, policyVersion: policyVersion === "" ? undefined : policyVersion };
 }

@@ -1,9 +1,9 @@
 /**
  * The lease store conformance suite: what every `LeaseStore` must do so that a lease never approves more calls than its
- * daily limit and a revoked lease approves none. The cases import no test runner and no Node module, so any runner can
+ * daily limit, counts each call once, and approves none once it is revoked. The cases import no test runner and no Node module, so any runner can
  * call them, in workerd too.
  */
-import type { LeaseStore } from "../permissions/types.js";
+import type { LeaseOperation, LeaseStore } from "../permissions/types.js";
 import { type CaseReport, type RunnableCase, runCases } from "./run-cases.js";
 
 /** What a factory returns: an empty store, and optionally a second client of the same data. */
@@ -36,27 +36,40 @@ function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(`LeaseStore conformance: ${message}`);
 }
 
-/** Reserves `times` operations at once, spread over `stores`, and returns how many were granted. */
+/** An operation of the first lease on the first day, with a limit of 1, changed by `change`. */
+const operation = (call: string, change: Partial<LeaseOperation> = {}): LeaseOperation => ({
+  leaseId: LEASE,
+  day: DAY,
+  limit: 1,
+  call,
+  ...change,
+});
+
+/** Reserves `times` different calls at once, spread over `stores`, and returns how many were granted. */
 async function reserveTogether(stores: readonly LeaseStore[], times: number, limit: number): Promise<number> {
   const calls = Array.from({ length: times }, (_, index) =>
-    (stores[index % stores.length] as LeaseStore).reserveOperation(LEASE, DAY, limit),
+    (stores[index % stores.length] as LeaseStore).reserveOperation(operation(`call-${index}`, { limit })),
   );
   return (await Promise.all(calls)).filter((answer) => answer === "reserved").length;
 }
 
 async function stopsAtLimit({ store }: LeaseStoreUnderTest): Promise<Outcome> {
   const answers: string[] = [];
-  for (let call = 0; call < 4; call += 1) answers.push(await store.reserveOperation(LEASE, DAY, 2));
+  for (let call = 0; call < 4; call += 1) {
+    answers.push(await store.reserveOperation(operation(`call-${call}`, { limit: 2 })));
+  }
   check(answers.join() === "reserved,reserved,used_up,used_up", `a limit of 2 gave ${answers.join()}`);
   return undefined;
 }
 
 async function countsApart({ store }: LeaseStoreUnderTest): Promise<Outcome> {
-  await store.reserveOperation(LEASE, DAY, 1);
-  check((await store.reserveOperation(LEASE, NEXT_DAY, 1)) === "reserved", "a new day did not start a new count");
-  check((await store.reserveOperation("lease-2", DAY, 1)) === "reserved", "two leases shared one count");
+  const reserves = async (call: string, change: Partial<LeaseOperation>) =>
+    (await store.reserveOperation(operation(call, change))) === "reserved";
+  await store.reserveOperation(operation("a"));
+  check(await reserves("b", { day: NEXT_DAY }), "a new day did not start a new count");
+  check(await reserves("b", { leaseId: "lease-2" }), "two leases shared one count");
   // A store that folds letter case, or joins the id and the day, would mix these up with the ones above.
-  check((await store.reserveOperation("Lease-1", DAY, 1)) === "reserved", "ids that differ in case shared one count");
+  check(await reserves("c", { leaseId: "Lease-1" }), "ids that differ in case shared one count");
   return undefined;
 }
 
@@ -93,9 +106,74 @@ async function sharesRevocation({ store, reopen }: LeaseStoreUnderTest): Promise
 
 async function keepsCount({ store, reopen }: LeaseStoreUnderTest): Promise<Outcome> {
   if (reopen === undefined) return NO_REOPEN;
-  await store.reserveOperation(LEASE, DAY, 1);
-  const again = await (await reopen()).reserveOperation(LEASE, DAY, 1);
-  check(again === "used_up", "a client opened later started the count again");
+  await store.reserveOperation(operation("a"));
+  const later = await reopen();
+  check((await later.reserveOperation(operation("b"))) === "used_up", "a client opened later started the count again");
+  check((await later.reserveOperation(operation("a"))) === "reserved", "a client opened later forgot a counted call");
+  return undefined;
+}
+
+async function countsACallOnce({ store }: LeaseStoreUnderTest): Promise<Outcome> {
+  for (const day of [DAY, DAY, NEXT_DAY]) {
+    const answer = await store.reserveOperation(operation("a", { day, limit: 2 }));
+    check(answer === "reserved", `a call counted before got ${answer} on ${day}`);
+  }
+  check(
+    (await store.reserveOperation(operation("b", { limit: 2 }))) === "reserved",
+    "a repeated call was counted twice",
+  );
+  check((await store.reserveOperation(operation("a", { limit: 2 }))) === "reserved", "a counted call met a full day");
+  const nextDay = await store.reserveOperation(operation("c", { day: NEXT_DAY }));
+  check(nextDay === "reserved", "a repeated call was counted again on another day");
+  // Another lease has not counted the call yet, so it must count it for itself.
+  await store.reserveOperation(operation("a", { leaseId: "lease-2" }));
+  const other = await store.reserveOperation(operation("b", { leaseId: "lease-2" }));
+  check(other === "used_up", "a call that one lease counted was not counted by another");
+  return undefined;
+}
+
+async function forgetsARefusedCall({ store }: LeaseStoreUnderTest): Promise<Outcome> {
+  await store.reserveOperation(operation("a"));
+  for (const _ of [1, 2]) {
+    check((await store.reserveOperation(operation("b"))) === "used_up", "a refused call was remembered as counted");
+  }
+  check(
+    (await store.reserveOperation(operation("b", { day: NEXT_DAY }))) === "reserved",
+    "a refused call stayed refused",
+  );
+  check((await store.reserveOperation(operation("c", { day: NEXT_DAY }))) === "used_up", "the new day was not counted");
+  return undefined;
+}
+
+async function countsARepeatedCallOnceAtOnce({ store, reopen }: LeaseStoreUnderTest): Promise<Outcome> {
+  if (reopen === undefined) return NO_REOPEN;
+  const clients = [store, await reopen(), await reopen()];
+  // Two dates, because a call can be decided on both sides of midnight at once.
+  const answers = await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      (clients[index % clients.length] as LeaseStore).reserveOperation(
+        operation("a", { limit: 2, day: index % 2 === 0 ? DAY : NEXT_DAY }),
+      ),
+    ),
+  );
+  check(!answers.includes("used_up"), "one call decided many times at once was refused");
+  const more: string[] = [];
+  for (const day of [DAY, NEXT_DAY]) {
+    for (const call of ["b", "c"])
+      more.push(await store.reserveOperation(operation(`${call}-${day}`, { day, limit: 2 })));
+  }
+  const counted = more.filter((answer) => answer === "reserved").length;
+  check(counted === 3, `one call decided many times at once left room for ${counted} more calls and not 3`);
+  return undefined;
+}
+
+async function tellsRoom({ store }: LeaseStoreUnderTest): Promise<Outcome> {
+  for (const _ of [1, 2])
+    check(await store.hasRoom(operation("a")), "hasRoom() counted, or saw no room in an empty day");
+  await store.reserveOperation(operation("a"));
+  check(!(await store.hasRoom(operation("b"))), "hasRoom() saw room in a full day");
+  check(await store.hasRoom(operation("a")), "hasRoom() refused a call that was counted");
+  check(await store.hasRoom(operation("b", { day: NEXT_DAY })), "hasRoom() saw no room on a new day");
   return undefined;
 }
 
@@ -104,6 +182,10 @@ const CASES: readonly (readonly [string, (made: LeaseStoreUnderTest) => Promise<
   ["each lease and each day has a count of its own", countsApart],
   ["calls that arrive together never pass the limit", atomicInOneClient],
   ["calls that arrive together from several clients never pass the limit", atomicAcrossClients],
+  ["a call is counted once, on whichever day it is decided again", countsACallOnce],
+  ["a call that was refused is counted when there is room", forgetsARefusedCall],
+  ["one call decided many times at once, from several clients, is counted once", countsARepeatedCallOnceAtOnce],
+  ["hasRoom says whether a call would be granted, and counts nothing", tellsRoom],
   ["revokeLease revokes one lease, and revoking it twice is fine", revokes],
   ["a revocation reaches every client of the same data", sharesRevocation],
   ["a count outlives the client that made it", keepsCount],

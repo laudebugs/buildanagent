@@ -21,6 +21,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 let folders = 0;
 const freshDir = () => join(root, `store-${folders++}`);
 const DAY = "2026-12-24";
+const operation = (name: string, limit: number) => ({ leaseId: "lease-1", day: DAY, limit, call: name });
 
 const factory = () => {
   const dir = freshDir();
@@ -41,7 +42,7 @@ const execFileAsync = promisify(execFile);
 const testFile = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
 /** Reserves operations in a child process, with a cleared environment, and returns what it printed. */
-async function reserveInChild(dir: string, limit: number, tries: number) {
+async function reserveInChild(dir: string, limit: number, tries: number, name: string) {
   const { stdout } = await execFileAsync(
     process.execPath,
     [
@@ -56,6 +57,7 @@ async function reserveInChild(dir: string, limit: number, tries: number) {
       DAY,
       String(limit),
       String(tries),
+      name,
     ],
     { cwd: testFile("../.."), env: testEnv([]) },
   );
@@ -64,25 +66,58 @@ async function reserveInChild(dir: string, limit: number, tries: number) {
 
 test("processes that reserve at the same time never pass the limit between them", { timeout: 60_000 }, async () => {
   const dir = freshDir();
-  const results = await Promise.all([1, 2, 3].map(() => reserveInChild(dir, 40, 30)));
+  const results = await Promise.all(["a", "b", "c"].map((name) => reserveInChild(dir, 40, 30, name)));
   assert.equal(
     results.reduce((sum, { reserved }) => sum + reserved, 0),
     40,
   );
-  assert.equal(await fileLeaseStore({ dir }).reserveOperation("lease-1", DAY, 40), "used_up");
+  assert.equal(await fileLeaseStore({ dir }).reserveOperation(operation("d", 40)), "used_up");
+});
+
+test("processes that decide the same calls at the same time count each call once", { timeout: 60_000 }, async () => {
+  const dir = freshDir();
+  const results = await Promise.all([1, 2, 3].map(() => reserveInChild(dir, 20, 20, "same")));
+  assert.deepEqual(
+    results.map(({ reserved }) => reserved),
+    [20, 20, 20],
+  );
+  assert.equal(await fileLeaseStore({ dir }).reserveOperation(operation("another", 21)), "reserved", "20 were counted");
+  assert.equal(await fileLeaseStore({ dir }).reserveOperation(operation("one more", 21)), "used_up");
+  const files = readdirSync(join(dir, readdirSync(dir)[0] as string));
+  assert.deepEqual(
+    files.filter((name) => name.endsWith(".draft")),
+    [],
+  );
+});
+
+test("a damaged record rejects, so the lease approves nothing", async () => {
+  const dir = freshDir();
+  await fileLeaseStore({ dir }).reserveOperation(operation("a", 5));
+  const [lease] = readdirSync(dir) as [string];
+  for (const text of ["", "{}", '{"day":7,"call":"a"}']) {
+    writeFileSync(join(dir, lease, "1"), text);
+    await assert.rejects(fileLeaseStore({ dir }).reserveOperation(operation("b", 5)), text);
+    await assert.rejects(fileLeaseStore({ dir }).hasRoom(operation("b", 5)), text);
+  }
 });
 
 test("a revocation made here is seen by another process", { timeout: 60_000 }, async () => {
   const dir = freshDir();
   await fileLeaseStore({ dir }).revokeLease("lease-1");
-  assert.deepEqual(await reserveInChild(dir, 1, 0), { reserved: 0, revoked: true });
+  assert.deepEqual(await reserveInChild(dir, 1, 0, "a"), { reserved: 0, revoked: true });
 });
 
 test("a pipeline made after a restart keeps the day's count and the revocation", async () => {
   const dir = freshDir();
   const signer = testSigner();
   const now = () => new Date(`${DAY}T10:00:00.000Z`);
-  const scope = { tools: ["write"], allowedHosts: ["www.zara.com"], maxDailyOps: 1 };
+  const scope = {
+    tools: ["write"],
+    allowedHosts: ["www.zara.com"],
+    allowedMethods: "unlimited",
+    maxUnitPriceUsd: "unlimited",
+    maxDailyOps: 1,
+  } as const;
   const lease = (id: string) =>
     signLease({ scope, expiresAt: "2026-12-31T00:00:00.000Z", policyVersion: "p1" }, signer, {
       generateId: () => id,
@@ -114,7 +149,7 @@ test("a folder that others can write to is refused, and a relative path too", as
   chmodSync(dir, 0o777);
   const store = fileLeaseStore({ dir });
   await assert.rejects(store.isRevoked("lease-1"), PermissionConfigError);
-  await assert.rejects(store.reserveOperation("lease-1", DAY, 1), PermissionConfigError);
+  await assert.rejects(store.reserveOperation(operation("a", 1)), PermissionConfigError);
   await assert.rejects(store.revokeLease("lease-1"), PermissionConfigError);
   assert.throws(() => fileLeaseStore({ dir: "leases" }), PermissionConfigError);
 });
