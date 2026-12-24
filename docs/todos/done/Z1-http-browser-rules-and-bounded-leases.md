@@ -204,5 +204,5 @@ Every command in the Verification section passes except `pnpm test`, so its box 
 
 - `verify/copilot-sdk` needs Linux's `unshare` and refuses to run on macOS, which stops the whole command.
 - Five harness tests and one SDK test fail on the base commit too. The SDK test fails because macOS adds `__CF_USER_TEXT_ENCODING` to a child's environment.
-- The harness's WebSocket write-timeout test times out now and then under load, on the base commit as well.
-- Six manual tests failed under load and passed when run alone.
+- Two harness tests fail now and then, on the base commit as well: the WebSocket write timeout, and the one that sets `HOME` for a spawned child.
+- Some of the manual's tests fail under load, a different set each time. Their files pass when run alone.
