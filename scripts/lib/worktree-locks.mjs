@@ -1,4 +1,6 @@
-// Shared git common-dir lock log, CLI flag reader, and atomic claim lock helpers. Zero dependencies.
+// The lock log that every worktree of a repository shares, and the file lock that guards it. Zero dependencies.
+// The log is a JSON Lines file in the git common directory. Each line is one event: a worktree's owner being
+// registered, a todo being claimed or released, or a request to write to another session's worktree.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -27,14 +29,7 @@ function sleepSyncMs(ms) {
   Atomics.wait(SLEEP_BUFFER, 0, 0, ms);
 }
 
-export function readFlagValue(argv, index, flag) {
-  const nextIndex = index + 1;
-  if (nextIndex >= argv.length) {
-    throw new Error(`${flag} requires a value`);
-  }
-  return argv[nextIndex];
-}
-
+/** The path as git and the log compare it: absolute, with symlinks resolved when the path exists. */
 export function normalizeWorktreePath(pathInput) {
   const abs = resolve(pathInput);
   try {
@@ -44,6 +39,7 @@ export function normalizeWorktreePath(pathInput) {
   }
 }
 
+/** The top folder of the worktree that holds `startDir`, or `startDir` itself outside a git repository. */
 export function resolveRepoRoot(startDir = process.cwd()) {
   try {
     const out = execFileSync("git", ["-C", resolve(startDir), "rev-parse", "--show-toplevel"], {
@@ -55,6 +51,7 @@ export function resolveRepoRoot(startDir = process.cwd()) {
   }
 }
 
+/** The checked-out branch's name. Git answers "HEAD" for a detached checkout; "detached" means git itself failed. */
 export function resolveCurrentBranch(repoDir) {
   try {
     return execFileSync("git", ["-C", resolve(repoDir), "rev-parse", "--abbrev-ref", "HEAD"], {
@@ -65,6 +62,7 @@ export function resolveCurrentBranch(repoDir) {
   }
 }
 
+/** The git directory all of a repository's worktrees share, as an absolute path. */
 export function resolveGitCommonDir(repoDir) {
   const out = execFileSync("git", ["-C", resolve(repoDir), "rev-parse", "--git-common-dir"], {
     encoding: "utf8",
@@ -72,6 +70,15 @@ export function resolveGitCommonDir(repoDir) {
   return isAbsolute(out) ? out : resolve(repoDir, out);
 }
 
+/**
+ * A policy's log path is written from the git common directory. A leading ".git/" names that directory too, so that
+ * the default reads naturally in a normal clone, and is dropped.
+ */
+function pathInsideCommonDir(policyLogPath) {
+  return policyLogPath.startsWith(".git/") ? policyLogPath.slice(".git/".length) : policyLogPath;
+}
+
+/** Whether a policy's log path is relative and free of empty, "." and ".." segments, so it cannot leave the git common directory. */
 export function isSafeLockLogRelativePath(policyLogPath) {
   if (typeof policyLogPath !== "string" || !policyLogPath.trim()) {
     return false;
@@ -79,11 +86,11 @@ export function isSafeLockLogRelativePath(policyLogPath) {
   if (isAbsolute(policyLogPath) || policyLogPath.includes("\0") || policyLogPath.includes("\\")) {
     return false;
   }
-  const stripped = policyLogPath.startsWith(".git/") ? policyLogPath.slice(".git/".length) : policyLogPath;
-  const segments = stripped.split("/");
+  const segments = pathInsideCommonDir(policyLogPath).split("/");
   return segments.every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
 }
 
+/** The lock log's absolute path for a policy's `logPath`. Throws when the path would leave the git common directory. */
 export function resolveLockLogPath(repoDir, policyLogPath = DEFAULT_LOCK_LOG_PATH) {
   if (!isSafeLockLogRelativePath(policyLogPath)) {
     throw new Error(
@@ -91,8 +98,7 @@ export function resolveLockLogPath(repoDir, policyLogPath = DEFAULT_LOCK_LOG_PAT
     );
   }
   const commonDir = resolve(resolveGitCommonDir(repoDir));
-  const stripped = policyLogPath.startsWith(".git/") ? policyLogPath.slice(".git/".length) : policyLogPath;
-  const resolved = resolve(commonDir, stripped);
+  const resolved = resolve(commonDir, pathInsideCommonDir(policyLogPath));
   const rel = relative(commonDir, resolved);
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
     throw new Error(`worktrees.logPath "${policyLogPath}" escapes git common directory`);
@@ -100,6 +106,11 @@ export function resolveLockLogPath(repoDir, policyLogPath = DEFAULT_LOCK_LOG_PAT
   return resolved;
 }
 
+/**
+ * The `worktrees` settings of the repository's project-policy.json: who may approve a write to another session's
+ * worktree, and where the lock log is. A repository without the file gets the defaults; a policy file named with
+ * `policyPathOverride` must exist.
+ */
 export function loadWorktreePolicy(repoDir, policyPathOverride) {
   const policyPath = policyPathOverride ? resolve(policyPathOverride) : join(resolve(repoDir), "project-policy.json");
   if (!existsSync(policyPath)) {
@@ -118,6 +129,7 @@ export function loadWorktreePolicy(repoDir, policyPathOverride) {
   };
 }
 
+/** Every entry of the lock log, oldest first; an absent log is empty. */
 export function readLockEntries(logPath) {
   if (!existsSync(logPath)) {
     return [];
@@ -141,11 +153,13 @@ export function readLockEntries(logPath) {
   return entries;
 }
 
+/** Adds one entry to the end of the lock log. Call it only while holding the log's lock (`withExclusiveFileLock`). */
 export function appendLockEntry(logPath, entry) {
   mkdirSync(dirname(logPath), { recursive: true });
   appendFileSync(logPath, `${JSON.stringify(entry)}\n`, "utf8");
 }
 
+/** The session most recently registered as the worktree's owner, or null when none was. */
 export function getWorktreeOwner(entries, worktreePath) {
   const target = normalizeWorktreePath(worktreePath);
   let owner = null;
@@ -162,6 +176,7 @@ export function getWorktreeOwner(entries, worktreePath) {
   return owner;
 }
 
+/** The claims not yet released, keyed by todo ID; each value is the claim's log entry. */
 export function getActiveTodoClaims(entries) {
   const claims = new Map();
   for (const entry of entries) {
@@ -174,7 +189,12 @@ export function getActiveTodoClaims(entries) {
   return claims;
 }
 
-function tryRemoveStaleLock(lockFilePath) {
+/**
+ * Removes the lock file when its holder has had it for longer than STALE_LOCK_MS, which means the holder died.
+ * Returns whether the caller should try to take the lock again at once: true when the lock was stale or is already
+ * gone, false when a live holder still has it and the caller must wait.
+ */
+function removeLockIfStale(lockFilePath) {
   let stats;
   try {
     stats = lstatSync(lockFilePath);
@@ -202,6 +222,18 @@ function tryRemoveStaleLock(lockFilePath) {
   return true;
 }
 
+/**
+ * The file that guards a lock log. Every script that reads the log and then appends to it holds this lock for both
+ * steps. The name dates from when only todo claims used it.
+ */
+export function lockFileFor(logPath) {
+  return join(dirname(logPath), "todo-claim.lock");
+}
+
+/**
+ * Runs `fn` while holding the lock file and returns its result. Waits up to LOCK_MAX_WAIT_MS for another holder,
+ * then throws "Lock busy".
+ */
 export function withExclusiveFileLock(lockFilePath, fn) {
   mkdirSync(dirname(lockFilePath), { recursive: true });
   const deadline = Date.now() + LOCK_MAX_WAIT_MS;
@@ -215,7 +247,7 @@ export function withExclusiveFileLock(lockFilePath, fn) {
       if (error?.code !== "EEXIST") {
         throw error;
       }
-      if (tryRemoveStaleLock(lockFilePath)) {
+      if (removeLockIfStale(lockFilePath)) {
         continue;
       }
       if (Date.now() >= deadline) {

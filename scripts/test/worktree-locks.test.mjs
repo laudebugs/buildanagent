@@ -7,13 +7,13 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { readLockEntries, resolveLockLogPath } from "../lib/worktree-locks.mjs";
 import { claimTodo, finishTodo, getTodoClaimStatus, parseClaimArgs, releaseTodo } from "../todo-claim.mjs";
-import { evaluateWriteRequest, parseWriteRequestArgs, registerWorktreeOwner } from "../worktree-write-request.mjs";
+import { parseWriteRequestArgs, recordWriteRequest, registerWorktreeOwner } from "../worktree-write-request.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TODO_CLAIM_SCRIPT = join(REPO_ROOT, "scripts/todo-claim.mjs");
 
 function withTempDir(fn) {
-  const dir = mkdtempSync(join(tmpdir(), "scaffold-worktree-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "todo-claim-test-"));
   try {
     return fn(dir);
   } finally {
@@ -53,90 +53,90 @@ function runNodeAsync(scriptPath, args, env) {
   });
 }
 
-test("worktree write request enforces policy modes, denies unregistered worktrees, and logs every call", () => {
+/** A lock log in which "session-a" owns the worktree `wt-a`, beside an unregistered folder `main`. */
+function withRegisteredWorktree(fn) {
   withTempDir((dir) => {
     const logPath = join(dir, "locks.jsonl");
-    const wt = join(dir, "wt-a");
+    const registered = join(dir, "wt-a");
     const unregistered = join(dir, "main");
-    mkdirSync(wt);
+    mkdirSync(registered);
     mkdirSync(unregistered);
+    registerWorktreeOwner({ logPath, worktree: registered, branch: "feat/a", ownerSession: "session-a" });
+    fn({ logPath, registered, unregistered });
+  });
+}
 
-    const unreg = evaluateWriteRequest({
+test("a write request for a worktree with no registered owner is denied", () => {
+  withRegisteredWorktree(({ logPath, unregistered }) => {
+    const result = recordWriteRequest({
       logPath,
       worktree: unregistered,
       requester: "session-b",
       writeLockPolicy: "owner-decides",
     });
-    assert.equal(unreg.allowed, false);
-    assert.equal(unreg.entry.status, "denied_unregistered");
+    assert.equal(result.allowed, false);
+    assert.equal(result.entry.status, "denied_unregistered");
+  });
+});
 
-    registerWorktreeOwner({ logPath, worktree: wt, branch: "feat/a", ownerSession: "session-a" });
+const WRITE_REQUEST_CASES = [
+  {
+    name: "the owning session may write to its own worktree under any policy",
+    request: { requester: "session-a", writeLockPolicy: "deny-cross-write" },
+    expected: { allowed: true, status: "allowed_owner" },
+  },
+  {
+    name: "deny-cross-write refuses another session",
+    request: { requester: "session-b", writeLockPolicy: "deny-cross-write" },
+    expected: { allowed: false, status: "denied" },
+  },
+  {
+    name: "owner-decides leaves another session's request pending until the owner answers",
+    request: { requester: "session-b", writeLockPolicy: "owner-decides" },
+    expected: { allowed: false, status: "pending_owner" },
+  },
+  {
+    name: "owner-decides allows another session once the owner approves",
+    request: { requester: "session-b", writeLockPolicy: "owner-decides", decision: "allow", approver: "owner" },
+    expected: { allowed: true, status: "approved" },
+  },
+  {
+    name: "owning-session-decides leaves another session's request pending until the owning session answers",
+    request: { requester: "session-b", writeLockPolicy: "owning-session-decides" },
+    expected: { allowed: false, status: "pending_owning_session" },
+  },
+  {
+    name: "owning-session-decides allows another session once the owning session approves",
+    request: {
+      requester: "session-b",
+      writeLockPolicy: "owning-session-decides",
+      decision: "allow",
+      approver: "session-a",
+    },
+    expected: { allowed: true, status: "approved" },
+  },
+];
 
-    const cases = [
-      {
-        requester: "session-a",
-        policy: "deny-cross-write",
-        decision: "",
-        approver: "",
-        allowed: true,
-        status: "allowed_owner",
-      },
-      {
-        requester: "session-b",
-        policy: "deny-cross-write",
-        decision: "",
-        approver: "",
-        allowed: false,
-        status: "denied",
-      },
-      {
-        requester: "session-b",
-        policy: "owner-decides",
-        decision: "",
-        approver: "",
-        allowed: false,
-        status: "pending_owner",
-      },
-      {
-        requester: "session-b",
-        policy: "owner-decides",
-        decision: "allow",
-        approver: "owner",
-        allowed: true,
-        status: "approved",
-      },
-      {
-        requester: "session-b",
-        policy: "owning-session-decides",
-        decision: "",
-        approver: "",
-        allowed: false,
-        status: "pending_owning_session",
-      },
-      {
-        requester: "session-b",
-        policy: "owning-session-decides",
-        decision: "allow",
-        approver: "session-a",
-        allowed: true,
-        status: "approved",
-      },
-    ];
-    for (const row of cases) {
-      const res = evaluateWriteRequest({
-        logPath,
-        worktree: wt,
-        requester: row.requester,
-        writeLockPolicy: row.policy,
-        decision: row.decision,
-        approver: row.approver,
-      });
-      assert.equal(res.allowed, row.allowed, `${row.policy}/${row.decision}`);
-      assert.equal(res.entry.status, row.status, `${row.policy}/${row.decision}`);
-    }
+for (const { name, request, expected } of WRITE_REQUEST_CASES) {
+  test(name, () => {
+    withRegisteredWorktree(({ logPath, registered }) => {
+      const result = recordWriteRequest({ logPath, worktree: registered, ...request });
+      assert.equal(result.allowed, expected.allowed);
+      assert.equal(result.entry.status, expected.status);
+    });
+  });
+}
 
-    const entries = readLockEntries(logPath);
-    assert.equal(entries.length, 2 + cases.length);
+test("every write request is appended to the lock log, whatever its answer", () => {
+  withRegisteredWorktree(({ logPath, registered, unregistered }) => {
+    recordWriteRequest({ logPath, worktree: unregistered, requester: "session-b", writeLockPolicy: "owner-decides" });
+    recordWriteRequest({ logPath, worktree: registered, requester: "session-a", writeLockPolicy: "owner-decides" });
+    recordWriteRequest({ logPath, worktree: registered, requester: "session-b", writeLockPolicy: "deny-cross-write" });
+
+    const statuses = readLockEntries(logPath)
+      .filter((entry) => entry.type === "write_request")
+      .map((entry) => entry.status);
+    assert.deepEqual(statuses, ["denied_unregistered", "allowed_owner", "denied"]);
   });
 });
 
@@ -266,7 +266,7 @@ test("todo-claim detects ongoing todo claimed on another git branch", () => {
 });
 
 test("concurrent racing processes claiming T1 serialize cleanly and loser names winner", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "scaffold-worktree-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "todo-claim-test-"));
   try {
     const logPath = initTempTodoRepo(dir);
     const cleanEnv = { PATH: process.env.PATH || "", HOME: process.env.HOME || "", USER: "tester" };

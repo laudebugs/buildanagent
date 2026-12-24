@@ -12,6 +12,7 @@ const SCRIPT_FILES = [
   "scripts/worktree-new.sh",
   "scripts/worktree-write-request.mjs",
   "scripts/lib/worktree-locks.mjs",
+  "scripts/lib/cli-flags.mjs",
 ];
 
 const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();

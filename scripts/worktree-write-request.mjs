@@ -1,15 +1,20 @@
 #!/usr/bin/env node
-// Enforce and log cross-worktree write-lock permissions per project-policy.json.
+// Records who owns each worktree and every request by one session to write to another session's worktree, and
+// answers each request from the `worktrees.writeLockPolicy` of project-policy.json.
 //   node scripts/worktree-write-request.mjs --register --worktree <path> --owner <session> [--branch <name>] [--repo <dir>] [--log <path>]
 //   node scripts/worktree-write-request.mjs --worktree <path> --requester <session> [--reason <text>] [--decision allow|deny] [--approver <id>] [--policy <path>] [--repo <dir>] [--log <path>]
-import { dirname, join, resolve } from "node:path";
+// This is an audit log for sessions that cooperate, not access control: the requester, the decision and the approver
+// are whatever the caller passes, and nothing stops a session that never asks. A request exits 0 when it is allowed
+// and 1 when it is denied or still needs approval.
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseFlags } from "./lib/cli-flags.mjs";
 import {
   appendLockEntry,
   getWorktreeOwner,
   loadWorktreePolicy,
+  lockFileFor,
   normalizeWorktreePath,
-  readFlagValue,
   readLockEntries,
   resolveLockLogPath,
   resolveRepoRoot,
@@ -18,10 +23,13 @@ import {
 
 const ALLOWED_DECISIONS = new Set(["", "allow", "deny"]);
 
-function lockFileFor(logPath) {
-  return join(dirname(logPath), "todo-claim.lock");
-}
+/**
+ * The --approver value that stands for the project's owner, the person, under the "owner-decides" policy. It is not
+ * a session id: a worktree's owner is a session, held in `ownerSession`.
+ */
+const PROJECT_OWNER = "owner";
 
+/** Records `ownerSession` as the owner of a worktree. A later registration of the same worktree replaces it. */
 export function registerWorktreeOwner({ logPath, worktree, branch = "", ownerSession }) {
   if (!ownerSession?.trim()) {
     throw new Error("--owner must be a non-empty session identifier");
@@ -40,6 +48,22 @@ export function registerWorktreeOwner({ logPath, worktree, branch = "", ownerSes
   });
 }
 
+/** Under each policy that lets someone approve a cross-write: who that is, and the status of a request awaiting them. */
+function approvalRule(writeLockPolicy, ownerSession) {
+  if (writeLockPolicy === "owner-decides") {
+    return { expectedApprover: PROJECT_OWNER, pendingStatus: "pending_owner", label: "owner" };
+  }
+  if (writeLockPolicy === "owning-session-decides") {
+    return {
+      expectedApprover: ownerSession,
+      pendingStatus: "pending_owning_session",
+      label: `owning session "${ownerSession}"`,
+    };
+  }
+  throw new Error(`Unsupported writeLockPolicy: ${writeLockPolicy}`);
+}
+
+/** The answer to a request by a session that does not own the worktree. */
 function decideCrossWrite({ writeLockPolicy, ownerSession, requester, decision, approver }) {
   if (writeLockPolicy === "deny-cross-write") {
     return {
@@ -48,42 +72,49 @@ function decideCrossWrite({ writeLockPolicy, ownerSession, requester, decision, 
       detail: `Policy "deny-cross-write" blocks "${requester}" from writing to worktree owned by "${ownerSession}".`,
     };
   }
-  const policyRule =
-    writeLockPolicy === "owner-decides"
-      ? { expectedApprover: "owner", pendingStatus: "pending_owner", label: "owner" }
-      : writeLockPolicy === "owning-session-decides"
-        ? {
-            expectedApprover: ownerSession,
-            pendingStatus: "pending_owning_session",
-            label: `owning session "${ownerSession}"`,
-          }
-        : null;
-
-  if (!policyRule) {
-    throw new Error(`Unsupported writeLockPolicy: ${writeLockPolicy}`);
-  }
-  if (decision === "allow" && approver === policyRule.expectedApprover) {
+  const rule = approvalRule(writeLockPolicy, ownerSession);
+  if (decision === "allow" && approver === rule.expectedApprover) {
     return {
       allowed: true,
       status: "approved",
-      detail: `Approved by ${policyRule.label} for "${requester}".`,
+      detail: `Approved by ${rule.label} for "${requester}".`,
     };
   }
   if (decision === "deny") {
     return {
       allowed: false,
       status: "denied",
-      detail: `Denied by ${approver || policyRule.label} for "${requester}".`,
+      detail: `Denied by ${approver || rule.label} for "${requester}".`,
     };
   }
   return {
     allowed: false,
-    status: policyRule.pendingStatus,
-    detail: `Requires approval from ${policyRule.label} (--decision allow --approver "${policyRule.expectedApprover}").`,
+    status: rule.pendingStatus,
+    detail: `Requires approval from ${rule.label} (--decision allow --approver "${rule.expectedApprover}").`,
   };
 }
 
-export function evaluateWriteRequest({
+/** The answer to any write request: the owning session may write, an unregistered worktree takes no writes, and anyone else's request goes to the policy. */
+function decideWriteRequest({ writeLockPolicy, worktree, ownerSession, requester, decision, approver }) {
+  if (!ownerSession) {
+    return {
+      allowed: false,
+      status: "denied_unregistered",
+      detail: `Worktree "${worktree}" has no registered owner (main is read-only; create sibling worktrees with scripts/worktree-new.sh).`,
+    };
+  }
+  if (ownerSession === requester) {
+    // "allowed_owner" means the worktree's owning session, not the project's owner.
+    return { allowed: true, status: "allowed_owner", detail: `Owner "${requester}" may write directly.` };
+  }
+  return decideCrossWrite({ writeLockPolicy, ownerSession, requester, decision, approver });
+}
+
+/**
+ * Decides one request to write to a worktree and appends the request, with its outcome, to the lock log. Every call
+ * is logged, whatever the answer. Returns `{ allowed, detail, entry }`, where `entry` is the logged line.
+ */
+export function recordWriteRequest({
   logPath,
   worktree,
   requester,
@@ -101,51 +132,19 @@ export function evaluateWriteRequest({
   }
 
   const normalized = normalizeWorktreePath(worktree);
+  const trimmedApprover = approver.trim();
   return withExclusiveFileLock(lockFileFor(logPath), () => {
-    const entries = readLockEntries(logPath);
-    const ownerSession = getWorktreeOwner(entries, normalized);
-    const timestamp = new Date().toISOString();
-
-    if (!ownerSession) {
-      const detail = `Worktree "${normalized}" has no registered owner (main is read-only; create sibling worktrees with scripts/worktree-new.sh).`;
-      const entry = {
-        type: "write_request",
-        worktree: normalized,
-        ownerSession: null,
-        requester: trimmedRequester,
-        policy: writeLockPolicy,
-        status: "denied_unregistered",
-        approver: null,
-        reason,
-        timestamp,
-      };
-      appendLockEntry(logPath, entry);
-      return { allowed: false, detail, entry };
-    }
-
-    if (ownerSession === trimmedRequester) {
-      const entry = {
-        type: "write_request",
-        worktree: normalized,
-        ownerSession,
-        requester: trimmedRequester,
-        policy: writeLockPolicy,
-        status: "allowed_owner",
-        approver: null,
-        reason,
-        timestamp,
-      };
-      appendLockEntry(logPath, entry);
-      return { allowed: true, detail: `Owner "${trimmedRequester}" may write directly.`, entry };
-    }
-
-    const outcome = decideCrossWrite({
+    const ownerSession = getWorktreeOwner(readLockEntries(logPath), normalized);
+    const outcome = decideWriteRequest({
       writeLockPolicy,
+      worktree: normalized,
       ownerSession,
       requester: trimmedRequester,
       decision,
-      approver: approver.trim(),
+      approver: trimmedApprover,
     });
+    // An approver is recorded only for a request that went to the policy; the two direct answers involve none.
+    const wentToPolicy = Boolean(ownerSession) && ownerSession !== trimmedRequester;
     const entry = {
       type: "write_request",
       worktree: normalized,
@@ -153,29 +152,17 @@ export function evaluateWriteRequest({
       requester: trimmedRequester,
       policy: writeLockPolicy,
       status: outcome.status,
-      approver: approver.trim() || null,
+      approver: wentToPolicy ? trimmedApprover || null : null,
       reason,
-      timestamp,
+      timestamp: new Date().toISOString(),
     };
     appendLockEntry(logPath, entry);
     return { allowed: outcome.allowed, detail: outcome.detail, entry };
   });
 }
 
+/** The flags of a worktree-write-request command line. Throws on an unknown flag or a flag without its value. */
 export function parseWriteRequestArgs(argv) {
-  const opts = {
-    register: false,
-    repo: "",
-    worktree: "",
-    branch: "",
-    owner: "",
-    requester: "",
-    reason: "",
-    decision: "",
-    approver: "",
-    policy: "",
-    log: "",
-  };
   const valueFlags = {
     "--repo": "repo",
     "--worktree": "worktree",
@@ -188,20 +175,20 @@ export function parseWriteRequestArgs(argv) {
     "--policy": "policy",
     "--log": "log",
   };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--register") {
-      opts.register = true;
-      continue;
-    }
-    const key = valueFlags[arg];
-    if (!key) {
-      throw new Error(`Unknown flag: ${arg}`);
-    }
-    opts[key] = readFlagValue(argv, i, arg);
-    i += 1;
-  }
-  return opts;
+  return {
+    register: false,
+    repo: "",
+    worktree: "",
+    branch: "",
+    owner: "",
+    requester: "",
+    reason: "",
+    decision: "",
+    approver: "",
+    policy: "",
+    log: "",
+    ...parseFlags(argv, valueFlags, { "--register": "register" }),
+  };
 }
 
 function main() {
@@ -233,7 +220,7 @@ function main() {
       return;
     }
 
-    const result = evaluateWriteRequest({
+    const result = recordWriteRequest({
       logPath,
       worktree: opts.worktree,
       requester: opts.requester,

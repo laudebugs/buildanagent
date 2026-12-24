@@ -6,14 +6,15 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseFlags } from "./lib/cli-flags.mjs";
 import { STATES } from "./lib/todo-plans.mjs";
 import {
   appendLockEntry,
   getActiveTodoClaims,
   getWorktreeOwner,
   loadWorktreePolicy,
+  lockFileFor,
   normalizeWorktreePath,
-  readFlagValue,
   readLockEntries,
   resolveCurrentBranch,
   resolveLockLogPath,
@@ -21,8 +22,10 @@ import {
   withExclusiveFileLock,
 } from "./lib/worktree-locks.mjs";
 
+/** The Status row of a todo's field table, such as "| Status | `ready` |". Group 2 is the status; groups 1 and 3 are the text around it. */
 const STATUS_ROW_RE = /^(\|\s*Status\s*\|\s*)`?(ready|ongoing|done)`?(\s*\|[ \t]*)$/im;
 
+/** The todo's file in one worktree, with the state folder it is in, or null when no folder holds it. */
 function findTodoInRepo(repoDir, todoId) {
   for (const state of STATES) {
     const folder = join(repoDir, "docs", "todos", state);
@@ -50,6 +53,7 @@ function listLinkedWorktreePaths(repoDir) {
     .map((line) => normalizeWorktreePath(line.slice("worktree ".length).trim()));
 }
 
+/** Another worktree of this repository whose ongoing/ holds the todo, or null. */
 function findOtherWorktreeClaim(repoDir, todoId) {
   const current = normalizeWorktreePath(repoDir);
   for (const wt of listLinkedWorktreePaths(repoDir)) {
@@ -118,6 +122,7 @@ function updateTodoStatusField(filePath, nextStatus) {
   writeFileSync(filePath, updated, "utf8");
 }
 
+/** The session to act as when --session is absent: AGENT_SESSION_ID, else the worktree's registered owner, else "<user>@<branch>". */
 function resolveDefaultSession(repoDir, entries) {
   if (process.env.AGENT_SESSION_ID?.trim()) {
     return process.env.AGENT_SESSION_ID.trim();
@@ -129,10 +134,23 @@ function resolveDefaultSession(repoDir, entries) {
   return `${process.env.USER || "agent"}@${resolveCurrentBranch(repoDir)}`;
 }
 
+/** The session a claim, finish or release acts as: `sessionId` when given, else the default session. */
+function resolveHolder(resolvedRepo, sessionId, logPath) {
+  const holder =
+    sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, readLockEntries(logPath));
+  if (!holder) {
+    throw new Error("--session must be a non-empty identifier");
+  }
+  return holder;
+}
+
 /**
  * Where the todo stands: its folder in this worktree, and who else holds it according to the lock log, the other
  * worktrees and the other branches. `branchClaim` is a branch scan made earlier (`scanBranchesForClaim`); when it is
  * left out, the scan runs here, unless `skipBranchScan` is set.
+ *
+ * `holder` is a label for people, not always a session: the claiming session's id when the lock log has a claim,
+ * else "worktree:<path>" or "branch:<name>" for a claim seen only in a folder, else null.
  */
 export function getTodoClaimStatus({ repoDir, todoId, logPath, skipBranchScan = false, branchClaim }) {
   const resolvedRepo = resolve(repoDir);
@@ -163,6 +181,10 @@ export function getTodoClaimStatus({ repoDir, todoId, logPath, skipBranchScan = 
   };
 }
 
+/**
+ * Moves the todo file to its next state folder, sets its Status and records `entry` in the lock log. If the Status
+ * or the log cannot be written, the file goes back where it was with its old content.
+ */
 function transitionTodoFile({ fromPath, toPath, nextStatus, logPath, entry }) {
   const originalContent = readFileSync(fromPath, "utf8");
   mkdirSync(dirname(toPath), { recursive: true });
@@ -171,28 +193,28 @@ function transitionTodoFile({ fromPath, toPath, nextStatus, logPath, entry }) {
     updateTodoStatusField(toPath, nextStatus);
     appendLockEntry(logPath, entry);
   } catch (error) {
+    // Roll the move back as far as possible, then report the failure that caused it.
     try {
       writeFileSync(toPath, originalContent, "utf8");
       renameSync(toPath, fromPath);
     } catch {
-      // Best-effort rollback if lock log write failed.
+      // The rollback failed too. The first error says what went wrong, so that is the one to throw.
     }
     throw error;
   }
 }
 
+/**
+ * Claims a ready todo for a session: moves its file to ongoing/, sets its Status and records the claim in the lock
+ * log. Throws when another session, worktree or branch already holds the todo, or when it is not in ready/.
+ */
 export function claimTodo({ repoDir, todoId, sessionId, logPath, branch }) {
   const resolvedRepo = resolve(repoDir);
-  const lockFile = join(dirname(logPath), "todo-claim.lock");
   // The lock guards the lock log, and other claimants wait at most two seconds for it. The branch scan reads only
   // git refs, which the lock does not guard, so it runs before the lock is taken.
   const branchClaim = findOtherBranchClaim(resolvedRepo, todoId);
-  return withExclusiveFileLock(lockFile, () => {
-    const entries = readLockEntries(logPath);
-    const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
-    if (!holder) {
-      throw new Error("--session must be a non-empty identifier");
-    }
+  return withExclusiveFileLock(lockFileFor(logPath), () => {
+    const holder = resolveHolder(resolvedRepo, sessionId, logPath);
 
     const status = getTodoClaimStatus({ repoDir: resolvedRepo, todoId, logPath, branchClaim });
     if (status.state === "missing") {
@@ -228,15 +250,11 @@ export function claimTodo({ repoDir, todoId, sessionId, logPath, branch }) {
   });
 }
 
+/** Finishes a todo the session holds: moves its file ongoing/ -> done/, sets its Status and ends the claim in the lock log. */
 export function finishTodo({ repoDir, todoId, sessionId, logPath }) {
   const resolvedRepo = resolve(repoDir);
-  const lockFile = join(dirname(logPath), "todo-claim.lock");
-  return withExclusiveFileLock(lockFile, () => {
-    const entries = readLockEntries(logPath);
-    const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
-    if (!holder) {
-      throw new Error("--session must be a non-empty identifier");
-    }
+  return withExclusiveFileLock(lockFileFor(logPath), () => {
+    const holder = resolveHolder(resolvedRepo, sessionId, logPath);
 
     const status = getTodoClaimStatus({
       repoDir: resolvedRepo,
@@ -273,13 +291,8 @@ export function finishTodo({ repoDir, todoId, sessionId, logPath }) {
  */
 export function releaseTodo({ repoDir, todoId, sessionId, logPath }) {
   const resolvedRepo = resolve(repoDir);
-  const lockFile = join(dirname(logPath), "todo-claim.lock");
-  return withExclusiveFileLock(lockFile, () => {
-    const entries = readLockEntries(logPath);
-    const holder = sessionId !== undefined ? sessionId.trim() : resolveDefaultSession(resolvedRepo, entries);
-    if (!holder) {
-      throw new Error("--session must be a non-empty identifier");
-    }
+  return withExclusiveFileLock(lockFileFor(logPath), () => {
+    const holder = resolveHolder(resolvedRepo, sessionId, logPath);
 
     const status = getTodoClaimStatus({
       repoDir: resolvedRepo,
@@ -315,32 +328,24 @@ export function releaseTodo({ repoDir, todoId, sessionId, logPath }) {
   });
 }
 
+/** The action, todo ID and flags of a todo-claim command line. Throws on an unknown flag or a flag without its value. */
 export function parseClaimArgs(argv) {
-  const [action, todoId, ...rest] = argv;
-  const opts = {
-    action: action || "",
-    todoId: todoId || "",
-    session: undefined,
-    repo: "",
-    log: "",
-    branch: "",
-  };
+  const [action, todoId, ...flags] = argv;
   const valueFlags = {
     "--session": "session",
     "--repo": "repo",
     "--log": "log",
     "--branch": "branch",
   };
-  for (let i = 0; i < rest.length; i += 1) {
-    const arg = rest[i];
-    const key = valueFlags[arg];
-    if (!key) {
-      throw new Error(`Unknown flag: ${arg}`);
-    }
-    opts[key] = readFlagValue(rest, i, arg);
-    i += 1;
-  }
-  return opts;
+  return {
+    action: action || "",
+    todoId: todoId || "",
+    session: undefined,
+    repo: "",
+    log: "",
+    branch: "",
+    ...parseFlags(flags, valueFlags),
+  };
 }
 
 function main() {

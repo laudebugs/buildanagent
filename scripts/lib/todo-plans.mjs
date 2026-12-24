@@ -1,10 +1,17 @@
-// How plans and todos refer to each other. Zero dependencies; used by scripts/check-todos.mjs.
+// How plans and todos refer to each other, and how a todo is named. Zero dependencies; used by
+// scripts/check-todos.mjs, scripts/todo-claim.mjs and scripts/ci/todo-ids.mjs.
 // A todo names its plan by a link in its Plan row. A plan names its todos by bare ID, never by a link into a
 // state folder: the todo moves between folders, so such a link breaks and makes open PRs conflict.
 // The file is not named todos.mjs because the create-kanban skill copies its own todos.mjs into scripts/lib/.
 
 /** The todo state folders under docs/todos/, in board order. */
 export const STATES = ["ready", "ongoing", "done"];
+
+/**
+ * The source of the pattern for a todo ID: a capital letter for the plan or round, a number, and an optional split
+ * suffix of a letter and then a digit, as in `B4`, `B4a` and `L12g1`. It is a string so each caller can anchor it.
+ */
+export const TODO_ID_SOURCE = String.raw`[A-Z]\d+[a-z]?\d?`;
 
 /**
  * The plan a todo belongs to: the slug of the first `docs/plans/<slug>.md` link in its Plan cell, whether the
