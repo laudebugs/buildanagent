@@ -128,11 +128,11 @@ With `leasesEnabled` set to `true`, the lease answers the question that an ask r
 
 When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval.
 
-When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover.
+When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover. Taking out a limit is such a change.
 
 The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input.
 
-A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from the next call. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
+A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from the next call. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
 
 ## An ask becomes a signed pause that any process can resume
 

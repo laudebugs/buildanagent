@@ -49,6 +49,8 @@ Add `postgresLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls
 
 - [ ] Add the statements that create the two tables to the schema the host runs once.
 - [ ] Count an operation in one statement that inserts the call's key if it is new and raises the day's count only while it is below the limit. If the limit stops it, neither change may stay.
+- [ ] Keep, for each counted call, the id of every decision that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
+- [ ] Keep counts for each lease id and `expiresAt`. Delete an ended lease's counts and insert its ended mark in one transaction, and make the counting statement check for the mark.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.
 
@@ -61,6 +63,10 @@ Add `postgresLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls
 | One call reserved again, from either client, on the same day or the next | `reserved`, and one count |
 | A call that got `used_up`, reserved again on a day with room | `reserved`, and one count |
 | `hasRoom()` for a full day, and for a call already counted | `false`, then `true`; it counts nothing |
+| `undoReservation()` twice, or for a call never counted | One count is given back, or none |
+| `undoReservation()` by one of two decisions that counted a call | The call stays counted |
+| `deleteExpired()` before, at and after a lease's end | Nothing is deleted, then the counts are; revocations stay |
+| `reserveOperation()` for a lease whose counts were deleted | `used_up` |
 | `revokeLease()` from one client | `isRevoked()` is true in the other from its next call |
 | `revokeLease()` twice, or for a lease never used | Resolves, and the lease is revoked |
 | A failed query | The call rejects, so the pipeline asks |
@@ -95,7 +101,6 @@ pnpm test
 ## Risks and open questions
 
 - The owner decides whether the lease tables join the existing Postgres schema or have a schema constant of their own. Joining it means one migration; a separate one leaves hosts without leases unchanged.
-- The owner decides whether counted calls are ever deleted, and how long after the lease ends. A call whose key is gone would count again. A revocation must never expire.
 - A read replica can lag behind a revocation, so the README must tell the host to pass a client of the primary.
 
 ## Definition of done

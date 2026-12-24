@@ -90,7 +90,11 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Tool with no `webAccess` function | `allow[]` rules and leases with web conditions don't match; `deny[]` and `ask[]` rules with them do, unless the app marks the tool `not_web` |
 | Revocation or a used-up count, then a restart or another process | Still revoked, still used up |
 | Shadow mode | Takes nothing from the daily count |
-| A lease that leaves out `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` | `signLease()` throws `invalid_lease`; `verifyLease()` returns `malformed` |
+| A lease that leaves out `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` | `signLease()` throws `invalid_lease`; `verifyLease()` never returns `ok` for it |
+| A stored lease with a field removed, added or altered, and tools and hosts that can be read | `invalid_signature`; the calls it claims are denied |
+| The same, with a key that left the ring, or with no readable tool or host | The call asks as usual |
+| One lease counts a call, and the next refuses it | The first count is given back; if that fails, it stays taken; the call asks |
+| A lease expires | Its counts are deleted, its revocation stays, and it never counts again |
 | Deny pattern `https://www.zara.com/pay*` and a call over `http`, or the reverse | Denied; an allow pattern matches only its own scheme |
 | Two active leases cover one call, with limits of 3 and 2 a day | The third call asks, and takes no count from either |
 | One call decided twice, by one process or several | One count |
@@ -154,13 +158,13 @@ pnpm test
 8. A lease or `allow[]` rule covers `http` and `https` on their default ports, and other ports only when written out. `deny[]` and `ask[]` cover every port.
 9. A `*` in a URL pattern matches any text, slashes included, and cannot stand in the scheme or host.
 10. `denyTools` blocks a tool only on the hosts the lease covers.
-11. The daily count is taken when a call is approved and never refunded. Shadow mode takes none.
+11. The daily count is taken when a call is approved, and kept even if the call then fails. Shadow mode takes none. Decision 22 adds one case in which it is given back.
 12. Counts and revocations live in one `LeaseStore`: in memory for tests, and in local files that several processes share. Both pass one conformance suite.
 13. The Cloudflare, DynamoDB and Postgres stores are todos of their own: `Z9`, `Z10` and `Z11`.
 
 ### Decisions the owner made after the first build, on 2026-12-24
 
-14. `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` must each be set or be `"unlimited"`. `signLease()` refuses a lease that leaves one out, and `verifyLease()` calls it `malformed`.
+14. `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` must each be set or be `"unlimited"`. `signLease()` refuses a lease that leaves one out, and `verifyLease()` accepts none without them.
 15. A deny or ask pattern for `http` or `https` covers both. An allow pattern covers the scheme it names.
 16. When several active leases cover a call, each must approve it and each counts it, so the strictest wins. An expired or revoked lease, or one for another `policyVersion`, plays no part.
 17. A lease counts a call once, however often the call is decided.
@@ -169,16 +173,28 @@ pnpm test
 20. Tool names in a lease are exact, `denyTools` included.
 21. An allow pattern must match the query.
 
+### Decisions the owner made on the last open questions, on 2026-12-24
+
+22. When one lease has counted a call and another then refuses it, the first gets its count back. A call that was approved and then failed keeps its count.
+23. A store deletes a lease's counts once the lease has expired. Revocations stay.
+24. A stored lease with a field removed, added or altered blocks the calls it claims to cover, while its tools and hosts can be read and the signer holds its key.
+25. A sandbox rerun that a person approved takes a count of its own.
+
 ### How a call is recognised
 
 The key a lease counts a call under is a hash of the tenant, the user, the session, its branch, the log entry that made the call, the call's id, the tool and the input. A provider may use a call id twice, so the id alone is not enough. A fork, a revert or a checkout changes the session or the branch, so a call that runs again there counts again. When the pipeline can't identify a call, each decision takes a count: a host that passes no `sessionScope` or `entries`, and a message that holds one call id twice.
 
-### Questions for the owner
+### How a count is given back and deleted
 
-The code does the first option of each, and the owner has not confirmed it:
+- Each decision holds the calls it counts under an id of its own, and a call is counted while any decision holds it. Undoing one decision therefore leaves an earlier or a concurrent one alone.
+- The file store writes an undo as one more record of the lease's log, so it needs no lock and can be repeated.
+- A process that crashes between two leases' counts leaves the first count taken.
+- Counts are kept for each lease id and end. Deleting an ended lease's counts can't touch a lease signed again under the same id.
+- The store marks a log as ended before it deletes the files. A process whose clock runs behind then finds no room, instead of an empty day.
 
-- **A count taken from one lease when another then refuses.** The pipeline asks every lease whether it has room before it counts, so this needs another call to take the last place in between, or the store to fail. The count then stays taken. The other option is to give it back.
-- **How long counted calls are remembered.** They are kept for good, so a lease's folder grows with its use. The other option is to delete them some time after the lease ends.
+### Why an untouched lease never reads as changed
+
+`verifyLease()` checks the signature over the record as stored, before it looks at the fields. A lease that a later version signed with a new field therefore verifies, and is `malformed`, so its calls ask. One case remains, and it was there before decision 24: a host that puts new key bytes under an old key id makes every lease signed with the old bytes look changed.
 
 ### Behaviour the todo and the decisions leave open
 
@@ -186,8 +202,11 @@ The owner has not confirmed these:
 
 - A lease whose `allowedMethods` leaves out the call's method doesn't cover the call, so another lease can still approve it.
 - When several leases approve a call, the log's rule names the first, and the reason names them all.
-- A sandbox rerun that a person approved is a call of its own, so it takes a count of its own.
-- A stored lease that lost a limit is `malformed`, so its calls ask. Any other change to a lease denies them.
+- When the store fails on one lease, the others get their counts back, as they do when a lease refuses.
+- The pipeline asks for a cleanup at most once an hour, and only while it decides calls, so an expired lease's files can stay longer.
+- Deleting a lease's counts leaves one empty file, which is never deleted.
+- Leases that share an id but end at different times count apart. They still share a revocation.
+- A stored lease that carries no signature, or no key id, asks.
 - A tampered lease or `denyTools` refuses before a hook's ask, and refuses nothing when the call's host is unknown.
 - Only a price in `USD` meets `maxUnitPriceUsd`, and a price equal to the cap is allowed.
 
@@ -196,7 +215,7 @@ The owner has not confirmed these:
 - The pipeline trusts what `webAccess`, `unitPrice` and `checkVerdicts` return.
 - A signer without `hasKey()` cannot show that a lease was tampered with, so such a lease asks.
 - While the store fails, `denyTools` refuses nothing, because the pipeline cannot tell whether the lease was revoked.
-- `fileLeaseStore()` needs a local disk, keeps a file for every call it counted, and forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
+- `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
 
 ### Checks on this machine
 

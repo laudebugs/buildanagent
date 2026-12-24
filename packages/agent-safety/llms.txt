@@ -60,6 +60,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `interface CapabilityLease`: A time-limited, revocable permission for an agent to make certain calls without asking.
 - `checkModelRoutes()`: Checks the model routes a deploy configures and reports every problem, so a deploy gate can fail on any of them.
+- `interface ClaimedLease`: The tools and hosts a changed lease says it covers.
 - `CLOUDFLARE_AI_GATEWAY_HOST`: The host of Cloudflare AI Gateway's provider endpoints, as in `https://gateway.ai.cloudflare.com/v1/…`.
 - `CLOUDFLARE_GATEWAY_TOKEN_HEADER`: The header that carries the token of a Cloudflare AI Gateway with authentication turned on.
 - `CLOUDFLARE_NO_WHOLESALE_HEADER`: The header that tells Cloudflare AI Gateway never to bill a request to Cloudflare's own credentials.
@@ -150,7 +151,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface StateRead`: A value the plan was computed from: where to read it, and under which key.
 - `interface StateValue`: A value the plan read, with where it was read from.
 - `type StepClass`: How a step behaves if the plan fails.
-- `verifyLease()`: Checks a stored lease, failing closed: the record must be well formed with no unknown field, its signature must verify under a key the signer holds, and it must not have expired.
+- `verifyLease()`: Checks a stored lease, failing closed: its signature must verify under a key the signer holds, the record must be well formed with no unknown field, and it must not have expired.
 - `interface VerifyLeaseOptions`: The options of `verifyLease()`.
 - `verifyPlanBeforeStep()`: Checks a plan approval before one of its steps runs, failing closed.
 - `interface VerifyPlanStepOptions`: The options of `verifyPlanBeforeStep()`.

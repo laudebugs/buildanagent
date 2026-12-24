@@ -48,6 +48,8 @@ Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls and i
 
 - [ ] Create the tables for counted calls and revocations with `CREATE TABLE IF NOT EXISTS`.
 - [ ] Count an operation in one synchronous step inside the Durable Object: look for the call's key, count the day and insert, so no other request runs in between.
+- [ ] Keep, for each counted call, the id of every decision that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
+- [ ] Keep counts for each lease id and `expiresAt`. Delete an ended lease's counts and insert its ended mark in one synchronous step.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.
 
@@ -60,6 +62,10 @@ Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls and i
 | One call reserved again, from either client, on the same day or the next | `reserved`, and one count |
 | A call that got `used_up`, reserved again on a day with room | `reserved`, and one count |
 | `hasRoom()` for a full day, and for a call already counted | `false`, then `true`; it counts nothing |
+| `undoReservation()` twice, or for a call never counted | One count is given back, or none |
+| `undoReservation()` by one of two decisions that counted a call | The call stays counted |
+| `deleteExpired()` before, at and after a lease's end | Nothing is deleted, then the counts are; revocations stay |
+| `reserveOperation()` for a lease whose counts were deleted | `used_up` |
 | `revokeLease()` from one client | `isRevoked()` is true in the other from its next call |
 | `revokeLease()` twice, or for a lease never used | Resolves, and the lease is revoked |
 | The object is evicted and starts again | Counts and revocations are still there |
@@ -94,7 +100,6 @@ pnpm test
 ## Risks and open questions
 
 - The owner decides whether all of a user's leases share one Durable Object or each lease has its own. One object is simpler to set up; one for each lease avoids a bottleneck. Two objects never share a count, so an app that routes one lease to both would double its limit.
-- The owner decides whether counted calls are ever deleted, and how long after the lease ends. A call whose key is gone would count again. A revocation must never expire.
 
 ## Definition of done
 
