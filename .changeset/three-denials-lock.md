@@ -20,7 +20,9 @@ New: `buildCanonicalApprovalCard()` builds an approval card from a closed set of
 
 New: `approvalCard` on `run()`, `continueRun()` and `createHarness()` builds a card for each call that needs approval. The request signs the card's hash, and the card is built and compared again before the approved call runs. If the function throws or returns a bad card, the call is denied and nobody is asked. It may return `undefined` for a call that needs no card, so return a card for every tool that spends or sends. Without `approvalCard`, a request signs the same bytes as before, so stored pauses still verify. A validator built from the earlier JSON Schemas refuses `cardHash` and `card`, so rebuild it from the published schemas.
 
-New: over the protocol, a `denial_lockout` event tells every watching client that a tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends.
+New: over the protocol, a `denial_lockout` event tells every watching client that a tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends. For a connection bound to no user, `Dispatcher.connect()` and `stdioTransport()` take `unlockAs`, the owner id an unlock acts as.
+
+New: `buildanagent rpc --allow-unlock` accepts `approval/unlock`, and the log records the unlock under `local`. Any program that holds the streams can then unlock a tool. The flag is off by default and grants nothing else.
 
 New: one answer to an `approval/request` may cover several waiting requests for the same tool and input, and counts as one. `ResolveOptions.group` takes `"named"` for the same purpose.
 

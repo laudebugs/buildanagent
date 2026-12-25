@@ -105,7 +105,15 @@ The CLI connects to the provider `--model` names and to the collector `--otlp-en
 buildanagent rpc --model anthropic:claude-sonnet-5-5
 ```
 
-`rpc` binds no identity to its streams: whoever holds its standard input and output acts as the dispatcher's user, and a `Resolution.by` field is passed on as the client sent it. Run it only where you trust every process that can reach those streams. A program that needs `by` checked serves the harness itself and passes the user it has decided on to `stdioTransport()` as `identity: { userId }`. The dispatcher then writes every resolution with that user as `by` and refuses, with `IdentityMismatch`, an answer that names anyone else. The [harness README](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gives the rules. `rpc` takes no flag for an identity, because the CLI stores every session under one local user and authenticates nobody, so a flag would only name a user that nothing checks. For the same reason `rpc` refuses every `approval/unlock`: its client gets the `denial_lockout` event, and a locked tool stays locked.
+`rpc` binds no identity to its streams: whoever holds its standard input and output acts as the dispatcher's user, and a `Resolution.by` field is passed on as the client sent it. Run it only where you trust every process that can reach those streams. A program that needs `by` checked serves the harness itself and passes the user it has decided on to `stdioTransport()` as `identity: { userId }`. The dispatcher then writes every resolution with that user as `by` and refuses, with `IdentityMismatch`, an answer that names anyone else. The [harness README](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gives the rules. `rpc` takes no flag for an identity, because the CLI stores every session under one local user and authenticates nobody, so a flag would only name a user that nothing checks.
+
+After you deny one tool three times in a row, the client gets a `denial_lockout` event, and by default `rpc` refuses its `approval/unlock`. Pass `--allow-unlock` to accept it:
+
+```sh
+buildanagent rpc --model anthropic:claude-sonnet-5-5 --allow-unlock
+```
+
+Any program that holds the streams can then unlock a tool, so pass the flag only when you trust every one of them to act as you. The log records each unlock under `local`, the name the CLI gives the person at the terminal, and never a name the client sends. The flag grants nothing else, and the other commands ignore it.
 
 The [protocol README](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md) lists every method. The client sends `initialize`, then `session/create` or `session/open`, then `turn/start`, and waits for each response before it sends the next command. The server writes each command's response, the session's `event` notifications and one `turn/settled` per turn to standard output:
 

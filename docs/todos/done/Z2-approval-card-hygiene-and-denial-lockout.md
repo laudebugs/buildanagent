@@ -62,6 +62,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `packages/harness/src/server/dispatcher.ts`, `answers.ts` | The `denial_lockout` event, `approval/unlock` and one answer to several calls |
 | `packages/harness/test/server/lockout.test.ts` | (new) Tests of the event, the unlock and grouped answers over the protocol |
 | `packages/cli/src/lockout.ts` | (new) The CLI as owner, and its unlock |
+| `packages/cli/src/args.ts`, `commands/rpc.ts` | The `--allow-unlock` flag |
 | `packages/harness/test/session/approvals-lockout.test.ts` | (new) Tests verifying 3-denial lockout, reset on approve, and owner unlock |
 
 ## Steps
@@ -87,6 +88,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | The card function throws or returns a bad card | The call is denied, nobody is asked, and the model does not read the raw error |
 | The card function returns nothing | The person is asked without a card; for a request signed with one, `card_mismatch` |
 | `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
+| `approval/unlock` over `rpc`, without and with `--allow-unlock` | Refused with `UnlockRefused`; unlocked, and logged under `local` |
 | One "no" to three identical calls in the CLI | One denial |
 | One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
@@ -131,7 +133,7 @@ pnpm test
 
 - Settled: `cardHash` is optional and has its own signature version, so stored pauses stay verifiable.
 - Settled: a call whose card can't be built is denied (decision 21).
-- **Open, for the owner:** a code call whose card changed has no way to ask again. An allow is refused each time, and a denial still works.
+- Settled: a code call whose card changed can only be denied (decision 42).
 
 ## Implementation Record
 
@@ -165,12 +167,34 @@ Everything the owner decided is built.
 23. A remote client is told that a tool is locked and can unlock it, if the user the server authenticated is on the owner list.
 24. In the CLI, one "no" to several identical calls counts as one denial.
 
+**Owner decisions, 2026-12-25:**
+
+25. A currency is three capital letters, such as `USD`.
+26. The coded form on a card is the whole address, not only the host.
+27. Cards also refuse the blank Braille pattern (U+2800) and three annotation marks (U+FFF9 to U+FFFB).
+28. `49` and `49.00` count as the same amount.
+29. A denial isn't checked against a rebuilt card, because it runs nothing.
+30. A request signed with a card is refused if the harness resumes it without the `approvalCard` function.
+31. Purging a session removes its cards.
+32. Where several approvers are needed, each answer counts or resets at once, before enough people have answered.
+33. A denial that doesn't name who made it counts as a person's.
+34. A locked tool's requests don't expire, and answers to the agent's questions about that tool are refused too.
+35. Unlocking a tool that isn't locked resets its count.
+36. An unlock sent while a turn is running gets `SessionLocked`.
+37. When every answer was for a locked tool, the log still gains an empty turn start and end.
+38. The CLI asks call by call when a tool's `approvalReuse` is `none` or `sticky`.
+39. An answer to a group that mixes different calls is treated as malformed and asked again.
+40. Answering "n" to the CLI's unlock offer ends the chat, and `resume` offers it again.
+41. The log keeps format version 1, so older versions of the packages refuse a log that contains an unlock.
+42. A code call whose card changed can only be denied.
+43. `buildanagent rpc` takes `--allow-unlock`, a switch that is off by default. It treats whoever holds the streams as the owner, for the unlock alone, and the log records the CLI's fixed label, `local`.
+
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
 **Limits:**
 
 - A denial runs nothing, so it is not checked against a new card.
-- `buildanagent rpc` binds no identity, so its client hears of a lock and can't unlock it.
+- With `rpc --allow-unlock`, any program that holds the streams can unlock a tool, and the log can't say which program it was.
 - A sandbox escalation has no lockout (`Z12`) and no card.
 - The joiner tables come from Unicode 13.
 
