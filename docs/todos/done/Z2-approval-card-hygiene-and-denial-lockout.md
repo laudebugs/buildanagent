@@ -137,7 +137,7 @@ pnpm test
 
 ## Implementation Record
 
-Everything the owner decided is built.
+Everything the owner decided is built, except decision 52, whose mechanism waits for the owner.
 
 **Owner decisions, 2026-12-24:**
 
@@ -188,6 +188,15 @@ Everything the owner decided is built.
 41. The log keeps format version 1, so older versions of the packages refuse a log that contains an unlock.
 42. A code call whose card changed can only be denied.
 43. `buildanagent rpc` takes `--allow-unlock`, a switch that is off by default. It treats whoever holds the streams as the owner, for the unlock alone, and the log records the CLI's fixed label, `local`.
+44. A sticky allowance on a request with a card covers a later call only while the card is the same.
+45. A group is the same call with the same card.
+46. Each card is checked right before its own call runs. A changed card asks again, and calls that ran keep their results.
+47. Cards also refuse U+FFFC, U+13441, U+13442 and U+1D159.
+48. An answer signed `policy` is refused, because the harness keeps that name for its own refusals.
+49. A text field holds at most 200 characters and an address 2,048, counted as code points.
+50. An owner's unlock before a session's first turn succeeds and writes nothing.
+51. `approval/request`, `approval/list` and `initialize` carry the request's card.
+52. `unlockAs` must not be public API, because only `buildanagent rpc --allow-unlock` may use it. The repo has no pattern for sharing an internal between packages, so the code still exports it.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
@@ -195,6 +204,10 @@ Everything the owner decided is built.
 
 - A denial runs nothing, so it is not checked against a new card.
 - With `rpc --allow-unlock`, any program that holds the streams can unlock a tool, and the log can't say which program it was.
+- The harness checks the card of a call that a sticky allowance covers before any call of its step runs, so another call of the same step can still change it.
+- A `commandPrefix` allowance on a request with a card covers another command only when both commands give the same card.
+- With `blockingApprovals()`, a call whose card changed is blocked and not asked about again.
+- Stacked combining marks and lookalike letters in `merchantOrTarget` pass the checks.
 - A sandbox escalation has no lockout (`Z12`) and no card.
 - The joiner tables come from Unicode 13.
 
