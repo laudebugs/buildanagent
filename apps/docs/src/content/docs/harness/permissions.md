@@ -79,7 +79,7 @@ With `leasesEnabled` set to `true`, the lease answers the question that an ask r
 
 When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval.
 
-When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover. Taking out a limit is such a change.
+When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover. Taking out a limit or the signature is such a change.
 
 The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input.
 
