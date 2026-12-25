@@ -9,7 +9,7 @@
  */
 import { stdioTransport } from "@buildanagent/harness/server";
 import { CliError } from "../errors.js";
-import { openHost } from "../host.js";
+import { openHost, USER_ID } from "../host.js";
 import { modelFromSpec } from "../model.js";
 import type { CommandContext } from "../options.js";
 
@@ -24,7 +24,9 @@ export async function rpcCommand(context: CommandContext, words: readonly string
   const model = options.model ?? modelFromSpec(flags.model, io.env);
   const host = await openHost({ ...context.hostOptions, model, interactive: true, signing: true });
   try {
-    await stdioTransport(host.dispatcher, { input, output, log: (line) => io.error(`${line}\n`) });
+    // Not an identity: that would also check and fill in the `by` of every approval, and the flag grants only the unlock.
+    const unlock = flags.allowUnlock ? { unlockAs: USER_ID } : {};
+    await stdioTransport(host.dispatcher, { input, output, log: (line) => io.error(`${line}\n`) }, unlock);
   } finally {
     await host.close();
   }

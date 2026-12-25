@@ -64,6 +64,11 @@ export interface StdioOptions {
    * as the dispatcher's user.
    */
   readonly identity?: ConnectionIdentity;
+  /**
+   * Lets whoever holds the streams unlock a tool, as this owner id, when no `identity` is given. It grants nothing else,
+   * as `ConnectOptions.unlockAs` describes. Default: a client without an identity can't unlock.
+   */
+  readonly unlockAs?: string;
 }
 
 const encoder = new TextEncoder();
@@ -96,7 +101,7 @@ const encoder = new TextEncoder();
  * `signal` aborts. It never ends, closes or cancels either stream: it removes its listeners and releases its locks,
  * and the host owns the rest. A `writeTimeoutMs` that is not a whole number from 1 to 2,147,483,647 or `Infinity`
  * rejects with a `HarnessError`, code `invalid_transport_options`, before the transport connects, and so does an
- * `identity` whose `userId` is not a non-empty string.
+ * `identity` whose `userId` is not a non-empty string, or an `unlockAs` that is empty or given beside `identity`.
  */
 export async function stdioTransport(dispatcher: Dispatcher, io: StdioIo, options: StdioOptions = {}): Promise<void> {
   // Checked before the session connects, so a bad option leaves no connection behind.
@@ -133,7 +138,7 @@ class StdioSession {
         write: (line) => this.#writer.write(encoder.encode(line)),
         stop: (why) => this.#stopper.stop(why),
       },
-      options.identity,
+      options,
     );
     try {
       this.#writer = lineWriter(io.output, this.#stopper, () => this.#restart?.());

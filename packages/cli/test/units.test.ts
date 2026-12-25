@@ -19,6 +19,12 @@ describe("parseArgs", () => {
     assert.equal(flags.budgetUsd, 2);
   });
 
+  test("--allow-unlock is a switch, off unless given, and takes no value", () => {
+    assert.equal(parseArgs(["rpc"]).flags.allowUnlock, false);
+    assert.equal(parseArgs(["rpc", "--allow-unlock"]).flags.allowUnlock, true);
+    assert.throws(() => parseArgs(["rpc", "--allow-unlock=ada"]), /unknown flag/);
+  });
+
   test("an unknown flag, a missing value and a budget that is not positive are usage errors", () => {
     assert.throws(() => parseArgs(["--nope"]), /unknown flag "--nope"/);
     assert.throws(() => parseArgs(["--model"]), /--model needs a value/);

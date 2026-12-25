@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { runCli } from "@buildanagent/cli";
-import { decode, type ServerMessage, type SessionEntry } from "@buildanagent/protocol";
+import { decode, ErrorCodes, type ServerMessage, type SessionEntry } from "@buildanagent/protocol";
 import { afterEach, test } from "vitest";
 import { callTool, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -158,6 +158,85 @@ test("rpc binds no identity: an approval's by is written as the client sent it, 
     event.entry?.type === "approval_resolved" ? [event.entry.resolution.by] : [],
   );
   assert.deepEqual(resolved, ["someone-else"]);
+});
+
+/** Runs `rpc` with `flags` until its refund tool is locked, and returns the client with the fourth request waiting. */
+async function lockedRpc(flags: readonly string[]) {
+  const peer = client();
+  const ran: unknown[] = [];
+  const orders = ["o1", "o2", "o3", "o4"].map((order, at) => ({ content: [callTool(`c${at}`, "refund", { order })] }));
+  const { model } = scripted([...orders, reply("Done.")]);
+  const status = runCli(["rpc", ...flags, "--state-dir", fresh()], {
+    io: { ...terminal().io, streams: peer.streams },
+    model,
+    tools: [recordingTool("refund", ran)],
+    rules: { ask: [{ tool: "refund", reason: "A refund moves money." }] },
+  });
+  /** Answers the newest question, and waits until `asked` questions have come in all. */
+  const answer = async (decision: "allow" | "deny", asked: number) => {
+    const last = withMethod(peer.messages(), "approval/request").at(-1) as unknown as {
+      id: string;
+      params: { request: { id: string } };
+    };
+    const resolution = { requestId: last.params.request.id, decision, by: "someone-else" };
+    peer.send({ jsonrpc: "2.0", id: last.id, result: { resolutions: [resolution] } });
+    await peer.until((messages) => withMethod(messages, "approval/request").length === asked, `question ${asked}`);
+  };
+  const entries = (type: SessionEntry["type"]) =>
+    (withMethod(peer.messages(), "event") as { params: { event: { entry?: SessionEntry } } }[]).flatMap(
+      ({ params: { event } }) => (event.entry?.type === type ? [event.entry as { by?: string }] : []),
+    );
+  const unlock = async (id: number, extra: object = {}) => {
+    peer.send({
+      jsonrpc: "2.0",
+      id,
+      method: "approval/unlock",
+      params: { session: "s1", caseId: "refund", ...extra },
+    });
+    await peer.until((messages) => responseTo(messages, id) !== undefined, "approval/unlock");
+    return responseTo(peer.messages(), id) as { result?: unknown; error?: { code: number } };
+  };
+  await handshake(peer);
+  peer.send({ jsonrpc: "2.0", id: 3, method: "turn/start", params: { session: "s1", input: text("Refund") } });
+  await peer.until((messages) => withMethod(messages, "approval/request").length === 1, "the first question");
+  for (const asked of [2, 3, 4]) await answer("deny", asked);
+  await answer("allow", 5);
+  assert.deepEqual(ran, []);
+  return { peer, ran, status, unlock, entries };
+}
+
+test("rpc without --allow-unlock refuses every unlock and writes nothing", async () => {
+  const { peer, status, unlock, entries } = await lockedRpc([]);
+  assert.equal((await unlock(10)).error?.code, ErrorCodes.UnlockRefused);
+  assert.equal((await unlock(11, { by: "local" })).error?.code, ErrorCodes.InvalidParams);
+  assert.deepEqual(entries("denial_lockout_unlocked"), []);
+  peer.end();
+  assert.equal(await status, 0);
+});
+
+test("rpc --allow-unlock lets the client unlock, as the terminal's owner, and changes no answer's by", async () => {
+  const { peer, ran, status, unlock, entries } = await lockedRpc(["--allow-unlock"]);
+  assert.equal((await unlock(10, { by: "local" })).error?.code, ErrorCodes.InvalidParams);
+  assert.deepEqual(entries("denial_lockout_unlocked"), []);
+
+  assert.deepEqual((await unlock(11)).result, { unlocked: "refund" });
+  assert.deepEqual(
+    entries("denial_lockout_unlocked").map((entry) => entry.by),
+    ["local"],
+  );
+  const last = withMethod(peer.messages(), "approval/request").at(-1) as unknown as {
+    id: string;
+    params: { request: { id: string } };
+  };
+  const resolution = { requestId: last.params.request.id, decision: "allow", by: "someone-else" };
+  peer.send({ jsonrpc: "2.0", id: last.id, result: { resolutions: [resolution] } });
+  await peer.until((messages) => stopReasons(messages).includes("done"), "the resumed turn to settle");
+  assert.deepEqual(ran, [{ order: "o4" }]);
+  // The flag binds no identity, so a by that names anyone is still taken as sent.
+  const resolved = entries("approval_resolved") as unknown as { resolution: { by?: string } }[];
+  assert.deepEqual(new Set(resolved.map((entry) => entry.resolution.by)), new Set(["someone-else"]));
+  peer.end();
+  assert.equal(await status, 0);
 });
 
 test("rpc logs a line it can't read to standard error and answers it on the stream", async () => {

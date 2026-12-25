@@ -65,6 +65,12 @@ export interface RpcPeer {
   stop(why: string): void;
 }
 
+/** What the host said about the client on the other end. */
+interface RpcClient {
+  readonly identity?: ConnectionIdentity | undefined;
+  readonly unlockAs?: string | undefined;
+}
+
 /** One client's connection, and the answers the transport writes beside it, as the module comment describes. */
 export class RpcSession {
   readonly #peer: RpcPeer;
@@ -79,16 +85,17 @@ export class RpcSession {
   #closing = false;
 
   /**
-   * Connects to `dispatcher`, bound to `identity` when the host gave one. The dispatcher throws when it is closed or
-   * the identity is malformed.
+   * Connects to `dispatcher` as the host's `identity` or `unlockAs` says. The dispatcher throws when it is closed or
+   * either is malformed.
    */
-  constructor(dispatcher: Dispatcher, peer: RpcPeer, identity?: ConnectionIdentity) {
+  constructor(dispatcher: Dispatcher, peer: RpcPeer, client: RpcClient) {
     this.#peer = peer;
     this.#connection = dispatcher.connect((message) => this.#deliver(message), {
       onClose: () => {
         if (!this.#closing) peer.stop("the connection closed");
       },
-      ...identityOption(identity),
+      ...identityOption(client.identity),
+      ...(client.unlockAs === undefined ? {} : { unlockAs: client.unlockAs }),
     });
   }
 

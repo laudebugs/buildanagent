@@ -258,7 +258,7 @@ class WebSocketSession {
         // The client broke a bound, or the dispatcher closed the connection for refusals it left unread.
         stop: (why) => this.#stop(why, POLICY_VIOLATION),
       },
-      identity,
+      { identity },
     );
   }
 

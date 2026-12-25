@@ -53,6 +53,9 @@ Options:
                               ~/.local/state/buildanagent.
   --otlp-endpoint <url>       Send OpenTelemetry spans, without content, here.
   --force                     Confirm session unlock.
+  --allow-unlock              With rpc: let the client unlock a tool that was
+                              denied too many times in a row. Any program that
+                              holds the streams can then unlock it.
   -h, --help                  Print this help and exit.
 `;
 

@@ -127,6 +127,13 @@ export interface ConnectOptions {
    */
   readonly identity?: ConnectionIdentity;
   /**
+   * Lets a connection without an identity send `approval/unlock`, as this owner id. Whoever holds the connection can then
+   * unlock a tool, so set it only where that is the owner. It changes nothing else: the connection stays bound to no
+   * user, and `by` is still passed on as the client sent it. The id must also be in the `lockoutOwners` of the approvals.
+   * An empty id, or one given beside `identity`, throws a `HarnessError`, code `invalid_transport_options`.
+   */
+  readonly unlockAs?: string;
+  /**
    * Called once when the connection closes, whether the caller closed it with `close()` or the server did. The server
    * closes a connection for a client that leaves 128 refusals unread. A transport uses it to stop serving a connection that is gone.
    */
@@ -300,6 +307,18 @@ function checkIdentity(identity: ConnectionIdentity | undefined): ConnectionIden
   return { userId };
 }
 
+/** The owner id an unbound connection unlocks as, checked before it connects. */
+function checkUnlockAs({ identity, unlockAs }: ConnectOptions): string | undefined {
+  if (unlockAs === undefined) return undefined;
+  if (typeof unlockAs !== "string" || unlockAs === "") {
+    throw new HarnessError("invalid_transport_options", "unlockAs must be a non-empty string");
+  }
+  if (identity !== undefined) {
+    throw new HarnessError("invalid_transport_options", "unlockAs is for a connection without an identity");
+  }
+  return unlockAs;
+}
+
 /**
  * The resolution a bound connection's answer gives: with `by` set to the bound user when the answer left it out, or
  * `undefined` when it names someone else. An unbound connection's answer passes as it came.
@@ -342,7 +361,12 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   connect(send: Deliver, options: ConnectOptions = {}): Connection {
     if (this.#closed) throw new Error("the dispatcher is closed");
     const identity = checkIdentity(options.identity);
-    const connection = new ServerConnection(this, send, this.#queueSize, { onClose: options.onClose, identity });
+    const unlockAs = checkUnlockAs(options);
+    const connection = new ServerConnection(this, send, this.#queueSize, {
+      onClose: options.onClose,
+      identity,
+      unlockAs,
+    });
     this.#connections.add(connection);
     return connection;
   }
@@ -1094,12 +1118,12 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
 
   /**
    * Unlocks a case for the owner on the other end of `connection`. The owner is the user the host bound the connection
-   * to and never a value the client sent, so a connection bound to nobody can't unlock. Whether that user is an owner is
-   * for `Approvals.unlockDenialLockout()` to say. The waiting requests are then asked again from a fresh count.
+   * to, or the `unlockAs` it connected with, and never a value the client sent. Whether that id is an owner is for
+   * `Approvals.unlockDenialLockout()` to say. The waiting requests are then asked again from a fresh count.
    */
   async #unlock(connection: ServerConnection, params: Command<"approval/unlock">["params"]): Promise<Dispatched> {
     const { session, caseId } = params;
-    const by = connection.identity?.userId;
+    const by = connection.unlockOwner;
     if (by === undefined) {
       throw failure(ErrorCodes.UnlockRefused, "this connection is bound to no user, so it can't unlock a tool");
     }
