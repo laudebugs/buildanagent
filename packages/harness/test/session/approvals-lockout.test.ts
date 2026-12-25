@@ -289,6 +289,31 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
   });
 
+  test("answers given as one to named requests count once, and must be for the same call", async () => {
+    const backend = make();
+    const same = ["o1", "o1", "o1"].map((orderId) => ({ orderId }));
+    const setup = reuseSetup([
+      calls("refund", same),
+      calls("refund", [{ orderId: "o1" }, { orderId: "o2" }], 4),
+      done(),
+    ]);
+    const approvals = createApprovals(setup.harness, { maxConsecutiveDenials: 2 });
+    const session = await open(backend);
+    await runTurn(session, setup.harness, { input: "go on" });
+    const all = async (decision: Decision) =>
+      (await waitingIds(approvals, session)).map((requestId) => ({ requestId, decision, by }));
+    assert.deepEqual((await approvals.resolve(session, await all("deny"), { group: "named" })).locked, []);
+    const before = await answersIn(backend);
+    await assert.rejects(
+      approvals.resolve(session, await all("allow"), { group: "named" }),
+      hasCode("approval_reuse_refused"),
+    );
+    assert.equal(await answersIn(backend), before);
+    assert.deepEqual((await approvals.resolve(session, await all("allow"))).locked, [], "one denial locks nothing");
+    assert.deepEqual(setup.runs, ["refund:o1", "refund:o2"]);
+    await session.close();
+  });
+
   test("four separate denials in one resolve are all recorded, and the tool then locks", async () => {
     const backend = make();
     const inputs = ["o1", "o2", "o3", "o4"].map((orderId) => ({ orderId }));

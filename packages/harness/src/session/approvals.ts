@@ -94,8 +94,12 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
   readonly sticky?: "run" | "session";
   /** For a shell tool, cover every command that starts with these words, not only the one approved. */
   readonly commandPrefix?: readonly string[];
-  /** Apply each answer to every pending request of the step that has the same tool and the same input. */
-  readonly group?: boolean;
+  /**
+   * Counts the answers as one, where the tool's `approvalReuse` allows it. `true` applies each answer to every pending
+   * request of the step that has the same tool and the same input. `"named"` adds no request: the resolutions must
+   * already name requests of one such group, each with the one answer a person gave for all of them.
+   */
+  readonly group?: boolean | "named";
   /** Who asked. An approver equal to it is refused: nobody approves their own request. */
   readonly requesterId?: string;
 }
@@ -402,15 +406,24 @@ async function recordsFor<H>(
   options: ResolveOptions<H>,
   secrets: readonly string[],
 ): Promise<ResolutionRecord[]> {
-  const { groups, groupOf } =
-    options.group === true ? await groupsOf(harness, waiting) : { groups: new Map(), groupOf: new Map() };
+  const isGrouped = options.group === true || options.group === "named";
+  const { groups, groupOf } = isGrouped
+    ? await groupsOf(harness, waiting)
+    : { groups: new Map<string, string[]>(), groupOf: new Map<string, string>() };
   const expanded = options.group === true ? expandGroup(resolutions, groups, groupOf) : [...resolutions];
+  if (options.group === "named" && new Set(resolutions.map(({ requestId }) => groupOf.get(requestId))).size > 1) {
+    throw new HarnessError(
+      "approval_reuse_refused",
+      "one answer to named requests must be for calls that are the same",
+    );
+  }
   const byId = new Map(waiting.map((entry) => [entry.request.id, entry]));
   // Only a group that really joins requests needs its tool to allow one answer for several calls.
   for (const resolution of expanded) {
-    const members = groups.get(groupOf.get(resolution.requestId) ?? "") ?? [];
+    const group = groups.get(groupOf.get(resolution.requestId) ?? "") ?? [];
+    const joined = options.group === "named" ? resolutions.length : group.length;
     const tool = (byId.get(resolution.requestId) as PendingApproval).request.tool;
-    if (members.length > 1) checkReuse(tool, reuseOf(harness, tool), "group");
+    if (joined > 1) checkReuse(tool, reuseOf(harness, tool), "group");
   }
   return expanded.map((resolution) =>
     recordOf(

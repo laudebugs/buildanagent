@@ -131,7 +131,7 @@ function runsOtherCode(words: readonly string[]): string | undefined {
 }
 
 /** What a sticky or grouped answer on a tool needs the tool to allow. */
-const allows = (reuse: ApprovalReuse, kind: "sticky" | "group"): boolean => reuse === "both" || reuse === kind;
+export const allows = (reuse: ApprovalReuse, kind: "sticky" | "group"): boolean => reuse === "both" || reuse === kind;
 
 /** Throws `approval_reuse_refused` unless the tool's `approvalReuse` lets one answer cover more than one call. */
 export function checkReuse(tool: string, reuse: ApprovalReuse, kind: "sticky" | "group"): void {

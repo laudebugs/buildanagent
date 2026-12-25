@@ -56,6 +56,12 @@ export type ClientCommand =
     }
   | { jsonrpc: "2.0"; id: Id; method: "turn/interrupt"; params: { session: string; reason?: string } }
   | { jsonrpc: "2.0"; id: Id; method: "approval/list"; params: { session: string } }
+  /**
+   * Unlocks a case that a person denied too many times in a row, as a `denial_lockout` event names it. The server takes
+   * the owner from the user the host bound the connection to, so the command has no field for one. Any other
+   * connection is answered `UnlockRefused`, and a session that runs a turn `SessionLocked`.
+   */
+  | { jsonrpc: "2.0"; id: Id; method: "approval/unlock"; params: { session: string; caseId: string } }
   /** Experimental: a client opts in by listing the method name in its `initialize` capabilities, or the server answers `NotOptedIn`. */
   | {
       jsonrpc: "2.0";
@@ -113,6 +119,11 @@ export interface ApprovalList {
   pending: SignedPendingRequest[];
 }
 
+/** The answer to `approval/unlock`: the case now unlocked. The server then asks again about the requests that wait. */
+export interface UnlockResult {
+  unlocked: string;
+}
+
 /** The answer to `session/checkout` and `session/fork`: the session now in use and its HEAD. */
 export interface BranchResult {
   session: string;
@@ -130,11 +141,16 @@ export interface ClientResultMap {
   "turn/followUp": Disposition;
   "turn/interrupt": InterruptResult;
   "approval/list": ApprovalList;
+  "approval/unlock": UnlockResult;
   "session/checkout": BranchResult;
   "session/fork": BranchResult;
 }
 
-/** What a server request's client answer holds, by method name. */
+/**
+ * What a server request's client answer holds, by method name. An answer to an approval may hold several resolutions, one
+ * for each of several identical calls, when the person answered them all at once: the same tool, input, decision, reason
+ * and `by`. The server then counts them as one answer. It withdraws its requests about the other calls.
+ */
 export interface ServerResultMap {
   "approval/request": { resolutions: Resolution[] };
   "clarification/request": { resolutions: Resolution[] };
@@ -201,7 +217,12 @@ export type HarnessEvent =
    * the connection that answered. `error.code` says why: `IdentityMismatch` for an answer whose `by` names a user other
    * than the one the connection is bound to. The request still waits, and the server asks the connection again.
    */
-  | { type: "answer_refused"; requestId: string; error: RpcError };
+  | { type: "answer_refused"; requestId: string; error: RpcError }
+  /**
+   * A tool is locked, because a person denied it too many times in a row, so the server did not apply the answers to
+   * `requestIds`. Those requests still wait. An owner unlocks `caseId` with `approval/unlock`.
+   */
+  | { type: "denial_lockout"; caseId: string; requestIds: string[] };
 
 /**
  * What the server sends without being asked. `event` carries a sequence number, and every turn ends with `turn/settled`.

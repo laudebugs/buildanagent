@@ -73,6 +73,7 @@ export const COMMANDS = [
   },
   { jsonrpc: "2.0", id: 9, method: "turn/interrupt", params: { session: "s1", reason: "the person cut in" } },
   { jsonrpc: "2.0", id: 10, method: "approval/list", params: { session: "s1" } },
+  { jsonrpc: "2.0", id: 14, method: "approval/unlock", params: { session: "s1", caseId: "refund" } },
   { jsonrpc: "2.0", id: 11, method: "session/checkout", params: { session: "s1", entryId: "e3" } },
   { jsonrpc: "2.0", id: 12, method: "session/fork", params: { session: "s1", entryId: "e3" } },
   { jsonrpc: "2.0", method: "$/cancelRequest", params: { id: 5 } },
@@ -99,6 +100,7 @@ export const RESULTS = {
   "turn/followUp": { accepted: false, reason: "locked" },
   "turn/interrupt": { interrupted: true },
   "approval/list": { pending: [PENDING] },
+  "approval/unlock": { unlocked: "refund" },
   "session/checkout": { session: "s1", head: "e3" },
   "session/fork": { session: "s2", head: "e3" },
 } as const satisfies ClientResultMap;
@@ -108,7 +110,7 @@ export const SERVER_RESULTS = {
   "approval/request": {
     resolutions: [
       { requestId: "req-1", decision: "allow", by: "ada" },
-      { requestId: "req-3", decision: "deny", reason: "Not for this customer." },
+      { requestId: "req-3", decision: "allow", by: "ada" },
     ],
   },
   "clarification/request": { resolutions: [{ requestId: "req-2", answer: "Customer 88." }] },
@@ -143,6 +145,7 @@ export const HARNESS_EVENTS = [
   { type: "context_fill", tokens: 90_000, budget: 150_000 },
   { type: "events_dropped", count: 40 },
   { type: "answer_refused", requestId: "req-1", error: { code: -32004, message: "the answer names another user" } },
+  { type: "denial_lockout", caseId: "refund", requestIds: ["req-1", "req-3"] },
   { type: "completion_check", entry: ENTRIES.find((entry) => entry.type === "completion_check") ?? ENTRIES[0] },
 ] as const satisfies readonly HarnessEvent[];
 

@@ -71,6 +71,44 @@ describe.each(BACKENDS)("%s: a turn's request", (_name, make) => {
     await session.close();
   });
 
+  test("a function that throws denies the call: nobody is asked and the error stays out of the model's text", async () => {
+    const { backend, setup, session, pending } = await paused(() => {
+      throw new Error("shop token sk-123 expired");
+    });
+    assert.deepEqual(await pending(), []);
+    assert.deepEqual(setup.runs, []);
+    const entries = await entriesOf(backend);
+    assert.ok(!entries.some((entry) => entry.type === "approval_requested"));
+    const result = entries.find((entry) => entry.type === "tool_result");
+    assert.ok(result?.type === "tool_result");
+    assert.match(JSON.stringify(result.content), /its approval card could not be built/);
+    assert.ok(!JSON.stringify(result).includes("sk-123"));
+    await session.close();
+  });
+
+  test("fields that fail the card's checks deny the call too", async () => {
+    const { setup, session, pending } = await paused(() => ({ action: "refund", merchantOrTarget: "shop\u202E" }));
+    assert.deepEqual(await pending(), []);
+    assert.deepEqual(setup.runs, []);
+    await session.close();
+  });
+
+  test("a function that returns nothing asks without a card, and the approval runs the call", async () => {
+    const { setup, session, answer, pending } = await paused(() => undefined);
+    const [waiting] = await pending();
+    assert.ok(waiting !== undefined && !("card" in waiting) && !("cardHash" in waiting.request));
+    await answer("allow");
+    assert.deepEqual(setup.runs, ["refund:o1"]);
+    await session.close();
+  });
+
+  test("a request signed with a card is refused when the function now returns nothing", async () => {
+    const { setup, session, answer } = await paused(refundCards().approvalCard);
+    await answer("allow", () => undefined);
+    assert.deepEqual(setup.runs, []);
+    await session.close();
+  });
+
   test("without a card function, neither the entry nor the request changes", async () => {
     const { backend, setup, session, answer, pending } = await paused();
     const [waiting] = await pending();
@@ -153,6 +191,38 @@ describe.each(BACKENDS)("%s: a code call's request", (_name, make) => {
     const result = await approvals.resolve(session, [{ requestId, decision: "allow", by }]);
     assert.ok("status" in result && result.status === "done");
     assert.equal(runs.length, 1);
+    await session.close();
+  });
+
+  test("a card that can't be built denies the call, and only the log holds the error", async () => {
+    const backend = make();
+    const { harness: plain, runs } = await codeCallHarness();
+    const session = await open(backend);
+    const approvalCard = () => {
+      throw new Error("shop token sk-123 expired");
+    };
+    const denied = await { ...plain, approvalCard }.invokeTool(session, { tool: "refund", input: { orderId: "o1" } });
+    assert.ok(denied.status === "denied");
+    assert.equal(denied.reason, "The call was denied, because its approval card could not be built. Nobody was asked.");
+    assert.deepEqual(await createApprovals(plain).pending(session), []);
+    assert.deepEqual(runs, []);
+    const result = (await entriesOf(backend)).find((entry) => entry.type === "tool_result");
+    assert.ok(result?.type === "tool_result");
+    assert.deepEqual(result.details, { error: "shop token sk-123 expired" });
+    assert.ok(!JSON.stringify(result.content).includes("sk-123"));
+    await session.close();
+  });
+
+  test("a function that returns nothing asks without a card, and a card signed earlier can't then be dropped", async () => {
+    const without = await paused(() => undefined);
+    const allow = (requestId: string) => [{ requestId, decision: "allow" as const, by }];
+    const ran = await createApprovals(without.harness).resolve(without.session, allow(without.requestId));
+    assert.ok("status" in ran && ran.status === "done");
+    await without.session.close();
+    const { plain, runs, session, requestId } = await paused(refundCards().approvalCard);
+    const now: Harness = { ...plain, approvalCard: () => undefined };
+    await assert.rejects(createApprovals(now).resolve(session, allow(requestId)), isRefused);
+    assert.deepEqual(runs, []);
     await session.close();
   });
 

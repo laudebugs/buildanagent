@@ -331,6 +331,45 @@
             },
             "method": {
               "type": "string",
+              "const": "approval/unlock"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": "string"
+                },
+                "caseId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "session",
+                "caseId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/shape-488349aa39"
+            },
+            "id": {
+              "$ref": "#/$defs/Id"
+            },
+            "method": {
+              "type": "string",
               "enum": [
                 "session/checkout",
                 "session/fork"
@@ -693,6 +732,18 @@
                 {
                   "type": "object",
                   "properties": {
+                    "unlocked": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "unlocked"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
                     "session": {
                       "type": "string"
                     },
@@ -1015,6 +1066,30 @@
                             "type",
                             "requestId",
                             "error"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "denial_lockout"
+                            },
+                            "caseId": {
+                              "type": "string"
+                            },
+                            "requestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "caseId",
+                            "requestIds"
                           ],
                           "additionalProperties": false
                         }

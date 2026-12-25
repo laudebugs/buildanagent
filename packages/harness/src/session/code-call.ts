@@ -160,6 +160,8 @@ async function settleCodeCalls<H>(path: readonly SessionEntry[], harness: Harnes
 const NOT_RUN_EARLY = "The code call stopped before it could run or ask anyone, so it never ran.";
 const NOT_RUN_ANSWERED = "The code call stopped after its answer was written and before it could run, so it never ran.";
 
+const CARD_FAILED = "The call was denied, because its approval card could not be built. Nobody was asked.";
+
 const notRun = (text: string) => ({
   content: [{ type: "text" as const, text }],
   isError: true,
@@ -187,13 +189,14 @@ async function checkCompensation<H>(
   }
 }
 
-/** Writes an error result for a call that does not run, and returns the denial. */
-async function deny(io: Io, call: CodeCallEntry, reason: string): Promise<CodeCallResult> {
+/** Writes an error result for a call that does not run, and returns the denial. Only the entry holds `error`'s text. */
+async function deny(io: Io, call: CodeCallEntry, reason: string, error?: unknown): Promise<CodeCallResult> {
   const entry = await io.write("harness", {
     type: "tool_result",
     callId: call.callId,
     tool: call.tool,
     ...notRun(reason),
+    ...(error === undefined ? {} : { details: { error: error instanceof Error ? error.message : String(error) } }),
   });
   return { status: "denied", callId: call.callId, reason, entryId: entry.id };
 }
@@ -310,7 +313,7 @@ async function runTool<H>(
   return { status: "done", callId: call.callId, result, entryId: entry.id, effectKey: options.effectKey };
 }
 
-/** The card of a code call as it stands now, or `undefined` for a harness without an `approvalCard` function. */
+/** The card of a code call as it stands now, or `undefined` when the harness builds none for it. */
 async function cardOf<H>(
   { approvalCard }: Harness<H>,
   { tool, input }: CodeCallEntry,
@@ -319,7 +322,10 @@ async function cardOf<H>(
   return approvalCard === undefined ? undefined : buildCard(approvalCard, { tool, input, hostContext });
 }
 
-/** Signs the request for a call the pipeline asks about, and writes it before anyone can hear of it. */
+/**
+ * Signs the request for a call the pipeline asks about, and writes it before anyone can hear of it. A call whose card
+ * can't be built is denied instead.
+ */
 async function ask<H>(
   harness: Harness<H>,
   io: Io,
@@ -327,7 +333,12 @@ async function ask<H>(
   decision: { reason: string; policyVersion: string | undefined; hostContext: H | undefined; effectKey: string },
 ): Promise<CodeCallResult> {
   const { reason, policyVersion, hostContext } = decision;
-  const card = await cardOf(harness, call, hostContext);
+  let card: CanonicalApprovalCard | undefined;
+  try {
+    card = await cardOf(harness, call, hostContext);
+  } catch (error) {
+    return deny(io, call, CARD_FAILED, error);
+  }
   const bound = card === undefined ? {} : { card };
   const pending = await createPendingRequest(
     {

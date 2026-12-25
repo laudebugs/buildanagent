@@ -9,8 +9,13 @@ import {
   type InProcessClient,
   inProcessTransport,
 } from "@buildanagent/harness/server";
-import { createApprovals, type LoadOptions, type SessionStore } from "@buildanagent/harness/session";
-import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
+import {
+  type ApprovalsOptions,
+  createApprovals,
+  type LoadOptions,
+  type SessionStore,
+} from "@buildanagent/harness/session";
+import { type ApprovalReuse, createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
 import type { ServerMessage, ServerRequest, SessionEntry } from "@buildanagent/protocol";
 import { defineTool, hmacSigner, type ToolDefinition } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
@@ -60,17 +65,23 @@ export interface Setup {
 
 /**
  * A dispatcher over a harness whose `refund` tool always asks a person, with the signer approvals need. `extra`
- * registers more tools; `options` adds dispatcher settings.
+ * registers more tools; `options` adds dispatcher settings; `settings` sets the lockout and the `refund` tool's reuse.
  */
 export function approvalSetup(
   steps: Steps,
   extra: readonly ToolRegistration[] = [],
   options: Partial<DispatcherOptions> = {},
   backend: Backend = memoryBackend(),
+  settings: { readonly approvals?: ApprovalsOptions; readonly refundReuse?: ApprovalReuse } = {},
 ): Setup {
   const registry = createToolRegistry();
   const refunds: unknown[] = [];
-  registry.register({ name: "refund", source: "builtin", definition: fixedTool("refund", refunds) });
+  registry.register({
+    name: "refund",
+    source: "builtin",
+    definition: fixedTool("refund", refunds),
+    ...(settings.refundReuse === undefined ? {} : { approvalReuse: settings.refundReuse }),
+  });
   for (const tool of extra) registry.register(tool);
   const pipeline = createPermissionPipeline(
     {
@@ -89,7 +100,7 @@ export function approvalSetup(
     pipeline,
     signer: SIGNER,
   });
-  const approvals = createApprovals(harness);
+  const approvals = createApprovals(harness, settings.approvals);
   const resolved: unknown[][] = [];
   const counted: typeof approvals = {
     ...approvals,

@@ -36,8 +36,14 @@ export interface CardCall<H = unknown> {
   readonly hostContext: H | undefined;
 }
 
-/** Names the card fields a person sees for one call. Fill them from the call and your own data, never from model text. */
-export type ApprovalCardFunction<H = unknown> = (call: CardCall<H>) => ApprovalCardFields | Promise<ApprovalCardFields>;
+/**
+ * Names the card fields a person sees for one call. Fill them from the call and your own data, never from model text.
+ * Return `undefined` for a call that needs no card, such as one that only reads. Return fields for every tool that spends
+ * or sends something, because only a card ties the approval to what the person saw.
+ */
+export type ApprovalCardFunction<H = unknown> = (
+  call: CardCall<H>,
+) => ApprovalCardFields | undefined | Promise<ApprovalCardFields | undefined>;
 
 /** The options of `createHarness()`. */
 export interface HarnessOptions<H = unknown> {
@@ -101,7 +107,10 @@ export interface HarnessOptions<H = unknown> {
    * with the request and stores the card in the `approval_requested` entry. When an approval comes back, it calls the
    * function again before the call runs. If the card then differs, a turn's approval is refused with the cause
    * `card_mismatch` and the call asks again, and a code call's approval throws `approval_refused`. The same happens to
-   * an approval signed without a card. Without this function, requests have no card. A sandbox escalation never has one.
+   * an approval signed without a card, and to one signed with a card when the function now returns none. A function that
+   * throws or returns fields that fail the card's checks denies the call: nobody is asked, and the reason says that the
+   * card could not be built. Its own error goes to a turn's observers as a `hook_error` event, and to `details.error` of a
+   * code call's `tool_result` entry. Without this function, requests have no card. A sandbox escalation never has one.
    */
   readonly approvalCard?: ApprovalCardFunction<H>;
 }

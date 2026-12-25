@@ -17,6 +17,7 @@ import {
   type ServerNotification,
   type ServerRequest,
 } from "@buildanagent/protocol";
+import type { SignedPendingRequest } from "@buildanagent/sdk";
 import { isHarnessError } from "../errors.js";
 import { type Deliver, Outbox } from "./outbox.js";
 
@@ -47,8 +48,8 @@ export type ServerAnswer = { readonly result: unknown } | { readonly error: RpcE
 /** A server request the client has not answered yet. */
 export interface Asked {
   readonly session: string;
-  /** For an approval or a clarification, the id of the signed request it asks about. */
-  readonly pendingId?: string;
+  /** For an approval or a clarification, the signed request it asks about. */
+  readonly pending?: SignedPendingRequest;
   /** Called once with the client's answer. */
   answer(answer: ServerAnswer): void;
   /** Called once if the connection closes before an answer. */
@@ -246,8 +247,13 @@ export class ServerConnection {
 
   /** Whether an approval or clarification about this signed request waits for this client's answer. */
   asking(pendingId: string): boolean {
-    for (const asked of this.#asked.values()) if (asked.pendingId === pendingId) return true;
-    return false;
+    return this.pending(pendingId) !== undefined;
+  }
+
+  /** The approval or clarification with this id that waits for this client's answer. */
+  pending(pendingId: string): Asked | undefined {
+    for (const asked of this.#asked.values()) if (asked.pending?.id === pendingId) return asked;
+    return undefined;
   }
 
   /** Withdraws a server request with `$/cancelRequest`. Returns false when it was already answered or withdrawn. */
@@ -259,7 +265,7 @@ export class ServerConnection {
 
   /** Withdraws every request this client holds about one signed request, because someone else answered it. */
   withdrawPending(pendingId: string): void {
-    for (const [id, asked] of [...this.#asked]) if (asked.pendingId === pendingId) this.withdraw(id);
+    for (const [id, asked] of [...this.#asked]) if (asked.pending?.id === pendingId) this.withdraw(id);
   }
 
   /** Lets the client cancel its own `turn/start` by id until the turn settles. */
@@ -386,5 +392,6 @@ function rpcErrorOf(error: unknown): RpcError {
   const message = error instanceof Error ? error.message : String(error);
   if (isHarnessError(error) && error.code === "entry_not_found") return { code: ErrorCodes.InvalidParams, message };
   if (isHarnessError(error) && error.code === "session_locked") return { code: ErrorCodes.SessionLocked, message };
+  if (isHarnessError(error) && error.code === "unlock_refused") return { code: ErrorCodes.UnlockRefused, message };
   return { code: ErrorCodes.InternalError, message };
 }
