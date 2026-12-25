@@ -605,21 +605,24 @@ A rule can also name where a call goes on the web, with `hosts`, `urlPatterns`, 
 - **Ports and schemes.** An allow rule covers `http` and `https` on their default ports, so write another port out, as in `www.shop.example:8443`. A deny or ask rule covers its host on every port, even one written with a port, and `hosts` covers every scheme.
 - **URL patterns.** A pattern is a full URL such as `https://www.shop.example/products/*`. A `*` stands only after the host, where it matches any text, slashes included. An allow pattern for `/products/*` therefore also covers `/products/1/delete`.
 - **A pattern's scheme.** An allow pattern matches its own scheme alone. A deny or ask pattern for `http` or `https` covers both, so a page blocked over one is blocked over the other.
-- **Odd spellings.** An allow pattern must match the query too, and never covers a path with an encoded slash. A deny or ask pattern also matches with the query left out, and with the path decoded.
+- **Odd spellings lose a permission.** An allow pattern must match the query too. It never covers a path that servers read in different ways: one with an encoded slash, with a segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once decoded.
+- **Odd spellings don't escape a refusal.** A deny or ask pattern also matches with the query left out, and however the path is encoded. Repeated slashes, dot segments and a slash at the end make no difference. Letter case in a path, the order of query parameters and a `;x` after a segment name still do.
 - **Every URL counts.** An allow rule needs all of a call's URLs to match, and a deny or ask rule needs one.
+- **Addresses only as given.** The pipeline looks up no names and checks no redirects. A tool must refuse redirects or treat each hop as a new call. Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so name both.
 
-A host, pattern, method or partition that isn't one throws `PermissionConfigError` when the pipeline is created.
+A host, pattern, method or partition that isn't one throws `PermissionConfigError` when the pipeline is created. So does an empty list, because a deny rule whose blocklist failed to load would otherwise block nothing.
 
 ## Leases allow some calls in advance, and are off until you turn them on
 
 A lease is a record an owner signs with `signLease()` from `@buildanagent/agent-safety`. It lets the agent make some calls without asking, on named hosts, within limits and until a set time. The pipeline reads leases only when `leasesEnabled` is `true` and `leases` holds some. The [shopping example](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/shopping-lease.ts) puts the parts together.
 
 - **What a lease answers.** It allows a call that an ask rule, or no rule, would have asked about. The decision's rule is `lease:<leaseId>`. A hook's deny or ask, a deny rule and the `read_only` limit all beat it.
-- **Doubt asks.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The call goes on to the normal question. So does a call past the daily limit, one with an unknown price or host, and one the lease store can't answer for.
-- **A changed lease refuses.** When the signer holds the key and the record is not what was signed, the pipeline denies the calls that the lease claims to cover, even if another lease allows them. A limit taken out counts as a change, and so does a field put in or a signature taken out. Calls to other tools and hosts are unaffected. If no tool or host can be read, or the lease names no key the signer holds, the call goes on to the normal question.
-- **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide.
+- **A lease in doubt is ignored.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The same holds for a call past the daily limit, one with an unknown price or host, and one for which a call to the store rejects. The remaining rules and the mode then decide, as with no lease at all. Usually a person is asked, but an allow rule or `bypass` can let the call run.
+- **A changed lease refuses.** When the signer holds the key and the record is not what was signed, the pipeline denies every tool the lease names, in `tools` or `denyTools`, on the hosts it names. It does so even if another lease allows the call. A limit taken out counts as a change, and so does a field put in or a signature taken out. Calls to other tools and hosts are unaffected.
+- **Some changed leases are ignored.** That happens when no tool or no host can be read, when the lease names no key the signer holds, or when it holds a value JSON can't store.
+- **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide. This refusal, and that of a changed lease, also stops calls in `bypass` mode.
 - **Several leases.** When more than one active lease covers a call, every one of them must approve it, so the strictest wins. Each counts the call. An expired or revoked lease, or one for another `policyVersion`, plays no part.
-- **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that.
+- **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that. The cap is for one unit: a lease limits neither the quantity in a call nor the total spent.
 - **Daily limit.** The lease counts a call when it approves it, and keeps the count even if the tool then fails. When two leases cover a call and the second refuses it after the first counted it, the first gets its count back. A process that crashes between the two leaves that count taken. A new count starts each UTC day. Shadow mode takes none.
 - **One count for each call.** A call that is decided again, such as when a turn resumes after an approval, takes nothing more. A changed input, a fork or a re-run is a new call. A turn supplies what this needs. If you call the pipeline yourself, pass `entries` and `sessionScope`, or each decision takes a count.
 - **Checks.** `requireCheckPass` needs a `checkVerdicts` function that answers `YES` for every check it names.
@@ -633,7 +636,7 @@ const store = fileLeaseStore({ dir: "/var/lib/shopper/leases" });
 await store.revokeLease("lease-1");
 ```
 
-Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps small files for the calls it counts. Once a lease has expired, the pipeline has the store delete them, checking at most once an hour, and one empty file marks the lease as ended. Revocations stay. A folder other users can write to is refused. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
+Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps small files for the calls it counts. Once a lease has expired, the pipeline has the store delete them, checking at most once an hour, and one empty file marks the lease as ended. Revocations stay. The store refuses a folder that belongs to another user, root excepted, and one that other users can write to. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
 
 ## A session belongs to a user, and every store call names both
 

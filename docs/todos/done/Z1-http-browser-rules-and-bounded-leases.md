@@ -30,7 +30,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 - Extend `Rule` in `packages/harness/src/permissions/types.ts` and matcher in `rules.ts` with optional `hosts?: readonly string[]`, `urlPatterns?: readonly string[]`, `methods?: readonly string[]`, and `partition?: "public" | "auth"`.
 - Add `CapabilityLease`, `SignedCapabilityLease`, `signLease()`, and `verifyLease()` in `packages/agent-safety/src/lease.ts` (exported from `@buildanagent/agent-safety`), binding `leaseId`, `scope`, `expiresAt`, `revocableImmediately`, and `policyVersion`.
 - Add `LeaseEvaluator` and revocable lease registry in `packages/harness/src/permissions/leases.ts` integrated into `PermissionPipeline` after `deny[]` and `hooks`, enforcing host/method allowlists, `denyTools`, unit price caps, daily operation counters, TTL expiry, and an explicit `leasesEnabled` opt-in (`false` by default).
-- Add an optional `hasKey()` to `ApprovalSigner`, so a tampered lease (deny) is told apart from one signed with a rotated key (ask).
+- Add an optional `hasKey()` to `ApprovalSigner`, so a tampered lease (deny) is told apart from one signed with a rotated key (ignored).
 - Take each call's URLs, method and partition from an app-supplied `webAccess` function, and its unit price from an app-supplied `unitPrice` function, never from an input field.
 - Add the `LeaseStore` interface, `memoryLeaseStore()` for tests, `fileLeaseStore()` behind `@buildanagent/harness/permissions/node`, and one conformance suite that both pass.
 
@@ -45,13 +45,15 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | File | Change |
 | --- | --- |
 | `packages/agent-safety/src/lease.ts` | (new) `CapabilityLease`, `SignedCapabilityLease`, `signLease()`, `verifyLease()` |
+| `packages/agent-safety/src/web-scope.ts` | (new) `parseHostPattern()`, `canonicalHost()` and `parseHttpMethod()`, shared by leases and rules |
 | `packages/agent-safety/src/signer.ts`, `errors.ts` | Optional `hasKey()`; the `invalid_lease` code. The SDK's vendored copies change with them |
 | `packages/agent-safety/src/index.ts` | Export lease types and functions |
 | `packages/agent-safety/test/lease.test.ts` | (new) Unit tests for lease signing, tampering, expiry, and scope validation |
 | `packages/harness/src/permissions/types.ts` | Add HTTP/browser fields to `Rule` and optional `leases` config to pipeline options |
 | `packages/harness/src/permissions/rules.ts` | Implement exact/wildcard host, URL pattern, HTTP method, and partition matching |
 | `packages/harness/src/permissions/web.ts` | (new) Host, URL pattern, method and partition parsing and matching |
-| `packages/harness/src/permissions/leases.ts` | (new) Opt-in Tier 3 lease evaluation and `memoryLeaseStore()` |
+| `packages/harness/src/permissions/leases.ts` | (new) Opt-in Tier 3 lease evaluation |
+| `packages/harness/src/permissions/memory-lease-store.ts` | (new) `memoryLeaseStore()` |
 | `packages/harness/src/permissions/operation-log.ts`, `call-key.ts` | (new) What a store remembers of a lease's counted calls, and the key each call is counted under |
 | `packages/harness/src/session/effect-scope.ts`, `runner.ts`, `code-call.ts`, `sandbox/escalation.ts` | Give the pipeline the session and branch of each call |
 | `packages/harness/test/permissions/lease-session.test.ts` | (new) One count for each call in a real session |
@@ -59,7 +61,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | `packages/harness/src/testing/lease-store-conformance.ts` | (new) The suite every `LeaseStore` passes |
 | `packages/harness/examples/shopping-lease.ts` | (new) A tested example that the permissions guide shows |
 | `packages/harness/src/permissions/pipeline.ts` | Refuse for a tampered lease or `denyTools` after `deny[]`; let a lease approve only after a hook's held ask |
-| `packages/harness/test/permissions/http-leases.test.ts` | (new) Pipeline tests covering HTTP rules, opt-in default-off, caps, and revocation |
+| `packages/harness/test/permissions/web-rules.test.ts`, `leases.test.ts` | (new) Pipeline tests covering HTTP rules, opt-in default-off, caps, and revocation |
 | `packages/harness/test/permissions/file-lease-store.test.ts` | (new) Conformance, restart and concurrent-process tests |
 
 ## Steps
@@ -77,13 +79,13 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | --- | --- |
 | No leases configured or `leasesEnabled` omitted | External write falls through to Tier 4 `ask` (default-off) |
 | Host `www.zara.com.evil.test` against allowed host `www.zara.com` | Does not match; denied or escalated |
-| Lease expired by 1 ms (`now >= expiresAt`) | Lease ignored; call escalated to Tier 4 `ask` |
+| Lease expired by 1 ms (`now >= expiresAt`) | Lease ignored; the remaining rules and the mode decide |
 | Tool in both `scope.tools` and `scope.denyTools` | Hard deny on the hosts the lease covers; elsewhere the normal rules decide |
-| `maxDailyOps: 2` reached on 3rd call | 3rd call not approved by the lease; escalates to Tier 4 `ask` |
+| `maxDailyOps: 2` reached on 3rd call | 3rd call not approved by the lease; the remaining rules and the mode decide |
 | `revokeLease(leaseId)` called before next dispatch | Subsequent call immediately fails lease check |
-| Tampered `maxUnitPriceUsd` on signed lease | `verifyLease()` fails with `invalid_signature`; the pipeline denies calls to the lease's claimed tools and hosts, even if another valid lease covers them |
-| Lease signed with a key no longer in the ring | `unknown_key`; the call asks as usual |
-| Unknown price, currency or host, wrong `policyVersion`, malformed lease, or failing store | The lease does not approve; the call asks as usual |
+| Tampered `maxUnitPriceUsd` on signed lease | `verifyLease()` fails with `invalid_signature`; the pipeline denies the tools the lease names, `denyTools` included, on its hosts, even if another valid lease covers them |
+| Lease signed with a key no longer in the ring | `unknown_key`; the remaining rules and the mode decide |
+| Unknown price, currency or host, wrong `policyVersion`, malformed lease, or failing store | The lease does not approve; the remaining rules and the mode decide |
 | Lease covers a call that an `ask[]` rule names | Lease approves; a hook's ask, `deny[]` and `read_only` still win |
 | `*.zara.com` against `zara.com`, `a.b.zara.com` and `evil-zara.com` | Matches the first two, never the third |
 | Host with an unusual port | Lease and `allow[]` need the port written out; `deny[]` and `ask[]` cover every port |
@@ -93,14 +95,21 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | A lease that leaves out `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` | `signLease()` throws `invalid_lease`; `verifyLease()` never returns `ok` for it |
 | A stored lease with a field removed, added or altered, and tools and hosts that can be read | `invalid_signature`; the calls it claims are denied |
 | A stored lease whose signature is missing, empty or not text, with a key the signer holds | The same: `invalid_signature`, and the calls it claims are denied |
-| Either of these, with no key id, a key that left the ring, or no readable tool or host | The call asks as usual |
-| One lease counts a call, and the next refuses it | The first count is given back; if that fails, it stays taken; the call asks |
+| Either of these, with no key id, a key that left the ring, no readable tool or host, or a value JSON can't store | The remaining rules and the mode decide |
+| One lease counts a call, and the next refuses it | The first count is given back; if that fails, it stays taken; the remaining rules and the mode decide |
 | A lease expires | Its counts are deleted, its revocation stays, and it never counts again |
 | Deny pattern `https://www.zara.com/pay*` and a call over `http`, or the reverse | Denied; an allow pattern matches only its own scheme |
-| Two active leases cover one call, with limits of 3 and 2 a day | The third call asks, and takes no count from either |
+| Two active leases cover one call, with limits of 3 and 2 a day | Neither approves the third call or counts it |
 | One call decided twice, by one process or several | One count |
 | The same call id with another input, message, session or branch | A count of its own |
-| Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Lease cannot approve without `YES` verdicts; the call asks as usual |
+| Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Lease cannot approve without `YES` verdicts; the remaining rules and the mode decide |
+| Deny pattern `/admin/*` and `//admin/`, `/x/../admin/`, `/x%2f..%2fadmin/` or `/x/..;/admin/` | Denied |
+| Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
+| A list of URLs with a hole in it | The hole is an unknown URL |
+| A rule with an empty list of hosts, URL patterns or methods | `PermissionConfigError` when the pipeline is created |
+| A lease with the host `s.com:99999` or the method `PO ST` | `signLease()` throws `invalid_lease`; stored and validly signed, it is `malformed` |
+| A lease revoked or expired while a price or a check is read | It plays no part, and the counts taken with it are given back |
+| A store folder owned by root, or by another user | Root's is accepted, the other refused; either is refused if others can write to it |
 
 ## Acceptance criteria
 
@@ -111,7 +120,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 ## Tests
 
 - `packages/agent-safety/test/lease.test.ts` (minimum 8 cases covering signing, tampering, expiry, canonical field order, wildcard refusal).
-- `packages/harness/test/permissions/http-leases.test.ts` (minimum 12 cases covering HTTP matching, suffix spoofing, partition separation, default-off behavior, price/daily caps, revocation, `deny[]` override).
+- `packages/harness/test/permissions/web-rules.test.ts` and `leases.test.ts` (minimum 12 cases covering HTTP matching, suffix spoofing, partition separation, default-off behavior, price/daily caps, revocation, `deny[]` override).
 
 ## Verification
 
@@ -151,8 +160,8 @@ pnpm test
 
 1. A lease answers an `ask[]` rule as well as a call that no rule matches. A hook's deny or ask, `deny[]` and `read_only` beat it.
 2. A lease whose signature is wrong under a key the signer holds denies the calls its claimed tools and hosts cover, even if another valid lease covers them.
-3. A lease signed with a key that left the ring is ordinary doubt, so the call asks. `ApprovalSigner` gained the optional `hasKey()` for this.
-4. All other doubt leaves the call to the normal question: an expired or revoked lease, a used-up limit, an unreadable price, an unknown host, another `policyVersion`, a failing store, a missing verdict or a malformed record.
+3. A lease signed with a key that left the ring is ordinary doubt, so the remaining rules and the mode decide. `ApprovalSigner` gained the optional `hasKey()` for this.
+4. All other doubt leaves the decision to the remaining rules and the mode, so an allow rule or `bypass` can still let the call run (confirmed on 2026-12-25): an expired or revoked lease, a used-up limit, an unreadable price, an unknown host, another `policyVersion`, a failing store, a missing verdict or a malformed record.
 5. The unit price comes only from a function the app supplies.
 6. The URLs, method and partition come only from a function the app supplies for each tool, which can mark the tool as not using the web. Without a readable value, leases and `allow[]` don't match, and `deny[]` and `ask[]` rules that name the value apply.
 7. An exact host matches itself alone. `*.zara.com` matches `zara.com` and its subdomains at any depth.
@@ -183,7 +192,7 @@ pnpm test
 
 ### Decisions the owner made on the remaining choices, on 2026-12-25
 
-26. A stored lease whose signature is missing, empty or not text counts as changed, as in decision 24, while it names a key the signer holds and its tools and hosts can be read. A lease with no key id, or an unknown one, asks.
+26. A stored lease whose signature is missing, empty or not text counts as changed, as in decision 24, while it names a key the signer holds and its tools and hosts can be read. A lease with no key id, or an unknown one, is ignored.
 27. A lease whose `allowedMethods` leaves out the call's method doesn't cover the call, so another lease can still approve it.
 28. When several leases approve a call, the log's rule names the first, and the reason names them all.
 29. When the store fails on one lease, the others get their counts back, as they do when a lease refuses.
@@ -198,6 +207,15 @@ pnpm test
 38. Without `sessionScope` or `entries`, or when a message repeats a call id, each check of a call counts.
 39. `fileLeaseStore()` needs an absolute path, and refuses a folder that others can write to.
 40. A changed lease whose id can't be read is logged as `lease:unreadable`.
+
+### Decisions the owner made in the first review round, on 2026-12-25
+
+41. `signLease()` refuses hosts and methods that no call can match. A stored lease that holds one is malformed, even with a valid signature.
+42. An empty list of hosts, URL patterns or methods in a rule throws when the pipeline is created.
+43. A changed lease also refuses the tools in its readable `denyTools`, on the hosts it names.
+44. An allow pattern never matches a path with a segment that starts with `..;`, or one that still holds an encoded dot, slash or percent sign after one decode. Deny and ask patterns catch those readings.
+45. A lease that holds a value JSON can't store is ignored, so the remaining rules and the mode decide.
+46. `fileLeaseStore()` accepts a folder owned by root or by the user who runs the harness, and refuses any other owner's. Neither may be writable by others.
 
 ### How a call is recognised
 
@@ -214,13 +232,17 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 
 ### Why an untouched lease never reads as changed
 
-`verifyLease()` checks the signature over the record as stored, before it looks at the fields. A lease that a later version signed with a new field therefore verifies, and is `malformed`, so its calls ask. One case remains, and it was there before decision 24: a host that puts new key bytes under an old key id makes every lease signed with the old bytes look changed.
+`verifyLease()` checks the signature over the record as stored, before it looks at the fields. A lease that a later version signed with a new field therefore verifies, and is `malformed`, so it is ignored. One case remains, and it was there before decision 24: a host that puts new key bytes under an old key id makes every lease signed with the old bytes look changed.
 
 ### Limits
 
 - The pipeline trusts what `webAccess`, `unitPrice` and `checkVerdicts` return.
-- A signer without `hasKey()` cannot show that a lease was tampered with, so such a lease asks.
+- A signer without `hasKey()` cannot show that a lease was tampered with, so such a lease is ignored.
 - While the store fails, `denyTools` refuses nothing, because the pipeline cannot tell whether the lease was revoked.
+- A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
+- The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
+- Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
+- A deny pattern still distinguishes letter case in a path, the order of query parameters, and a `;x` after a segment name, so `/admin/*` doesn't match `/admin;x/users`. A pattern that ends in a slash doesn't match the address without it.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
 
 ### Checks on this machine

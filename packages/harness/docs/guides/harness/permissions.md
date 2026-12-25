@@ -103,6 +103,10 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
 
 `*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths. A deny or ask pattern for `https` also covers `http`, and the other way round. An allow pattern covers only the scheme it names.
 
+An odd spelling of an address, such as `//admin` or `/%61dmin`, doesn't escape a deny or ask pattern. An allow pattern never covers a path that servers read in different ways, such as `/products/..;/cart`. A list of hosts, patterns or methods can't be empty: `createPermissionPipeline()` throws, so a blocklist that failed to load is noticed.
+
+The pipeline checks the URLs it is given and nothing else. If a tool follows redirects, make it refuse them, or treat each one as a new call. A rule that denies `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so deny both.
+
 A value the pipeline cannot read never grants a permission. When a tool has no `webAccess` function, an allow rule with a web condition does not match it, and a deny or ask rule with one does. For a tool that never uses the web, return `"not_web"`, and no web condition applies to it.
 
 ## A lease allows some calls in advance
@@ -124,13 +128,15 @@ export function signCartLease(signer: ApprovalSigner, expiresAt: string, now: ()
 }
 ```
 
-With `leasesEnabled` set to `true`, the lease answers the question that an ask rule, or no rule, would have asked. Hooks, deny rules and the `read_only` limit still win. A tool in `denyTools` is denied on the lease's hosts.
+With `leasesEnabled` set to `true`, the lease answers the question that an ask rule, or no rule, would have asked. Hooks, deny rules and the `read_only` limit still win. A tool in `denyTools` is denied on the lease's hosts, in `bypass` mode too.
 
 When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval.
 
-When something about a lease is in doubt, the call asks as usual. An expired lease, an unknown price and a used-up daily limit are all doubt. A lease that was changed after it was signed is different: the pipeline denies the calls it claims to cover. Taking out a limit or the signature is such a change.
+When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
 
-The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input.
+A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change.
+
+The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
 
 A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from the next call. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
 

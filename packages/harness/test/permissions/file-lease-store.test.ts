@@ -252,6 +252,13 @@ test("a folder that another user owns is refused, whatever its mode", { skip: st
   }
 });
 
+test("a folder that root owns is accepted, unless others can write to it", async () => {
+  // Every POSIX system has both: `/` is root's alone to write, and everyone may write to `/tmp`.
+  assert.deepEqual([statSync("/").uid, statSync("/tmp").uid], [0, 0]);
+  assert.equal(await fileLeaseStore({ dir: "/" }).isRevoked("lease-1"), false);
+  await assert.rejects(fileLeaseStore({ dir: "/tmp" }).isRevoked("lease-1"), PermissionConfigError);
+});
+
 test("a folder that others can write to is refused, and a relative path too", async () => {
   const dir = freshDir();
   mkdirSync(dir);

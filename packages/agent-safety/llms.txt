@@ -57,10 +57,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `ALLOWED_RETRIES`: The retry rules each kind allows, as `AllowedRetry` lists them.
 - `interface AllowedRetry`: The retry rules each outcome kind allows.
 - `interface ApprovalSigner`: Signs and verifies the payload of a pending request.
+- `canonicalHost()`: A host as DNS would look it up: lower case, in punycode and with no trailing dot.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `interface CapabilityLease`: A time-limited, revocable permission for an agent to make certain calls without asking.
 - `checkModelRoutes()`: Checks the model routes a deploy configures and reports every problem, so a deploy gate can fail on any of them.
-- `interface ClaimedLease`: The tools and hosts a changed lease says it covers.
+- `interface ClaimedLease`: The tools and hosts a changed lease names.
 - `CLOUDFLARE_AI_GATEWAY_HOST`: The host of Cloudflare AI Gateway's provider endpoints, as in `https://gateway.ai.cloudflare.com/v1/…`.
 - `CLOUDFLARE_GATEWAY_TOKEN_HEADER`: The header that carries the token of a Cloudflare AI Gateway with authentication turned on.
 - `CLOUDFLARE_NO_WHOLESALE_HEADER`: The header that tells Cloudflare AI Gateway never to bill a request to Cloudflare's own credentials.
@@ -81,6 +82,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface GuardedWriteOptions`: The options of `guardedWrite()`.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
+- `interface HostPattern`: A host that a rule or a lease names, such as `*.example.com:8443`, in the form the matchers compare.
 - `isSafetyError()`: True for a `SafetyError`, including one from another copy of the package.
 - `interface KeyRing`: A key ring: every key a signer may verify with, by id, and the id of the key that signs.
 - `interface KeyStore`: A host's key ring store.
@@ -105,6 +107,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface OutcomeFields`: The fields every write outcome carries, whatever its kind.
 - `type OutcomeKind`: What a write did.
 - `type OutcomePayload`: The structured half of a rendered outcome: the outcome's own fields, as plain JSON.
+- `parseHostPattern()`: Reads a host pattern: a host with an optional leading `*.` and an optional port.
+- `parseHttpMethod`: An HTTP method in upper case, or `undefined` when the value isn't one.
 - `parseKeyRing()`: Reads a key ring from JSON text such as a secret's value: `{"current":"2026-11","keys":{"2026-11":"<key>"}}`, where each key is base64url without padding.
 - `interface PendingCall`: The call a host is about to run, which a pending request must match before it runs.
 - `interface PendingFields`: The fields `signPending()` signs and stores, with the call's input in place of its hash.
