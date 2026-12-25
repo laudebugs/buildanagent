@@ -190,6 +190,7 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - The file store writes an undo as one more record of the lease's log, so it needs no lock and can be repeated.
 - A process that crashes between two leases' counts leaves the first count taken.
 - Counts are kept for each lease id and end. Deleting an ended lease's counts can't touch a lease signed again under the same id.
+- The store deletes only its own records and drafts. It leaves a folder alone when it finds none in it, unless its own mark shows a deletion that was cut short.
 - The store marks a log as ended before it deletes the files. A process whose clock runs behind then finds no room, instead of an empty day.
 
 ### Why an untouched lease never reads as changed
@@ -224,4 +225,5 @@ Every command in the Verification section passes except `pnpm test`, so its box 
 - `verify/copilot-sdk` needs Linux's `unshare` and refuses to run on macOS, which stops the whole command.
 - Five harness tests and one SDK test fail on the base commit too. The SDK test fails because macOS adds `__CF_USER_TEXT_ENCODING` to a child's environment.
 - Two harness tests fail now and then, on the base commit as well: the WebSocket write timeout, and the one that sets `HOME` for a spawned child.
-- Some of the manual's tests fail under load, a different set each time. Their files pass when run alone.
+- Some tests of the harness, the manual, the docs and the CLI time out under load, a different set each time. Their files pass when run alone.
+- The manual's `markdown` test can also fail with a `TypeError` in Shiki. Shiki tokenizes each line twice, each time with a limit of 500 ms, and throws when the first pass hits the limit and the second does not. This branch does not change the manual.
