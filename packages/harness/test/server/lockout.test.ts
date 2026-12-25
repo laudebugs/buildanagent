@@ -88,6 +88,42 @@ describe("a locked tool", () => {
     assert.deepEqual(setup.refunds, [{ id: "c4" }]);
   });
 
+  test("is asked about from a fresh count after an unlock, once the server had stopped asking", async () => {
+    const settings = { approvals: { lockoutOwners: ["ada"], maxConsecutiveDenials: 1 } };
+    const steps = [{ content: [refund("c1")] }, { content: [refund("c2"), refund("c3")] }, reply("Done.")];
+    const setup = approvalSetup(steps, [], {}, memoryBackend(), settings);
+    const { client, seen } = clientOf(setup, "ada");
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Refund everything") });
+    await until(() => settledCount(seen) === 1, "the turn");
+    await answer(client, seen, "deny");
+    const [second, third] = approvals(seen).slice(-2) as [ApprovalRequest, ApprovalRequest];
+    const askedAgain = () => approvals(seen).filter(({ params }) => params.request.id === second.params.request.id);
+    const allowSecond = async () => {
+      const settled = settledCount(seen);
+      const asked = askedAgain().at(-1) as ApprovalRequest;
+      client.respond(asked, { resolutions: [{ requestId: second.params.request.id, decision: "allow" }] });
+      await until(() => settledCount(seen) === settled + 1, "the refusal");
+    };
+    for (let count = 2; count <= 4; count += 1) {
+      await allowSecond();
+      await until(() => askedAgain().length === count, "the request to be asked again");
+    }
+    await allowSecond();
+    const { pending } = await client.request("approval/list", { session });
+    assert.equal(pending.length, 2);
+    assert.equal(askedAgain().length, 4, "the server stops after three more questions");
+
+    await client.request("approval/unlock", { session, caseId: "refund" });
+    await until(() => askedAgain().length === 5, "the question after the unlock");
+    // Denying the other call locks the tool again, so this answer is refused too, and the count starts from zero.
+    client.respond(third, { resolutions: [{ requestId: third.params.request.id, decision: "deny" }] });
+    await until(() => settledCount(seen) === 7, "the denial");
+    await allowSecond();
+    await until(() => askedAgain().length === 6, "the request to be asked again after the unlock");
+  });
+
   test("stays locked for a connection bound to nobody, whatever owner it names", async () => {
     const { setup, client, session } = await locked(OWNED);
     const plain = { session, caseId: "refund" };

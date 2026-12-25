@@ -114,6 +114,26 @@ test("settle returns when the answered request was settled elsewhere, so no resu
   assert.equal(server.responded.length, 1);
 });
 
+test("settle offers the unlock for a refused answer whose request the server has not asked about again yet", async () => {
+  const server = fakeClient(() => ["rA"]);
+  const watch = new SessionWatch(server.client, SESSION, () => undefined);
+  server.send(asked("sr-1", "rA"));
+  watch.answer([...watch.asked.values()], { decision: "allow" });
+  const refused = [{ requestId: "rA", tool: "refund", caseId: "refund", code: "APPROVAL_DENIAL_FLOOD" as const }];
+  const unlocked: string[] = [];
+  const host: typeof UNLOCKED = {
+    ...UNLOCKED,
+    lockout: {
+      takeRefused: () => refused.splice(0),
+      unlock: async (_session, caseId) => void unlocked.push(caseId),
+    },
+  };
+  setTimeout(() => server.send(asked("sr-2", "rA")), 20);
+  // Input ends at the approval's own question, so settle returns with the request still waiting.
+  assert.deepEqual(await within(settle(terminal(["y"]).io, watch, waiting, host)), waiting);
+  assert.deepEqual(unlocked, ["refund"]);
+});
+
 test("whenAsked reads the log when the server never asks about a stored request, and fails while it waits", async () => {
   let pending = ["rA"];
   const server = fakeClient(() => pending);
