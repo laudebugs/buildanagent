@@ -37,7 +37,7 @@ import { preparedSchemaOf } from "./tools/define.js";
 import { type AnyTool, type GateOutcome, isContentList, type PipelineContext } from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
-import { isSafetyError, SafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
+import { isSafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
 import {
   type PendingFields,
   type Resolution,
@@ -150,11 +150,11 @@ const SAFETY_CODES: readonly string[] = [
 ] satisfies readonly SafetyErrorCode[];
 
 /**
- * Why a pause could not be signed, as reports may show it: one of the safety package's error codes, or the fixed word
+ * Why a card could not be built or a pause could not be signed, as reports may show it: one of the safety package's error codes, or the fixed word
  * `other`. A custom signer's own text is never passed on, because nothing stops it from quoting key material, and that holds
  * for a `code` too: any object can carry the safety error's marker, so only a known code is trusted.
  */
-function unsignedCause(error: unknown, other: "signer_failed" | "card_failed"): string {
+function reportedCause(error: unknown, other: "signer_failed" | "card_failed"): string {
   return isSafetyError(error) && SAFETY_CODES.includes(error.code) ? error.code : other;
 }
 
@@ -347,7 +347,7 @@ export class HookRunner {
     try {
       card = await this.#cardOf(fields);
     } catch (error) {
-      return this.#unsigned(tool, unsignedCause(error, "card_failed"));
+      return this.#cardFailed(tool, error);
     }
     const bound = { ...fields, ...(app === undefined ? {} : { app }), ...(card === undefined ? {} : { card }) };
     try {
@@ -356,7 +356,7 @@ export class HookRunner {
         now: () => new Date(clock.now()),
       });
     } catch (error) {
-      return this.#unsigned(tool, unsignedCause(error, "signer_failed"));
+      return this.#unsigned(tool, reportedCause(error, "signer_failed"));
     }
     // A resolution names its request by id, so two pending requests of one run must never share one.
     if (this.#requestIds.has(request.id)) return this.#unsigned(tool, "duplicate_request_id");
@@ -364,16 +364,11 @@ export class HookRunner {
     return { paused: request, input, ...(card === undefined ? {} : { card }) };
   }
 
-  /** The card of an approval request, or `undefined` for a question and for a run that builds no cards. */
+  /** The card of an approval request, or `undefined` for a question and for a call or a run without cards. */
   async #cardOf({ kind, callId, tool, input }: PendingFields): Promise<CanonicalApprovalCard | undefined> {
     const { approvalCard, app } = this.#setup;
     if (approvalCard === undefined || kind !== "approval") return undefined;
-    const card = await cardFor(approvalCard, { callId, tool, input, app });
-    // The types ask for a card, but the function is the caller's: without one, the request must not go out unbound.
-    if (typeof card !== "object" || card === null) {
-      throw new SafetyError("invalid_card", "the approvalCard function must return a card");
-    }
-    return card;
+    return cardFor(approvalCard, { callId, tool, input, app });
   }
 
   /**
@@ -460,6 +455,16 @@ export class HookRunner {
   }
 
   /** Blocks a call whose pause could not be signed, and reports why without the signer's own message. */
+  /**
+   * Denies a call whose card could not be built, without asking anyone. The function's own error goes to observers only:
+   * it is the caller's text, and the model must not read it.
+   */
+  #cardFailed(tool: string, error: unknown): GateOutcome {
+    this.#setup.send({ type: "hook_error", hook: "approvalCard", error: messageOf(error) });
+    const text = fillTemplate(APPROVALS.cardFailed, { tool });
+    return { blocked: blocked(text, { decision: "deny", error: reportedCause(error, "card_failed") }) };
+  }
+
   #unsigned(tool: string, cause: string): GateOutcome {
     this.#setup.send({
       type: "hook_error",

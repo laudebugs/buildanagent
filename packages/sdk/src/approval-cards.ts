@@ -6,7 +6,7 @@
 import type { AgentEventBody, ResolutionRejectionCause } from "./events.js";
 import { frozenCopy } from "./freeze.js";
 import type { MaybePromise } from "./hooks.js";
-import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
+import { approvalCardHash, type CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import {
   type PendingCall,
   type Resolution,
@@ -26,12 +26,26 @@ export interface ApprovalCardCall {
   readonly app: unknown;
 }
 
-/** Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package. */
-export type ApprovalCardBuilder = (call: ApprovalCardCall) => MaybePromise<CanonicalApprovalCard>;
+/**
+ * Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package. It may return
+ * `undefined` for a call that needs no card, whose request then goes out without one. Return a card for every tool that
+ * spends or sends something, because only a card ties the approval to what the person saw.
+ */
+export type ApprovalCardBuilder = (call: ApprovalCardCall) => MaybePromise<CanonicalApprovalCard | undefined>;
 
-/** The card `build` gives for `call`. The function gets a copy, so it can't change the input the run signs or runs. */
-export async function cardFor(build: ApprovalCardBuilder, call: ApprovalCardCall): Promise<CanonicalApprovalCard> {
-  return await build(Object.freeze({ ...call, input: frozenCopy(call.input) }));
+/**
+ * The card `build` gives for `call`, or `undefined` when it gives none. The function gets a copy, so it can't change the
+ * input the run signs or runs. Throws what the function throws, and a `SafetyError`
+ * for a card the safety package would not have built.
+ */
+export async function cardFor(
+  build: ApprovalCardBuilder,
+  call: ApprovalCardCall,
+): Promise<CanonicalApprovalCard | undefined> {
+  const card = await build(Object.freeze({ ...call, input: frozenCopy(call.input) }));
+  // Hashing checks the card, so a bad one fails here, before it could be taken for a failure to sign.
+  if (card !== undefined) await approvalCardHash(card);
+  return card;
 }
 
 /** What the checks of an answer need from the run. */
@@ -61,7 +75,7 @@ export async function changedCard(
   ctx: ApprovalCheck,
 ): Promise<ResolutionRejectionCause | undefined> {
   if (ctx.approvalCard === undefined) return request.cardHash === undefined ? undefined : "card_mismatch";
-  let current: CanonicalApprovalCard;
+  let current: CanonicalApprovalCard | undefined;
   try {
     current = await cardFor(ctx.approvalCard, { ...call, app: ctx.app });
   } catch (error) {
@@ -69,8 +83,7 @@ export async function changedCard(
     ctx.send({ type: "hook_error", hook: "approvalCard", error: message });
     return "card_mismatch";
   }
-  // A function without a card for this call is a mismatch too, and `undefined` would ask for no check at all.
-  if (current === undefined) return "card_mismatch";
+  // With no card now, `failedCheck()` refuses a request that was signed with one.
   return failedCheck(request, resolution, call, current, ctx);
 }
 

@@ -92,6 +92,7 @@ export const SDK_DEFAULTS = deepFreeze({
     unverified: "its approval could not be verified",
     abortedWhileWaiting: 'Tool call "{tool}" was not run, because the run was aborted while it waited for approval.',
     unsigned: 'Tool call "{tool}" needs approval, but its approval request could not be signed, so it was not run.',
+    cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
     resultWithheld: 'Tool call "{tool}" ran, but its result was withheld, because its result check failed.',
   },
   /** The built-in tools' descriptions and results. */
@@ -122,7 +123,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "1a5120b72e65ecc26d78fc9a23b19f3914a5d9f836e1e663d1524b4497c8a044";
+export const DEFAULTS_HASH = "8940555e8bd8e04814d918780d233a770f7499a69f3ce7ddecb23de9b83a00f5";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

@@ -139,7 +139,42 @@ describe("a paused call", () => {
       return buildCanonicalApprovalCard({ action: "refund", merchantOrTarget: "order 1" });
     });
     assert.equal(result.stopReason, "done", "the edit throws, so nothing was signed");
-    assert.deepEqual(hookErrors(events), ["signer: the approval request could not be signed (card_failed)"]);
+    assert.match(hookErrors(events).join(), /^approvalCard: /);
+  });
+
+  test("a function that throws or returns a bad card denies the call: nobody is asked, and the model reads no raw error", async () => {
+    const bad: [ApprovalCardBuilder, string][] = [
+      [
+        () => {
+          throw new Error("shop token sk-123 expired");
+        },
+        "card_failed",
+      ],
+      [() => null as unknown as CanonicalApprovalCard, "invalid_card"],
+      [() => ({ action: "sk-123" }) as unknown as CanonicalApprovalCard, "invalid_card"],
+    ];
+    for (const [build, cause] of bad) {
+      const { result, events, refund } = await pausedRun(build);
+      assert.equal(result.stopReason, "done");
+      assert.deepEqual(refund.inputs, []);
+      assert.ok(!events.some((event) => event.type === "approval_request"));
+      assert.match(hookErrors(events).join(), /^approvalCard: ./);
+      const ended = events.find((event) => event.type === "tool_call_end");
+      assert.ok(ended?.type === "tool_call_end");
+      assert.deepEqual(toolTexts(result.context.messages), {
+        c1: 'Tool call "refund" was denied, because its approval card could not be built. Nobody was asked.',
+      });
+      assert.deepEqual(ended.result.details, { decision: "deny", error: cause });
+    }
+  });
+
+  test("a function that returns undefined asks without a card, and the approval runs the call", async () => {
+    const { result } = await pausedRun(() => undefined);
+    const [request] = awaiting(result).pending;
+    assert.ok(request !== undefined && !("cardHash" in request));
+    assert.ok(!("pendingCards" in result.context));
+    const { refund } = await resumeRun(result.context, "allow", () => undefined);
+    assert.equal(refund.inputs.length, 1);
   });
 
   test("a question gets no card", async () => {
