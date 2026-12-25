@@ -743,7 +743,7 @@ The three research rounds behind the sections each confirmed its placement, and 
 | `T92c` | Playground: the OpenAI Agents and LangChain listings that stopped a local run now run to their end on any model | T90e, T91 | S |
 | `T93` | Playground: the full 95-run measurement of SmolLM3 3B on the Hermes forced-choice bridge, against Qwen3 1.7B and 4B | T81i | S |
 | `T94` | Playground: test whether clearer listing prompts make Qwen3 1.7B call tools more reliably; none helped under T81a's rule, so no listing changes | T81a, T81i | M |
-| `T96` | Highlighting: a stall on a busy machine no longer stops the build or drops a listing's colours | None | S |
+| `T96` | Highlighting: a stall on a busy machine no longer stops the build, or drops or changes a listing's colours | None | S |
 | `U18` | Research: retrieval and long-term memory, for the book | None | L |
 | `U19` | Research: agent-to-agent protocols (a2a), for the book | None | L |
 | `U20` | Research: voice and realtime agents, for the book | None | L |

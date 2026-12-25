@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | `T96` |
 | Status | `ready` |
-| Plan | [Book plan: todos](../../plans/build-book.md) |
+| Plan | [Book plan §5](../../plans/build-book.md#5-round-t-and-its-todos) |
 | Depends on | None |
 | ADRs | None |
 | Branch | `todo/T96-highlighter-time-limit` |
@@ -14,15 +14,19 @@
 
 ## Goal
 
-Make the manual's code highlighter give the same result however busy the machine is. Today a stall of half a second while a line is highlighted can throw a `TypeError` that stops the build, or silently drop the line's syntax colours.
+Stop a busy machine from changing how the manual's code is highlighted. Today a stall of half a second while a line is highlighted can throw a `TypeError` that stops the build, or silently drop or change a listing's syntax colours.
 
 ## Context
 
 - `apps/manual/src/markdown/highlight.ts`: `highlightLines()` calls Shiki's `codeToTokens()` with `includeExplanation: "scopeName"` and sets no time limit.
 - `@shikijs/primitive` 4.6.0, `_tokenizeWithTheme()` in `dist/index.mjs`: `tokenizeTimeLimit` defaults to 500 ms. With an explanation asked for, Shiki reads each line twice, first with `tokenizeLine()` for the scopes and then with `tokenizeLine2()` for the colours, and gives each read that limit. It never looks at the `stoppedEarly` mark on either result.
 - **The crash:** when the first read stops early and the second finishes, Shiki looks for scopes past the end of the first result and throws. While building `Z1`, an agent saw this in `apps/manual/test/markdown.test.ts` under load, and reproduced it by moving the clock forward one second. With `tokenizeTimeLimit: 0` the error did not occur.
-- **Wrong colours:** when a read stops early without a crash, the rest of the line loses its scopes. This follows from the source; nobody has seen it on a built page.
-- `apps/manual/src/markdown/rehype-code-kinds.ts` and `remark-book-directives.ts` both highlight through this file.
+- **Wrong colours:** some stalls change the scopes without an error. A script that moves the clock forward one second at each clock read reproduces all three cases below, though nobody has seen them on a built page.
+  - **The second read stalls:** the stalled line stays correct, but the lines after it can be wrong, because Shiki carries the unfinished state forward. After a stall on `const a = add(1, 2);`, the `const` on the next line became a function name.
+  - **The first read stalls before any token:** a line with a single token, such as `// a comment`, loses its scopes. Most other lines crash.
+  - **Both reads stall on every line:** the whole listing comes out plain.
+- `apps/manual/src/markdown/rehype-code-kinds.ts` and `remark-book-directives.ts` both highlight through this file. `apps/site/astro.config.mjs` imports `rehypeCodeKinds`, so the bug and the fix reach the site too.
+- The docs site, `apps/docs`, highlights through `@expressive-code/plugin-shiki`, which calls Shiki's `codeToTokensBase()` without an explanation and sets no limit. It can't hit this crash, but by its source it can still lose or change colours. No other code in `apps/`, `packages/` or `scripts/` calls Shiki's tokenizer directly.
 
 ## Scope
 
@@ -33,36 +37,39 @@ Make the manual's code highlighter give the same result however busy the machine
 **Out of scope** (name the todo that covers it):
 
 - A fix in Shiki itself. No todo covers it.
+- The docs site's highlighting, unless the owner adds it (see the open questions). No todo covers it.
 
 ## Target files
 
 | File | Change |
 | --- | --- |
 | `apps/manual/src/markdown/highlight.ts` | Apply the owner's choice of limit |
-| `apps/manual/test/markdown.test.ts` | Highlight a line while the clock jumps |
+| `apps/manual/test/markdown.test.ts` | Highlight listings while the clock jumps |
 
 ## Steps
 
-- [ ] Get the owner's answer to the open question below.
-- [ ] Write a test that moves the clock forward during the first read of a line, and see it fail with the `TypeError`.
-- [ ] Apply the chosen limit, and see the test pass.
-- [ ] Check whether other calls to Shiki in `apps/` ask for an explanation with the default limit.
+- [ ] Get the owner's answers to the open questions below.
+- [ ] Build the manual and the site, and keep a copy of both `dist/` folders to compare with.
+- [ ] Write a test for each edge case below. See the first fail with the `TypeError` and the other two with changed tokens.
+- [ ] Apply the chosen limit, and see the tests pass.
+- [ ] Build both again, and compare the highlighted HTML with the copies.
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 | --- | --- |
-| The clock jumps 1 s during the first read of a line | The same tokens as with no jump |
-| The clock jumps 1 s during the second read | The same tokens as with no jump |
+| The clock jumps 1 s partway through the first read of a line with several tokens | The same tokens as with no jump |
+| The clock jumps 1 s during the first read of `// a comment`, before any token | The same tokens as with no jump |
+| Two lines: the clock jumps 1 s partway through the first line's second read, inside an open construct such as a call's arguments | The same tokens as with no jump, above all on the second line |
 
 ## Acceptance criteria
 
-- [ ] A stall never changes or stops the highlighting of a listing.
-- [ ] The built listings are otherwise unchanged.
+- [ ] A 1-second stall in either read, on any line, leaves the tokens unchanged. If the owner picks no limit, so does a stall of any length.
+- [ ] The highlighted HTML of the manual and the site is the same before and after the fix.
 
 ## Tests
 
-`apps/manual/test/markdown.test.ts`: one case for each row above, with a controlled clock and no real waiting.
+`apps/manual/test/markdown.test.ts`: one case for each row above, with a controlled clock and no real waiting. A one-line sample can't test the second read, because only later lines change.
 
 ## Verification
 
@@ -80,10 +87,14 @@ None.
 
 ## Risks and open questions
 
-**Which limit should the highlighter use?** The owner decides before the work starts:
+The owner answers both questions before the work starts.
 
-- **No limit** (`tokenizeTimeLimit: 0`): a stall can't affect the result. If a grammar ever loops on a line, the build hangs until CI stops it.
-- **A longer limit**, such as 30 seconds: a line that loops ends in the same error or wrong colours, and only a very long stall can cause them by accident.
+**Which limit should the highlighter use?** Shiki checks its limit only between matches, so no limit can interrupt one slow regular expression. Its grammar engine also has a guard of its own against a grammar that loops without moving forward.
+
+- **No limit** (`tokenizeTimeLimit: 0`): a stall can't affect the result. If a grammar still loops on a line, CI stops the build after 15 minutes, and a local build hangs until someone stops it.
+- **A longer limit**, such as 30 seconds: a line that loops ends in the same error or wrong colours, and only a stall longer than the limit can cause them by accident.
+
+**Should this todo cover the docs site too?** The same default limit applies there, through a plugin we don't own. The options are to include it here, to give it a todo of its own, or to leave it as it is.
 
 ## Definition of done
 
