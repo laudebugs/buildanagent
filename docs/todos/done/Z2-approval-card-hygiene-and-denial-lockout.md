@@ -63,6 +63,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `packages/harness/test/server/lockout.test.ts` | (new) Tests of the event, the unlock and grouped answers over the protocol |
 | `packages/cli/src/lockout.ts` | (new) The CLI as owner, and its unlock |
 | `packages/cli/src/args.ts`, `commands/rpc.ts` | The `--allow-unlock` flag |
+| `packages/cli/src/owner-unlock.ts` | (new) The owner's connection behind `--allow-unlock` |
 | `packages/harness/test/session/approvals-lockout.test.ts` | (new) Tests verifying 3-denial lockout, reset on approve, and owner unlock |
 
 ## Steps
@@ -89,6 +90,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | The card function returns nothing | The person is asked without a card; for a request signed with one, `card_mismatch` |
 | `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
 | `approval/unlock` over `rpc`, without and with `--allow-unlock` | Refused with `UnlockRefused`; unlocked, and logged under `local` |
+| `approval/unlock` over `rpc --allow-unlock` for a session the client never opened | Refused with `UnlockRefused` |
 | One "no" to three identical calls in the CLI | One denial |
 | One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
@@ -137,7 +139,7 @@ pnpm test
 
 ## Implementation Record
 
-Everything the owner decided is built, except decision 52, whose mechanism waits for the owner.
+Everything the owner decided is built, except decision 53. Its hook in the SDK waits for the owner to choose a shape.
 
 **Owner decisions, 2026-12-24:**
 
@@ -196,7 +198,10 @@ Everything the owner decided is built, except decision 52, whose mechanism waits
 49. A text field holds at most 200 characters and an address 2,048, counted as code points.
 50. An owner's unlock before a session's first turn succeeds and writes nothing.
 51. `approval/request`, `approval/list` and `initialize` carry the request's card.
-52. `unlockAs` must not be public API, because only `buildanagent rpc --allow-unlock` may use it. The repo has no pattern for sharing an internal between packages, so the code still exports it.
+52. The harness has no `unlockAs` option. With `rpc --allow-unlock`, the CLI opens a second connection bound to the owner and sends only `approval/unlock` over it, for the sessions the client created or opened.
+53. A call that a sticky allowance covers gets its card checked again right before it runs, as an approved call does. If the card changed, the person is asked with the new card.
+54. With `blockingApprovals()`, a call whose card changed stays blocked.
+55. A `commandPrefix` allowance on a request with a card covers another command only when both commands give the same card.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
@@ -204,8 +209,7 @@ Everything the owner decided is built, except decision 52, whose mechanism waits
 
 - A denial runs nothing, so it is not checked against a new card.
 - With `rpc --allow-unlock`, any program that holds the streams can unlock a tool, and the log can't say which program it was.
-- The harness checks the card of a call that a sticky allowance covers before any call of its step runs, so another call of the same step can still change it.
-- A `commandPrefix` allowance on a request with a card covers another command only when both commands give the same card.
+- The harness checks the card of a call that a sticky allowance covers before any call of its step runs, so another call of the same step can still change it until decision 53 is built.
 - With `blockingApprovals()`, a call whose card changed is blocked and not asked about again.
 - Stacked combining marks and lookalike letters in `merchantOrTarget` pass the checks.
 - A sandbox escalation has no lockout (`Z12`) and no card.
