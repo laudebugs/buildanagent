@@ -167,7 +167,7 @@ test("a signer that throws gives a cause instead of a rejection", async () => {
   assert.equal(await causeOf(await sign(), broken), "signer_failed");
 });
 
-test("a record that can't be read, or that carries no signature, is malformed", async () => {
+test("a record that can't be read, or that names no key, is malformed", async () => {
   const signed = await sign();
   const cyclic: Record<string, unknown> = { ...signed };
   cyclic.self = cyclic;
@@ -187,8 +187,9 @@ test("a record that can't be read, or that carries no signature, is malformed", 
     cyclic,
     throwing,
     unsignedOf(signed),
-    { ...signed, signature: 7 },
     { ...signed, keyId: undefined },
+    { ...signed, keyId: "" },
+    { ...signed, keyId: 7 },
     ...unreadableScope.map((scope) => ({ ...signed, scope })),
     { ...signed, scope: { ...signed.scope, tools: ["*"] } },
     { ...signed, scope: { ...signed.scope, allowedHosts: [7] } },
@@ -220,6 +221,40 @@ test("any field that is added, removed or altered reads as a changed lease while
     const claims = { ...(record as object), keyId: "gone" };
     assert.notEqual(await causeOf(claims), "invalid_signature", `${name}, under a key that left the ring`);
   }
+});
+
+test("a lease without a usable signature reads as changed while its key is held and its scope can be read", async () => {
+  const signed = await sign();
+  const { signature: _signature, ...stripped } = signed;
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  const unusable: Record<string, unknown> = { undefined: undefined, null: null, empty: "", blank: " ", number: 7 };
+  const records: Record<string, object> = {
+    "no signature": stripped,
+    "a bigint signature": { ...signed, signature: 7n },
+    "a cyclic signature": { ...signed, signature: cyclic },
+    "a signature that can't be read": Object.defineProperty({ ...stripped }, "signature", {
+      enumerable: true,
+      get: () => {
+        throw new Error("no");
+      },
+    }),
+  };
+  for (const [name, signature] of Object.entries(unusable)) records[`signature: ${name}`] = { ...signed, signature };
+  const { tools, allowedHosts } = SCOPE;
+  for (const [name, record] of Object.entries(records)) {
+    const check = await verify(record);
+    assert.ok(!check.ok && check.cause === "invalid_signature", name);
+    assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, allowedHosts } }, name);
+  }
+  // Another signer may throw for a signature that isn't text, so it is never handed one.
+  const strict: ApprovalSigner = { ...signer, verify: () => Promise.reject(new Error("not text")) };
+  assert.equal(await causeOf(stripped, strict), "invalid_signature", "a signer that throws");
+  // Nothing shows a change when the key is unknown, or when no call can be told from the scope.
+  assert.equal(await causeOf({ ...stripped, keyId: "gone" }), "malformed");
+  assert.equal(await causeOf({ ...stripped, scope: null }), "malformed");
+  const { hasKey: _hasKey, ...cannotTell } = signer;
+  assert.equal(await causeOf(stripped, cannotTell), "malformed", "a signer without hasKey()");
 });
 
 test("a changed lease's claim holds only the names that can be read, and an id only when it is one", async () => {

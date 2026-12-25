@@ -489,10 +489,22 @@ test("a changed lease whose id can't be read refuses without repeating it", asyn
   assert.equal(await outcome(leasing([lease]), buy()), "deny lease:unreadable");
 });
 
-test("a lease whose scope can't be read, or that carries no signature, asks", async () => {
+test("a lease whose signature is missing, empty or not text refuses the calls it claims, and no others", async () => {
+  const { signature: _signature, ...stripped } = await leaseOf();
+  const valid = await leaseOf({ id: "lease-2" });
+  for (const record of [stripped, { ...stripped, signature: "" }, { ...stripped, signature: 7 }]) {
+    const config = leasing([valid, record as SignedCapabilityLease]);
+    assert.equal(await outcome(config, buy()), REFUSED);
+    assert.equal(await outcome(config, buy({}, "browser")), ASKED, "another tool");
+    assert.equal(await outcome(config, buy({ urls: ["https://other.test/"] })), ASKED, "another host");
+  }
+});
+
+test("a lease whose scope can't be read, or without a signature and a key the signer holds, asks", async () => {
   const lease = await leaseOf();
-  const { signature: _signature, ...unsigned } = lease;
-  for (const record of [unsigned, { ...lease, scope: null }, null]) {
+  const { signature: _signature, ...stripped } = lease;
+  const { keyId: _keyId, ...keyless } = stripped;
+  for (const record of [keyless, { ...stripped, keyId: "gone" }, { ...lease, scope: null }, null]) {
     assert.equal(await outcome(leasing([record as SignedCapabilityLease]), buy()), ASKED);
   }
 });

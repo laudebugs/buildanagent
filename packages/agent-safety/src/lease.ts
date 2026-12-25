@@ -80,11 +80,12 @@ export interface VerifyLeaseOptions {
 }
 
 /**
- * Why `verifyLease()` refused. `invalid_signature`: the signer holds the key and the signature doesn't match the
- * record, so a field was added, removed or altered after it was signed, or it was never signed. `unknown_key`: the
- * signature did not verify, and the signer does not hold the key it names, as after a rotation, or can't say whether it
- * does. `malformed`: the record isn't a well-formed signed lease, and nothing shows that a readable one was changed.
- * `expired`: the lease has ended. `signer_failed`: the signer threw.
+ * Why `verifyLease()` refused. `invalid_signature`: the record names a key the signer holds, and its signature is
+ * missing, isn't text or doesn't match, so the lease was changed after it was signed or was never signed.
+ * `unknown_key`: the signature did not verify, and the signer does not hold the key it names, as after a rotation, or
+ * can't say whether it does. `malformed`: the record isn't a well-formed signed lease, and it names no key the signer
+ * holds, or no tool or host that can be read, or was signed as it stands. `expired`: the lease has ended.
+ * `signer_failed`: the signer threw.
  */
 export type LeaseRejectionCause = "malformed" | "unknown_key" | "invalid_signature" | "expired" | "signer_failed";
 
@@ -248,11 +249,25 @@ function attempt<T>(read: () => T): T | undefined {
   }
 }
 
+/** The record's other fields. It never reads the signature, which may be a getter that throws. */
+const withoutSignature = (record: unknown): unknown =>
+  isRecord(record)
+    ? Object.fromEntries(
+        Object.keys(record)
+          .filter((key) => key !== "signature")
+          .map((key) => [key, record[key]]),
+      )
+    : undefined;
+
 /** Reads a record, or returns `undefined` when it isn't an object or JSON can't write it at all. */
 function readRecord(record: unknown): StoredRecord | undefined {
   const exact = attempt(() => snapshot(record));
   // A value such as `Infinity` was never signed, but the record may still say which calls it claims.
-  const data = exact ?? attempt((): unknown => JSON.parse(JSON.stringify(record)));
+  const data =
+    exact ??
+    attempt((): unknown => JSON.parse(JSON.stringify(record))) ??
+    // Only an unreadable signature is left out, because without one the record can still say which calls it claims.
+    attempt((): unknown => JSON.parse(JSON.stringify(withoutSignature(record))));
   return isRecord(data) ? { data, isExact: exact !== undefined } : undefined;
 }
 
@@ -279,18 +294,19 @@ export async function verifyLease(record: unknown, options: VerifyLeaseOptions):
   const stored = readRecord(record);
   if (stored === undefined) return malformed;
   const { keyId, signature, ...fields } = stored.data;
-  if (!isText(keyId) || !isText(signature)) return malformed;
+  if (!isText(keyId)) return malformed;
   const { signer } = options;
   try {
     // The signature is checked over the record as stored, before its shape. An untouched lease with a field this version
     // doesn't know, which a later version may sign, is therefore malformed and never reads as a changed one.
     const payload = attempt(() => leasePayload(fields));
-    const isSigned = payload !== undefined && (await signer.verify(keyId, payload, signature)) === true;
+    const hasSignature = isText(signature);
+    const isSigned = hasSignature && payload !== undefined && (await signer.verify(keyId, payload, signature)) === true;
     const isWellFormed = stored.isExact && leaseProblem(fields) === undefined;
     if (!isSigned) {
       const claimed = signer.hasKey?.(keyId) === true ? claimOf(fields) : undefined;
       if (claimed !== undefined) return { ok: false, cause: "invalid_signature", claimed };
-      return isWellFormed ? { ok: false, cause: "unknown_key" } : malformed;
+      return hasSignature && isWellFormed ? { ok: false, cause: "unknown_key" } : malformed;
     }
     if (!isWellFormed) return malformed;
     // Every field has just been checked.

@@ -91,11 +91,7 @@ export class LeaseEvaluator {
         if (check.cause !== "invalid_signature") continue;
         // What a changed lease says is untrusted, so it only ever narrows what the agent may do.
         if (namesAny(check.claimed.scope.tools, target) && reaches(check.claimed, target)) {
-          return decide(
-            check.claimed.leaseId,
-            "deny",
-            "has a signature that doesn't match its contents, so it was refused",
-          );
+          return decide(check.claimed.leaseId, "deny", "is not what was signed, so it was refused");
         }
         continue;
       }

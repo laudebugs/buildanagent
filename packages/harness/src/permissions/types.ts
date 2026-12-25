@@ -245,8 +245,9 @@ export interface PermissionConfig {
   readonly leasesEnabled?: boolean;
   /**
    * Leases an owner signed. A valid lease that covers a call allows it without the question an ask rule, or no rule,
-   * would raise. When several cover it, each must approve it and each counts it, so the strictest wins. A hook's deny or ask, a deny rule and the `read_only` limit still win. A lease that can't be used,
-   * such as an expired one, changes nothing. One whose signature is wrong refuses the calls it claims to cover.
+   * would raise. When several cover it, each must approve it and each counts it, so the strictest wins. A hook's deny
+   * or ask, a deny rule and the `read_only` limit still win. A lease that can't be used, such as an expired one, changes
+   * nothing. One whose signature is wrong or missing refuses the calls it claims to cover.
    */
   readonly leases?: LeaseConfig;
 }
