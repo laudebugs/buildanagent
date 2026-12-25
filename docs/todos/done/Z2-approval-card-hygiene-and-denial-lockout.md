@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z2` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | None |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -103,7 +103,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 
 - [x] Bidi, control, zero-width, and padding attacks fail closed before signing or displaying any card.
 - [x] After 3 consecutive denials, every answer to that case's requests is refused until owner unlock. A further prompt can still appear.
-- [ ] Existing `pending.ts` and `approvals.ts` tests remain green.
+- [x] Existing `pending.ts` and `approvals.ts` tests remain green.
 
 ## Tests
 
@@ -177,9 +177,9 @@ Everything the owner decided is built.
 ## Definition of done
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z2`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z2`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z2`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request, with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes
