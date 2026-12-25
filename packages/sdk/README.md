@@ -331,7 +331,16 @@ const approvalCard: ApprovalCardBuilder = async ({ input }) => {
 
 The run signs the card's hash with the request. It returns the card in `result.context.pendingCards`, by request id, and on the `approval_request` event, and a `blockingApprovals()` handler gets it as `card`. Show the approver that card, and store `pendingCards` with the context.
 
-When an approval comes back, the run calls the function again, before any approved call runs. If the new card differs from the signed one, the approval is refused with cause `card_mismatch` and the call asks again with the new card. The approval is refused the same way when the function throws, when the stored card is missing or changed, when the request was signed without a card, and when a bound request resumes without the function. A denial needs no second card, because its call never runs. A question gets no card.
+When an approval comes back, the run calls the function again, before any approved call runs. If the new card differs from the signed one, the approval is refused with cause `card_mismatch` and the call asks again with the new card. The approval is refused the same way in these cases:
+
+- the function throws, or returns nothing for a request signed with a card;
+- the function returns a card for a request signed without one;
+- the stored card is missing or changed;
+- a request signed with a card resumes without the function.
+
+A denial needs no second card, because its call never runs. A question gets no card.
+
+If the function throws or returns a card that fails the checks, the call is denied and nobody is asked. The model reads only that the card could not be built. The function's own error goes to a `hook_error` event whose `hook` is `approvalCard`. The function may also return `undefined` for a call that needs no card, and the person is then asked without one. Return a card for every tool that spends money or sends something, because the SDK can't tell those tools from the rest.
 
 ### `blockingApprovals()` answers inside the run, where the person waits with the process
 

@@ -8,15 +8,20 @@
 
 Breaking Changes: three denials in a row by a person now lock a tool. `Approvals.resolve()` then applies no answer to that tool's requests, a denial included, until an owner calls the new `Approvals.unlockDenialLockout()`. It never throws for a lock: its result has a new `locked` list, with the request, the case and the code `APPROVAL_DENIAL_FLOOD` for each answer it left out, and the other answers are applied. Read that list after each call. The lock is on by default, and nobody can unlock until you pass `lockoutOwners`, so set it. `maxConsecutiveDenials` changes the number and `denialCaseId` narrows what is counted. The count comes from the session log, so it holds after a restart.
 
-Four types grew, so an exhaustive `switch` needs a new case and a hand-written `Approvals` needs a new method and a `locked` list:
+Five types grew, so an exhaustive `switch` needs a new case and a hand-written `Approvals` needs a new method and a `locked` list:
 
 - `SessionEntry` and `SESSION_ENTRY_TYPES` gain `denial_lockout_unlocked`, `{ caseId, by }`, and `approval_requested` gains an optional `card`. `formatVersion` stays 1, and an earlier `parseEntry()` refuses a log that holds the new entry.
 - `RejectionCause` gains `card_mismatch`, so the SDK's `ResolutionRejectionCause` and the `ai` adapter's `ApprovalRejectionCause` do too.
 - `SafetyErrorCode` gains `invalid_card`, `unsafe_card_text` and `unsafe_card_padding`, and `HarnessErrorCode` gains `unlock_refused`.
+- `ClientCommand`, `CLIENT_METHODS` and `ClientResultMap` gain `approval/unlock`, `HarnessEvent` gains `denial_lockout`, and `ErrorCodes` gains `UnlockRefused` (-32005).
 - `Approvals` gains `unlockDenialLockout()`, and `resolve()` returns the new `ResolveResult`.
 
 New: `buildCanonicalApprovalCard()` builds an approval card from a closed set of checked fields, with no place for text the model wrote. Each card needs `action` and `merchantOrTarget`, and `amount` and `currency` come together. `assertSafeCardText()` refuses bidi controls, control characters, invisible characters and extra spaces, and accepts every emoji on Unicode 17's lists. Pass the card to `signPending()` and `verifyResolution()` as `card`. A card that changed since the approval is refused with `card_mismatch`, and so is a card for a request signed without one. The amounts 49.9 and 49.90 are the same.
 
-New: `approvalCard` on `run()`, `continueRun()` and `createHarness()` builds a card for each call that needs approval. The request signs the card's hash, and the card is built and compared again before the approved call runs. Without `approvalCard`, a request signs the same bytes as before, so stored pauses still verify. A validator built from the earlier JSON Schemas refuses `cardHash` and `card`, so rebuild it from the published schemas.
+New: `approvalCard` on `run()`, `continueRun()` and `createHarness()` builds a card for each call that needs approval. The request signs the card's hash, and the card is built and compared again before the approved call runs. If the function throws or returns a bad card, the call is denied and nobody is asked. It may return `undefined` for a call that needs no card, so return a card for every tool that spends or sends. Without `approvalCard`, a request signs the same bytes as before, so stored pauses still verify. A validator built from the earlier JSON Schemas refuses `cardHash` and `card`, so rebuild it from the published schemas.
 
-New: `buildanagent chat` and `resume` offer to unlock a tool you denied three times in a row.
+New: over the protocol, a `denial_lockout` event tells every watching client that a tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends.
+
+New: one answer to an `approval/request` may cover several waiting requests for the same tool and input, and counts as one. `ResolveOptions.group` takes `"named"` for the same purpose.
+
+New: `buildanagent chat` and `resume` offer to unlock a tool you denied three times in a row. One answer to several identical calls now counts once, and a tool whose `approvalReuse` forbids grouping is asked about call by call.

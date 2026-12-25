@@ -33,6 +33,8 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 - Add configurable `maxConsecutiveDenials` (default `3`) in `packages/harness/src/session/approvals.ts`, refusing every answer to a locked case's requests with `APPROVAL_DENIAL_FLOOD` until an owner on the app's list calls `unlockDenialLockout()`.
 - List each refused answer in `resolve()`'s result, apply the others, and never throw for a lock.
 - Add `approvalCard` to the SDK's `run()` and `continueRun()` and to `createHarness()`: it builds the card for each approval, and the card is checked again before the call runs.
+- Tell a remote client that a tool is locked with a `denial_lockout` event, and let the owner the host bound to the connection unlock it with `approval/unlock`.
+- Count one answer to several identical calls as one denial, in the server and the CLI.
 - Make the person at the terminal the owner in the CLI, which offers to unlock a locked tool.
 - Record an unlock as a new session log entry type in `@buildanagent/protocol`: who, which case and when.
 
@@ -57,6 +59,8 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `packages/agent-safety/src/card-emoji.ts`, `emoji-sequences.ts` | (new) The emoji Unicode 17 lists, in a generated table |
 | `packages/sdk/src/approval-cards.ts` | (new) The `approvalCard` option of a run |
 | `packages/harness/src/session/approval-cards.ts` | (new) The `approvalCard` option of the harness |
+| `packages/harness/src/server/dispatcher.ts`, `answers.ts` | The `denial_lockout` event, `approval/unlock` and one answer to several calls |
+| `packages/harness/test/server/lockout.test.ts` | (new) Tests of the event, the unlock and grouped answers over the protocol |
 | `packages/cli/src/lockout.ts` | (new) The CLI as owner, and its unlock |
 | `packages/harness/test/session/approvals-lockout.test.ts` | (new) Tests verifying 3-denial lockout, reset on approve, and owner unlock |
 
@@ -80,6 +84,10 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `amount` 49.9 on one card and 49.90 on the other | The same card hash |
 | A card for a request signed without one | Refused with `card_mismatch` |
 | The card changes between the request and an allow | The call does not run |
+| The card function throws or returns a bad card | The call is denied, nobody is asked, and the model does not read the raw error |
+| The card function returns nothing | The person is asked without a card; for a request signed with one, `card_mismatch` |
+| `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
+| One "no" to three identical calls in the CLI | One denial |
 | One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
 | 3 consecutive denials on the same case followed by 4th request | The 4th request can appear. Every answer to it, allow or deny, is listed in `locked` with `APPROVAL_DENIAL_FLOOD`, is not written, and leaves the request waiting |
@@ -122,11 +130,12 @@ pnpm test
 ## Risks and open questions
 
 - Settled: `cardHash` is optional and has its own signature version, so stored pauses stay verifiable.
-- **Open, for the owner:** what happens to a call when the `approvalCard` function throws or returns a bad card? Today the request can't be signed, so the call does not run and nobody is asked. The choices are to deny the call, or to ask without a card.
+- Settled: a call whose card can't be built is denied (decision 21).
+- **Open, for the owner:** a code call whose card changed has no way to ask again. An allow is refused each time, and a denial still works.
 
 ## Implementation Record
 
-Everything the owner decided is built. The todo stays in `ongoing/` until the owner answers the open question above.
+Everything the owner decided is built.
 
 **Owner decisions, 2026-12-24:**
 
@@ -151,14 +160,17 @@ Everything the owner decided is built. The todo stays in `ongoing/` until the ow
 18. The person at the terminal is the owner in the CLI, which offers the unlock.
 19. Sandbox escalations get their own todo, `Z12`.
 20. Four separate denials in one `resolve()` are all recorded, and the tool then locks. Going back to an earlier point in a session drops the denials after it.
+21. When the card function throws or returns a bad card, the call is denied and nobody is asked.
+22. The card function may return nothing for a call that needs no card. The app must return one for every tool that spends or sends.
+23. A remote client is told that a tool is locked and can unlock it, if the user the server authenticated is on the owner list.
+24. In the CLI, one "no" to several identical calls counts as one denial.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
 **Limits:**
 
 - A denial runs nothing, so it is not checked against a new card.
-- A remote client is asked again about a locked request, at most three times, and has no message that says the tool is locked.
-- The CLI sends one answer to a group of identical calls as one answer for each call, so a "no" to a group of three counts as three denials.
+- `buildanagent rpc` binds no identity, so its client hears of a lock and can't unlock it.
 - A sandbox escalation has no lockout (`Z12`) and no card.
 - The joiner tables come from Unicode 13.
 

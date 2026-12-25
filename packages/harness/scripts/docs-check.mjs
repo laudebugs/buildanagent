@@ -108,6 +108,8 @@ export const CONFIG = {
     PERL: "an environment variable prefix",
     RUBY: "an environment variable prefix",
     NotOptedIn: "an ErrorCodes code of the protocol",
+    SessionLocked: "an ErrorCodes code of the protocol",
+    UnlockRefused: "an ErrorCodes code of the protocol",
     PASSWORD: "part of a credential-like variable name",
     PAT: "part of a credential-like variable name",
     PATH: "an environment variable",
