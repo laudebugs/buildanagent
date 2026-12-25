@@ -1,7 +1,6 @@
 // The denial lockout over the protocol: every watching client hears that a tool is locked, only an owner the host bound
 // to the connection may unlock it, and one answer to several identical calls counts once.
 import assert from "node:assert/strict";
-import { isHarnessError } from "@buildanagent/harness";
 import { type InProcessClient, inProcessTransport, RpcFailure } from "@buildanagent/harness/server";
 import { ErrorCodes, type ServerMessage, type ServerRequest, type SessionEntry } from "@buildanagent/protocol";
 import { describe, test } from "vitest";
@@ -153,25 +152,6 @@ describe("a locked tool", () => {
     }
   });
 
-  test("is unlocked on an unbound connection as the host's unlockAs, if that id is an owner", async () => {
-    for (const [unlockAs, isOwner] of [
-      ["ada", true],
-      ["eve", false],
-    ] as const) {
-      const { setup, session } = await locked(OWNED);
-      const client = inProcessTransport({
-        ...setup.dispatcher,
-        connect: (send, options) => setup.dispatcher.connect(send, { ...options, unlockAs }),
-      });
-      await init(client);
-      await client.request("session/open", { session, cwd: "/work" });
-      const code = await codeOf(client.request("approval/unlock", { session, caseId: "refund" }));
-      assert.equal(code, isOwner ? undefined : ErrorCodes.UnlockRefused);
-      const expected = isOwner ? [{ caseId: "refund", by: "ada" }] : [];
-      assert.deepEqual(unlocks(await logOf(setup, session)), expected);
-    }
-  });
-
   test("can be unlocked by its owner before the session's first turn, which writes nothing", async () => {
     const setup = approvalSetup([], [], {}, memoryBackend(), OWNED);
     const ada = clientOf(setup, "ada");
@@ -233,16 +213,6 @@ describe("a locked tool", () => {
     );
     assert.deepEqual(setup.resolved, []);
     assert.ok(!(await logOf(setup, session)).some((entry) => entry.type === "approval_resolved"));
-  });
-
-  test("takes no unlockAs that is empty or beside an identity", () => {
-    const { dispatcher } = approvalSetup([]);
-    for (const options of [{ unlockAs: "" }, { unlockAs: "ada", identity: { userId: "ada" } }]) {
-      assert.throws(
-        () => dispatcher.connect(() => undefined, options),
-        (error) => isHarnessError(error) && error.code === "invalid_transport_options",
-      );
-    }
   });
 
   test("can't be unlocked in a session the connection never opened", async () => {

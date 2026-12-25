@@ -40,8 +40,6 @@ interface ServerConnectionOptions {
   readonly onClose?: (() => void) | undefined;
   /** The user the host bound the connection to, if it bound one. */
   readonly identity?: ConnectionIdentity | undefined;
-  /** The owner an unlock acts as on a connection bound to no user, if the host set one. */
-  readonly unlockAs?: string | undefined;
 }
 
 /** A client's answer to a server request: its result, or the error it sent instead. */
@@ -123,10 +121,6 @@ export class ServerConnection {
   readonly #onClose: (() => void) | undefined;
   /** The user the host bound this connection to, if it bound one. */
   readonly identity: ConnectionIdentity | undefined;
-  /**
-   * The owner id `approval/unlock` acts as, or `undefined` when this connection can't unlock. Only the host sets it.
-   */
-  readonly unlockOwner: string | undefined;
 
   constructor(host: ConnectionHost, deliver: Deliver, limit: number, options: ServerConnectionOptions = {}) {
     this.#host = host;
@@ -134,7 +128,6 @@ export class ServerConnection {
     this.#limit = limit;
     this.#onClose = options.onClose;
     this.identity = options.identity;
-    this.unlockOwner = options.identity?.userId ?? options.unlockAs;
   }
 
   /** Whether the client is still connected. */
