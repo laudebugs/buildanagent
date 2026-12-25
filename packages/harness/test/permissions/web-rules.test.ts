@@ -282,6 +282,24 @@ function twoPaths(): [string, string] {
   return [`/${segments.map((segment) => spelled(segment)).join("/")}`, `/${respelled.join(separator)}`];
 }
 
+const shuffled = <T>(items: readonly T[]) =>
+  items
+    .map((item) => ({ item, place: random(1000) }))
+    .sort((one, other) => one.place - other.place)
+    .map(({ item }) => item);
+
+/** A query of random parts, one of which may end in a star, and the same parts respelled in another order. */
+function twoQueries(star: string): [string, string] {
+  const parts = oneToThree(() => ({ name: word(), value: word(), star: "", more: "" }));
+  if (star !== "") Object.assign(pick(parts), { star, more: pick(["", "x"]) });
+  return [
+    parts.map((part) => `${spelled(part.name)}=${spelled(part.value)}${part.star}`).join("&"),
+    shuffled(parts)
+      .map((part) => `${spelled(part.name, true)}=${spelled(part.value, true)}${part.more}`)
+      .join("&"),
+  ];
+}
+
 /** A pattern, and a URL that the pattern covers however it is respelled. */
 function patternAndUrl(): [string, string] {
   const [path, respelled] = twoPaths();
@@ -289,10 +307,8 @@ function patternAndUrl(): [string, string] {
   const lastSlash = pick(["", "/"]);
   const origin = `${pick(["http", "https"])}://S.test${respelled}`;
   if (random(2) === 0) {
-    const [name, value] = [word(), word()];
-    const query = `?${spelled(name, true)}=${spelled(value, true)}`;
-    const pattern = `https://s.test${path}${lastSlash}?${spelled(name)}=${spelled(value)}${star}`;
-    return [pattern, origin + pick(["", "/"]) + query];
+    const [written, address] = twoQueries(star);
+    return [`https://s.test${path}${lastSlash}?${written}`, `${origin}${pick(["", "/"])}?${address}`];
   }
   const below = lastSlash === "/" ? ["/x", "/y/z", "/%ff"] : ["x", "%ff", "/y/z"];
   const end = pick(["", "/", ...(star === "" ? [] : below)]);
@@ -323,6 +339,79 @@ test("an allow pattern never matches an address that some servers read as anothe
   }
   for (const path of ["a;v=1", "a..;b", "100%25", "caf%C3%A9", "a%20b"]) {
     assert.equal(await allowRule({ urlPatterns }, visit(`https://www.zara.com/products/${path}`)), ALLOWED, path);
+  }
+});
+
+test("a deny pattern with no path covers its whole site, and an allow pattern only the home page", async () => {
+  const urlPatterns = ["https://s.test"];
+  for (const path of ["", "/", "/pay", "/a/b?x=1", "?x=1"]) {
+    assert.equal(await denyRule({ urlPatterns }, visit(`https://s.test${path}`)), DENIED, path);
+  }
+  assert.equal(await denyRule({ urlPatterns }, visit("http://s.test:8443/pay")), DENIED);
+  assert.equal(await denyRule({ urlPatterns }, visit("https://a.s.test/pay")), ASKED);
+  assert.equal(await allowRule({ urlPatterns }, visit("https://s.test/")), ALLOWED);
+  assert.equal(await allowRule({ urlPatterns }, visit("https://s.test/pay")), ASKED);
+  // A slash or a query is a path of its own, so these cover the home page alone.
+  for (const pattern of ["https://s.test/", "https://s.test?x=1"]) {
+    assert.equal(await denyRule({ urlPatterns: [pattern] }, visit("https://s.test/?x=1")), DENIED, pattern);
+    assert.equal(await denyRule({ urlPatterns: [pattern] }, visit("https://s.test/pay?x=1")), ASKED, pattern);
+  }
+});
+
+test("a deny pattern matches the parts of a query in any order", async () => {
+  const swapped = [
+    ["/api?a=1&b=2", "/api?b=2&a=1"],
+    ["/api?a=1&b=2&c=3", "/api?c=3&a=1&b=2"],
+    ["/api?a=1&b=2", "//x/../API;v/?b=%32&%61=1"],
+    ["/api*?a=1&b=2", "/api/v2?b=2&a=1"],
+    ["/api?a=x y&b=2", "/api?b=2&a=x+y"],
+    ["/api?a=1%262&b=2", "/api?b=2&a=1%262"],
+    ["/api?a=1*&b=2", "/api?b=2&a=15"],
+    ["/api?a=1&b=2*", "/api?b=25&a=1"],
+    ["/api?a=1&a=2", "/api?a=2&a=1"],
+    // The star takes `a=2`, because only `a=1` is left for the other part.
+    ["/api?a=*&a=1", "/api?a=1&a=2"],
+    ["/api?a=*&a=1*&a=12", "/api?a=12&a=13&a=2"],
+  ] as const;
+  for (const [pattern, path] of swapped) {
+    const urlPatterns = [`https://s.test${pattern}`];
+    const toDecide = visit(`https://s.test${path}`);
+    assert.equal(await denyRule({ urlPatterns }, toDecide), DENIED, `${pattern} and ${path}`);
+    assert.equal(await allowRule({ urlPatterns }, toDecide), ASKED, `allow ${pattern} and ${path}`);
+  }
+});
+
+test("a deny pattern whose query has other parts than the address is read in the order written", async () => {
+  const rows = [
+    ["/api?a=1&b=2", "/api?b=2&a=3", ASKED],
+    ["/api?a=1&b=2", "/pay?b=2&a=1", ASKED],
+    ["/api?a=1&b=2", "/api?b=2%26a=1", ASKED],
+    // One part more or fewer, a part given twice, or an empty one.
+    ["/api?a=1&b=2", "/api?b=2&a=1&c=3", ASKED],
+    ["/api?a=1&b=2", "/api?a=1", ASKED],
+    ["/api?a=1&b=2", "/api?b=2&a=1&a=1", ASKED],
+    ["/api?a=1&a=1", "/api?a=1&b=2", ASKED],
+    ["/api?a=1&b=2", "/api?b=2&a=1&", ASKED],
+    // A part that is no `name=value`, and a star that takes in several parts.
+    ["/api?a=1&flag", "/api?flag&a=1", ASKED],
+    ["/api?a=1&*", "/api?b=2&a=1", ASKED],
+    ["/api?a=1*&b=2", "/api?b=2&c=3&a=1", ASKED],
+    ["/api?a=1*&b=2", "/api?a=1&c=3&b=2", DENIED],
+    ["/api?a=1&b=2*", "/api?a=1&b=2&c=3", DENIED],
+  ] as const;
+  for (const [pattern, path, expected] of rows) {
+    const urlPatterns = [`https://s.test${pattern}`];
+    const toDecide = visit(`https://s.test${path}`);
+    assert.equal(await denyRule({ urlPatterns }, toDecide), expected, `${pattern} and ${path}`);
+  }
+});
+
+test("a query with very many parts is decided at once", async () => {
+  const parts = (count: number, value: string) => Array.from({ length: count }, () => value).join("&");
+  const urlPatterns = [`https://s.test/api?${parts(200, "a=*")}&b=1`];
+  // As many parts as the pattern has, so each star is tried with each part, and far more than that.
+  for (const query of [parts(201, "a=1"), parts(100_000, "a=1")]) {
+    assert.equal(await denyRule({ urlPatterns }, visit(`https://s.test/api?${query}`)), ASKED);
   }
 });
 

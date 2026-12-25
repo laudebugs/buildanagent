@@ -47,7 +47,10 @@ export interface Rule {
    *
    * A deny or ask pattern for `http` or `https` covers both. It matches with the query left out, in any letter case of
    * the path, and however the path is encoded, with repeated slashes, dot segments or a `;x` after a segment name. A
-   * slash at the end makes no difference, so `/admin/*` also covers `/admin`. The letter case of a query counts.
+   * slash at the end makes no difference, so `/admin/*` also covers `/admin`. The letter case of a query
+   * counts, and the order of its `name=value` parts does not.
+   *
+   * With nothing after the host, a deny or ask pattern covers the whole site, and an allow pattern only the home page.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */

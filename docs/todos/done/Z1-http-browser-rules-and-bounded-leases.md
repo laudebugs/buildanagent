@@ -105,6 +105,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Lease cannot approve without `YES` verdicts; the remaining rules and the mode decide |
 | Deny pattern `/admin/*` and `//admin/`, `/x/../admin/`, `/x%2f..%2fadmin/` or `/x/..;/admin/` | Denied |
 | Deny pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Denied; `/administrator` is not |
+| Deny pattern `https://s.com` and `https://s.com/pay` | Denied; an allow pattern `https://s.com` covers only the home page |
+| Deny pattern `/api?a=1&b=2` and `/api?b=2&a=1` | Denied; an allow pattern needs the order written |
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
 | A list of URLs with a hole in it | The hole is an unknown URL |
@@ -222,16 +224,22 @@ pnpm test
 48. A deny or ask pattern matches the path in any letter case.
 49. For a deny or ask pattern, a slash at the end of the path makes no difference: `/admin/*` and `/admin/` cover `/admin`, and `/admin` covers `/admin/`. An allow pattern gains nothing from decisions 47 to 49.
 50. A lease that declines a call while it is being revoked leaves the call to the remaining rules, even if another lease would approve it.
+51. A deny or ask pattern with nothing after the host covers the whole site. An allow pattern with nothing after the host covers only the home page.
+52. A deny or ask pattern matches the parts of a query in any order. This holds for a query of `name=value` parts, with any `*` inside one part, when the address has the same number of parts.
+53. In a deny or ask pattern, a `+` in a query equals a space, and an encoded `%2A` also acts as a `*`.
+54. A changed lease whose `tools` can't be read, but whose `denyTools` and hosts can, counts as changed and not as malformed.
+55. `@buildanagent/agent-safety` exports `parseHostPattern()`, `canonicalHost()`, `parseHttpMethod()` and the type `HostPattern`.
 
 ### Choices that await the owner
 
-The code makes these choices, and the owner has not been asked about them yet:
+The code makes these choices for deny and ask patterns, and the owner has not decided them yet:
 
-- In a deny or ask pattern, a `+` in a query equals a space.
-- In a deny or ask pattern, an encoded `%2A` also acts as a `*`.
-- The order of query parameters matters to every pattern.
-- A changed lease whose `tools` can't be read, but whose `denyTools` and hosts can, counts as changed and not as malformed.
-- `@buildanagent/agent-safety` exports `parseHostPattern()`, `canonicalHost()`, `parseHttpMethod()` and the type `HostPattern`.
+- The letter case of a query counts: `/api?a=x` doesn't match `/api?a=X`.
+- An address with an extra part matches only in the order written. `/api?a=1&b=2` doesn't match `/api?b=2&a=1&c=3`, `/api?b=2&a=1&a=1` or `/api?b=2&a=1&`.
+- A pattern with a part that has no `=` matches only in the order written. `/api?a=1&flag` doesn't match `/api?flag&a=1`, and `/api?a=1&*` doesn't match `/api?b=2&a=1`.
+- A `*` takes in several parts only in the order written. `/api?a=1*&b=2` matches `/api?a=1&c=3&b=2` and not `/api?b=2&c=3&a=1`.
+- The parts of a repeated name match in any order too: `/api?a=1&a=2` matches `/api?a=2&a=1`.
+- `https://s.com/` and `https://s.com?x=1` cover only the home page, the second with that query.
 
 ### How a call is recognised
 
@@ -258,7 +266,8 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
-- A deny pattern still distinguishes the letter case of a query and the order of its parameters.
+- A deny pattern still distinguishes the letter case of a query. The order of the parts counts in the cases listed under "Choices that await the owner".
+- The rule for a slash at the end applies after a star too, so a deny pattern `/admin*/*` also covers `/administrator`.
 - A deny pattern that names a `;` itself is compared with every parameter in place or with none. So `/a;b/*` doesn't match `/a;b;c/users`.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
 

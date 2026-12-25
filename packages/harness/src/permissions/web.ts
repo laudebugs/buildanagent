@@ -118,8 +118,10 @@ interface UrlPattern {
   readonly host: HostPattern;
   /** The path and query as written, which an allow pattern compares. */
   readonly rest: Wildcard;
+  /** Nothing follows the host, so a restriction covers the whole site. */
+  readonly namesNoPath: boolean;
   /** The path and query as each of `SERVERS` reads them, in that order, which a restriction compares. */
-  readonly readings: readonly Wildcard[];
+  readonly readings: readonly PatternReading[];
 }
 
 // The scheme, the host up to the first character that could end it, and everything after.
@@ -137,7 +139,8 @@ function parseUrlPattern(text: string): UrlPattern | undefined {
     scheme: scheme.toLowerCase(),
     host,
     rest: wildcardOf(path, query),
-    readings: SERVERS.map((server) => wildcardOf(server.route(server.decode(path)), server.decodeQuery(query))),
+    namesNoPath: rest === "",
+    readings: SERVERS.map((server) => readingOf(path, query, server)),
   };
 }
 
@@ -293,11 +296,73 @@ function pathsOf(path: string, { decode, route }: Server): Set<string> {
   return new Set(readings.flatMap((text) => withEitherEnd(route(text))));
 }
 
-/** Whether the pattern matches the path and query, or the path alone, in any letter case of the path. */
-function restrictionHits(pattern: Wildcard, path: string, query: string): boolean {
+/** A pattern's path and query as one server reads them. */
+interface PatternReading {
+  readonly whole: Wildcard;
+  readonly path: Wildcard;
+  /** The parts of the query, when each is `name=value`. Any other query is compared only in the order written. */
+  readonly queryParts: readonly Wildcard[] | undefined;
+}
+
+/** The parts of a query, split before they are decoded, so an encoded `&` stays within its part. */
+const partsOf = (query: string, { decodeQuery }: Server): string[] => query.slice(1).split("&").map(decodeQuery);
+
+function readingOf(path: string, query: string, server: Server): PatternReading {
+  const routedPath = server.route(server.decode(path));
+  const isPlain = query
+    .slice(1)
+    .split("&")
+    .every((part) => /^[^=]+=/.test(part));
+  return {
+    whole: wildcardOf(routedPath, server.decodeQuery(query)),
+    path: wildcardOf(routedPath, ""),
+    queryParts: isPlain ? partsOf(query, server).map((part) => wildcardOf("", part)) : undefined,
+  };
+}
+
+/** Whether the pattern matches the path and query in any letter case of the path. */
+function matchesInAnyCase(pattern: Wildcard, path: string, query: string): boolean {
   const folded = foldCase(path);
-  return [query, ""].some(
-    (each) => wildcardMatches(pattern, path + each) || wildcardMatches(pattern, folded + each, folded.length),
+  return wildcardMatches(pattern, path + query) || wildcardMatches(pattern, folded + query, folded.length);
+}
+
+/**
+ * Whether the parts of a query are those of the pattern, in any order. A query with more or fewer parts never is, so
+ * the work beyond splitting the query is bounded by the pattern: with n parts, at most n * n comparisons and n * n * n
+ * steps to pair them up.
+ */
+function samePartsInAnyOrder(patterns: readonly Wildcard[], parts: readonly string[]): boolean {
+  if (patterns.length !== parts.length) return false;
+  const choices = patterns.map((pattern) =>
+    [...parts.keys()].filter((index) => wildcardMatches(pattern, parts[index] as string)),
+  );
+  return canAllChoose(choices);
+}
+
+/** Whether every chooser can have one of its choices to itself. One that has a choice moves to another if it can. */
+function canAllChoose(choices: readonly (readonly number[])[]): boolean {
+  const chooserOf = new Map<number, number>();
+  const settles = (chooser: number, tried: Set<number>): boolean =>
+    (choices[chooser] as readonly number[]).some((choice) => {
+      if (tried.has(choice)) return false;
+      tried.add(choice);
+      const holder = chooserOf.get(choice);
+      if (holder !== undefined && !settles(holder, tried)) return false;
+      chooserOf.set(choice, chooser);
+      return true;
+    });
+  return choices.every((_, chooser) => settles(chooser, new Set()));
+}
+
+/** Whether a restriction's pattern covers the address as one server reads both. */
+function restrictionHits(pattern: PatternReading, url: WebUrl, server: Server): boolean {
+  const paths = [...pathsOf(url.path, server)];
+  const query = server.decodeQuery(url.query);
+  if (paths.some((path) => [query, ""].some((each) => matchesInAnyCase(pattern.whole, path, each)))) return true;
+  return (
+    pattern.queryParts !== undefined &&
+    samePartsInAnyOrder(pattern.queryParts, partsOf(url.query, server)) &&
+    paths.some((path) => matchesInAnyCase(pattern.path, path, ""))
   );
 }
 
@@ -310,11 +375,10 @@ function hasOneReading(path: string): boolean {
 function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor): boolean {
   if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
   if (use === "permit") return hasOneReading(url.path) && wildcardMatches(pattern.rest, url.path + url.query);
-  return SERVERS.some((server, index) => {
-    const query = server.decodeQuery(url.query);
-    const reading = pattern.readings[index] as Wildcard;
-    return [...pathsOf(url.path, server)].some((path) => restrictionHits(reading, path, query));
-  });
+  return (
+    pattern.namesNoPath ||
+    SERVERS.some((server, index) => restrictionHits(pattern.readings[index] as PatternReading, url, server))
+  );
 }
 
 /** True for a rule that names a host, a URL, a method or a partition. */
