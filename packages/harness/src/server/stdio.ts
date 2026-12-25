@@ -65,8 +65,8 @@ export interface StdioOptions {
    */
   readonly identity?: ConnectionIdentity;
   /**
-   * Lets whoever holds the streams unlock a tool, as this owner id, when no `identity` is given. It grants nothing else,
-   * as `ConnectOptions.unlockAs` describes. Default: a client without an identity can't unlock.
+   * Lets whoever holds the streams unlock a tool, as this owner id, when no `identity` is given. It grants nothing
+   * else, as `ConnectOptions.unlockAs` describes. Default: a client without an identity can't unlock.
    */
   readonly unlockAs?: string;
 }

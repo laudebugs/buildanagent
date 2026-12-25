@@ -4,8 +4,8 @@
  * by a command prefix. It never covers a command run through a shell, an interpreter or a wrapper, which would let any
  * script through. It never covers anything that holds a secret, or a tool whose `approvalReuse` says each call needs a
  * person. A prefix covers only a simple command, with no operator that starts a second one. It covers a call only while
- * the call's approval card is the one the person saw. A group is the requests of one step that share a tool, an input and
- * a card, answered once.
+ * the call's approval card is the one the person saw. A group is the requests of one step that share a tool, an input
+ * and a card, answered once.
  */
 
 import type { PermissionDecisionEntry, SessionEntry } from "@buildanagent/protocol";
@@ -189,7 +189,9 @@ export function checkSticky(
   }
 }
 
-/** The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised. */
+/**
+ * The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised.
+ */
 export async function groupIdOf(
   tool: string,
   input: unknown,
@@ -204,12 +206,17 @@ export async function groupIdOf(
   return `grp-${(await canonicalInputHash({ tool, key, ...card })).slice(0, 16)}`;
 }
 
-/** What `findSticky()` needs to know about the call: its tool, input, card and the policy version that asks about it. */
+/**
+ * What `findSticky()` needs to know about the call: its tool, input, card and the policy version that asks about it.
+ */
 export interface StickyCall {
   readonly tool: string;
   readonly input: unknown;
   readonly policyVersion?: string | undefined;
-  /** Builds the call's card as it is now and gives its hash, or `undefined` for no card. Asked only when an allowance fits. */
+  /**
+   * Builds the call's card as it is now and gives its hash, or `undefined` for no card. Asked only when an allowance
+   * fits.
+   */
   cardHash(): Promise<string | undefined>;
 }
 
@@ -268,11 +275,11 @@ function letItsCallRun(path: readonly SessionEntry[], index: number): boolean {
 
 /**
  * The id of the sticky `approval_resolved` entry that covers this call, if one does. An allowance counts once its own
- * call was let run, and only while the call's card is the one the person saw; when the card can't be built nothing covers
- * the call, so it asks, and asking denies a call whose card fails. A `run` allowance counts from the
- * latest turn that started a run, so its resumes share it; a `session` allowance counts from the start of this
- * session's own file, so a fork never inherits its parent's. An allowance given under another policy version is
- * ignored, because the policy that asked is no longer the one a person approved under.
+ * call was let run, and only while the call's card is the one the person saw; when the card can't be built nothing
+ * covers the call, so it asks, and asking denies a call whose card fails. A `run` allowance counts from the latest turn
+ * that started a run, so its resumes share it; a `session` allowance counts from the start of this session's own file,
+ * so a fork never inherits its parent's. An allowance given under another policy version is ignored, because the policy
+ * that asked is no longer the one a person approved under.
  */
 export async function findSticky(
   path: readonly SessionEntry[],

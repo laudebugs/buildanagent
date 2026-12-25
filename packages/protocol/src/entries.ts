@@ -295,8 +295,9 @@ export interface ApprovalResolvedEntry {
   /** Set on an allow that also covers the same call later: for this run (the turn and its resumes) or this session. */
   sticky?: "run" | "session";
   /**
-   * What a sticky allowance matches: the tool and the call's input hash, or a command prefix for a shell tool. `cardHash`
-   * is the hash of the card the person approved, and a later call must show the same card, or none when it is left out.
+   * What a sticky allowance matches: the tool and the call's input hash, or a command prefix for a shell tool.
+   * `cardHash` is the hash of the card the person approved, and a later call must show the same card, or none when it
+   * is left out.
    */
   allowance?: {
     tool: string;

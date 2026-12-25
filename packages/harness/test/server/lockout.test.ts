@@ -1,5 +1,5 @@
-// The denial lockout over the protocol: every watching client hears that a tool is locked, only an owner the host bound to
-// the connection may unlock it, and one answer to several identical calls counts once.
+// The denial lockout over the protocol: every watching client hears that a tool is locked, only an owner the host bound
+// to the connection may unlock it, and one answer to several identical calls counts once.
 import assert from "node:assert/strict";
 import { isHarnessError } from "@buildanagent/harness";
 import { type InProcessClient, inProcessTransport, RpcFailure } from "@buildanagent/harness/server";
@@ -194,7 +194,8 @@ describe("a locked tool", () => {
     const settings = { approvals: { maxConsecutiveDenials: 1, denialCaseId }, refundTool };
     const setup = approvalSetup(steps, [], {}, memoryBackend(), settings);
     const { client, seen } = clientOf(setup);
-    // Answers each request as it arrives, while the turn still runs, so one resume takes both answers of the second step.
+    // Answers each request as it arrives, while the turn still runs, so one resume takes both answers of the second
+    // step.
     client.onMessage((message) => {
       if (!("method" in message) || message.method !== "approval/request" || approvals(seen).length > 3) return;
       const decision = approvals(seen).length === 1 ? "deny" : "allow";

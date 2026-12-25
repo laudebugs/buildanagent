@@ -51,7 +51,7 @@ export type ServerAnswer = { readonly result: unknown } | { readonly error: RpcE
 export interface Asked {
   readonly session: string;
   /** For an approval or a clarification, the signed request it asks about. */
-  readonly pending?: SignedPendingRequest;
+  readonly signedRequest?: SignedPendingRequest;
   /** Called once with the client's answer. */
   answer(answer: ServerAnswer): void;
   /** Called once if the connection closes before an answer. */
@@ -123,7 +123,9 @@ export class ServerConnection {
   readonly #onClose: (() => void) | undefined;
   /** The user the host bound this connection to, if it bound one. */
   readonly identity: ConnectionIdentity | undefined;
-  /** The owner id `approval/unlock` acts as, or `undefined` when this connection can't unlock. Only the host sets it. */
+  /**
+   * The owner id `approval/unlock` acts as, or `undefined` when this connection can't unlock. Only the host sets it.
+   */
   readonly unlockOwner: string | undefined;
 
   constructor(host: ConnectionHost, deliver: Deliver, limit: number, options: ServerConnectionOptions = {}) {
@@ -251,13 +253,13 @@ export class ServerConnection {
   }
 
   /** Whether an approval or clarification about this signed request waits for this client's answer. */
-  asking(pendingId: string): boolean {
-    return this.pending(pendingId) !== undefined;
+  asking(requestId: string): boolean {
+    return this.askedAbout(requestId) !== undefined;
   }
 
-  /** The approval or clarification with this id that waits for this client's answer. */
-  pending(pendingId: string): Asked | undefined {
-    for (const asked of this.#asked.values()) if (asked.pending?.id === pendingId) return asked;
+  /** The approval or clarification about this signed request that waits for this client's answer. */
+  askedAbout(requestId: string): Asked | undefined {
+    for (const asked of this.#asked.values()) if (asked.signedRequest?.id === requestId) return asked;
     return undefined;
   }
 
@@ -269,8 +271,8 @@ export class ServerConnection {
   }
 
   /** Withdraws every request this client holds about one signed request, because someone else answered it. */
-  withdrawPending(pendingId: string): void {
-    for (const [id, asked] of [...this.#asked]) if (asked.pending?.id === pendingId) this.withdraw(id);
+  withdrawPending(requestId: string): void {
+    for (const [id, asked] of [...this.#asked]) if (asked.signedRequest?.id === requestId) this.withdraw(id);
   }
 
   /** Lets the client cancel its own `turn/start` by id until the turn settles. */

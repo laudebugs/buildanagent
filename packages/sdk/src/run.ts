@@ -203,14 +203,14 @@ export interface RunOptions<S = unknown, A = unknown> {
   readonly signer?: ApprovalSigner;
   /**
    * Builds the card a person sees for a call that needs approval. The run binds the card's hash into the signed request
-   * and returns the card in `context.pendingCards` and on the `approval_request` event. A function that throws or returns
-   * something other than a card denies the call: nobody is asked, the model reads that the card could not be built, and
-   * a `hook_error` event carries the error. A function that returns `undefined` leaves that request without a card, so
-   * return one for every tool that spends or sends something. When `continueRun()` or
-   * `blockingApprovals()` gets an approval, the run calls the function again. If the card then differs from the signed
-   * one, the approval is refused with the cause `card_mismatch`, and so is an approval signed without a card. Without
-   * this option a request has no card. An approval of a request that has one is refused without this option, and when the
-   * function returns no card.
+   * and returns the card in `context.pendingCards` and on the `approval_request` event. A function that throws or
+   * returns something other than a card denies the call: nobody is asked, the model reads that the card could not be
+   * built, and a `hook_error` event carries the error. A function that returns `undefined` leaves that request without
+   * a card, so return one for every tool that spends or sends something. When `continueRun()` or `blockingApprovals()`
+   * gets an approval, the run calls the function again. If the card then differs from the signed one, the approval is
+   * refused with the cause `card_mismatch`, and so is an approval signed without a card. Without this option a request
+   * has no card. An approval of a request that has one is refused without this option, and when the function returns no
+   * card.
    */
   readonly approvalCard?: ApprovalCardBuilder;
 }

@@ -20,8 +20,8 @@ interface CardedCall<H> {
 }
 
 /**
- * The card `cardFields` gives for one call, or `undefined` when it gives none. The function gets a copy of the input, so
- * it can't change what runs.
+ * The card `cardFields` gives for one call, or `undefined` when it gives none. The function gets a copy of the input,
+ * so it can't change what runs.
  */
 export async function buildCard<H>(
   cardFields: ApprovalCardFunction<H>,
@@ -35,8 +35,8 @@ export async function buildCard<H>(
   return fields === undefined ? undefined : buildCanonicalApprovalCard(fields);
 }
 
-// Hashes a card by signing a throwaway request with it, because only a signed request gives a card's hash. The signature
-// is never used, so this signs nothing and holds no key.
+// Hashes a card by signing a throwaway request with it, because only a signed request gives a card's hash. The
+// signature is never used, so this signs nothing and holds no key.
 const HASH_ONLY: ApprovalSigner = {
   keyId: "none",
   sign: async () => "none",
@@ -62,8 +62,8 @@ export async function currentCardHash<H>(
 export function cardRunOption<H>({ approvalCard }: Harness<H>): { approvalCard?: ApprovalCardBuilder } {
   if (approvalCard === undefined) return {};
   return {
-    // The model calls a tool by its canonical name, the only one it is told. A turn passes its host context to the SDK as
-    // `app`, so `app` here is that value.
+    // The model calls a tool by its canonical name, the only one it is told. A turn passes its host context to the SDK
+    // as `app`, so `app` here is that value.
     approvalCard: ({ tool, input, app }) => buildCard(approvalCard, { tool, input, hostContext: app as H | undefined }),
   };
 }

@@ -28,8 +28,8 @@ function groupKey(request: SignedPendingRequest, input: unknown): string {
 export type AllowsSharedAnswer = (tool: string) => boolean;
 
 /**
- * The approvals grouped by tool, input and approval card, in the order they were asked. Each clarification stands alone, and so does
- * each call of a tool that needs an answer of its own for every call.
+ * The approvals grouped by tool, input and approval card, in the order they were asked. Each clarification stands
+ * alone, and so does each call of a tool that needs an answer of its own for every call.
  */
 export function groupRequests(
   requests: readonly PersonRequest[],
@@ -96,8 +96,8 @@ async function readYesOrNo(io: CliIo, question: string): Promise<"yes" | "no" | 
 }
 
 /**
- * Tells the person that a tool is locked, because they denied it too many times in a row, and asks whether to unlock it.
- * Input that ends unlocks nothing.
+ * Tells the person that a tool is locked, because they denied it too many times in a row, and asks whether to unlock
+ * it. Input that ends unlocks nothing.
  */
 export async function askToUnlock(io: CliIo, caseId: string): Promise<boolean> {
   io.error(

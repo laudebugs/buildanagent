@@ -58,8 +58,8 @@ export type ClientCommand =
   | { jsonrpc: "2.0"; id: Id; method: "approval/list"; params: { session: string } }
   /**
    * Unlocks a case that a person denied too many times in a row, as a `denial_lockout` event names it. The server takes
-   * the owner from what the host said about the connection, so the command has no field for one. Any other
-   * connection is answered `UnlockRefused`, and a session that runs a turn `SessionLocked`.
+   * the owner from what the host said about the connection, so the command has no field for one. A connection that is
+   * no owner's gets the error `UnlockRefused`, and an unlock sent while the session runs a turn gets `SessionLocked`.
    */
   | { jsonrpc: "2.0"; id: Id; method: "approval/unlock"; params: { session: string; caseId: string } }
   /** Experimental: a client opts in by listing the method name in its `initialize` capabilities, or the server answers `NotOptedIn`. */
@@ -82,7 +82,9 @@ export interface InitializeResult {
   capabilities: string[];
   /** The methods a client must opt into, by listing each method name in the `capabilities` of its `initialize`. */
   experimental: string[];
-  /** The requests still waiting for an answer, re-armed for a client that joins. `card` is the one its request signs. */
+  /**
+   * The requests still waiting for an answer, re-armed for a client that joins. `card` is the one its request signs.
+   */
   pending: { session: string; request: SignedPendingRequest; card?: CanonicalApprovalCard }[];
 }
 
@@ -149,9 +151,9 @@ export interface ClientResultMap {
 }
 
 /**
- * What a server request's client answer holds, by method name. An answer to an approval may hold several resolutions, one
- * for each of several identical calls, when the person answered them all at once: the same tool, input, decision, reason
- * and `by`. The server then counts them as one answer. It withdraws its requests about the other calls.
+ * What a server request's client answer holds, by method name. An answer to an approval may hold several resolutions,
+ * one for each of several identical calls, when the person answered them all at once: the same tool, input, decision,
+ * reason and `by`. The server then counts them as one answer. It withdraws its requests about the other calls.
  */
 export interface ServerResultMap {
   "approval/request": { resolutions: Resolution[] };
@@ -218,8 +220,8 @@ export type HarnessEvent =
   /**
    * The server refused this connection's answer to the signed request `requestId`, and wrote nothing. It goes only to
    * the connection that answered. `error.code` says why: `IdentityMismatch` for an answer whose `by` names a user other
-   * than the one the connection is bound to, and `InvalidParams` for a `by` of `policy`, which the harness keeps for its
-   * own refusals. The request still waits, and the server asks the connection again.
+   * than the one the connection is bound to, and `InvalidParams` for a `by` of `policy`, which the harness keeps for
+   * its own refusals. The request still waits, and the server asks the connection again.
    */
   | { type: "answer_refused"; requestId: string; error: RpcError }
   /**

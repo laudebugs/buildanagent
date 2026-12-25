@@ -109,27 +109,28 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * a sticky or grouped answer. `approver_is_requester`: the approver is the one who asked. `approver_name_reserved`: an
  * answer is signed as `policy`, the name the harness signs its own refusals with. `approval_refused`: a code
  * call's or a sandbox escalation's signed request failed its check when it was resolved, or a classifier tried to
- * approve an escalation, so nothing ran and nothing was written. `unlock_refused`: an unlock named no case, or a person who is not one of `lockoutOwners`.
- * `invalid_code_call`: `Harness.invokeTool()` or a code call's resolution was given something it can't run, such as a
- * tool the registry lacks or a compensation that names no call that ran. `invalid_escalation`: `escalation()` or one
- * of its calls was given something it can't use, such as a granular policy with no rules, or an edge the escalation
- * table does not list. `invalid_key_store`: a key
- * file or key secret is unreadable or malformed, or a key file is readable by others. `key_store_read_only`: a key store
- * with no `rotate()` or `prune()` was asked to rotate or prune. `session_conflict`: an append found the log in a state it did
- * not expect (`ConflictError`). `entry_too_large`: an entry is over the store's size bound (`EntryTooLargeError`).
+ * approve an escalation, so nothing ran and nothing was written. `unlock_refused`: an unlock named no case, or a person
+ * who is not one of `lockoutOwners`. `invalid_code_call`: `Harness.invokeTool()` or a code call's resolution was given
+ * something it can't run, such as a tool the registry lacks or a compensation that names no call that ran.
+ * `invalid_escalation`: `escalation()` or one of its calls was given something it can't use, such as a granular policy
+ * with no rules, or an edge the escalation table does not list. `invalid_key_store`: a key file or key secret is
+ * unreadable or malformed, or a key file is readable by others. `key_store_read_only`: a key store with no `rotate()`
+ * or `prune()` was asked to rotate or prune. `session_conflict`: an append found the log in a state it did not expect
+ * (`ConflictError`). `entry_too_large`: an entry is over the store's size bound (`EntryTooLargeError`).
  * `invalid_session_entry`: an entry is not valid or is out of place, such as a first entry that is not a header.
- * `invalid_session_key`: a user or session id the store can't use. `invalid_retention`: a retention period that is not a
- * positive number, or an action other than `archive` and `purge`. `session_corrupt`: a log file has a bad line before
- * its last line. `invalid_completion_config`: `.agents/harness.json` is not JSON, or its `completionChecks` is not a list
- * of commands. `invalid_mcp_config`: an MCP server's configuration can't be used, such as a name outside the allowed
- * characters or two servers with one name. `mcp_connect_failed`: an MCP server did not start, did not finish the
- * handshake in time, or closed before it did (`McpError`). `mcp_tool_list_refused`: an MCP server listed tools the
+ * `invalid_session_key`: a user or session id the store can't use. `invalid_retention`: a retention period that is not
+ * a positive number, or an action other than `archive` and `purge`. `session_corrupt`: a log file has a bad line before
+ * its last line. `invalid_completion_config`: `.agents/harness.json` is not JSON, or its `completionChecks` is not a
+ * list of commands. `invalid_mcp_config`: an MCP server's configuration can't be used, such as a name outside the
+ * allowed characters or two servers with one name. `mcp_connect_failed`: an MCP server did not start, did not finish
+ * the handshake in time, or closed before it did (`McpError`). `mcp_tool_list_refused`: an MCP server listed tools the
  * harness refuses, such as two with one name, so none of its tools was registered (`McpError`). `mcp_call_failed`: an
- * MCP tool call ended without a result, because the server closed, timed out, asked for input or answered with an
- * error (`McpError`). `invalid_telemetry_options`: a span projection's or a budget meter's setting can't be used, such as a
- * negative cap or an empty hashing key. `budget_unknown`: a session with a cap has spent an unknown amount, so a budgeted
- * turn is refused. `invalid_store_options`: a session store's setting can't be used, such as a page size of zero or an entry bound a Durable Object row can't hold.
- * `invalid_scheduler_options`: a scheduler was given something it can't use, such as a wake ledger with no methods or an alarm scheduler's retry delay of zero.
+ * MCP tool call ended without a result, because the server closed, timed out, asked for input or answered with an error
+ * (`McpError`). `invalid_telemetry_options`: a span projection's or a budget meter's setting can't be used, such as a
+ * negative cap or an empty hashing key. `budget_unknown`: a session with a cap has spent an unknown amount, so a
+ * budgeted turn is refused. `invalid_store_options`: a session store's setting can't be used, such as a page size of
+ * zero or an entry bound a Durable Object row can't hold. `invalid_scheduler_options`: a scheduler was given something
+ * it can't use, such as a wake ledger with no methods or an alarm scheduler's retry delay of zero.
  * `invalid_aws_options`: an AWS adapter was given no SDK client, or a table, schedule group, ARN or secret id it can't
  * use. `aws_write_incomplete`: DynamoDB left part of the DynamoDB store's batch write unprocessed after every retry, so
  * its append committed nothing. `invalid_wake_event`: `deliverWake()` or `parseWakeEvent()` was given an event that is

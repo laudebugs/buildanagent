@@ -11,7 +11,6 @@
  * @module @buildanagent/sdk
  */
 // Re-exported so a caller that calls `Model.complete()` outside the loop projects a cost with the loop's own formula.
-
 export { projectCallCost } from "@buildanagent/gateway";
 export type { ApprovalCardBuilder, ApprovalCardCall } from "./approval-cards.js";
 export { CAPABILITIES } from "./capabilities.js";

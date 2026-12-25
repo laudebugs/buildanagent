@@ -19,6 +19,8 @@ function prefixKeys(chars: readonly string[]): string[] {
   for (const char of chars) {
     const codePoint = char.codePointAt(0) as number; // Each item of `chars` is one character.
     let part = codePoint.toString(16);
+    // A key holds `T` for the first skin tone and each repeat of it, and `D` for a different one, so one key stands for
+    // the sequence in every pair of tones.
     if (codePoint >= FIRST_TONE && codePoint <= LAST_TONE) {
       firstTone ??= codePoint;
       part = codePoint === firstTone ? "T" : "D";
@@ -33,16 +35,23 @@ function prefixKeys(chars: readonly string[]): string[] {
 export function listedEmojiIndexes(text: string): ReadonlySet<number> {
   const covered = new Set<number>();
   const chars = [...text];
-  let index = 0;
-  let at = 0;
-  while (at < chars.length) {
+  let charIndex = 0;
+  let unitIndex = 0;
+  while (charIndex < chars.length) {
     // The longest sequence wins, so a family is read whole and not as the couple it starts with.
-    const length = prefixKeys(chars.slice(at, at + LONGEST)).findLastIndex((key) => LISTED.has(key)) + 1;
-    for (const char of chars.slice(at, at + Math.max(length, 1))) {
-      for (let unit = 0; unit < char.length; unit += 1) if (length > 0) covered.add(index + unit);
-      index += char.length;
+    const keys = prefixKeys(chars.slice(charIndex, charIndex + LONGEST));
+    const sequenceLength = keys.findLastIndex((key) => LISTED.has(key)) + 1;
+    if (sequenceLength === 0) {
+      unitIndex += (chars[charIndex] as string).length; // The loop's condition keeps the index inside `chars`.
+      charIndex += 1;
+      continue;
     }
-    at += Math.max(length, 1);
+    const sequenceEnd = unitIndex + chars.slice(charIndex, charIndex + sequenceLength).join("").length;
+    while (unitIndex < sequenceEnd) {
+      covered.add(unitIndex);
+      unitIndex += 1;
+    }
+    charIndex += sequenceLength;
   }
   return covered;
 }

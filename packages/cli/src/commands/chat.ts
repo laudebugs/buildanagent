@@ -36,8 +36,8 @@ async function offerUnlocks(
 
 /**
  * Asks about each request the turn waits on and follows the resumes until the turn no longer waits. It also stops when
- * input ends, when the person leaves a tool locked, and when no answer of ours is left for a turn to settle, such as one
- * another process settled first.
+ * input ends, when the person leaves a tool locked, and when no answer of ours is left for a turn to settle, such as
+ * one another process settled first.
  */
 export async function settle(
   io: CliIo,
@@ -64,7 +64,9 @@ export async function settle(
   return result;
 }
 
-/** Settles a turn and reports how it ended. Resolves `false` when it still waits for an answer, so no turn can follow. */
+/**
+ * Settles a turn and reports how it ended. Resolves `false` when it still waits for an answer, so no turn can follow.
+ */
 async function settleAndReport(context: CommandContext, live: Live, first: TurnResultSummary): Promise<boolean> {
   const result = await settle(context.io, live.watch, first, live.host);
   reportSettled(live, result);

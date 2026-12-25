@@ -1,5 +1,5 @@
-// The card of a request over the protocol: a client that may see the session gets it with the request, so it can show the
-// person the details without reading the session's log.
+// The card of a request over the protocol: a client that may see the session gets it with the request, so it can show
+// the person the details without reading the session's log.
 import assert from "node:assert/strict";
 import { inProcessTransport } from "@buildanagent/harness/server";
 import type { ServerMessage, ServerRequest } from "@buildanagent/protocol";

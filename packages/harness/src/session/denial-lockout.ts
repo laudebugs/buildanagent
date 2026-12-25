@@ -1,7 +1,7 @@
 /**
- * The denial lockout: once a person has denied one case several times in a row, no more answers to it are taken until an
- * owner unlocks it, so an agent can't wear a person down by asking again. The count is read from the session's log each
- * time and kept nowhere else, so it is the same after a restart and in every process.
+ * The denial lockout: once a person has denied one case several times in a row, no more answers to it are taken until
+ * an owner unlocks it, so an agent can't wear a person down by asking again. The count is read from the session's log
+ * each time and kept nowhere else, so it is the same after a restart and in every process.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
 import type { Clock } from "@buildanagent/sdk/testing";
@@ -53,16 +53,21 @@ export interface DenialUnlock {
 export interface LockedAnswer {
   /** The request the answer was for. It still waits. */
   readonly requestId: string;
-  /** The locked case, as `unlockDenialLockout()` takes it: the tool's canonical name, unless `denialCaseId` names cases. */
+  /**
+   * The locked case, as `unlockDenialLockout()` takes it: the tool's canonical name, unless `denialCaseId` names cases.
+   */
   readonly caseId: string;
   /** Why the answer was not applied: a person denied the case too many times in a row. */
   readonly code: "APPROVAL_DENIAL_FLOOD";
 }
 
-/** The answers among `requestIds` that a lock refuses, in the order given. `locked` holds each locked request's case. */
-export function lockedAnswers(locked: ReadonlyMap<string, string>, requestIds: readonly string[]): LockedAnswer[] {
+/** The answers among `requestIds` that a lock refuses, in the order given. */
+export function lockedAnswers(
+  caseByLockedRequest: ReadonlyMap<string, string>,
+  requestIds: readonly string[],
+): LockedAnswer[] {
   return requestIds.flatMap((requestId) => {
-    const caseId = locked.get(requestId);
+    const caseId = caseByLockedRequest.get(requestId);
     return caseId === undefined ? [] : [{ requestId, caseId, code: "APPROVAL_DENIAL_FLOOD" }];
   });
 }
@@ -88,8 +93,8 @@ class GroupedAnswers {
     this.#counted.clear();
   }
 
-  /** Whether `entry` belongs to an answer already seen for the same case. */
-  isRepeat(entry: ApprovalResolved, caseId: string): boolean {
+  /** Records `entry` as seen, and says whether it belongs to an answer already seen for the same case. */
+  recordAndCheckRepeat(entry: ApprovalResolved, caseId: string): boolean {
     // One `resolve()` answers a request once, so a second answer to it is from a later one.
     if (this.#requests.has(entry.resolution.requestId)) this.end();
     this.#requests.add(entry.resolution.requestId);
@@ -112,16 +117,17 @@ function consecutiveDenials(
   const denials = new Map<string, number>();
   const caseOfRequest = new Map<string, string>();
   const grouped = new GroupedAnswers();
-  const answer = (entry: ApprovalResolved) => {
+  const countAnswer = (entry: ApprovalResolved) => {
     const caseId = caseOfRequest.get(entry.resolution.requestId);
     if (caseId === undefined || entry.resolution.by === POLICY_APPROVER || !("decision" in entry.resolution)) return;
-    const isRepeat = grouped.isRepeat(entry, caseId);
+    // An allow is recorded too, because it also tells where one `resolve()` ends and the next begins.
+    const isRepeat = grouped.recordAndCheckRepeat(entry, caseId);
     if (entry.resolution.decision === "allow") denials.delete(caseId);
     else if (!isRepeat) denials.set(caseId, (denials.get(caseId) ?? 0) + 1);
   };
   for (const entry of path) {
     if (entry.type === "approval_resolved") {
-      answer(entry);
+      countAnswer(entry);
       continue;
     }
     grouped.end();
@@ -159,12 +165,12 @@ export function denialLockout(registry: ToolRegistry, options: DenialLockoutOpti
   return {
     lockedRequests(path, waiting) {
       const denials = consecutiveDenials(path, caseOf);
-      const locked = new Map<string, string>();
+      const caseByLockedRequest = new Map<string, string>();
       for (const pending of waiting) {
         const caseId = caseOf(pending);
-        if ((denials.get(caseId) ?? 0) >= limit) locked.set(pending.request.id, caseId);
+        if ((denials.get(caseId) ?? 0) >= limit) caseByLockedRequest.set(pending.request.id, caseId);
       }
-      return locked;
+      return caseByLockedRequest;
     },
     checkUnlock({ caseId, by }) {
       if (typeof by !== "string" || by === "" || !owners.has(by)) {

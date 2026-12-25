@@ -128,10 +128,10 @@ export interface ConnectOptions {
    */
   readonly identity?: ConnectionIdentity;
   /**
-   * Lets a connection without an identity send `approval/unlock`, as this owner id. Whoever holds the connection can then
-   * unlock a tool, so set it only where that is the owner. It changes nothing else: the connection stays bound to no
-   * user, and `by` is still passed on as the client sent it. The id must also be in the `lockoutOwners` of the approvals.
-   * An empty id, or one given beside `identity`, throws a `HarnessError`, code `invalid_transport_options`.
+   * Lets a connection without an identity send `approval/unlock`, as this owner id. Whoever holds the connection can
+   * then unlock a tool, so set it only where that is the owner. It changes nothing else: the connection stays bound to
+   * no user, and `by` is still passed on as the client sent it. The id must also be in the `lockoutOwners` of the
+   * approvals. An empty id, or one given beside `identity`, throws a `HarnessError`, code `invalid_transport_options`.
    */
   readonly unlockAs?: string;
   /**
@@ -330,7 +330,10 @@ function boundResolution(resolution: Resolution, identity: ConnectionIdentity | 
   return resolution.by === identity.userId ? resolution : undefined;
 }
 
-/** Why an answer is refused whole, or `undefined` when it is not. `bound` is `answer` without the parts that name another user. */
+/**
+ * Why an answer is refused whole, or `undefined` when it is not. `bound` is `answer` without the parts that name
+ * another user.
+ */
 function refusalOf(answer: readonly Resolution[], bound: readonly Resolution[]): RpcError | undefined {
   if (bound.length < answer.length) {
     return {
@@ -860,7 +863,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
           },
       {
         session,
-        pending: request,
+        signedRequest: request,
         answer: (answer) => this.#answer(connection, session, waiting, answer),
         // A request for a person lives in the log, so a lost connection loses nothing: the next client is asked.
         lost: () => undefined,
@@ -875,7 +878,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   async #armFor(
     connection: ServerConnection,
     session: string,
-    isAsked: (requestId: string) => boolean = () => true,
+    shouldAsk: (requestId: string) => boolean = () => true,
   ): Promise<void> {
     const opened = this.#opened.get(session);
     if (opened === undefined) return;
@@ -892,7 +895,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
       // Answers kept changing for every read: ask nothing now, since the next resume asks again.
       if (read === ARM_READS - 1) return;
     }
-    for (const pending of waiting) if (isAsked(pending.request.id)) this.#ask(connection, session, pending);
+    for (const pending of waiting) if (shouldAsk(pending.request.id)) this.#ask(connection, session, pending);
   }
 
   async #waiting(session: string): Promise<PendingApproval[]> {
@@ -924,7 +927,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     // A request someone else has answered meanwhile is no longer asked here, so its part of the answer is dropped, as a
     // late answer to it alone would be.
     const current = given?.filter(
-      ({ requestId }) => requestId === request.id || connection.pending(requestId)?.session === session,
+      ({ requestId }) => requestId === request.id || connection.askedAbout(requestId)?.session === session,
     );
     if (current === undefined || !this.#mayShareAnswer(connection, request, current)) {
       this.#ask(connection, session, waiting);
@@ -948,8 +951,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   }
 
   /**
-   * Whether one answer may cover every request it names: the calls and their cards are the same, and their tool allows a
-   * grouped answer.
+   * Whether one answer may cover every request it names: the calls and their cards are the same, and their tool allows
+   * a grouped answer.
    */
   #mayShareAnswer(
     connection: ServerConnection,
@@ -961,7 +964,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     return (
       allows(reuse, "group") &&
       resolutions.every(({ requestId }) => {
-        const other = requestId === request.id ? request : connection.pending(requestId)?.pending;
+        const other = requestId === request.id ? request : connection.askedAbout(requestId)?.signedRequest;
         return (
           other?.kind === request.kind &&
           other.tool === request.tool &&
@@ -1054,7 +1057,9 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     this.#pump(session);
   }
 
-  /** Applies `resolutions`, the part of `answers` whose requests still wait, as one answer when a client grouped them. */
+  /**
+   * Applies `resolutions`, the part of `answers` whose requests still wait, as one answer when a client grouped them.
+   */
   #applyAnswers(
     handle: Session,
     session: string,
@@ -1071,8 +1076,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
 
   /**
    * The answered requests whose answers the resume did not write: every one when it never started, and those a denial
-   * lockout refused when it ran to its end. When it failed on the way, its result may be lost, so the log says: an answer
-   * it applied has an entry written since `seqBefore`.
+   * lockout refused when it ran to its end. When it failed on the way, its result may be lost, so the log says: an
+   * answer it applied has an entry written since `seqBefore`.
    */
   async #unapplied(
     session: string,
@@ -1111,10 +1116,14 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     unapplied: readonly string[],
   ): void {
     if (summary === undefined || this.#closed) return;
-    const isApplied = summary.error === undefined;
-    const spent = new Set(unapplied.filter((id) => !this.#countReask(opened, id)));
-    const again = isApplied ? (id: string) => !spent.has(id) : (id: string) => unapplied.includes(id) && !spent.has(id);
-    for (const connection of this.#watchers(session)) void this.#armFor(connection, session, again);
+    const spent = new Set<string>();
+    for (const id of unapplied) if (!this.#countReask(opened, id)) spent.add(id);
+    const didResume = summary.error === undefined;
+    const shouldAsk = (id: string) => {
+      if (spent.has(id)) return false;
+      return didResume || unapplied.includes(id);
+    };
+    for (const connection of this.#watchers(session)) void this.#armFor(connection, session, shouldAsk);
   }
 
   /** Tells every client that watches the session which cases are locked, and which answers were not applied for it. */

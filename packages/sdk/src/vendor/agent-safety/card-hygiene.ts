@@ -63,15 +63,16 @@ const USERINFO = /^[^:]*:[\\/]*[^\\/?#]*@/;
 
 // Control characters, line and paragraph separators, lone surrogates, and every character Unicode says to draw as
 // nothing, which takes in the bidi controls, zero-width characters and tag characters. BLANK adds the ones that show
-// nothing, or a wide blank, though Unicode does not list them as ignorable: the interlinear annotation marks, the object
-// replacement character, the blank braille pattern, the two blank hieroglyphs and the musical null notehead.
+// nothing, or a wide blank, though Unicode does not list them as ignorable: the interlinear annotation marks, the
+// object replacement character, the blank braille pattern, the two blank hieroglyphs and the musical null notehead.
 const BLANK = String.raw`\uFFF9-\uFFFC\u2800\u{13441}\u{13442}\u{1D159}`;
 const UNSAFE = new RegExp(
   String.raw`[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}${BLANK}]`,
   "u",
 );
 
-// A space at either end, or two in a row, can push the real amount out of sight. `\p{Zs}` takes in every width of space.
+// A space at either end, or two in a row, can push the real amount out of sight. `\p{Zs}` takes in every width of
+// space.
 const PADDING = /^\p{Zs}|\p{Zs}$|\p{Zs}{2}/u;
 
 // Longer text can push the real amount out of sight. An address needs more room than a name.
@@ -92,11 +93,11 @@ function nameOf(codePoint: number): string {
  * character's code point, and never repeats the text.
  *
  * Some invisible characters have honest uses. U+200C and U+200D pass where RFC 5892's CONTEXTJ rules allow them, as in
- * Persian and Hindi words. The ones an emoji is made of pass inside an emoji sequence that Unicode 17 lists, such as the
- * red heart. Anywhere else they are refused.
+ * Persian and Hindi words. The ones an emoji is made of pass inside an emoji sequence that Unicode 17 lists, such as
+ * the red heart. Anywhere else they are refused.
  *
- * It then throws code `unsafe_card_padding` for a space at the start or the end and for two spaces in a row, whatever
- * their width, because padding can push the real amount out of sight.
+ * Text whose every character passes still throws, with code `unsafe_card_padding`, for a space at the start or the end
+ * and for two spaces in a row, whatever their width, because padding can push the real amount out of sight.
  */
 export function assertSafeCardText(text: string, field: string): void {
   if (typeof text !== "string") throw invalid(`${field} must be a string`);
@@ -184,7 +185,8 @@ function codedUrl(written: string): string {
   return url.href;
 }
 
-function checkFormats(fields: ReadonlyMap<string, string>): void {
+/** Checks what the text of the fields can't show one by one: required ones, pairs and the form of each value. */
+function checkFields(fields: ReadonlyMap<string, string>): void {
   const amount = fields.get("amount");
   const currency = fields.get("currency");
   const artifactSha256 = fields.get("artifactSha256");
@@ -204,19 +206,21 @@ function checkFormats(fields: ReadonlyMap<string, string>): void {
  * else, so a summary written by a model has nowhere to go. It adds `codedTargetUrl`, which a caller can't supply.
  *
  * Throws a `SafetyError`: `unsafe_card_text` or `unsafe_card_padding` for text `assertSafeCardText()` refuses, and
- * `invalid_card` for a missing `action` or `merchantOrTarget`, an unknown key, a symbol, a getter, an inherited property,
- * a value of the wrong form, a field over 200 characters or an address over 2,048.
+ * `invalid_card` for a missing `action` or `merchantOrTarget`, an unknown key, a symbol, a getter, an inherited
+ * property, a value of the wrong form, a field over 200 characters or an address over 2,048.
  */
 export function buildCanonicalApprovalCard(fields: ApprovalCardFields): CanonicalApprovalCard {
   const given = readClosed(fields, FIELDS);
-  checkFormats(given);
+  checkFields(given);
   const targetUrl = given.get("targetUrl");
   const coded = targetUrl === undefined ? {} : { [CODED_FIELD]: codedUrl(targetUrl) };
-  // checkFormats() made sure that both required fields are there.
+  // checkFields() made sure that both required fields are there.
   return Object.freeze({ ...(Object.fromEntries(given) as unknown as ApprovalCardFields), ...coded });
 }
 
-/** The amount without the zeros that change nothing, so `49.90` and `49.9` are one amount, and so are `49.00` and `49`. */
+/**
+ * The amount without the zeros that change nothing, so `49.90` and `49.9` are one amount, and so are `49.00` and `49`.
+ */
 function shortestAmount(amount: string): string {
   if (!amount.includes(".")) return amount;
   let end = amount.length;

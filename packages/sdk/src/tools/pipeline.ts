@@ -462,9 +462,9 @@ function start(
  * Runs the calls of one step. Each call is checked and gated one at a time, in model order, before any call executes.
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
  * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
- * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before it is in. A call the gate
- * paused gets no result and is left out; each one reaches `ctx.onPause`, in model order, once every call is gated. A
- * call its last check held is left out too.
+ * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
+ * it is in. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order, once
+ * every call is gated. A call its last check held is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and

@@ -16,7 +16,7 @@
  */
 import type { AssistantMessage, Message, ModelContext, ModelRef, Usage } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
-import { type ApprovalCardBuilder, cardFor, changedCard, needsCardCheck } from "./approval-cards.js";
+import { type ApprovalCardBuilder, cardFor, needsCardCheck, rebuiltCardRejection } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
@@ -150,9 +150,10 @@ const SAFETY_CODES: readonly string[] = [
 ] satisfies readonly SafetyErrorCode[];
 
 /**
- * Why a card could not be built or a pause could not be signed, as reports may show it: one of the safety package's error codes, or the fixed word
- * `other`. A custom signer's own text is never passed on, because nothing stops it from quoting key material, and that holds
- * for a `code` too: any object can carry the safety error's marker, so only a known code is trusted.
+ * Why a card could not be built or a pause could not be signed, as reports may show it: one of the safety package's
+ * error codes, or the fixed word `other`. A custom signer's own text is never passed on, because nothing stops it from
+ * quoting key material, and that holds for a `code` too: any object can carry the safety error's marker, so only a
+ * known code is trusted.
  */
 function reportedCause(error: unknown, other: "signer_failed" | "card_failed"): string {
   return isSafetyError(error) && SAFETY_CODES.includes(error.code) ? error.code : other;
@@ -426,7 +427,7 @@ export class HookRunner {
       if (!needsCardCheck(request, this.#setup)) return allowed;
       // Every call of the step is answered before any runs, so the card is checked when this call's turn comes.
       const beforeRun = async () => {
-        const changed = await changedCard(request, resolution, pendingCall, this.#setup);
+        const changed = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
         if (changed === undefined) return undefined;
         return refuse(APPROVALS.unverified, `the approval was refused (${changed})`);
       };
@@ -461,8 +462,8 @@ export class HookRunner {
   }
 
   /**
-   * Denies a call whose card could not be built, without asking anyone. The function's own error goes to observers only:
-   * it is the caller's text, and the model must not read it.
+   * Denies a call whose card could not be built, without asking anyone. The function's own error goes to observers
+   * only: it is the caller's text, and the model must not read it.
    */
   #cardFailed(tool: string, error: unknown): GateOutcome {
     this.#setup.send({ type: "hook_error", hook: "approvalCard", error: messageOf(error) });

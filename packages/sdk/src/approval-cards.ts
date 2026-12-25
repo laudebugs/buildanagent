@@ -27,17 +27,17 @@ export interface ApprovalCardCall {
 }
 
 /**
- * Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package. It may return
- * `undefined` for a call that needs no card, whose request then goes out without one. Return a card for every tool that
- * spends or sends something, because only a card ties the approval to what the person saw.
+ * Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package. It may
+ * return `undefined` for a call that needs no card, whose request then goes out without one. Return a card for every
+ * tool that spends or sends something, because only a card ties the approval to what the person saw.
  */
 export type ApprovalCardBuilder = (call: ApprovalCardCall) => MaybePromise<CanonicalApprovalCard | undefined>;
 
 /**
- * The card `build` gives for `call`, or `undefined` when it gives none. The function gets a copy, so it can't change the
- * input the run signs or runs. The card returned is a frozen copy that the safety package built, never the function's own
- * object, so what is shown and stored is what is signed. Throws what the function throws, and a `SafetyError` for a card
- * the safety package would not have built.
+ * The card `build` gives for `call`, or `undefined` when it gives none. The function gets a copy, so it can't change
+ * the input the run signs or runs. The card returned is a frozen copy that the safety package built, never the
+ * function's own object, so what is shown and stored is what is signed. Throws what the function throws, and a
+ * `SafetyError` for a card the safety package would not have built.
  */
 export async function cardFor(
   build: ApprovalCardBuilder,
@@ -58,7 +58,10 @@ export interface ApprovalCheck {
   send(body: AgentEventBody): void;
 }
 
-/** Whether an approved call needs `changedCard()` before it runs: its request signs a card, or the run builds cards. */
+/**
+ * Whether an approved call needs `rebuiltCardRejection()` before it runs: its request signs a card, or the run builds
+ * cards.
+ */
 export function needsCardCheck(request: SignedPendingRequest, ctx: ApprovalCheck): boolean {
   return ctx.approvalCard !== undefined || request.cardHash !== undefined;
 }
@@ -68,7 +71,7 @@ export function needsCardCheck(request: SignedPendingRequest, ctx: ApprovalCheck
  * while the person decides. Only an approval needs it: a denied call never runs. A request without a card, in a run
  * without an `approvalCard` function, has nothing to check.
  */
-export async function changedCard(
+export async function rebuiltCardRejection(
   request: SignedPendingRequest,
   resolution: Resolution,
   call: PendingCall,
@@ -83,12 +86,12 @@ export async function changedCard(
     ctx.send({ type: "hook_error", hook: "approvalCard", error: message });
     return "card_mismatch";
   }
-  // With no card now, `failedCheck()` refuses a request that was signed with one.
-  return failedCheck(request, resolution, call, current, ctx);
+  // With no card now, `rejectionCause()` refuses a request that was signed with one.
+  return rejectionCause(request, resolution, call, current, ctx);
 }
 
 /** Why the request or its resolution failed `verifyResolution()`, or `undefined` when both passed. */
-export async function failedCheck(
+export async function rejectionCause(
   request: SignedPendingRequest,
   resolution: Resolution,
   call: PendingCall,

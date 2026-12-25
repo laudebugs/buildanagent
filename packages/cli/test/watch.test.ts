@@ -119,7 +119,7 @@ test("settle offers the unlock for a refused answer whose request the server has
   const watch = new SessionWatch(server.client, SESSION, () => undefined);
   server.send(asked("sr-1", "rA"));
   watch.answer([...watch.asked.values()], { decision: "allow" });
-  const refused = [{ requestId: "rA", tool: "refund", caseId: "refund", code: "APPROVAL_DENIAL_FLOOD" as const }];
+  const refused = [{ requestId: "rA", caseId: "refund", code: "APPROVAL_DENIAL_FLOOD" as const }];
   const unlocked: string[] = [];
   const host: typeof UNLOCKED = {
     ...UNLOCKED,

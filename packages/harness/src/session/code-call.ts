@@ -196,7 +196,7 @@ async function deny(io: Io, call: CodeCallEntry, reason: string, error?: unknown
     callId: call.callId,
     tool: call.tool,
     ...notRun(reason),
-    ...(error === undefined ? {} : { details: { error: error instanceof Error ? error.message : String(error) } }),
+    ...(error === undefined ? {} : { details: { error: describe(error) } }),
   });
   return { status: "denied", callId: call.callId, reason, entryId: entry.id };
 }

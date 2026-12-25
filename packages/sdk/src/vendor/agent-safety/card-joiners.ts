@@ -1,6 +1,6 @@
 /**
- * Where a card may hold the two joiners, U+200C (ZWNJ) and U+200D (ZWJ). They are invisible, so they can hide in a word,
- * yet Persian and several Indian scripts need them for correct spelling. A joiner is accepted in the contexts of
+ * Where a card may hold the two joiners, U+200C (ZWNJ) and U+200D (ZWJ). They are invisible, so they can hide in a
+ * word, yet Persian and several Indian scripts need them for correct spelling. A joiner is accepted in the contexts of
  * RFC 5892, Appendix A.1 and A.2 (the IDNA CONTEXTJ rules). card-emoji.ts accepts the joiners inside emoji.
  */
 
@@ -55,9 +55,9 @@ function nearestSolid(chars: readonly string[], index: number, step: 1 | -1): st
 }
 
 /**
- * Whether the character at `index` is a joiner that the CONTEXTJ rules of RFC 5892 allow there. It looks no further than
- * the nearest characters that aren't transparent. A joiner is not transparent itself, so the marks between two joiners
- * are read at most twice, and checking every character of a text takes time in proportion to its length.
+ * Whether the character at `index` is a joiner that the CONTEXTJ rules of RFC 5892 allow there. It looks no further
+ * than the nearest characters that aren't transparent. A joiner is not transparent itself, so the marks between two
+ * joiners are read at most twice, and checking every character of a text takes time in proportion to its length.
  */
 export function isJoinerInContext(chars: readonly string[], index: number): boolean {
   const codePoint = chars[index]?.codePointAt(0);
