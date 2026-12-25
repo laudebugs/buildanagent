@@ -117,9 +117,9 @@ interface UrlPattern {
   readonly scheme: string;
   readonly host: HostPattern;
   /** The path and query as written, which an allow pattern compares. */
-  readonly rest: string;
-  /** The path and query as each of `DECODERS` reads them, in that order, which a restriction compares too. */
-  readonly readings: readonly string[];
+  readonly rest: Wildcard;
+  /** The path and query as each of `SERVERS` reads them, in that order, which a restriction compares. */
+  readonly readings: readonly Wildcard[];
 }
 
 // The scheme, the host up to the first character that could end it, and everything after.
@@ -132,33 +132,64 @@ function parseUrlPattern(text: string): UrlPattern | undefined {
   // The path goes through the URL parser too, so a pattern and a URL are encoded alike. It leaves `*` as it is.
   const parsed = parseUrl(`https://pattern.invalid${rest}`);
   if (host === undefined || parsed === undefined) return undefined;
+  const [path, query] = [decodeUnreserved(parsed.pathname), decodeUnreserved(parsed.search)];
   return {
     scheme: scheme.toLowerCase(),
     host,
-    rest: decodeUnreserved(parsed.pathname + parsed.search),
-    readings: DECODERS.map((decode) => routed(decode(parsed.pathname)) + decodedQuery(parsed.search, decode)),
+    rest: wildcardOf(path, query),
+    readings: SERVERS.map((server) => wildcardOf(server.route(server.decode(path)), server.decodeQuery(query))),
   };
 }
 
+/** The text of a pattern between two stars, as written and with the letter case of its path folded. */
+interface Piece {
+  readonly written: string;
+  readonly folded: string;
+}
+type Wildcard = readonly Piece[];
+
+/** Makes letters that differ only in case the same. Each is folded alone, so its neighbours never change the result. */
+const foldCase = (text: string): string => Array.from(text, (char) => char.toUpperCase().toLowerCase()).join("");
+
+function wildcardOf(path: string, query: string): Wildcard {
+  const folded = (foldCase(path) + query).split("*");
+  return (path + query).split("*").map((written, index) => ({ written, folded: folded[index] as string }));
+}
+
 /**
- * Whether `text` matches `pattern`, where `*` is any run of characters. Each piece between two stars is taken at the
- * first place it fits after the one before it, and never tried again, so for a given pattern the time grows linearly
- * with the text.
+ * Whether `text` matches the pattern, where a star is any run of characters. A piece that starts within the first
+ * `foldedLength` characters is compared with its case folded, as those characters are, and any other as written.
+ *
+ * Each piece is taken at the first place it fits after the one before it, and never tried again, so for a given pattern
+ * the time grows linearly with the text.
  */
-export function wildcardMatches(pattern: string, text: string): boolean {
-  const pieces = pattern.split("*");
-  const first = pieces[0] as string;
-  if (pieces.length === 1) return text === pattern;
-  const last = pieces.at(-1) as string;
-  if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
-  const end = text.length - last.length;
-  let from = first.length;
-  for (const piece of pieces.slice(1, -1)) {
-    const found = text.indexOf(piece, from);
-    if (found < 0 || found + piece.length > end) return false;
-    from = found + piece.length;
+function wildcardMatches(pattern: Wildcard, text: string, foldedLength = 0): boolean {
+  const [first, last] = [pattern[0] as Piece, pattern.at(-1) as Piece];
+  const start = foldedLength > 0 ? first.folded : first.written;
+  if (pattern.length === 1) return text === start;
+  if (!text.startsWith(start)) return false;
+  let from = start.length;
+  for (const piece of pattern.slice(1, -1)) {
+    const end = endOfPiece(piece, text, from, foldedLength);
+    if (end === undefined) return false;
+    from = end;
   }
-  return true;
+  const foldedStart = text.length - last.folded.length;
+  const writtenStart = text.length - last.written.length;
+  return (
+    (foldedStart >= from && foldedStart < foldedLength && text.endsWith(last.folded)) ||
+    (writtenStart >= from && text.endsWith(last.written))
+  );
+}
+
+/** Where the first place that holds the piece ends, at `from` or later. */
+function endOfPiece(piece: Piece, text: string, from: number, foldedLength: number): number | undefined {
+  if (from < foldedLength) {
+    const found = text.indexOf(piece.folded, from);
+    if (found >= 0 && found < foldedLength) return found + piece.folded.length;
+  }
+  const found = text.indexOf(piece.written, from);
+  return found < 0 ? undefined : found + piece.written.length;
 }
 
 /**
@@ -205,18 +236,15 @@ function decodeFully(text: string): string {
   return decodeOnce(read.join(""));
 }
 
-/** The ways a server may decode an address. A restriction compares its pattern and the address under each of them. */
-const DECODERS: readonly ((text: string) => string)[] = [decodeWithinSegments, decodeOnce, decodeFully];
+/** Drops what follows a `;` in a segment, as a server does that takes it for a parameter of the segment. */
+const withoutParameters = (path: string): string => path.replace(/;[^\\/]*/g, "");
 
-/** A `+` in a query may mean a space, so a restriction takes the two for one. */
-const decodedQuery = (query: string, decode: (text: string) => string): string => decode(query).replaceAll("+", " ");
-
-/** Drops what follows a `;` in a dot segment, as a server does that takes it for a parameter of the segment. */
-const withoutDotParameters = (segment: string): string => /^\.{1,2}(?=;)/.exec(segment)?.[0] ?? segment;
+/** The same for `.` and `..` alone, as a server does that keeps the parameters of other segments. */
+const withoutDotParameters = (path: string): string => path.replace(/(^|[\\/])(\.{1,2});[^\\/]*/g, "$1$2");
 
 /** A path as a server routes it: `.` and `..` resolved, one slash between segments, and a slash at the end kept. */
-function routed(path: string, readSegment = (segment: string): string => segment): string {
-  const segments = path.split(/[\\/]+/).map(readSegment);
+function routed(path: string): string {
+  const segments = path.split(/[\\/]+/);
   const kept: string[] = [];
   for (const segment of segments) {
     if (segment === "..") kept.pop();
@@ -226,14 +254,51 @@ function routed(path: string, readSegment = (segment: string): string => segment
   return `/${kept.join("/")}${endsInSlash ? "/" : ""}`;
 }
 
-const withoutLastSlash = (path: string): string => (path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path);
+/** How a server reads the path and the query of an address. */
+interface Server {
+  decode(path: string): string;
+  route(path: string): string;
+  decodeQuery(query: string): string;
+}
 
-/** Every text a restriction compares for one decoder: with and without the query, and with and without a last slash. */
-function readingsOf(url: WebUrl, decode: (text: string) => string): Set<string> {
-  const path = decode(url.path);
-  const paths = [routed(path), routed(path, withoutDotParameters)];
-  const query = decodedQuery(url.query, decode);
-  return new Set([...paths, ...paths.map(withoutLastSlash)].flatMap((each) => [each, each + query]));
+const serverThat = (decode: (text: string) => string): Server => ({
+  decode,
+  route: routed,
+  // A `+` in a query may mean a space, so the two are taken for one.
+  decodeQuery: (query) => decode(query).replaceAll("+", " "),
+});
+
+const asWritten = (text: string): string => text;
+
+/** The ways a server may read an address. A restriction compares its pattern and the address under each of them. */
+const SERVERS: readonly Server[] = [
+  // Nothing is decoded or routed here, because a `*` may stand for text that another server would resolve away.
+  { decode: asWritten, route: asWritten, decodeQuery: asWritten },
+  serverThat(decodeWithinSegments),
+  serverThat(decodeOnce),
+  serverThat(decodeFully),
+];
+
+/** The path, and the path without its slash at the end or with one, because many servers show one page for both. */
+function withEitherEnd(path: string): string[] {
+  if (path === "/") return [path];
+  return [path, path.endsWith("/") ? path.slice(0, -1) : `${path}/`];
+}
+
+/** Every path that a restriction compares for one server. */
+function pathsOf(path: string, { decode, route }: Server): Set<string> {
+  // Some servers drop the parameters before they decode, so an encoded slash in a parameter goes with it.
+  const decoded = [decode(path), decode(withoutParameters(path))];
+  const readings = decoded.flatMap((text) => [text, withoutDotParameters(text), withoutParameters(text)]);
+  return new Set(readings.flatMap((text) => withEitherEnd(route(text))));
+}
+
+/** Whether the pattern matches the path and query, or the path alone, in any letter case of the path. */
+function restrictionHits(pattern: Wildcard, path: string, query: string): boolean {
+  const folded = foldCase(path);
+  return [query, ""].some(
+    (each) => wildcardMatches(pattern, path + each) || wildcardMatches(pattern, folded + each, folded.length),
+  );
 }
 
 /** Whether servers agree on what the path means. Some decode twice, and some take `..;` for `..`. */
@@ -244,13 +309,12 @@ function hasOneReading(path: string): boolean {
 
 function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor): boolean {
   if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
-  const whole = url.path + url.query;
-  if (use === "permit") return hasOneReading(url.path) && wildcardMatches(pattern.rest, whole);
-  // As written first, because a `*` may stand for text that a server would decode or resolve away.
-  if ([whole, url.path].some((text) => wildcardMatches(pattern.rest, text))) return true;
-  return DECODERS.some((decode, index) =>
-    [...readingsOf(url, decode)].some((text) => wildcardMatches(pattern.readings[index] as string, text)),
-  );
+  if (use === "permit") return hasOneReading(url.path) && wildcardMatches(pattern.rest, url.path + url.query);
+  return SERVERS.some((server, index) => {
+    const query = server.decodeQuery(url.query);
+    const reading = pattern.readings[index] as Wildcard;
+    return [...pathsOf(url.path, server)].some((path) => restrictionHits(reading, path, query));
+  });
 }
 
 /** True for a rule that names a host, a URL, a method or a partition. */

@@ -45,8 +45,9 @@ export interface Rule {
    * and the query. It never matches a path that servers read in different ways: one with an encoded slash, with a
    * segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once it is decoded.
    *
-   * A deny or ask pattern for `http` or `https` covers both. It matches with the query left out, and however the path
-   * is encoded, with repeated slashes, dot segments or a slash at the end.
+   * A deny or ask pattern for `http` or `https` covers both. It matches with the query left out, in any letter case of
+   * the path, and however the path is encoded, with repeated slashes, dot segments or a `;x` after a segment name. A
+   * slash at the end makes no difference, so `/admin/*` also covers `/admin`. The letter case of a query counts.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */

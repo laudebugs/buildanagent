@@ -104,6 +104,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | The same call id with another input, message, session or branch | A count of its own |
 | Lease requires `requireCheckPass: ["no-fake-sale-30d"]` without verifier verdict | Lease cannot approve without `YES` verdicts; the remaining rules and the mode decide |
 | Deny pattern `/admin/*` and `//admin/`, `/x/../admin/`, `/x%2f..%2fadmin/` or `/x/..;/admin/` | Denied |
+| Deny pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Denied; `/administrator` is not |
+| Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
 | A list of URLs with a hole in it | The hole is an unknown URL |
 | A rule with an empty list of hosts, URL patterns or methods | `PermissionConfigError` when the pipeline is created |
@@ -216,6 +218,20 @@ pnpm test
 44. An allow pattern never matches a path with a segment that starts with `..;`, or one that still holds an encoded dot, slash or percent sign after one decode. Deny and ask patterns catch those readings.
 45. A lease that holds a value JSON can't store is ignored, so the remaining rules and the mode decide.
 46. `fileLeaseStore()` accepts a folder owned by root or by the user who runs the harness, and refuses any other owner's. Neither may be writable by others.
+47. A deny or ask pattern also matches the address with every `;` and what follows it removed from its path segments. The address as written still counts too.
+48. A deny or ask pattern matches the path in any letter case.
+49. For a deny or ask pattern, a slash at the end of the path makes no difference: `/admin/*` and `/admin/` cover `/admin`, and `/admin` covers `/admin/`. An allow pattern gains nothing from decisions 47 to 49.
+50. A lease that declines a call while it is being revoked leaves the call to the remaining rules, even if another lease would approve it.
+
+### Choices that await the owner
+
+The code makes these choices, and the owner has not been asked about them yet:
+
+- In a deny or ask pattern, a `+` in a query equals a space.
+- In a deny or ask pattern, an encoded `%2A` also acts as a `*`.
+- The order of query parameters matters to every pattern.
+- A changed lease whose `tools` can't be read, but whose `denyTools` and hosts can, counts as changed and not as malformed.
+- `@buildanagent/agent-safety` exports `parseHostPattern()`, `canonicalHost()`, `parseHttpMethod()` and the type `HostPattern`.
 
 ### How a call is recognised
 
@@ -242,7 +258,8 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
-- A deny pattern still distinguishes letter case in a path, the order of query parameters, and a `;x` after a segment name, so `/admin/*` doesn't match `/admin;x/users`. A pattern that ends in a slash doesn't match the address without it.
+- A deny pattern still distinguishes the letter case of a query and the order of its parameters.
+- A deny pattern that names a `;` itself is compared with every parameter in place or with none. So `/a;b/*` doesn't match `/a;b;c/users`.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
 
 ### Checks on this machine

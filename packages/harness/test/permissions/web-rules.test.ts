@@ -177,6 +177,39 @@ test("no respelling of an address escapes a deny or ask pattern", async () => {
     ["/a/*", "//a%2f%252e%252e/pay"],
     // The star stands for nothing here, and no slash is left once a server joins the two.
     ["/a/*/c", "/a//c"],
+    // A server that ignores every parameter after a `;`.
+    ["/admin/*", "/admin;x/users"],
+    ["/admin/*", "/admin;x=1/users"],
+    ["/admin/users", "/admin;x/users;y=2;z"],
+    ["/admin/users", "/admin%3Bx/users"],
+    ["/admin/users", "/admin;x%2fy/users"],
+    ["/shop/admin/users", "/shop%2fadmin;x%2fy/users"],
+    ["/a;b/*", "/a;b/users"],
+    ["/admin;v=1/*", "/x/..;/admin;v=1/users"],
+    // One that ignores the letter case of the path.
+    ["/admin/*", "/Admin/users"],
+    ["/ADMIN/*", "/admin/users"],
+    ["/café*", "/CAF%C3%89"],
+    ["/*/Pay", "/shop/pAY"],
+    ["/ΟΔΟΣ", "/οδος"],
+    ["/api?Action=Pay", "/API?Action=Pay"],
+    ["/api*Action=Pay", "/API?x=1&Action=Pay"],
+    ["/api*Action=Pay*", "/API?x=1&Action=Pay&y"],
+    ["/api*Action*Pay", "/API?x=1&Action=Pay"],
+    // One that shows the same page with a slash at the end and without it.
+    ["/admin/*", "/admin"],
+    ["/admin/*", "/admin?q=1"],
+    ["/admin/", "/admin"],
+    ["/admin", "/admin/"],
+    ["/api/?action=pay", "/api?action=pay"],
+    // All of it at once.
+    ["/admin/*", "//x/%2e%2e/ADMIN;x=1?q=1"],
+    ["/shop/admin/", "/x%2f..%2fShop;v//%41dmin%3by"],
+    ["/a/*/c", "/A//C;x"],
+    // Nothing that matched as written is lost: a second slash, a `+` that a star reaches, and an encoded `?`.
+    ["/*/", "//"],
+    ["/*b+", "/a?x=b+"],
+    ["/a%3FB", "/a?B"],
   ] as const;
   for (const [pattern, path] of rows) {
     const urlPatterns = [`https://s.test${pattern}`];
@@ -194,6 +227,18 @@ test("a deny pattern leaves other addresses alone", async () => {
     ["/api?action=pay*", "/api?action=view"],
     ["/api?action=pay*", "/api"],
     ["/a/b", "/a%2fc"],
+    ["/admin/*", "/Administrator"],
+    ["/admin/*", "/administrator;/admin"],
+    ["/admin/", "/admin/users"],
+    ["/admin;x/*", "/admin/users"],
+    // The letter case of a query still counts, wherever the pattern's star begins.
+    ["/api?action=pay", "/api?action=PAY"],
+    ["/api*action=pay", "/api?action=PAY"],
+    ["/api*ACTION=pay*", "/api?action=pay&x"],
+    ["/api*ACTION*", "/api?action=pay"],
+    ["/api*ACTION=pay", "/api?action=pay"],
+    // The two ends of a pattern can't share text.
+    ["/aba*ba", "/aba"],
   ] as const;
   for (const [pattern, path] of rows) {
     const urlPatterns = [`https://s.test${pattern}`];
@@ -222,30 +267,36 @@ const spelled = (text: string, twice = false) =>
     .join("");
 const ENCODED_DETOURS = ["", "", "/", "./", "x/..%2f", "x%2f..%2f", "x/..;/", "x/%252e%252e/"];
 
-/** A path of random segments, spelled plainly and then with detours. */
+const inAnyCase = (text: string) =>
+  [...text].map((char) => (random(2) === 0 ? char.toUpperCase() : char.toLowerCase())).join("");
+
+/** A path of random segments, spelled plainly and then with detours, parameters and other letter cases. */
 function twoPaths(): [string, string] {
   const segments = oneToThree(word);
   const separator = pick(["/", "//", "%2F"]);
   // After an encoded slash, a plain `../` would take away the segment before it too, so it names another address.
   const detours = separator === "%2F" ? ENCODED_DETOURS : [...ENCODED_DETOURS, "x/../"];
-  return [
-    `/${segments.map((segment) => spelled(segment)).join("/")}`,
-    `/${segments.map((segment) => pick(detours) + spelled(segment, true)).join(separator)}`,
-  ];
+  // A pattern that has a `;` of its own is compared with the parameters in place, so nothing is added to them.
+  const parameters = segments.some((segment) => segment.includes(";")) ? [""] : ["", ";", ";v=1", "%3Bx;y", "%253bx"];
+  const respelled = segments.map((segment) => pick(detours) + spelled(inAnyCase(segment), true) + pick(parameters));
+  return [`/${segments.map((segment) => spelled(segment)).join("/")}`, `/${respelled.join(separator)}`];
 }
 
 /** A pattern, and a URL that the pattern covers however it is respelled. */
 function patternAndUrl(): [string, string] {
   const [path, respelled] = twoPaths();
   const star = pick(["", "*"]);
+  const lastSlash = pick(["", "/"]);
   const origin = `${pick(["http", "https"])}://S.test${respelled}`;
   if (random(2) === 0) {
     const [name, value] = [word(), word()];
     const query = `?${spelled(name, true)}=${spelled(value, true)}`;
-    return [`https://s.test${path}?${spelled(name)}=${spelled(value)}${star}`, origin + pick(["", "/"]) + query];
+    const pattern = `https://s.test${path}${lastSlash}?${spelled(name)}=${spelled(value)}${star}`;
+    return [pattern, origin + pick(["", "/"]) + query];
   }
-  const end = pick(star === "" ? ["", "/"] : ["", "/", "x", "%ff", "/y/z"]);
-  return [`https://s.test${path}${star}`, origin + end + pick(["", "?q=1"])];
+  const below = lastSlash === "/" ? ["/x", "/y/z", "/%ff"] : ["x", "%ff", "/y/z"];
+  const end = pick(["", "/", ...(star === "" ? [] : below)]);
+  return [`https://s.test${path}${lastSlash}${star}`, origin + end + pick(["", "?q=1"])];
 }
 
 test("random respellings of random addresses never escape a deny pattern", async () => {
@@ -275,10 +326,27 @@ test("an allow pattern never matches an address that some servers read as anothe
   }
 });
 
+test("an allow pattern matches neither another letter case, nor a parameter or a last slash it leaves out", async () => {
+  const rows = [
+    ["/admin/*", "/Admin/users"],
+    ["/admin/*", "/admin;x/users"],
+    ["/admin/users", "/admin/users;x"],
+    ["/admin/*", "/admin"],
+    ["/admin/", "/admin"],
+    ["/admin", "/admin/"],
+  ] as const;
+  for (const [pattern, path] of rows) {
+    const urlPatterns = [`https://s.test${pattern}`];
+    assert.equal(await allowRule({ urlPatterns }, visit(`https://s.test${path}`)), ASKED, `${pattern} and ${path}`);
+  }
+});
+
 test("a restriction on a very long address is decided at once", async () => {
   const path = `${"%25".repeat(60_000)}2e/${"../".repeat(20_000)}`;
   const urlPatterns = [`https://www.zara.com/${"*a".repeat(40)}b`];
   assert.equal(await denyRule({ urlPatterns }, visit(`https://www.zara.com/${path}`)), ASKED);
+  const parameters = `${"A;x/".repeat(30_000)}?${"a".repeat(60_000)}`;
+  assert.equal(await denyRule({ urlPatterns }, visit(`https://www.zara.com/${parameters}`)), ASKED);
 });
 
 test("a pattern built to make a backtracking matcher hang is decided at once", async () => {
