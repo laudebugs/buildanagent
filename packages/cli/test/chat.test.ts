@@ -151,6 +151,36 @@ test("calls of one tool with the same input are asked about once, as a group", a
   assert.equal(stderr.match(/Allow\? \[y\/n\]/g)?.length, 1);
 });
 
+test("one no to three identical calls counts as one denial, so the tool stays unlocked", async () => {
+  const ran: unknown[] = [];
+  const term = terminal(["Refund it three times", "n", "n", "y"]);
+  const thrice = (first: number) => ({
+    content: [0, 1, 2].map((index) => callTool(`c${first + index}`, "refund", { order: "o1" })),
+  });
+  const { model, adapter } = scripted([thrice(1), thrice(4), thrice(7), reply("Refunded.")]);
+  assert.equal(await cli(term, fresh(), ["chat"], { model, ...refundTool(ran) }), 0);
+  adapter.assertComplete();
+  assert.equal(ran.length, 3, "two answers of no to six calls leave the third answer in force");
+  const stderr = term.stderr.join("");
+  assert.equal(stderr.match(/3 calls of refund need your approval/g)?.length, 3);
+  assert.doesNotMatch(stderr, /is locked/);
+});
+
+test("a tool that needs an answer of its own for each call is asked about call by call", async () => {
+  const ran: unknown[] = [];
+  const term = terminal(["Refund it twice", "y", "n"]);
+  const { model, adapter } = scripted([
+    { content: [callTool("c1", "refund", { order: "o1" }), callTool("c2", "refund", { order: "o1" })] },
+    reply("One ran."),
+  ]);
+  const { rules } = refundTool(ran);
+  const tools = [{ ...recordingTool("refund", ran), approvalReuse: "none" as const }];
+  assert.equal(await cli(term, fresh(), ["chat"], { model, tools, rules }), 0);
+  adapter.assertComplete();
+  assert.equal(ran.length, 1);
+  assert.equal(term.stderr.join("").match(/refund needs your approval/g)?.length, 2);
+});
+
 test("calls whose commands differ only in spaces are asked about apart, each with its own answer", async () => {
   const ran: unknown[] = [];
   const term = terminal(["Check twice", "y", "n"]);

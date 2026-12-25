@@ -7,6 +7,7 @@ import type { LockedAnswer } from "@buildanagent/harness/session";
 import type { TurnResultSummary } from "@buildanagent/protocol";
 import { askPerson, askToUnlock } from "../ask.js";
 import { CliError } from "../errors.js";
+import type { Host } from "../host.js";
 import type { CliIo } from "../io.js";
 import { type Live, reportSettled, startLive, withLive } from "../live.js";
 import type { Unlocker } from "../lockout.js";
@@ -42,7 +43,7 @@ export async function settle(
   io: CliIo,
   watch: SessionWatch,
   first: TurnResultSummary,
-  lockout: Unlocker,
+  { lockout, allowsSharedAnswer }: Pick<Host, "lockout" | "allowsSharedAnswer">,
 ): Promise<TurnResultSummary> {
   let result = first;
   const refused: LockedAnswer[] = [];
@@ -58,14 +59,14 @@ export async function settle(
       continue;
     }
     if (refused.length > 0 && !(await offerUnlocks(io, watch, lockout, refused.splice(0)))) return result;
-    if (watch.asked.size === 0 || !(await askPerson(io, watch))) return result;
+    if (watch.asked.size === 0 || !(await askPerson(io, watch, allowsSharedAnswer))) return result;
   }
   return result;
 }
 
 /** Settles a turn and reports how it ended. Resolves `false` when it still waits for an answer, so no turn can follow. */
 async function settleAndReport(context: CommandContext, live: Live, first: TurnResultSummary): Promise<boolean> {
-  const result = await settle(context.io, live.watch, first, live.host.lockout);
+  const result = await settle(context.io, live.watch, first, live.host);
   reportSettled(live, result);
   return !(WAITING_REASONS.has(result.stopReason) && live.watch.asked.size > 0);
 }

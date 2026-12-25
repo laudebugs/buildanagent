@@ -72,6 +72,8 @@ export interface Host {
   readonly client: InProcessClient;
   /** The tools a person denied too often, and the way to unlock them. */
   readonly lockout: Unlocker;
+  /** Whether one answer may cover several calls of `tool`, as its `approvalReuse` says. */
+  allowsSharedAnswer(tool: string): boolean;
   readonly paths: StatePaths;
   /** Ends every turn, closes the client and sends any spans. */
   close(): Promise<void>;
@@ -174,6 +176,10 @@ export async function openHost(options: HostOptions): Promise<Host> {
     dispatcher,
     client,
     lockout,
+    allowsSharedAnswer(tool) {
+      const reuse = harness.registry.get(tool)?.approvalReuse ?? "both";
+      return reuse === "both" || reuse === "group";
+    },
     paths,
     async close() {
       await dispatcher.close();

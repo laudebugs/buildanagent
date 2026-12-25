@@ -6,7 +6,7 @@ import type { InProcessClient } from "@buildanagent/harness/server";
 import type { ServerMessage, TurnResultSummary } from "@buildanagent/protocol";
 import { test } from "vitest";
 import { settle } from "../src/commands/chat.js";
-import type { Unlocker } from "../src/lockout.js";
+import type { Host } from "../src/host.js";
 import { SessionWatch } from "../src/watch.js";
 import { callTool, cli, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -65,10 +65,10 @@ const settledAs = (turn: string, stopReason: string) => ({
 });
 const waiting: TurnResultSummary = { stopReason: "awaiting_approval", steps: 1, costUsd: null };
 
-/** The lockout of a session with no locked tool. */
-const UNLOCKED: Unlocker = {
-  takeRefused: () => [],
-  unlock: () => Promise.reject(new Error("nothing is locked")),
+/** A host with no locked tool. */
+const UNLOCKED: Pick<Host, "lockout" | "allowsSharedAnswer"> = {
+  lockout: { takeRefused: () => [], unlock: () => Promise.reject(new Error("nothing is locked")) },
+  allowsSharedAnswer: () => true,
 };
 
 /** Resolves with `promise`'s value, or with "hung" when it has not settled after `ms`. */
@@ -81,7 +81,7 @@ test("settle waits for the resume that is still running after an earlier one set
   server.send(asked("sr-1", "rA"));
   server.send(asked("sr-2", "rB"));
   for (const request of [...watch.asked.values()]) {
-    watch.answer(request, { requestId: request.params.request.id, decision: "allow" });
+    watch.answer([request], { decision: "allow" });
   }
   // The first resume applied rA and settled still waiting on rB; the second has written rB and still runs, so the
   // log no longer shows either request waiting.
