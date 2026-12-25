@@ -111,8 +111,8 @@ test("an invalid signature reports what the record claims, so a caller can refus
   const tampered = { ...signed, scope: { ...signed.scope, maxUnitPriceUsd: 8000 } };
   const check = await verify(tampered);
   assert.ok(!check.ok && check.cause === "invalid_signature");
-  const { tools, allowedHosts } = SCOPE;
-  assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, allowedHosts } });
+  const { tools, denyTools, allowedHosts } = SCOPE;
+  assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, denyTools, allowedHosts } });
 });
 
 test("a lease has expired at expiresAt and a millisecond after, and not a millisecond before", async () => {
@@ -177,7 +177,8 @@ test("a record that can't be read, or that names no key, is malformed", async ()
       throw new Error("no");
     },
   });
-  const unreadableScope = [null, "all", { ...SCOPE, tools: "add_to_cart" }, { ...SCOPE, tools: [] }];
+  const { denyTools: _denyTools, ...allowing } = SCOPE;
+  const unreadableScope = [null, "all", ...["add_to_cart", [], ["*"]].map((tools) => ({ ...allowing, tools }))];
   const records: unknown[] = [
     undefined,
     null,
@@ -191,7 +192,6 @@ test("a record that can't be read, or that names no key, is malformed", async ()
     { ...signed, keyId: "" },
     { ...signed, keyId: 7 },
     ...unreadableScope.map((scope) => ({ ...signed, scope })),
-    { ...signed, scope: { ...signed.scope, tools: ["*"] } },
     { ...signed, scope: { ...signed.scope, allowedHosts: [7] } },
   ];
   for (const [index, record] of records.entries()) assert.equal(await causeOf(record), "malformed", `record ${index}`);
@@ -241,11 +241,11 @@ test("a lease without a usable signature reads as changed while its key is held 
     }),
   };
   for (const [name, signature] of Object.entries(unusable)) records[`signature: ${name}`] = { ...signed, signature };
-  const { tools, allowedHosts } = SCOPE;
+  const { tools, denyTools, allowedHosts } = SCOPE;
   for (const [name, record] of Object.entries(records)) {
     const check = await verify(record);
     assert.ok(!check.ok && check.cause === "invalid_signature", name);
-    assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, allowedHosts } }, name);
+    assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, denyTools, allowedHosts } }, name);
   }
   // Another signer may throw for a signature that isn't text, so it is never handed one.
   const strict: ApprovalSigner = { ...signer, verify: () => Promise.reject(new Error("not text")) };
@@ -264,7 +264,7 @@ test("a changed lease's claim holds only the names that can be read, and an id o
   assert.ok(!check.ok && check.cause === "invalid_signature");
   assert.deepEqual(check.claimed, {
     leaseId: undefined,
-    scope: { tools: ["add_to_cart"], allowedHosts: ["www.zara.com"] },
+    scope: { tools: ["add_to_cart"], denyTools: ["place_order"], allowedHosts: ["www.zara.com"] },
   });
 });
 
@@ -316,6 +316,41 @@ test("signing refuses a wildcard tool, and a host wildcard anywhere but a leadin
   for (const host of ["*", "*zara.com", "www.*.com", "https://www.zara.com", "www.zara.com/cart", "a@b.test", ""]) {
     await assertRefused({ ...FIELDS, scope: { ...SCOPE, allowedHosts: [host] } }, /scope\.allowedHosts/);
   }
+});
+
+test("a host or a method that no call can ever have is refused, and a stored lease that holds one is malformed", async () => {
+  const lease = unsignedOf(await sign());
+  const scopes = [
+    ...["s.test:99999", "s.test:https", "*.10.0.0.1", "*.[::1]", "s .test", "%"].map((host) => ({
+      allowedHosts: [host],
+    })),
+    ...["PO ST", "", "GET/1", "unlimited", "Unlimited"].map((method) => ({ allowedMethods: [method] })),
+  ];
+  for (const change of scopes) {
+    const scope = { ...SCOPE, ...change };
+    const field = Object.keys(change)[0] as string;
+    await assertRefused({ ...FIELDS, scope }, new RegExp(`scope\\.${field}`));
+    assert.equal(await causeOf(await signedAsIs({ ...lease, scope })), "malformed", JSON.stringify(change));
+  }
+  const usable = {
+    allowedHosts: ["s.test:8443", "[::1]:8080", "10.0.0.1", "*.Bücher.example"],
+    allowedMethods: ["m-search"],
+  };
+  assert.equal(await causeOf(await sign({ ...FIELDS, scope: { ...SCOPE, ...usable } })), "ok");
+});
+
+test("a changed lease claims the tools it forbids too, even when it names no readable tool to allow", async () => {
+  const signed = await sign();
+  const claimed = async (scope: object) => {
+    const check = await verify({ ...signed, scope: { ...signed.scope, ...scope } });
+    return check.ok || check.cause !== "invalid_signature" ? undefined : check.claimed.scope;
+  };
+  const { tools, denyTools, allowedHosts } = SCOPE;
+  assert.deepEqual(await claimed({ maxDailyOps: 9 }), { tools, denyTools, allowedHosts });
+  assert.deepEqual(await claimed({ denyTools: ["place_order", 7] }), { tools, denyTools, allowedHosts });
+  assert.deepEqual(await claimed({ denyTools: null }), { tools, denyTools: [], allowedHosts });
+  assert.deepEqual(await claimed({ tools: null }), { tools: [], denyTools, allowedHosts });
+  assert.equal(await claimed({ tools: null, denyTools: [] }), undefined);
 });
 
 const LIMITS = ["allowedMethods", "maxUnitPriceUsd", "maxDailyOps"] as const;

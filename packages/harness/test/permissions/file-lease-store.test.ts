@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { signLease } from "@buildanagent/agent-safety";
@@ -233,6 +234,22 @@ test("the folder is private to the user, and an id can't name a place outside it
   assert.equal(statSync(dir).mode & 0o777, 0o700);
   assert.equal(existsSync(join(root, "escaped")), false);
   assert.equal(readdirSync(dir).length, 1);
+});
+
+test("a folder that another user owns is refused, whatever its mode", { skip: statSync(root).uid === 0 }, async () => {
+  const dir = freshDir();
+  mkdirSync(dir, { mode: 0o755 });
+  const store = fileLeaseStore({ dir });
+  assert.equal(await store.isRevoked("lease-1"), false);
+  const { geteuid } = process;
+  // Only root can give a folder to someone else, so the test changes who is asking.
+  process.geteuid = () => statSync(dir).uid + 1;
+  try {
+    await assert.rejects(store.isRevoked("lease-1"), PermissionConfigError);
+    await assert.rejects(store.reserveOperation(operation("a", 1)), PermissionConfigError);
+  } finally {
+    if (geteuid !== undefined) process.geteuid = geteuid;
+  }
 });
 
 test("a folder that others can write to is refused, and a relative path too", async () => {

@@ -4,7 +4,13 @@
  * leases cover a call, all of them must approve it. Any doubt, a store that fails included, leaves the call to the
  * normal question. A lease changed after it was signed is not doubt: it refuses the calls it claims to cover.
  */
-import { type CapabilityLease, type ClaimedLease, type LeaseCheck, verifyLease } from "@buildanagent/agent-safety";
+import {
+  type CapabilityLease,
+  type LeaseCheck,
+  type LeaseScope,
+  parseHttpMethod,
+  verifyLease,
+} from "@buildanagent/agent-safety";
 import { callKeyOf } from "./call-key.js";
 import { OperationLog, recordOf } from "./operation-log.js";
 import type { Target } from "./rules.js";
@@ -36,11 +42,14 @@ const decide = (leaseId: string | undefined, decision: "allow" | "deny", why: st
 const namesAny = (tools: readonly string[] | undefined, target: Target): boolean =>
   (tools ?? []).some((tool) => target.names.includes(tool));
 
-const onAllowedHost = (lease: ClaimedLease, url: WebUrl | undefined, use: MatchFor): boolean =>
+/** A lease, or what a changed one claims. */
+type NamesHosts = { readonly scope: Pick<LeaseScope, "allowedHosts"> };
+
+const onAllowedHost = (lease: NamesHosts, url: WebUrl | undefined, use: MatchFor): boolean =>
   url !== undefined && lease.scope.allowedHosts.some((host) => hostCovers(host, url, use));
 
 /** Whether a call reaches any host the lease names, on any port. A call whose hosts are unknown reaches none. */
-const reaches = (lease: ClaimedLease, target: Target): boolean =>
+const reaches = (lease: NamesHosts, target: Target): boolean =>
   target.web?.urls.some((url) => onAllowedHost(lease, url, "restrict")) ?? false;
 
 /** Whether the lease names the call's tool, its method and the host of every one of its URLs. */
@@ -49,7 +58,7 @@ function covers(lease: CapabilityLease, target: Target): boolean {
   const { web } = target;
   if (web === undefined || !namesAny(tools, target) || namesAny(denyTools, target)) return false;
   if (allowedMethods !== "unlimited") {
-    const methods = allowedMethods.map((method) => method.toUpperCase());
+    const methods = allowedMethods.map(parseHttpMethod);
     if (web.method === undefined || !methods.includes(web.method)) return false;
   }
   return web.urls.every((url) => onAllowedHost(lease, url, "permit"));
@@ -90,7 +99,8 @@ export class LeaseEvaluator {
       if (!check.ok) {
         if (check.cause !== "invalid_signature") continue;
         // What a changed lease says is untrusted, so it only ever narrows what the agent may do.
-        if (namesAny(check.claimed.scope.tools, target) && reaches(check.claimed, target)) {
+        const { tools, denyTools } = check.claimed.scope;
+        if (namesAny([...tools, ...denyTools], target) && reaches(check.claimed, target)) {
           return decide(check.claimed.leaseId, "deny", "is not what was signed, so it was refused");
         }
         continue;
@@ -113,17 +123,16 @@ export class LeaseEvaluator {
   ): Promise<Decision | undefined> {
     try {
       const leases = await this.#activeLeases(checks, ctx, target);
-      const [first] = leases;
-      if (first === undefined) return undefined;
       for (const lease of leases) {
         if (!(await this.#isWithinPrice(lease, call, ctx)) || !(await this.#passesChecks(lease, call, ctx))) {
           return undefined;
         }
       }
-      // Last, because a count is given back only when another lease then refuses the call.
-      if (!(await this.#countsAll(leases, call, ctx))) return undefined;
-      const others = leases.slice(1).map(({ leaseId }) => leaseId);
-      return decide(first.leaseId, "allow", ["covers this call", ...others].join(", as does "));
+      // Last, because a count is given back only when a lease then doesn't approve the call.
+      const [approving, ...others] = await this.#countAndRecheck(leases, call, ctx);
+      if (approving === undefined) return undefined;
+      const names = others.map(({ leaseId }) => leaseId);
+      return decide(approving.leaseId, "allow", ["covers this call", ...names].join(", as does "));
     } catch {
       return undefined;
     }
@@ -159,38 +168,79 @@ export class LeaseEvaluator {
     return required.every((id) => Object.hasOwn(verdicts, id) && verdicts[id] === "YES");
   }
 
-  /** Counts the call against every lease with a daily limit, and says whether each had room for it. */
-  async #countsAll(leases: readonly CapabilityLease[], call: ToolCall, ctx: PolicyContext): Promise<boolean> {
-    const { store } = this.#config;
+  /**
+   * Counts the call against every lease with a daily limit, and returns the leases that approve it, or none. A lease may
+   * end or be revoked while the prices, the checks and the counts are read, so each is looked at once more afterwards.
+   * One that is no longer in force plays no part, so the counts are given back and taken again without it.
+   */
+  async #countAndRecheck(
+    leases: readonly CapabilityLease[],
+    call: ToolCall,
+    ctx: PolicyContext,
+  ): Promise<readonly CapabilityLease[]> {
+    const callKey = await callKeyOf(call, ctx);
+    let remaining = leases;
+    while (remaining.length > 0) {
+      const operations = this.#operationsOf(remaining, callKey);
+      if (!(await this.#reserveAll(operations))) return [];
+      // A store that can't say whether a lease was revoked is doubt, and doubt approves nothing.
+      const inForce = await this.#stillInForce(remaining, ctx).catch(() => []);
+      if (inForce.length === remaining.length) return remaining;
+      await this.#giveBack(operations);
+      remaining = inForce;
+    }
+    return [];
+  }
+
+  async #stillInForce(leases: readonly CapabilityLease[], ctx: PolicyContext): Promise<CapabilityLease[]> {
+    const inForce: CapabilityLease[] = [];
+    for (const lease of leases) {
+      const isActive = await this.#isActive(lease, ctx);
+      // Written as "before the end", so a clock with no valid time counts as past it.
+      if (isActive && this.#clock().getTime() < Date.parse(lease.expiresAt)) inForce.push(lease);
+    }
+    return inForce;
+  }
+
+  #operationsOf(leases: readonly CapabilityLease[], callKey: string): LeaseOperation[] {
     const day = this.#clock().toISOString().slice(0, "2026-12-24".length);
-    const key = await callKeyOf(call, ctx);
     const decision = globalThis.crypto.randomUUID();
-    const operations = leases.flatMap(({ leaseId, expiresAt, scope }): LeaseOperation[] =>
+    return leases.flatMap(({ leaseId, expiresAt, scope }) =>
       scope.maxDailyOps === "unlimited"
         ? []
-        : [{ leaseId, expiresAt, day, limit: scope.maxDailyOps, call: key, decision }],
+        : [{ leaseId, expiresAt, day, limit: scope.maxDailyOps, call: callKey, decision }],
     );
-    // Every lease is asked before any counts, so a lease that is used up doesn't cost the others a count.
-    for (const operation of operations) if ((await store.hasRoom(operation)) !== true) return false;
-    return this.#reserveAll(operations);
   }
 
   /** Takes every count or none. A process that dies in between leaves the counts it had taken. */
   async #reserveAll(operations: readonly LeaseOperation[]): Promise<boolean> {
     const { store } = this.#config;
+    // Every lease is asked before any counts, so a lease that is used up doesn't cost the others a count.
+    for (const operation of operations) {
+      if ((await store.hasRoom(operation)) !== true) return false;
+    }
     const tried: LeaseOperation[] = [];
-    try {
-      for (const operation of operations) {
-        // Listed first, because a store that fails may have counted the call before it did.
-        tried.push(operation);
-        if ((await store.reserveOperation(operation)) !== "reserved") throw new Error("the day is used up");
-      }
-      return true;
-    } catch {
-      // A count that can't be undone stays taken, and the call is asked about either way.
-      await Promise.allSettled(tried.map(async (operation) => store.undoReservation(operation)));
+    for (const operation of operations) {
+      // Listed first, because a store that fails may have counted the call before it did.
+      tried.push(operation);
+      if (await this.#reserves(operation)) continue;
+      await this.#giveBack(tried);
       return false;
     }
+    return true;
+  }
+
+  async #reserves(operation: LeaseOperation): Promise<boolean> {
+    try {
+      return (await this.#config.store.reserveOperation(operation)) === "reserved";
+    } catch {
+      return false;
+    }
+  }
+
+  /** Takes counts back. One that can't be taken back stays, and keeps no other. */
+  async #giveBack(tried: readonly LeaseOperation[]): Promise<void> {
+    await Promise.allSettled(tried.map(async (operation) => this.#config.store.undoReservation(operation)));
   }
 }
 

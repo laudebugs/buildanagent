@@ -7,8 +7,8 @@
  * `restrict` reads widely: every port, `http` and `https` alike, and any reading of the address that a server could take. So a value written an
  * odd way loses a permission and never escapes a refusal.
  */
+import { canonicalHost, type HostPattern, parseHostPattern, parseHttpMethod } from "@buildanagent/agent-safety";
 import { PermissionConfigError } from "./errors.js";
-import { normalizePath } from "./match.js";
 import type { PolicyContext, Rule, ToolCall, WebAccessReader, WebPartition } from "./types.js";
 
 /** Whether a match would allow a call or hold it back. */
@@ -36,7 +36,6 @@ export interface WebTarget {
 
 const UNREADABLE: WebTarget = { urls: [undefined], method: undefined, partition: undefined };
 const PARTITIONS: readonly unknown[] = ["public", "auth"];
-const METHOD = /^[A-Za-z][A-Za-z-]*$/;
 const DEFAULT_PORTS: Readonly<Record<string, number>> = { http: 80, https: 443 };
 const WEB_SCHEMES: readonly string[] = Object.keys(DEFAULT_PORTS);
 
@@ -46,14 +45,6 @@ function parseUrl(text: string): URL | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** The host as DNS would look it up: lower case, punycode, no trailing dot. `undefined` when it isn't a host name. */
-function canonicalHost(hostname: string): string | undefined {
-  // Only some schemes have their host normalised by the URL parser, so every host is read again as an https one.
-  const host = parseUrl(`https://${hostname}/`)?.hostname;
-  const undotted = host?.endsWith(".") ? host.slice(0, -1) : host;
-  return undotted === "" ? undefined : undotted;
 }
 
 /** Decodes the percent-encoded characters that mean the same written plainly, so `/c%61rt` and `/cart` are one path. */
@@ -77,10 +68,6 @@ export function readWebUrl(text: unknown): WebUrl | undefined {
   };
 }
 
-/** An HTTP method in upper case, or `undefined` when the value isn't one. */
-const readMethod = (value: unknown): string | undefined =>
-  typeof value === "string" && METHOD.test(value) ? value.toUpperCase() : undefined;
-
 /**
  * Asks the host's function what the call reaches. `undefined` means the host declared a tool that never uses the web.
  * A tool with no function, and a function that throws or returns something else, gives a target with nothing readable.
@@ -103,33 +90,12 @@ function readAccess(access: unknown): WebTarget {
   if (typeof access !== "object" || access === null) return UNREADABLE;
   const { urls, method, partition } = access as Record<string, unknown>;
   return {
-    urls: Array.isArray(urls) && urls.length > 0 ? urls.map(readWebUrl) : UNREADABLE.urls,
-    method: readMethod(method),
+    // `Array.from` also visits the holes of a sparse list, so a hole counts as an address that can't be read.
+    urls:
+      Array.isArray(urls) && urls.length > 0 ? Array.from(urls, (url: unknown) => readWebUrl(url)) : UNREADABLE.urls,
+    method: parseHttpMethod(method),
     partition: PARTITIONS.includes(partition) ? (partition as WebPartition) : undefined,
   };
-}
-
-/** A host a rule or a lease names, such as `*.example.com:8443`. */
-interface HostPattern {
-  readonly host: string;
-  readonly withSubdomains: boolean;
-  readonly port: number | undefined;
-}
-
-// The characters that would make the text more than a host and a port, and a `*` that isn't the leading `*.`.
-const NOT_IN_HOST = /[\s*/\\?#@]/;
-const PORT = /:(\d{1,5})$/;
-const IP_ADDRESS = /^(?:\[.*\]|\d+\.\d+\.\d+\.\d+)$/;
-
-function parseHostPattern(text: string): HostPattern | undefined {
-  const withSubdomains = text.startsWith("*.");
-  const named = withSubdomains ? text.slice(2) : text;
-  if (named === "" || NOT_IN_HOST.test(named) || parseUrl(`https://${named}/`) === undefined) return undefined;
-  const port = PORT.exec(named)?.[1];
-  const host = canonicalHost(named.replace(PORT, ""));
-  // An address has no subdomains, so a wildcard over one is a mistake.
-  if (host === undefined || (withSubdomains && IP_ADDRESS.test(host))) return undefined;
-  return { host, withSubdomains, port: port === undefined ? undefined : Number(port) };
 }
 
 function hostHits(pattern: HostPattern, url: WebUrl, use: MatchFor): boolean {
@@ -150,7 +116,10 @@ export function hostCovers(text: string, url: WebUrl, use: MatchFor): boolean {
 interface UrlPattern {
   readonly scheme: string;
   readonly host: HostPattern;
+  /** The path and query as written, which an allow pattern compares. */
   readonly rest: string;
+  /** The path and query as each of `DECODERS` reads them, in that order, which a restriction compares too. */
+  readonly readings: readonly string[];
 }
 
 // The scheme, the host up to the first character that could end it, and everything after.
@@ -163,7 +132,12 @@ function parseUrlPattern(text: string): UrlPattern | undefined {
   // The path goes through the URL parser too, so a pattern and a URL are encoded alike. It leaves `*` as it is.
   const parsed = parseUrl(`https://pattern.invalid${rest}`);
   if (host === undefined || parsed === undefined) return undefined;
-  return { scheme: scheme.toLowerCase(), host, rest: decodeUnreserved(parsed.pathname + parsed.search) };
+  return {
+    scheme: scheme.toLowerCase(),
+    host,
+    rest: decodeUnreserved(parsed.pathname + parsed.search),
+    readings: DECODERS.map((decode) => routed(decode(parsed.pathname)) + decodedQuery(parsed.search, decode)),
+  };
 }
 
 /**
@@ -187,28 +161,94 @@ export function wildcardMatches(pattern: string, text: string): boolean {
   return true;
 }
 
-function decoded(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    // An escape that isn't UTF-8 has no decoded form, so the path is compared as it is.
-    return path;
-  }
-}
-
 /** Whether the schemes match. A restriction on `http` or `https` covers both, so switching between them is no way out. */
 const schemeHits = (pattern: string, scheme: string, use: MatchFor): boolean =>
   pattern === scheme || (use === "restrict" && WEB_SCHEMES.includes(pattern) && WEB_SCHEMES.includes(scheme));
 
+// A run of escapes that may be one UTF-8 character, or a single escape that is part of none.
+const ESCAPES =
+  /%[0-7][0-9a-f]|%[cd][0-9a-f]%[89ab][0-9a-f]|%e[0-9a-f](?:%[89ab][0-9a-f]){2}|%f[0-7](?:%[89ab][0-9a-f]){3}|%[0-9a-f]{2}/gi;
 const ENCODED_SEPARATOR = /%2f|%5c/i;
+const ESCAPED_ASCII = /^%[0-7][0-9a-f]$/i;
+
+/** Decodes each character on its own, so an escape that isn't UTF-8 stays, in upper case, and stops no other. */
+const decodeOnce = (text: string): string =>
+  text.replace(ESCAPES, (escapes) => {
+    try {
+      return decodeURIComponent(escapes);
+    } catch {
+      return escapes.toUpperCase();
+    }
+  });
+
+/** Decodes all but an encoded slash or backslash, as a server does that routes before it decodes those. */
+const decodeWithinSegments = (text: string): string =>
+  text
+    .split(/(%2f|%5c)/i)
+    .map((part) => (ENCODED_SEPARATOR.test(part) ? part.toUpperCase() : decodeOnce(part)))
+    .join("");
+
+/**
+ * Decodes until nothing is left to decode, so `%252e` and `%25%32%65` both become `.`. Each step takes three characters
+ * and leaves one, so the time grows linearly with the text.
+ */
+function decodeFully(text: string): string {
+  const read: string[] = [];
+  for (const char of text) {
+    read.push(char);
+    for (let last = read.slice(-3).join(""); ESCAPED_ASCII.test(last); last = read.slice(-3).join("")) {
+      read.splice(-3, 3, decodeURIComponent(last));
+    }
+  }
+  return decodeOnce(read.join(""));
+}
+
+/** The ways a server may decode an address. A restriction compares its pattern and the address under each of them. */
+const DECODERS: readonly ((text: string) => string)[] = [decodeWithinSegments, decodeOnce, decodeFully];
+
+/** A `+` in a query may mean a space, so a restriction takes the two for one. */
+const decodedQuery = (query: string, decode: (text: string) => string): string => decode(query).replaceAll("+", " ");
+
+/** Drops what follows a `;` in a dot segment, as a server does that takes it for a parameter of the segment. */
+const withoutDotParameters = (segment: string): string => /^\.{1,2}(?=;)/.exec(segment)?.[0] ?? segment;
+
+/** A path as a server routes it: `.` and `..` resolved, one slash between segments, and a slash at the end kept. */
+function routed(path: string, readSegment = (segment: string): string => segment): string {
+  const segments = path.split(/[\\/]+/).map(readSegment);
+  const kept: string[] = [];
+  for (const segment of segments) {
+    if (segment === "..") kept.pop();
+    else if (segment !== "" && segment !== ".") kept.push(segment);
+  }
+  const endsInSlash = kept.length > 0 && ["", ".", ".."].includes(segments.at(-1) as string);
+  return `/${kept.join("/")}${endsInSlash ? "/" : ""}`;
+}
+
+const withoutLastSlash = (path: string): string => (path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path);
+
+/** Every text a restriction compares for one decoder: with and without the query, and with and without a last slash. */
+function readingsOf(url: WebUrl, decode: (text: string) => string): Set<string> {
+  const path = decode(url.path);
+  const paths = [routed(path), routed(path, withoutDotParameters)];
+  const query = decodedQuery(url.query, decode);
+  return new Set([...paths, ...paths.map(withoutLastSlash)].flatMap((each) => [each, each + query]));
+}
+
+/** Whether servers agree on what the path means. Some decode twice, and some take `..;` for `..`. */
+function hasOneReading(path: string): boolean {
+  const once = decodeOnce(path);
+  return !ENCODED_SEPARATOR.test(path) && !/%(?:2[ef5]|5c)/i.test(once) && !/(?:^|[\\/])\.\.;/.test(once);
+}
 
 function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor): boolean {
   if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
   const whole = url.path + url.query;
-  // Some servers decode %2F before they route, so a path that holds one may lead somewhere the pattern doesn't say.
-  if (use === "permit") return !ENCODED_SEPARATOR.test(url.path) && wildcardMatches(pattern.rest, whole);
-  // Without the query, and decoded, because neither an extra parameter nor another spelling may escape a refusal.
-  return [whole, url.path, normalizePath(decoded(url.path))].some((form) => wildcardMatches(pattern.rest, form));
+  if (use === "permit") return hasOneReading(url.path) && wildcardMatches(pattern.rest, whole);
+  // As written first, because a `*` may stand for text that a server would decode or resolve away.
+  if ([whole, url.path].some((text) => wildcardMatches(pattern.rest, text))) return true;
+  return DECODERS.some((decode, index) =>
+    [...readingsOf(url, decode)].some((text) => wildcardMatches(pattern.readings[index] as string, text)),
+  );
 }
 
 /** True for a rule that names a host, a URL, a method or a partition. */
@@ -217,6 +257,8 @@ export function hasWebCondition(rule: Rule): boolean {
 }
 
 function parsed<T>(texts: readonly string[], parse: (text: string) => T | undefined, what: string): T[] {
+  // An empty list matches nothing, so a deny rule whose blocklist failed to load would silently block nothing.
+  if (texts.length === 0) throw new PermissionConfigError(`a rule has an empty list where it needs ${what}`);
   return texts.map((text) => {
     const pattern = typeof text === "string" ? parse(text) : undefined;
     if (pattern === undefined) throw new PermissionConfigError(`${JSON.stringify(text)} is not ${what}`);
@@ -240,7 +282,7 @@ export function webConditionsOf(rule: Rule): WebConditions {
     urls:
       rule.urlPatterns &&
       parsed(rule.urlPatterns, parseUrlPattern, "a URL pattern, such as https://www.example.com/products/*"),
-    methods: rule.methods && parsed(rule.methods, readMethod, "an HTTP method"),
+    methods: rule.methods && parsed(rule.methods, parseHttpMethod, "an HTTP method"),
   };
 }
 

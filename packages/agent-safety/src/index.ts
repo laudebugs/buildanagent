@@ -119,3 +119,4 @@ export {
   hmacSigner,
   MIN_KEY_BYTES,
 } from "./signer.js";
+export { canonicalHost, type HostPattern, parseHostPattern, parseHttpMethod } from "./web-scope.js";

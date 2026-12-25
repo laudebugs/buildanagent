@@ -9,6 +9,7 @@
 import { SafetyError } from "./errors.js";
 import { canonicalJson } from "./hash.js";
 import type { ApprovalSigner } from "./signer.js";
+import { parseHostPattern, parseHttpMethod } from "./web-scope.js";
 
 /**
  * What a lease covers, and the limits on each call it approves. The three limits, `allowedMethods`, `maxUnitPriceUsd`
@@ -89,17 +90,20 @@ export interface VerifyLeaseOptions {
  */
 export type LeaseRejectionCause = "malformed" | "unknown_key" | "invalid_signature" | "expired" | "signer_failed";
 
-/** The tools and hosts a changed lease says it covers. Nobody signed them, so use them only to refuse a call. */
+/** The tools and hosts a changed lease names. Nobody signed them, so use them only to refuse a call. */
 export interface ClaimedLease {
   /** `undefined` when the record's id isn't a lease id. */
   readonly leaseId: string | undefined;
-  /** The tool names and hosts that can be read. Each list holds at least one. */
-  readonly scope: Pick<LeaseScope, "tools" | "allowedHosts">;
+  /**
+   * The names that can be read: the tools it says it approves, the tools it forbids and the hosts. There is at least one
+   * host, and at least one tool in `tools` or `denyTools`.
+   */
+  readonly scope: Required<Pick<LeaseScope, "tools" | "denyTools" | "allowedHosts">>;
 }
 
 /**
  * What `verifyLease()` returns: a copy of the lease once every check passed, or why it refused. With
- * `invalid_signature`, `claimed` holds what the record says it covers.
+ * `invalid_signature`, `claimed` holds the tools and hosts that the record names.
  */
 export type LeaseCheck =
   | { readonly ok: true; readonly lease: CapabilityLease }
@@ -111,8 +115,6 @@ const LEASE_TAG = "buildanagent.lease.v1";
 const ENCODER = new TextEncoder();
 // A lease id is written to logs and names a stored count, so it is short and plain, like a key id.
 const LEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
-// A host with an optional leading `*.` and an optional port, such as `*.example.com` or `[::1]:8080`. No scheme or path.
-const HOST = /^(?:\*\.)?[^\s*/\\?#@]+$/;
 // What an owner writes in place of a limit, so a limit left out by mistake is an error.
 const UNLIMITED = "unlimited";
 const LEASE_KEYS = ["leaseId", "scope", "expiresAt", "revocableImmediately", "policyVersion"];
@@ -120,7 +122,9 @@ const LEASE_KEYS = ["leaseId", "scope", "expiresAt", "revocableImmediately", "po
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const isLeaseId = (value: unknown): value is string => typeof value === "string" && LEASE_ID.test(value);
 const isExactName = (value: unknown): value is string => isText(value) && !value.includes("*");
-const isHost = (value: unknown): value is string => typeof value === "string" && HOST.test(value);
+const isHost = (value: unknown): value is string => parseHostPattern(value) !== undefined;
+// `["unlimited"]` is a mistake for `"unlimited"`, and would match no call.
+const isMethod = (value: unknown): boolean => ![undefined, UNLIMITED.toUpperCase()].includes(parseHttpMethod(value));
 
 const isListOf = (value: unknown, isItem: (item: unknown) => boolean): boolean =>
   Array.isArray(value) && value.every(isItem);
@@ -148,10 +152,10 @@ const SCOPE_RULES: Readonly<Record<keyof LeaseScope, FieldRule>> = {
   denyTools: { isValid: (value) => isListOf(value, isExactName), must: "name tools without a *", optional: true },
   allowedHosts: {
     isValid: (value) => isFilledListOf(value, isHost),
-    must: "name at least one host, with a * only as a leading *. and no scheme or path",
+    must: "name at least one host that a call could reach, with a * only as a leading *. and no scheme or path",
   },
   allowedMethods: {
-    isValid: (value) => value === UNLIMITED || isFilledListOf(value, isExactName),
+    isValid: (value) => value === UNLIMITED || isFilledListOf(value, isMethod),
     must: 'name at least one HTTP method, or be "unlimited"',
   },
   maxUnitPriceUsd: {
@@ -205,9 +209,9 @@ function leasePayload(lease: object): Uint8Array {
  * Signs a lease with the signer's current key, and returns the record to store. Call it only once the owner has seen
  * and accepted these exact fields, and never with fields an agent wrote.
  *
- * Throws a `SafetyError`, code `invalid_lease`, for a malformed or unknown field, a limit left out, a `*` in a tool name, a `*` in a
- * host other than a leading `*.`, or an `expiresAt` that has passed. It throws code `invalid_input` for fields with no
- * canonical JSON form.
+ * Throws a `SafetyError`, code `invalid_lease`, for a malformed or unknown field, a limit left out, a `*` in a tool
+ * name, a host or an HTTP method that no call could match, such as `www.example.com:99999`, or an `expiresAt` that has
+ * passed. It throws code `invalid_input` for fields with no canonical JSON form.
  */
 export async function signLease(
   fields: LeaseFields,
@@ -271,14 +275,17 @@ function readRecord(record: unknown): StoredRecord | undefined {
   return isRecord(data) ? { data, isExact: exact !== undefined } : undefined;
 }
 
-/** What an unverified record says it covers, or `undefined` when it names no readable tool or no readable host. */
+/** What an unverified record names, or `undefined` when no tool or no host in it can be read. */
 function claimOf({ leaseId, scope }: Record<string, unknown>): ClaimedLease | undefined {
   if (!isRecord(scope)) return undefined;
-  const tools = Array.isArray(scope.tools) ? scope.tools.filter(isExactName) : [];
-  const allowedHosts = Array.isArray(scope.allowedHosts) ? scope.allowedHosts.filter(isHost) : [];
-  if (tools.length === 0 || allowedHosts.length === 0) return undefined;
+  const readable = (list: unknown, isItem: (item: unknown) => item is string): string[] =>
+    Array.isArray(list) ? list.filter(isItem) : [];
+  const tools = readable(scope.tools, isExactName);
+  const denyTools = readable(scope.denyTools, isExactName);
+  const allowedHosts = readable(scope.allowedHosts, isHost);
+  if (tools.length + denyTools.length === 0 || allowedHosts.length === 0) return undefined;
   // Only a plain id is repeated, because it goes into the log.
-  return { leaseId: isLeaseId(leaseId) ? leaseId : undefined, scope: { tools, allowedHosts } };
+  return { leaseId: isLeaseId(leaseId) ? leaseId : undefined, scope: { tools, denyTools, allowedHosts } };
 }
 
 /**

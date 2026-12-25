@@ -12,7 +12,7 @@
  */
 import type { Dirent, Stats } from "node:fs";
 import { link, mkdir, open, readdir, readFile, rm, rmdir, stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import process from "node:process";
 import { encodeName } from "../session/store.js";
 import { PermissionConfigError } from "./errors.js";
@@ -47,6 +47,21 @@ async function syncFolder(path: string): Promise<void> {
   } finally {
     await folder.close();
   }
+}
+
+/**
+ * Makes a folder and those above it that are missing. Each new folder is an entry of its parent, so the parent is synced
+ * too, or a power cut could lose the folder with everything in it.
+ */
+async function makeFolder(folder: string): Promise<void> {
+  const first = await mkdir(folder, { recursive: true, mode: 0o700 });
+  if (first === undefined) return;
+  let made = folder;
+  while (made.length > first.length) {
+    await syncFolder(dirname(made));
+    made = dirname(made);
+  }
+  await syncFolder(dirname(first));
 }
 
 /**
@@ -141,11 +156,19 @@ class FileLeaseStore implements LeaseStore {
     this.#dir = dir;
   }
 
-  /** Refuses a folder that other users may write to, because one of them could delete a revocation. */
+  /**
+   * Refuses a folder that another user owns or may write to, because that user could delete a revocation. Root can do so
+   * in any folder, so a folder that root owns is no worse.
+   */
   async #checkFolder(): Promise<void> {
     const info = await statOf(this.#dir);
     // Windows reports a mode with no group or other bits to read, so only POSIX systems check it.
     if (info === undefined || process.platform === "win32") return;
+    if (info.uid !== 0 && info.uid !== process.geteuid?.()) {
+      throw new PermissionConfigError(
+        `the lease folder ${this.#dir} belongs to another user; use a folder of your own`,
+      );
+    }
     if ((info.mode & WRITABLE_BY_OTHERS) !== 0) {
       throw new PermissionConfigError(`the lease folder ${this.#dir} is writable by others; run chmod 700 on it`);
     }
@@ -185,7 +208,7 @@ class FileLeaseStore implements LeaseStore {
     const folder = await this.#logFolder(operation);
     // Looked at first, so a deleted log doesn't get its folder back.
     if ((await this.#readLog(folder)) === undefined) return "used_up";
-    await mkdir(folder, { recursive: true, mode: 0o700 });
+    await makeFolder(folder);
     for (;;) {
       const log = await this.#readLog(folder);
       const standing = log?.standing(operation);
@@ -227,7 +250,7 @@ class FileLeaseStore implements LeaseStore {
 
   async revokeLease(leaseId: string): Promise<void> {
     const folder = await this.#leaseFolder(leaseId);
-    await mkdir(folder, { recursive: true, mode: 0o700 });
+    await makeFolder(folder);
     await createOnce(folder, REVOKED, "");
   }
 

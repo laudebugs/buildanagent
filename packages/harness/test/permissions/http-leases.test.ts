@@ -177,6 +177,142 @@ test("a query, a fragment or another spelling of the path does not escape a deny
   assert.equal(await denyRule({ urlPatterns }, visit("https://evil.test:8443/a/pay")), DENIED);
 });
 
+test("no respelling of an address escapes a deny or ask pattern", async () => {
+  const rows = [
+    ["/admin/*", "//admin/"],
+    ["/admin/*", "/x/%2e%2e//admin/"],
+    ["/api?action=pay*", "//api?action=pay"],
+    ["/api?action=pay*", "/api/?action=pay"],
+    ["/api?action=pay*", "/api?action=p%61y"],
+    ["/api?note=a b*", "/api?note=a+b"],
+    ["/café*", "//café"],
+    ["/café*", "/x%2f..%2fcafé"],
+    ["/my cart*", "//my cart"],
+    ["/cart%3Apay", "/cart:pay"],
+    ["/café:pay", "/café%3Apay"],
+    ["/pay*", "/a%2f..%2fpay"],
+    ["/pay*", "/a%2f..%2fpay%ff"],
+    ["/pay%ff*", "//pay%FF"],
+    ["/a%0a", "//a%0a/"],
+    // A server that ignores what follows a `;` in a segment, and one that decodes twice or more.
+    ["/pay*", "/x/..;/pay"],
+    ["/pay*", "/x/..;v=1/pay"],
+    ["/pay*", "/x/..%3b/pay"],
+    ["/pay*", "/x/%252e%252e/pay"],
+    ["/pay*", "/x%252f..%252fpay"],
+    ["/pay*", "/x/%25252e%25252e/pay"],
+    ["/pay*", "/x/%25%32%65./pay"],
+    // A server that does none of that, and takes the address as written but for its double slash.
+    ["/a/*", "//a/..;/pay"],
+    ["/a/*", "//a/..%2fpay"],
+    ["/a/*", "//a/%252e%252e/pay"],
+    ["/a/*", "//a%2f%252e%252e/pay"],
+    // The star stands for nothing here, and no slash is left once a server joins the two.
+    ["/a/*/c", "/a//c"],
+  ] as const;
+  for (const [pattern, path] of rows) {
+    const urlPatterns = [`https://s.test${pattern}`];
+    const toDecide = visit(`https://s.test${path}`);
+    assert.equal(await denyRule({ urlPatterns }, toDecide), DENIED, `${pattern} and ${path}`);
+    assert.equal(await outcome({ ask: [{ tool: "browser", urlPatterns }] }, toDecide), "ask ask[0]", path);
+  }
+});
+
+test("a deny pattern leaves other addresses alone", async () => {
+  const rows = [
+    ["/admin/*", "/administrator"],
+    ["/pay", "/payments"],
+    ["/pay*", "/shop/pay"],
+    ["/api?action=pay*", "/api?action=view"],
+    ["/api?action=pay*", "/api"],
+    ["/a/b", "/a%2fc"],
+  ] as const;
+  for (const [pattern, path] of rows) {
+    const urlPatterns = [`https://s.test${pattern}`];
+    assert.equal(await denyRule({ urlPatterns }, visit(`https://s.test${path}`)), ASKED, `${pattern} and ${path}`);
+  }
+});
+
+// A fixed seed, so a failure repeats.
+let seed = 7;
+const random = (below: number) => {
+  seed = (seed * 48_271) % 2_147_483_647;
+  return seed % below;
+};
+const pick = <T>(items: readonly T[]) => items[random(items.length)] as T;
+const oneToThree = <T>(make: () => T) => Array.from({ length: 1 + random(3) }, make);
+const word = () => oneToThree(() => pick([..."abZ7-_~:@ é%;+"])).join("");
+const escaped = (char: string) =>
+  [...new TextEncoder().encode(char)].map((byte) => `%${byte.toString(16).padStart(2, "0")}`).join("");
+/** Text as a URL may carry it. A percent sign is always escaped, and with `twice` some escapes are escaped again. */
+const spelled = (text: string, twice = false) =>
+  [...text]
+    .map((char) => {
+      const once = char === "%" ? "%25" : pick([encodeURI(char), escaped(char)]);
+      return twice && random(4) === 0 ? once.replaceAll("%", "%25") : once;
+    })
+    .join("");
+const ENCODED_DETOURS = ["", "", "/", "./", "x/..%2f", "x%2f..%2f", "x/..;/", "x/%252e%252e/"];
+
+/** A path of random segments, spelled plainly and then with detours. */
+function twoPaths(): [string, string] {
+  const segments = oneToThree(word);
+  const separator = pick(["/", "//", "%2F"]);
+  // After an encoded slash, a plain `../` would take away the segment before it too, so it names another address.
+  const detours = separator === "%2F" ? ENCODED_DETOURS : [...ENCODED_DETOURS, "x/../"];
+  return [
+    `/${segments.map((segment) => spelled(segment)).join("/")}`,
+    `/${segments.map((segment) => pick(detours) + spelled(segment, true)).join(separator)}`,
+  ];
+}
+
+/** A pattern, and a URL that the pattern covers however it is respelled. */
+function patternAndUrl(): [string, string] {
+  const [path, respelled] = twoPaths();
+  const star = pick(["", "*"]);
+  const origin = `${pick(["http", "https"])}://S.test${respelled}`;
+  if (random(2) === 0) {
+    const [name, value] = [word(), word()];
+    const query = `?${spelled(name, true)}=${spelled(value, true)}`;
+    return [`https://s.test${path}?${spelled(name)}=${spelled(value)}${star}`, origin + pick(["", "/"]) + query];
+  }
+  const end = pick(star === "" ? ["", "/"] : ["", "/", "x", "%ff", "/y/z"]);
+  return [`https://s.test${path}${star}`, origin + end + pick(["", "?q=1"])];
+}
+
+test("random respellings of random addresses never escape a deny pattern", async () => {
+  for (let round = 0; round < 3000; round += 1) {
+    const [pattern, url] = patternAndUrl();
+    assert.equal(await denyRule({ urlPatterns: [pattern] }, visit(url)), DENIED, `round ${round}: ${pattern} ${url}`);
+  }
+});
+
+test("an allow pattern never matches an address that some servers read as another one", async () => {
+  const urlPatterns = ["https://www.zara.com/products/*"];
+  const odd = [
+    "..;/cart",
+    "..;v=1/cart",
+    "%2e%2e;/cart",
+    "..%3b/cart",
+    "%252e%252e/cart",
+    "a%252fb",
+    "a%255cb",
+    "a%2525",
+  ];
+  for (const path of odd) {
+    assert.equal(await allowRule({ urlPatterns }, visit(`https://www.zara.com/products/${path}`)), ASKED, path);
+  }
+  for (const path of ["a;v=1", "a..;b", "100%25", "caf%C3%A9", "a%20b"]) {
+    assert.equal(await allowRule({ urlPatterns }, visit(`https://www.zara.com/products/${path}`)), ALLOWED, path);
+  }
+});
+
+test("a restriction on a very long address is decided at once", async () => {
+  const path = `${"%25".repeat(60_000)}2e/${"../".repeat(20_000)}`;
+  const urlPatterns = [`https://www.zara.com/${"*a".repeat(40)}b`];
+  assert.equal(await denyRule({ urlPatterns }, visit(`https://www.zara.com/${path}`)), ASKED);
+});
+
 test("a pattern built to make a backtracking matcher hang is decided at once", async () => {
   // A backtracking matcher would try every way to share the text between 40 stars, so this test would never end.
   const urlPatterns = [`https://www.zara.com/${"*a".repeat(40)}b`];
@@ -253,6 +389,20 @@ test("a value the host's function does not give fails an allow rule and meets a 
   }
 });
 
+test("a hole in the list of URLs counts as an unknown URL", async () => {
+  const mixed = [ZARA];
+  mixed[2] = ZARA;
+  for (const urls of [new Array<string>(1), mixed]) {
+    // The list comes from the function alone, because an input with a hole is refused before any rule reads it.
+    const reader = { browser: () => ({ urls, method: "POST" }), add_to_cart: () => ({ urls, method: "POST" }) };
+    const allow = [{ tool: "browser", hosts: ["www.zara.com"] }];
+    const deny = [{ tool: "browser", hosts: ["evil.test"] }];
+    assert.equal(await outcome({ webAccess: reader, allow }, call("browser")), ASKED);
+    assert.equal(await outcome({ webAccess: reader, deny }, call("browser")), DENIED);
+    assert.equal(await outcome({ ...leasing([await leaseOf()]), webAccess: reader }, call("add_to_cart")), ASKED);
+  }
+});
+
 test("a function that throws, and a tool with no function, count as unknown", async () => {
   const broken = {
     webAccess: {
@@ -311,6 +461,10 @@ test("a host, method or partition that is not one is a configuration error", () 
     { hosts: ["*.127.0.0.1"] },
     { hosts: [""] },
     { methods: ["GET POST"] },
+    { hosts: ["s.test:99999"] },
+    { hosts: [] },
+    { urlPatterns: [] },
+    { methods: [] },
     { partition: "private" },
   ];
   for (const rule of bad) {
@@ -451,6 +605,17 @@ test("a changed lease refuses the calls it claims, and a valid lease beside it d
   const valid = await leaseOf({ id: "lease-2" });
   assert.equal(await outcome(leasing([tampered(lease)]), buy()), REFUSED);
   assert.equal(await outcome(leasing([valid, tampered(lease)]), buy()), REFUSED);
+});
+
+test("a changed lease still refuses the tools it forbids, on its hosts", async () => {
+  const lease = await leaseOf({ scope: { denyTools: ["place_order"] } });
+  const { tools: _tools, ...noTools } = lease.scope;
+  for (const record of [tampered(lease), { ...lease, scope: noTools } as SignedCapabilityLease]) {
+    const config = { ...leasing([record]), mode: "bypass" as const };
+    assert.equal(await outcome(config, buy({}, "place_order")), REFUSED);
+    assert.equal(await outcome(config, buy({ urls: ["https://other.test/"] }, "place_order")), "allow mode:bypass");
+    assert.equal(await outcome(config, buy({}, "browser")), "allow mode:bypass");
+  }
 });
 
 test("a changed lease leaves calls outside its claimed tools and hosts alone", async () => {
@@ -608,6 +773,73 @@ test("doubt about the price or a check takes no daily operation", async () => {
   assert.equal(await outcome(config, buy()), ASKED);
   price = 70;
   assert.equal(await outcome(config, buy()), APPROVED);
+});
+
+/** A lease store whose `isRevoked()` answers as `answers` says, one call after the other, and then as the store does. */
+const revocations = (store: LeaseStore, answers: (() => Promise<boolean>)[]): LeaseStore => ({
+  ...store,
+  isRevoked: (id) => answers.shift()?.() ?? store.isRevoked(id),
+});
+
+test("a lease that is revoked or ends while its price or checks are read does not approve", async () => {
+  for (const maxDailyOps of [1, "unlimited"] as const) {
+    const signed = [await leaseOf({ scope: { maxDailyOps, maxUnitPriceUsd: 80, requireCheckPass: ["in-stock"] } })];
+    for (const during of ["unitPrice", "checkVerdicts"]) {
+      for (const what of ["revoked", "ended"]) {
+        const store = memoryLeaseStore();
+        let now = START;
+        const change = async (reader: string) => {
+          if (reader !== during) return;
+          if (what === "revoked") await store.revokeLease("lease-1");
+          else now = END;
+        };
+        const readers: Partial<LeaseConfig> = {
+          clock: () => new Date(now),
+          unitPrice: async () => {
+            await change("unitPrice");
+            return { amount: 1, currency: "USD" };
+          },
+          checkVerdicts: async () => {
+            await change("checkVerdicts");
+            return { "in-stock": "YES" };
+          },
+        };
+        const label = `${what} during ${during}, ${maxDailyOps}`;
+        assert.equal(await outcome(leasing(signed, { store, ...readers }), buy()), ASKED, label);
+      }
+    }
+  }
+});
+
+test("a lease that stops being in force while a call is decided is left out, and gets its count back", async () => {
+  const store = memoryLeaseStore();
+  const signed = [
+    await leaseOf({ id: "leaving", scope: { maxDailyOps: 1 } }),
+    await leaseOf({ id: "staying", scope: { maxDailyOps: 1 } }),
+  ];
+  const no = async () => false;
+  // Both are in force when the call arrives. After the counts are taken, the first one is not.
+  const config = leasing(signed, { store: revocations(store, [no, no, async () => true]) });
+  assert.equal(await outcome(config, buy()), "allow lease:staying");
+  assert.equal(
+    await outcome(leasing(signed.slice(0, 1), { store }), buy()),
+    "allow lease:leaving",
+    "its count came back",
+  );
+  assert.equal(
+    await outcome(leasing(signed.slice(1), { store }), buy()),
+    ASKED,
+    "the lease that approved counted once",
+  );
+});
+
+test("a revocation that can't be read after the counts approves nothing and gives the counts back", async () => {
+  const store = memoryLeaseStore();
+  const signed = [await leaseOf({ scope: { maxDailyOps: 1 } })];
+  const down = () => Promise.reject(new Error("the disk is full"));
+  const config = leasing(signed, { store: revocations(store, [async () => false, down]) });
+  assert.equal(await outcome(config, buy()), ASKED);
+  assert.equal(await outcome(leasing(signed, { store }), buy()), APPROVED, "the one operation was still there");
 });
 
 // --- Several leases ---

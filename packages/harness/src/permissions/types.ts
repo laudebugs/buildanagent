@@ -24,7 +24,8 @@ export interface PolicySession {
  *
  * An allow rule matches only when every URL of the call meets its conditions and every value it names is known. A deny
  * or ask rule matches when any URL does, and also when a value it names is unknown, so a call can't escape a
- * restriction by hiding one. A tool that `webAccess` declares `not_web` meets no web condition of either kind.
+ * restriction by hiding one. A tool that `webAccess` declares `not_web` meets no web condition of either kind. An empty
+ * list of hosts, URL patterns or methods is a configuration error.
  */
 export interface Rule {
   readonly tool: string | RegExp;
@@ -41,7 +42,11 @@ export interface Rule {
    * URL patterns, each a full URL such as `https://www.example.com/products/*`. Its host follows the rules of `hosts`,
    * and a `*` after the host matches any text, slashes included. An allow pattern therefore also matches deeper paths:
    * `/products/*` covers `/products/1/delete`. An allow pattern matches its own scheme alone, and must match the path
-   * and the query. A deny or ask pattern for `http` or `https` covers both, and also matches with the query left out.
+   * and the query. It never matches a path that servers read in different ways: one with an encoded slash, with a
+   * segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once it is decoded.
+   *
+   * A deny or ask pattern for `http` or `https` covers both. It matches with the query left out, and however the path
+   * is encoded, with repeated slashes, dot segments or a slash at the end.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */
