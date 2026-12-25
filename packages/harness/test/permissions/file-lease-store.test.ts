@@ -28,8 +28,8 @@ const operation = (name: string, limit: number) => ({
   expiresAt: END,
   day: DAY,
   limit,
-  call: name,
-  decision: `decision-${name}`,
+  callKey: name,
+  decisionId: `decision-${name}`,
 });
 /** The folder that holds the counts of `lease-1`. */
 const logOf = (dir: string) => join(dir, "lease-1", String(Date.parse(END)));
@@ -100,7 +100,7 @@ test("processes that decide the same calls at the same time count each call once
 test("a damaged record rejects, so the lease approves nothing", async () => {
   const dir = freshDir();
   await fileLeaseStore({ dir }).reserveOperation(operation("a", 5));
-  for (const text of ["", "{}", '{"day":7,"call":"a"}']) {
+  for (const text of ["", "{}", '{"kind":"hold","day":7,"callKey":"a","decisionId":"b"}']) {
     writeFileSync(join(logOf(dir), "1"), text);
     await assert.rejects(fileLeaseStore({ dir }).reserveOperation(operation("b", 5)), text);
     await assert.rejects(fileLeaseStore({ dir }).hasRoom(operation("b", 5)), text);

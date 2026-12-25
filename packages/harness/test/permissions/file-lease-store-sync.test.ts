@@ -41,7 +41,7 @@ test("the first revocation syncs the parent of every folder it made", {
 test("the first count syncs the parent of every folder it made", { skip: process.platform === "win32" }, async () => {
   const dir = join(root, "counts");
   const expiresAt = "2026-12-31T00:00:00.000Z";
-  const operation = { leaseId: "lease-1", expiresAt, day: "2026-12-24", limit: 1, call: "a", decision: "first" };
+  const operation = { leaseId: "lease-1", expiresAt, day: "2026-12-24", limit: 1, callKey: "a", decisionId: "first" };
   synced.length = 0;
   await fileLeaseStore({ dir }).reserveOperation(operation);
   for (const folder of [root, dir, join(dir, "lease-1")]) assert.ok(synced.includes(folder), folder);

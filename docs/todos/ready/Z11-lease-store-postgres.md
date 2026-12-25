@@ -48,8 +48,8 @@ Add `postgresLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls
 ## Steps
 
 - [ ] Add the statements that create the two tables to the schema the host runs once.
-- [ ] Count an operation in one statement that inserts the call's key if it is new and raises the day's count only while it is below the limit. If the limit stops it, neither change may stay.
-- [ ] Keep, for each counted call, the id of every decision that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
+- [ ] Count an operation in one statement that inserts the operation's `callKey` if it is new and raises the day's count only while it is below the limit. If the limit stops it, neither change may stay.
+- [ ] Keep, for each counted call, the `decisionId` of every operation that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
 - [ ] Keep counts for each lease id and `expiresAt`. Delete an ended lease's counts and insert its ended mark in one transaction, and make the counting statement check for the mark.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.
@@ -69,7 +69,7 @@ Add `postgresLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls
 | `reserveOperation()` for a lease whose counts were deleted | `used_up` |
 | `revokeLease()` from one client | `isRevoked()` is true in the other from its next call |
 | `revokeLease()` twice, or for a lease never used | Resolves, and the lease is revoked |
-| A failed query | The call rejects, so the pipeline asks |
+| A failed query | The call rejects, so the pipeline ignores the lease and the other rules and the mode decide |
 
 ## Acceptance criteria
 

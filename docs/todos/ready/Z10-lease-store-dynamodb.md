@@ -46,9 +46,9 @@ Add `dynamoLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls a
 
 ## Steps
 
-- [ ] Count an operation with one `TransactWriteItems`: put an item for the call's key if none exists, and add 1 to the day's count only while it is below the limit. If the call's item is already there, add this decision's id to it, on the condition that it still exists, and answer `reserved`. Map a failed condition on the count to `used_up`.
+- [ ] Count an operation with one `TransactWriteItems`: put an item for the operation's `callKey` if none exists, and add 1 to the day's count only while it is below the limit. If the call's item is already there, add this operation's `decisionId` to it, on the condition that it still exists, and answer `reserved`. Map a failed condition on the count to `used_up`.
 - [ ] Read a revocation with a strongly consistent read, so a revoked lease stops at the next call.
-- [ ] Keep, for each counted call, the id of every decision that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
+- [ ] Keep, for each counted call, the `decisionId` of every operation that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
 - [ ] Keep counts for each lease id and `expiresAt`. Write a lease's ended mark first, then delete its counts. Make the mark's absence a condition of the transaction that counts, so no count follows it. Do not rely on a TTL attribute for the mark or a revocation.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.
@@ -68,7 +68,7 @@ Add `dynamoLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls a
 | `reserveOperation()` for a lease whose counts were deleted | `used_up` |
 | `revokeLease()` from one client | `isRevoked()` is true in the other from its next call |
 | `revokeLease()` twice, or for a lease never used | Resolves, and the lease is revoked |
-| A throttled or failed request | The call rejects, so the pipeline asks |
+| A throttled or failed request | The call rejects, so the pipeline ignores the lease and the other rules and the mode decide |
 | A retried transaction whose first try succeeded | `reserved`, and still one count |
 
 ## Acceptance criteria

@@ -22,7 +22,7 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], asks:
   const store: LeaseStore = {
     ...memory,
     reserveOperation(operation) {
-      keys.push(operation.call);
+      keys.push(operation.callKey);
       return memory.reserveOperation(operation);
     },
   };

@@ -23,9 +23,9 @@ function entryOf(callId: string, entries: readonly SessionEntry[]): string | und
 }
 
 /**
- * A key that is the same each time one call is decided. It covers the session, its branch, the entry that made the call,
- * the tool and the input, so a fork, a re-run or a changed input gets a key of its own. A call that can't be told apart
- * from others gets a new key each time, which can count it twice and never leaves a call uncounted.
+ * A key that is the same each time one call is decided. It covers the session, its branch, the entry that made the
+ * call, the tool and the input, so a fork, a re-run or a changed input gets a key of its own. A call that can't be told
+ * apart from others gets a new key each time, which can count it twice and never leaves a call uncounted.
  */
 export async function callKeyOf(call: ToolCall, ctx: PolicyContext): Promise<string> {
   const entry = entryOf(call.callId, ctx.entries);

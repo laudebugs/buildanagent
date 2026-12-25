@@ -1,13 +1,13 @@
 /**
  * `@buildanagent/harness/permissions`: the permission pipeline that decides every tool call. It runs hooks, deny rules,
- * leases, ask rules, the mode, allow rules and a host callback in that order, and a call no rule settles asks when a person can
- * answer and is denied when none can.
+ * leases, ask rules, the mode, allow rules and a host callback in that order. A call that none of them settles asks
+ * when a person can answer and is denied when none can.
  *
  * @module @buildanagent/harness/permissions
  */
 export { defaultAskRules } from "./default-rules.js";
 export { PermissionConfigError } from "./errors.js";
-export { memoryLeaseStore } from "./leases.js";
+export { memoryLeaseStore } from "./memory-lease-store.js";
 export { createPermissionPipeline } from "./pipeline.js";
 export type {
   CheckVerdict,

@@ -1,7 +1,7 @@
 /**
  * `createPermissionPipeline()`: one ordered, deny-first decision for every tool call. The order is hooks, deny rules,
- * leases, ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends the
- * decision, and the pipeline fails closed: anything it can't read or run is a denial.
+ * leases, ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends
+ * the decision, and the pipeline fails closed: anything it can't read or run is a denial.
  */
 import { canonicalInputHash } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
@@ -277,7 +277,8 @@ class Pipeline implements PermissionPipeline {
 
 /**
  * Creates the pipeline. It throws a `PermissionConfigError` when an allow rule covers every call to a registered tool
- * while a host callback is set. Deny rules, hooks and a host callback with no allow rules never throw it.
+ * while a host callback is set, and when any rule has a bad web condition: a host, URL pattern, method or partition
+ * that is not one, or an empty list of them.
  *
  * With no host callback, a call that no rule settles asks when `interactive` is true and is denied when it is false.
  */

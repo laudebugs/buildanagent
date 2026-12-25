@@ -38,13 +38,13 @@ function check(condition: boolean, message: string): void {
 }
 
 /** An operation of the first lease on the first day, with a limit of 1, by one decision for each call. */
-const operation = (call: string, change: Partial<LeaseOperation> = {}): LeaseOperation => ({
+const operation = (callKey: string, change: Partial<LeaseOperation> = {}): LeaseOperation => ({
   leaseId: LEASE,
   expiresAt: END,
   day: DAY,
   limit: 1,
-  call,
-  decision: `first-${call}`,
+  callKey,
+  decisionId: `first-${callKey}`,
   ...change,
 });
 
@@ -128,9 +128,9 @@ async function countsACallOnce({ store }: LeaseStoreUnderTest): Promise<Outcome>
   check((await store.reserveOperation(operation("a", { limit: 2 }))) === "reserved", "a counted call met a full day");
   const nextDay = await store.reserveOperation(operation("c", { day: NEXT_DAY }));
   check(nextDay === "reserved", "a repeated call was counted again on another day");
-  // Another lease has not counted the call yet, so it must count it for itself.
-  const again = await store.reserveOperation(operation("a", { decision: "second" }));
+  const again = await store.reserveOperation(operation("a", { decisionId: "second" }));
   check(again === "reserved", "a second decision on a counted call was refused");
+  // Another lease has not counted the call yet, so it must count it for itself.
   await store.reserveOperation(operation("a", { leaseId: "lease-2" }));
   const other = await store.reserveOperation(operation("b", { leaseId: "lease-2" }));
   check(other === "used_up", "a call that one lease counted was not counted by another");
@@ -188,7 +188,7 @@ async function undoesACount({ store }: LeaseStoreUnderTest): Promise<Outcome> {
 async function undoesOnlyItsOwn({ store, reopen }: LeaseStoreUnderTest): Promise<Outcome> {
   const other = (await reopen?.()) ?? store;
   const first = operation("a");
-  const second = operation("a", { decision: "second", day: NEXT_DAY });
+  const second = operation("a", { decisionId: "second", day: NEXT_DAY });
   await store.reserveOperation(first);
   await other.reserveOperation(second);
   await other.undoReservation(second);

@@ -3,9 +3,9 @@
  * function supplies all of it, and this file never looks in the call's input, because a field name says nothing about
  * where a tool really sends a request.
  *
- * Matching is one-sided on purpose. `permit` reads narrowly: default ports only, and the whole address must match.
- * `restrict` reads widely: every port, `http` and `https` alike, and any reading of the address that a server could take. So a value written an
- * odd way loses a permission and never escapes a refusal.
+ * Matching is one-sided on purpose. `permit` reads narrowly: default ports unless the pattern writes one out, and the
+ * whole address must match. `restrict` reads widely: every port, `http` and `https` alike, and the readings of an
+ * address that servers are known to take. So a value written an odd way loses a permission and escapes no refusal.
  */
 import { canonicalHost, type HostPattern, parseHostPattern, parseHttpMethod } from "@buildanagent/agent-safety";
 import { PermissionConfigError } from "./errors.js";
@@ -161,7 +161,9 @@ export function wildcardMatches(pattern: string, text: string): boolean {
   return true;
 }
 
-/** Whether the schemes match. A restriction on `http` or `https` covers both, so switching between them is no way out. */
+/**
+ * Whether the schemes match. A restriction on `http` or `https` covers both, so changing one for the other is no use.
+ */
 const schemeHits = (pattern: string, scheme: string, use: MatchFor): boolean =>
   pattern === scheme || (use === "restrict" && WEB_SCHEMES.includes(pattern) && WEB_SCHEMES.includes(scheme));
 
@@ -256,7 +258,7 @@ export function hasWebCondition(rule: Rule): boolean {
   return [rule.hosts, rule.urlPatterns, rule.methods, rule.partition].some((condition) => condition !== undefined);
 }
 
-function parsed<T>(texts: readonly string[], parse: (text: string) => T | undefined, what: string): T[] {
+function parseAllOrThrow<T>(texts: readonly string[], parse: (text: string) => T | undefined, what: string): T[] {
   // An empty list matches nothing, so a deny rule whose blocklist failed to load would silently block nothing.
   if (texts.length === 0) throw new PermissionConfigError(`a rule has an empty list where it needs ${what}`);
   return texts.map((text) => {
@@ -267,8 +269,8 @@ function parsed<T>(texts: readonly string[], parse: (text: string) => T | undefi
 }
 
 interface WebConditions {
-  readonly hosts: readonly HostPattern[] | undefined;
-  readonly urls: readonly UrlPattern[] | undefined;
+  readonly hostPatterns: readonly HostPattern[] | undefined;
+  readonly urlPatterns: readonly UrlPattern[] | undefined;
   readonly methods: readonly string[] | undefined;
 }
 
@@ -278,19 +280,21 @@ export function webConditionsOf(rule: Rule): WebConditions {
     throw new PermissionConfigError(`${JSON.stringify(rule.partition)} is not a partition, "public" or "auth"`);
   }
   return {
-    hosts: rule.hosts && parsed(rule.hosts, parseHostPattern, "a host, such as www.example.com or *.example.com"),
-    urls:
+    hostPatterns:
+      rule.hosts && parseAllOrThrow(rule.hosts, parseHostPattern, "a host, such as www.example.com or *.example.com"),
+    urlPatterns:
       rule.urlPatterns &&
-      parsed(rule.urlPatterns, parseUrlPattern, "a URL pattern, such as https://www.example.com/products/*"),
-    methods: rule.methods && parsed(rule.methods, parseHttpMethod, "an HTTP method"),
+      parseAllOrThrow(rule.urlPatterns, parseUrlPattern, "a URL pattern, such as https://www.example.com/products/*"),
+    methods: rule.methods && parseAllOrThrow(rule.methods, parseHttpMethod, "an HTTP method"),
   };
 }
 
-const namesNoUrl = ({ hosts, urls }: WebConditions): boolean => hosts === undefined && urls === undefined;
+const namesNoUrl = ({ hostPatterns, urlPatterns }: WebConditions): boolean =>
+  hostPatterns === undefined && urlPatterns === undefined;
 
-function urlHits({ hosts, urls }: WebConditions, url: WebUrl, use: MatchFor): boolean {
-  const onHost = hosts === undefined || hosts.some((pattern) => hostHits(pattern, url, use));
-  return onHost && (urls === undefined || urls.some((pattern) => urlPatternHits(pattern, url, use)));
+function urlHits({ hostPatterns, urlPatterns }: WebConditions, url: WebUrl, use: MatchFor): boolean {
+  const onHost = hostPatterns === undefined || hostPatterns.some((pattern) => hostHits(pattern, url, use));
+  return onHost && (urlPatterns === undefined || urlPatterns.some((pattern) => urlPatternHits(pattern, url, use)));
 }
 
 /**

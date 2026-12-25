@@ -19,8 +19,8 @@ for (let attempt = 0; attempt < Number(tries); attempt += 1) {
     expiresAt: "2026-12-31T00:00:00.000Z",
     day,
     limit: Number(limit),
-    call: `${name}-${attempt}`,
-    decision: `${process.pid}-${attempt}`,
+    callKey: `${name}-${attempt}`,
+    decisionId: `${process.pid}-${attempt}`,
   };
   if ((await store.reserveOperation(operation)) === "reserved") reserved += 1;
 }

@@ -47,8 +47,8 @@ Add `doLeaseStore()`, a `LeaseStore` that keeps each lease's counted calls and i
 ## Steps
 
 - [ ] Create the tables for counted calls and revocations with `CREATE TABLE IF NOT EXISTS`.
-- [ ] Count an operation in one synchronous step inside the Durable Object: look for the call's key, count the day and insert, so no other request runs in between.
-- [ ] Keep, for each counted call, the id of every decision that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
+- [ ] Count an operation in one synchronous step inside the Durable Object: look for the operation's `callKey`, count the day and insert, so no other request runs in between.
+- [ ] Keep, for each counted call, the `decisionId` of every operation that counted it. `undoReservation()` removes one id, and the call stops counting when none is left, in one atomic step.
 - [ ] Keep counts for each lease id and `expiresAt`. Delete an ended lease's counts and insert its ended mark in one synchronous step.
 - [ ] Run the conformance suite, then add the edge cases below.
 - [ ] Update the README and the permissions guide, regenerate `llms.txt` and the package guides, and add a changeset.

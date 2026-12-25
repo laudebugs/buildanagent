@@ -1,8 +1,8 @@
 /**
  * Leases in the permission pipeline: whether a signed lease approves a call that would otherwise wait for a person, and
  * whether one refuses it. A lease approves only when everything it asks for is known and met, and when several active
- * leases cover a call, all of them must approve it. Any doubt, a store that fails included, leaves the call to the
- * normal question. A lease changed after it was signed is not doubt: it refuses the calls it claims to cover.
+ * leases cover a call, all of them must approve it. Any doubt, a store that fails included, leaves the decision to the
+ * remaining rules and the mode. A lease changed after it was signed is not doubt: it refuses the calls it claims.
  */
 import {
   type CapabilityLease,
@@ -12,14 +12,13 @@ import {
   verifyLease,
 } from "@buildanagent/agent-safety";
 import { callKeyOf } from "./call-key.js";
-import { OperationLog, recordOf } from "./operation-log.js";
 import type { Target } from "./rules.js";
-import type { Decision, LeaseConfig, LeaseOperation, LeaseStore, PolicyContext, ToolCall } from "./types.js";
+import type { Decision, LeaseConfig, LeaseOperation, PolicyContext, ToolCall } from "./types.js";
 import { hostCovers, type MatchFor, type WebUrl } from "./web.js";
 
 /** The leases as they stand for one call. */
 export interface OpenLeases {
-  /** The denial of the first lease that refuses the call: a changed one that claims it, or one that forbids the tool. */
+  /** The denial of the first lease that refuses the call: a changed one that names it, or one that forbids the tool. */
   refusal(): Promise<Decision | undefined>;
   /**
    * The approval of every active lease that covers the call. If one of them doesn't approve, there is none. It counts
@@ -108,8 +107,9 @@ export class LeaseEvaluator {
       const { lease } = check;
       const forbids = namesAny(lease.scope.denyTools, target) && reaches(lease, target);
       // While the store can't say whether the lease was revoked, the call is left to the other rules.
-      if (forbids && (await this.#isActive(lease, ctx).catch(() => false)))
+      if (forbids && (await this.#isActive(lease, ctx).catch(() => false))) {
         return decide(lease.leaseId, "deny", "forbids this tool on this host");
+      }
     }
     return undefined;
   }
@@ -169,9 +169,9 @@ export class LeaseEvaluator {
   }
 
   /**
-   * Counts the call against every lease with a daily limit, and returns the leases that approve it, or none. A lease may
-   * end or be revoked while the prices, the checks and the counts are read, so each is looked at once more afterwards.
-   * One that is no longer in force plays no part, so the counts are given back and taken again without it.
+   * Counts the call against every lease with a daily limit, and returns the leases that approve it, or none. A lease
+   * may end or be revoked while the prices, the checks and the counts are read, so each is looked at once more
+   * afterwards. One that is no longer in force plays no part, so the counts are given back and taken again without it.
    */
   async #countAndRecheck(
     leases: readonly CapabilityLease[],
@@ -204,11 +204,11 @@ export class LeaseEvaluator {
 
   #operationsOf(leases: readonly CapabilityLease[], callKey: string): LeaseOperation[] {
     const day = this.#clock().toISOString().slice(0, "2026-12-24".length);
-    const decision = globalThis.crypto.randomUUID();
+    const decisionId = globalThis.crypto.randomUUID();
     return leases.flatMap(({ leaseId, expiresAt, scope }) =>
       scope.maxDailyOps === "unlimited"
         ? []
-        : [{ leaseId, expiresAt, day, limit: scope.maxDailyOps, call: callKey, decision }],
+        : [{ leaseId, expiresAt, day, limit: scope.maxDailyOps, callKey, decisionId }],
     );
   }
 
@@ -242,54 +242,4 @@ export class LeaseEvaluator {
   async #giveBack(tried: readonly LeaseOperation[]): Promise<void> {
     await Promise.allSettled(tried.map(async (operation) => this.#config.store.undoReservation(operation)));
   }
-}
-
-/** The counts of one lease are kept under its id and its end, so deleting them never touches a lease signed again. */
-const countKey = ({ leaseId, expiresAt }: LeaseOperation): string => JSON.stringify([leaseId, expiresAt]);
-
-/**
- * A `LeaseStore` in this process's memory, for tests. It forgets every count and every revocation when the process
- * ends, and no other process sees them. A host that uses leases needs a store that lasts, such as `fileLeaseStore()`
- * from `@buildanagent/harness/permissions/node`.
- */
-export function memoryLeaseStore(): LeaseStore {
-  const logs = new Map<string, { readonly expiresAt: string; readonly log: OperationLog }>();
-  const ended = new Set<string>();
-  const revoked = new Set<string>();
-  const standingOf = (operation: LeaseOperation) =>
-    ended.has(countKey(operation))
-      ? "used_up"
-      : (logs.get(countKey(operation))?.log ?? new OperationLog()).standing(operation);
-  return {
-    // Nothing awaits between a read and its write, so each change is atomic within the process.
-    async reserveOperation(operation) {
-      const standing = standingOf(operation);
-      if (standing === "used_up") return "used_up";
-      if (standing === "held") return "reserved";
-      const key = countKey(operation);
-      const kept = logs.get(key) ?? { expiresAt: operation.expiresAt, log: new OperationLog() };
-      kept.log.add(recordOf("hold", operation));
-      logs.set(key, kept);
-      return "reserved";
-    },
-    async undoReservation(operation) {
-      if (standingOf(operation) === "held") logs.get(countKey(operation))?.log.add(recordOf("undo", operation));
-    },
-    async hasRoom(operation) {
-      return standingOf(operation) !== "used_up";
-    },
-    async revokeLease(leaseId) {
-      revoked.add(leaseId);
-    },
-    async isRevoked(leaseId) {
-      return revoked.has(leaseId);
-    },
-    async deleteExpired(now) {
-      for (const [key, { expiresAt }] of logs) {
-        if (!(Date.parse(expiresAt) <= now.getTime())) continue;
-        logs.delete(key);
-        ended.add(key);
-      }
-    },
-  };
 }

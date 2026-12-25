@@ -95,8 +95,8 @@ export interface ClaimedLease {
   /** `undefined` when the record's id isn't a lease id. */
   readonly leaseId: string | undefined;
   /**
-   * The names that can be read: the tools it says it approves, the tools it forbids and the hosts. There is at least one
-   * host, and at least one tool in `tools` or `denyTools`.
+   * The names that can be read: the tools it says it approves, the tools it forbids and the hosts. There is at least
+   * one host, and at least one tool in `tools` or `denyTools`.
    */
   readonly scope: Required<Pick<LeaseScope, "tools" | "denyTools" | "allowedHosts">>;
 }
@@ -197,7 +197,9 @@ function leaseProblem(lease: Record<string, unknown>): string | undefined {
   return scopeProblem(lease.scope);
 }
 
-/** A plain copy of a JSON value, each property read once, so a getter can't show the signature and a check two values. */
+/**
+ * A plain copy of a JSON value, each property read once, so a getter can't show the signature and a check two values.
+ */
 const snapshot = (value: unknown): unknown => JSON.parse(canonicalJson(value));
 
 /** The bytes a lease's signature covers: a tag, then the canonical JSON of every field but the key id and signature. */
@@ -304,8 +306,8 @@ export async function verifyLease(record: unknown, options: VerifyLeaseOptions):
   if (!isText(keyId)) return malformed;
   const { signer } = options;
   try {
-    // The signature is checked over the record as stored, before its shape. An untouched lease with a field this version
-    // doesn't know, which a later version may sign, is therefore malformed and never reads as a changed one.
+    // The signature is checked over the record as stored, before its shape. An untouched lease with a field this
+    // version doesn't know, which a later version may sign, is therefore malformed and never reads as a changed one.
     const payload = attempt(() => leasePayload(fields));
     const hasSignature = isText(signature);
     const isSigned = hasSignature && payload !== undefined && (await signer.verify(keyId, payload, signature)) === true;

@@ -50,8 +50,8 @@ async function syncFolder(path: string): Promise<void> {
 }
 
 /**
- * Makes a folder and those above it that are missing. Each new folder is an entry of its parent, so the parent is synced
- * too, or a power cut could lose the folder with everything in it.
+ * Makes a folder and those above it that are missing. Each new folder is an entry of its parent, so the parent is
+ * synced too, or a power cut could lose the folder with everything in it.
  */
 async function makeFolder(folder: string): Promise<void> {
   const first = await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -89,11 +89,11 @@ async function createOnce(folder: string, name: string, text: string): Promise<v
 }
 
 /**
- * Adds a record to the log at `position`. Whether this call added it or another process took its place, the next read
- * of the log says where the operation stands.
+ * Adds a record to the log as the file `recordNumber`. Whether this call added it or another process took that number,
+ * the next read of the log says where the operation stands.
  */
-const append = (folder: string, position: number, record: LogRecord): Promise<void> =>
-  createOnce(folder, String(position), JSON.stringify(record));
+const append = (folder: string, recordNumber: number, record: LogRecord): Promise<void> =>
+  createOnce(folder, String(recordNumber), JSON.stringify(record));
 
 /** Reads a file, or `undefined` when there is none. Any other failure rejects. */
 const textOf = (path: string): Promise<string | undefined> =>
@@ -107,10 +107,10 @@ const listOf = (path: string): Promise<Dirent[]> =>
 
 function parseRecord(text: string): LogRecord | undefined {
   try {
-    const { kind, day, call, decision } = JSON.parse(text) as Record<string, unknown>;
+    const { kind, day, callKey, decisionId } = JSON.parse(text) as Record<string, unknown>;
     if (kind !== "hold" && kind !== "undo") return undefined;
-    if (typeof day !== "string" || typeof call !== "string" || typeof decision !== "string") return undefined;
-    return { kind, day, call, decision };
+    if (typeof day !== "string" || typeof callKey !== "string" || typeof decisionId !== "string") return undefined;
+    return { kind, day, callKey, decisionId };
   } catch {
     return undefined;
   }
@@ -139,7 +139,9 @@ async function isOurs(folder: string, file: Dirent): Promise<boolean> {
 async function deleteLog(leaseFolder: string, end: string): Promise<void> {
   const folder = join(leaseFolder, end);
   const ours: string[] = [];
-  for (const file of await listOf(folder)) if (await isOurs(folder, file)) ours.push(file.name);
+  for (const file of await listOf(folder)) {
+    if (await isOurs(folder, file)) ours.push(file.name);
+  }
   // An empty folder with a mark is what a crash leaves when it cuts a deletion short.
   if (ours.length === 0 && (await statOf(`${folder}${ENDED}`)) === undefined) return;
   await createOnce(leaseFolder, `${end}${ENDED}`, "");
@@ -157,8 +159,8 @@ class FileLeaseStore implements LeaseStore {
   }
 
   /**
-   * Refuses a folder that another user owns or may write to, because that user could delete a revocation. Root can do so
-   * in any folder, so a folder that root owns is no worse.
+   * Refuses a folder that another user owns or may write to, because that user could delete a revocation. Root can
+   * change any folder, so one that root owns is accepted.
    */
   async #checkFolder(): Promise<void> {
     const info = await statOf(this.#dir);
@@ -192,11 +194,11 @@ class FileLeaseStore implements LeaseStore {
     const log = this.#logs.get(folder) ?? new OperationLog();
     this.#logs.set(folder, log);
     for (;;) {
-      const position = log.length;
-      const record = await readRecord(join(folder, String(position + 1)));
+      const alreadyRead = log.length;
+      const record = await readRecord(join(folder, String(alreadyRead + 1)));
       if (record === undefined) break;
       // Another call of this store may have read the same record in the meantime.
-      if (log.length === position) log.add(record);
+      if (log.length === alreadyRead) log.add(record);
     }
     // Looked for after the read, because a log that is being deleted looks shorter than it was.
     if ((await statOf(`${folder}${ENDED}`)) === undefined) return log;
@@ -214,7 +216,8 @@ class FileLeaseStore implements LeaseStore {
       const standing = log?.standing(operation);
       if (log === undefined || standing === "used_up") return "used_up";
       if (standing === "held") return "reserved";
-      // Nothing is awaited since the log was judged, so the position is the one right after what was judged.
+      // Nothing is awaited since the log was judged, so the next number is still the one right after the judged
+      // records.
       await append(folder, log.length + 1, recordOf("hold", operation));
     }
   }
@@ -238,9 +241,9 @@ class FileLeaseStore implements LeaseStore {
     const deletions: Promise<void>[] = [];
     for (const lease of (await listOf(this.#dir)).filter((entry) => entry.isDirectory())) {
       const leaseFolder = join(this.#dir, lease.name);
-      for (const log of await listOf(leaseFolder)) {
-        const hasEnded = END_NAME.test(log.name) && Number(log.name) <= now.getTime();
-        if (log.isDirectory() && hasEnded) deletions.push(deleteLog(leaseFolder, log.name));
+      for (const entry of await listOf(leaseFolder)) {
+        const hasEnded = END_NAME.test(entry.name) && Number(entry.name) <= now.getTime();
+        if (entry.isDirectory() && hasEnded) deletions.push(deleteLog(leaseFolder, entry.name));
       }
     }
     // One log that can't be deleted doesn't keep the others, and the next cleanup tries it again.
@@ -262,12 +265,13 @@ class FileLeaseStore implements LeaseStore {
 /**
  * A `LeaseStore` in the folder `dir`, for processes on one machine. Counts and revocations survive a restart, and a
  * revocation reaches every process that shares the folder from its next call. Keep the folder outside every sandbox and
- * every path the agent's tools can write, because deleting it forgets the counts and the revocations. Once a
- * lease has expired, `deleteExpired()` deletes its counts and leaves one empty file in their place.
+ * every path the agent's tools can write, because deleting it forgets the counts and the revocations. Once a lease has
+ * expired, `deleteExpired()` deletes its counts and leaves one empty file in their place.
  *
  * It needs a local disk: an exclusive create is not reliable on a network file system. Throws a
- * `PermissionConfigError` for a `dir` that is not an absolute path. A folder that other users can write to makes every
- * call reject.
+ * `PermissionConfigError`, code `invalid_permission_config`, for a `dir` that is not an absolute path. Every call
+ * rejects with one for a folder that belongs to another user, root excepted, or that other users can write to. A count
+ * rejects with one too when a record of its log is damaged.
  */
 export function fileLeaseStore(options: FileLeaseStoreOptions): LeaseStore {
   if (typeof options.dir !== "string" || !isAbsolute(options.dir)) {

@@ -91,7 +91,7 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * or a registry option is unusable, such as a name that breaks the canonical rule or an unknown source.
  * `invalid_tool_options`: the built-in tools were given a workspace root or a policy root that is not an absolute path.
  * `invalid_permission_config`: an allow rule makes the host callback unreachable, a rule's web condition can't be read,
- * or a lease folder can't be used (`PermissionConfigError`).
+ * or a lease folder can't be used or holds a damaged record (`PermissionConfigError`).
  * `invalid_lock_options`: a file lock or a Durable Object lock was given a lease, renewal interval or host name it
  * can't use. `session_locked`: another writer holds the session. `session_read_only`: a session opened without a lock was asked to write.
  * `entry_not_found`: an entry id is in no file of the session. `unsupported_format`: a session file's format can't be

@@ -125,7 +125,9 @@ export type PermissionHook = (call: ToolCall, ctx: PolicyContext) => Promise<Hoo
 export interface Decision {
   readonly decision: "allow" | "deny" | "ask";
   readonly reason: string;
-  /** The rule that decided, such as `deny[0]`, `mode:bypass`, `lease:<leaseId>` or `no_match`, or the one a hook named. */
+  /**
+   * The rule that decided, such as `deny[0]`, `mode:bypass`, `lease:<leaseId>` or `no_match`, or the one a hook named.
+   */
   readonly rule?: string;
   /** Who decided, when it was not a rule: `hook`, `mode`, `lease`, or what the host callback gave. */
   readonly by?: string;
@@ -140,10 +142,10 @@ export interface LeaseOperation {
   readonly day: string;
   /** How many calls the lease approves on one day. */
   readonly limit: number;
-  /** The call's key. It is the same each time one call is decided, and no two calls share one. */
-  readonly call: string;
-  /** The decision that counts the call. Each decision has an id of its own, so it can take back only its own count. */
-  readonly decision: string;
+  /** The same each time one call is decided, and different for any two calls. */
+  readonly callKey: string;
+  /** The id of the decision that counts the call. Each has its own, so a decision takes back only its own count. */
+  readonly decisionId: string;
 }
 
 /** What counting an operation gave: `used_up` when the day's limit is reached and the call was not counted before. */
@@ -151,7 +153,8 @@ export type LeaseReservation = "reserved" | "used_up";
 
 /**
  * Where leases keep their daily counts and their revocations. Every process that decides calls under the same leases
- * must share one store. A call that rejects makes the pipeline ask, as if the lease did not exist.
+ * must share one store. When a method rejects, the lease neither approves nor refuses the call, which leaves the
+ * decision to the remaining rules and the mode.
  */
 export interface LeaseStore {
   /**
@@ -162,14 +165,14 @@ export interface LeaseStore {
    */
   reserveOperation(operation: LeaseOperation): Promise<LeaseReservation>;
   /**
-   * Takes back what `reserveOperation()` counted for this operation's `decision`. A call that another decision counted
-   * too stays counted. It must be atomic, and undoing an operation twice, or one never counted, changes nothing. The
-   * pipeline calls it only when one lease counted a call and another then did not approve it.
+   * Takes back what `reserveOperation()` counted for this operation's `decisionId`. A call that another decision
+   * counted too stays counted. It must be atomic, and undoing an operation twice, or one never counted, changes
+   * nothing. The pipeline calls it only when one lease counted a call and another then did not approve it.
    */
   undoReservation(operation: LeaseOperation): Promise<void>;
   /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */
   hasRoom(operation: LeaseOperation): Promise<boolean>;
-  /** Revokes the lease for good. Once it resolves, `isRevoked()` returns true in every process that shares the store. */
+  /** Revokes the lease for good. Once it resolves, `isRevoked()` is true in every process that shares the store. */
   revokeLease(leaseId: string): Promise<void>;
   /** Whether the lease was revoked. */
   isRevoked(leaseId: string): Promise<boolean>;
@@ -246,13 +249,16 @@ export interface PermissionConfig {
    * lease and no allow rule with a web condition matches, and every deny or ask rule with one does.
    */
   readonly webAccess?: Readonly<Record<string, WebAccessReader>>;
-  /** Whether `leases` may approve calls. Default `false`: the leases are not even read. */
+  /** Whether `leases` may approve and refuse calls. Default `false`: the leases are not even read. */
   readonly leasesEnabled?: boolean;
   /**
    * Leases an owner signed. A valid lease that covers a call allows it without the question an ask rule, or no rule,
    * would raise. When several cover it, each must approve it and each counts it, so the strictest wins. A hook's deny
-   * or ask, a deny rule and the `read_only` limit still win. A lease that can't be used, such as an expired one, changes
-   * nothing. One whose signature is wrong or missing refuses the calls it claims to cover.
+   * or ask, a deny rule and the `read_only` limit still win. A lease that can't be used, such as an expired one,
+   * changes nothing.
+   *
+   * A lease also refuses calls: to a tool in its `denyTools`, on its hosts. One whose signature is wrong or missing
+   * refuses every tool it names there, those it claims to allow included.
    */
   readonly leases?: LeaseConfig;
 }

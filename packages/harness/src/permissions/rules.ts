@@ -70,7 +70,7 @@ function writesOrReadsFiles(words: readonly string[]): boolean {
   });
 }
 
-/** Whether `rule` could allow this part of a call: its tool, its paths and URLs (all of the call's) and its command prefix. */
+/** Whether `rule` could allow this part of a call: its tool, every path and URL of the call, and its command prefix. */
 function permitsPart(rule: Rule, target: Target, words: readonly string[] | undefined): boolean {
   if (!toolMatches(rule.tool, target.names)) return false;
   if (
@@ -86,8 +86,8 @@ function permitsPart(rule: Rule, target: Target, words: readonly string[] | unde
 
 /**
  * The index of the allow rule that allows the whole call, or `undefined`. A rule with no command prefix allows the call
- * when its tool and paths match. Otherwise every command part must start with the prefix of some rule, and a command
- * that hides commands in a substitution is never allowed, because its parts can't all be read.
+ * when its tool, paths and web conditions match. Otherwise every command part must start with the prefix of some rule,
+ * and a command that hides commands in a substitution is never allowed, because its parts can't all be read.
  */
 export function permits(rules: readonly Rule[], target: Target): number | undefined {
   const whole = rules.findIndex((rule) => rule.commandPrefix === undefined && permitsPart(rule, target, undefined));
