@@ -58,7 +58,7 @@ export type ClientCommand =
   | { jsonrpc: "2.0"; id: Id; method: "approval/list"; params: { session: string } }
   /**
    * Unlocks a case that a person denied too many times in a row, as a `denial_lockout` event names it. The server takes
-   * the owner from the user the host bound the connection to, so the command has no field for one. Any other
+   * the owner from what the host said about the connection, so the command has no field for one. Any other
    * connection is answered `UnlockRefused`, and a session that runs a turn `SessionLocked`.
    */
   | { jsonrpc: "2.0"; id: Id; method: "approval/unlock"; params: { session: string; caseId: string } }

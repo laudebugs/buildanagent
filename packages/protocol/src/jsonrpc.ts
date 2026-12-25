@@ -24,7 +24,7 @@ export const ErrorCodes = {
    * user's sessions, or an answer whose `by` names someone else.
    */
   IdentityMismatch: -32004,
-  /** The connection may not unlock a tool: the host bound it to no user, or to one who is not an owner. */
+  /** The connection may not unlock a tool, because the host has not given it an owner's id. */
   UnlockRefused: -32005,
 } as const;
 
