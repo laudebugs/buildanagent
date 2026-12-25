@@ -117,13 +117,18 @@ async function isOurs(folder: string, file: Dirent): Promise<boolean> {
   return RECORD_NAME.test(file.name) && parseRecord((await textOf(join(folder, file.name))) ?? "") !== undefined;
 }
 
-/** Marks the log as ended, then deletes its files. A file that isn't the store's stays, and so does its folder. */
+/**
+ * Marks the log as ended, then deletes its files. A file that isn't the store's stays, and so does its folder. A folder
+ * with no file of the store's and no mark may be someone else's, so it is left alone.
+ */
 async function deleteLog(leaseFolder: string, end: string): Promise<void> {
-  await createOnce(leaseFolder, `${end}${ENDED}`, "");
   const folder = join(leaseFolder, end);
-  for (const file of await listOf(folder)) {
-    if (await isOurs(folder, file)) await rm(join(folder, file.name), { force: true });
-  }
+  const ours: string[] = [];
+  for (const file of await listOf(folder)) if (await isOurs(folder, file)) ours.push(file.name);
+  // An empty folder with a mark is what a crash leaves when it cuts a deletion short.
+  if (ours.length === 0 && (await statOf(`${folder}${ENDED}`)) === undefined) return;
+  await createOnce(leaseFolder, `${end}${ENDED}`, "");
+  for (const name of ours) await rm(join(folder, name), { force: true });
   if ((await listOf(folder)).length === 0) await rmdir(folder).catch(() => undefined);
 }
 

@@ -1,7 +1,7 @@
 /**
  * The lease store conformance suite: what every `LeaseStore` must do so that a lease never approves more calls than its
- * daily limit, counts each call once, and approves none once it is revoked. The cases import no test runner and no Node module, so any runner can
- * call them, in workerd too.
+ * daily limit, counts each call once, and approves none once it is revoked. The cases import no test runner and no Node
+ * module, so any runner can call them, in workerd too.
  */
 import type { LeaseOperation, LeaseStore } from "../permissions/types.js";
 import { type CaseReport, type RunnableCase, runCases } from "./run-cases.js";

@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { signLease } from "@buildanagent/agent-safety";
 import { createPermissionPipeline, PermissionConfigError } from "@buildanagent/harness/permissions";
 import { fileLeaseStore } from "@buildanagent/harness/permissions/node";
-import { leaseStoreConformanceCases, runLeaseStoreConformance } from "@buildanagent/harness/testing";
+import { leaseStoreConformanceCases } from "@buildanagent/harness/testing";
 import { testSigner } from "@buildanagent/sdk/testing";
 import { afterAll, test } from "vitest";
 import { testEnv } from "../sandbox/home.js";
@@ -40,13 +40,9 @@ const factory = () => {
 
 for (const conformance of leaseStoreConformanceCases(factory)) {
   test(`file lease store: ${conformance.name}`, async () => {
-    await conformance.run();
+    assert.equal(await conformance.run(), undefined, "a case that skips proves nothing about this store");
   });
 }
-
-test("the file lease store skips no conformance case", async () => {
-  assert.deepEqual((await runLeaseStoreConformance(factory)).skipped, []);
-});
 
 const execFileAsync = promisify(execFile);
 const testFile = (name: string) => fileURLToPath(new URL(name, import.meta.url));
@@ -143,6 +139,20 @@ test("an expired lease's empty folder goes too, and deleting again or from an em
   await store.deleteExpired(new Date(END));
   assert.equal(await store.reserveOperation(operation("b", 5)), "used_up");
   assert.deepEqual(readdirSync(join(dir, "lease-1")), [`${Date.parse(END)}.ended`]);
+});
+
+test("a numbered folder that the store didn't make stays, and gets no mark", async () => {
+  const dir = freshDir();
+  const store = fileLeaseStore({ dir });
+  await store.revokeLease("lease-1");
+  mkdirSync(join(dir, "lease-1", "1"));
+  mkdirSync(join(dir, "photos", "2"), { recursive: true });
+  mkdirSync(join(dir, "photos", "3"));
+  writeFileSync(join(dir, "photos", "3", "1"), "mine");
+  await store.deleteExpired(new Date(END));
+  assert.deepEqual(readdirSync(join(dir, "lease-1")).sort(), ["1", "revoked"]);
+  assert.deepEqual(readdirSync(join(dir, "photos")).sort(), ["2", "3"]);
+  assert.deepEqual(readdirSync(join(dir, "photos", "3")), ["1"]);
 });
 
 test("a deletion that a crash cut short is finished later, and the lease has no room in the meantime", async () => {
