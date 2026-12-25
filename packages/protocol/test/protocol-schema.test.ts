@@ -94,7 +94,7 @@ test("the schema names exactly the methods the constants list", () => {
   // `$/cancelRequest` goes both ways, so it is in two of the lists and once in the set.
   const expected = [...new Set([...CLIENT_METHODS, ...SERVER_REQUEST_METHODS, ...SERVER_NOTIFICATION_METHODS])].sort();
   assert.deepEqual([...methodNames(JSON.parse(committed))].sort(), expected);
-  assert.equal(CLIENT_METHODS.length, 12, "eleven client methods and the cancel notification");
+  assert.equal(CLIENT_METHODS.length, 13, "twelve client methods and the cancel notification");
   assert.ok(EXPERIMENTAL_METHODS.every((method) => CLIENT_METHODS.includes(method)));
 });
 
