@@ -12,6 +12,9 @@ import type { PendingApproval } from "./rebuild.js";
 
 const DEFAULT_MAX_CONSECUTIVE_DENIALS = 3;
 
+/** Who the harness signs its own refusals and expiries as. They don't count towards the denial lockout. */
+export const POLICY_APPROVER = "policy";
+
 /** The call a request asks about, as `DenialLockoutOptions.denialCaseId` receives it. */
 export interface DenialCaseCall {
   /** The tool's canonical name. */
@@ -111,7 +114,7 @@ function consecutiveDenials(
   const grouped = new GroupedAnswers();
   const answer = (entry: ApprovalResolved) => {
     const caseId = caseOfRequest.get(entry.resolution.requestId);
-    if (caseId === undefined || entry.resolution.by === "policy" || !("decision" in entry.resolution)) return;
+    if (caseId === undefined || entry.resolution.by === POLICY_APPROVER || !("decision" in entry.resolution)) return;
     const isRepeat = grouped.isRepeat(entry, caseId);
     if (entry.resolution.decision === "allow") denials.delete(caseId);
     else if (!isRepeat) denials.set(caseId, (denials.get(caseId) ?? 0) + 1);

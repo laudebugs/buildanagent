@@ -45,6 +45,7 @@
 - The object has a key outside the set, a symbol, a getter or an inherited property. `codedTargetUrl` counts as outside the set, because the builder makes it.
 - A field is not a non-empty string.
 - `action` or `merchantOrTarget` is missing.
+- A field is longer than 200 characters, or `targetUrl` or its coded form is longer than 2,048. Each Unicode code point counts as one character.
 - `amount` is not plain decimal text such as `49.99`, `currency` is not three capital letters, or one of the two is there without the other.
 - `targetUrl` is not a full `http` or `https` address, or it holds a user name or password.
 - `artifactSha256` is not 64 lowercase hex digits.
@@ -55,7 +56,7 @@
 
 **What happened.** A card's text was refused, so nothing was signed.
 
-**Why.** The text holds a character that can hide or reorder what a person reads: a bidi control, a control character, a line break, a lone surrogate or an invisible character. The message gives the field and the character's code point, such as `U+202E`. U+200C and U+200D are accepted only where Persian, Indian and similar spellings need them. Inside an emoji sequence that Unicode 17 lists, every character of the sequence is accepted.
+**Why.** The text holds a character that can hide or reorder what a person reads: a bidi control, a control character, a line break, a lone surrogate, an invisible character or one that draws as blank space. The message gives the field and the character's code point, such as `U+202E`. U+200C and U+200D are accepted only where Persian, Indian and similar spellings need them. Inside an emoji sequence that Unicode 17 lists, every character of the sequence is accepted.
 
 **Fix.** Find where the text came from, because these characters are a common sign of spoofing. Refuse the call, or fill the field from a source you trust. Don't strip the character and carry on: the person would then approve text that differs from what the call sends.
 

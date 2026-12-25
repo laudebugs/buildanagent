@@ -10,7 +10,7 @@ Check who is connecting before you hand a transport its streams or socket. The t
 
 Once you know who the user is, pass that user to the transport as `identity: { userId }`. The dispatcher then refuses, with `IdentityMismatch`, an approval whose `by` names anyone else, and it writes the user as `by` when an answer leaves `by` out. A connection bound to a user other than the dispatcher's own gets `IdentityMismatch` for every command. Without an identity, `by` is passed on as the client sent it.
 
-The same user decides who may unlock a tool. When a person has denied a tool too many times in a row, every client that watches the session gets a `denial_lockout` event with a `caseId`. The client sends `approval/unlock` with that `caseId`, and the dispatcher unlocks the tool only if the bound user is in your `lockoutOwners` list. A connection without an identity gets `UnlockRefused`.
+The same user decides who may unlock a tool. When a person has denied a tool too many times in a row, every client that watches the session gets a `denial_lockout` event with a `caseId`. The client sends `approval/unlock` with that `caseId`, and the dispatcher unlocks the tool only if the bound user is in your `lockoutOwners` list. A connection without an identity gets `UnlockRefused`. The one exception is [`buildanagent rpc --allow-unlock`](https://docs.buildanagent.fyi/cli/commands.md), which lets whoever holds its streams unlock a tool.
 
 ## A client in the same process needs no framing
 
@@ -42,7 +42,7 @@ A client cancels its own `turn/start` by sending `$/cancelRequest` with that req
 
 ## A request for a person goes to every watching client
 
-When a call needs a person, as [Permissions](permissions.md) describes, the turn ends and the dispatcher sends `approval/request` to every connection that watches the session. It sends the request only after the log holds the `approval_requested` entry, so a client that hears of a request can always find it in the log.
+When a call needs a person, as [Permissions](permissions.md) describes, the turn ends and the dispatcher sends `approval/request` to every connection that watches the session. It sends the request only after the log holds the `approval_requested` entry, so a client that hears of a request can always find it in the log. When the harness builds an approval card for the call, the request carries it as `card`, so show the person that card.
 
 The first answer wins. The dispatcher withdraws the same question from every other connection with `$/cancelRequest` and ignores a later answer. An answer resumes the paused turn as a turn of its own, once the session is free.
 

@@ -6,7 +6,17 @@ import { type InProcessClient, inProcessTransport, RpcFailure } from "@buildanag
 import { ErrorCodes, type ServerMessage, type ServerRequest, type SessionEntry } from "@buildanagent/protocol";
 import { describe, test } from "vitest";
 import { memoryBackend } from "../session/session-helpers.js";
-import { approvalSetup, callTool, init, reply, requestsOf, settledCount, text, until } from "./server-helpers.js";
+import {
+  approvalSetup,
+  callTool,
+  fixedTool,
+  init,
+  reply,
+  requestsOf,
+  settledCount,
+  text,
+  until,
+} from "./server-helpers.js";
 
 type Setup = ReturnType<typeof approvalSetup>;
 type ApprovalRequest = Extract<ServerRequest, { method: "approval/request" }>;
@@ -162,6 +172,68 @@ describe("a locked tool", () => {
     }
   });
 
+  test("can be unlocked by its owner before the session's first turn, which writes nothing", async () => {
+    const setup = approvalSetup([], [], {}, memoryBackend(), OWNED);
+    const ada = clientOf(setup, "ada");
+    await init(ada.client);
+    const { session } = await ada.client.request("session/create", { cwd: "/work" });
+    const unlock = { session, caseId: "refund" };
+    assert.deepEqual(await ada.client.request("approval/unlock", unlock), { unlocked: "refund" });
+    assert.deepEqual(await logOf(setup, session), []);
+    const unbound = clientOf(setup);
+    await init(unbound.client);
+    await unbound.client.request("session/open", { session, cwd: "/work" });
+    assert.equal(await codeOf(unbound.client.request("approval/unlock", unlock)), ErrorCodes.UnlockRefused);
+  });
+
+  test("is asked about again when the resume that refused its answer then fails", async () => {
+    // One case per input: `a` gets locked, and `b` stays open. A malformed result makes the run throw.
+    const denialCaseId = ({ input }: { input: unknown }) => (input as { id: string }).id;
+    const refundTool = { ...fixedTool("refund"), execute: async () => "not a tool result" as never };
+    const steps = [{ content: [refund("c1", "a")] }, { content: [refund("c2", "a"), refund("c3", "b")] }];
+    const settings = { approvals: { maxConsecutiveDenials: 1, denialCaseId }, refundTool };
+    const setup = approvalSetup(steps, [], {}, memoryBackend(), settings);
+    const { client, seen } = clientOf(setup);
+    // Answers each request as it arrives, while the turn still runs, so one resume takes both answers of the second step.
+    client.onMessage((message) => {
+      if (!("method" in message) || message.method !== "approval/request" || approvals(seen).length > 3) return;
+      const decision = approvals(seen).length === 1 ? "deny" : "allow";
+      client.respond(message, { resolutions: [{ requestId: message.params.request.id, decision }] });
+    });
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Refund") });
+    await until(() => settledCount(seen) === 3, "the failed resume");
+    assert.equal(setup.resolved.at(-1)?.length, 2, "one resume took both answers");
+    const ids = approvals(seen).map(({ params }) => params.request.id);
+    await until(() => approvals(seen).length === 4, "the locked request to be asked again");
+    assert.equal(approvals(seen)[3]?.params.request.id, ids[1], "the answer for `b` was applied, so only `a` is asked");
+  });
+
+  test("counts a denial only under a person's name, so one signed as the harness itself is refused", async () => {
+    const setup = approvalSetup([{ content: [refund("c1")] }, reply("Done.")], [], {}, memoryBackend(), OWNED);
+    const { client, seen } = clientOf(setup);
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Refund") });
+    await until(() => settledCount(seen) === 1, "the turn");
+    const [asked] = approvals(seen) as [ApprovalRequest];
+    const requestId = asked.params.request.id;
+    client.respond(asked, { resolutions: [{ requestId, decision: "deny", by: "policy" }] });
+    await until(() => approvals(seen).length === 2, "the request to be asked again");
+    const refused = seen.flatMap((message) =>
+      "method" in message && message.method === "event" && message.params.event.type === "answer_refused"
+        ? [message.params.event]
+        : [],
+    );
+    assert.deepEqual(
+      refused.map((event) => [event.requestId, event.error.code]),
+      [[requestId, ErrorCodes.InvalidParams]],
+    );
+    assert.deepEqual(setup.resolved, []);
+    assert.ok(!(await logOf(setup, session)).some((entry) => entry.type === "approval_resolved"));
+  });
+
   test("takes no unlockAs that is empty or beside an identity", () => {
     const { dispatcher } = approvalSetup([]);
     for (const options of [{ unlockAs: "" }, { unlockAs: "ada", identity: { userId: "ada" } }]) {
@@ -215,6 +287,22 @@ describe("one answer to several calls", () => {
     assert.equal(new Set(entries.map((entry) => entry.groupId)).size, 1);
     assert.ok(entries[0]?.groupId !== undefined);
     assert.equal(setup.resolved.length, 1);
+  });
+
+  test("is refused for the same call when the cards differ", async () => {
+    const amounts = ["49.90", "4999.00"];
+    let built = 0;
+    const approvalCard = () => {
+      built += 1;
+      return { action: "refund", merchantOrTarget: "Shop", amount: amounts[built - 1] ?? "1.00", currency: "EUR" };
+    };
+    const { setup, seen, session, ids, respond } = await waiting([refund("c1", "o1"), refund("c2", "o1")], {
+      approvalCard,
+    });
+    respond(ids.map(deny));
+    await until(() => approvals(seen).length === 3, "the first request to be asked again");
+    assert.equal(setup.resolved.length, 0);
+    assert.equal(resolved(await logOf(setup, session)).length, 0);
   });
 
   test("covers only the calls it names", async () => {

@@ -698,7 +698,7 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
  * verified with the run's `signer` against its call and its input in `context.pendingInputs`, then:
  *
  * - a verified `allow` runs the call once, with the input its request signs and without `beforeToolCall`, after
- *   `recheck` allows it;
+ *   `recheck` allows it and, with `approvalCard`, once its card is built again and matches the signed one;
  * - a verified `deny` gives the model an error result with the reason, and a verified `answer` reaches the model as
  *   the call's result;
  * - a request no resolution names still waits;

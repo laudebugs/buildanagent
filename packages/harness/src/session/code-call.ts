@@ -22,7 +22,7 @@ import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
 import type { Decision, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
-import { buildCard } from "./approval-cards.js";
+import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { writeCodeCallResult } from "./code-call-result.js";
 import { effectScope } from "./effect-scope.js";
@@ -404,7 +404,16 @@ async function invokeQueued<H>(harness: Harness<H>, session: Session, call: Code
   if (decision.decision === "deny") return deny(io, entry, decision.reason);
   const run = { ...call, effectKey: key };
   if (decision.decision === "allow") return runTool(harness, io, tool, entry, run);
-  const covered = await findSticky(await session.path(), { ...entry, policyVersion }, harness.registry);
+  const covered = await findSticky(
+    await session.path(),
+    {
+      tool: entry.tool,
+      input: entry.input,
+      policyVersion,
+      cardHash: () => currentCardHash(harness, { tool: entry.tool, input: entry.input, hostContext: call.hostContext }),
+    },
+    harness.registry,
+  );
   if (covered === undefined) {
     return ask(harness, io, entry, {
       reason: decision.reason,

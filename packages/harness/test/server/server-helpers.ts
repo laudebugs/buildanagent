@@ -3,6 +3,7 @@
 import { createModel, type Model } from "@buildanagent/gateway";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
 import {
+  type ApprovalCardFunction,
   createDispatcher,
   createHarness,
   type DispatcherOptions,
@@ -65,21 +66,28 @@ export interface Setup {
 
 /**
  * A dispatcher over a harness whose `refund` tool always asks a person, with the signer approvals need. `extra`
- * registers more tools; `options` adds dispatcher settings; `settings` sets the lockout and the `refund` tool's reuse.
+ * registers more tools; `options` adds dispatcher settings; `settings` sets the lockout, the `refund` tool's
+ * reuse and the approval cards.
  */
 export function approvalSetup(
   steps: Steps,
   extra: readonly ToolRegistration[] = [],
   options: Partial<DispatcherOptions> = {},
   backend: Backend = memoryBackend(),
-  settings: { readonly approvals?: ApprovalsOptions; readonly refundReuse?: ApprovalReuse } = {},
+  settings: {
+    readonly approvals?: ApprovalsOptions;
+    readonly refundReuse?: ApprovalReuse;
+    readonly approvalCard?: ApprovalCardFunction;
+    /** Stands in for the `refund` tool. */
+    readonly refundTool?: ToolDefinition<unknown, unknown, unknown>;
+  } = {},
 ): Setup {
   const registry = createToolRegistry();
   const refunds: unknown[] = [];
   registry.register({
     name: "refund",
     source: "builtin",
-    definition: fixedTool("refund", refunds),
+    definition: settings.refundTool ?? fixedTool("refund", refunds),
     ...(settings.refundReuse === undefined ? {} : { approvalReuse: settings.refundReuse }),
   });
   for (const tool of extra) registry.register(tool);
@@ -99,6 +107,7 @@ export function approvalSetup(
     system: "You triage tickets.",
     pipeline,
     signer: SIGNER,
+    ...(settings.approvalCard === undefined ? {} : { approvalCard: settings.approvalCard }),
   });
   const approvals = createApprovals(harness, settings.approvals);
   const resolved: unknown[][] = [];

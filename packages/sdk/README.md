@@ -304,7 +304,7 @@ const context = await store.load(id); // plain JSON, with pending and pendingInp
 const next = continueRun(context, { model, tools, signer, resolutions: [{ requestId, decision: "allow", by: "ana" }] });
 ```
 
-Before its first model call, the run checks every waiting call's stored request with its `signer`. The check verifies the signature under the request's `keyId`, then the `app` you passed against the request's `appHash`. Next it compares the call id and tool with the transcript's call, the input in `context.pendingInputs` with the signed hash, and the card in `context.pendingCards` with the signed card hash. Last, it checks that the resolution fits the request's kind. It checks every waiting call before any verdict, so a refusal comes before the first `recheck` or approved call. Each waiting call then goes one of five ways:
+Before its first model call, the run checks every waiting call's stored request with its `signer`. The check verifies the signature under the request's `keyId`, then the `app` you passed against the request's `appHash`. Next it compares the call id and tool with the transcript's call, the input in `context.pendingInputs` with the signed hash, and the card in `context.pendingCards` with the signed card hash. Last, it checks that the resolution fits the request's kind. It checks every waiting call before any verdict, so a refusal comes before the first `recheck` or approved call. The one later check is the [card the call would have now](#approvalcard-binds-what-the-person-saw-to-the-request), which the run compares right before the call runs. Each waiting call then goes one of five ways:
 
 - **A verified `allow`** runs the call once, with the input its request signs, never the transcript's arguments. `beforeToolCall` isn't asked again, and `afterToolCall` still runs.
 - **A verified `deny`** gives the model an error result with the reason, and a verified `answer` reaches the model as the call's result.
@@ -331,7 +331,7 @@ const approvalCard: ApprovalCardBuilder = async ({ input }) => {
 
 The run signs the card's hash with the request. It returns the card in `result.context.pendingCards`, by request id, and on the `approval_request` event, and a `blockingApprovals()` handler gets it as `card`. Show the approver that card, and store `pendingCards` with the context.
 
-When an approval comes back, the run calls the function again, before any approved call runs. If the new card differs from the signed one, the approval is refused with cause `card_mismatch` and the call asks again with the new card. The approval is refused the same way in these cases:
+When an approval comes back, the run calls the function again right before that call runs. Approved calls in a run with `approvalCard` therefore run one at a time, so a card that an earlier call changed is caught. If the new card differs from the signed one, the approval is refused with cause `card_mismatch` and the call asks again with the new card. Calls that already ran keep their results. The approval is refused the same way in these cases:
 
 - the function throws, or returns nothing for a request signed with a card;
 - the function returns a card for a request signed without one;

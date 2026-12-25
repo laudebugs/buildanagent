@@ -6,7 +6,7 @@
  */
 import type { AssistantMessage, Message } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
-import { type ApprovalCheck, changedCard, failedCheck, isAllow } from "./approval-cards.js";
+import { type ApprovalCheck, changedCard, failedCheck, needsCardCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
 import type { ResolutionRejectionCause } from "./events.js";
@@ -46,7 +46,16 @@ export interface ResumeSetup {
 /** What the checks decided for one waiting call. */
 export type Verdict =
   /** A verified approval: the call runs with `call.input`, the input its request signs. */
-  | { readonly kind: "run"; readonly call: ToolCall }
+  | {
+      readonly kind: "run";
+      readonly call: ToolCall;
+      readonly requestId: string;
+      /**
+       * Why the card no longer lets the call run, or `undefined` when it does. Ask just before this call runs, because an
+       * earlier call can change what the card shows. Left out for a call with no card to check.
+       */
+      readonly cardCause?: () => Promise<ResolutionRejectionCause | undefined>;
+    }
   /** A verified denial or answer, or an approval current policy now denies: the model reads `result`. */
   | { readonly kind: "result"; readonly call: ToolCall; readonly result: ToolResult }
   /** No resolution names the request, which verified: it still waits. */
@@ -285,11 +294,8 @@ async function checkAll(
   for (const { call, request } of resume.open) {
     const resolution = resume.resolutions.get(request.id);
     const signed: PendingCall = { callId: call.callId, tool: call.name, input: storedFor(resume.inputs, request.id) };
-    const cause =
-      (await failedCheck(request, resolution ?? probeOf(request), signed, storedFor(resume.cards, request.id), ctx)) ??
-      (resolution !== undefined && isAllow(request, resolution)
-        ? await changedCard(request, resolution, signed, ctx)
-        : undefined);
+    const card = storedFor(resume.cards, request.id);
+    const cause = await failedCheck(request, resolution ?? probeOf(request), signed, card, ctx);
     if (cause === "app_mismatch" || (hasApp && cause !== undefined && UNTRUSTED_REQUEST.includes(cause))) {
       reject(request.id, call.callId, cause);
       return refusalFor(cause, call.callId, !hasApp || isHashable(ctx.app));
@@ -333,7 +339,10 @@ async function verdictOf(
     return { kind: "result", call, result };
   }
   // The approved call runs with the input its request signs, never the transcript's arguments.
-  return { kind: "run", call: { ...call, input } };
+  const approved = { kind: "run", call: { ...call, input }, requestId: request.id } as const;
+  if (!needsCardCheck(request, ctx)) return approved;
+  const pendingCall: PendingCall = { callId: call.callId, tool: call.name, input };
+  return { ...approved, cardCause: () => changedCard(request, resolution, pendingCall, ctx) };
 }
 
 /** Why current policy blocks an approved call, or `undefined` when `recheck` allows it. Fails closed. */

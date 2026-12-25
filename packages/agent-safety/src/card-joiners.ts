@@ -41,13 +41,31 @@ const DUAL_JOINING =
 // Joining_Type=Transparent, less the format characters, which a card refuses on their own.
 const TRANSPARENT = String.raw`\p{Mn}\p{Me}`;
 
-const ENDS_WITH_VIRAMA = new RegExp(`[${VIRAMA}]$`, "u");
-const ENDS_WITH_LEFT_CONTEXT = new RegExp(`[${LEFT_JOINING}${DUAL_JOINING}][${TRANSPARENT}]*$`, "u");
-const STARTS_WITH_RIGHT_CONTEXT = new RegExp(`^[${TRANSPARENT}]*[${RIGHT_JOINING}${DUAL_JOINING}]`, "u");
+// Each of these is tested against one character.
+const IS_VIRAMA = new RegExp(`[${VIRAMA}]`, "u");
+const JOINS_WHAT_FOLLOWS = new RegExp(`[${LEFT_JOINING}${DUAL_JOINING}]`, "u");
+const JOINS_WHAT_PRECEDES = new RegExp(`[${RIGHT_JOINING}${DUAL_JOINING}]`, "u");
+const IS_TRANSPARENT = new RegExp(`[${TRANSPARENT}]`, "u");
 
-/** Whether the joiner `codePoint` may stand between `before` and `after`, by the CONTEXTJ rules of RFC 5892. */
-export function isJoinerInContext(codePoint: number, before: string, after: string): boolean {
+/** The nearest character to `index` that isn't transparent, going one way: `step` is 1 or -1. `""` past either end. */
+function nearestSolid(chars: readonly string[], index: number, step: 1 | -1): string {
+  let at = index + step;
+  while (IS_TRANSPARENT.test(chars[at] ?? "")) at += step;
+  return chars[at] ?? "";
+}
+
+/**
+ * Whether the character at `index` is a joiner that the CONTEXTJ rules of RFC 5892 allow there. It looks no further than
+ * the nearest characters that aren't transparent. A joiner is not transparent itself, so the marks between two joiners
+ * are read at most twice, and checking every character of a text takes time in proportion to its length.
+ */
+export function isJoinerInContext(chars: readonly string[], index: number): boolean {
+  const codePoint = chars[index]?.codePointAt(0);
   if (codePoint !== ZWNJ && codePoint !== ZWJ) return false;
-  if (ENDS_WITH_VIRAMA.test(before)) return true;
-  return codePoint === ZWNJ && ENDS_WITH_LEFT_CONTEXT.test(before) && STARTS_WITH_RIGHT_CONTEXT.test(after);
+  if (IS_VIRAMA.test(chars[index - 1] ?? "")) return true;
+  return (
+    codePoint === ZWNJ &&
+    JOINS_WHAT_FOLLOWS.test(nearestSolid(chars, index, -1)) &&
+    JOINS_WHAT_PRECEDES.test(nearestSolid(chars, index, 1))
+  );
 }

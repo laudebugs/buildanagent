@@ -20,6 +20,7 @@ import {
   type HarnessEvent,
   type Id,
   type InitializeResult,
+  type RpcError,
   type ServerNotification,
   type SessionEntry,
   type TurnResultSummary,
@@ -38,10 +39,10 @@ import { HarnessError, isHarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
 import { type Approvals, createApprovals, type ResolveResult } from "../session/approvals.js";
 import { codeCallRequestIds } from "../session/code-call-log.js";
-import type { LockedAnswer } from "../session/denial-lockout.js";
+import { type LockedAnswer, POLICY_APPROVER } from "../session/denial-lockout.js";
 import type { SessionLock } from "../session/lock.js";
 import type { SessionIndex } from "../session/pointer.js";
-import { pendingApprovals } from "../session/rebuild.js";
+import { type PendingApproval, pendingApprovals, pendingOf } from "../session/rebuild.js";
 import { type ClientToolRunner, runTurn, type TurnOptions, type TurnResult } from "../session/runner.js";
 import { listSessions, openSession, type Session } from "../session/session.js";
 import { allows } from "../session/sticky.js";
@@ -329,6 +330,23 @@ function boundResolution(resolution: Resolution, identity: ConnectionIdentity | 
   return resolution.by === identity.userId ? resolution : undefined;
 }
 
+/** Why an answer is refused whole, or `undefined` when it is not. `bound` is `answer` without the parts that name another user. */
+function refusalOf(answer: readonly Resolution[], bound: readonly Resolution[]): RpcError | undefined {
+  if (bound.length < answer.length) {
+    return {
+      code: ErrorCodes.IdentityMismatch,
+      message: "the answer's by names a user other than the connection's",
+    };
+  }
+  if (bound.some(({ by }) => by === POLICY_APPROVER)) {
+    return {
+      code: ErrorCodes.InvalidParams,
+      message: `the answer's by is "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
+    };
+  }
+  return undefined;
+}
+
 class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   readonly #options: DispatcherOptions<H>;
   #closed = false;
@@ -393,9 +411,14 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     return [...this.#connections].filter((connection) => connection.watching(session));
   }
 
+  /** The sequence number of the session's latest entry, or -1 before its first. */
+  #seqOf(session: string): number {
+    return this.#lastSeq.get(session) ?? -1;
+  }
+
   /** Sends to every connection that has opened the session. `seq` is the log's sequence number at that moment. */
   emit(session: string, event: AgentEvent | HarnessEvent, seq?: number): void {
-    const at = seq ?? this.#lastSeq.get(session) ?? -1;
+    const at = seq ?? this.#seqOf(session);
     const message: EventMessage = { jsonrpc: "2.0", method: "event", params: { session, seq: at, event } };
     for (const connection of this.#connections) connection.event(message);
   }
@@ -406,7 +429,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
       this.emit(session, { type: "entry_appended", entry }, entry.seq);
       // The entry is durable now, so a client that hears of the request can always find it in the log.
       if (entry.type === "approval_requested") {
-        for (const connection of this.#watchers(session)) this.#ask(connection, session, entry.request);
+        for (const connection of this.#watchers(session)) this.#ask(connection, session, pendingOf(entry));
       }
     }
   }
@@ -480,8 +503,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
           index: this.#options.index,
           key: this.key(summary.sessionId),
         });
-        for (const entry of pendingApprovals(await session.path()))
-          pending.push({ session: summary.sessionId, request: entry.request });
+        for (const { request, card } of pendingApprovals(await session.path()))
+          pending.push({ session: summary.sessionId, request, ...(card === undefined ? {} : { card }) });
       } catch {
         // skipped
       }
@@ -751,7 +774,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   /** Seeds the sequence a run's own events carry, so a session an earlier process wrote does not start at -1. */
   async #seed(handle: Session, session: string): Promise<void> {
     const last = (await handle.path()).at(-1);
-    if (last !== undefined) this.#lastSeq.set(session, Math.max(last.seq, this.#lastSeq.get(session) ?? -1));
+    if (last !== undefined) this.#lastSeq.set(session, Math.max(last.seq, this.#seqOf(session)));
   }
 
   #redirect(
@@ -802,7 +825,12 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     // client is never shown one.
     const waiting = await this.#approvals.pending(reader);
     const codeRequests = codeCallRequestIds(await reader.path());
-    return { pending: waiting.flatMap(({ request }) => (codeRequests.has(request.id) ? [] : [request])) };
+    const asked = waiting.filter(({ request }) => !codeRequests.has(request.id));
+    const cards = asked.flatMap(({ request, card }) => (card === undefined ? [] : [[request.id, card] as const]));
+    return {
+      pending: asked.map(({ request }) => request),
+      ...(cards.length === 0 ? {} : { pendingCards: Object.fromEntries(cards) }),
+    };
   }
 
   /** A fresh id for a server request, unique within this dispatcher. */
@@ -815,7 +843,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
    * Asks one connection about a signed request, unless it already waits on that connection or someone has answered
    * it. Only a connection that watches the session is asked.
    */
-  #ask(connection: ServerConnection, session: string, request: SignedPendingRequest): void {
+  #ask(connection: ServerConnection, session: string, waiting: PendingApproval): void {
+    const { request, card } = waiting;
     const opened = this.#opened.get(session);
     if (!connection.watching(session) || opened === undefined) return;
     if (opened.answers.has(request.id) || connection.asking(request.id)) return;
@@ -823,11 +852,16 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     connection.ask(
       request.kind === "clarification"
         ? { jsonrpc: "2.0", id, method: "clarification/request", params: { session, request } }
-        : { jsonrpc: "2.0", id, method: "approval/request", params: { session, request } },
+        : {
+            jsonrpc: "2.0",
+            id,
+            method: "approval/request",
+            params: { session, request, ...(card === undefined ? {} : { card }) },
+          },
       {
         session,
         pending: request,
-        answer: (answer) => this.#answer(connection, session, request, answer),
+        answer: (answer) => this.#answer(connection, session, waiting, answer),
         // A request for a person lives in the log, so a lost connection loses nothing: the next client is asked.
         lost: () => undefined,
       },
@@ -845,7 +879,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   ): Promise<void> {
     const opened = this.#opened.get(session);
     if (opened === undefined) return;
-    let waiting: SignedPendingRequest[] = [];
+    let waiting: PendingApproval[] = [];
     for (let read = 0; read < ARM_READS; read++) {
       const generation = opened.generation;
       try {
@@ -858,16 +892,21 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
       // Answers kept changing for every read: ask nothing now, since the next resume asks again.
       if (read === ARM_READS - 1) return;
     }
-    for (const request of waiting) if (isAsked(request.id)) this.#ask(connection, session, request);
+    for (const pending of waiting) if (isAsked(pending.request.id)) this.#ask(connection, session, pending);
   }
 
-  async #waiting(session: string): Promise<SignedPendingRequest[]> {
+  async #waiting(session: string): Promise<PendingApproval[]> {
+    return pendingApprovals(await this.#path(session));
+  }
+
+  /** The session's path as the log has it now, read without its lock. */
+  async #path(session: string): Promise<SessionEntry[]> {
     const reader = await openSession({
       store: this.#options.store,
       index: this.#options.index,
       key: this.key(session),
     });
-    return pendingApprovals(await reader.path()).map((entry) => entry.request);
+    return reader.path();
   }
 
   /**
@@ -876,8 +915,9 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
    * waiting in the log for the next time the session is opened. An answer may cover more requests that this connection
    * is asked about, when their calls are the same.
    */
-  #answer(connection: ServerConnection, session: string, request: SignedPendingRequest, answer: ServerAnswer): void {
+  #answer(connection: ServerConnection, session: string, waiting: PendingApproval, answer: ServerAnswer): void {
     if ("error" in answer) return;
+    const { request } = waiting;
     const opened = this.#opened.get(session);
     if (opened === undefined || opened.answers.has(request.id)) return;
     const given = resolutionsOf(answer.result, request);
@@ -887,14 +927,15 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
       ({ requestId }) => requestId === request.id || connection.pending(requestId)?.session === session,
     );
     if (current === undefined || !this.#mayShareAnswer(connection, request, current)) {
-      this.#ask(connection, session, request);
+      this.#ask(connection, session, waiting);
       return;
     }
     const resolutions = current.flatMap((resolution) => boundResolution(resolution, connection.identity) ?? []);
-    if (resolutions.length < current.length) {
+    const refusal = refusalOf(current, resolutions);
+    if (refusal !== undefined) {
       // Nothing is taken or written, so another client's answer still counts; this one is told why and asked again.
-      this.#refuseAnswer(connection, session, request, "the answer's by names a user other than the connection's");
-      this.#ask(connection, session, request);
+      this.#refuseAnswer(connection, session, request, refusal);
+      this.#ask(connection, session, waiting);
       return;
     }
     const group = resolutions.length > 1 ? { group: request.id } : {};
@@ -906,7 +947,10 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     this.#pump(session);
   }
 
-  /** Whether one answer may cover every request it names: the calls are the same and their tool allows a grouped answer. */
+  /**
+   * Whether one answer may cover every request it names: the calls and their cards are the same, and their tool allows a
+   * grouped answer.
+   */
   #mayShareAnswer(
     connection: ServerConnection,
     request: SignedPendingRequest,
@@ -918,23 +962,28 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
       allows(reuse, "group") &&
       resolutions.every(({ requestId }) => {
         const other = requestId === request.id ? request : connection.pending(requestId)?.pending;
-        return other?.kind === request.kind && other.tool === request.tool && other.inputHash === request.inputHash;
+        return (
+          other?.kind === request.kind &&
+          other.tool === request.tool &&
+          other.inputHash === request.inputHash &&
+          other.cardHash === request.cardHash
+        );
       })
     );
   }
 
   /** Tells one connection, and no other, that its answer to `request` was refused and why. */
-  #refuseAnswer(connection: ServerConnection, session: string, request: SignedPendingRequest, why: string): void {
+  #refuseAnswer(connection: ServerConnection, session: string, request: SignedPendingRequest, error: RpcError): void {
     connection.event({
       jsonrpc: "2.0",
       method: "event",
       params: {
         session,
-        seq: this.#lastSeq.get(session) ?? -1,
+        seq: this.#seqOf(session),
         event: {
           type: "answer_refused",
           requestId: request.id,
-          error: { code: ErrorCodes.IdentityMismatch, message: why },
+          error,
         },
       },
     });
@@ -963,6 +1012,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     let summary: TurnResultSummary | undefined;
     let written = false;
     let locked: readonly LockedAnswer[] = [];
+    let unapplied: readonly string[] = [];
+    let seqBefore = -1;
     try {
       const handle = await this.#lockedHandle(session);
       try {
@@ -976,6 +1027,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
             summary = notApplied("aborted", "the resume was stopped before it wrote its answers");
           } else {
             written = true;
+            seqBefore = this.#seqOf(session);
             const result = await this.#applyAnswers(handle, session, running, answers, resolutions);
             locked = result.locked;
             summary = resumedSummary(result);
@@ -989,20 +1041,16 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
         ? summaryOf(undefined, error)
         : notApplied("error", `the resume could not start (${error instanceof Error ? error.message : String(error)})`);
     } finally {
-      for (const [id] of answers) opened.answers.delete(id);
+      const answered = answers.map(([id]) => id);
+      unapplied = await this.#unapplied(session, answered, summary, locked, seqBefore);
+      for (const id of answered) opened.answers.delete(id);
       opened.generation += 1;
       this.#release(opened, running);
     }
     this.#announceLocked(session, locked);
     if (summary !== undefined) this.settled(session, running.turn, summary);
     running.finish();
-    this.#askAfterResume(
-      session,
-      opened,
-      summary,
-      answers.map(([id]) => id),
-      new Set(locked.map((answer) => answer.requestId)),
-    );
+    this.#askAfterResume(session, opened, summary, unapplied);
     this.#pump(session);
   }
 
@@ -1022,25 +1070,50 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   }
 
   /**
+   * The answered requests whose answers the resume did not write: every one when it never started, and those a denial
+   * lockout refused when it ran to its end. When it failed on the way, its result may be lost, so the log says: an answer
+   * it applied has an entry written since `seqBefore`.
+   */
+  async #unapplied(
+    session: string,
+    answered: readonly string[],
+    summary: TurnResultSummary | undefined,
+    locked: readonly LockedAnswer[],
+    seqBefore: number,
+  ): Promise<readonly string[]> {
+    if (summary?.error === undefined) return locked.map(({ requestId }) => requestId);
+    if (summary.error.kind === NOT_APPLIED) return answered;
+    let path: SessionEntry[];
+    try {
+      path = await this.#path(session);
+    } catch {
+      return []; // Without the log nobody can say what still waits. The next open asks again.
+    }
+    const written = new Set(
+      path.flatMap((entry) =>
+        entry.type === "approval_resolved" && entry.seq > seqBefore ? [entry.resolution.requestId] : [],
+      ),
+    );
+    return answered.filter((id) => !written.has(id));
+  }
+
+  /**
    * Asks again after a resume. A request the resume left waiting, such as one a quorum still needs, is asked again.
    * One whose answer was never written, because the lock was held or the resume was stopped, is asked again too, at
    * most `MAX_REASKS` times, so a lock another process holds can't make a loop. The same limit covers a request whose
    * tool a denial lockout holds, so a client that answers by itself can't make one either. A resume that failed after
-   * it wrote its answers asks nothing, and a closed dispatcher asks nobody.
+   * it wrote its answers asks only about the ones it did not write, and a closed dispatcher asks nobody.
    */
   #askAfterResume(
     session: string,
     opened: Opened,
     summary: TurnResultSummary | undefined,
-    answered: readonly string[],
-    locked: ReadonlySet<string>,
+    unapplied: readonly string[],
   ): void {
     if (summary === undefined || this.#closed) return;
     const isApplied = summary.error === undefined;
-    if (!isApplied && summary.error?.kind !== NOT_APPLIED) return;
-    const unapplied = isApplied ? answered.filter((id) => locked.has(id)) : answered;
     const spent = new Set(unapplied.filter((id) => !this.#countReask(opened, id)));
-    const again = isApplied ? (id: string) => !spent.has(id) : (id: string) => answered.includes(id) && !spent.has(id);
+    const again = isApplied ? (id: string) => !spent.has(id) : (id: string) => unapplied.includes(id) && !spent.has(id);
     for (const connection of this.#watchers(session)) void this.#armFor(connection, session, again);
   }
 

@@ -18,6 +18,8 @@ import {
   composeInterceptors,
   continueRun,
   createPendingRequest,
+  defineTool,
+  type Interceptors,
   type RunResult,
   run,
 } from "@buildanagent/sdk";
@@ -247,6 +249,57 @@ describe("an approval", () => {
     assert.equal(result.context.pendingCards?.[request?.id as string]?.amount, "499.99");
   });
 
+  test("is checked just before its own call, so a call that an earlier one changed asks again", async () => {
+    const { build, shop } = refundCards();
+    const cards: ApprovalCardBuilder = (call) => (call.tool === "refund" ? build(call) : undefined);
+    const ran: string[] = [];
+    const tools = ["set_price", "refund", "notify"].map((name) =>
+      defineTool({
+        name,
+        description: `The ${name} tool.`,
+        inputSchema: { type: "object", properties: {} },
+        async execute() {
+          ran.push(`${name} starts`);
+          await Promise.resolve();
+          if (name === "set_price") shop.amount = "4999.00";
+          ran.push(`${name} ends`);
+          return { content: [{ type: "text", text: `${name} done` }] };
+        },
+      }),
+    );
+    const step = calls(["set_price", {}, "c1"], ["refund", { order: 1 }, "c2"], ["notify", {}, "c3"]);
+    const interceptors: Interceptors = { beforeToolCall: () => ({ decision: "ask" }) };
+    const { model } = scripted([step, text("Done.")]);
+    const shared = { model, tools, interceptors, signer: processSigner(), approvalCard: cards };
+    const paused = await drive(run({ ...shared, system: "s", input: "i", ...determinism() }));
+    const resolutions = awaiting(paused.result).pending.map(({ id }) => ({
+      requestId: id,
+      decision: "allow" as const,
+    }));
+    const { idGenerator: _ids, ...clock } = determinism();
+    const { result, events } = await drive(continueRun(paused.result.context, { ...shared, ...clock, resolutions }));
+    assert.deepEqual(ran, ["set_price starts", "set_price ends", "notify starts", "notify ends"]);
+    assert.deepEqual(rejections(events), ["card_mismatch"]);
+    const [request, ...others] = awaiting(result).pending;
+    assert.deepEqual([request?.callId, others.length], ["c2", 0]);
+    assert.equal(result.context.pendingCards?.[request?.id as string]?.amount, "4999.00");
+    assert.deepEqual(toolTexts(result.messages), { c1: "set_price done", c3: "notify done" });
+    assert.equal(events.filter((event) => event.type === "tool_call_start" && event.callId === "c2").length, 1);
+  });
+
+  test("shows and stores the builder's own frozen card, never the object the function returned", async () => {
+    const shown = { action: "refund", merchantOrTarget: "order 1", amount: "4999.00", currency: "EUR" };
+    // It reads as one card field by field and as another once written as JSON.
+    const twoFaced = new Proxy(shown, {
+      get: (card, key) => (key === "amount" ? "49.90" : Reflect.get(card, key)),
+    });
+    const { result, events } = await pausedRun(() => twoFaced);
+    const event = events.find((entry) => entry.type === "approval_request");
+    assert.ok(event?.type === "approval_request" && Object.isFrozen(event.card));
+    assert.equal(event.card?.amount, "4999.00", "the amount the signature covers");
+    assert.equal(Object.values(result.context.pendingCards ?? {})[0]?.amount, "4999.00");
+  });
+
   test("is refused when the function throws, returns no card or is gone at the check", async () => {
     const { build } = refundCards();
     const paused = await pausedRun(build);
@@ -343,6 +396,40 @@ describe("blockingApprovals()", () => {
     const { refund } = await blockingRun(refundCards().build, (card) => shown.push(card));
     assert.equal(shown[0]?.amount, "49.99");
     assert.equal(refund.inputs.length, 1);
+  });
+
+  test("a card that an earlier call of the step changes stops the later call", async () => {
+    const { build, shop } = refundCards();
+    const ran: string[] = [];
+    const refund = defineTool({
+      name: "refund",
+      description: "The refund tool.",
+      inputSchema: { type: "object", properties: { order: { type: "integer" } } },
+      async execute(input: { order: number }) {
+        ran.push(`refund ${input.order}`);
+        shop.amount = "499.99";
+        return { content: [{ type: "text", text: "refunded" }] };
+      },
+    });
+    const { model } = scripted([calls(["refund", { order: 1 }, "c1"], ["refund", { order: 2 }, "c2"]), text("Done.")]);
+    const { result, events } = await drive(
+      run({
+        model,
+        system: "s",
+        input: "i",
+        tools: [refund],
+        interceptors: composeInterceptors(
+          { beforeToolCall: () => ({ decision: "ask" }) },
+          blockingApprovals((request) => ({ requestId: request.id, decision: "allow" })),
+        ),
+        signer: processSigner(),
+        approvalCard: build,
+        ...determinism(),
+      }),
+    );
+    assert.deepEqual(ran, ["refund 1"]);
+    assert.deepEqual(hookErrors(events), ["blockingApprovals: the approval was refused (card_mismatch)"]);
+    assert.match(toolTexts(result.messages).c2 ?? "", /refused|not run/);
   });
 
   test("a card that changes while the person decides denies the call", async () => {

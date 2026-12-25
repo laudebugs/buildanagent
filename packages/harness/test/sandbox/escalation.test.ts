@@ -407,6 +407,17 @@ describe("under on-request", () => {
     await session.close();
   });
 
+  test("an answer signed with the name the harness keeps for itself is refused, and the escalation still waits", async () => {
+    const { asked, session, machine, spy, client } = await paused(memoryBackend());
+    for (const decision of ["allow", "deny"] as const) {
+      const answer = { requestId: asked.pending.id, decision, by: "policy" };
+      await rejectsWith(machine.resolve(session, answer, resolveWith(spy.client)), "approver_name_reserved");
+    }
+    assert.equal(client.execs.length, 1);
+    assert.equal((await machine.pending(session)).length, 1);
+    await session.close();
+  });
+
   test("a person's deny ends the escalation with no rerun", async () => {
     const backend = memoryBackend();
     const { asked, session, machine, spy, client } = await paused(backend);

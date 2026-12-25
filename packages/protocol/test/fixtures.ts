@@ -223,6 +223,7 @@ export const FIXTURES = [
     resolution: { requestId: "req-3", decision: "allow", by: "ada" },
     sticky: "session",
     allowance: {
+      cardHash: "c4".repeat(32),
       tool: "bash",
       inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       commandPrefix: ["git", "status"],

@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/harness sets on a HarnessError: what happened, why and how to fix it.
 
-`@buildanagent/harness` throws a `HarnessError` and sets `code` to one of these 62 values. Read `error.code` to tell the causes apart, and test for the class with `isHarnessError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/harness` throws a `HarnessError` and sets `code` to one of these 63 values. Read `error.code` to tell the causes apart, and test for the class with `isHarnessError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `sandbox_unavailable`
 
@@ -337,6 +337,14 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 **Why.** The resolution's `by` is the requester's id. The harness refuses self-approval.
 
 **Fix.** Have a different person approve the request.
+
+## `approver_name_reserved`
+
+**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written.
+
+**Why.** The resolution's `by` is `policy`. The harness signs its own refusals with that name, and they don't count towards the lockout after three denials. A person's denial under the same name would escape the count.
+
+**Fix.** Set `by` to the id of the person who answered.
 
 ## `approval_refused`
 

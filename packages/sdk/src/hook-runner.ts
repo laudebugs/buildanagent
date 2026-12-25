@@ -16,7 +16,7 @@
  */
 import type { AssistantMessage, Message, ModelContext, ModelRef, Usage } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
-import { type ApprovalCardBuilder, cardFor, changedCard } from "./approval-cards.js";
+import { type ApprovalCardBuilder, cardFor, changedCard, needsCardCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
@@ -207,7 +207,7 @@ export class HookRunner {
       // A call asked again never blocks on a handler: its new request is returned with the context.
       const outcome = this.#hooks.beforeToolCall === undefined ? undefined : await this.#gate(e, false);
       if (outcome !== undefined && ("blocked" in outcome || "paused" in outcome)) return outcome;
-      const input = outcome === undefined ? e.input : outcome.input;
+      const input = outcome !== undefined && "input" in outcome ? outcome.input : e.input;
       return this.#sign(
         e.tool.name,
         { kind: "approval", callId: e.call.callId, tool: e.tool.name, input, reason: APPROVALS.reissuedReason },
@@ -385,7 +385,7 @@ export class HookRunner {
     const { signal, signer } = this.#setup;
     const shown = { input, ...(card === undefined ? {} : { card }) };
     this.#setup.send({ type: "approval_request", request, ...shown });
-    const refuse = (why: string, error: string): GateOutcome => {
+    const refuse = (why: string, error: string): { readonly blocked: ToolResult } => {
       this.#setup.send({ type: "hook_error", hook: "blockingApprovals", error });
       return {
         blocked: blocked(fillTemplate(APPROVALS.refused, { tool, why }), {
@@ -422,9 +422,15 @@ export class HookRunner {
     const resolution = check.resolution;
     // An unchanged input is the checked one the gate saw, which the pipeline runs as it is; a replacement is passed on.
     if ("decision" in resolution && resolution.decision === "allow") {
-      const changed = await changedCard(request, resolution, pendingCall, this.#setup);
-      if (changed !== undefined) return refuse(APPROVALS.unverified, `the approval was refused (${changed})`);
-      return unchanged ? undefined : { input };
+      const allowed = unchanged ? {} : { input };
+      if (!needsCardCheck(request, this.#setup)) return allowed;
+      // Every call of the step is answered before any runs, so the card is checked when this call's turn comes.
+      const beforeRun = async () => {
+        const changed = await changedCard(request, resolution, pendingCall, this.#setup);
+        if (changed === undefined) return undefined;
+        return refuse(APPROVALS.unverified, `the approval was refused (${changed})`);
+      };
+      return { ...allowed, beforeRun };
     }
     const reason = "reason" in resolution ? textOf(resolution.reason) : undefined;
     return { blocked: denied(tool, reason, request.id, textOf(resolution.by)) };
@@ -454,7 +460,6 @@ export class HookRunner {
     );
   }
 
-  /** Blocks a call whose pause could not be signed, and reports why without the signer's own message. */
   /**
    * Denies a call whose card could not be built, without asking anyone. The function's own error goes to observers only:
    * it is the caller's text, and the model must not read it.
@@ -465,6 +470,7 @@ export class HookRunner {
     return { blocked: blocked(text, { decision: "deny", error: reportedCause(error, "card_failed") }) };
   }
 
+  /** Blocks a call whose pause could not be signed, and reports why without the signer's own message. */
   #unsigned(tool: string, cause: string): GateOutcome {
     this.#setup.send({
       type: "hook_error",

@@ -21,14 +21,14 @@ interface Group {
  * would let two commands that run differently but read alike share one answer, so only identical calls group.
  */
 function groupKey(request: SignedPendingRequest, input: unknown): string {
-  return `${request.tool}\u0000${JSON.stringify(input) ?? request.inputHash}`;
+  return `${request.tool}\u0000${request.cardHash ?? ""}\u0000${JSON.stringify(input) ?? request.inputHash}`;
 }
 
 /** Whether one answer may cover several calls of this tool, as the tool's `approvalReuse` says. */
 export type AllowsSharedAnswer = (tool: string) => boolean;
 
 /**
- * The approvals grouped by tool and input, in the order they were asked. Each clarification stands alone, and so does
+ * The approvals grouped by tool, input and approval card, in the order they were asked. Each clarification stands alone, and so does
  * each call of a tool that needs an answer of its own for every call.
  */
 export function groupRequests(

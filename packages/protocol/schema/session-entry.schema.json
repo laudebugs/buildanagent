@@ -1914,6 +1914,9 @@
             },
             "policyVersion": {
               "type": "string"
+            },
+            "cardHash": {
+              "type": "string"
             }
           },
           "required": [

@@ -29,6 +29,7 @@ import {
   denialLockout,
   type LockedAnswer,
   lockedAnswers,
+  POLICY_APPROVER,
 } from "./denial-lockout.js";
 import { type PendingApproval, pendingApprovals } from "./rebuild.js";
 import { type ResolutionRecord, type ResumeOptions, resumeTurn, type TurnResult } from "./runner.js";
@@ -90,14 +91,21 @@ export function quorumOf(needed: number): QuorumPolicy {
  * rest: it makes no model call, so `budgetUsd` and the model settings have nothing to apply to.
  */
 export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "resolutions" | "records"> {
-  /** Make each `allow` cover the same call again, for this run or for this session. */
+  /**
+   * Make each `allow` cover the same call again, for this run or for this session. A call whose approval card then differs
+   * from the one this person approved asks again. An allow that is refused, such as one whose card has changed, covers
+   * nothing.
+   */
   readonly sticky?: "run" | "session";
-  /** For a shell tool, cover every command that starts with these words, not only the one approved. */
+  /**
+   * For a shell tool, cover every command that starts with these words, not only the one approved. When the request has a
+   * card, a command whose own card differs still asks.
+   */
   readonly commandPrefix?: readonly string[];
   /**
    * Counts the answers as one, where the tool's `approvalReuse` allows it. `true` applies each answer to every pending
-   * request of the step that has the same tool and the same input. `"named"` adds no request: the resolutions must
-   * already name requests of one such group, each with the one answer a person gave for all of them.
+   * request of the step that has the same tool, the same input and the same approval card. `"named"` adds no request: the
+   * resolutions must already name requests of one such group, each with the one answer a person gave for all of them.
    */
   readonly group?: boolean | "named";
   /** Who asked. An approver equal to it is refused: nobody approves their own request. */
@@ -153,7 +161,8 @@ export interface Approvals<H = unknown> {
    * run.
    *
    * Throws `approval_not_pending` for a request that does not wait, `approval_unavailable` without a signer,
-   * `approver_is_requester` when an approver is the requester, `approval_reuse_refused` when a tool's `approvalReuse`
+   * `approver_is_requester` when an approver is the requester, `approver_name_reserved` for a `by` of `policy`, the name
+   * the harness signs its own refusals with, `approval_reuse_refused` when a tool's `approvalReuse`
    * forbids a sticky or grouped answer, `sticky_refused` for an interpreter prefix or a secret, and `invalid_code_call`
    * for answers that name a code call together with any other request. The host fills `Resolution.by` only after it
    * has authenticated the approver; the harness trusts what it is given.
@@ -162,7 +171,8 @@ export interface Approvals<H = unknown> {
   /**
    * Unlocks a case that a person denied too many times in a row, and starts its count over. It writes a
    * `denial_lockout_unlocked` entry with the case and the owner, so the unlock holds after a restart. The session must be
-   * open with its lock. Call it from your own code for a person you have authenticated, and never offer it as a tool.
+   * open with its lock. Before the session's first turn nothing can be locked, so an owner's unlock succeeds and writes
+   * nothing. Call it from your own code for a person you have authenticated, and never offer it as a tool.
    *
    * Throws `unlock_refused` for a `by` that is not in `ApprovalsOptions.lockoutOwners`, for every caller when that list is
    * not set, and for an empty case.
@@ -199,7 +209,10 @@ export function answersByRequest(path: readonly SessionEntry[]): Map<string, Res
   return answers;
 }
 
-/** Refuses an answer set that can't be applied: no signer, an answer twice, a request that doesn't wait, a self-approval. */
+/**
+ * Refuses an answer set that can't be applied: no signer, an answer twice, a request that doesn't wait, a self-approval, or
+ * an answer signed with the harness's own name, which would keep a person's denial out of the lockout's count.
+ */
 export function checkAnswers<H>(
   harness: Harness<H>,
   waiting: ReadonlyMap<string, unknown>,
@@ -218,6 +231,12 @@ export function checkAnswers<H>(
     if (!waiting.has(resolution.requestId)) {
       throw new HarnessError("approval_not_pending", `no request ${resolution.requestId} is waiting in this session`);
     }
+    if (resolution.by === POLICY_APPROVER) {
+      throw new HarnessError(
+        "approver_name_reserved",
+        `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
+      );
+    }
     if (requesterId !== undefined && resolution.by === requesterId) {
       throw new HarnessError("approver_is_requester", `the approver ${resolution.by} is the one who asked`);
     }
@@ -227,7 +246,7 @@ export function checkAnswers<H>(
 /** The synthetic denial for a request the policy refused or let expire, with the record that puts it in the log. */
 function denial(requestId: string, verdict: "rejected" | "expired"): ResolutionRecord {
   const reason = verdict === "expired" ? "the approval expired" : "the approval was rejected";
-  return { resolution: { requestId, decision: "deny", reason, by: "policy" } };
+  return { resolution: { requestId, decision: "deny", reason, by: POLICY_APPROVER } };
 }
 
 /** An answer without what it would cover: a sticky allowance only takes effect once the quorum is met and the call runs. */
@@ -346,9 +365,11 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
     async unlockDenialLockout(session, unlock) {
       lockout.checkUnlock(unlock);
       const { caseId, by } = unlock;
-      await inCodeCallQueue(session, () =>
-        ioOf(session, unlock).write("user", { type: "denial_lockout_unlocked", caseId, by }),
-      );
+      await inCodeCallQueue(session, async () => {
+        // A session's first entry must be its header, which its first turn or code call writes.
+        if ((await session.path()).length === 0) return;
+        await ioOf(session, unlock).write("user", { type: "denial_lockout_unlocked", caseId, by });
+      });
     },
   };
   made.set(approvals, { harness: harness as Harness<never>, quorum: policy });
@@ -364,7 +385,7 @@ async function groupsOf<H>(harness: Harness<H>, waiting: readonly PendingApprova
   const groups = new Map<string, string[]>();
   const groupOf = new Map<string, string>();
   for (const { request, input } of waiting) {
-    const id = await groupIdOf(nameOf(harness, request.tool), input, request.inputHash);
+    const id = await groupIdOf(nameOf(harness, request.tool), input, request);
     groupOf.set(request.id, id);
     groups.set(id, [...(groups.get(id) ?? []), request.id]);
   }
@@ -390,10 +411,11 @@ function recordOf<H>(
       ? { inputHash: request.inputHash }
       : { commandPrefix: [...options.commandPrefix] };
   const version = request.policyVersion === undefined ? {} : { policyVersion: request.policyVersion };
+  const card = request.cardHash === undefined ? {} : { cardHash: request.cardHash };
   return {
     resolution,
     sticky: options.sticky,
-    allowance: { tool: nameOf(harness, request.tool), ...match, ...version },
+    allowance: { tool: nameOf(harness, request.tool), ...match, ...version, ...card },
     ...grouped,
   };
 }
@@ -414,7 +436,7 @@ async function recordsFor<H>(
   if (options.group === "named" && new Set(resolutions.map(({ requestId }) => groupOf.get(requestId))).size > 1) {
     throw new HarnessError(
       "approval_reuse_refused",
-      "one answer to named requests must be for calls that are the same",
+      "one answer to named requests must be for calls that are the same and show the same card",
     );
   }
   const byId = new Map(waiting.map((entry) => [entry.request.id, entry]));

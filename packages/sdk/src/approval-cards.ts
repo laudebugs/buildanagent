@@ -6,7 +6,7 @@
 import type { AgentEventBody, ResolutionRejectionCause } from "./events.js";
 import { frozenCopy } from "./freeze.js";
 import type { MaybePromise } from "./hooks.js";
-import { approvalCardHash, type CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
+import { type CanonicalApprovalCard, rebuildApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import {
   type PendingCall,
   type Resolution,
@@ -35,17 +35,17 @@ export type ApprovalCardBuilder = (call: ApprovalCardCall) => MaybePromise<Canon
 
 /**
  * The card `build` gives for `call`, or `undefined` when it gives none. The function gets a copy, so it can't change the
- * input the run signs or runs. Throws what the function throws, and a `SafetyError`
- * for a card the safety package would not have built.
+ * input the run signs or runs. The card returned is a frozen copy that the safety package built, never the function's own
+ * object, so what is shown and stored is what is signed. Throws what the function throws, and a `SafetyError` for a card
+ * the safety package would not have built.
  */
 export async function cardFor(
   build: ApprovalCardBuilder,
   call: ApprovalCardCall,
 ): Promise<CanonicalApprovalCard | undefined> {
   const card = await build(Object.freeze({ ...call, input: frozenCopy(call.input) }));
-  // Hashing checks the card, so a bad one fails here, before it could be taken for a failure to sign.
-  if (card !== undefined) await approvalCardHash(card);
-  return card;
+  // Rebuilding checks the card, so a bad one fails here, before it could be taken for a failure to sign.
+  return card === undefined ? undefined : rebuildApprovalCard(card);
 }
 
 /** What the checks of an answer need from the run. */
@@ -58,9 +58,9 @@ export interface ApprovalCheck {
   send(body: AgentEventBody): void;
 }
 
-/** True when a verified `resolution` lets the call of `request` run. */
-export function isAllow(request: SignedPendingRequest, resolution: Resolution): boolean {
-  return request.kind === "approval" && "decision" in resolution && resolution.decision === "allow";
+/** Whether an approved call needs `changedCard()` before it runs: its request signs a card, or the run builds cards. */
+export function needsCardCheck(request: SignedPendingRequest, ctx: ApprovalCheck): boolean {
+  return ctx.approvalCard !== undefined || request.cardHash !== undefined;
 }
 
 /**

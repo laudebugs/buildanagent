@@ -475,6 +475,9 @@
                           },
                           "request": {
                             "$ref": "#/$defs/SignedPendingRequest"
+                          },
+                          "card": {
+                            "$ref": "#/$defs/ApprovalCard"
                           }
                         },
                         "required": ["session", "request"],
@@ -583,6 +586,15 @@
                       "items": {
                         "$ref": "#/$defs/SignedPendingRequest"
                       }
+                    },
+                    "pendingCards": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "$ref": "#/$defs/ApprovalCard"
+                      }
                     }
                   },
                   "required": ["pending"],
@@ -665,6 +677,9 @@
                 },
                 "request": {
                   "$ref": "#/$defs/SignedPendingRequest"
+                },
+                "card": {
+                  "$ref": "#/$defs/ApprovalCard"
                 },
                 "group": {
                   "type": "array",
@@ -1318,6 +1333,40 @@
       "required": ["id", "kind", "callId", "tool", "inputHash", "keyId", "signature", "createdAt"],
       "additionalProperties": false
     },
+    "ApprovalCard": {
+      "$ref": "#/$defs/shape-17113a3fd8"
+    },
+    "shape-17113a3fd8": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "merchantOrTarget": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "amount": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "currency": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "targetUrl": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "codedTargetUrl": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "artifactSha256": {
+          "$ref": "#/$defs/shape-00404e6864"
+        },
+        "stateFingerprint": {
+          "$ref": "#/$defs/shape-00404e6864"
+        }
+      },
+      "required": ["action", "merchantOrTarget"],
+      "additionalProperties": false
+    },
     "SessionEntry": {
       "oneOf": [
         {
@@ -1372,10 +1421,10 @@
           "$ref": "#/$defs/shape-16c3a65781"
         },
         {
-          "$ref": "#/$defs/shape-6286805a8e"
+          "$ref": "#/$defs/shape-9c42203180"
         },
         {
-          "$ref": "#/$defs/shape-ef77d5988f"
+          "$ref": "#/$defs/shape-e5b2fd3083"
         },
         {
           "$ref": "#/$defs/shape-f179221f58"
@@ -2372,7 +2421,7 @@
       "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "childSession"],
       "additionalProperties": false
     },
-    "shape-6286805a8e": {
+    "shape-9c42203180": {
       "type": "object",
       "properties": {
         "id": {
@@ -2399,41 +2448,13 @@
         },
         "input": {},
         "card": {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string"
-            },
-            "merchantOrTarget": {
-              "type": "string"
-            },
-            "amount": {
-              "type": "string"
-            },
-            "currency": {
-              "type": "string"
-            },
-            "targetUrl": {
-              "type": "string"
-            },
-            "codedTargetUrl": {
-              "type": "string"
-            },
-            "artifactSha256": {
-              "type": "string"
-            },
-            "stateFingerprint": {
-              "type": "string"
-            }
-          },
-          "required": ["action", "merchantOrTarget"],
-          "additionalProperties": false
+          "$ref": "#/$defs/shape-17113a3fd8"
         }
       },
       "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "request", "input"],
       "additionalProperties": false
     },
-    "shape-ef77d5988f": {
+    "shape-e5b2fd3083": {
       "type": "object",
       "properties": {
         "id": {
@@ -2478,6 +2499,9 @@
               }
             },
             "policyVersion": {
+              "type": "string"
+            },
+            "cardHash": {
               "type": "string"
             }
           },

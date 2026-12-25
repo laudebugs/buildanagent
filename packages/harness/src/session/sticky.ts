@@ -3,12 +3,13 @@
  * covers the same call again for a run or a session, matched by the tool and the call's input hash or, for a shell tool,
  * by a command prefix. It never covers a command run through a shell, an interpreter or a wrapper, which would let any
  * script through. It never covers anything that holds a secret, or a tool whose `approvalReuse` says each call needs a
- * person. A prefix covers only a simple command, with no operator that starts a second one. A group is the requests of
- * one step that share a tool and an input, answered once.
+ * person. A prefix covers only a simple command, with no operator that starts a second one. It covers a call only while
+ * the call's approval card is the one the person saw. A group is the requests of one step that share a tool, an input and
+ * a card, answered once.
  */
 
 import type { PermissionDecisionEntry, SessionEntry } from "@buildanagent/protocol";
-import { canonicalInputHash } from "@buildanagent/sdk";
+import { canonicalInputHash, type SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import type { ApprovalReuse, ToolRegistry } from "../tools/types.js";
 
@@ -188,21 +189,28 @@ export function checkSticky(
   }
 }
 
-/** The id a request's group shares: the tool and the whole input, with a shell command's spaces normalised. */
-export async function groupIdOf(tool: string, input: unknown, inputHash: string): Promise<string> {
+/** The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised. */
+export async function groupIdOf(
+  tool: string,
+  input: unknown,
+  { inputHash, cardHash }: Pick<SignedPendingRequest, "inputHash" | "cardHash">,
+): Promise<string> {
   const command = commandOf(input);
   const key =
     command === undefined
       ? inputHash
       : await canonicalInputHash({ ...(input as object), command: normalisedCommand(command) });
-  return `grp-${(await canonicalInputHash({ tool, key })).slice(0, 16)}`;
+  const card = cardHash === undefined ? {} : { cardHash };
+  return `grp-${(await canonicalInputHash({ tool, key, ...card })).slice(0, 16)}`;
 }
 
-/** What `findSticky()` needs to know about the call: its tool, input and the policy version that asks about it. */
+/** What `findSticky()` needs to know about the call: its tool, input, card and the policy version that asks about it. */
 export interface StickyCall {
   readonly tool: string;
   readonly input: unknown;
   readonly policyVersion?: string | undefined;
+  /** Builds the call's card as it is now and gives its hash, or `undefined` for no card. Asked only when an allowance fits. */
+  cardHash(): Promise<string | undefined>;
 }
 
 /** Whether an allowance matches the call's input: the same hash, or a prefix of a simple command. */
@@ -230,8 +238,38 @@ function covers(
   return matchesInput(entry.allowance, hash, command);
 }
 
+const isDenial = (details: unknown): boolean =>
+  typeof details === "object" && details !== null && (details as { decision?: unknown }).decision === "deny";
+
 /**
- * The id of the sticky `approval_resolved` entry that covers this call, if one does. A `run` allowance counts from the
+ * Whether the approval at `path[index]` let its call run. The answer is written before the resume checks it, so an
+ * approval that was refused is in the log too, and must not leave an allowance. The call's next entry tells them apart:
+ * a refused call asks again, and one that ran has a result of its own, or a question from its tool.
+ */
+function letItsCallRun(path: readonly SessionEntry[], index: number): boolean {
+  const answered = path[index];
+  if (answered?.type !== "approval_resolved") return false;
+  const { requestId } = answered.resolution;
+  const asked = path.find((entry) => entry.type === "approval_requested" && entry.request.id === requestId);
+  if (asked?.type !== "approval_requested") return false;
+  const { callId } = asked.request;
+  for (const entry of path.slice(index + 1)) {
+    // A second answer to the same request means that the first one was refused with the request left waiting.
+    if (entry.type === "approval_resolved" && entry.resolution.requestId === requestId) return false;
+    if (entry.type === "approval_requested" && entry.request.callId === callId) {
+      return entry.request.kind === "clarification";
+    }
+    // Current policy may deny a call that a person approved, or fail to decide it, which denies it too.
+    if (entry.type === "permission_decision" && entry.callId === callId && entry.decision === "deny") return false;
+    if (entry.type === "tool_result" && entry.callId === callId) return !isDenial(entry.details);
+  }
+  return false;
+}
+
+/**
+ * The id of the sticky `approval_resolved` entry that covers this call, if one does. An allowance counts once its own
+ * call was let run, and only while the call's card is the one the person saw; when the card can't be built nothing covers
+ * the call, so it asks, and asking denies a call whose card fails. A `run` allowance counts from the
  * latest turn that started a run, so its resumes share it; a `session` allowance counts from the start of this
  * session's own file, so a fork never inherits its parent's. An allowance given under another policy version is
  * ignored, because the policy that asked is no longer the one a person approved under.
@@ -251,15 +289,23 @@ export async function findSticky(
   const hash = await canonicalInputHash(call.input);
   const command = typeof call.input === "object" && call.input !== null ? commandOf(call.input) : undefined;
   const name = tool?.canonicalName ?? call.tool;
-  const live = path.filter(
-    (entry, index) => entry.type === "approval_resolved" && index >= (entry.sticky === "run" ? runStart : fileStart),
+  const fitting = path.flatMap((entry, index) =>
+    entry.type === "approval_resolved" &&
+    entry.sticky !== undefined &&
+    index >= (entry.sticky === "run" ? runStart : fileStart) &&
+    covers(entry, name, hash, command, call.policyVersion) &&
+    letItsCallRun(path, index)
+      ? [entry]
+      : [],
   );
-  return live.findLast(
-    (entry) =>
-      entry.type === "approval_resolved" &&
-      entry.sticky !== undefined &&
-      covers(entry, name, hash, command, call.policyVersion),
-  )?.id;
+  if (fitting.length === 0) return undefined;
+  let cardHash: string | undefined;
+  try {
+    cardHash = await call.cardHash();
+  } catch {
+    return undefined;
+  }
+  return fitting.findLast((entry) => entry.allowance?.cardHash === cardHash)?.id;
 }
 
 /**

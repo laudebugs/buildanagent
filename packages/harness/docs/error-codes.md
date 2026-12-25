@@ -321,6 +321,14 @@
 
 **Fix.** Have a different person approve the request.
 
+## `approver_name_reserved`
+
+**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written.
+
+**Why.** The resolution's `by` is `policy`. The harness signs its own refusals with that name, and they don't count towards the lockout after three denials. A person's denial under the same name would escape the count.
+
+**Fix.** Set `by` to the id of the person who answered.
+
 ## `approval_refused`
 
 **What happened.** A signed request failed its check when it was resolved, so nothing ran and nothing was written.

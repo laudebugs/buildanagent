@@ -4,7 +4,7 @@
  * `schema/protocol.schema.json` is generated from a mirror of them for clients in other languages.
  */
 import type { ContentBlock, ModelContent } from "@buildanagent/gateway";
-import type { AgentEvent, Resolution, SignedPendingRequest } from "@buildanagent/sdk";
+import type { AgentEvent, CanonicalApprovalCard, Resolution, SignedPendingRequest } from "@buildanagent/sdk";
 import type { SessionEntry, TurnEndEntry } from "./entries.js";
 
 /** A request id: a number or a string. A response carries the id of the request it answers. */
@@ -82,8 +82,8 @@ export interface InitializeResult {
   capabilities: string[];
   /** The methods a client must opt into, by listing each method name in the `capabilities` of its `initialize`. */
   experimental: string[];
-  /** The requests still waiting for an answer, re-armed for a client that joins. */
-  pending: { session: string; request: SignedPendingRequest }[];
+  /** The requests still waiting for an answer, re-armed for a client that joins. `card` is the one its request signs. */
+  pending: { session: string; request: SignedPendingRequest; card?: CanonicalApprovalCard }[];
 }
 
 /** The answer to a turn command: the server took it, or why it did not. */
@@ -117,6 +117,8 @@ export interface InterruptResult {
 /** The answer to `approval/list`. */
 export interface ApprovalList {
   pending: SignedPendingRequest[];
+  /** The approval card of each request that has one, by request id. Left out when none has. */
+  pendingCards?: Record<string, CanonicalApprovalCard>;
 }
 
 /** The answer to `approval/unlock`: the case now unlocked. The server then asks again about the requests that wait. */
@@ -175,7 +177,8 @@ export type ServerRequest =
       jsonrpc: "2.0";
       id: string;
       method: "approval/request";
-      params: { session: string; request: SignedPendingRequest; group?: string[] };
+      /** Show the person `card`, the facts the request signs, when the harness builds one for the call. */
+      params: { session: string; request: SignedPendingRequest; card?: CanonicalApprovalCard; group?: string[] };
     }
   | {
       jsonrpc: "2.0";
@@ -215,7 +218,8 @@ export type HarnessEvent =
   /**
    * The server refused this connection's answer to the signed request `requestId`, and wrote nothing. It goes only to
    * the connection that answered. `error.code` says why: `IdentityMismatch` for an answer whose `by` names a user other
-   * than the one the connection is bound to. The request still waits, and the server asks the connection again.
+   * than the one the connection is bound to, and `InvalidParams` for a `by` of `policy`, which the harness keeps for its
+   * own refusals. The request still waits, and the server asks the connection again.
    */
   | { type: "answer_refused"; requestId: string; error: RpcError }
   /**

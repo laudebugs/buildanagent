@@ -27,6 +27,15 @@ export const PENDING = {
   createdAt: "2026-11-22T03:00:00.000Z",
 } satisfies SignedPendingRequest;
 
+const CARD = {
+  action: "refund",
+  merchantOrTarget: "Example Shop",
+  amount: "49.90",
+  currency: "EUR",
+  targetUrl: "https://shop.example/refund",
+  codedTargetUrl: "https://shop.example/refund",
+};
+
 const INPUT = [{ type: "text", text: "Triage ticket 4471." }] as const;
 
 /** Every client command, including each shared-params method under each of its names. */
@@ -85,7 +94,7 @@ export const RESULTS = {
     serverInfo: { name: "buildanagent", version: "0.1.0", sdkVersion: "0.1.0-alpha.24", specVersion: "v1" },
     capabilities: ["steering_v1", "toolSearch"],
     experimental: ["session/checkout", "session/fork"],
-    pending: [{ session: "s1", request: PENDING }],
+    pending: [{ session: "s1", request: PENDING, card: CARD }],
   },
   "session/create": { session: "s1", head: null },
   "session/open": { session: "s1", head: "e5" },
@@ -99,7 +108,7 @@ export const RESULTS = {
   "turn/steer": { accepted: false, reason: "busy" },
   "turn/followUp": { accepted: false, reason: "locked" },
   "turn/interrupt": { interrupted: true },
-  "approval/list": { pending: [PENDING] },
+  "approval/list": { pending: [PENDING], pendingCards: { [PENDING.id]: CARD } },
   "approval/unlock": { unlocked: "refund" },
   "session/checkout": { session: "s1", head: "e3" },
   "session/fork": { session: "s2", head: "e3" },
@@ -123,7 +132,7 @@ export const SERVER_REQUESTS = [
     jsonrpc: "2.0",
     id: "sr-2",
     method: "approval/request",
-    params: { session: "s1", request: PENDING, group: ["req-1", "req-3"] },
+    params: { session: "s1", request: PENDING, card: CARD, group: ["req-1", "req-3"] },
   },
   {
     jsonrpc: "2.0",

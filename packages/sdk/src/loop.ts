@@ -873,9 +873,50 @@ function keepRefused(state: LoopState, setup: ResumeSetup): void {
 }
 
 /**
+ * Runs the approved calls of a resume. Returns the results of those that ran, and the call ids of those held because
+ * their card had changed by the time it was their turn.
+ */
+async function runApproved(
+  state: LoopState,
+  message: AssistantMessage,
+  approved: readonly Extract<Verdict, { kind: "run" }>[],
+  asks: ToolCallResult[],
+): Promise<{ readonly ran: readonly ToolCallResult[]; readonly held: ReadonlySet<string> }> {
+  const held = new Set<string>();
+  if (approved.length === 0) return { ran: [], held };
+  const { after } = state.hooks.pipelineHooks();
+  const verdictOf = new Map(approved.map((verdict) => [verdict.call.callId, verdict]));
+  const ctx: PipelineContext = {
+    ...pipelineOf(state, asks),
+    approved: true,
+    beforeRunOf: ({ callId }) => {
+      const verdict = verdictOf.get(callId);
+      const cardCause = verdict?.cardCause;
+      if (verdict === undefined || cardCause === undefined) return undefined;
+      return async () => {
+        const cause = await cardCause();
+        if (cause === undefined) return undefined;
+        state.send({ type: "resolution_rejected", requestId: verdict.requestId, callId, cause });
+        held.add(callId);
+        return "held";
+      };
+    },
+    ...(after === undefined ? {} : { after }),
+  };
+  // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
+  const batch = batchOf(
+    message,
+    approved.map((verdict) => verdict.call),
+  );
+  const results = await runToolCalls(batch, state.setup.tools, ctx);
+  return { ran: asks.length > 0 ? await askUser(state, results, asks) : results, held };
+}
+
+/**
  * Verified answers and denials reach the model as results; verified approvals run, without the gate, with the input
  * their requests sign; requests that still wait stay pending; and calls whose checks failed ask again, through the
- * gate but never running.
+ * gate but never running. An approved call's card is built again just before that call runs, and a call whose card has
+ * changed asks again too, while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
   const { signer, app, approvalCard } = state.setup;
@@ -896,19 +937,16 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const asks: ToolCallResult[] = [];
   const { message } = setup;
   if (message === undefined) return undefined;
-  const run = of("run").map((verdict) => verdict.call);
-  let ran: readonly ToolCallResult[] = [];
-  if (run.length > 0) {
-    const { after } = state.hooks.pipelineHooks();
-    const ctx = { ...pipelineOf(state, asks), approved: true, ...(after === undefined ? {} : { after }) };
-    // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
-    const results = await runToolCalls(batchOf(message, run), state.setup.tools, ctx);
-    ran = asks.length > 0 ? await askUser(state, results, asks) : results;
-  }
+  const { ran, held } = await runApproved(state, message, of("run"), asks);
   for (const waiting of of("wait")) keepPending(state, waiting);
-  const again = of("reissue").map((verdict) => verdict.call);
+  const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
+  // The model's own calls, not the approved ones, which carry the signed input.
+  const again = setup.open.flatMap(({ call }) => (refused.has(call.callId) ? [call] : []));
   if (again.length > 0) {
-    const ctx = { ...pipelineOf(state, asks), gate: state.hooks.reissueGate() };
+    const pipeline = pipelineOf(state, asks);
+    // A held call was announced when the approved calls began.
+    const onStart = (call: ToolCall) => (held.has(call.callId) ? undefined : pipeline.onStart?.(call));
+    const ctx = { ...pipeline, onStart, gate: state.hooks.reissueGate() };
     // Nothing verified these calls, so only the tools a request sends by default may ask again: a stored context
     // can't get a new signed request for a tool the model is never sent.
     await runToolCalls(batchOf(message, again), directTools(state.setup.tools), ctx);

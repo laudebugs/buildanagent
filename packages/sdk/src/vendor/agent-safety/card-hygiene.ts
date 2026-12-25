@@ -9,7 +9,10 @@ import { isJoinerInContext } from "./card-joiners.js";
 import { SafetyError } from "./errors.js";
 import { canonicalInputHash, isPlainObject } from "./hash.js";
 
-/** What a host passes to `buildCanonicalApprovalCard()`. Fill each field from the call itself, never from model text. */
+/**
+ * What a host passes to `buildCanonicalApprovalCard()`. Fill each field from the call itself, never from model text. A
+ * field holds at most 200 characters and `targetUrl` 2,048, counted as Unicode code points.
+ */
 export interface ApprovalCardFields {
   /** What the call does, such as `purchase`. */
   readonly action: string;
@@ -31,7 +34,8 @@ export interface ApprovalCardFields {
 export interface CanonicalApprovalCard extends ApprovalCardFields {
   /**
    * `targetUrl` in its coded form, set whenever `targetUrl` is. A host name with letters outside ASCII is written as
-   * `xn--`, so an address that only looks like a known one differs here. Show it beside `targetUrl`.
+   * `xn--`, so an address that only looks like a known one differs here. Show it beside `targetUrl`. It has the same
+   * limit of 2,048 characters.
    */
   readonly codedTargetUrl?: string;
 }
@@ -58,12 +62,21 @@ const CURRENCY = /^[A-Z]{3}$/;
 const USERINFO = /^[^:]*:[\\/]*[^\\/?#]*@/;
 
 // Control characters, line and paragraph separators, lone surrogates, and every character Unicode says to draw as
-// nothing, which takes in the bidi controls, zero-width characters and tag characters. The last two items are invisible
-// too, though Unicode does not list them as ignorable: the interlinear annotation marks and the blank braille pattern.
-const UNSAFE = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\uFFF9-\uFFFB\u2800]/u;
+// nothing, which takes in the bidi controls, zero-width characters and tag characters. BLANK adds the ones that show
+// nothing, or a wide blank, though Unicode does not list them as ignorable: the interlinear annotation marks, the object
+// replacement character, the blank braille pattern, the two blank hieroglyphs and the musical null notehead.
+const BLANK = String.raw`\uFFF9-\uFFFC\u2800\u{13441}\u{13442}\u{1D159}`;
+const UNSAFE = new RegExp(
+  String.raw`[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}${BLANK}]`,
+  "u",
+);
 
 // A space at either end, or two in a row, can push the real amount out of sight. `\p{Zs}` takes in every width of space.
 const PADDING = /^\p{Zs}|\p{Zs}$|\p{Zs}{2}/u;
+
+// Longer text can push the real amount out of sight. An address needs more room than a name.
+const MAX_CHARACTERS = 200;
+const MAX_ADDRESS_CHARACTERS = 2048;
 
 const invalid = (why: string) => new SafetyError("invalid_card", `an approval card's ${why}`);
 
@@ -75,8 +88,8 @@ function nameOf(codePoint: number): string {
 /**
  * Throws a `SafetyError`, code `unsafe_card_text`, when `text` holds a character that can hide or reorder what a person
  * reads: a bidi control, a control character (U+0000 to U+001F, U+007F to U+009F), a line or paragraph separator, a
- * lone surrogate, or an invisible character. The error names the field and the character's code point, and never
- * repeats the text.
+ * lone surrogate, or a character that shows as nothing or as a wide blank. The error names the field and the
+ * character's code point, and never repeats the text.
  *
  * Some invisible characters have honest uses. U+200C and U+200D pass where RFC 5892's CONTEXTJ rules allow them, as in
  * Persian and Hindi words. The ones an emoji is made of pass inside an emoji sequence that Unicode 17 lists, such as the
@@ -88,27 +101,33 @@ function nameOf(codePoint: number): string {
 export function assertSafeCardText(text: string, field: string): void {
   if (typeof text !== "string") throw invalid(`${field} must be a string`);
   const listedEmoji = listedEmojiIndexes(text);
-  let index = 0;
-  for (const char of text) {
-    const end = index + char.length;
-    const codePoint = char.codePointAt(0) as number; // `for...of` never yields an empty string.
-    const isAllowed =
-      !UNSAFE.test(char) ||
-      listedEmoji.has(index) ||
-      isJoinerInContext(codePoint, text.slice(0, index), text.slice(end));
+  const chars = [...text];
+  let unitIndex = 0;
+  for (const [charIndex, char] of chars.entries()) {
+    const isAllowed = !UNSAFE.test(char) || listedEmoji.has(unitIndex) || isJoinerInContext(chars, charIndex);
     if (!isAllowed) {
+      const codePoint = char.codePointAt(0) as number; // Spreading a string never yields an empty one.
       throw new SafetyError(
         "unsafe_card_text",
-        `an approval card's ${field} holds ${nameOf(codePoint)} at index ${index}, which can hide or reorder text`,
+        `an approval card's ${field} holds ${nameOf(codePoint)} at index ${unitIndex}, which can hide or reorder text`,
       );
     }
-    index = end;
+    unitIndex += char.length;
   }
   if (PADDING.test(text)) {
     throw new SafetyError(
       "unsafe_card_padding",
       `an approval card's ${field} must not start or end with a space or hold two in a row`,
     );
+  }
+}
+
+/** Refuses text longer than its field may hold, counted in code points, so an emoji of one code point counts once. */
+function checkLength(text: string, field: string): void {
+  const limit = field === "targetUrl" || field === CODED_FIELD ? MAX_ADDRESS_CHARACTERS : MAX_CHARACTERS;
+  // A string has at least as many code units as code points, so most text is never split.
+  if (text.length > limit && [...text].length > limit) {
+    throw invalid(`${field} must hold at most ${limit} characters`);
   }
 }
 
@@ -130,6 +149,7 @@ function textOf(card: object, key: string): string | undefined {
   const text: unknown = property.value;
   if (text === undefined) return undefined;
   if (typeof text !== "string" || text === "") throw invalid(`${key} must be a non-empty string`);
+  checkLength(text, key);
   assertSafeCardText(text, key);
   return text;
 }
@@ -160,6 +180,7 @@ function codedUrl(written: string): string {
   if (url.protocol !== "https:" && url.protocol !== "http:")
     throw invalid("targetUrl must be an http or https address");
   if (USERINFO.test(written)) throw invalid("targetUrl must not hold a user name or password");
+  checkLength(url.href, CODED_FIELD);
   return url.href;
 }
 
@@ -183,8 +204,8 @@ function checkFormats(fields: ReadonlyMap<string, string>): void {
  * else, so a summary written by a model has nowhere to go. It adds `codedTargetUrl`, which a caller can't supply.
  *
  * Throws a `SafetyError`: `unsafe_card_text` or `unsafe_card_padding` for text `assertSafeCardText()` refuses, and
- * `invalid_card` for a missing `action` or `merchantOrTarget`, an unknown key, a symbol, a getter, an inherited property
- * or a value of the wrong form.
+ * `invalid_card` for a missing `action` or `merchantOrTarget`, an unknown key, a symbol, a getter, an inherited property,
+ * a value of the wrong form, a field over 200 characters or an address over 2,048.
  */
 export function buildCanonicalApprovalCard(fields: ApprovalCardFields): CanonicalApprovalCard {
   const given = readClosed(fields, FIELDS);
@@ -197,7 +218,26 @@ export function buildCanonicalApprovalCard(fields: ApprovalCardFields): Canonica
 
 /** The amount without the zeros that change nothing, so `49.90` and `49.9` are one amount, and so are `49.00` and `49`. */
 function shortestAmount(amount: string): string {
-  return amount.includes(".") ? amount.replace(/\.?0+$/, "") : amount;
+  if (!amount.includes(".")) return amount;
+  let end = amount.length;
+  while (amount[end - 1] === "0") end -= 1;
+  // The point goes too when no digit is left after it.
+  if (amount[end - 1] === ".") end -= 1;
+  return amount.slice(0, end);
+}
+
+/**
+ * The frozen card the builder makes of `card`, which may have been stored or put together by hand. Throws what the
+ * builder throws, and `invalid_card` when the coded address isn't the builder's. Not exported from the package.
+ */
+export function rebuildApprovalCard(card: CanonicalApprovalCard): CanonicalApprovalCard {
+  const fields = readClosed(card, [...FIELDS, CODED_FIELD]);
+  const given = fields.get(CODED_FIELD);
+  fields.delete(CODED_FIELD);
+  // The builder checks the required fields itself, and refuses a card that lacks one.
+  const built = buildCanonicalApprovalCard(Object.fromEntries(fields) as unknown as ApprovalCardFields);
+  if (given !== built.codedTargetUrl) throw invalid("codedTargetUrl must be the one buildCanonicalApprovalCard() made");
+  return built;
 }
 
 /**
@@ -206,12 +246,7 @@ function shortestAmount(amount: string): string {
  * only in trailing zeros hash the same. Not exported from the package.
  */
 export async function approvalCardHash(card: CanonicalApprovalCard): Promise<string> {
-  const fields = readClosed(card, [...FIELDS, CODED_FIELD]);
-  const given = fields.get(CODED_FIELD);
-  fields.delete(CODED_FIELD);
-  // The builder checks the required fields itself, and refuses a card that lacks one.
-  const built = buildCanonicalApprovalCard(Object.fromEntries(fields) as unknown as ApprovalCardFields);
-  if (given !== built.codedTargetUrl) throw invalid("codedTargetUrl must be the one buildCanonicalApprovalCard() made");
+  const built = rebuildApprovalCard(card);
   const amount = built.amount === undefined ? {} : { amount: shortestAmount(built.amount) };
   return canonicalInputHash([CARD_TAG, { ...built, ...amount }]);
 }

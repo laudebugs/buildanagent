@@ -40,7 +40,7 @@ import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
-import { cardRunOption } from "./approval-cards.js";
+import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { contextOf } from "./rebuild.js";
 import { settleOpenCalls, unansweredCalls } from "./resume.js";
 import type { Session } from "./session.js";
@@ -567,7 +567,9 @@ function interceptorsOf<H>(
     return { session: policySession, hostContext, entries: await session.path() };
   });
   const gate =
-    pipelineGate === undefined ? undefined : withStickyAllowances(pipelineGate, harness, session, writer, recorder);
+    pipelineGate === undefined
+      ? undefined
+      : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
   const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
   const inner = composed.beforeModelCall;
@@ -610,6 +612,7 @@ function withStickyAllowances<H>(
   session: Session,
   writer: EntryWriter,
   recorder: EventRecorder,
+  hostContext: H | undefined,
 ): Pick<Interceptors, "beforeToolCall"> {
   return {
     async beforeToolCall(event) {
@@ -618,16 +621,22 @@ function withStickyAllowances<H>(
       if (decision.decision !== "ask") return decision;
       recorder.flush();
       await writer.settled();
+      const { input } = event;
+      const tool = harness.registry.get(event.tool)?.canonicalName ?? event.tool;
       const covered = await findSticky(
         await session.path(),
-        { tool: event.tool, input: event.input, policyVersion: decision.policyVersion },
+        {
+          tool: event.tool,
+          input,
+          policyVersion: decision.policyVersion,
+          cardHash: () => currentCardHash(harness, { tool, input, hostContext }),
+        },
         harness.registry,
       );
       if (covered === undefined) return decision;
-      const tool = harness.registry.get(event.tool)?.canonicalName ?? event.tool;
       await writer.write(
         "harness",
-        await stickyDecision({ callId: event.callId, tool, input: event.input }, covered, decision.policyVersion),
+        await stickyDecision({ callId: event.callId, tool, input }, covered, decision.policyVersion),
       );
       return { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" };
     },
@@ -860,7 +869,7 @@ export async function rerunFrom<H = unknown>(
 export interface ResolutionRecord {
   readonly resolution: Resolution;
   readonly sticky?: "run" | "session";
-  readonly allowance?: { tool: string; inputHash?: string; commandPrefix?: string[]; policyVersion?: string };
+  readonly allowance?: NonNullable<Extract<SessionEntry, { type: "approval_resolved" }>["allowance"]>;
   readonly groupId?: string;
   readonly quorum?: "pending";
 }

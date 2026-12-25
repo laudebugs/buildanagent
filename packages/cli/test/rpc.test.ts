@@ -69,6 +69,39 @@ async function handshake(peer: ReturnType<typeof client>) {
   await peer.until((messages) => responseTo(messages, 2) !== undefined, "session/create");
 }
 
+test("chat groups two identical calls exactly when the server takes one answer for both", async () => {
+  for (const approvalReuse of ["both", "sticky", "group", "none"] as const) {
+    const twice = { content: [callTool("c1", "refund", { order: "o1" }), callTool("c2", "refund", { order: "o1" })] };
+    const options = () => ({
+      model: scripted([twice, reply("Done.")]).model,
+      tools: [{ ...recordingTool("refund", []), approvalReuse }],
+      rules: { ask: [{ tool: "refund", reason: "A refund moves money." }] },
+    });
+
+    const term = terminal(["Refund it twice", "y", "y"]);
+    assert.equal(await runCli(["chat", "--state-dir", fresh()], { io: term.io, ...options() }), 0);
+    const chatGroups = /2 calls of refund need your approval/.test(term.stderr.join(""));
+
+    const peer = client();
+    const io = { ...terminal().io, streams: peer.streams };
+    const status = runCli(["rpc", "--state-dir", fresh()], { io, ...options() });
+    await handshake(peer);
+    peer.send({ jsonrpc: "2.0", id: 3, method: "turn/start", params: { session: "s1", input: text("Refund") } });
+    const asked = () =>
+      withMethod(peer.messages(), "approval/request") as { id: string; params: { request: { id: string } } }[];
+    await peer.until((messages) => stopReasons(messages).length === 1 && asked().length === 2, "both requests");
+    const resolutions = asked().map(({ params }) => ({ requestId: params.request.id, decision: "allow" }));
+    peer.send({ jsonrpc: "2.0", id: asked()[0]?.id, result: { resolutions } });
+    await peer.until((messages) => stopReasons(messages).length === 2 || asked().length === 3, "the answer's outcome");
+    const serverGroups = asked().length === 2;
+    peer.end();
+    await status;
+
+    assert.equal(chatGroups, serverGroups, `approvalReuse: ${approvalReuse}`);
+    assert.equal(serverGroups, approvalReuse === "both" || approvalReuse === "group");
+  }
+});
+
 test("rpc runs a turn over the streams, writes only protocol lines, and exits 0 when input ends", async () => {
   const term = terminal();
   const peer = client();

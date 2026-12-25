@@ -185,6 +185,17 @@ describe("groupRequests", () => {
     ]);
   });
 
+  test("the same call with a different approval card keeps its own group", () => {
+    const carded = (id: string, cardHash?: string) =>
+      ({
+        method: "approval/request",
+        params: { request: { id, kind: "approval", tool: "refund", inputHash: "same", cardHash } },
+      }) as never;
+    const requests = [carded("r1", "49.90"), carded("r2", "4999"), carded("r3", "49.90"), carded("r4")];
+    const inputs = new Map(["r1", "r2", "r3", "r4"].map((id) => [id, { order: "o1" }] as const));
+    assert.deepEqual(ids(groupRequests(requests, inputs)), [["r1", "r3"], ["r2"], ["r4"]]);
+  });
+
   test("a line break inside $(...) keeps its own group and its own displayed line", () => {
     const two = { command: "echo $(id\nrm -rf ~)" };
     const one = { command: "echo $(id rm -rf ~)" };

@@ -127,6 +127,34 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
   });
 
+  test("an unlock before the first turn succeeds for an owner, writes nothing and leaves the session usable", async () => {
+    const { backend, setup, approvals, session } = await start(1);
+    await assert.rejects(
+      approvals.unlockDenialLockout(session, { caseId: "refund", by: "eve" }),
+      hasCode("unlock_refused"),
+    );
+    await approvals.unlockDenialLockout(session, { caseId: "refund", by: "olive" });
+    assert.deepEqual(await entriesOf(backend), []);
+    await runTurn(session, setup.harness, { input: "go on" });
+    assert.equal((await entriesOf(backend))[0]?.type, "session_header");
+    await session.close();
+  });
+
+  test("an answer signed with the name the harness keeps for itself is refused, and nothing is written", async () => {
+    const { backend, setup, approvals, session, ask } = await start(1);
+    const requestId = await ask();
+    const before = (await entriesOf(backend)).length;
+    for (const decision of ["deny", "allow"] as const) {
+      await assert.rejects(
+        approvals.resolve(session, [{ requestId, decision, by: "policy" }]),
+        hasCode("approver_name_reserved"),
+      );
+    }
+    assert.equal((await entriesOf(backend)).length, before);
+    assert.deepEqual(setup.runs, []);
+    await session.close();
+  });
+
   test("only a listed owner can unlock, and nobody can without a list", async () => {
     const { backend, setup, approvals, session, answer, ask } = await start(4);
     for (let denial = 0; denial < 3; denial += 1) await answer("deny");

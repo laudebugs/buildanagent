@@ -42,6 +42,7 @@ export type HarnessErrorCode =
   | "sticky_refused"
   | "approval_reuse_refused"
   | "approver_is_requester"
+  | "approver_name_reserved"
   | "approval_refused"
   | "unlock_refused"
   | "invalid_code_call"
@@ -105,7 +106,8 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * system. `invalid_extension`: an extension has no name or version, two share a name, or a project extension's module does not export one. `extension_hash_mismatch`: a project extension's files hash differently from the lock file, or the lock file does not list it. `approval_not_pending`: a resolution names a request that is not waiting.
  * `approval_unavailable`: the harness has no signer, so no approval can be checked. `sticky_refused`: a sticky
  * allowance would cover an interpreter prefix or a secret. `approval_reuse_refused`: the tool's `approvalReuse` forbids
- * a sticky or grouped answer. `approver_is_requester`: the approver is the one who asked. `approval_refused`: a code
+ * a sticky or grouped answer. `approver_is_requester`: the approver is the one who asked. `approver_name_reserved`: an
+ * answer is signed as `policy`, the name the harness signs its own refusals with. `approval_refused`: a code
  * call's or a sandbox escalation's signed request failed its check when it was resolved, or a classifier tried to
  * approve an escalation, so nothing ran and nothing was written. `unlock_refused`: an unlock named no case, or a person who is not one of `lockoutOwners`.
  * `invalid_code_call`: `Harness.invokeTool()` or a code call's resolution was given something it can't run, such as a

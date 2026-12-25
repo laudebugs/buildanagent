@@ -73,6 +73,18 @@ describe("card text", () => {
     for (const character of invisible) refusesText(`pay${character}pal`);
   });
 
+  test("characters that draw as wide blank space are refused, though Unicode doesn't call them invisible", () => {
+    for (const character of ["\ufffc", "\u{13441}", "\u{13442}", "\u{1d159}"]) refusesText(`pay${character}5`);
+  });
+
+  test("text of any length is checked in one pass", () => {
+    // Work that grows with the square of the length would run past the test's time limit here.
+    const joiners = "\u0628\u200c".repeat(25_000);
+    assertSafeCardText(`${joiners}\u0628`, "action");
+    assertSafeCardText("\u0915\u094d\u200d\u0937".repeat(12_000), "action");
+    refusesText(`\u0628${"\u0650".repeat(200_000)}\u200cx`);
+  });
+
   test("line and paragraph separators and lone surrogates are refused", () => {
     for (const character of ["\u2028", "\u2029", "\ud800", "\udfff"]) refusesText(`Pay${character}5`);
   });
@@ -239,6 +251,28 @@ describe("the card builder", () => {
     for (const field of Object.keys(FIELDS)) {
       for (const value of [1, null, "", {}, ["x"], true]) refusesCard({ ...FIELDS, [field]: value });
     }
+  });
+
+  test("a field holds at most 200 characters and an address 2,048, counted as code points", () => {
+    const limits: [keyof ApprovalCardFields, (length: number) => string, number][] = [
+      ["action", (length) => "a".repeat(length), 200],
+      ["merchantOrTarget", (length) => "\u{1f4d6}".repeat(length), 200],
+      ["stateFingerprint", (length) => "s".repeat(length), 200],
+      ["amount", (length) => `1.${"0".repeat(length - 2)}`, 200],
+      ["targetUrl", (length) => `https://books.example/${"p".repeat(length - 22)}`, 2048],
+    ];
+    for (const [field, textOf, limit] of limits) {
+      assert.equal([...(buildCanonicalApprovalCard({ ...FIELDS, [field]: textOf(limit) })[field] ?? "")].length, limit);
+      refusesCard({ ...FIELDS, [field]: textOf(limit + 1) });
+    }
+  });
+
+  test("an address whose coded form is over the limit is refused, so a card that is built can be signed", async () => {
+    const written = (letters: number) => `https://books.example/${"\u00e9".repeat(letters)}`;
+    // Each letter outside ASCII is six characters in the coded form: 22 + 6 * 337 = 2,044.
+    const card = buildCanonicalApprovalCard({ ...FIELDS, targetUrl: written(337) });
+    await signPending({ kind: "approval", ...CALL, card }, testSigner(), FIXED);
+    refusesCard({ ...FIELDS, targetUrl: written(338) });
   });
 
   test("unsafe text is refused in every field", () => {

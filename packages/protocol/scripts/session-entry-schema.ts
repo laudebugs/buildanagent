@@ -37,7 +37,7 @@ export const SignedPendingRequest = z.strictObject({
 });
 
 /** The card a request is bound to: the safety package's closed set of fields, and the coded address it adds. */
-const ApprovalCard = z.strictObject({
+export const ApprovalCard = z.strictObject({
   action: z.string(),
   merchantOrTarget: z.string(),
   amount: z.string().optional(),
@@ -226,6 +226,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
         inputHash: z.string().optional(),
         commandPrefix: z.array(z.string()).optional(),
         policyVersion: z.string().optional(),
+        cardHash: z.string().optional(),
       })
       .optional(),
     groupId: z.string().optional(),

@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
+  ApprovalCard as ApprovalCardShape,
   ContentBlock as Content,
   SessionEntry as Entry,
   ModelContent as ModelPart,
@@ -59,6 +60,7 @@ const Id = z.union([z.number(), z.string()]).meta({ id: "Id" });
 const rpc = z.literal("2.0");
 
 const SignedPendingRequest = SignedPendingRequestShape.meta({ id: "SignedPendingRequest" });
+const ApprovalCard = ApprovalCardShape.meta({ id: "ApprovalCard" });
 const Resolution = ResolutionShape.meta({ id: "Resolution" });
 
 const command = <M extends string, P extends z.ZodRawShape>(method: M | M[], params: P, extra: z.ZodRawShape = {}) =>
@@ -107,7 +109,9 @@ const InitializeResult = z.strictObject({
   }),
   capabilities: z.array(z.string()),
   experimental: z.array(z.string()),
-  pending: z.array(z.strictObject({ session: z.string(), request: SignedPendingRequest })),
+  pending: z.array(
+    z.strictObject({ session: z.string(), request: SignedPendingRequest, card: ApprovalCard.optional() }),
+  ),
 });
 
 const SessionOpened = z.strictObject({ session: z.string(), head: z.string().nullable() });
@@ -123,7 +127,10 @@ const SessionList = z.strictObject({
   nextCursor: z.string().optional(),
 });
 const InterruptResult = z.strictObject({ interrupted: z.boolean() });
-const ApprovalList = z.strictObject({ pending: z.array(SignedPendingRequest) });
+const ApprovalList = z.strictObject({
+  pending: z.array(SignedPendingRequest),
+  pendingCards: z.record(z.string(), ApprovalCard).optional(),
+});
 const UnlockResult = z.strictObject({ unlocked: z.string() });
 const BranchResult = z.strictObject({ session: z.string(), head: z.string() });
 
@@ -161,6 +168,7 @@ const ServerRequest = z.union([
     params: z.strictObject({
       session: z.string(),
       request: SignedPendingRequest,
+      card: ApprovalCard.optional(),
       group: z.array(z.string()).optional(),
     }),
   }),
