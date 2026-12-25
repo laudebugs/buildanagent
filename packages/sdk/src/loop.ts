@@ -872,18 +872,22 @@ function keepRefused(state: LoopState, setup: ResumeSetup): void {
   }
 }
 
-/**
- * Runs the approved calls of a resume. Returns the results of those that ran, and the call ids of those held because
- * their card had changed by the time it was their turn.
- */
+/** What `runApproved()` returns: the results of the calls that ran, and the call ids of those it held. */
+interface ApprovedRun {
+  readonly ran: readonly ToolCallResult[];
+  readonly held: ReadonlySet<string>;
+}
+
+const NONE_APPROVED: ApprovedRun = { ran: [], held: new Set() };
+
+/** Runs the approved calls of a resume, and holds each one whose card had changed by the time it was its turn. */
 async function runApproved(
   state: LoopState,
   message: AssistantMessage,
   approved: readonly Extract<Verdict, { kind: "run" }>[],
   asks: ToolCallResult[],
-): Promise<{ readonly ran: readonly ToolCallResult[]; readonly held: ReadonlySet<string> }> {
+): Promise<ApprovedRun> {
   const held = new Set<string>();
-  if (approved.length === 0) return { ran: [], held };
   const { after } = state.hooks.pipelineHooks();
   const verdictOf = new Map(approved.map((verdict) => [verdict.call.callId, verdict]));
   const ctx: PipelineContext = {
@@ -937,7 +941,8 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const asks: ToolCallResult[] = [];
   const { message } = setup;
   if (message === undefined) return undefined;
-  const { ran, held } = await runApproved(state, message, of("run"), asks);
+  const approved = of("run");
+  const { ran, held } = approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, asks);
   for (const waiting of of("wait")) keepPending(state, waiting);
   const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
   // The model's own calls, not the approved ones, which carry the signed input.

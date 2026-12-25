@@ -13,7 +13,7 @@ import { AGENT_EVENT_TYPES } from "@buildanagent/sdk";
 import { Validator } from "@cfworker/json-schema";
 import { test } from "vitest";
 import { AGENT_EVENT_TYPE_NAMES, buildProtocolSchema } from "../scripts/protocol-schema.js";
-import { COMMANDS, MESSAGES, NOTIFICATIONS, SERVER_REQUESTS } from "./protocol-fixtures.js";
+import { COMMANDS, MESSAGES, NOTIFICATIONS, PENDING, SERVER_REQUESTS } from "./protocol-fixtures.js";
 
 const committed = readFileSync(new URL("../schema/protocol.schema.json", import.meta.url), "utf8");
 const validator = new Validator(JSON.parse(committed), "2020-12");
@@ -149,9 +149,11 @@ test("every property the schema lists, optional ones included, is used by a fixt
   // Outside the schema by design: the SDK's event fields beyond its base fields, which the loose mirror lets through, and
   // the contents of a tool's free-form input.
   const sdkEventFields = new Set(["index", "delta", "path"]);
+  // `pendingCards` is keyed by request id, so its key is data and no property of the schema.
+  const requestIds = new Set<string>([PENDING.id]);
   assert.deepEqual([...listed].filter((name) => !used.has(name)).sort(), [], "a field no fixture uses");
   assert.deepEqual(
-    [...used].filter((name) => !listed.has(name) && !sdkEventFields.has(name)).sort(),
+    [...used].filter((name) => !listed.has(name) && !sdkEventFields.has(name) && !requestIds.has(name)).sort(),
     [],
     "a field the schema lacks",
   );
