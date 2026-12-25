@@ -272,6 +272,29 @@ test("rpc --allow-unlock lets the client unlock, as the terminal's owner, and ch
   assert.equal(await status, 0);
 });
 
+test("rpc --allow-unlock answers an unlock the input ends right after, and refuses a session the client never opened", async () => {
+  const { peer, status } = await lockedRpc(["--allow-unlock"]);
+  const unlock = (id: number, session: string) =>
+    peer.send({ jsonrpc: "2.0", id, method: "approval/unlock", params: { session, caseId: "refund" } });
+  unlock(10, "s2");
+  unlock(11, "s1");
+  peer.end();
+  assert.equal(await status, 0);
+  const answers = peer
+    .messages()
+    .filter((message) => !("method" in message) && [10, 11].includes(message.id as number));
+  assert.equal(answers.length, 2);
+  assert.equal((responseTo(answers, 10) as { error?: { code: number } }).error?.code, ErrorCodes.UnlockRefused);
+  assert.deepEqual((responseTo(answers, 11) as { result?: unknown }).result, { unlocked: "refund" });
+});
+
+test("rpc --allow-unlock ends when its output breaks during an unlock", async () => {
+  const { peer, status } = await lockedRpc(["--allow-unlock"]);
+  peer.send({ jsonrpc: "2.0", id: 10, method: "approval/unlock", params: { session: "s1", caseId: "refund" } });
+  peer.streams.output.destroy(new Error("the client is gone"));
+  assert.equal(await status, 0);
+});
+
 test("rpc logs a line it can't read to standard error and answers it on the stream", async () => {
   const term = terminal();
   const peer = client();

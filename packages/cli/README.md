@@ -113,7 +113,7 @@ After you deny one tool three times in a row, the client gets a `denial_lockout`
 buildanagent rpc --model anthropic:claude-sonnet-5-5 --allow-unlock
 ```
 
-Any program that holds the streams can then unlock a tool, so pass the flag only when you trust every one of them to act as you. The log records each unlock under `local`, the name the CLI gives the person at the terminal, and never a name the client sends. The flag grants nothing else, and the other commands ignore it.
+Any program that holds the streams can then unlock a tool in the sessions it created or opened, so pass the flag only when you trust every one of them to act as you. The log records each unlock under `local`, the name the CLI gives the person at the terminal, and never a name the client sends. The flag grants nothing else, and the other commands ignore it.
 
 The [protocol README](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md) lists every method. The client sends `initialize`, then `session/create` or `session/open`, then `turn/start`, and waits for each response before it sends the next command. The server writes each command's response, the session's `event` notifications and one `turn/settled` per turn to standard output:
 
