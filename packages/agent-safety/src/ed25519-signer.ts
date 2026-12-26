@@ -5,6 +5,7 @@
  * Web Crypto is the bare `crypto` global, as in signer.ts, so the file runs on every target.
  */
 import { copyBytes, fromBase64Url, toBase64Url } from "./bytes.js";
+import { isCurvePoint } from "./ed25519-point.js";
 import { SafetyError } from "./errors.js";
 import { type ApprovalSigner, checkKeyId, ED25519, hex, invalidRing } from "./signer.js";
 
@@ -44,7 +45,8 @@ const WEAK_PUBLIC_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 function isWeak(publicKey: Uint8Array): boolean {
-  const withoutSign = publicKey.slice();
+  // copyBytes(), because a Node Buffer's own slice() shares its memory, and this would then change the caller's key.
+  const withoutSign = copyBytes(publicKey);
   withoutSign[PUBLIC_KEY_BYTES - 1] = (withoutSign[PUBLIC_KEY_BYTES - 1] ?? 0) & 0x7f;
   return WEAK_PUBLIC_KEYS.has(hex(withoutSign));
 }
@@ -75,6 +77,7 @@ async function importPublicKeys(publicKeys: unknown): Promise<ReadonlyMap<string
       throw invalidRing(`${what} must be a Uint8Array of ${PUBLIC_KEY_BYTES} bytes`);
     }
     if (isWeak(bytes)) throw invalidRing(`${what} is weak: anyone can make a signature that it accepts`);
+    if (!isCurvePoint(bytes)) throw invalidRing(`${what} is not a valid Ed25519 public key, so it may be damaged`);
     return { id, bytes: copyBytes(bytes), what };
   });
   if (copies.length === 0) throw invalidRing("publicKeys must hold at least one key");
@@ -111,7 +114,9 @@ function verifierOver(keys: ReadonlyMap<string, CryptoKey>): SignatureVerifier {
  * its key id. Approvals refuse it.
  *
  * The keys are copied and read at once. Rejects with a `SafetyError`, code `invalid_key_ring`, for an empty set, a
- * malformed key id, or a key that is not 32 bytes or is so weak that anyone can sign for it, such as one of all zeros.
+ * malformed key id, or a key that is not 32 bytes, encodes no point of the curve, or is so weak that anyone can sign
+ * for it, such as one of all zeros. About half of all damaged keys still encode a point. Without the private key nobody
+ * can tell such a key from a real one, so it is accepted and then verifies no signature.
  */
 export async function ed25519Verifier(publicKeys: Readonly<Record<string, Uint8Array>>): Promise<SignatureVerifier> {
   // The mark makes an approval refuse a verifier that plain JavaScript passes where a signer belongs.
@@ -124,10 +129,11 @@ export async function ed25519Verifier(publicKeys: Readonly<Record<string, Uint8A
  * To rotate, add the new public key, make it `current` with its private key, and keep the old public key until every
  * lease that names it has ended. Programs that only check leases need `ed25519Verifier()` and no private key.
  *
- * Never use it for approvals. `run()`, `createHarness()`, `signPending()` and `signPlan()` throw for it, and
- * `verifyResolution()` and `verifyPlanBeforeStep()` refuse what they check with it.
+ * Never use it for approvals. `run()`, `createHarness()`, `runPlan()`, `signedToolApproval()`, `signPending()` and
+ * `signPlan()` throw for it, and `verifyResolution()` and `verifyPlanBeforeStep()` refuse what they check with it.
  *
- * Every key is copied and read at once, and the private key must belong to the public key that `current` names. Rejects
+ * Every key is copied and read at once, and the private key must belong to the public key that `current` names. The
+ * other public keys get the checks of `ed25519Verifier()` alone. Rejects
  * with a `SafetyError`, code `invalid_key_ring`, for keys that don't match, a private key not in PKCS#8 form, a
  * `current` that isn't in `publicKeys`, or a public key that `ed25519Verifier()` refuses. No error, log line or
  * property of the signer holds a key.

@@ -212,6 +212,15 @@ function checkFields(fields: PendingFields, id: unknown): void {
   }
 }
 
+/** Throws `invalid_pending` for a signer that uses Ed25519. `signedToolApproval()` shares it. Not exported from the package. */
+export function refuseEd25519(signer: ApprovalSigner): void {
+  if (!isEd25519(signer)) return;
+  throw new SafetyError(
+    "invalid_pending",
+    "a pending request can't be signed with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
+  );
+}
+
 /** The bytes the signer signs to MAC an app: a tag, then the app's canonical JSON. Throws `invalid_input` for an app with no canonical form. */
 export function appPayload(app: unknown): Uint8Array {
   return ENCODER.encode(JSON.stringify([APP_MAC_TAG, canonicalJson(app)]));
@@ -230,12 +239,7 @@ export async function signPending(
   signer: ApprovalSigner,
   options: SignPendingOptions = {},
 ): Promise<SignedPendingRequest> {
-  if (isEd25519(signer)) {
-    throw new SafetyError(
-      "invalid_pending",
-      "a pending request can't be signed with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
-    );
-  }
+  refuseEd25519(signer);
   const id = (options.generateId ?? (() => crypto.randomUUID()))();
   checkFields(fields, id);
   const inputHash = await canonicalInputHash(fields.input);

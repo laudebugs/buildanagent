@@ -36,8 +36,9 @@ export interface ApprovalSigner {
 /** The Web Crypto name of the public-key algorithm, and the mark of a signer that uses it. */
 export const ED25519 = "Ed25519";
 
-/** Whether a signer carries the mark that approvals refuse. */
-export const isEd25519 = ({ algorithm }: Pick<ApprovalSigner, "algorithm">): boolean => algorithm === ED25519;
+/** Whether a signer carries the mark that approvals refuse. A missing signer carries none. */
+export const isEd25519 = (signer: Pick<ApprovalSigner, "algorithm"> | undefined): boolean =>
+  signer?.algorithm === ED25519;
 
 /** The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with. */
 export interface HmacSignerOptions {

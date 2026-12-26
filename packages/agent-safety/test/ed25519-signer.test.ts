@@ -18,6 +18,7 @@ import {
 } from "@buildanagent/agent-safety";
 import { testSigner } from "@buildanagent/agent-safety/testing";
 import { test } from "vitest";
+import { newLeaseKeys } from "../examples/lease-keys.js";
 import { fromBase64Url, toBase64Url } from "../src/bytes.js";
 
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
@@ -155,6 +156,40 @@ test("a weak public key, such as one that is all zeros, is refused, because anyo
   }
 });
 
+/** y plus p, the prime 2^255 - 19: a second spelling of the same coordinate, which RFC 8032 refuses to decode. */
+const respelled = (y: number) => bytes(`${(0xed + y).toString(16)}${"ff".repeat(30)}7f`);
+const littleEndian = (y: number) => bytes(`${y.toString(16).padStart(2, "0")}${"00".repeat(31)}`);
+
+test("a public key that is not a point on the curve is refused by both functions", async () => {
+  // No x fits y = 2, and 3 is a point's y in its one canonical spelling only.
+  for (const [name, key] of Object.entries({ "off the curve": littleEndian(2), respelled: respelled(3) })) {
+    for (const signBit of [0, 0x80]) {
+      const damaged = key.slice();
+      damaged[31] = (damaged[31] ?? 0) | signBit;
+      const refused = isRefusal("invalid_key_ring", /the public key "b" is not a valid Ed25519 public key/);
+      const publicKeys = { a: PUBLIC_A, b: damaged };
+      await assert.rejects(ed25519Verifier(publicKeys), refused, `${name}, sign bit ${signBit}`);
+      await assert.rejects(ed25519Signer({ ...RING_A, publicKeys }), refused, `${name}, sign bit ${signBit}`);
+    }
+  }
+  await ed25519Verifier({ a: littleEndian(3) });
+});
+
+test("every real public key is accepted, whichever its sign bit", async () => {
+  // The public keys of RFC 8032's test vectors 3 and SHA(abc); A and B above are its first two.
+  const published = [
+    "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+    "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf",
+  ].map(bytes);
+  const generated = await Promise.all(
+    Array.from({ length: 200 }, async () => (await newLeaseKeys("k")).publicKeys.k as Uint8Array),
+  );
+  const keys = [PUBLIC_A, PUBLIC_B, ...published, ...generated];
+  const signBits = new Set(keys.map((key) => (key[31] ?? 0) & 0x80));
+  assert.equal(signBits.size, 2, "the keys must cover both sign bits");
+  await ed25519Verifier(Object.fromEntries(keys.map((key, index) => [`k${index}`, key])));
+});
+
 test("changing the arrays after the call changes nothing", async () => {
   const publicKey = PUBLIC_A.slice();
   const privateKey = PRIVATE_A.slice();
@@ -231,6 +266,24 @@ async function checksWith(algorithm: string | undefined) {
 
 test("checking an approval or a plan refuses the Ed25519 mark, even when the signature would verify", async () => {
   assert.deepEqual(await checksWith("Ed25519"), ["signature_invalid", "tampered"]);
+});
+
+test("a signer whose mark can't be read, or that is missing, makes a plan check answer tampered", async () => {
+  const plan = await signPlan(PLAN, testSigner(), { now: NOW });
+  const unreadable = {
+    ...testSigner(),
+    get algorithm(): string {
+      throw new Error("no mark");
+    },
+  };
+  for (const signer of [unreadable, undefined as unknown as ApprovalSigner]) {
+    const step = await verifyPlanBeforeStep(
+      plan,
+      { stepId: "s1", tool: "refund", input: CALL.input },
+      { signer, ledger: memoryPlanLedger(), readState: async () => [], now: NOW },
+    );
+    assert.equal(step, "tampered");
+  }
 });
 
 test("a request signed by hand with an Ed25519 key is refused by both halves", async () => {

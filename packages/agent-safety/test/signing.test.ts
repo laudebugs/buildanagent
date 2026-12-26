@@ -5,6 +5,8 @@ import { inspect } from "node:util";
 import {
   type ApprovalSigner,
   canonicalInputHash,
+  ed25519Signer,
+  ed25519Verifier,
   ephemeralSigner,
   hmacSigner,
   isSafetyError,
@@ -482,4 +484,22 @@ test("signPending refuses an app with no canonical JSON form", async () => {
     signPending({ kind: "approval", ...CALL, app: { signedInAt: new Date(0) } }, testSigner(), FIXED),
     assertSafetyError("invalid_input"),
   );
+});
+
+test("keys passed as Buffers, whose slice() shares memory, are left unchanged and still verify", async () => {
+  // RFC 8032's SHA(abc) test key, whose public half has its sign bit set.
+  const publicHex = "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf";
+  const privateHex = `302e020100300506032b657004220420833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42`;
+  const publicKeys = { a: Buffer.from(publicHex, "hex") };
+  const privateKey = Buffer.from(privateHex, "hex");
+  const secret = Buffer.alloc(32, 0xa1);
+  const signer = await ed25519Signer({ publicKeys, current: "a", privateKey });
+  const signature = await signer.sign(PAYLOAD);
+  assert.equal(await (await ed25519Verifier(publicKeys)).verify("a", PAYLOAD, signature), true);
+  const mac = hmacSigner({ keys: { a: secret }, current: "a" });
+  assert.equal(
+    await mac.sign(Buffer.from(PAYLOAD)),
+    await hmacSigner({ keys: { a: KEY_A }, current: "a" }).sign(PAYLOAD),
+  );
+  assert.deepEqual([hex(publicKeys.a), hex(privateKey), hex(secret)], [publicHex, privateHex, "a1".repeat(32)]);
 });

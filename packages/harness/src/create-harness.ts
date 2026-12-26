@@ -3,6 +3,7 @@
  * runner. It is apart from the harness's types because the runner imports them.
  */
 import { type AblationConfig, ablationHash, validateAblation } from "./ablation.js";
+import { refuseEd25519Signer } from "./approval-signer.js";
 import { HarnessError } from "./errors.js";
 import type { ExtensionLoadedRecord } from "./extensions/types.js";
 import type { Harness, HarnessOptions } from "./harness.js";
@@ -57,12 +58,7 @@ export function createHarness<H = unknown>(options: HarnessOptions<H>): Harness<
   const ablation = options.ablation;
   if (ablation !== undefined) validateAblation(ablation);
   // A run would refuse it too, but a harness may be made long before its first turn.
-  if (options.signer?.algorithm === "Ed25519") {
-    throw new HarnessError(
-      "invalid_permission_config",
-      "signer uses Ed25519, which approvals refuse; pass a signer with a secret key, such as hmacSigner()",
-    );
-  }
+  refuseEd25519Signer(options.signer);
   const sandbox = resolveSandboxTier(options as HarnessOptions<unknown>);
   const {
     extensionRecords: _origRecords,

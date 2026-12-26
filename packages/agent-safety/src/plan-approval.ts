@@ -131,7 +131,7 @@ export interface PlanLedger {
 
 /** The options of `verifyPlanBeforeStep()`. */
 export interface VerifyPlanStepOptions {
-  /** A signer that holds the key the approval names. */
+  /** A signer that holds the key the approval names. An Ed25519 one makes every check answer `"tampered"`. */
   readonly signer: ApprovalSigner;
   /** Where each step's claim is recorded, so no step passes twice and none passes before the steps ahead of it. */
   readonly ledger: PlanLedger;
@@ -147,8 +147,8 @@ export interface VerifyPlanStepOptions {
 /**
  * What `verifyPlanBeforeStep()` found. `ok`: run the step. `stale_approval`: a value the plan was computed from has
  * changed. `expired`: the approval has lapsed. `tampered`: the record is malformed, its signature fails or names an
- * unknown key, or the step's tool or input differs from the signed one. `step_not_in_plan`: no signed step has the
- * id. `replayed`: the step already passed once. `out_of_order`: a step ahead of it hasn't passed yet.
+ * unknown key, the signer uses Ed25519 or throws, or the step's tool or input differs from the signed one.
+ * `step_not_in_plan`: no signed step has the id. `replayed`: the step already passed once. `out_of_order`: a step ahead of it hasn't passed yet.
  */
 export type PlanStepCheck =
   | "ok"
@@ -328,6 +328,14 @@ function expiryOf(now: Date, expiresInMs: unknown): string {
   return at.toISOString();
 }
 
+/** Throws `invalid_plan` for a signer that uses Ed25519. `runPlan()` shares it. Not exported from the package. */
+export function refuseEd25519ForPlans(signer: ApprovalSigner): void {
+  if (!isEd25519(signer)) return;
+  throw invalidPlan(
+    "a plan can't be signed or checked with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
+  );
+}
+
 /**
  * Signs a plan approval. Call it once the person has approved the plan's card, with the steps and state you built
  * the card from and kept on your server, never with fields the client sends back. It checks the steps with
@@ -343,11 +351,7 @@ export async function signPlan(
   signer: ApprovalSigner,
   options: SignPlanOptions = {},
 ): Promise<PlanApproval> {
-  if (isEd25519(signer)) {
-    throw invalidPlan(
-      "a plan can't be signed with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
-    );
-  }
+  refuseEd25519ForPlans(signer);
   const planId = (options.generateId ?? (() => crypto.randomUUID()))();
   if (!isText(planId)) throw invalidPlan("a plan's id must be a non-empty, well-formed string");
   const { steps, state, expiresInMs } = isRecord(fields) ? fields : ({} as Record<string, unknown>);
@@ -450,8 +454,9 @@ async function checkFreshness(approval: PlanApproval, options: VerifyPlanStepOpt
 }
 
 async function signatureHolds(signer: ApprovalSigner, record: PlanApproval): Promise<boolean> {
-  if (isEd25519(signer)) return false;
   try {
+    // Inside the try, so a missing signer or an unreadable mark refuses the step too.
+    if (isEd25519(signer)) return false;
     return (await signer.verify(record.keyId, planPayload(record), record.signature)) === true;
   } catch {
     return false;

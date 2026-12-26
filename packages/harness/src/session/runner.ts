@@ -26,6 +26,7 @@ import {
   type ToolResult,
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
+import { refuseEd25519Signer } from "../approval-signer.js";
 import {
   type CompletionOutcome,
   type CompletionSettings,
@@ -767,6 +768,7 @@ export async function runTurn<H = unknown>(
   harness: Harness<H>,
   options: TurnOptions<H>,
 ): Promise<TurnResult> {
+  refuseEd25519Signer(harness.signer);
   const settings = harness.ablation?.completionCheck === false ? undefined : options.completion;
   // The start state is taken before the turn writes anything, and with the turn's own signal, so an abort stops it.
   // It is taken for every turn, because whether the turn ends `done` is known only after the model has run.
@@ -972,6 +974,7 @@ export async function resumeTurn<H = unknown>(
   if (harness.signer === undefined) {
     throw new HarnessError("approval_unavailable", "the harness has no signer, so no approval can be checked");
   }
+  refuseEd25519Signer(harness.signer);
   const { signal, newId, writer } = turnPlumbing(session, options);
   const path = await session.path();
   const context = contextOf(path);

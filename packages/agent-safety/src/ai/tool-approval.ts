@@ -9,7 +9,7 @@
 import type { ModelMessage, ToolApprovalConfiguration, ToolApprovalStatus, ToolSet } from "ai";
 import { SafetyError } from "../errors.js";
 import { writeOutcome } from "../outcome.js";
-import { type Recheck, type RejectionCause, signPending, verifyResolution } from "../pending.js";
+import { type Recheck, type RejectionCause, refuseEd25519, signPending, verifyResolution } from "../pending.js";
 import type { PendingStore } from "../pending-store.js";
 import { renderOutcome } from "../render.js";
 import type { ApprovalSigner } from "../signer.js";
@@ -34,7 +34,10 @@ export interface ApprovalRejection {
 
 /** The options of `signedToolApproval()`. */
 export interface SignedToolApprovalOptions<TOOLS extends ToolSet, RUNTIME_CONTEXT> {
-  /** Signs each pause and verifies it on resume. On a serverless host, use `hmacSigner()` over a persistent ring. */
+  /**
+   * Signs each pause and verifies it on resume. On a serverless host, use `hmacSigner()` over a persistent ring. An
+   * Ed25519 signer is refused, because approvals need a secret key.
+   */
   readonly signer: ApprovalSigner;
   /** Holds each pause until its resume. It must outlive the process when a pause may resume elsewhere. */
   readonly store: PendingStore;
@@ -288,10 +291,14 @@ async function pause(options: Options, args: ApprovalArgs): Promise<Status> {
  *
  * Keep the AI SDK's own `experimental_toolApprovalSecret` set as well. It is a second check, and it throws
  * `InvalidToolApprovalSignatureError` for a bad signature instead of denying the call.
+ *
+ * Throws a `SafetyError`, code `invalid_pending`, for an Ed25519 signer.
  */
 export function signedToolApproval<TOOLS extends ToolSet, RUNTIME_CONTEXT = unknown>(
   options: SignedToolApprovalOptions<TOOLS, RUNTIME_CONTEXT>,
 ): ToolApprovalConfiguration<TOOLS, RUNTIME_CONTEXT> {
+  // Signing would refuse it too, but only once a call asks for a person.
+  refuseEd25519(options.signer);
   // The policy is only ever called with the arguments `ai` gave the adapter, so erasing its generics loses nothing.
   const loose = options as unknown as SignedToolApprovalOptions<ToolSet, unknown>;
   const approve = async (args: ApprovalArgs): Promise<ToolApprovalStatus> => {

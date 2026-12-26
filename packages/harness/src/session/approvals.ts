@@ -10,6 +10,7 @@
  */
 import type { SessionEntry } from "@buildanagent/protocol";
 import type { Resolution, SignedPendingRequest } from "@buildanagent/sdk";
+import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
 import type { ApprovalReuse } from "../tools/types.js";
@@ -225,6 +226,7 @@ export function checkAnswers<H>(
   if (harness.signer === undefined) {
     throw new HarnessError("approval_unavailable", "the harness has no signer, so no approval can be checked");
   }
+  refuseEd25519Signer(harness.signer);
   const named = new Set<string>();
   for (const resolution of resolutions) {
     if (named.has(resolution.requestId)) {
@@ -318,11 +320,12 @@ export function approvalsBinding<H>(
 /**
  * Creates the approvals of `harness`, which needs a `signer` to check the requests it resumes.
  *
- * Throws `invalid_permission_config` for a `maxConsecutiveDenials` that is not a whole number of at least 1 or is set
- * without `lockoutOwners`, for a `lockoutOwners` that is not an array, and for an id in it that is not a non-empty
- * string.
+ * Throws `invalid_permission_config` for a `signer` that uses Ed25519, for a `maxConsecutiveDenials` that is not a
+ * whole number of at least 1 or is set without `lockoutOwners`, for a `lockoutOwners` that is not an array, and for an
+ * id in it that is not a non-empty string.
  */
 export function createApprovals<H = unknown>(harness: Harness<H>, settings: ApprovalsOptions = {}): Approvals<H> {
+  refuseEd25519Signer(harness.signer);
   const policy = settings.quorum ?? oneResolution;
   const lockout = denialLockout(harness.registry, settings);
   const approvals: Approvals<H> = {

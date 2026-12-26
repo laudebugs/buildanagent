@@ -14,6 +14,7 @@ import {
   verifyResolution,
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
+import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { Harness } from "../harness.js";
 import {
@@ -269,6 +270,7 @@ function bindingOf<H>(options: EscalationOptions<H>): { harness: Harness<H>; quo
     if (binding.harness.signer === undefined) {
       throw new HarnessError("approval_unavailable", "the harness has no signer, so no escalation could be asked");
     }
+    refuseEd25519Signer(binding.harness.signer);
     if (binding.harness.pipeline === undefined) {
       throw invalid("the harness has no permission pipeline, so no rerun could be decided again");
     }
