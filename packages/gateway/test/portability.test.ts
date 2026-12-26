@@ -44,6 +44,11 @@ const nodeOnlyFiles = new Set([
   // The lease store keeps its counts and revocations in files, so it is Node-only too. It has its own entry,
   // `@buildanagent/harness/permissions/node`, and the portable `./permissions` entry never imports it.
   "permissions/file-lease-store.ts",
+  // The check runner starts Node processes, and the other two files run inside them, so they are Node-only too. The
+  // runner has the same entry as the lease store.
+  "permissions/check-runner.ts",
+  "permissions/check-guard.ts",
+  "permissions/check-entry.ts",
   // The file spill store writes each capped tool result to a file, so it is Node-only too. It has its own entry,
   // `@buildanagent/harness/context/file`, and the portable `./context` entry never imports it.
   "context/file-spill.ts",

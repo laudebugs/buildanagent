@@ -663,6 +663,47 @@ await store.revokeLease("lease-1");
 
 Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps small files for the calls it counts. Once a lease has expired, the pipeline has the store delete them, checking at most once an hour, and one empty file marks the lease as ended. Revocations stay. The store refuses a folder that belongs to another user, root excepted, and one that other users can write to. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
 
+## A check judges one call in a restricted Node process
+
+A check is a small program of yours that judges a call before it runs. It can tell, for example, whether a "sale" price is really the item's lowest in 30 days. Its file exports a function named `check`, which receives the call and the facts that your app supplies:
+
+```js
+export function check({ call, evidence }) {
+  const known = evidence.items.includes(call.input.item);
+  return { verdict: known ? "YES" : "NO", reason: `The shop lists the item: ${known}` };
+}
+```
+
+`createCheckRunner()` prepares a check, and `run()` judges one call in a new Node process:
+
+```ts
+import { createCheckRunner } from "@buildanagent/harness/permissions/node";
+
+const runner = await createCheckRunner({ file: "/app/checks/known-item/check.mjs" });
+const call = { tool: "add_to_cart", input: { item: "socks" } };
+const result = await runner.run({ call, evidence: { items: ["socks"] } });
+```
+
+The runner only reports what the check says. No permission rule reads the result yet, so your app decides what to do with it, for example in a hook.
+
+- **What a result says.** `status` is `verdict`, `broken` or `folder_changed`. Only a `verdict` says anything about the call, so refuse the call on the other two.
+- **The verdict.** It is `YES`, `NO` or `CANNOT_ASSESS`, with a `reason` that isn't blank. A check may add a `span`, a quotation that supports its verdict. The quotation must be word for word in one of the evidence's texts, or the check is `broken`.
+- **Time limit.** A run may take 5 seconds. Change that with `timeoutMs`, up to 60,000. A check that takes longer is stopped, and the verdict is `CANNOT_ASSESS`.
+- **A broken check.** A check is `broken` when it throws, ends early, or returns anything other than a verdict with a reason. So is one whose file doesn't load. The `reason` holds the code of an error and never its message, which could hold private text.
+- **Size.** A check gets at most 1 MiB of JSON and returns at most 64 KiB. Beyond either, the result is `broken`.
+- **What a check sees.** It receives the tool's name, the call's input and your evidence, and no user or session id. Its environment holds only `TZ=UTC` and `LANG=en_US.UTF-8`, so it gives the same answer on every computer. Put a shop's time zone in the evidence. What a check prints is dropped.
+- **A folder of its own.** A check can read every file in its folder and nothing outside it. The runner fingerprints those files when you make it and again before each run. After any change the result is `folder_changed`, and the check doesn't start. A folder that holds a symbolic link is refused.
+- **Languages.** Write a check in JavaScript, or in TypeScript whose types Node can strip. Node strips none inside `node_modules`, so ship JavaScript there.
+
+**The wall stops accidents and not hostile code, so run only checks you trust.** It consists of Node's `--permission` flags and a guard that loads before the check. A check has no network, no database modules, no other programs and no way to signal your app. These ways stay open:
+
+- A hostile check can forge its own verdict, because it shares a process with the code that reports it.
+- A change made before you make the runner goes unnoticed. So does one made between the comparison and the start of the process. Keep the folder where the agent can't write.
+- A check can read the computer's name, the user's name and the network addresses, and can use a lot of memory until its time is up.
+- A check ends when your app exits. If your app is killed, a check that waits ends at its time limit, but one stuck in an endless loop runs on until you stop it.
+
+**Node 22.19 or later is required.** Some runtimes ignore the flags without an error, as Bun does. `createCheckRunner()` therefore starts a self-test first. The self-test tries to load the network module, to open a file outside the folder and to call `process.kill`, and it opens no connection. If any attempt works, `createCheckRunner()` throws a `PermissionConfigError`. An app that is bundled into one file must keep the harness outside the bundle, because the process loads two of its files by path. So far the wall was tested on macOS only, and Windows is untested.
+
 ## A session belongs to a user, and every store call names both
 
 `@buildanagent/harness/session` holds the `SessionStore` interface, `memoryStore()` and `memoryLock()`, and `@buildanagent/harness/session/jsonl` holds `jsonlStore({ dir })` and `fileLock({ dir })`, which need Node's file system. A store keeps each session under a `SessionKey`, `{ userId, sessionId }`. `append`, `load` and `delete` take that key, and `list` takes the user, so no call finds a session by its id alone. A type test checks that a call with the id alone fails to compile. A session under another user looks exactly like one that doesn't exist: `load` yields nothing, `delete` does nothing and `list` leaves it out. A lookup must name the user even on a host that isolates users some other way, because adding the user later would change every caller.

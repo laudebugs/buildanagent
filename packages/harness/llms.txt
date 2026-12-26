@@ -32,6 +32,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [One pipeline decides every tool call, and a call no rule settles is denied when nobody can answer](README.md#one-pipeline-decides-every-tool-call-and-a-call-no-rule-settles-is-denied-when-nobody-can-answer)
 - [Web rules match a call's host, URL, method and partition](README.md#web-rules-match-a-calls-host-url-method-and-partition)
 - [Leases allow some calls in advance, and are off until you turn them on](README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on)
+- [A check judges one call in a restricted Node process](README.md#a-check-judges-one-call-in-a-restricted-node-process)
 - [A session belongs to a user, and every store call names both](README.md#a-session-belongs-to-a-user-and-every-store-call-names-both)
 - [One writer holds a session's lock, and a lock outlives a crash only by its lease](README.md#one-writer-holds-a-sessions-lock-and-a-lock-outlives-a-crash-only-by-its-lease)
 - [HEAD moves by entries, and a fork or a revert writes a new file and never edits an old one](README.md#head-moves-by-entries-and-a-fork-or-a-revert-writes-a-new-file-and-never-edits-an-old-one)
@@ -369,6 +370,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 ## Exports from `@buildanagent/harness/permissions/node`
 
+- `interface CheckInput`: What a check judges.
+- `type CheckResult`: How a run ended.
+- `interface CheckRunner`: Runs one check.
+- `interface CheckRunnerOptions`: The options of `createCheckRunner()`.
+- `createCheckRunner()`: Makes a runner for one check, a small program that judges a call before it runs.
 - `fileLeaseStore()`: A `LeaseStore` in the folder `dir`, for processes on one machine.
 - `interface FileLeaseStoreOptions`: The options of `fileLeaseStore()`.
 

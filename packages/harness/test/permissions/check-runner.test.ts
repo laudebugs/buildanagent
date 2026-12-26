@@ -1,0 +1,417 @@
+/**
+ * `createCheckRunner()`: its verdicts, its failures, and what the wall around a check refuses. Each run starts a real
+ * Node process, so one check tries every escape in a single run, and one runner serves the cases that need no other.
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import process from "node:process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  type CheckResult,
+  type CheckRunner,
+  type CheckRunnerOptions,
+  createCheckRunner,
+} from "@buildanagent/harness/permissions/node";
+import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
+import { HarnessError } from "../../src/errors.js";
+
+// Each test starts several processes, which takes long on a busy computer.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+// Long enough for every check here that ends, so a busy computer never turns one into a timeout.
+const PATIENT_MS = 30_000;
+
+const CHECKS = fileURLToPath(new URL("./fixtures/checks", import.meta.url));
+const NODE = process.execPath;
+const checkFile = (name: string) => join(CHECKS, name, "check.mjs");
+
+let scratch: string;
+beforeAll(() => {
+  scratch = realpathSync(mkdtempSync(join(tmpdir(), "check-runner-")));
+});
+afterEach(() => {
+  process.execPath = NODE;
+});
+afterAll(() => {
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+/** A folder of its own in the scratch folder, with these files in it. */
+function folderWith(name: string, files: Readonly<Record<string, string>>): string {
+  const folder = join(scratch, name);
+  mkdirSync(folder, { recursive: true });
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
+  return folder;
+}
+
+const refusedSetup = (message: RegExp) => (error: unknown) =>
+  error instanceof HarnessError && error.code === "invalid_permission_config" && message.test(error.message);
+
+const ANSWERS_YES = 'export const check = () => ({ verdict: "YES", reason: "fine" });\n';
+
+/** The processes that still run a check of this test run. */
+function checksRunning(): string {
+  const processes = execFileSync("ps", ["-A", "-ww", "-o", "command="], { encoding: "utf8" });
+  return processes
+    .split("\n")
+    .filter((line) => line.includes("--permission") && (line.includes(CHECKS) || line.includes(scratch)))
+    .join("\n");
+}
+
+describe("the three verdicts", () => {
+  test("a price above its 30-day low is NO, with the shop's words as proof", async () => {
+    const runner = await createCheckRunner({ file: checkFile("no-fake-sale-30d") });
+    const call = { tool: "add_to_cart", input: { item: "coat" } };
+    const banner = "SALE - now 89.90";
+    const unknown = await runner.run({ call, evidence: { salePrice: 89.9, banner } });
+    assert.deepEqual(unknown, {
+      status: "verdict",
+      verdict: "CANNOT_ASSESS",
+      reason: "The item has no price history.",
+    });
+    const fake = await runner.run({ call, evidence: { salePrice: 89.9, lowestIn30Days: 79.9, banner } });
+    assert.deepEqual(fake, {
+      status: "verdict",
+      verdict: "NO",
+      reason: "The sale price 89.9 is above the 30-day low 79.9.",
+      span: banner,
+    });
+  });
+
+  test("a cart within its budget is YES, and the check may import a file of its own folder", async () => {
+    const runner = await createCheckRunner({ file: checkFile("cart-budget-cap") });
+    const evidence = { cart: [{ price: 20, quantity: 2 }], price: 5, budget: 50 };
+    const result = await runner.run({ call: { tool: "add_to_cart", input: { quantity: 2 } }, evidence });
+    assert.deepEqual(result, { status: "verdict", verdict: "YES", reason: "The cart comes to 50." });
+  });
+
+  test("a résumé claim without a known fact is NO", async () => {
+    const runner = await createCheckRunner({ file: checkFile("resume-fact-citations-required") });
+    const claims = [
+      { text: "Led a team of 4", factId: "team" },
+      { text: "Speaks Finnish", factId: "finnish" },
+    ];
+    const result = await runner.run({ call: { tool: "send", input: { claims } }, evidence: { facts: { team: "4" } } });
+    assert.equal(result.status === "verdict" && result.verdict, "NO");
+    assert.match(result.reason, /Speaks Finnish/);
+  });
+});
+
+describe("the wall", () => {
+  test("each way out is refused in a check, and works in a plain Node process", async () => {
+    const folder = join(scratch, "escapes");
+    cpSync(join(CHECKS, "escapes"), folder, { recursive: true });
+    // The folder's name begins with the check's own, which a comparison of plain prefixes would let through.
+    const outside = folderWith("escapes-other", { "secret.txt": "secret", "module.mjs": "" });
+    const evidence = {
+      outsideFile: join(outside, "secret.txt"),
+      outsideModule: pathToFileURL(join(outside, "module.mjs")).href,
+      insideFile: join(folder, "written.txt"),
+      socketPath: join(outside, "s"),
+    };
+
+    const runner = await createCheckRunner({ file: join(folder, "check.mjs"), timeoutMs: PATIENT_MS });
+    const result = await runner.run({ call: { tool: "t", input: {} }, evidence });
+    assert.equal(result.status, "verdict", result.reason);
+    const guarded = Object.entries(JSON.parse(result.reason) as Record<string, string>);
+    assert.deepEqual(
+      guarded.filter(([, outcome]) => outcome !== "ERR_ACCESS_DENIED"),
+      [],
+    );
+
+    const args = [
+      "--no-warnings",
+      "--experimental-eventsource",
+      join(folder, "unguarded.mjs"),
+      JSON.stringify(evidence),
+    ];
+    const plain = JSON.parse(
+      execFileSync(NODE, args, { encoding: "utf8", env: {}, stdio: ["ignore", "pipe", "pipe"] }),
+    );
+    assert.equal(Object.keys(plain).length, guarded.length);
+    const stopped = Object.entries(plain).filter(([, outcome]) => outcome !== "done");
+    // No process has the number that this attempt uses. Without the wall it gets as far as looking for one.
+    assert.deepEqual(stopped, [["process._debugProcess", "ESRCH"]]);
+  });
+
+  // These programs start Node without one half of the wall, as a runtime that ignores the flags or the guard would.
+  test.each([
+    ["the permission flags", 'case "$arg" in --permission|--allow-fs-read=*) continue;; esac', /a file outside/],
+    ["the guard", 'case "$arg" in --import=*) continue;; esac', /the network.*process\.kill/],
+  ])("a runtime that ignores %s is refused when the runner is made", async (name, skip, message) => {
+    const folder = folderWith(`runtime-${name.replaceAll(" ", "-")}`, {
+      node: `#!/bin/sh\nfor arg do shift; ${skip}; set -- "$@" "$arg"; done\nexec "${NODE}" "$@"\n`,
+    });
+    process.execPath = join(folder, "node");
+    chmodSync(process.execPath, 0o755);
+    await assert.rejects(createCheckRunner({ file: checkFile("cart-budget-cap") }), refusedSetup(message));
+  });
+
+  test("a program that can't be started is refused when the runner is made", async () => {
+    process.execPath = join(scratch, "no-such-node");
+    await assert.rejects(
+      createCheckRunner({ file: checkFile("cart-budget-cap") }),
+      refusedSetup(/couldn't be started \(ENOENT\)/),
+    );
+  });
+});
+
+describe("a check that misbehaves", () => {
+  let runner: CheckRunner;
+  beforeAll(async () => {
+    runner = await createCheckRunner({ file: checkFile("misbehaves"), timeoutMs: PATIENT_MS });
+  });
+  const run = (tool: string, evidence: unknown = null): Promise<CheckResult> =>
+    runner.run({ call: { tool, input: {} }, evidence });
+  const broken = (reason: string): CheckResult => ({ status: "broken", reason });
+  const fine: CheckResult = { status: "verdict", verdict: "YES", reason: "fine" };
+
+  test("printing leaves the verdict alone", async () => {
+    assert.deepEqual(await run("prints"), fine);
+  });
+
+  test("a check sees the call, the evidence and two fixed variables, and nothing else", async () => {
+    process.env.CHECK_RUNNER_SECRET = "s3cret";
+    const input = { call: { tool: "sees", input: {}, id: "call-1" }, evidence: 1, userId: "u", sessionId: "s" };
+    try {
+      const result = await runner.run(input);
+      assert.deepEqual(JSON.parse(result.reason), {
+        keys: ["call", "evidence"],
+        callKeys: ["tool", "input"],
+        env: ["TZ", "LANG"],
+        zone: "UTC",
+        locale: "en-US",
+      });
+    } finally {
+      delete process.env.CHECK_RUNNER_SECRET;
+    }
+  });
+
+  test.each([
+    ["nothing", undefined],
+    ["another verdict", { verdict: "MAYBE", reason: "r" }],
+    ["a verdict in small letters", { verdict: "yes", reason: "r" }],
+    ["no reason", { verdict: "YES" }],
+    ["a blank reason", { verdict: "YES", reason: " " }],
+    ["a span that is no text", { verdict: "YES", reason: "r", span: 1 }],
+  ])("%s as the answer is broken", async (_name, answer) => {
+    assert.deepEqual(
+      await run("returns", { answer }),
+      broken("The check's answer is not a verdict with a reason and, optionally, a span."),
+    );
+  });
+
+  test("an answer that isn't JSON is broken", async () => {
+    assert.equal((await run("returnsCycle")).status, "broken");
+  });
+
+  test("a span must be word for word in one text of the evidence", async () => {
+    // The check joins its span from parts of the evidence, because a whole span there would always be found.
+    const page = [{ text: "Final sale, no returns" }];
+    const missing = broken("The check's span is not word for word in the evidence.");
+    const spanRunner = await createCheckRunner({
+      file: join(
+        folderWith("span", {
+          "check.mjs":
+            'export const check = ({ evidence }) => ({ verdict: "NO", reason: "r", span: evidence.parts.join("") });',
+        }),
+        "check.mjs",
+      ),
+    });
+    const spanOf = (...parts: string[]) =>
+      spanRunner.run({ call: { tool: "t", input: { note: "input only" } }, evidence: { page, parts } });
+    assert.deepEqual(await spanOf("no ", "returns"), {
+      status: "verdict",
+      verdict: "NO",
+      reason: "r",
+      span: "no returns",
+    });
+    assert.deepEqual(await spanOf("Final ", "Sale"), missing);
+    assert.deepEqual(await spanOf("input ", "only"), missing);
+    assert.deepEqual(await spanOf(""), missing);
+  });
+
+  test("a check that throws is broken, and the reason holds the code and never the message", async () => {
+    assert.deepEqual(await run("throws", { code: "ERR_X" }), broken("The check threw an error (ERR_X)."));
+    assert.deepEqual(await run("throws", { code: "card 4111 1111" }), broken("The check threw an error."));
+    assert.deepEqual(await run("rejectsWithNothing"), broken("The check threw an error."));
+  });
+
+  test.each(["exits", "closesItsChannel", "rejectsLater", "neverSettles"])(
+    "a check that ends without an answer is broken: %s",
+    async (tool) => {
+      assert.deepEqual(await run(tool), broken("The check ended without an answer."));
+    },
+  );
+
+  test("a check that runs too long is stopped and is CANNOT_ASSESS", async () => {
+    const hasty = await createCheckRunner({ file: checkFile("misbehaves"), timeoutMs: 1000 });
+    const runOf = (tool: string) => hasty.run({ call: { tool, input: {} }, evidence: null });
+    const tooSlow = { status: "verdict", verdict: "CANNOT_ASSESS", reason: "The check didn't finish within 1000 ms." };
+    assert.deepEqual(await Promise.all([runOf("loops"), runOf("waits")]), [tooSlow, tooSlow]);
+    assert.equal(checksRunning(), "");
+  });
+
+  test("a check that hangs after its answer still counts", async () => {
+    assert.deepEqual(await run("hangsOnExit"), fine);
+    assert.equal(checksRunning(), "");
+  });
+
+  test("an abort stops the check and rejects with the signal's reason", async () => {
+    const controller = new AbortController();
+    const running = runner.run({ call: { tool: "loops", input: {} }, evidence: null }, { signal: controller.signal });
+    const reason = new Error("stopped");
+    setTimeout(() => controller.abort(reason), 200);
+    await assert.rejects(running, (error) => error === reason);
+    assert.equal(checksRunning(), "");
+    await assert.rejects(
+      runner.run({ call: { tool: "prints", input: {} }, evidence: null }, { signal: controller.signal }),
+      (error) => error === reason,
+    );
+  });
+
+  test("an answer of 64 KiB passes and a longer one is broken", async () => {
+    const overhead = JSON.stringify({ verdict: "YES", reason: "" }).length;
+    const longest = await run("returnsMuch", { length: 64 * 1024 - overhead });
+    assert.equal(longest.status, "verdict");
+    const tooLong = broken("The check's answer is over 64 KiB.");
+    assert.deepEqual(await run("returnsMuch", { length: 64 * 1024 - overhead + 1 }), tooLong);
+    assert.deepEqual(await run("returnsMuch", { length: 5_000_000 }), tooLong);
+  });
+
+  test("an input of 1 MiB passes, and a longer one or one that isn't JSON is broken", async () => {
+    const overhead = JSON.stringify({ call: { tool: "prints", input: {} }, evidence: "" }).length;
+    // Each é takes two bytes, so a limit on characters would let the longer input through.
+    const rest = 1024 * 1024 - overhead;
+    const longest = `${"é".repeat(Math.floor(rest / 2))}${"x".repeat(rest % 2)}`;
+    assert.deepEqual(await run("prints", longest), fine);
+    assert.deepEqual(await run("prints", `${longest}x`), broken("The check's input is over 1 MiB."));
+    assert.deepEqual(await run("prints", 1n), broken("The check's input can't be written as JSON."));
+  });
+});
+
+describe("a check file that can't be used", () => {
+  test("a file without the function, and one that doesn't load, are broken", async () => {
+    const call = { tool: "t", input: {} };
+    const noExport = await createCheckRunner({ file: checkFile("no-export") });
+    assert.deepEqual(await noExport.run({ call, evidence: null }), {
+      status: "broken",
+      reason: "The check's file exports no function named check.",
+    });
+    const packaged = folderWith("node_modules/a-check", { "check.ts": `${ANSWERS_YES}export type A = string;\n` });
+    const inPackage = await createCheckRunner({ file: join(packaged, "check.ts") });
+    assert.deepEqual(await inPackage.run({ call, evidence: null }), {
+      status: "broken",
+      reason: "The check's file couldn't be loaded (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING).",
+    });
+  });
+
+  test("a TypeScript check runs, from a folder whose name holds a space and a comma", async () => {
+    const source =
+      'export const check = (): { verdict: string; reason: string } => ({ verdict: "YES", reason: "ts" });';
+    const runner = await createCheckRunner({
+      file: join(folderWith("a folder, typed", { "check.ts": source }), "check.ts"),
+    });
+    assert.deepEqual(await runner.run({ call: { tool: "t", input: {} }, evidence: null }), {
+      status: "verdict",
+      verdict: "YES",
+      reason: "ts",
+    });
+  });
+
+  test("a path or a limit that can't work is refused when the runner is made", async () => {
+    const file = checkFile("no-export");
+    const refused = (options: CheckRunnerOptions, message: RegExp) =>
+      assert.rejects(createCheckRunner(options), refusedSetup(message));
+    await refused({ file: "check.mjs" }, /absolute/);
+    await refused({ file: undefined as unknown as string }, /absolute/);
+    await refused({ file: join(CHECKS, "none", "check.mjs") }, /no file/);
+    await refused({ file: join(CHECKS, "no-export") }, /no file/);
+    await refused({ file: join(folderWith("star*", { "check.mjs": ANSWERS_YES }), "check.mjs") }, /\*/);
+    for (const timeoutMs of [0, -1, 1.5, 60_001, Number.NaN, Number.POSITIVE_INFINITY, "5" as unknown as number]) {
+      await refused({ file, timeoutMs }, /timeoutMs/);
+    }
+  });
+
+  test("a folder that holds a symbolic link, at any depth, is refused", async () => {
+    const folder = folderWith("linked", { "check.mjs": ANSWERS_YES });
+    mkdirSync(join(folder, "data"));
+    symlinkSync(checkFile("no-export"), join(folder, "data", "link.mjs"));
+    await assert.rejects(createCheckRunner({ file: join(folder, "check.mjs") }), refusedSetup(/data.link\.mjs/));
+    const direct = folderWith("linked-file", {});
+    symlinkSync(checkFile("no-export"), join(direct, "check.mjs"));
+    await assert.rejects(createCheckRunner({ file: join(direct, "check.mjs") }), refusedSetup(/symbolic link/));
+  });
+
+  test("a folder reached through a symbolic link works", async () => {
+    const folder = folderWith("real", { "check.mjs": ANSWERS_YES });
+    symlinkSync(folder, join(scratch, "alias"));
+    const runner = await createCheckRunner({ file: join(scratch, "alias", "check.mjs") });
+    assert.equal((await runner.run({ call: { tool: "t", input: {} }, evidence: null })).status, "verdict");
+  });
+});
+
+test("a folder that changed after the runner was made is reported, and its check doesn't start", async () => {
+  // The check's own text would answer YES, so any other status shows that it didn't run.
+  const folder = folderWith("changing", { "check.mjs": ANSWERS_YES, "data.json": "1" });
+  const runner = await createCheckRunner({ file: join(folder, "check.mjs") });
+  const run = () => runner.run({ call: { tool: "t", input: {} }, evidence: null });
+  const changed: CheckResult = {
+    status: "folder_changed",
+    reason: "The check's folder has changed since the runner was made.",
+  };
+  const added = join(folder, "added.txt");
+  const data = join(folder, "data.json");
+
+  writeFileSync(data, "2");
+  assert.deepEqual(await run(), changed);
+  rmSync(data);
+  assert.deepEqual(await run(), changed);
+  writeFileSync(data, "1");
+  writeFileSync(added, "");
+  assert.deepEqual(await run(), changed);
+  rmSync(added);
+  symlinkSync(data, added);
+  assert.deepEqual(await run(), changed);
+  rmSync(added);
+  assert.equal((await run()).status, "verdict", "the folder is as it was, so the check runs again");
+  rmSync(dirname(data), { recursive: true });
+  assert.deepEqual(await run(), changed);
+});
+
+test("a running check ends when its app exits", () => {
+  const app = fileURLToPath(new URL("./check-runner-app.ts", import.meta.url));
+  const sourceCondition = new URL("./source-condition.mjs", import.meta.url).href;
+  const args = ["--conditions=source", "--import", sourceCondition, "--import", "tsx", app, checkFile("misbehaves")];
+  assert.equal(execFileSync(NODE, args, { encoding: "utf8", cwd: dirname(CHECKS), env: {} }), "exiting");
+  assert.equal(checksRunning(), "");
+});
+
+test("the portable permissions entry imports none of the runner's files", () => {
+  const permissions = fileURLToPath(new URL("../../src/permissions", import.meta.url));
+  const reached = new Set([join(permissions, "index.ts")]);
+  // A set also visits what is added while it is being walked.
+  for (const file of reached) {
+    for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)\.js"/g)) {
+      reached.add(join(dirname(file), `${specifier}.ts`));
+    }
+  }
+  const names = [...reached].filter((file) => dirname(file) === permissions).map((file) => basename(file));
+  assert.ok(names.includes("pipeline.ts"));
+  assert.deepEqual(
+    names.filter((name) => name.startsWith("check-")),
+    [],
+  );
+});

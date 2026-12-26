@@ -20,6 +20,8 @@ export const CONFIG = {
     APPROVAL_DENIAL_FLOOD: "the code of a LockedAnswer",
     USD: "a currency code",
     YES: "a check's verdict",
+    NO: "a check's verdict",
+    CANNOT_ASSESS: "a check's verdict",
     revokeLease: "a LeaseStore method",
     hasKey: "an ApprovalSigner method",
     InternalError: "an error code the protocol package exports",
