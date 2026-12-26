@@ -10,27 +10,35 @@ const NAMED: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\t"
 
 type Range = readonly [number, number];
 
-// The control characters below space, DEL and those from 0x80 to 0x9f, the soft hyphen, the combining grapheme
-// joiner, the Arabic letter mark, the Mongolian vowel separator, the zero-width characters, the bidirectional marks,
-// embeddings, overrides and isolates, the line and paragraph separators, the word joiner and the invisible operators,
-// the variation selectors, the byte-order mark, the tag characters, and a surrogate that pairs with nothing. A
-// variation selector or a tag character draws nothing, so a run of them can carry text an approver never sees.
+// The control characters, the line and paragraph separators, a surrogate that pairs with nothing, and every character
+// that Unicode says to draw as nothing: the bidirectional controls, the zero-width characters, the variation selectors,
+// the tag characters and the rest. A run of such characters can carry text an approver never sees. The others draw as
+// a blank: the annotation marks and the object replacement character (0xfff9 to 0xfffc), the blank Braille pattern
+// (0x2800), two hieroglyphs (0x13441) and a musical note head (0x1d159). An approval card refuses the same characters.
 const INVISIBLE: readonly Range[] = [
   [0x00, 0x1f],
   [0x7f, 0x9f],
   [0xad, 0xad],
   [0x34f, 0x34f],
   [0x61c, 0x61c],
-  [0x180e, 0x180e],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
   [0x200b, 0x200f],
   [0x2028, 0x202e],
-  [0x2060, 0x2064],
-  [0x2066, 0x2069],
+  [0x2060, 0x206f],
+  [0x2800, 0x2800],
+  [0x3164, 0x3164],
   [0xd800, 0xdfff],
   [0xfe00, 0xfe0f],
   [0xfeff, 0xfeff],
-  [0xe0000, 0xe007f],
-  [0xe0100, 0xe01ef],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffc],
+  [0x13441, 0x13442],
+  [0x1bca0, 0x1bca3],
+  [0x1d159, 0x1d159],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
 ];
 
 // The spaces that are not ASCII's. The shell reads a no-break space as part of a word, so on one line, such as a

