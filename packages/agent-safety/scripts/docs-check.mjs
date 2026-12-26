@@ -17,6 +17,7 @@ export const CONFIG = {
   blocksFromExamples: true,
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
+    YES: "a check's verdict",
     AIChatAgent: "Cloudflare's @cloudflare/ai-chat class",
     AI_GATEWAY_API_KEY: "an environment variable",
     ANTHROPIC_API_KEY: "an environment variable",

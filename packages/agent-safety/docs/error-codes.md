@@ -60,9 +60,11 @@
 
 **Why.** The message names the field. These are the causes:
 - `scope` names no tool or no host, or holds a field the lease doesn't have.
-- A tool name holds a `*`, or a host holds one anywhere but as a leading `*.`, or has a scheme or a path.
+- A tool name holds a `*`.
+- A host holds a `*` other than a leading `*.`, a scheme, a path or a port that doesn't exist, as in `shop.example:99999`.
 - `allowedMethods`, `maxUnitPriceUsd` or `maxDailyOps` is left out. Each must hold a limit or `"unlimited"`.
-- `allowedMethods` is empty, `maxUnitPriceUsd` is negative or not finite, or `maxDailyOps` is not a whole number of at least 1.
+- `allowedMethods` is empty or names something that is not an HTTP method, such as `PO ST`.
+- `maxUnitPriceUsd` is negative or not finite, or `maxDailyOps` is not a whole number of at least 1.
 - `expiresAt` is not a UTC timestamp such as `2027-01-31T00:00:00.000Z`, or it has passed.
 - `policyVersion` is empty, or the id from `generateId` is not 1 to 64 letters, digits, `.`, `_`, `:` or `-`.
 

@@ -290,6 +290,8 @@ const lease = await signLease({ scope, expiresAt: "2027-01-31T00:00:00.000Z", po
 const check = await verifyLease(lease, { signer });
 ```
 
+`policyVersion` must equal the pipeline's, or the lease approves nothing. `scope` may also hold `denyTools`, tools refused on those hosts, and `requireCheckPass`, ids of checks that must each answer `YES`. A host covers `http` and `https` on their default ports, `*.shop.example` covers `shop.example` and every host below it, and another port is written out.
+
 - **What the signature covers.** It covers every field, under a tag that no other signed record uses, so a changed limit fails and an approval never passes as a lease. Field order doesn't matter, because the signature is over canonical JSON.
 - **What signing refuses.** `signLease()` throws `invalid_lease` for a scope that names no tool or no host, an unknown field, a limit left out, or an end that has passed. It also refuses a `*` in a tool name, and a host or method that no call can have, such as `shop.example:99999` or `PO ST`. A stored lease that holds one is `malformed`.
 - **Every limit is written down.** `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` each hold a limit or the word `"unlimited"`. A limit left out by mistake is an error. The price is for one unit and the count is of calls, so a lease caps neither quantity nor total spend.

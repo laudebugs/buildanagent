@@ -184,7 +184,7 @@ pnpm test
 8. A lease or `allow[]` rule covers `http` and `https` on their default ports, and other ports only when written out. `deny[]` and `ask[]` cover every port.
 9. A `*` in a URL pattern matches any text, slashes included, and cannot stand in the scheme or host.
 10. `denyTools` blocks a tool only on the hosts the lease covers.
-11. The daily count is taken when a call is approved, and kept even if the call then fails. Shadow mode takes none. Decision 22 adds a case in which it is given back, and so does a lease that is revoked or expires after the count, or a store that fails before the decision is made.
+11. The daily count is taken when a call is approved, and kept even if the call then fails. Shadow mode takes none. It is given back in the case that decision 22 adds, when a lease is revoked or expires after the count, and when a store fails before the decision is made.
 12. Counts and revocations live in one `LeaseStore`: in memory for tests, and in local files that several processes share. Both pass one conformance suite.
 13. The Cloudflare, DynamoDB and Postgres stores are todos of their own: `Z9`, `Z10` and `Z11`.
 
@@ -251,7 +251,7 @@ pnpm test
     - A pattern without a query matches as it did before.
 57. A deny or ask pattern ignores the letter case of a query, in names and values.
 58. `https://s.com` covers the whole site, and `https://s.com/` only the home page. `https://s.com?x=1` covers the home page, and decision 56 applies to its query.
-59. Decision 65 now applies this limit to all the addresses of a call together. An address of more than 65,536 characters triggers the deny and ask rules for its host, as an address that can't be read triggers those for any host. No allow rule for a host or URL covers it, and no lease approves it. The characters are counted as the app's function returned them, before any decoding.
+59. Replaced in part by decision 65, which shares the limit among all addresses of a call. As first decided: an address of more than 65,536 characters triggers the deny and ask rules for its host, as an address that can't be read triggers those for any host. No allow rule for a host or URL covers it, and no lease approves it. The characters are counted as the app's function returned them, before any decoding.
 60. An empty part of a pattern's query, as in `/api?a=1&`, names nothing. A pattern of empty parts alone is compared in the order written.
 61. `/api?*` needs at least one part, so it doesn't match `/api`. `/api*` covers both `/api` and `/api?a=1`.
 62. An encoded `&` belongs to the value it stands in, so `/api?a=1&b=2` doesn't match `/api?b=2%26a=1`.
@@ -273,8 +273,10 @@ pnpm test
 72. A host written `s.com:`, with an empty port, is read as `s.com`.
 73. The work of one decision has a limit, counted in steps over all its addresses, patterns, rules and lease hosts. Over it, the call is decided as one whose addresses are too long (decisions 65 and 66). The order of rules or addresses and the speed of the machine change nothing. The limit is 25,000,000 steps. The owner kept that number after seeing the measurements in "How far ordinary rules are from the limit".
 74. `onError` also reports a failed cleanup of expired counts, and `null` from `unitPrice` or `checkVerdicts`.
+75. Over either limit, an ask rule never replaces a refusal by the host callback, or one because nobody can be asked. The host callback can therefore refuse a call that a matching ask rule would have asked about.
+76. A lease approves a covered call before ask rules, the mode, allow rules and `hostCallback`, so the callback never sees it, as with allow rules. Hooks, deny rules and `read_only` still win.
 
-### Why an address has a limit
+### Why a call's addresses have a limit
 
 The time a deny or ask pattern takes grows with the length of the address and with the number of parts of the pattern's query that hold a `*`. Nothing else runs in the process meanwhile. The build machine measured a pattern with 200 such parts:
 
@@ -292,7 +294,7 @@ The second review added readings, so the build machine measured one call at the 
 
 ### Why the work has a limit too
 
-The limit on length left calls that took minutes. Pairing is now Hopcroft–Karp, after cheaper checks: the number of parts, the parts without a `*`, and whether each starred part matches anything. Rules that name the same pattern share its result. The step limit bounds the rest. The build machine, busy with another build, measured 200 deny patterns against one call at the limit on length:
+The limit on length left calls that took minutes. Matching a pattern's starred query parts to the address's parts now uses the Hopcroft–Karp algorithm, after cheaper checks: the number of parts, the parts without a `*`, and whether each starred part matches anything. Rules that name the same pattern share its result. The step limit bounds the rest. The build machine, busy with another build, measured 200 deny patterns against one call at the limit on length:
 
 | Call | Before | Now |
 | --- | --- | --- |
@@ -307,15 +309,15 @@ The last two are the slowest shapes found. The old and the new matcher gave the 
 
 The limit is 25,000,000 steps. "Path rules" are deny patterns such as `/*/admin1/*`, all for the host of the call:
 
-| Rules | Addresses | Steps | Below the limit |
+| Rules | Addresses | Steps | Times under the limit |
 | --- | --- | --- | --- |
-| 20 with 2 starred parts | 1 | 569 | 44,000 times |
-| 200 with 5 starred parts | 1 | 4,271 | 5,900 times |
-| 200 with 5 starred parts | 800 with a query | 1,475,117 | 17 times |
-| 200 path rules | 800 without a query | 2,097,980 | 12 times |
-| 200 with 5 starred parts | 800 with an encoded query | 5,482,701 | 4.6 times |
-| 200 path rules | 800 with a query | 3,998,980 | 6 times |
-| 200 path rules | 800 with an encoded path and query | 21,757,920 | 1.1 times |
+| 20 with 2 starred parts | 1 | 569 | 44,000 |
+| 200 with 5 starred parts | 1 | 4,271 | 5,900 |
+| 200 with 5 starred parts | 800 with a query | 1,475,117 | 17 |
+| 200 path rules | 800 without a query | 2,097,980 | 12 |
+| 200 with 5 starred parts | 800 with an encoded query | 5,482,701 | 4.6 |
+| 200 path rules | 800 with a query | 3,998,980 | 6 |
+| 200 path rules | 800 with an encoded path and query | 21,757,920 | 1.1 |
 
 The last three are within ten times of the limit. The owner saw these numbers and kept it.
 

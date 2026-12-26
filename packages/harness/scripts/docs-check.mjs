@@ -20,6 +20,7 @@ export const CONFIG = {
     USD: "a currency code",
     YES: "a check's verdict",
     revokeLease: "a LeaseStore method",
+    hasKey: "an ApprovalSigner method",
     InternalError: "an error code the protocol package exports",
     AWSCURRENT: "a Secrets Manager staging label",
     AWSPREVIOUS: "a Secrets Manager staging label",

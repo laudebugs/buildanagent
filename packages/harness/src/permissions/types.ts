@@ -23,7 +23,7 @@ export interface PolicySession {
  * gives. A rule with none of these covers every call to the tool.
  *
  * An allow rule matches only when every URL of the call meets its conditions and every value it names is known. A deny
- * or ask rule matches when any URL does, and also when a value it names is unknown, so a call can't escape a
+ * or ask rule matches when any URL does. A value it names that is unknown counts as met, so a call can't escape a
  * restriction by hiding one. A tool that `webAccess` declares `not_web` meets no web condition of either kind. An empty
  * list of hosts, URL patterns or methods is a configuration error.
  */
@@ -279,19 +279,20 @@ export interface PermissionConfig {
   readonly readOnlyTools?: readonly string[];
   /**
    * For each tool, by name or alias, the function that says what a call reaches on the web. For a tool with none, no
-   * lease and no allow rule with a web condition matches, and every deny or ask rule with one does.
+   * lease and no allow rule with a web condition matches, and a deny or ask rule's web conditions count as met.
    */
   readonly webAccess?: Readonly<Record<string, WebAccessReader>>;
   /** Whether `leases` may approve and refuse calls. Default `false`: the leases are not even read. */
   readonly leasesEnabled?: boolean;
   /**
-   * Leases an owner signed. A valid lease that covers a call allows it without the question an ask rule, or no rule,
-   * would raise. When several cover it, each must approve it and each counts it, so the strictest wins. A hook's deny
-   * or ask, a deny rule and the `read_only` limit still win. A lease that can't be used, such as an expired one,
-   * changes nothing.
+   * Leases an owner signed. A valid lease that covers a call allows it before ask rules, the mode, allow rules and
+   * `hostCallback` are looked at. When several cover it, each must approve it and each counts it, so the strictest wins.
+   * A hook's deny or ask, a deny rule and the `read_only` limit still win. A lease that can't be used, such as an
+   * expired one, changes nothing.
    *
    * A lease also refuses calls: to a tool in its `denyTools`, on its hosts. One whose signature is wrong or missing
-   * refuses every tool it names there, those it claims to allow included.
+   * refuses every tool it names there, those it claims to allow included, when the signer's `hasKey()` says that it
+   * holds the key.
    */
   readonly leases?: LeaseConfig;
 }
