@@ -315,7 +315,8 @@ assertCardMatchesSource(card, source);
 
 Call it in your `approvalCard` function, right before you return the card. An error there denies the call and nobody is asked.
 
-- **Warnings.** Each of the source's warnings must be on the card with the same words and punctuation, so `Fee: 1.5%` and `Fee: 15%` differ. Capitals, extra spaces and the order make no difference. The card may show more warnings than the source.
+- **Warnings.** Each of the source's warnings must be on the card with the same words and punctuation, so `Fee: 1.5%` and `Fee: 15%` differ. Capitals, extra spaces and the order make no difference, and neither does storing `é` as one character or as two. The card may show more warnings than the source, and a warning that the source repeats needs to be there once.
+- **Turkish letters.** Capitals follow no language's own rules. The Turkish `ı` therefore counts as `i`, so two different words can match. `İ` does not count as `i`, so a mere capital can refuse the call.
 - **The price.** The amount must be the same number and the currency the same code. `89.90` equals `89.9`, and no other difference is accepted.
 - **All three values are required.** Give `amount` and `currency` as text in the card's own form, such as `"89.90"` and `"USD"`. Something free costs `"0"`. An empty `warnings` list says that you looked and found none. You can't use the function for a call without a price.
 - **What it throws.** `card_source_mismatch` names the missing warnings and gives both prices when they differ. `invalid_card` means that the source lacks a value, or holds one in another form or a blank warning, which your app may have failed to read.

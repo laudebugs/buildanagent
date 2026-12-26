@@ -173,6 +173,7 @@ const SAFETY_CODES: readonly string[] = [
   "invalid_card",
   "unsafe_card_text",
   "unsafe_card_padding",
+  "card_source_mismatch",
 ] satisfies readonly SafetyErrorCode[];
 
 /**

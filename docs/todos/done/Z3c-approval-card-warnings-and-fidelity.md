@@ -122,7 +122,7 @@ An approval card now shows a seller's warnings, and a card that drops one or sho
 
 **Owner decisions, 2026-12-26:**
 
-1. A warning matches when its words match, whatever its capitals and extra spaces. Punctuation counts, so `Fee: 1.5%` and `Fee: 15%` differ.
+1. A warning matches when its words match, whatever its capitals and extra spaces. Punctuation counts, so `Fee: 1.5%` and `Fee: 15%` differ. Two spellings of the same accented letter are the same, such as `é` stored as one character or as two.
 2. A card may show warnings that the source lacks.
 3. The helper is `assertCardMatchesSource(card, { amount, currency, warnings })`. It throws an error that says what is missing or different, and the call is then refused.
 4. The error's code is `card_source_mismatch`.
@@ -131,25 +131,36 @@ An approval card now shows a seller's warnings, and a card that drops one or sho
 7. A blank warning in the source refuses the call.
 8. The CLI adds only the warnings to its question.
 9. An older client asks without showing the warnings. The docs and the changeset say so.
-10. The session log keeps `formatVersion` 1.
+10. The session log keeps `formatVersion` 1. The owner confirmed it after hearing that an older version opens such a log, ignores the warnings, and runs nothing when the card is approved.
+11. The CLI escapes hidden characters in everything it prints. Emoji and Persian words that contain such characters keep their codes, as before.
+12. The Turkish `i` is only documented: `ı` counts as `i`, and `İ` does not.
+13. A malformed source throws `invalid_card`, and the type of the source is `CardSource`.
+14. A warning that the source repeats needs to be on the card once.
+15. An error quotes up to 10 missing warnings. The app sees that text, and the model doesn't.
 
 **What was built:**
 
 - `warnings` on `ApprovalCardFields`, frozen on the built card and left out when empty. A test pins the hash and the signature that a card without warnings had before this change.
-- `card-fidelity.ts` with `assertCardMatchesSource()` and its type `CardSource`. Malformed values in the source throw `invalid_card`, with a message that names the source.
-- The error names every difference at once and quotes at most ten missing warnings of 200 characters each. Hidden characters appear as escapes.
+- `card-fidelity.ts` with `assertCardMatchesSource()`. The message for a malformed source names the source.
+- The error names every difference at once and quotes each warning and the source's amount up to 200 characters. Hidden characters appear as escapes.
 - Capitals are compared in Unicode, so `Straße` matches `STRASSE`.
-- The CLI prints one line for each warning, such as `Warning: Final Sale`, directly above `Allow?`. `visible()` now also escapes every hidden or blank character that a card refuses, such as U+2800, in all the text it prints.
-- `session-format.md` now says when the version stays, what an older version does with a type or a field it doesn't know, and when the version goes up. It follows what `parseEntry()`, the schemas and the card's check do, and `Z2`'s decision 41.
+- The CLI prints one line for each warning, such as `Warning: Final Sale`, directly above `Allow?`. `visible()` now also escapes blank characters such as U+2800, with the same character class that the card uses.
+- `session-format.md` now says when the version stays, what an older version does with a type or a field it doesn't know, and when the version goes up. It follows what `parseEntry()`, the schemas and the card's check do, and `Z2`'s decision 41. ADR 0018 has a dated note that points there.
+
+**Found in review and fixed:**
+
+- A turn's result reported a mismatch as `card_failed`. It now says `card_source_mismatch`.
+- The error repeated the source's amount in full, so a very long one made a code call throw `entry_too_large`.
+- U+FEFF, which is invisible, passed as a space, and the line break U+0085 did not.
 
 **Changed from the target files:** `packages/cli/src/render.ts` needed no change, because the question is printed in `ask.ts`. `packages/cli/src/visible.ts` changed instead.
 
-**Tests:** 5 for the card's warnings, 2 for the signed card, 16 for the helper, 3 for the CLI, 1 for `parseEntry()` and 3 for a session turn, which run on both stores. In one of them a dropped warning denies the call and nobody is asked. Removing any of the new checks makes a test fail.
+**Tests:** 5 for the card's warnings, 2 for the signed card, 19 for the helper, 1 more case in the SDK, 3 for the CLI, 1 for `parseEntry()` and 3 for a session turn, which run on both stores. In one of them a dropped warning denies the call and nobody is asked. Removing any of the new checks makes a test fail.
 
 **Limits:**
 
 - The app must read the warnings from its source. The helper can't tell that a page had one the app missed.
-- Text that looks the same but is stored differently, such as an accented letter written as two characters, counts as different and refuses the call.
+- Capitals follow no language's own rules. In Turkish, two different words can match, or a mere capital can refuse the call.
 
 ## Definition of done
 

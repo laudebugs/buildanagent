@@ -5,6 +5,7 @@ import {
   type ApprovalCardFields,
   buildCanonicalApprovalCard,
   type CanonicalApprovalCard,
+  SafetyError,
 } from "@buildanagent/agent-safety";
 import {
   type AgentEvent,
@@ -152,6 +153,12 @@ describe("a paused call", () => {
           throw new Error("shop token sk-123 expired");
         },
         "card_failed",
+      ],
+      [
+        () => {
+          throw new SafetyError("card_source_mismatch", 'it lacks the warning "sk-123"');
+        },
+        "card_source_mismatch",
       ],
       [() => null as unknown as CanonicalApprovalCard, "invalid_card"],
       [() => ({ action: "sk-123" }) as unknown as CanonicalApprovalCard, "invalid_card"],

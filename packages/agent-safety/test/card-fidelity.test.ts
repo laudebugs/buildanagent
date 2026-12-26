@@ -45,6 +45,28 @@ describe("warnings", () => {
     accepts({ warnings: ["\u1e9e"] }, { warnings: ["\u00df"] });
   });
 
+  test("two spellings of one accented letter are the same, and a full-width letter is another", () => {
+    accepts({ warnings: ["Vente priv\u00e9e"] }, { warnings: ["VENTE PRIVE\u0301E"] });
+    accepts({ warnings: ["VENTE PRIVE\u0301E"] }, { warnings: ["Vente priv\u00e9e"] });
+    // Upper case splits this Greek letter into three characters, so the result needs a second normalisation.
+    accepts({ warnings: ["\u0390"] }, { warnings: ["\u03aa\u0301"] });
+    // These marks may come in either order, and upper case would tie the accent to another letter without a first one.
+    accepts({ warnings: ["\u1fb4"] }, { warnings: ["\u03b1\u0345\u0301"] });
+    mismatch({}, { warnings: ["\uff26inal Sale"] });
+  });
+
+  test("capitals follow no language, so a Turkish dotless i equals i and a dotted capital does not", () => {
+    accepts({ warnings: ["\u0131ade yok"] }, { warnings: ["iade yok"] });
+    mismatch({ warnings: ["\u0130ade yok"] }, { warnings: ["iade yok"] });
+  });
+
+  test("every space of Unicode is a space, and an invisible character is not", () => {
+    accepts({}, { warnings: ["\u0085Final\u0085\u2028\u3000Sale\u0085"] });
+    for (const hidden of ["Final \ufeffSale", "\ufeffFinal Sale", "Final\ufeffSale"]) {
+      assert.match(mismatch({}, { warnings: [hidden] }), /\\u\{FEFF\}/);
+    }
+  });
+
   test("punctuation, digits and missing spaces make a different warning", () => {
     mismatch({}, { warnings: ["Final Sale!"] });
     mismatch({}, { warnings: ["FinalSale"] });
@@ -102,6 +124,8 @@ describe("the error", () => {
     assert.equal(repeated.match(/no returns/gi)?.length, 1);
     const long = mismatch({}, { warnings: ["a".repeat(100_000)] });
     assert.ok(long.length < 400 && long.includes("aaa..."), `${long.length} characters`);
+    const price = mismatch({}, { amount: `1.${"0".repeat(99_998)}1` });
+    assert.ok(price.length < 400 && price.includes("000... USD"), `${price.length} characters`);
     const many = mismatch({}, { warnings: Array.from({ length: 14 }, (_, index) => `Warning ${index}`) });
     assert.ok(many.includes(`"Warning 9"`) && !many.includes(`"Warning 10"`) && many.includes("4 more"), many);
   });
@@ -124,7 +148,7 @@ describe("malformed values", () => {
   });
 
   test("a blank warning in the source is refused, because the app may have failed to read it", () => {
-    for (const blank of ["", " ", "\n\u00a0"]) {
+    for (const blank of ["", " ", "\n\u00a0", "\u0085"]) {
       assert.match(refusal("invalid_card", {}, { warnings: ["Final Sale", blank] }), /source.*warnings\[1\].*blank/);
     }
   });
