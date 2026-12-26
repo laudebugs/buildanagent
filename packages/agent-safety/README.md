@@ -300,6 +300,29 @@ const pending = await signPending({ kind: "approval", ...call, card }, hmacSigne
 
 `signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify.
 
+## A signed lease lets an owner allow some calls in advance
+
+An approval covers one call, and asking about each cheap, routine write wears an owner out. With a capability lease, an owner signs one record that names the tools, the hosts and the limits under which an agent may act without asking. A lease always has an end, and the owner can revoke it sooner. `signLease()` signs it:
+
+```ts
+const limits = { allowedMethods: ["POST"], maxUnitPriceUsd: 50, maxDailyOps: 3 };
+const scope = { tools: ["add_to_cart"], allowedHosts: ["www.shop.example"], ...limits };
+const lease = await signLease({ scope, expiresAt: "2027-01-31T00:00:00.000Z", policyVersion: "shop-1" }, signer);
+const check = await verifyLease(lease, { signer });
+```
+
+`policyVersion` must equal the pipeline's, or the lease approves nothing. `scope` may also hold `denyTools`, tools refused on those hosts, and `requireCheckPass`, ids of checks that must each answer `YES`. A host covers `http` and `https` on their default ports, `*.shop.example` covers `shop.example` and every host below it, and another port is written out.
+
+- **What the signature covers.** It covers every field, under a tag that no other signed record uses, so a changed limit fails and an approval never passes as a lease. Field order doesn't matter, because the signature is over canonical JSON.
+- **What signing refuses.** `signLease()` throws `invalid_lease` for a scope that names no tool or no host, an unknown field, a limit left out, or an end that has passed. It also refuses a `*` in a tool name, and a host or method that no call can have, such as `shop.example:99999` or `PO ST`. A stored lease that holds one is `malformed`.
+- **Every limit is written down.** `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` each hold a limit or the word `"unlimited"`. A limit left out by mistake is an error. The price is for one unit and the count is of calls, so a lease caps neither quantity nor total spend.
+- **Why a check refuses.** `verifyLease()` never throws for a bad record. It returns `malformed`, `unknown_key`, `invalid_signature`, `expired` or `signer_failed`.
+- **A changed lease and a rotated key are told apart.** `invalid_signature` means the signer holds the key and the record is not what was signed: a field was added, removed or altered, or the signature itself is missing, empty or not text. It also covers a value that JSON can't store, such as a `bigint` or `Infinity`, wherever it was put in. `claimed` then holds the tools and hosts the record names, `denyTools` included, so that you can refuse those calls. `unknown_key` means the key has left the ring. A signer reports which keys it holds through the optional `hasKey()`; without it, every failed signature is an `unknown_key`.
+- **Hosts and methods are read in one place.** `parseHostPattern()`, `canonicalHost()` and `parseHttpMethod()` read them for signing, for checking and for the harness's rules. Use them if you match a lease yourself.
+- **Give each key an id of its own.** If you put new bytes under an old key id, every lease signed with the old bytes reads as changed.
+
+`verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, counts its daily operations and checks its revocation.
+
 ## One signed approval covers a whole plan whose pivot can't be undone
 
 A per-call approval breaks a plan with an irreversible step. Suppose an agent marks an order, refunds it and then emails the customer. If the person approves the email only after the refund has gone out, a rejected or edited email strands the plan past a step nobody can take back. A plan approval asks once, before the first step, and its signature covers every step's exact input. Before each step runs, `verifyPlanBeforeStep()` checks that the step is the signed one and, until the irreversible step has run, that the state the plan was computed from still holds.

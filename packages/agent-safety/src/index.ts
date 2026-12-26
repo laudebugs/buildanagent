@@ -2,11 +2,11 @@
  * `@buildanagent/agent-safety`: the safety core. It holds typed write outcomes that the harness can act on and the
  * model can read; the canonical input hash that approvals sign and effect records store; the signers and signed pending
  * requests that make an approval fail closed; the approval card, a closed set of checked facts that a request can sign;
- * the signed plan approval, which lets a person approve a whole plan once
- * and expires when the state it was computed from changes; `guardedWrite()` and the effect records that keep a crash or
- * a regenerated turn from repeating a write; and the egress guard and route check that keep every model call on the
- * user's own key. This entry imports no third-party SDK; the adapters for `ai` and Cloudflare `agents` live in the
- * `./ai`, `./byok` and `./agents` subpaths.
+ * the signed plan approval, which lets a person approve a whole plan once and expires when the state it was computed
+ * from changes; the signed capability lease, which lets an owner pre-approve some calls within limits;
+ * `guardedWrite()` and the effect records that keep a crash or a regenerated turn from repeating a write; and the egress
+ * guard and route check that keep every model call on the user's own key. This entry imports no third-party SDK; the
+ * adapters for `ai` and Cloudflare `agents` live in the `./ai`, `./byok` and `./agents` subpaths.
  * Start with the [quick start](https://docs.buildanagent.fyi/agent-safety/quick-start/).
  *
  * @module @buildanagent/agent-safety
@@ -33,6 +33,19 @@ export { isSafetyError, SafetyError, type SafetyErrorCode } from "./errors.js";
 export { type GuardedWriteOptions, guardedWrite, type WriteDedupe } from "./guarded-write.js";
 export { canonicalInputHash } from "./hash.js";
 export { type KeyRing, type KeyStore, parseKeyRing, signerFromKeyStore } from "./key-store.js";
+export {
+  type CapabilityLease,
+  type ClaimedLease,
+  type LeaseCheck,
+  type LeaseFields,
+  type LeaseRejectionCause,
+  type LeaseScope,
+  type SignedCapabilityLease,
+  type SignLeaseOptions,
+  signLease,
+  type VerifyLeaseOptions,
+  verifyLease,
+} from "./lease.js";
 export {
   type CloudflareAiGatewaySettings,
   checkModelRoutes,
@@ -112,3 +125,4 @@ export {
   hmacSigner,
   MIN_KEY_BYTES,
 } from "./signer.js";
+export { canonicalHost, type HostPattern, parseHostPattern, parseHttpMethod } from "./web-scope.js";

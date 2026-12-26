@@ -25,6 +25,7 @@ import {
   settled,
 } from "../session/approvals.js";
 import { type Io, inCodeCallQueue, ioOf } from "../session/code-call.js";
+import { sessionScope } from "../session/effect-scope.js";
 import {
   ESCALATION_TOOL,
   type EscalationLogRecord,
@@ -539,7 +540,12 @@ async function decideAgain<H>(machine: Machine<H>, io: Io, id: string, record: E
   const pipeline = machine.harness.pipeline as NonNullable<Harness<H>["pipeline"]>;
   return pipeline.decide(
     { callId: id, tool: record.tool, input: record.input, initiator: record.initiator },
-    { session: { append: (entry) => io.write("harness", entry) }, hostContext, entries: await io.session.path() },
+    {
+      session: { append: (entry) => io.write("harness", entry) },
+      hostContext,
+      entries: await io.session.path(),
+      sessionScope: sessionScope(io.session, machine.harness),
+    },
   );
 }
 

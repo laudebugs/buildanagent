@@ -46,10 +46,12 @@ declare global {
   const repairInterruptedWrite: typeof aiEntry.repairInterruptedWrite;
   const runPlan: typeof safety.runPlan;
   const settleDeniedApprovals: typeof aiEntry.settleDeniedApprovals;
+  const signLease: typeof safety.signLease;
   const signPending: typeof safety.signPending;
   const signPlan: typeof safety.signPlan;
   const signedToolApproval: typeof aiEntry.signedToolApproval;
   const tool: typeof ai.tool;
+  const verifyLease: typeof safety.verifyLease;
   const verifyPlanBeforeStep: typeof safety.verifyPlanBeforeStep;
   const writeOutcome: typeof safety.writeOutcome;
 

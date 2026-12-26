@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isHarnessError } from "@buildanagent/harness";
+import type { PermissionHook, PolicyContext, ToolCall } from "@buildanagent/harness/permissions";
 import * as sandboxModule from "@buildanagent/harness/sandbox";
 import {
   ESCALATION_EVENTS,
@@ -344,6 +345,25 @@ describe("under on-request", () => {
       "approval_not_pending",
     );
     assert.equal(client.execs.length, 2, "still once");
+    await session.close();
+  });
+
+  test("the rerun is decided in its session and branch, under an id the log holds, so a lease can count it", async () => {
+    const seen: { call: ToolCall; ctx: PolicyContext }[] = [];
+    const hook: PermissionHook = async (call, ctx) => {
+      seen.push({ call, ctx });
+      return undefined;
+    };
+    const { asked, session, machine, spy } = await paused(memoryBackend(), { hooks: [hook] });
+    expectStatus(await machine.resolve(session, allow(asked.pending.id), resolveWith(spy.client)), "ran");
+    assert.equal(seen.length, 1);
+    const [{ call, ctx }] = seen as [(typeof seen)[number]];
+    assert.deepEqual(ctx.sessionScope, { tenant: "local", ...KEY, branch: session.branch() });
+    const requested = ctx.entries.filter((entry) => entry.type === "approval_requested");
+    assert.deepEqual(
+      requested.map((entry) => entry.request.callId),
+      [call.callId],
+    );
     await session.close();
   });
 

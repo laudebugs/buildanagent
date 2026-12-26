@@ -41,6 +41,7 @@ import type { Harness } from "../harness.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
+import { sessionScope } from "./effect-scope.js";
 import { contextOf } from "./rebuild.js";
 import { settleOpenCalls, unansweredCalls } from "./resume.js";
 import type { Session } from "./session.js";
@@ -564,7 +565,12 @@ function interceptorsOf<H>(
     // The model's message and the earlier results are queued first, so the gate's entries follow them in the log.
     recorder.flush();
     await writer.settled();
-    return { session: policySession, hostContext, entries: await session.path() };
+    return {
+      session: policySession,
+      hostContext,
+      entries: await session.path(),
+      sessionScope: sessionScope(session, harness),
+    };
   });
   const gate =
     pipelineGate === undefined
@@ -940,7 +946,12 @@ function recheckThrough<H>(
     await writer.settled();
     const decision = await harness.pipeline?.decide(
       { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
-      { session: { append: (entry) => writer.write("harness", entry) }, hostContext, entries: await session.path() },
+      {
+        session: { append: (entry) => writer.write("harness", entry) },
+        hostContext,
+        entries: await session.path(),
+        sessionScope: sessionScope(session, harness),
+      },
     );
     // A person approved the call, so a question the pipeline would ask again doesn't stop it; a deny does.
     return decision?.decision === "deny" ? { deny: decision.reason } : "allow";

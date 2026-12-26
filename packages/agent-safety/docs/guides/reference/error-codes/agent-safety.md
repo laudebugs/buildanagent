@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/agent-safety sets on a SafetyError: what happened, why and how to fix it.
 
-`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 15 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 16 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `invalid_outcome`
 
@@ -94,6 +94,23 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - A compensable step lacks `compensate`, a pivot or retryable step has `compensate` or `reconcileCompensation`, or a stored decision names a step the plan lacks.
 
 **Fix.** Run `lintPlan()` on the steps and fix what it reports. Pass `runPlan()` the same steps you signed, give `compensate` and `reconcileCompensation` only to compensable steps, and keep a business key off the compensation prefix.
+
+## `invalid_lease`
+
+**What happened.** A capability lease could not be signed.
+
+**Why.** The message names the field. These are the causes:
+
+- `scope` names no tool or no host, or holds a field the lease doesn't have.
+- A tool name holds a `*`.
+- A host holds a `*` other than a leading `*.`, a scheme, a path or a port that doesn't exist, as in `shop.example:99999`.
+- `allowedMethods`, `maxUnitPriceUsd` or `maxDailyOps` is left out. Each must hold a limit or `"unlimited"`.
+- `allowedMethods` is empty or names something that is not an HTTP method, such as `PO ST`.
+- `maxUnitPriceUsd` is negative or not finite, or `maxDailyOps` is not a whole number of at least 1.
+- `expiresAt` is not a UTC timestamp such as `2027-01-31T00:00:00.000Z`, or it has passed.
+- `policyVersion` is empty, or the id from `generateId` is not 1 to 64 letters, digits, `.`, `_`, `:` or `-`.
+
+**Fix.** Correct the field. Write `"unlimited"` for a limit you don't want. Name each tool in full, and write a host as `www.shop.example` or `*.shop.example`.
 
 ## `invalid_byok_config`
 

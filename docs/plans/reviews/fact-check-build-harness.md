@@ -983,4 +983,16 @@ This section checks the measured claims of N46b's live run on 2026-11-28 against
 | N46b-16 | The fake's unmatched requests fail as the live run saw: a name times out resolving, HTTPS to an address is reset, plain HTTP to an address times out connecting, and loopback is refused | `test/sandbox/fake-cloudflare.ts` header comment and `unmatched()` | ✅ | [run ad42c6](../../../packages/harness/test/cloudflare/sandbox-live/results/ad42c6.json), `egress`: `denied host` exit 28 `Resolving timed out`, `IP literal` exit 35 `Connection reset by peer`, `metadata` (HTTP to 169.254.169.254) exit 28 `Connection timed out`, `loopback` exit 7 `Could not connect to server` |
 | N46b-17 | A policy that differs only in `deny` is accepted because `deny` creates no intercepts, so it has no effect on what the container reaches, and the read-back echoes it from the request | `claimOf()` TSDoc; README; PR description | ✏️ | Corrected after the low code review: the doc comment said the read-back compares `deny` with the request. `readBack()` in `src/sandbox/cloudflare/handle.ts` builds `deny` from `requested.network.deny`, so it only echoes it, and `compileCloudflareEgress()` in `intercepts.ts` never reads `deny`. The test "the same hosts in another order are the same policy, and a real difference is refused" in `test/sandbox/cloudflare.test.ts` provisions a policy that differs only in `deny` and accepts it. |
 
-**Totals:** 784 claims: 588 ✅, 143 ✏️, 53 ⚠️.
+## N55: the stdio transport's wait at the end of its input
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| N55-1 | The README promises that every command read has its response queued and every line is written before the transport closes | N55 | ✅ | `packages/harness/README.md`, **Shutdown** under `stdioTransport()`, at `8a7ab14b` |
+| N55-2 | The transport takes the queue for empty when no line is being written, and closing the connection drops what waits | N55 | ✅ | `#drain()` in `src/server/stdio.ts`; `close()` in `src/server/outbox.ts` |
+| N55-3 | The table of lines written, of 51, for each wrapper and output | N55 | ✅ | Run on 2026-12-26 against `src/` at `8a7ab14b`, three times per cell, over a Node `Writable` with `highWaterMark: 1` or one that calls back at once, with the same counts each time and nothing logged |
+| N55-4 | With Node's default buffer, settled promises lose nothing; a slow Web `WritableStream` loses lines | N55 | ✅ | The first review's runs on 2026-12-26, over five outputs |
+| N55-5 | A wrapper that returns before it calls `send` still loses all 51 lines if the connection reports its queue, and none if the replies are counted | N55 | ✏️ | The same review's scratch builds. Corrected: the first draft said the recommended option covers every message |
+| N55-6 | Counting the replies can lose a `session/open` replay: 9 of 11 lines in one run | N55 | ✏️ | The same scratch builds, and `#openHeld()` in `src/server/dispatcher.ts`. Corrected: the first draft named only an event |
+| N55-7 | With `writeTimeoutMs` as the limit, a wrapper that needs longer than it per message is cut off | N55 | ✅ | The same scratch builds: a 300 ms wrapper with a 200 ms limit wrote 0 of 4 lines |
+
+**Totals:** 791 claims: 593 ✅, 145 ✏️, 53 ⚠️.

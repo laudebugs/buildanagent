@@ -1,10 +1,10 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike)
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. Its cloud stores are `Z9`, `Z10` and `Z11`.
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md)
-- **Todos:** `Z1`, `Z2`, `Z3`, `Z4`, `Z6`, `Z6b`, `Z5`, `Z7`, `Z8`
+- **Todos:** `Z1`, `Z2`, `Z3`, `Z4`, `Z6`, `Z6b`, `Z5`, `Z7`, `Z8`, `Z9`, `Z10`, `Z11`
 
 ## 1. Goal and non-goals
 
@@ -57,9 +57,12 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
-| `Z1` | HTTP/browser `Rule` matching (`hosts`, `urlPatterns`, `methods`, `partition`) and owner-signed `signLease()` Tier 3 Bounded Capability Leases (off by default) | None | M |
+| `Z1` | HTTP/browser `Rule` matching (`hosts`, `urlPatterns`, `methods`, `partition`) and owner-signed `signLease()` Tier 3 Bounded Capability Leases (off by default) | None | L |
 | `Z2` | Approval card bidi/control hygiene, closed canonical host-only card descriptors, and 3-denial flood lockout in `createApprovals()` | None | M |
 | `Z3` | Sandboxed `check.ts` verifier runner (`--permission`, no `fetch`, `YES`/`NO`/`CANNOT_ASSESS` -> `clarification_pause_v1`) as a `PermissionHook` plus Zero-Distortion Fidelity check | `Z1` | M |
+| `Z9` | Lease store in a Cloudflare Durable Object | `Z1` | M |
+| `Z10` | Lease store in a DynamoDB table | `Z1` | M |
+| `Z11` | Lease store in Postgres | `Z1` | M |
 
 ### Phase 2: Shell-agnostic browser boundary (CEF 156 Hybrid primary, Chrome Side Panel optional)
 
@@ -88,6 +91,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 ```text
 Z1 ──────► Z3 ──► Z8
 Z1 ─────────────► Z8
+Z1 ──────► Z9, Z10, Z11
 Z2 ──────► Z7 ──► Z8
 Z1, Z2 ──► Z4 ──► Z6 ──► Z6b
            Z4 ──► Z5

@@ -25,6 +25,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [On Cloudflare, settle denied approvals before the next turn](README.md#on-cloudflare-settle-denied-approvals-before-the-next-turn)
 - [Sign and verify a pause without an SDK](README.md#sign-and-verify-a-pause-without-an-sdk)
 - [An approval card shows checked facts and no model text](README.md#an-approval-card-shows-checked-facts-and-no-model-text)
+- [A signed lease lets an owner allow some calls in advance](README.md#a-signed-lease-lets-an-owner-allow-some-calls-in-advance)
 - [One signed approval covers a whole plan whose pivot can't be undone](README.md#one-signed-approval-covers-a-whole-plan-whose-pivot-cant-be-undone)
 - [Classify every step as compensable, the pivot, or retryable](README.md#classify-every-step-as-compensable-the-pivot-or-retryable)
 - [List in `state` every value the plan's inputs were computed from](README.md#list-in-state-every-value-the-plans-inputs-were-computed-from)
@@ -61,8 +62,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `assertSafeCardText()`: Throws a `SafetyError`, code `unsafe_card_text`, when `text` holds a character that can hide or reorder what a person reads: a bidi control, a control character (U+0000 to U+001F, U+007F to U+009F), a line or paragraph separator, a lone surrogate, or a character that shows as nothing or as a wide blank.
 - `buildCanonicalApprovalCard()`: Builds the card a person reads before they approve a call.
 - `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
+- `canonicalHost()`: A host as DNS would look it up: lower case, in punycode and with no trailing dot.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
+- `interface CapabilityLease`: A time-limited, revocable permission for an agent to make certain calls without asking.
 - `checkModelRoutes()`: Checks the model routes a deploy configures and reports every problem, so a deploy gate can fail on any of them.
+- `interface ClaimedLease`: The tools and hosts a changed lease names.
 - `CLOUDFLARE_AI_GATEWAY_HOST`: The host of Cloudflare AI Gateway's provider endpoints, as in `https://gateway.ai.cloudflare.com/v1/…`.
 - `CLOUDFLARE_GATEWAY_TOKEN_HEADER`: The header that carries the token of a Cloudflare AI Gateway with authentication turned on.
 - `CLOUDFLARE_NO_WHOLESALE_HEADER`: The header that tells Cloudflare AI Gateway never to bill a request to Cloudflare's own credentials.
@@ -83,9 +87,14 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface GuardedWriteOptions`: The options of `guardedWrite()`.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
+- `interface HostPattern`: A host that a rule or a lease names, such as `*.example.com:8443`, in the form the matchers compare.
 - `isSafetyError()`: True for a `SafetyError`, including one from another copy of the package.
 - `interface KeyRing`: A key ring: every key a signer may verify with, by id, and the id of the key that signs.
 - `interface KeyStore`: A host's key ring store.
+- `type LeaseCheck`: What `verifyLease()` returns: a copy of the lease once every check passed, or why it refused.
+- `type LeaseFields`: The fields of a lease its owner chooses.
+- `type LeaseRejectionCause`: Why `verifyLease()` refused.
+- `interface LeaseScope`: What a lease covers, and the limits on each call it approves.
 - `lintPlan()`: Checks the order of a plan's steps: every compensable step comes before the pivot, a plan has at most one pivot, and every retryable step comes after it, so a plan without a pivot holds compensable steps only.
 - `memoryEffectStore()`: An `EffectStore` in this process's memory, for tests and single-process hosts.
 - `memoryPendingStore()`: A `PendingStore` in this process's memory, for tests and single-process hosts.
@@ -103,6 +112,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface OutcomeFields`: The fields every write outcome carries, whatever its kind.
 - `type OutcomeKind`: What a write did.
 - `type OutcomePayload`: The structured half of a rendered outcome: the outcome's own fields, as plain JSON.
+- `parseHostPattern()`: Reads a host pattern: a host with an optional leading `*.` and an optional port.
+- `parseHttpMethod`: An HTTP method in upper case, or `undefined` when the value isn't one.
 - `parseKeyRing()`: Reads a key ring from JSON text such as a secret's value: `{"current":"2026-11","keys":{"2026-11":"<key>"}}`, where each key is base64url without padding.
 - `interface PendingCall`: The call a host is about to run, which a pending request must match before it runs.
 - `interface PendingFields`: The fields `signPending()` signs and stores, with the call's input in place of its hash.
@@ -136,8 +147,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface RunPlanOptions`: The options of `runPlan()`.
 - `class SafetyError`: Thrown for a mistake in how the safety package is called, and, as its subclass `BudgetExceeded`, for a model call refused under a USD cap.
 - `type SafetyErrorCode`: Why a `SafetyError` was thrown.
+- `interface SignedCapabilityLease`: A lease with its signature.
 - `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
 - `signerFromKeyStore()`: Loads the ring from `store` and returns `hmacSigner()` over it.
+- `signLease()`: Signs a lease with the signer's current key, and returns the record to store.
+- `interface SignLeaseOptions`: Where `signLease()` takes its lease id and time from.
 - `signPending()`: Signs a pending request for a tool call.
 - `interface SignPendingOptions`: Where `signPending()` takes its request id and time from.
 - `signPlan()`: Signs a plan approval.
@@ -146,6 +160,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface StateRead`: A value the plan was computed from: where to read it, and under which key.
 - `interface StateValue`: A value the plan read, with where it was read from.
 - `type StepClass`: How a step behaves if the plan fails.
+- `verifyLease()`: Checks a stored lease, failing closed: its signature must verify under a key the signer holds, the record must be well formed with no unknown field, and it must not have expired.
+- `interface VerifyLeaseOptions`: The options of `verifyLease()`.
 - `verifyPlanBeforeStep()`: Checks a plan approval before one of its steps runs, failing closed.
 - `interface VerifyPlanStepOptions`: The options of `verifyPlanBeforeStep()`.
 - `verifyResolution()`: Checks a resolution against its stored pending request before the call runs, failing closed.

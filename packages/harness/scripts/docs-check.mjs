@@ -18,6 +18,10 @@ export const CONFIG = {
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
     APPROVAL_DENIAL_FLOOD: "the code of a LockedAnswer",
+    USD: "a currency code",
+    YES: "a check's verdict",
+    revokeLease: "a LeaseStore method",
+    hasKey: "an ApprovalSigner method",
     InternalError: "an error code the protocol package exports",
     AWSCURRENT: "a Secrets Manager staging label",
     AWSPREVIOUS: "a Secrets Manager staging label",
