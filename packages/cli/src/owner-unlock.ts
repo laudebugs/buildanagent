@@ -4,9 +4,9 @@
  * `by` of its approvals. So each client gets a second connection, bound to the owner, that carries its unlocks and
  * nothing else.
  *
- * The client's messages are still handled in the order it sent them: while an unlock is on its way, everything behind it
- * waits in `client-order.ts`. An unlock never waits for the client. It is refused at once while a turn runs or another process holds
- * the session's lock, and it fails when either connection closes, so what waits always goes on.
+ * The client's messages are still handled in the order it sent them: while an unlock is on its way, everything behind
+ * it waits in `client-order.ts`. An unlock never waits for the client. It is refused at once while a turn runs or
+ * another process holds the session's lock, and it fails when either connection closes, so what waits always goes on.
  */
 import {
   type Connection,
@@ -16,7 +16,6 @@ import {
   RpcFailure,
 } from "@buildanagent/harness/server";
 import {
-  type ClientCommand,
   type ClientMessage,
   ErrorCodes,
   type Id,
@@ -24,10 +23,9 @@ import {
   type ServerMessage,
   type UnlockResult,
 } from "@buildanagent/protocol";
-import { clientOutput, commandPlaces, inClientsOrder } from "./client-order.js";
+import { askedRequests, clientOutput, commandPlaces, inClientsOrder, type UnlockCommand } from "./client-order.js";
 import { USER_ID } from "./host.js";
 
-type UnlockCommand = Extract<ClientCommand, { method: "approval/unlock" }>;
 type UnlockAnswer = { readonly result: UnlockResult } | { readonly error: RpcError };
 
 /** What the client reads when the owner's connection closed before it answered an unlock. */
@@ -47,18 +45,14 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
       const opened = new Set<string>();
       /** The owner's answers on their way to the client, by the id each one's stand-in was sent under. */
       const answers = new Map<Id, { readonly id: Id; readonly answer: UnlockAnswer }>();
-      /** The server's requests that the client has not answered yet, by id. */
-      const asked = new Set<Id>();
+      const asked = askedRequests();
       const places = commandPlaces();
       const output = clientOutput(send);
 
       const client = dispatcher.connect(
         (message) => {
-          if ("method" in message) {
-            if ("id" in message) asked.add(message.id);
-            else if (message.method === "$/cancelRequest") asked.delete(message.params.id);
-            return output.write(message);
-          }
+          asked.note(message);
+          if ("method" in message) return output.write(message);
           const session = openedSession(message);
           if (session !== undefined) opened.add(session);
           return output.write(ownersAnswer(message), places.releaseCommand);
@@ -83,7 +77,7 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
         return { jsonrpc: "2.0", id: swap.id, ...swap.answer };
       }
 
-      const isOwners = (message: ClientMessage): message is UnlockCommand =>
+      const isOwnersUnlock = (message: ClientMessage): message is UnlockCommand =>
         isUnlock(message) && opened.has(message.params?.session);
 
       /**
@@ -98,13 +92,7 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
         return { ...unlock, id };
       }
 
-      const receive = inClientsOrder({
-        client,
-        asked,
-        places,
-        output,
-        unlockOf: (message) => (isOwners(message) ? () => standInFor(message) : undefined),
-      });
+      const receive = inClientsOrder({ client, asked, places, output, isOwnersUnlock, standInFor });
       return {
         receive,
         // Closing the client's connection closes the owner's too.
