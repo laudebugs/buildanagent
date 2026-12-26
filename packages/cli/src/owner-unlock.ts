@@ -3,6 +3,10 @@
  * connection bound to an owner may unlock, but binding the client's own connection would also check and fill in the
  * `by` of its approvals. So each client gets a second connection, bound to the owner, that carries its unlocks and
  * nothing else.
+ *
+ * The client's messages are still handled in the order it sent them: while an unlock is on its way, everything behind it
+ * waits in `client-order.ts`. An unlock never waits for the client. It is refused at once while a turn runs or another process holds
+ * the session's lock, and it fails when either connection closes, so what waits always goes on.
  */
 import {
   type Connection,
@@ -20,6 +24,7 @@ import {
   type ServerMessage,
   type UnlockResult,
 } from "@buildanagent/protocol";
+import { clientOutput, commandPlaces, inClientsOrder } from "./client-order.js";
 import { USER_ID } from "./host.js";
 
 type UnlockCommand = Extract<ClientCommand, { method: "approval/unlock" }>;
@@ -42,17 +47,26 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
       const opened = new Set<string>();
       /** The owner's answers on their way to the client, by the id each one's stand-in was sent under. */
       const answers = new Map<Id, { readonly id: Id; readonly answer: UnlockAnswer }>();
+      /** The server's requests that the client has not answered yet, by id. */
+      const asked = new Set<Id>();
+      const places = commandPlaces();
+      const output = clientOutput(send);
 
       const client = dispatcher.connect(
         (message) => {
-          if ("method" in message) return send(message);
+          if ("method" in message) {
+            if ("id" in message) asked.add(message.id);
+            else if (message.method === "$/cancelRequest") asked.delete(message.params.id);
+            return output.write(message);
+          }
           const session = openedSession(message);
           if (session !== undefined) opened.add(session);
-          return send(ownersAnswer(message));
+          return output.write(ownersAnswer(message), places.releaseCommand);
         },
         {
           ...options,
           onClose() {
+            output.close();
             owner.close();
             options.onClose?.();
           },
@@ -84,26 +98,15 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
         return { ...unlock, id };
       }
 
-      /** While an unlock is on its way: settles once the client's connection has it and every message held behind it. */
-      let handedOn: Promise<void> | undefined;
-
+      const receive = inClientsOrder({
+        client,
+        asked,
+        places,
+        output,
+        unlockOf: (message) => (isOwners(message) ? () => standInFor(message) : undefined),
+      });
       return {
-        receive(message) {
-          // The harness may be waiting for an answer, so only commands and notifications keep behind an unlock.
-          if (!("method" in message)) return client.receive(message);
-          if (handedOn === undefined && !isOwners(message)) return client.receive(message);
-          let received: Promise<void> | undefined;
-          const handing = (handedOn ?? Promise.resolve()).then(async () => {
-            const next = isOwners(message) ? await standInFor(message) : message;
-            // Not awaited here: the next message waits until this one is handed on, not until it is answered.
-            received = client.receive(next);
-          });
-          handedOn = handing;
-          return handing.then(() => {
-            if (handedOn === handing) handedOn = undefined;
-            return received;
-          });
-        },
+        receive,
         // Closing the client's connection closes the owner's too.
         close: () => client.close(),
       } satisfies Connection;

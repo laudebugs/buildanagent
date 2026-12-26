@@ -29,6 +29,9 @@ export const SYSTEM_PROMPT = "You are a coding agent. Work in the user's project
 /** The user every session is stored under: the CLI serves the one person at the terminal. */
 export const USER_ID = "local";
 
+/** How many commands each connection may have unanswered, and how many events may wait for a slow client. */
+export const QUEUE_SIZE = 128;
+
 /** The policy version every approval the CLI asks for carries. */
 const POLICY_VERSION = "buildanagent-cli-1";
 
@@ -168,6 +171,7 @@ export async function openHost(options: HostOptions): Promise<Host> {
     ...files,
     approvals: lockout.approvals,
     serverName: "buildanagent",
+    queueSize: QUEUE_SIZE,
     ...(options.budgetUsd === undefined ? {} : { turn: { budgetUsd: options.budgetUsd } }),
   });
   const client = inProcessTransport(dispatcher);

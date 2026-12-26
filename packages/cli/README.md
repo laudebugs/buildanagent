@@ -115,6 +115,8 @@ buildanagent rpc --model anthropic:claude-sonnet-5-5 --allow-unlock
 
 Any program that holds the streams can then unlock a tool in the sessions it created or opened, so pass the flag only when you trust every one of them to act as you. The log records each unlock under `local`, the name the CLI gives the person at the terminal, and never a name the client sends. The flag grants nothing else, and the other commands ignore it.
 
+`rpc` handles what the client sends in order, so a command or an answer sent right behind an unlock takes effect after it. The commands that wait behind an unlock count towards the 128 a connection may have unanswered, and one more is refused, because the queue is full. Answers to the server's requests are never refused. Once 128 notifications wait behind an unlock, one more closes the connection.
+
 The [protocol README](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md) lists every method. The client sends `initialize`, then `session/create` or `session/open`, then `turn/start`, and waits for each response before it sends the next command. The server writes each command's response, the session's `event` notifications and one `turn/settled` per turn to standard output:
 
 ```text

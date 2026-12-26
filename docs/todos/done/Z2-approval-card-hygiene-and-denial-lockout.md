@@ -66,6 +66,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `packages/cli/src/lockout.ts` | (new) The CLI as owner, and its unlock |
 | `packages/cli/src/args.ts`, `commands/rpc.ts` | The `--allow-unlock` flag |
 | `packages/cli/src/owner-unlock.ts` | (new) The owner's connection behind `--allow-unlock` |
+| `packages/cli/src/client-order.ts` | (new) The order and the limits of what a client sends behind an unlock |
 | `packages/harness/test/session/approvals-lockout.test.ts` | (new) Tests verifying 3-denial lockout, reset on approve, and owner unlock |
 
 ## Steps
@@ -95,7 +96,8 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
 | `approval/unlock` over `rpc`, without and with `--allow-unlock` | Refused with `UnlockRefused`; unlocked, and logged under `local` |
 | `approval/unlock` over `rpc --allow-unlock` for a session the client never opened | Refused with `UnlockRefused` |
-| A command sent right behind an unlock over `rpc --allow-unlock` | It runs after the unlock |
+| A command, or an answer to a request, sent right behind an unlock over `rpc --allow-unlock` | It is handled after the unlock |
+| More than 128 unanswered commands, with those behind an unlock counted | The rest get `QueueFull`; 128 unread refusals close the connection at the next one |
 | The card of an approved call to a deferred tool changes | The person is asked with the new card |
 | A sticky answer whose own call got a result without running | It covers no later call |
 | One "no" to three identical calls in the CLI | One denial |
@@ -216,6 +218,10 @@ Everything the owner decided is built.
 57. When `confirm` asks, the other gates are not asked again. With several, they run in order and the first ask wins. A step with such a call runs its calls one at a time, and the log keeps the allowance's entry before the new request.
 58. Under `blockingApprovals()`, the message for a changed card says that the agent can call again to ask for a new approval. Other failed checks keep their text.
 59. When a gate's `confirm` throws, the call is denied, even under `onFailure: "continue"`.
+60. An allowance isn't reused when a crash cut its call off, when the call's result was purged, or when its tool asked a question that couldn't be signed. The person is asked again.
+61. A tool that refuses inside its own `execute` counts as having run, so its allowance can be reused.
+62. With `rpc --allow-unlock`, the client's answers to the harness's requests wait behind an unlock too, so everything is handled in the order the client sent it.
+63. The limit of 128 unanswered commands covers the commands held behind an unlock. One more gets `QueueFull`, and the rule that closes a connection for 128 unread refusals applies.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
