@@ -20,6 +20,7 @@ import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness
 import { hmacSigner, type Observer } from "@buildanagent/sdk";
 import { otelObserver } from "@buildanagent/sdk/otel";
 import { CliError } from "./errors.js";
+import { terminalLockout, type Unlocker } from "./lockout.js";
 import { type OtlpTracer, otlpTracer } from "./otlp.js";
 
 /** The system prompt every turn starts from. */
@@ -27,6 +28,9 @@ export const SYSTEM_PROMPT = "You are a coding agent. Work in the user's project
 
 /** The user every session is stored under: the CLI serves the one person at the terminal. */
 export const USER_ID = "local";
+
+/** How many commands each connection may have unanswered, and how many events may wait for a slow client. */
+export const QUEUE_SIZE = 128;
 
 /** The policy version every approval the CLI asks for carries. */
 const POLICY_VERSION = "buildanagent-cli-1";
@@ -69,6 +73,10 @@ export interface Host {
   readonly harness: Harness;
   readonly dispatcher: Dispatcher;
   readonly client: InProcessClient;
+  /** The tools a person denied too often, and the way to unlock them. */
+  readonly lockout: Unlocker;
+  /** Whether one answer may cover several calls of `tool`, as its `approvalReuse` says. */
+  allowsSharedAnswer(tool: string): boolean;
   readonly paths: StatePaths;
   /** Ends every turn, closes the client and sends any spans. */
   close(): Promise<void>;
@@ -151,13 +159,19 @@ export async function openHost(options: HostOptions): Promise<Host> {
     observers,
     ...(signer === undefined ? {} : { signer }),
   });
-  const dispatcher = createDispatcher({
-    harness,
+  const files = {
     store: jsonlStore({ dir: paths.sessions }),
     index: fileIndex({ dir: paths.sessions }),
     lock: fileLock({ dir: paths.locks }),
     userId: USER_ID,
+  };
+  const lockout = terminalLockout(harness, files);
+  const dispatcher = createDispatcher({
+    harness,
+    ...files,
+    approvals: lockout.approvals,
     serverName: "buildanagent",
+    queueSize: QUEUE_SIZE,
     ...(options.budgetUsd === undefined ? {} : { turn: { budgetUsd: options.budgetUsd } }),
   });
   const client = inProcessTransport(dispatcher);
@@ -165,6 +179,11 @@ export async function openHost(options: HostOptions): Promise<Host> {
     harness,
     dispatcher,
     client,
+    lockout,
+    allowsSharedAnswer(tool) {
+      const reuse = harness.registry.get(tool)?.approvalReuse ?? "both";
+      return reuse === "both" || reuse === "group";
+    },
     paths,
     async close() {
       await dispatcher.close();

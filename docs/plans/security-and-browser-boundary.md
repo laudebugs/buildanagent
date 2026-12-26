@@ -43,7 +43,7 @@ Every proposed Tier 3–4 action can run OS-sandboxed `check.ts` verifiers (`--p
 
 ### SB5. Closed canonical approval cards and 3-denial flood lockout (Accepted, ADR 0065)
 
-Approval cards reject Unicode bidi/control/padding glyphs, render only closed host-extracted fields (zero untrusted agent prose), and lock out a session/case after three consecutive denials (`APPROVAL_DENIAL_FLOOD`).
+Approval cards reject Unicode bidi, control and invisible characters and any extra space, allow joiners only where a script or a listed emoji needs them, and hold only closed host-extracted fields (zero untrusted agent prose). In an app that names its lockout owners, three denials in a row by a person lock that tool in the session: `createApprovals()` refuses every answer to its requests (`APPROVAL_DENIAL_FLOOD`) until an owner unlocks it, and a further request can still appear. The owner decided the spaces, joiners, emoji and per-tool lockout on 2026-12-24, and the need for owners on 2026-12-26.
 
 ### SB6. Live Say-Do gate, Ed25519 7-hop receipts, and adaptive Offense/Taste loops (Accepted, ADR 0065)
 
@@ -84,6 +84,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
 | `Z8` | Session observer wiring policy denials, Say-Do discrepancies, and AB10 attempts to Offense Board auto-revocation (`benchThreshold = 5`) and human denials to read-only `draft_approve` Taste Loop proposals | `Z1`, `Z3`, `Z7` | M |
+| `Z12` | Denial lockout for sandbox escalations, which `escalation()` answers outside `createApprovals()`'s lockout | `Z2` | S |
 
 ## 4. Dependency graph
 

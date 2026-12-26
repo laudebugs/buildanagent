@@ -19,6 +19,8 @@ export type WriteEntry = (origin: "harness" | "model" | "tool", body: Body) => P
 
 const READ_ONLY_TEXT = "The tool call was interrupted before a result was recorded.";
 
+const WRITE_REASON = "WRITE_INTERRUPTED";
+
 /** The result of a call that may have taken effect: `unknown`, to be checked before any retry. */
 function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isError" | "details"> {
   const rendered = renderOutcome(
@@ -26,7 +28,7 @@ function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isEr
       kind: "unknown",
       operation: tool,
       retry: "reconcile_first",
-      reason: "WRITE_INTERRUPTED",
+      reason: WRITE_REASON,
       currentState: "The call stopped before it recorded a result, so it may have taken effect.",
       next: "Check whether it took effect before you do anything else, and tell the user if you cannot.",
     }),
@@ -56,6 +58,14 @@ export function interruptedResult<H>(
     ...(mayHaveWritten ? interruptedWrite(name) : { content: [{ type: "text", text: READ_ONLY_TEXT }], isError: true }),
     trust: tool?.outputTrust ?? "untrusted",
   };
+}
+
+/** Whether a result is one that `interruptedResult()` gave, so the log can't say whether its call ran. */
+export function isInterruptedResult({ content, details }: Pick<ToolResultEntry, "content" | "details">): boolean {
+  const [first] = content;
+  if (first?.type === "text" && first.text === READ_ONLY_TEXT) return true;
+  const { outcome } = (details ?? {}) as { outcome?: { reason?: unknown } | null };
+  return outcome?.reason === WRITE_REASON;
 }
 
 /** Ends each assistant message that has blocks and no end, so its calls are part of the context. */

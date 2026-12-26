@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
+  ApprovalCard as ApprovalCardShape,
   ContentBlock as Content,
   SessionEntry as Entry,
   ModelContent as ModelPart,
@@ -59,6 +60,7 @@ const Id = z.union([z.number(), z.string()]).meta({ id: "Id" });
 const rpc = z.literal("2.0");
 
 const SignedPendingRequest = SignedPendingRequestShape.meta({ id: "SignedPendingRequest" });
+const ApprovalCard = ApprovalCardShape.meta({ id: "ApprovalCard" });
 const Resolution = ResolutionShape.meta({ id: "Resolution" });
 
 const command = <M extends string, P extends z.ZodRawShape>(method: M | M[], params: P, extra: z.ZodRawShape = {}) =>
@@ -88,6 +90,7 @@ const ClientCommand = z.union([
   command(["turn/steer", "turn/followUp"], { session: z.string(), input: Input }),
   command("turn/interrupt", { session: z.string(), reason: z.string().optional() }),
   command("approval/list", { session: z.string() }),
+  command("approval/unlock", { session: z.string(), caseId: z.string().min(1) }),
   command(["session/checkout", "session/fork"], { session: z.string(), entryId: z.string() }),
   z.strictObject({ jsonrpc: rpc, method: z.literal("$/cancelRequest"), params: z.strictObject({ id: Id }) }),
 ]);
@@ -106,7 +109,9 @@ const InitializeResult = z.strictObject({
   }),
   capabilities: z.array(z.string()),
   experimental: z.array(z.string()),
-  pending: z.array(z.strictObject({ session: z.string(), request: SignedPendingRequest })),
+  pending: z.array(
+    z.strictObject({ session: z.string(), request: SignedPendingRequest, card: ApprovalCard.optional() }),
+  ),
 });
 
 const SessionOpened = z.strictObject({ session: z.string(), head: z.string().nullable() });
@@ -122,7 +127,11 @@ const SessionList = z.strictObject({
   nextCursor: z.string().optional(),
 });
 const InterruptResult = z.strictObject({ interrupted: z.boolean() });
-const ApprovalList = z.strictObject({ pending: z.array(SignedPendingRequest) });
+const ApprovalList = z.strictObject({
+  pending: z.array(SignedPendingRequest),
+  pendingCards: z.record(z.string(), ApprovalCard).optional(),
+});
+const UnlockResult = z.strictObject({ unlocked: z.string() });
 const BranchResult = z.strictObject({ session: z.string(), head: z.string() });
 
 const ClientResult = z.union([
@@ -132,6 +141,7 @@ const ClientResult = z.union([
   Disposition,
   InterruptResult,
   ApprovalList,
+  UnlockResult,
   BranchResult,
 ]);
 
@@ -158,6 +168,7 @@ const ServerRequest = z.union([
     params: z.strictObject({
       session: z.string(),
       request: SignedPendingRequest,
+      card: ApprovalCard.optional(),
       group: z.array(z.string()).optional(),
     }),
   }),
@@ -182,6 +193,7 @@ const HarnessEvent = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("completion_check"), entry: SessionEntry }),
   z.strictObject({ type: z.literal("events_dropped"), count: z.number().int().min(1) }),
   z.strictObject({ type: z.literal("answer_refused"), requestId: z.string(), error: RpcError }),
+  z.strictObject({ type: z.literal("denial_lockout"), caseId: z.string(), requestIds: z.array(z.string()) }),
 ]);
 
 const AgentEvent = z.looseObject({

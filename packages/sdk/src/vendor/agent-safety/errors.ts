@@ -8,23 +8,29 @@
 /**
  * Why a `SafetyError` was thrown. `invalid_outcome`: a write outcome breaks a rule. `invalid_input`: a tool input has
  * no canonical JSON form, or a tool's context fails its `contextSchema`. `invalid_key_ring`: a signer's keys or key ids
- * can't be used. `invalid_pending`: the fields of a pending request can't be signed. `invalid_byok_config`: a model
- * provider's key or base URL is empty, malformed or points at a gateway that may bill another credential.
- * `egress_refused`: a model request would leave for another host or carry another credential. `default_provider`: code
- * resolved a string model id, or another default provider is set, so a call could reach a gateway nobody configured.
- * `invalid_plan`: a plan's steps, state reads or expiry can't be signed or shown, such as a plan whose steps are out of
- * order. `invalid_lease`: a capability lease's fields can't be signed, such as a scope that names no host.
- * `invalid_effect`: a guarded write's scope, business key or options break a rule. `invalid_budget`: a cost guard's cap
- * is not a finite number of dollars, 0 or more. `budget_exceeded`: a model call was refused before it was sent, because
- * what the run or session has spent plus the call's projected cost would pass its USD cap. `unknown_price`: a model
- * call was refused before it was sent, because the model has no catalog price, an earlier call reported no usage or the
- * request holds a file with no known size, so the cap can't be checked.
+ * can't be used. `invalid_pending`: the fields of a pending request can't be signed. `invalid_card`: an approval card
+ * lacks a required field, or has a key or a value its closed form doesn't allow, such as text that is too long.
+ * `unsafe_card_text`: a card's text holds a character that can hide or reorder what a person reads.
+ * `unsafe_card_padding`: a card's text starts or ends with a space or holds two in a row, which can push the real
+ * amount out of sight. `invalid_byok_config`: a model provider's key or base URL is empty, malformed or points at a
+ * gateway that may bill another credential. `egress_refused`: a model request would leave for another host or carry
+ * another credential. `default_provider`: code resolved a string model id, or another default provider is set, so a
+ * call could reach a gateway nobody configured. `invalid_plan`: a plan's steps, state reads or expiry can't be signed
+ * or shown, such as a plan whose steps are out of order. `invalid_lease`: a capability lease's fields can't be signed,
+ * such as a scope that names no host. `invalid_effect`: a guarded write's scope, business key or options break a rule.
+ * `invalid_budget`: a cost guard's cap is not a finite number of dollars, 0 or more. `budget_exceeded`: a model call
+ * was refused before it was sent, because what the run or session has spent plus the call's projected cost would pass
+ * its USD cap. `unknown_price`: a model call was refused before it was sent, because the model has no catalog price, an
+ * earlier call reported no usage or the request holds a file with no known size, so the cap can't be checked.
  */
 export type SafetyErrorCode =
   | "invalid_outcome"
   | "invalid_input"
   | "invalid_key_ring"
   | "invalid_pending"
+  | "invalid_card"
+  | "unsafe_card_text"
+  | "unsafe_card_padding"
   | "invalid_plan"
   | "invalid_lease"
   | "invalid_byok_config"

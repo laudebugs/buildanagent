@@ -21,17 +21,27 @@ interface Group {
  * would let two commands that run differently but read alike share one answer, so only identical calls group.
  */
 function groupKey(request: SignedPendingRequest, input: unknown): string {
-  return `${request.tool}\u0000${JSON.stringify(input) ?? request.inputHash}`;
+  return `${request.tool}\u0000${request.cardHash ?? ""}\u0000${JSON.stringify(input) ?? request.inputHash}`;
 }
 
-/** The approvals grouped by tool and input, in the order they were asked; each clarification stands alone. */
-export function groupRequests(requests: readonly PersonRequest[], inputs: ReadonlyMap<string, unknown>): Group[] {
+/** Whether one answer may cover several calls of this tool, as the tool's `approvalReuse` says. */
+export type AllowsSharedAnswer = (tool: string) => boolean;
+
+/**
+ * The approvals grouped by tool, input and approval card, in the order they were asked. Each clarification stands
+ * alone, and so does each call of a tool that needs an answer of its own for every call.
+ */
+export function groupRequests(
+  requests: readonly PersonRequest[],
+  inputs: ReadonlyMap<string, unknown>,
+  allowsSharedAnswer: AllowsSharedAnswer = () => true,
+): Group[] {
   const groups = new Map<string, Group>();
   for (const request of requests) {
     const signed = request.params.request;
     const input = inputs.get(signed.id);
     const key =
-      request.method === "clarification/request" || !inputs.has(signed.id)
+      request.method === "clarification/request" || !inputs.has(signed.id) || !allowsSharedAnswer(signed.tool)
         ? `request\u0000${signed.id}`
         : groupKey(signed, input);
     const group = groups.get(key);
@@ -73,16 +83,28 @@ function describe(group: Group): string {
   return `${who}${reason}\n${shown.map((line) => `    ${line}\n`).join("")}`;
 }
 
-/** Reads `y` or `n` until the person gives one, or `undefined` once input ends. */
-async function readDecision(io: CliIo): Promise<"allow" | "deny" | undefined> {
+/** Asks `question` until the person answers `y` or `n`, or returns `undefined` once input ends. */
+async function readYesOrNo(io: CliIo, question: string): Promise<"yes" | "no" | undefined> {
   for (;;) {
-    io.error("Allow? [y/n] ");
+    io.error(`${question} [y/n] `);
     const line = await io.readLine();
     if (line === undefined) return undefined;
     const word = line.trim().toLowerCase();
-    if (word === "y" || word === "yes") return "allow";
-    if (word === "n" || word === "no") return "deny";
+    if (word === "y" || word === "yes") return "yes";
+    if (word === "n" || word === "no") return "no";
   }
+}
+
+/**
+ * Tells the person that a tool is locked, because they denied it too many times in a row, and asks whether to unlock
+ * it. Input that ends unlocks nothing.
+ */
+export async function askToUnlock(io: CliIo, caseId: string): Promise<boolean> {
+  io.error(
+    `${visible(caseId)} is locked: you denied it too many times in a row, so your last answer was not used.\n` +
+      "    Its request waits until you unlock it.\n",
+  );
+  return (await readYesOrNo(io, "Unlock?")) === "yes";
 }
 
 async function askClarification(io: CliIo, watch: SessionWatch, request: PersonRequest): Promise<boolean> {
@@ -93,7 +115,7 @@ async function askClarification(io: CliIo, watch: SessionWatch, request: PersonR
     const line = await io.readLine();
     if (line === undefined) return false;
     if (line.trim() === "") continue;
-    watch.answer(request, { requestId: request.params.request.id, answer: line });
+    watch.answer([request], { answer: line });
     return true;
   }
 }
@@ -102,19 +124,21 @@ async function askClarification(io: CliIo, watch: SessionWatch, request: PersonR
  * Asks about every request waiting on `watch`, group by group, and sends each answer. Resolves `false` when input
  * ends first, leaving the unanswered requests waiting in the log for `resume`.
  */
-export async function askPerson(io: CliIo, watch: SessionWatch): Promise<boolean> {
-  for (const group of groupRequests([...watch.asked.values()], watch.inputs)) {
+export async function askPerson(
+  io: CliIo,
+  watch: SessionWatch,
+  allowsSharedAnswer: AllowsSharedAnswer,
+): Promise<boolean> {
+  for (const group of groupRequests([...watch.asked.values()], watch.inputs, allowsSharedAnswer)) {
     const [first] = group.requests;
     if (first?.method === "clarification/request") {
       if (!(await askClarification(io, watch, first))) return false;
       continue;
     }
     io.error(describe(group));
-    const decision = await readDecision(io);
-    if (decision === undefined) return false;
-    for (const request of group.requests) {
-      watch.answer(request, { requestId: request.params.request.id, decision });
-    }
+    const answer = await readYesOrNo(io, "Allow?");
+    if (answer === undefined) return false;
+    watch.answer(group.requests, { decision: answer === "yes" ? "allow" : "deny" });
   }
   return true;
 }

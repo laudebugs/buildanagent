@@ -8,8 +8,10 @@ import { effectKey, renderOutcome, writeOutcome } from "@buildanagent/agent-safe
 import type { ContentBlock } from "@buildanagent/gateway";
 import type { CodeCallEntry, Origin, SessionEntry } from "@buildanagent/protocol";
 import {
+  type CanonicalApprovalCard,
   canonicalInputHash,
   createPendingRequest,
+  type RejectionCause,
   type Resolution,
   type ToolContext,
   type ToolResult,
@@ -20,6 +22,7 @@ import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
 import type { Decision, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
+import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
@@ -157,6 +160,8 @@ async function settleCodeCalls<H>(path: readonly SessionEntry[], harness: Harnes
 const NOT_RUN_EARLY = "The code call stopped before it could run or ask anyone, so it never ran.";
 const NOT_RUN_ANSWERED = "The code call stopped after its answer was written and before it could run, so it never ran.";
 
+const CARD_FAILED = "The call was denied, because its approval card could not be built. Nobody was asked.";
+
 const notRun = (text: string) => ({
   content: [{ type: "text" as const, text }],
   isError: true,
@@ -184,13 +189,14 @@ async function checkCompensation<H>(
   }
 }
 
-/** Writes an error result for a call that does not run, and returns the denial. */
-async function deny(io: Io, call: CodeCallEntry, reason: string): Promise<CodeCallResult> {
+/** Writes an error result for a call that does not run, and returns the denial. Only the entry holds `error`'s text. */
+async function deny(io: Io, call: CodeCallEntry, reason: string, error?: unknown): Promise<CodeCallResult> {
   const entry = await io.write("harness", {
     type: "tool_result",
     callId: call.callId,
     tool: call.tool,
     ...notRun(reason),
+    ...(error === undefined ? {} : { details: { error: describe(error) } }),
   });
   return { status: "denied", callId: call.callId, reason, entryId: entry.id };
 }
@@ -312,7 +318,19 @@ async function runTool<H>(
   return { status: "done", callId: call.callId, result, entryId: entry.id, effectKey: options.effectKey };
 }
 
-/** Signs the request for a call the pipeline asks about, and writes it before anyone can hear of it. */
+/** The card of a code call as it stands now, or `undefined` when the harness builds none for it. */
+async function cardOf<H>(
+  { approvalCard }: Harness<H>,
+  { tool, input }: CodeCallEntry,
+  hostContext: H | undefined,
+): Promise<CanonicalApprovalCard | undefined> {
+  return approvalCard === undefined ? undefined : buildCard(approvalCard, { tool, input, hostContext });
+}
+
+/**
+ * Signs the request for a call the pipeline asks about, and writes it before anyone can hear of it. A call whose card
+ * can't be built is denied instead.
+ */
 async function ask<H>(
   harness: Harness<H>,
   io: Io,
@@ -320,6 +338,13 @@ async function ask<H>(
   decision: { reason: string; policyVersion: string | undefined; hostContext: H | undefined; effectKey: string },
 ): Promise<CodeCallResult> {
   const { reason, policyVersion, hostContext } = decision;
+  let card: CanonicalApprovalCard | undefined;
+  try {
+    card = await cardOf(harness, call, hostContext);
+  } catch (error) {
+    return deny(io, call, CARD_FAILED, error);
+  }
+  const bound = card === undefined ? {} : { card };
   const pending = await createPendingRequest(
     {
       kind: "approval",
@@ -329,12 +354,13 @@ async function ask<H>(
       ...(policyVersion === undefined ? {} : { policyVersion }),
       ...(reason === "" ? {} : { reason }),
       ...(hostContext === undefined ? {} : { app: hostContext }),
+      ...bound,
     },
     // checkHarness() refused a harness without a signer before anything was written.
     harness.signer as NonNullable<Harness<H>["signer"]>,
     { generateId: io.newId, now: () => new Date(io.clock.now()) },
   );
-  await io.write("harness", { type: "approval_requested", request: pending, input: call.input });
+  await io.write("harness", { type: "approval_requested", request: pending, input: call.input, ...bound });
   return { status: "awaiting_approval", callId: call.callId, pending, effectKey: decision.effectKey };
 }
 
@@ -383,7 +409,16 @@ async function invokeQueued<H>(harness: Harness<H>, session: Session, call: Code
   if (decision.decision === "deny") return deny(io, entry, decision.reason);
   const run = { ...call, effectKey: key };
   if (decision.decision === "allow") return runTool(harness, io, tool, entry, run);
-  const covered = await findSticky(await session.path(), { ...entry, policyVersion }, harness.registry);
+  const covered = await findSticky(
+    await session.path(),
+    {
+      tool: entry.tool,
+      input: entry.input,
+      policyVersion,
+      cardHash: () => currentCardHash(harness, { tool: entry.tool, input: entry.input, hostContext: call.hostContext }),
+    },
+    harness.registry,
+  );
   if (covered === undefined) {
     return ask(harness, io, entry, {
       reason: decision.reason,
@@ -399,8 +434,8 @@ async function invokeQueued<H>(harness: Harness<H>, session: Session, call: Code
 /**
  * Checks a resolution against the waiting call's signed request before anything is written: the signature under a key
  * the signer holds, the host context the request binds, the call and tool, and the input, which must hash to the signed
- * hash in the `code_call` entry, in the `approval_requested` entry and in the request alike. Throws `approval_refused`
- * with the cause, which names no key, signature or input.
+ * hash in the `code_call` entry, in the `approval_requested` entry and in the request alike. The card the entry holds
+ * must be the signed one too. Throws `approval_refused` with the cause, which names no key, signature or input.
  */
 export async function checkCodeCallRequest<H>(
   harness: Harness<H>,
@@ -408,19 +443,55 @@ export async function checkCodeCallRequest<H>(
   resolution: Resolution,
   hostContext: H | undefined,
 ): Promise<void> {
-  const { call, request, input } = waiting;
+  const { call, input, card } = waiting;
+  const cause = (await rejectionOf(harness, waiting, resolution, hostContext, card)) ?? (await inputCause(call, input));
+  if (cause !== undefined) throw refused(call, cause);
+}
+
+/**
+ * Builds an approved code call's card again and checks the approval against it, so a call that has changed since the
+ * person saw it does not run. `resolution` is the answer the quorum settled on; any but an allow runs nothing, so it
+ * needs no check. Throws `approval_refused` with the cause `card_mismatch`.
+ */
+export async function checkCurrentCard<H>(
+  harness: Harness<H>,
+  waiting: WaitingCodeCall,
+  resolution: Resolution | undefined,
+  hostContext: H | undefined,
+): Promise<void> {
+  if (resolution === undefined || !("decision" in resolution) || resolution.decision !== "allow") return;
+  let current: CanonicalApprovalCard | undefined;
+  try {
+    current = await cardOf(harness, waiting.call, hostContext);
+  } catch (error) {
+    throw refused(waiting.call, "card_mismatch", error);
+  }
+  const cause = await rejectionOf(harness, waiting, resolution, hostContext, current);
+  if (cause !== undefined) throw refused(waiting.call, cause);
+}
+
+const refused = (call: CodeCallEntry, why: string, cause?: unknown) =>
+  new HarnessError(
+    "approval_refused",
+    `the request for code call ${call.callId} failed its check (${why}), so nothing ran and nothing was written`,
+    cause === undefined ? {} : { cause },
+  );
+
+/** Why `verifyResolution()` refuses the answer to a waiting code call when it is shown `card`, or `undefined`. */
+async function rejectionOf<H>(
+  harness: Harness<H>,
+  { call, request }: WaitingCodeCall,
+  resolution: Resolution,
+  hostContext: H | undefined,
+  card: CanonicalApprovalCard | undefined,
+): Promise<RejectionCause | undefined> {
   const check = await verifyResolution(request, resolution, {
     signer: harness.signer as NonNullable<Harness<H>["signer"]>,
     call: { callId: call.callId, tool: call.tool, input: call.input },
     ...(hostContext === undefined ? {} : { app: hostContext }),
+    ...(card === undefined ? {} : { card }),
   });
-  const cause = check.ok ? await inputCause(call, input) : check.cause;
-  if (cause !== undefined) {
-    throw new HarnessError(
-      "approval_refused",
-      `the request for code call ${call.callId} failed its check (${cause}), so nothing ran and nothing was written`,
-    );
-  }
+  return check.ok ? undefined : check.cause;
 }
 
 /** `input_changed` unless the recorded input and the input shown to the approver both hash to the recorded hash. */

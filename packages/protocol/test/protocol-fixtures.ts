@@ -20,11 +20,23 @@ export const PENDING = {
   inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   policyVersion: "p1",
   appHash: "bWFj",
+  cardHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   reason: "Escalating a ticket tells the customer.",
   keyId: "k1",
   signature: "c2lnbmF0dXJl",
   createdAt: "2026-11-22T03:00:00.000Z",
 } satisfies SignedPendingRequest;
+
+const CARD = {
+  action: "refund",
+  merchantOrTarget: "Example Shop",
+  amount: "49.90",
+  currency: "EUR",
+  targetUrl: "https://shop.example/refund",
+  codedTargetUrl: "https://shop.example/refund",
+  artifactSha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  stateFingerprint: "order-1-v3",
+};
 
 const INPUT = [{ type: "text", text: "Triage ticket 4471." }] as const;
 
@@ -72,6 +84,7 @@ export const COMMANDS = [
   },
   { jsonrpc: "2.0", id: 9, method: "turn/interrupt", params: { session: "s1", reason: "the person cut in" } },
   { jsonrpc: "2.0", id: 10, method: "approval/list", params: { session: "s1" } },
+  { jsonrpc: "2.0", id: 14, method: "approval/unlock", params: { session: "s1", caseId: "refund" } },
   { jsonrpc: "2.0", id: 11, method: "session/checkout", params: { session: "s1", entryId: "e3" } },
   { jsonrpc: "2.0", id: 12, method: "session/fork", params: { session: "s1", entryId: "e3" } },
   { jsonrpc: "2.0", method: "$/cancelRequest", params: { id: 5 } },
@@ -83,7 +96,7 @@ export const RESULTS = {
     serverInfo: { name: "buildanagent", version: "0.1.0", sdkVersion: "0.1.0-alpha.24", specVersion: "v1" },
     capabilities: ["steering_v1", "toolSearch"],
     experimental: ["session/checkout", "session/fork"],
-    pending: [{ session: "s1", request: PENDING }],
+    pending: [{ session: "s1", request: PENDING, card: CARD }],
   },
   "session/create": { session: "s1", head: null },
   "session/open": { session: "s1", head: "e5" },
@@ -97,7 +110,8 @@ export const RESULTS = {
   "turn/steer": { accepted: false, reason: "busy" },
   "turn/followUp": { accepted: false, reason: "locked" },
   "turn/interrupt": { interrupted: true },
-  "approval/list": { pending: [PENDING] },
+  "approval/list": { pending: [PENDING], pendingCards: { [PENDING.id]: CARD } },
+  "approval/unlock": { unlocked: "refund" },
   "session/checkout": { session: "s1", head: "e3" },
   "session/fork": { session: "s2", head: "e3" },
 } as const satisfies ClientResultMap;
@@ -107,7 +121,7 @@ export const SERVER_RESULTS = {
   "approval/request": {
     resolutions: [
       { requestId: "req-1", decision: "allow", by: "ada" },
-      { requestId: "req-3", decision: "deny", reason: "Not for this customer." },
+      { requestId: "req-3", decision: "allow", by: "ada" },
     ],
   },
   "clarification/request": { resolutions: [{ requestId: "req-2", answer: "Customer 88." }] },
@@ -120,7 +134,7 @@ export const SERVER_REQUESTS = [
     jsonrpc: "2.0",
     id: "sr-2",
     method: "approval/request",
-    params: { session: "s1", request: PENDING, group: ["req-1", "req-3"] },
+    params: { session: "s1", request: PENDING, card: CARD, group: ["req-1", "req-3"] },
   },
   {
     jsonrpc: "2.0",
@@ -142,6 +156,7 @@ export const HARNESS_EVENTS = [
   { type: "context_fill", tokens: 90_000, budget: 150_000 },
   { type: "events_dropped", count: 40 },
   { type: "answer_refused", requestId: "req-1", error: { code: -32004, message: "the answer names another user" } },
+  { type: "denial_lockout", caseId: "refund", requestIds: ["req-1", "req-3"] },
   { type: "completion_check", entry: ENTRIES.find((entry) => entry.type === "completion_check") ?? ENTRIES[0] },
 ] as const satisfies readonly HarnessEvent[];
 

@@ -7,7 +7,15 @@
  * @module @buildanagent/harness/server
  */
 export { createHarness } from "../create-harness.js";
-export type { CodeCall, CodeCallResult, Harness, HarnessEnv, HarnessOptions } from "../harness.js";
+export type {
+  ApprovalCardFunction,
+  CardCall,
+  CodeCall,
+  CodeCallResult,
+  Harness,
+  HarnessEnv,
+  HarnessOptions,
+} from "../harness.js";
 export {
   type Connection,
   type ConnectionIdentity,

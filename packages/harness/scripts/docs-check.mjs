@@ -17,6 +17,7 @@ export const CONFIG = {
   blocksFromExamples: true,
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
+    APPROVAL_DENIAL_FLOOD: "the code of a LockedAnswer",
     USD: "a currency code",
     YES: "a check's verdict",
     revokeLease: "a LeaseStore method",
@@ -111,6 +112,8 @@ export const CONFIG = {
     PERL: "an environment variable prefix",
     RUBY: "an environment variable prefix",
     NotOptedIn: "an ErrorCodes code of the protocol",
+    SessionLocked: "an ErrorCodes code of the protocol",
+    UnlockRefused: "an ErrorCodes code of the protocol",
     PASSWORD: "part of a credential-like variable name",
     PAT: "part of a credential-like variable name",
     PATH: "an environment variable",

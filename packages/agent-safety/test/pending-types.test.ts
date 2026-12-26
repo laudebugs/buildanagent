@@ -19,6 +19,7 @@ interface SpecSignedPendingRequest {
   inputHash: string;
   policyVersion?: string;
   appHash?: string;
+  cardHash?: string;
   question?: string;
   reason?: string;
   keyId: string;

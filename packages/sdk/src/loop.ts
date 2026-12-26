@@ -27,6 +27,7 @@ import {
   type Usage,
   type WireTool,
 } from "@buildanagent/gateway";
+import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
@@ -35,12 +36,19 @@ import { HookFailure, HookRunner } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
 import type { ProgressCheck } from "./progress.js";
 import type { RunError, RunResult } from "./result.js";
-import { judgeOpenCalls, type ResumeSetup, type Verdict } from "./resume.js";
+import { judgeOpenCalls, type ResumeSetup, storedFor, type Verdict } from "./resume.js";
 import type { SteeringQueue } from "./steering.js";
 import type { Clock } from "./testing/determinism.js";
 import { toWireTool } from "./tools/define.js";
-import { type AnyTool, type PipelineContext, runToolCalls, type ToolCallResult } from "./tools/pipeline.js";
+import {
+  type AnyTool,
+  type PausedCall,
+  type PipelineContext,
+  runToolCalls,
+  type ToolCallResult,
+} from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 import type { ApprovalSigner } from "./vendor/agent-safety/signer.js";
 
@@ -91,6 +99,8 @@ export interface LoopSetup {
   readonly steering: SteeringQueue;
   readonly signal: AbortSignal;
   readonly clock: Clock;
+  /** Builds the card each approval request is bound to, or `undefined` for requests without one. */
+  readonly approvalCard?: ApprovalCardBuilder;
   /** Signs the pending request of each call a gate asks about (D5). */
   readonly signer: ApprovalSigner;
   /** Makes each pending request's id. */
@@ -126,6 +136,7 @@ type Outcome =
       readonly stopReason: "awaiting_approval" | "clarification_requested";
       readonly pending: readonly SignedPendingRequest[];
       readonly pendingInputs: Readonly<Record<string, unknown>>;
+      readonly pendingCards: Readonly<Record<string, CanonicalApprovalCard>>;
     };
 
 /** What changes while a run goes on. */
@@ -156,6 +167,8 @@ class LoopState {
    * `idGenerator` and `"__proto__"` must be stored as a key like any other.
    */
   readonly pendingInputs: Record<string, unknown> = Object.create(null);
+  /** The card each pending request is bound to, by request id, for the requests that have one. */
+  readonly pendingCards: Record<string, CanonicalApprovalCard> = Object.create(null);
 
   constructor(setup: LoopSetup, emit: Emit, drain: Drain) {
     this.setup = setup;
@@ -173,6 +186,7 @@ class LoopState {
       send: (body) => this.send(body),
       signer: setup.signer,
       app: setup.app,
+      approvalCard: setup.approvalCard,
       nextId: setup.nextId,
     });
   }
@@ -249,10 +263,8 @@ interface Request {
   readonly active: readonly AnyTool[];
 }
 
-/** The tools a request sends unless `beforeModelCall` names others: the ones whose exposure is `direct`. */
-function directTools(tools: readonly AnyTool[]): AnyTool[] {
-  return tools.filter((tool) => (tool.exposure ?? "direct") === "direct");
-}
+/** Whether a request sends the tool unless `beforeModelCall` names others: its exposure is `direct`. */
+const isDirect = (tool: AnyTool): boolean => (tool.exposure ?? "direct") === "direct";
 
 /** The tools `names` picks, in definition order whatever order `names` is in. */
 function toolsNamed(tools: readonly AnyTool[], names: readonly string[]): AnyTool[] {
@@ -290,7 +302,7 @@ async function buildRequest(state: LoopState): Promise<Request | { readonly stop
     model: model.ref,
     lastUsage: state.lastUsage,
   });
-  const active = directTools(tools);
+  const active = tools.filter(isDirect);
   const context = { system, messages: [...(view ?? state.messages)], tools: state.wireOf(active) };
   const request: Request = { model, context, options: modelOptions, active };
   const patch = await state.hooks.beforeModelCall({ context, options: modelOptions });
@@ -502,11 +514,30 @@ function recordResult(state: LoopState, entry: ToolCallResult): void {
   state.send({ type: "tool_call_end", callId: entry.call.callId, result: entry.result, ...ranWith });
 }
 
-/** Holds a signed request for a person: in the run's pending list, by id in its inputs, and as `approval_request`. */
-function holdPause(state: LoopState, request: SignedPendingRequest, input: unknown): void {
+/** A signed request that waits for a person, the input it signs, and the card it is bound to if it has one. */
+type Held = Pick<PausedCall, "request" | "input" | "card">;
+
+/** Keeps a request in the run's pending list, with its input and its card by id. */
+function keepPending(state: LoopState, { request, input, card }: Held): void {
   state.pending.push(request);
   state.pendingInputs[request.id] = input;
-  state.send({ type: "approval_request", request, input });
+  if (card !== undefined) state.pendingCards[request.id] = card;
+}
+
+/** Holds a newly signed request for a person: it is kept pending, and `approval_request` announces it. */
+function holdPause(state: LoopState, held: Held): void {
+  keepPending(state, held);
+  const { request, input, card } = held;
+  state.send({ type: "approval_request", request, input, ...(card === undefined ? {} : { card }) });
+}
+
+/** The requests that wait as a context holds them. `pendingCards` is left out when none has a card. */
+function pendingFields({ pending, pendingInputs, pendingCards }: Extract<Outcome, { pending: unknown }> | LoopState) {
+  return {
+    pending: [...pending],
+    pendingInputs: { ...pendingInputs },
+    ...(Object.keys(pendingCards).length === 0 ? {} : { pendingCards: { ...pendingCards } }),
+  };
 }
 
 /** True for a result that asks the user a question, which pauses its call instead of reaching the model. */
@@ -527,7 +558,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
     onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
-    onPause: ({ request, input }) => holdPause(state, request, input),
+    onPause: (paused) => holdPause(state, paused),
     onResult: (entry) => {
       if (asksUser(entry.result)) asks.push(entry);
       else recordResult(state, entry);
@@ -550,7 +581,7 @@ async function askUser(
     const question = entry.result.pause?.question;
     const outcome = await state.hooks.clarify(entry.call, entry.ranWith, question as string);
     if ("paused" in outcome) {
-      holdPause(state, outcome.paused, outcome.input);
+      holdPause(state, { request: outcome.paused, input: outcome.input });
     } else if ("blocked" in outcome) {
       const blocked = { call: entry.call, result: outcome.blocked };
       recordResult(state, blocked);
@@ -582,6 +613,7 @@ function pausedOutcome(state: LoopState, message: AssistantMessage): Outcome {
     stopReason: approval ? "awaiting_approval" : "clarification_requested",
     pending,
     pendingInputs: { ...state.pendingInputs },
+    pendingCards: { ...state.pendingCards },
   };
 }
 
@@ -750,9 +782,9 @@ function closeAborted(state: LoopState): void {
 function resultOf(state: LoopState, outcome: Outcome): RunResult {
   const pending =
     outcome.stopReason === "awaiting_approval" || outcome.stopReason === "clarification_requested"
-      ? { pending: [...outcome.pending], pendingInputs: { ...outcome.pendingInputs } }
+      ? pendingFields(outcome)
       : state.pending.length > 0 && outcome.stopReason === "error"
-        ? { pending: [...state.pending], pendingInputs: { ...state.pendingInputs } }
+        ? pendingFields(state)
         : {};
   const base = {
     messages: state.added,
@@ -824,22 +856,77 @@ async function resume(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
 }
 
 /**
+ * Keeps the requests of a refused resume waiting, with their inputs and cards in the result's context, so the right
+ * caller can resume it. Nothing was signed or answered.
+ */
+function keepRefused(state: LoopState, setup: ResumeSetup): void {
+  for (const { request } of setup.open) {
+    const card = storedFor(setup.cards, request.id);
+    keepPending(state, {
+      request,
+      input: storedFor(setup.inputs, request.id),
+      ...(card === undefined ? {} : { card }),
+    });
+  }
+}
+
+/** What `runApproved()` returns: the results of the calls that ran, and the call ids of those it held. */
+interface ApprovedRun {
+  readonly ran: readonly ToolCallResult[];
+  readonly held: ReadonlySet<string>;
+}
+
+const NONE_APPROVED: ApprovedRun = { ran: [], held: new Set() };
+
+/** Runs the approved calls of a resume, and holds each one whose card had changed by the time it was its turn. */
+async function runApproved(
+  state: LoopState,
+  message: AssistantMessage,
+  approved: readonly Extract<Verdict, { kind: "run" }>[],
+  asks: ToolCallResult[],
+): Promise<ApprovedRun> {
+  const held = new Set<string>();
+  const { after } = state.hooks.pipelineHooks();
+  const verdictOf = new Map(approved.map((verdict) => [verdict.call.callId, verdict]));
+  const ctx: PipelineContext = {
+    ...pipelineOf(state, asks),
+    approved: true,
+    beforeRunOf: ({ callId }) => {
+      const verdict = verdictOf.get(callId);
+      const cardCause = verdict?.cardCause;
+      if (verdict === undefined || cardCause === undefined) return undefined;
+      return async () => {
+        const cause = await cardCause();
+        if (cause === undefined) return undefined;
+        state.send({ type: "resolution_rejected", requestId: verdict.requestId, callId, cause });
+        held.add(callId);
+        return "held";
+      };
+    },
+    ...(after === undefined ? {} : { after }),
+  };
+  // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
+  const batch = batchOf(
+    message,
+    approved.map((verdict) => verdict.call),
+  );
+  const results = await runToolCalls(batch, state.setup.tools, ctx);
+  return { ran: asks.length > 0 ? await askUser(state, results, asks) : results, held };
+}
+
+/**
  * Verified answers and denials reach the model as results; verified approvals run, without the gate, with the input
  * their requests sign; requests that still wait stay pending; and calls whose checks failed ask again, through the
- * gate but never running.
+ * gate but never running. An approved call's card is built again just before that call runs, and a call whose card has
+ * changed asks again too, while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
-  const { signer, app } = state.setup;
+  const { signer, app, approvalCard } = state.setup;
   state.hooks.reserveRequestIds(setup.open.map((entry) => entry.request.id));
-  const judged = await judgeOpenCalls(setup, { signer, app, send: (body) => state.send(body) });
+  const judged = await judgeOpenCalls(setup, { signer, app, approvalCard, send: (body) => state.send(body) });
   // A refusal ends the run as an error result, so observers still see run_end, before any approved call runs.
   if ("refused" in judged) {
-    // The refused calls still wait, so the result's context keeps their requests and inputs, and the right caller can
-    // resume it. Nothing was signed or answered.
-    for (const { request } of setup.open) {
-      state.pending.push(request);
-      state.pendingInputs[request.id] = setup.inputs[request.id];
-    }
+    keepRefused(state, setup);
     return { stopReason: "error", error: judged.refused };
   }
   const verdicts = judged;
@@ -852,25 +939,22 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const asks: ToolCallResult[] = [];
   const { message } = setup;
   if (message === undefined) return undefined;
-  const run = of("run").map((verdict) => verdict.call);
-  let ran: readonly ToolCallResult[] = [];
-  if (run.length > 0) {
-    const { after } = state.hooks.pipelineHooks();
-    const ctx = { ...pipelineOf(state, asks), approved: true, ...(after === undefined ? {} : { after }) };
-    // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
-    const results = await runToolCalls(batchOf(message, run), state.setup.tools, ctx);
-    ran = asks.length > 0 ? await askUser(state, results, asks) : results;
-  }
-  for (const { request, input } of of("wait")) {
-    state.pending.push(request);
-    state.pendingInputs[request.id] = input;
-  }
-  const again = of("reissue").map((verdict) => verdict.call);
+  const approved = of("run");
+  const { ran, held } = approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, asks);
+  for (const waiting of of("wait")) keepPending(state, waiting);
+  const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
+  // The model's own calls, not the approved ones, which carry the signed input.
+  const again = setup.open.flatMap(({ call }) => (refused.has(call.callId) ? [call] : []));
   if (again.length > 0) {
-    const ctx = { ...pipelineOf(state, asks), gate: state.hooks.reissueGate() };
-    // Nothing verified these calls, so only the tools a request sends by default may ask again: a stored context
-    // can't get a new signed request for a tool the model is never sent.
-    await runToolCalls(batchOf(message, again), directTools(state.setup.tools), ctx);
+    const pipeline = pipelineOf(state, asks);
+    // A held call was announced when the approved calls began.
+    const onStart = (call: ToolCall) => (held.has(call.callId) ? undefined : pipeline.onStart?.(call));
+    // A held call's request was verified, and the run signed it only for a tool it had sent, so the call keeps its
+    // tool. Nothing verified the others, so they may ask again only for a tool that requests send by default: a stored
+    // context can't get a new signed request for a tool the model is never sent.
+    const offers = (call: ToolCall, tool: AnyTool) => held.has(call.callId) || isDirect(tool);
+    const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers };
+    await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
   const ends = ran.some(({ result }) => result.terminate === true && !result.isError);

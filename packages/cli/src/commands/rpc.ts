@@ -12,6 +12,7 @@ import { CliError } from "../errors.js";
 import { openHost } from "../host.js";
 import { modelFromSpec } from "../model.js";
 import type { CommandContext } from "../options.js";
+import { withOwnerUnlock } from "../owner-unlock.js";
 
 /** Serves one client over the process's standard streams until it is done, and returns exit status 0. */
 export async function rpcCommand(context: CommandContext, words: readonly string[]): Promise<number> {
@@ -24,7 +25,8 @@ export async function rpcCommand(context: CommandContext, words: readonly string
   const model = options.model ?? modelFromSpec(flags.model, io.env);
   const host = await openHost({ ...context.hostOptions, model, interactive: true, signing: true });
   try {
-    await stdioTransport(host.dispatcher, { input, output, log: (line) => io.error(`${line}\n`) });
+    const dispatcher = flags.allowUnlock ? withOwnerUnlock(host.dispatcher) : host.dispatcher;
+    await stdioTransport(dispatcher, { input, output, log: (line) => io.error(`${line}\n`) });
   } finally {
     await host.close();
   }

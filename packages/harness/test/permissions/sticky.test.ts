@@ -2,9 +2,17 @@
 // secret, or a tool that wants a person each time.
 import assert from "node:assert/strict";
 import { isHarnessError } from "@buildanagent/harness";
-import { createApprovals, runTurn } from "@buildanagent/harness/session";
+import {
+  createApprovals,
+  PURGED_TEXT,
+  type ResolveOptions,
+  runTurn,
+  type SessionEntry,
+} from "@buildanagent/harness/session";
+import type { ToolFailure } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
-import { BACKENDS, type Backend } from "../session/session-helpers.js";
+import { findSticky } from "../../src/session/sticky.js";
+import { BACKENDS, type Backend, memoryBackend } from "../session/session-helpers.js";
 import { asTurn } from "./helpers.js";
 import { calls, done, entriesOf, open, reuseSetup } from "./reuse-helpers.js";
 
@@ -50,6 +58,90 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await forked.close();
     await fresh.close();
     await session.close();
+  });
+
+  /**
+   * Pauses on `refund o1`, gives it a session-sticky allow under a harness changed since the pause, and says whether the
+   * same call then asks in a later turn under the first harness. `runs` holds what the approved call ran.
+   */
+  async function asksAfterwards(changed: Parameters<typeof reuseSetup>[1], options: ResolveOptions = {}) {
+    const backend = make();
+    const session = await open(backend);
+    const first = reuseSetup([calls("refund", [{ orderId: "o1" }])]);
+    await runTurn(session, first.harness, { input: "refund o1" });
+    const [waiting] = await createApprovals(first.harness).pending(session);
+    const resumed = reuseSetup([done()], changed);
+    await createApprovals(resumed.harness).resolve(session, [allow(waiting?.request.id as string)], {
+      sticky: "session",
+      ...options,
+    });
+    const later = reuseSetup([calls("refund", [{ orderId: "o1" }], 5), done()]);
+    const { stopReason } = await runTurn(session, later.harness, { input: "again" });
+    const result = (await entriesOf(backend)).find((entry) => entry.type === "tool_result" && entry.callId === "c1");
+    await session.close();
+    return { asks: stopReason === "awaiting_approval", runs: resumed.runs, result };
+  }
+  const failureOf = (result: SessionEntry | undefined) =>
+    result?.type === "tool_result"
+      ? (result.details as { failure?: ToolFailure } | undefined)?.failure?.kind
+      : undefined;
+
+  test("an approval leaves no allowance when its call got a result without running", async () => {
+    const aborted = AbortSignal.abort();
+    const strict = { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] } as const;
+    const cases: [string, Parameters<typeof reuseSetup>[1], ResolveOptions, string | undefined][] = [
+      ["the tool's schema changed", { refund: { inputSchema: strict } }, {}, "invalid_input"],
+      ["the run was aborted", {}, { signal: aborted }, "not_run"],
+      ["a deny rule was added", { deny: [{ tool: "refund" }] }, {}, undefined],
+    ];
+    for (const [why, changed, options, failure] of cases) {
+      const { asks, runs, result } = await asksAfterwards(changed, options);
+      assert.deepEqual(runs, [], why);
+      assert.equal(result?.type, "tool_result", why);
+      assert.equal(failureOf(result), failure, why);
+      assert.equal(asks, true, why);
+    }
+  });
+
+  test("an approval leaves its allowance when its tool ran, even when the tool threw", async () => {
+    const execute = () => Promise.reject(new Error("the shop is down"));
+    const { asks, result } = await asksAfterwards({ refund: { execute } });
+    assert.equal(failureOf(result), "execution_error");
+    assert.equal(asks, false);
+  });
+
+  test.each([
+    ["a read", {}],
+    ["a write", { effect: { kind: "write" as const } }],
+  ])("an approval leaves no allowance when a crash cut %s off before its result was stored", async (_kind, refund) => {
+    const backend = make();
+    let failing = true;
+    const store: Backend["store"] = {
+      ...backend.store,
+      load: (key) => backend.store.load(key),
+      append(key, entries, options) {
+        if (failing && entries.some((entry) => entry.type === "tool_result")) {
+          failing = false;
+          return Promise.reject(new Error("the process stopped"));
+        }
+        return backend.store.append(key, entries, options);
+      },
+    };
+    const first = reuseSetup([calls("refund", [{ orderId: "o1" }]), done()], { refund });
+    const session = await open({ ...backend, store });
+    await runTurn(session, first.harness, { input: "refund o1" });
+    const approvals = createApprovals(first.harness);
+    const [waiting] = await approvals.pending(session);
+    const answered = approvals.resolve(session, [allow(waiting?.request.id as string)], { sticky: "session" });
+    await assert.rejects(answered);
+    await session.close();
+    const reopened = await open(backend);
+    const later = reuseSetup([calls("refund", [{ orderId: "o1" }], 5), done()], { refund });
+    const { stopReason } = await runTurn(reopened, later.harness, { input: "again" });
+    const settled = (await entriesOf(backend)).find((entry) => entry.type === "tool_result" && entry.callId === "c1");
+    assert.match(JSON.stringify(settled), /was interrupted|WRITE_INTERRUPTED/);
+    assert.equal(stopReason, "awaiting_approval");
+    await reopened.close();
   });
 
   test("a run-sticky allowance covers the resumed run and not the next turn", async () => {
@@ -312,5 +404,66 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       );
       await session.close();
     }
+  });
+});
+
+describe("the log of a sticky answer", () => {
+  type ResultEntry = Extract<SessionEntry, { type: "tool_result" }>;
+
+  /** Whether the answer still covers its call once `edit` has replaced the result the call left in the log. */
+  async function coveringLog() {
+    const { harness } = reuseSetup([calls("refund", [{ orderId: "o1" }]), done()]);
+    const session = await open(memoryBackend());
+    await runTurn(session, harness, { input: "refund o1" });
+    const approvals = createApprovals(harness);
+    const [waiting] = await approvals.pending(session);
+    await approvals.resolve(session, [allow(waiting?.request.id as string)], { sticky: "session" });
+    const path = await session.path();
+    await session.close();
+    const call = { tool: "refund", input: { orderId: "o1" }, policyVersion: "p1", cardHash: async () => undefined };
+    return async (edit: (result: ResultEntry) => readonly SessionEntry[]) => {
+      const edited = path.flatMap((entry) => (entry.type === "tool_result" ? edit(entry) : [entry]));
+      return (await findSticky(edited, call, harness.registry)) !== undefined;
+    };
+  }
+
+  test("covers the call again after a result of the tool's own, whatever the tool or a hook left in it", async () => {
+    const coveredAfter = await coveringLog();
+    assert.equal(await coveredAfter((result) => [result]), true);
+    const details = [
+      null,
+      "text",
+      { failure: "disabled" },
+      { failure: null },
+      { failure: { kind: "execution_error" } },
+      { hook: "afterToolCall", error: "withheld" },
+    ];
+    for (const left of details)
+      assert.equal(await coveredAfter((result) => [{ ...result, details: left }]), true, JSON.stringify(left));
+  });
+
+  test("covers nothing after a result that doesn't show that the tool ran", async () => {
+    const coveredAfter = await coveringLog();
+    const kinds: ToolFailure["kind"][] = ["unknown_tool", "invalid_input", "truncated", "not_run"];
+    const details = [
+      ...kinds.map((kind) => ({ failure: { kind } })),
+      { decision: "deny" },
+      { decision: "ask", requestId: "r1" },
+      { hook: "beforeToolCall", error: "the gate threw" },
+    ];
+    for (const left of details)
+      assert.equal(await coveredAfter((result) => [{ ...result, details: left }]), false, JSON.stringify(left));
+    assert.equal(await coveredAfter((result) => [{ ...result, origin: "harness" }]), false, "the harness wrote it");
+    const purged = [{ type: "text" as const, text: PURGED_TEXT }];
+    assert.equal(await coveredAfter((result) => [{ ...result, content: purged }]), false, "purged");
+    assert.equal(await coveredAfter(() => []), false, "the run ended before the call got a result");
+    const shadowed = (result: ResultEntry): SessionEntry => ({
+      ...result,
+      type: "shadow_call",
+      callId: "c1",
+      tool: "refund",
+      inputHash: "",
+    });
+    assert.equal(await coveredAfter((result) => [shadowed(result), result]), false, "recorded by shadow mode");
   });
 });

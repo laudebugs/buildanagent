@@ -11,6 +11,7 @@
 import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
 import { SdkError } from "../errors.js";
 import type { Clock } from "../testing/determinism.js";
+import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "../vendor/agent-safety/pending.js";
 import { coerceValue } from "./coerce.js";
 import { preparedSchemaOf } from "./define.js";
@@ -65,7 +66,7 @@ export interface PipelineContext {
   onResult?(entry: ToolCallResult): void;
   /**
    * Receives each call the gate paused, with its signed request and the input that request signs, in model order and
-   * only once every call of the message has been gated.
+   * only once every call of the message has been gated. A call its last check paused arrives when its turn to run comes.
    */
   onPause?(entry: PausedCall): void;
   /**
@@ -79,19 +80,42 @@ export interface PipelineContext {
    * before the input was signed.
    */
   readonly approved?: boolean;
+  /** The last check of an approved call, when it needs one. Only a batch that is `approved` uses it. */
+  beforeRunOf?(call: ToolCall): BeforeRun | undefined;
+  /** Whether this call may use this tool. A call that may not gets the unknown-tool error. Without it, every call may. */
+  offers?(call: ToolCall, tool: AnyTool): boolean;
 }
 
-/** What a gate decides besides letting a call run unchanged. */
-export type GateOutcome =
-  | { readonly blocked: ToolResult }
-  | { readonly paused: SignedPendingRequest; readonly input: unknown }
-  | { readonly input: unknown };
+/**
+ * The last check of one call, made just before that call executes. `undefined` lets it run, `blocked` gives it a result
+ * in its place, a pause holds it for a person as the gate's own would, and `"held"` leaves it without a result for the
+ * caller to ask about again.
+ */
+export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "held" | undefined>;
 
-/** A tool call a gate paused: its signed request, and the input the request signs. */
+/** What a gate decides besides letting a call run unchanged. */
+export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | AllowedGate;
+
+/** The gate let the call run, with `input` in place of the model's when it is set. */
+interface AllowedGate {
+  readonly input?: unknown;
+  readonly beforeRun?: BeforeRun;
+}
+
+/** The gate held the call for a person. */
+export interface PausedGate {
+  readonly paused: SignedPendingRequest;
+  readonly input: unknown;
+  /** The card the request is bound to, when the run builds cards. */
+  readonly card?: CanonicalApprovalCard;
+}
+
+/** A tool call a gate paused: its signed request, the input the request signs, and its card if it has one. */
 export interface PausedCall {
   readonly call: ToolCall;
   readonly request: SignedPendingRequest;
   readonly input: unknown;
+  readonly card?: CanonicalApprovalCard;
 }
 
 /** One tool call and the result the model will read for it. */
@@ -260,6 +284,8 @@ interface Ready {
   /** True when the gate replaced the model's input with `input`. */
   readonly replaced: boolean;
   readonly key: string | undefined;
+  /** The call's last check. A step with one runs one call at a time, so that the check sees what earlier calls did. */
+  readonly beforeRun: BeforeRun | undefined;
 }
 
 /** A call whose result is already known: it failed a check, was gated or could not run. */
@@ -274,9 +300,7 @@ interface Paused {
   readonly kind: "paused";
   readonly call: ToolCall;
   readonly tool: AnyTool;
-  readonly request: SignedPendingRequest;
-  /** The input the request signs, which the call would run with once approved. */
-  readonly input: unknown;
+  readonly entry: PausedCall;
 }
 
 type Prepared = Ready | Done | Paused;
@@ -304,14 +328,12 @@ async function gateCall(
   tool: AnyTool,
   input: unknown,
   ctx: PipelineContext,
-): Promise<
-  | { readonly blocked: ToolResult }
-  | { readonly paused: SignedPendingRequest; readonly input: unknown }
-  | { readonly input: unknown; readonly replaced?: true }
-> {
+): Promise<{ readonly blocked: ToolResult } | PausedGate | Pick<Ready, "input" | "replaced" | "beforeRun">> {
   const outcome = await ctx.gate?.({ call, tool, input });
-  if (outcome === undefined) return { input };
+  if (outcome === undefined) return { input, replaced: false, beforeRun: undefined };
   if ("blocked" in outcome || "paused" in outcome) return outcome;
+  const { beforeRun } = outcome;
+  if (!("input" in outcome)) return { input, replaced: false, beforeRun };
   const checked = await preparedSchemaOf(tool).validate(outcome.input);
   if (!checked.ok) {
     const issues = checked.issues.map((issue) => `${issue.path} ${issue.message}`.trim()).join("; ");
@@ -320,7 +342,11 @@ async function gateCall(
       `beforeToolCall replaced the input of tool "${tool.name}" with input its schema rejects: ${issues}`,
     );
   }
-  return { input: checked.value, replaced: true };
+  return { input: checked.value, replaced: true, beforeRun };
+}
+
+function pausedCall(call: ToolCall, { paused: request, ...signed }: PausedGate): PausedCall {
+  return { call, request, ...signed };
 }
 
 // Everything that happens before execution, for one call: name, cancellation, input checks, resource key, and the
@@ -333,8 +359,9 @@ async function prepareCall(
 ): Promise<Prepared> {
   if (early !== undefined) return { kind: "done", call, result: early };
   const tool = byName.get(call.name);
-  if (tool === undefined) {
-    const availableTools = [...byName.keys()];
+  if (tool === undefined || ctx.offers?.(call, tool) === false) {
+    const offered = [...byName.values()].filter((candidate) => ctx.offers?.(call, candidate) !== false);
+    const availableTools = offered.map((candidate) => candidate.name);
     const failure: ToolFailure = {
       kind: "unknown_tool",
       tool: call.name,
@@ -346,21 +373,20 @@ async function prepareCall(
   }
   // Checked before validation, so a cancelled run starts no `repair`, and again after, because `repair` may await.
   if (ctx.signal.aborted) return { kind: "done", call, result: notRun(call, tool, "run_aborted") };
-  if (ctx.approved === true) return prepareApproved(call, tool);
+  if (ctx.approved === true) return prepareApproved(call, tool, ctx.beforeRunOf?.(call));
   const checked = await checkInput(tool, call);
   if (!checked.ok) return { kind: "done", call, result: checked.result };
   if (ctx.signal.aborted) return { kind: "done", call, result: notRun(call, tool, "run_aborted") };
   // Each call's gate settles before the next call's is asked, and every gate before any call executes.
   const gated = await gateCall(call, tool, checked.input, ctx);
   if ("blocked" in gated) return { kind: "done", call, result: gated.blocked };
-  if ("paused" in gated) return { kind: "paused", call, tool, request: gated.paused, input: gated.input };
-  const replaced = "replaced" in gated;
-  return { kind: "ready", call, tool, input: gated.input, replaced, key: resourceKeyOf(tool, gated.input) };
+  if ("paused" in gated) return { kind: "paused", call, tool, entry: pausedCall(call, gated) };
+  return { kind: "ready", call, tool, ...gated, key: resourceKeyOf(tool, gated.input) };
 }
 
 // A call whose input a verified approval signed runs with that input as it is. It is checked against the schema once
 // more, because the tool may have changed since the pause, but the checked value never replaces it.
-async function prepareApproved(call: ToolCall, tool: AnyTool): Promise<Prepared> {
+async function prepareApproved(call: ToolCall, tool: AnyTool, beforeRun: BeforeRun | undefined): Promise<Prepared> {
   const checked = await preparedSchemaOf(tool).validate(call.input);
   if (!checked.ok) {
     const failure: ToolFailure = {
@@ -372,7 +398,8 @@ async function prepareApproved(call: ToolCall, tool: AnyTool): Promise<Prepared>
     };
     return { kind: "done", call, result: failed(failure, tool) };
   }
-  return { kind: "ready", call, tool, input: call.input, replaced: false, key: resourceKeyOf(tool, call.input) };
+  const key = resourceKeyOf(tool, call.input);
+  return { kind: "ready", call, tool, input: call.input, replaced: false, key, beforeRun };
 }
 
 // Only a first-party tool's hint counts: an MCP server's annotations are claims by someone we don't control. A tool
@@ -390,13 +417,21 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
   return { batch, release: () => runSignal.removeEventListener("abort", relay) };
 }
 
-// Runs one ready call under the batch's signal. A programmer error cancels the siblings before it propagates; a
-// model-caused failure is an ordinary result and cancels nothing.
-async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult> {
-  if (batch.signal.aborted) {
-    return notRun(item.call, item.tool, ctx.signal.aborted ? "run_aborted" : "sibling_failed");
-  }
+// Runs one ready call under the batch's signal, or returns undefined when its last check held it. A programmer error
+// cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels nothing.
+async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult | undefined> {
+  const cancelled = () => notRun(item.call, item.tool, ctx.signal.aborted ? "run_aborted" : "sibling_failed");
+  if (batch.signal.aborted) return cancelled();
   try {
+    const stopped = await item.beforeRun?.();
+    if (stopped === "held") return undefined;
+    if (stopped !== undefined && "paused" in stopped) {
+      ctx.onPause?.(pausedCall(item.call, stopped));
+      return undefined;
+    }
+    if (stopped !== undefined) return stopped.blocked;
+    // The check may have taken a while, such as a request to a shop for its price.
+    if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
     if (ctx.after === undefined) return result;
     return await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
@@ -412,7 +447,7 @@ function start(
   sequential: boolean,
   ctx: PipelineContext,
   batch: AbortController,
-): (Promise<Settled<ToolResult>> | undefined)[] {
+): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const scheduled = schedule(
     ready.map((item) => ({
@@ -422,7 +457,7 @@ function start(
     })),
     sequential,
   );
-  const byItem = new Map<Prepared, Promise<Settled<ToolResult>> | undefined>(
+  const byItem = new Map<Prepared, Promise<Settled<ToolResult | undefined>> | undefined>(
     ready.map((item, index) => [item, scheduled[index]]),
   );
   return prepared.map((item) => {
@@ -435,9 +470,10 @@ function start(
 /**
  * Runs the calls of one step. Each call is checked and gated one at a time, in model order, before any call executes.
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
- * call at a time, even when that call itself fails a check, and calls that share a `resourceKey` queue in model
- * order. Results reach `ctx.onResult` in model order, each as soon as every result before it is in. A call the gate
- * paused gets no result and is left out; each one reaches `ctx.onPause`, in model order, once every call is gated.
+ * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
+ * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
+ * it is in. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order, once
+ * every call is gated. A call its last check held is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and
@@ -474,9 +510,11 @@ async function runCalls(
   // Reported only now, once every call has been gated, so a step that fails while its calls are checked never reports
   // a pause and then gives the same call a result.
   for (const item of prepared) {
-    if (item.kind === "paused") ctx.onPause?.({ call: item.call, request: item.request, input: item.input });
+    if (item.kind === "paused") ctx.onPause?.(item.entry);
   }
-  const sequential = calls.some((call) => byName.get(call.name)?.executionMode === "sequential");
+  const sequential =
+    calls.some((call) => byName.get(call.name)?.executionMode === "sequential") ||
+    prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
   const { batch, release } = batchController(ctx.signal);
   try {
     return await deliver(prepared, start(prepared, sequential, ctx, batch), ctx, batch);
@@ -491,7 +529,7 @@ async function runCalls(
 // cancels the siblings, and the results after it are still passed on.
 async function deliver(
   prepared: readonly Prepared[],
-  running: readonly (Promise<Settled<ToolResult>> | undefined)[],
+  running: readonly (Promise<Settled<ToolResult | undefined>> | undefined)[],
   ctx: PipelineContext,
   batch: AbortController,
 ): Promise<ToolCallResult[]> {
@@ -504,6 +542,7 @@ async function deliver(
       failure ??= { error: settled.error };
       continue;
     }
+    if (settled.value === undefined) continue; // Its last check held the call.
     const item = prepared[index] as Prepared;
     const replaced = item.kind === "ready" && item.replaced ? { input: item.input } : {};
     const ran = item.kind === "ready" ? { ranWith: item.input } : {};

@@ -138,11 +138,32 @@ export interface ModelCallStop {
  * signed; `policyVersion` is signed. An `ask` may carry an `input`, which must pass the tool's schema like an
  * `allow`'s: the request is then signed over it, because it is the input the call would run with once approved.
  * `composeInterceptors()` passes an earlier gate's replacement on this way when a later gate asks.
+ *
+ * An `allow` may carry `confirm`, for a gate that vouches for something an earlier call of the same step can change, such
+ * as a price. The run calls it right before the call runs, after the step's earlier calls. Returning nothing lets the
+ * call run. Returning an `ask` pauses it as an `ask` of the gate would, over the input it was about to run with, and no
+ * gate is asked again. A `confirm` that throws denies the call, whatever `onFailure` says. A step in which a call has a
+ * `confirm` runs one call at a time.
  */
 export type GateDecision =
-  | { readonly decision: "allow"; readonly input?: unknown; readonly reason?: string }
+  | {
+      readonly decision: "allow";
+      readonly input?: unknown;
+      readonly reason?: string;
+      /** Asked right before the call runs. Returning an `ask` holds the call back for a person. */
+      readonly confirm?: () => MaybePromise<OrNothing<ConfirmAsk>>;
+    }
   | { readonly decision: "deny"; readonly reason: string }
   | { readonly decision: "ask"; readonly input?: unknown; readonly reason?: string; readonly policyVersion?: string };
+
+/** What an allow's `confirm` returns to hold the call back for a person: an `ask` that can't replace the input. */
+export interface ConfirmAsk {
+  readonly decision: "ask";
+  /** Shown to the approver, and not signed. */
+  readonly reason?: string;
+  /** Signed with the request. */
+  readonly policyVersion?: string;
+}
 
 /**
  * Changes to a tool's result. Each field present replaces the result's own. A replaced `outcome` is not available

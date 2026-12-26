@@ -6,6 +6,7 @@ import type { InProcessClient } from "@buildanagent/harness/server";
 import type { ServerMessage, TurnResultSummary } from "@buildanagent/protocol";
 import { test } from "vitest";
 import { settle } from "../src/commands/chat.js";
+import type { Host } from "../src/host.js";
 import { SessionWatch } from "../src/watch.js";
 import { callTool, cli, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -64,6 +65,12 @@ const settledAs = (turn: string, stopReason: string) => ({
 });
 const waiting: TurnResultSummary = { stopReason: "awaiting_approval", steps: 1, costUsd: null };
 
+/** A host with no locked tool. */
+const UNLOCKED: Pick<Host, "lockout" | "allowsSharedAnswer"> = {
+  lockout: { takeRefused: () => [], unlock: () => Promise.reject(new Error("nothing is locked")) },
+  allowsSharedAnswer: () => true,
+};
+
 /** Resolves with `promise`'s value, or with "hung" when it has not settled after `ms`. */
 const within = <T>(promise: Promise<T>, ms = 500): Promise<T | "hung"> =>
   Promise.race([promise, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), ms))]);
@@ -74,7 +81,7 @@ test("settle waits for the resume that is still running after an earlier one set
   server.send(asked("sr-1", "rA"));
   server.send(asked("sr-2", "rB"));
   for (const request of [...watch.asked.values()]) {
-    watch.answer(request, { requestId: request.params.request.id, decision: "allow" });
+    watch.answer([request], { decision: "allow" });
   }
   // The first resume applied rA and settled still waiting on rB; the second has written rB and still runs, so the
   // log no longer shows either request waiting.
@@ -82,7 +89,7 @@ test("settle waits for the resume that is still running after an earlier one set
   server.send(settledAs("r1", "awaiting_approval"));
   server.send(written("rB"));
   setTimeout(() => server.send(settledAs("r2", "done")), 20);
-  const result = await within(settle(terminal().io, watch, waiting));
+  const result = await within(settle(terminal().io, watch, waiting, UNLOCKED));
   assert.notEqual(result, "hung");
   assert.equal((result as TurnResultSummary).stopReason, "done");
 });
@@ -102,9 +109,29 @@ test("settle returns when the answered request was settled elsewhere, so no resu
       return readLine();
     },
   };
-  const result = await within(settle(racing, watch, waiting));
+  const result = await within(settle(racing, watch, waiting, UNLOCKED));
   assert.deepEqual(result, waiting);
   assert.equal(server.responded.length, 1);
+});
+
+test("settle offers the unlock for a refused answer whose request the server has not asked about again yet", async () => {
+  const server = fakeClient(() => ["rA"]);
+  const watch = new SessionWatch(server.client, SESSION, () => undefined);
+  server.send(asked("sr-1", "rA"));
+  watch.answer([...watch.asked.values()], { decision: "allow" });
+  const refused = [{ requestId: "rA", caseId: "refund", code: "APPROVAL_DENIAL_FLOOD" as const }];
+  const unlocked: string[] = [];
+  const host: typeof UNLOCKED = {
+    ...UNLOCKED,
+    lockout: {
+      takeRefused: () => refused.splice(0),
+      unlock: async (_session, caseId) => void unlocked.push(caseId),
+    },
+  };
+  setTimeout(() => server.send(asked("sr-2", "rA")), 20);
+  // Input ends at the approval's own question, so settle returns with the request still waiting.
+  assert.deepEqual(await within(settle(terminal(["y"]).io, watch, waiting, host)), waiting);
+  assert.deepEqual(unlocked, ["refund"]);
 });
 
 test("whenAsked reads the log when the server never asks about a stored request, and fails while it waits", async () => {

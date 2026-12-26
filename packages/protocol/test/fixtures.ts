@@ -192,6 +192,7 @@ export const FIXTURES = [
       inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       policyVersion: "p1",
       appHash: "bWFj",
+      cardHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       question: "Which queue?",
       reason: "Escalating a ticket tells the customer.",
       keyId: "k1",
@@ -199,6 +200,16 @@ export const FIXTURES = [
       createdAt: "2026-11-22T03:00:00.000Z",
     },
     input: { ticket: 4471 },
+    card: {
+      action: "escalate",
+      merchantOrTarget: "ticket 4471",
+      amount: "49.90",
+      currency: "EUR",
+      targetUrl: "https://support.example/4471",
+      codedTargetUrl: "https://support.example/4471",
+      artifactSha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      stateFingerprint: "ticket:v7",
+    },
   },
   {
     ...at("harness"),
@@ -212,6 +223,7 @@ export const FIXTURES = [
     resolution: { requestId: "req-3", decision: "allow", by: "ada" },
     sticky: "session",
     allowance: {
+      cardHash: "c4".repeat(32),
       tool: "bash",
       inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
       commandPrefix: ["git", "status"],
@@ -220,6 +232,7 @@ export const FIXTURES = [
     groupId: "grp-1",
     quorum: "pending",
   },
+  { ...at("user"), type: "denial_lockout_unlocked", caseId: "refund", by: "ada" },
   { ...at("harness"), type: "shadow_call", callId: "c3", tool: "escalate", inputHash: "sha256:ghi" },
   { ...at("harness"), type: "product_record", name: "triage.record", data: { category: "bug", priority: "high" } },
   {

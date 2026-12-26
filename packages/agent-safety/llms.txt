@@ -24,6 +24,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Keep pending requests where the resume can find them](README.md#keep-pending-requests-where-the-resume-can-find-them)
 - [On Cloudflare, settle denied approvals before the next turn](README.md#on-cloudflare-settle-denied-approvals-before-the-next-turn)
 - [Sign and verify a pause without an SDK](README.md#sign-and-verify-a-pause-without-an-sdk)
+- [An approval card shows checked facts and no model text](README.md#an-approval-card-shows-checked-facts-and-no-model-text)
 - [A signed lease lets an owner allow some calls in advance](README.md#a-signed-lease-lets-an-owner-allow-some-calls-in-advance)
 - [One signed approval covers a whole plan whose pivot can't be undone](README.md#one-signed-approval-covers-a-whole-plan-whose-pivot-cant-be-undone)
 - [Classify every step as compensable, the pivot, or retryable](README.md#classify-every-step-as-compensable-the-pivot-or-retryable)
@@ -56,7 +57,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 - `ALLOWED_RETRIES`: The retry rules each kind allows, as `AllowedRetry` lists them.
 - `interface AllowedRetry`: The retry rules each outcome kind allows.
+- `interface ApprovalCardFields`: What a host passes to `buildCanonicalApprovalCard()`.
 - `interface ApprovalSigner`: Signs and verifies the payload of a pending request.
+- `assertSafeCardText()`: Throws a `SafetyError`, code `unsafe_card_text`, when `text` holds a character that can hide or reorder what a person reads: a bidi control, a control character (U+0000 to U+001F, U+007F to U+009F), a line or paragraph separator, a lone surrogate, or a character that shows as nothing or as a wide blank.
+- `buildCanonicalApprovalCard()`: Builds the card a person reads before they approve a call.
+- `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
 - `canonicalHost()`: A host as DNS would look it up: lower case, in punycode and with no trailing dot.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `interface CapabilityLease`: A time-limited, revocable permission for an agent to make certain calls without asking.

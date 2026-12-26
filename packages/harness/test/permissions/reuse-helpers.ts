@@ -1,10 +1,10 @@
 // Shared by the sticky, grouped and quorum tests: tools that ask for approval and count their runs.
 import { createModel, type Model } from "@buildanagent/gateway";
-import { createPermissionPipeline } from "@buildanagent/harness/permissions";
+import { createPermissionPipeline, type Rule } from "@buildanagent/harness/permissions";
 import { createHarness } from "@buildanagent/harness/server";
 import { openSession, type SessionEntry } from "@buildanagent/harness/session";
 import { type ApprovalReuse, createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, hmacSigner } from "@buildanagent/sdk";
+import { defineTool, hmacSigner, type ToolDefinition, type ToolExposure } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { type Backend, KEY } from "../session/session-helpers.js";
 
@@ -16,11 +16,19 @@ const KEY_BYTES = Uint8Array.from({ length: 32 }, (_, index) => index + 7);
 /** One harness whose `refund` and `bash` tools ask for approval; `runs` counts the calls that actually ran. */
 export function reuseSetup(
   steps: Steps,
-  options: { refundReuse?: Reuse; bashReuse?: Reuse; policyVersion?: string } = {},
+  options: {
+    refundReuse?: Reuse;
+    bashReuse?: Reuse;
+    policyVersion?: string;
+    refundExposure?: ToolExposure;
+    /** Replaces parts of the `refund` tool, such as an `execute` that throws. */
+    refund?: Partial<ToolDefinition<Record<string, string>>>;
+    deny?: readonly Rule[];
+  } = {},
 ) {
   const runs: string[] = [];
   const registry = createToolRegistry();
-  const tool = (name: string, field: string) =>
+  const tool = (name: string, field: string, replaced: Partial<ToolDefinition<Record<string, string>>> = {}) =>
     defineTool({
       name,
       description: `The ${name} tool.`,
@@ -34,11 +42,13 @@ export function reuseSetup(
         runs.push(`${name}:${input[field]}`);
         return { content: [{ type: "text", text: `${name} ran` }] };
       },
+      ...replaced,
     }) as never;
   registry.register({
     name: "refund",
     source: "builtin",
-    definition: tool("refund", "orderId"),
+    definition: tool("refund", "orderId", options.refund),
+    ...(options.refundExposure === undefined ? {} : { exposure: options.refundExposure }),
     ...(options.refundReuse === undefined ? {} : { approvalReuse: options.refundReuse }),
   });
   registry.register({
@@ -55,6 +65,7 @@ export function reuseSetup(
       interactive: true,
       policyVersion: options.policyVersion ?? "p1",
       ask: [{ tool: "refund" }, { tool: "bash" }],
+      deny: options.deny ?? [],
     },
     registry,
   );

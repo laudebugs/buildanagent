@@ -129,7 +129,8 @@
     "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs && node ../../scripts/write-docs-index.mjs",
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p test/workerd/tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "emoji": "node scripts/generate-emoji-sequences.mjs"
   },
   "dependencies": {
     "@buildanagent/gateway": "workspace:*"

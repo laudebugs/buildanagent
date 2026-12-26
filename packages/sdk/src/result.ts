@@ -4,6 +4,7 @@
  * usage, the cost and a context the run can continue from.
  */
 import type { AssistantMessage, Cost, Message, Usage } from "@buildanagent/gateway";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /**
@@ -25,6 +26,12 @@ export interface Context {
    * the approver this input, and check an answer against it. Absent when `pending` is.
    */
   readonly pendingInputs?: Readonly<Record<string, unknown>>;
+  /**
+   * The card each pending request is bound to, by request id, for a run with an `approvalCard` function. Show the
+   * approver this card. A bound request can't be answered without its card, so store the two together. Absent when no
+   * waiting request has a card.
+   */
+  readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
 }
 
 /** Why a model call failed, copied from the failed message's `error`. */
