@@ -150,6 +150,7 @@ export type GateDecision =
       readonly decision: "allow";
       readonly input?: unknown;
       readonly reason?: string;
+      /** Asked right before the call runs. Returning an `ask` holds the call back for a person. */
       readonly confirm?: () => MaybePromise<OrNothing<ConfirmAsk>>;
     }
   | { readonly decision: "deny"; readonly reason: string }

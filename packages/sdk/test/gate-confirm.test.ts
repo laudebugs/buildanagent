@@ -69,7 +69,7 @@ describe("a gate's confirm", () => {
     const [request, ...others] = result.pending;
     assert.ok(request !== undefined && others.length === 0);
     assert.deepEqual([request.callId, request.reason, request.policyVersion], ["c2", ASK.reason, "p1"]);
-    assert.deepEqual(result.pendingInputs[request.id], { order: 1, note: "gift" });
+    assert.deepEqual(result.context.pendingInputs?.[request.id], { order: 1, note: "gift" });
     assert.equal(events.filter((event) => event.type === "approval_request").length, 1);
   });
 
