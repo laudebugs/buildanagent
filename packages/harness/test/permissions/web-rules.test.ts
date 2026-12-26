@@ -130,6 +130,22 @@ test("a * in a URL pattern never reaches into the scheme or the host", async () 
   }
 });
 
+test("a URL pattern's host may start with *., as in hosts", async () => {
+  const urlPatterns = ["https://*.zara.com/admin/*"];
+  for (const url of ["https://zara.com/admin/users", "https://a.b.zara.com/admin/users"]) {
+    assert.equal(await allowRule({ urlPatterns }, visit(url)), ALLOWED, url);
+    assert.equal(await denyRule({ urlPatterns }, visit(url)), DENIED, url);
+  }
+  for (const url of [
+    "https://a.zara.com/cart",
+    "https://evil-zara.com/admin/users",
+    "https://zara.com.evil.test/admin/users",
+  ]) {
+    assert.equal(await allowRule({ urlPatterns }, visit(url)), ASKED, url);
+    assert.notEqual(await denyRule({ urlPatterns }, visit(url)), DENIED, url);
+  }
+});
+
 test("dot segments are resolved before an allow pattern is matched, and an encoded slash is never allowed", async () => {
   const urlPatterns = ["https://www.zara.com/products/*"];
   for (const path of ["products/../admin", "products/%2e%2e/admin", "products/..%2fadmin", "products/..%5cadmin"]) {
