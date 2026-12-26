@@ -180,11 +180,11 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 - The lease store's folder belongs to another user, root excepted, or other users can write to it. Every call to the store then rejects. The pipeline doesn't throw: it tells `leases.onError`, ignores every validly signed lease, its `denyTools` included, and lets the remaining rules and the mode decide. A changed lease still refuses.
 - A record in that folder is damaged, so a lease's count is unknown. The calls to the store that need the count reject, and the lease then approves nothing; its `denyTools` still refuses.
 - A quorum's number of approvers is not a whole number of at least 1.
-- `createCheckRunner()` got a `file` that isn't the absolute path of a file, or a `timeoutMs` that isn't a whole number from 1 to 60,000. Or the check's folder holds a symbolic link or has a `*` in its path.
-- `createCheckRunner()` found that this runtime doesn't restrict a check, as with Bun and Node 20.
+- `createCheckRunner()` got a `file` that isn't the absolute path of a file, or a `timeoutMs` that isn't a whole number from 1 to 60,000. Or the check's folder holds a symbolic link or has a `*` in its path. Give a check a folder of its own, without links.
+- `createCheckRunner()` found that this runtime doesn't restrict a check, as with Bun and Node 20. Checks need Node 22.19 or later.
 - `createApprovals()` got a `lockoutOwners` that isn't an array, an id in it that isn't a non-empty string, a `maxConsecutiveDenials` set without owners, or a limit that isn't a whole number of at least 1.
 
-**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Give a check a folder of its own without links, and run it on Node 22.19 or later. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. See [permissions](../../harness/permissions.md).
+**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. See [permissions](../../harness/permissions.md).
 
 ## `invalid_lock_options`
 

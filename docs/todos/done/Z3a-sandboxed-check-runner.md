@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z3a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z1 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -55,17 +55,18 @@ Run a check, a small program that judges one call, in a separate Node process wi
 | --- | --- |
 | `packages/harness/src/permissions/check-runner.ts` | (new) Node-only runner, folder fingerprint and timeout |
 | `packages/harness/src/permissions/check-guard.ts` | (new) The guard loaded before the check |
+| `packages/harness/src/permissions/check-entry.ts` | (new) The program that loads the check and reports its answer |
 | `packages/harness/src/permissions/node.ts` | Re-export the runner |
-| `packages/gateway/test/portability.test.ts` | List the two new files as `permissions/check-runner.ts` and `permissions/check-guard.ts` in `nodeOnlyFiles` |
+| `packages/gateway/test/portability.test.ts` | List the new files `permissions/check-runner.ts`, `permissions/check-guard.ts` and `permissions/check-entry.ts` in `nodeOnlyFiles` |
 | `packages/harness/test/permissions/check-runner.test.ts` | (new) Verdicts, failures and escapes |
 | `packages/harness/test/permissions/fixtures/checks/` | (new) `no-fake-sale-30d`, `cart-budget-cap`, `resume-fact-citations-required` and one check for each escape |
 
 ## Steps
 
-- [ ] Write the escape checks first, and see them succeed without the guard.
-- [ ] Write the guard and the runner, and make the escape checks fail.
-- [ ] Confirm that the built `dist/` guard loads, because the child process reads that file and not the source.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Write the escape checks first, and see them succeed without the guard.
+- [x] Write the guard and the runner, and make the escape checks fail.
+- [x] Confirm that the built `dist/` guard loads, because the child process reads that file and not the source.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -89,10 +90,10 @@ Run a check, a small program that judges one call, in a separate Node process wi
 
 ## Acceptance criteria
 
-- [ ] Each escape in the table fails on the Node version in `.nvmrc` and on Node 24.
-- [ ] No failure of a check gives `YES`.
-- [ ] The README says that the wall stops accidents and not hostile code, and that a change before startup goes unnoticed.
-- [ ] The portable `./permissions` entry imports neither new file.
+- [x] Each escape in the table fails on the Node version in `.nvmrc` and on Node 24.
+- [x] No failure of a check gives `YES`.
+- [x] The README says that the wall stops accidents and not hostile code, and that a change before startup goes unnoticed.
+- [x] The portable `./permissions` entry imports neither new file.
 
 ## Tests
 
@@ -118,7 +119,7 @@ pnpm test
 
 ## Risks and open questions
 
-**The owner still has to decide,** before the build: the runner's public names, options and result; its environment; the time limit; what happens on a runtime where the wall doesn't hold; and what the guard switches off beyond the scope above.
+No question for the owner is open.
 
 **What a prototype showed on 2026-12-26,** on Node 22.18.0, 22.19.0, 22.21.1, 24.19.0 and 25.2.1:
 
@@ -129,12 +130,35 @@ pnpm test
 
 A check can change between the fingerprint and the start of the process, so the folder belongs where the agent can't write.
 
+## Implementation Record
+
+`createCheckRunner({ file, timeoutMs })` in `@buildanagent/harness/permissions/node` makes a runner for one check, and `run({ call, evidence }, { signal })` judges one call in a new Node process.
+
+**Owner decisions, 2026-12-26,** beside those in Context:
+
+1. The function is named `createCheckRunner()`. Its types are `CheckRunner`, `CheckRunnerOptions`, `CheckInput` and `CheckResult`, and a result's status is `verdict`, `broken` or `folder_changed`. Each check has a folder of its own. A bad path or a symbolic link throws `PermissionConfigError`.
+2. A check sees only `TZ=UTC` and `LANG=en_US.UTF-8`, and an app can add nothing.
+3. `timeoutMs` defaults to 5,000 and is at most 60,000.
+4. A self-test when the runner is made tries the network, a file outside the folder and `process.kill`, and throws if any of them works.
+5. The guard also switches off `module.registerHooks()`, the socket and the pipe behind `process.stderr`, `process._kill`, `process._debugProcess`, `os.setPriority()`, `node:trace_events` and Node's older names for the network modules.
+6. A `span` must be word for word in one of the evidence's texts, or the check is broken.
+7. The reason for a crash is a fixed sentence with the error's code, never the check's message.
+
+**What was built:**
+
+- `check-runner.ts` starts the process, `check-guard.ts` loads first in it, and `check-entry.ts` calls the check. Input and report each have a pipe of their own.
+- The self-test tries to load `node:net` and opens no connection.
+- A run is killed on an abort, on a timeout and when the app exits. If the app is killed instead, a waiting check ends one second after its limit. A check in an endless loop then runs on, because nothing in Node can stop it.
+- A guard's refusal has the code `ERR_ACCESS_DENIED`, as Node's own has.
+
+**Tested:** 35 cases in `check-runner.test.ts`, on Node 22.19.0, 24.19.0 and 25.2.1 on macOS. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand on Node 22.19.0 and 24.19.0, and Bun 1.4.4 was refused at startup. Linux runs in CI only, and Windows is untested.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3a`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3a`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3a`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3a`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
