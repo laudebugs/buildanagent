@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z3c` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z2 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -62,10 +62,10 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 
 ## Steps
 
-- [ ] Add the field, with a test that a stored card without warnings keeps its hash.
-- [ ] Add the comparison helper.
-- [ ] Regenerate the schemas and print the warnings in the CLI.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Add the field, with a test that a stored card without warnings keeps its hash.
+- [x] Add the comparison helper.
+- [x] Regenerate the schemas and print the warnings in the CLI.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -82,9 +82,9 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 
 ## Acceptance criteria
 
-- [ ] A card without a warning the source holds never reaches a person when the app uses the helper.
-- [ ] The hash of a card without warnings is unchanged.
-- [ ] The CLI shows every warning before it asks.
+- [x] A card without a warning the source holds never reaches a person when the app uses the helper.
+- [x] The hash of a card without warnings is unchanged.
+- [x] The CLI shows every warning before it asks.
 
 ## Tests
 
@@ -116,12 +116,47 @@ Names that neither a question nor a source above covers are proposals.
 
 An older version refuses a card with the new field, because it knows only its own list of fields. Say so in the changeset.
 
+## Implementation Record
+
+An approval card now shows a seller's warnings, and a card that drops one or shows another price never reaches a person when the app calls the new helper.
+
+**Owner decisions, 2026-12-26:**
+
+1. A warning matches when its words match, whatever its capitals and extra spaces. Punctuation counts, so `Fee: 1.5%` and `Fee: 15%` differ.
+2. A card may show warnings that the source lacks.
+3. The helper is `assertCardMatchesSource(card, { amount, currency, warnings })`. It throws an error that says what is missing or different, and the call is then refused.
+4. The error's code is `card_source_mismatch`.
+5. The source always gives all three values, as text in the card's own form, such as `"89.90"` and `"USD"`. Something free costs `"0"`, and an empty list means that the app looked and found no warnings. A call without a price can't use the helper.
+6. A card may hold the same warning twice, and each counts towards the 10.
+7. A blank warning in the source refuses the call.
+8. The CLI adds only the warnings to its question.
+9. An older client asks without showing the warnings. The docs and the changeset say so.
+10. The session log keeps `formatVersion` 1.
+
+**What was built:**
+
+- `warnings` on `ApprovalCardFields`, frozen on the built card and left out when empty. A test pins the hash and the signature that a card without warnings had before this change.
+- `card-fidelity.ts` with `assertCardMatchesSource()` and its type `CardSource`. Malformed values in the source throw `invalid_card`, with a message that names the source.
+- The error names every difference at once and quotes at most ten missing warnings of 200 characters each. Hidden characters appear as escapes.
+- Capitals are compared in Unicode, so `Straße` matches `STRASSE`.
+- The CLI prints one line for each warning, such as `Warning: Final Sale`, directly above `Allow?`. `visible()` now also escapes every hidden or blank character that a card refuses, such as U+2800, in all the text it prints.
+- `session-format.md` now says when the version stays, what an older version does with a type or a field it doesn't know, and when the version goes up. It follows what `parseEntry()`, the schemas and the card's check do, and `Z2`'s decision 41.
+
+**Changed from the target files:** `packages/cli/src/render.ts` needed no change, because the question is printed in `ask.ts`. `packages/cli/src/visible.ts` changed instead.
+
+**Tests:** 5 for the card's warnings, 2 for the signed card, 16 for the helper, 3 for the CLI, 1 for `parseEntry()` and 3 for a session turn, which run on both stores. In one of them a dropped warning denies the call and nobody is asked. Removing any of the new checks makes a test fail.
+
+**Limits:**
+
+- The app must read the warnings from its source. The helper can't tell that a page had one the app missed.
+- Text that looks the same but is stored differently, such as an accented letter written as two characters, counts as different and refuses the call.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3c`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3c`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3c`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3c`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
