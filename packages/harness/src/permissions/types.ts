@@ -181,9 +181,9 @@ export interface LeaseStore {
    * The pipeline calls it when a lease has counted a call, or may have, and the lease then doesn't approve it after all.
    * That happens when another lease refuses the call, when a lease is revoked or expires after the count, and when the
    * store fails while it counts or is asked again. One lease alone is enough for the last two. It is also called when
-   * the session's log refuses the entry of a decision that the lease made, because the call then doesn't run, and after
-   * the second decision on a call, for the counts of the first. The second has then taken its own under the same
-   * `callKey`, so a lease that still covers the call keeps it counted.
+   * the session's log refuses the entry of a decision that the lease made, because the call then doesn't run. And it is
+   * called after the second decision on a call, for the counts of the first. The second has then taken its own under the
+   * same `callKey`, so a lease that still covers the call keeps it counted.
    */
   undoReservation(operation: LeaseOperation): Promise<void>;
   /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */
@@ -233,14 +233,14 @@ export interface LeaseConfig {
    * nothing without it. The pipeline trusts the answer, so read the price from the shop or your own records, and never
    * from the call's input or other text the model wrote.
    *
-   * `gate()` asks again right before a call that a lease allowed runs. The price can still change after that, so have a
-   * tool that buys send the shop the price it expects, if the shop accepts one.
+   * For a call that a lease allowed, `gate()` asks again right before the call runs. The price can still change after
+   * that, so have a tool that buys send the shop the price it expects, if the shop accepts one.
    */
   readonly unitPrice?: (call: ToolCall, ctx: PolicyContext) => UnitPrice | undefined | Promise<UnitPrice | undefined>;
   /**
    * Gives the verdict of each check in `required` for this call, by check id. A lease with `requireCheckPass` approves
-   * nothing without it, and needs `YES` from every check it names. `gate()` asks again right before a call that a lease
-   * allowed runs.
+   * nothing without it, and needs `YES` from every check it names. For a call that a lease allowed, `gate()`
+   * asks again right before the call runs.
    */
   readonly checkVerdicts?: (
     call: ToolCall,

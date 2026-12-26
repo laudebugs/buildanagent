@@ -148,14 +148,16 @@ A lease is now checked twice for each call it covers: when the step is decided, 
 4. The second check never takes a second count, even when the session isn't known. This changes `Z1`'s decision 38 for the second check only.
 5. In a joined gate, every `confirm` runs even when an earlier one has asked, and a refusal beats an ask. This changes `Z2`'s decision 57 where a later `confirm` refuses. Of several asks, a person still sees the first.
 6. A lease keeps its count when another gate or a person then refuses the call. The daily limit is for calls the lease approved, not calls that ran.
+7. A lease gets its count back when a hook or a deny rule refuses at the second check, and when the decision can't be written to the log.
+8. The public type is named `ConfirmDecision`.
 
 **What was built:**
 
 - `gate()` returns a `confirm` with each allow that a lease gave. It decides the call again with the whole pipeline and writes a second `permission_decision` entry.
 - The second decision counts under the first one's key, and the first one's counts are then given back. A lease that still covers the call keeps one count.
 - When the second decision asks, a sticky allowance is looked for, and its card is built and compared at that moment.
-- The SDK exports `ConfirmDecision`, the type of what `confirm` returns. Code that calls or wraps a `confirm` must now handle a deny, so the changeset names a breaking change.
-- As with the gates themselves, the first refusal ends the check, so a `confirm` after it doesn't run. One that throws denies the call.
+- The SDK exports `ConfirmDecision`, the type of what `confirm` returns. Code that reads what a `confirm` returned must now handle a deny, so the changeset names a breaking change.
+- As with the gates themselves, the first refusal ends the check, so a `confirm` after it doesn't run. A `confirm` that throws denies the call.
 
 **Found in review and fixed:**
 
@@ -168,7 +170,7 @@ A lease is now checked twice for each call it covers: when the step is decided, 
 
 - The price can change between the second check and the shop's own processing. The docs say to send the shop the price that the tool expects.
 - A gate that wraps `pipeline.gate()` and drops its `confirm` loses the second check. The TSDoc and the README say so.
-- A call approved under `blockingApprovals()` isn't decided again.
+- A call that a person approved under `blockingApprovals()` isn't decided again.
 - The app's permission hooks and `webAccess` functions also run twice for a covered call. A custom lease store gets two reservations and one give-back for each covered call with a daily limit.
 
 **Process:** the todo reached `main` after the work had started, so the claim is not the branch's first commit.
@@ -180,5 +182,5 @@ A lease is now checked twice for each call it covers: when the step is decided, 
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z13`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

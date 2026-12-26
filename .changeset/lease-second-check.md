@@ -3,7 +3,7 @@
 "@buildanagent/harness": minor
 ---
 
-Breaking Changes: the `confirm` of a gate's `allow` returns the new type `ConfirmDecision`, which is a `ConfirmAsk` or `{ decision: "deny", reason }`. Code that calls or wraps a `confirm` stops compiling. To migrate, check `decision` before you read `policyVersion`, and pass a deny on as you got it. A `confirm` that returns only asks needs no change.
+Breaking Changes: the `confirm` of a gate's `allow` returns the new type `ConfirmDecision`, which is a `ConfirmAsk` or `{ decision: "deny", reason }`. Code that reads `policyVersion` from what a `confirm` returned, or types that value as `ConfirmAsk`, stops compiling. To migrate, check `decision` before you read `policyVersion`, and pass a deny on as you got it. A `confirm` that returns only asks needs no change.
 
 Fixed: a signed lease is now checked again right before each call it covers. The harness decides every call of a step before the first one runs, so an earlier call could raise a price past a lease's cap and the covered call still ran. A lease that expired or was revoked in the meantime let the call run too.
 
