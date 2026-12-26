@@ -52,13 +52,13 @@ Keep `stdioTransport()` from losing replies when its input ends. Today an app th
 | `packages/harness/src/server/stdio.ts` | Wait until nothing is left to send |
 | `packages/harness/src/server/rpc-session.ts` | Pass on what the wait needs |
 | `packages/harness/src/server/dispatcher.ts`, `connection.ts`, `outbox.ts` | Unless the owner picks "Count the replies": report when the queue is empty |
-| `packages/harness/test/server/stdio-web-streams.test.ts`, `websocket-transport.test.ts`, `packages/harness/test/cloudflare/hibernation.test.ts`, and `packages/cli/src/owner-unlock.ts` once #598 merges | Only if `Connection` gains a required member: each builds its own `Connection` |
+| `packages/harness/src/cloudflare/hibernation.ts`, `packages/harness/test/server/stdio-web-streams.test.ts`, `websocket-transport.test.ts`, `packages/harness/test/cloudflare/hibernation.test.ts`, and, once #598 merges, `packages/cli/src/owner-unlock.ts` and `packages/cli/test/owner-unlock.test.ts` | Only if `Connection` gains a required member: each builds its own `Connection`, as `stdio-transport.test.ts` does |
 | `packages/harness/test/server/stdio-transport.test.ts` | The cases below |
 
 ## Steps
 
 - [ ] Get the owner's answers to the open questions below.
-- [ ] Write a test for each edge case, and see the ones marked "lost today" fail.
+- [ ] Write a test for each edge case. See the ones marked "lost today" fail, unless the owner's answers leave them lost.
 - [ ] Make the change, and see every test pass.
 - [ ] Update the docs listed below, and add a changeset.
 
@@ -72,20 +72,20 @@ Keep `stdioTransport()` from losing replies when its input ends. Today an app th
 | No wrapper | Every line, as today |
 | `signal` aborts, or the output fails, during the wait | The transport stops at once, as today |
 | The client closes its input and never reads, with and without a wrapper | The wait ends after `writeTimeoutMs`, as today without a wrapper |
-| `session/open` with `fromSeq` as the last command, and a wrapper that waits 1 ms (lost today) | The reply and every replayed entry, unless the owner picks "Count the replies" |
-| A wrapper that drops one message, or throws for it | Every other line, and the transport still ends |
-| A turn still runs when the input ends, and a wrapper waits 1 ms | Every reply. Events go on while the queue holds messages, as they do today over a slow output, so a busy turn can prolong the wait |
-| A wrapper that returns before it calls `send` (lost today) | As the owner decides |
+| `session/open` with `fromSeq` as the last command, and a wrapper that waits 1 ms (lost today) | The reply and every replayed entry. If the owner picks "Count the replies", only the reply is promised |
+| A wrapper that drops one message, or throws for it | Every other line, and the transport still ends. If the owner picks "Count the replies" and the message is a reply, it ends only at the limit in the second answer |
+| A turn still runs when the input ends, and a wrapper waits 1 ms | Every reply. Events go on while the queue holds messages, as they do today over a slow output, so a busy turn can prolong the wait. If the owner picks "Count the replies", events queued after the last reply are lost |
+| A wrapper that returns before it calls `send` (lost today) | Every reply if the owner picks "Count the replies". Otherwise it stays lost, and the docs say so |
 | A wrapper whose promise never settles | As the owner decides |
 
 ## Acceptance criteria
 
 - [ ] When the input ends, no line is lost behind a wrapper whose promise settles only after it has called `send`, as long as each message is written within `writeTimeoutMs`. If the owner picks "Count the replies", this covers only the replies, but holds for a wrapper that returns early too.
-- [ ] Each case marked "lost today" has a test that fails without the fix.
+- [ ] Each case marked "lost today" that the owner's answers cover has a test that fails without the fix.
 
 ## Tests
 
-`packages/harness/test/server/stdio-transport.test.ts`: one case for each row above. Compare the lines with those of a connection without a wrapper, over three outputs: a Node `Writable` that takes 1 ms per line with `highWaterMark: 1`, one that takes each line at once, and a Web `WritableStream`. With Node's default `highWaterMark`, the settled-promise case passes without the fix. Send at most 128 commands and no unreadable line, because refusals skip the queue and change the order.
+`packages/harness/test/server/stdio-transport.test.ts`: one case for each row above. Compare the lines with those of a connection without a wrapper, over three outputs: a Node `Writable` that takes 1 ms per line with `highWaterMark: 1`, one that takes each line at once, and a Web `WritableStream` that takes 1 ms per line. With Node's default `highWaterMark`, the settled-promise case passes without the fix. Send at most 128 commands, `initialize` included, and no unreadable line. A `QueueFull` refusal can go out before the replies of commands still running, and the answer to an unreadable line skips the queue, so both change the order.
 
 ## Verification
 
@@ -109,7 +109,7 @@ The owner answers both questions before the work starts.
 **How should the transport learn that nothing is left to send?** All three options were tried on a scratch copy.
 
 - **Have the connection tell the transport (recommended):** `ConnectOptions` gains an optional callback, beside `onClose`, that says when the queue starts and stops holding messages. The wait then covers every message in the queue, events included, and no app's types break. An app that wraps `connect()` gets the fix if it passes the options on, as it already must for `onClose` and `identity`.
-- **Ask the connection:** the public `Connection` type gains a way to wait until its queue is empty. It covers the same messages. A required member breaks the types of every app that builds its own `Connection`, and of four tests here. With an optional one, such an app keeps losing lines until it passes the member on.
+- **Ask the connection:** the public `Connection` type gains a way to wait until its queue is empty. It covers the same messages. A required member breaks the types of every app that builds its own `Connection`, and here of `src/cloudflare/hibernation.ts` and four test files. With an optional one, such an app keeps losing lines until it passes the member on.
 - **Count the replies:** the transport remembers the id of each command it read and waits for each reply. No public type changes. But whatever is queued after the last reply can still be lost, above all the replay of a `session/open`: in one run, 9 of 11 lines. A wrapper that drops a reply on purpose keeps the transport waiting until `writeTimeoutMs`.
 
 They also differ for a wrapper that takes a message, returns at once and calls `send` later. The connection then believes the message is out. With either of the first two options, such a wrapper still lost all 51 lines, and counting the replies saved them all. If the owner picks one of the first two, the docs must say that a wrapper's promise has to settle after its `send`.
