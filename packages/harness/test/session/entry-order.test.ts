@@ -27,8 +27,8 @@ import {
 const dirs: string[] = [];
 let db: PGlite;
 
-// PGlite takes seconds to start on a loaded machine, so the cases share one database, started here rather than inside a
-// test's time limit.
+// PGlite takes seconds to start on a loaded machine, so the Postgres cases share one database, started here rather than
+// inside a test's time limit.
 beforeAll(async () => {
   db = new PGlite();
   await createPostgresHarnessTables(db);
