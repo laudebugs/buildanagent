@@ -989,6 +989,10 @@ This section checks the measured claims of N46b's live run on 2026-11-28 against
 | --- | --- | --- | --- | --- |
 | N55-1 | The README promises that every command read has its response queued and every line is written before the transport closes | N55 | ✅ | `packages/harness/README.md`, **Shutdown** under `stdioTransport()`, at `8a7ab14b` |
 | N55-2 | The transport takes the queue for empty when no line is being written, and closing the connection drops what waits | N55 | ✅ | `#drain()` in `src/server/stdio.ts`; `close()` in `src/server/outbox.ts` |
-| N55-3 | The table of lines written, of 51, for each wrapper and output | N55 | ✅ | Run on 2026-12-26 against `src/` at `8a7ab14b`, three times per cell, with the same counts each time and nothing logged |
+| N55-3 | The table of lines written, of 51, for each wrapper and output | N55 | ✅ | Run on 2026-12-26 against `src/` at `8a7ab14b`, three times per cell, over a Node `Writable` with `highWaterMark: 1` or one that calls back at once, with the same counts each time and nothing logged |
+| N55-4 | With Node's default buffer, settled promises lose nothing; a slow Web `WritableStream` loses lines | N55 | ✅ | The first review's runs on 2026-12-26, over five outputs |
+| N55-5 | A wrapper that returns before it calls `send` still loses all 51 lines if the connection reports its queue, and none if the replies are counted | N55 | ✏️ | The same review's scratch builds. Corrected: the first draft said the recommended option covers every message |
+| N55-6 | Counting the replies can lose a `session/open` replay: 9 of 11 lines in one run | N55 | ✏️ | The same scratch builds, and `#openHeld()` in `src/server/dispatcher.ts`. Corrected: the first draft named only an event |
+| N55-7 | With `writeTimeoutMs` as the limit, a wrapper that needs longer than it per message is cut off | N55 | ✅ | The same scratch builds: a 300 ms wrapper with a 200 ms limit wrote 0 of 4 lines |
 
-**Totals:** 787 claims: 591 ✅, 143 ✏️, 53 ⚠️.
+**Totals:** 791 claims: 593 ✅, 145 ✏️, 53 ⚠️.

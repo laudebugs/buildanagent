@@ -860,7 +860,7 @@ The guide says to start with the log, because context layers, pauses, replay, th
 | `N29` | stdio transport and the framing check (HD6) | N28 | S |
 | `N30` | CLI: one-shot JSON mode, line-mode chat, `sessions` list, show, search and replay, and `rpc` over stdio | N28 | M |
 | `N29b` | Check command params with `InvalidParams`, bound the stdio write and settle §6.4's five questions | N29, N30 | M |
-| `N55` | stdio transport: every line is written before it closes, whatever wraps `send` (added 2026-12-26 from Z2) | None | S |
+| `N55` | stdio transport: every queued line is written before it closes, even when a wrapper of `send` waits (added 2026-12-26 from Z2) | None | S |
 
 ### 4.7 Stage 7 adds telemetry, completion checks, evals and ablation
 
