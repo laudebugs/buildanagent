@@ -3,8 +3,8 @@
   "example": "04-sessions-state",
   "file": "verify/google-adk/examples/04-sessions-state.ts",
   "harness": "verify/google-adk",
-  "pin": "@google/adk@2.5.0",
-  "mock": "@google/adk@2.5.0",
+  "pin": "@google/adk@2.6.0",
+  "mock": "@google/adk@2.6.0",
   "events": [
     {
       "kind": "request",

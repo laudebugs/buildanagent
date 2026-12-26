@@ -3,8 +3,8 @@
   "example": "08-triage-agent",
   "file": "verify/google-adk/examples/08-triage-agent.ts",
   "harness": "verify/google-adk",
-  "pin": "@google/adk@2.5.0",
-  "mock": "@google/adk@2.5.0",
+  "pin": "@google/adk@2.6.0",
+  "mock": "@google/adk@2.6.0",
   "events": [
     {
       "kind": "request",
@@ -17,7 +17,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Triage the ticket. Look up the customer first. Escalate billing disputes.\n\nTo output the final result, you must call the \"set_model_response\" function with the appropriate values. Do not output anything else."
+              "text": "You are an agent. Your internal name is \"triage\".\n\nTriage the ticket. Look up the customer first. Escalate billing disputes.\n\nTo output the final result, you must call the \"set_model_response\" function with the appropriate values. Do not output anything else."
             }
           ]
         },

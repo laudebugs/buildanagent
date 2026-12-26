@@ -3,8 +3,8 @@
   "example": "06-structured-output",
   "file": "verify/google-adk/examples/06-structured-output.ts",
   "harness": "verify/google-adk",
-  "pin": "@google/adk@2.5.0",
-  "mock": "@google/adk@2.5.0",
+  "pin": "@google/adk@2.6.0",
+  "mock": "@google/adk@2.6.0",
   "events": [
     {
       "kind": "request",
@@ -17,7 +17,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Classify."
+              "text": "You are an agent. Your internal name is \"triage\".\n\nClassify."
             }
           ]
         },
@@ -77,7 +77,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Classify."
+              "text": "You are an agent. Your internal name is \"triage\".\n\nClassify."
             }
           ]
         },
@@ -137,7 +137,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Classify."
+              "text": "You are an agent. Your internal name is \"triage\".\n\nClassify."
             }
           ]
         },
@@ -191,7 +191,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "Classify.\n\nTo output the final result, you must call the \"set_model_response\" function with the appropriate values. Do not output anything else."
+              "text": "You are an agent. Your internal name is \"triage\".\n\nClassify.\n\nTo output the final result, you must call the \"set_model_response\" function with the appropriate values. Do not output anything else."
             }
           ]
         },
