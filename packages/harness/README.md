@@ -582,7 +582,7 @@ Each tool's contract:
 
 ## One pipeline decides every tool call, and a call no rule settles is denied when nobody can answer
 
-`@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
+`@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, leases, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
 
 - **No match.** With no host callback, a call that no rule settles asks when `interactive` is `true` and is denied when it is `false`.
 - **Hooks.** A hook returns a deny, an ask or nothing, and its type has no allow. A hook that returns an allow, or anything else, denies the call. A hook's ask stands unless a deny rule matches later, and a hook that throws denies. A classifier belongs in a hook, which can only restrict, or in the host callback, whose allows carry `by: "classifier:<id>"` in the log.
@@ -591,9 +591,75 @@ Each tool's contract:
 - **Shell parsing fails closed.** A command with a substitution, or an `$'...'` word with an escape, is never allowed by a rule, because its parts can't all be read. An allow rule with a `commandPrefix` does not cover a redirection to or from a file, only a copy of one stream to another and a redirect to `/dev/null`. A command nested deeper than three levels, or carried in a field the parser doesn't know, counts as a match for every deny and ask rule that has a `commandPrefix` for the tool.
 - **What it does not read.** The parser does not decode escapes or follow aliases, functions, variables, here-documents or a script the command writes first, and a deny or ask rule does not read a redirection's target as a path. Run untrusted commands in a sandbox as well.
 - **Modes.** `default` adds nothing. `accept_edits` allows `editTools` (default `write`, `edit`, `multi_edit`, `apply_patch`). `read_only` allows `readOnlyTools` (default `read`, `grep`, `glob`) and denies every other tool, whatever allow rules, ask rules and hooks' asks say, because an approval must not widen a limit. `bypass` allows whatever no hook, deny rule or ask rule stopped. `shadow` allows the same calls and skips asks, because nothing runs. `pipeline.shadowWrapper(session)` gives `registry.definitions()` a wrapper that writes a `shadow_call` entry and returns a fixed result in place of each tool's `execute`, and a pipeline in `shadow` mode refuses every call until that wrapper has been taken.
-- **A shadowed callback is a startup error.** An allow rule with no `paths` and no `commandPrefix`, for a registered tool, throws `PermissionConfigError` while a host callback is set, because the callback could never decide a call to that tool. Deny rules, hooks and a host callback with no allow rules start cleanly. A tool registered later is checked when a call reaches the rule, and the call is refused and logged.
+- **A shadowed callback is a startup error.** An allow rule with no `paths`, no `commandPrefix` and no web condition, for a registered tool, throws `PermissionConfigError` while a host callback is set, because the callback could never decide a call to that tool. Deny rules, hooks and a host callback with no allow rules start cleanly. A tool registered later is checked when a call reaches the rule, and the call is refused and logged.
 - **Every decision is logged.** Each `decide()` appends one `permission_decision` entry, allows included, with the decision, the rule, who decided, the `policyVersion` and the hash of the input. The pipeline fails closed: an entry that can't be written rejects the decision and the gate denies the call, and an input with no canonical form is denied.
 - **Default ask rules.** `defaultAskRules` asks for a change to a test file and to a hook, CI configuration or a rules file, and for `git rm`. They match by path, so they ask for every change to such a file and can't tell a deleted test from an edited one; a hook can.
+
+## Web rules match a call's host, URL, method and partition
+
+A rule can also name where a call goes on the web, with `hosts`, `urlPatterns`, `methods` and `partition`. The pipeline never guesses these from a call's input. You give a `webAccess` function for each tool, and it returns the URLs, the method and the browser partition, `public` or `auth`, that the call really uses. The pipeline trusts that answer.
+
+`public` is a browser with no sign-in, and `auth` a signed-in one. The config's `webAccess` maps each tool's name or alias to its function:
+
+```ts
+import type { PermissionConfig } from "@buildanagent/harness/permissions";
+const webAccess: PermissionConfig["webAccess"] = {
+  browse: (call) => ({ urls: [(call.input as { url: string }).url], method: "GET", partition: "public" }),
+  read: () => "not_web",
+};
+```
+
+A rule's `hosts`, `urlPatterns`, `methods` and `partition` are its web conditions.
+
+- **A missing value never grants a permission.** When a tool has no function, or the function throws or leaves a value out, an allow rule that names the value doesn't match. A deny or ask rule that names it counts that condition as met, and its other conditions still apply.
+- **Mark the tools that never use the web.** A function that returns `"not_web"` takes its tool out of every web condition. Without that, a deny rule for every tool, such as `{ tool: "*", hosts: ["evil.test"] }`, also denies `read`.
+- **Hosts.** `www.shop.example` matches that host alone. `*.shop.example` matches `shop.example` and every host below it. Letter case, a trailing dot, user info and writing the name in Unicode or punycode make no difference, and `www.shop.example.evil.test` never matches.
+- **Ports and schemes.** An allow rule covers `http` and `https` on their default ports, so write another port out, as in `www.shop.example:8443`. A deny or ask rule covers its host on every port, even when written with one, and its `hosts` also cover every scheme.
+- **URL patterns.** A pattern is a full URL such as `https://www.shop.example/products/*`. The host is written as in `hosts`, so it may start with `*.`. After the host, a `*` matches any text, slashes included. An allow pattern for `/products/*` therefore also covers `/products/1/delete`.
+- **A pattern with no path.** In a deny or ask rule, `https://www.shop.example` covers the whole site. In an allow rule it covers only the home page. With a slash or a query after the host, it covers only the home page in every rule, so `https://www.shop.example/` stops nothing else.
+- **A pattern's scheme.** An allow pattern matches its own scheme alone. A deny or ask pattern for `http` or `https` covers both, so a page blocked over one is blocked over the other.
+- **Odd spellings lose a permission.** An allow pattern must match the query too. It never covers a path that servers read in different ways: one with an encoded slash, with a segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once decoded.
+- **Odd spellings don't escape a refusal.** A deny or ask pattern with no query matches an address with any query. With or without one, it matches however the path is encoded. Repeated slashes, dot segments, the letter case of the path and a `;x` after a segment name make no difference. Neither does a slash at the end, so `/admin/*` and `/admin/` also cover `/admin`. The rule about a final slash applies after a star too, so `/admin*/*` covers `/administrator`. The letter case of a query makes no difference either.
+- **Endings that servers drop.** Some servers ignore dots, spaces and control characters at the end of a segment. So a deny or ask pattern for `/admin/*` also covers `/admin./users`, `/admin%20/users` and `/admin%00/users`.
+- **The parts of a query.** A deny or ask pattern with a query applies when the address has every part the pattern names, in any order and among any others. So `/api?a=1&b=2` also covers `/api?b=2&c=3&a=1`. A part named twice must be there twice, and a part that is only `*` is any one part. So `/api?*` needs a query, while `/api*` covers both `/api` and `/api?a=1`.
+- **Other ways to write a part.** In a deny or ask pattern, `?delete` and `?delete=` are the same part, and `?delete=*` covers any value or none. In the same way, `?del*=` covers `?delete` and `?delete=` but not `?delete=1`, and `?del*=*` covers any value. A `;` in a query may also stand for `&`, so `?a=1` covers `?x=2;a=1`. An encoded `;` or `&` stays in its value.
+- **Every URL counts.** An allow rule needs all of a call's URLs to match, and a deny or ask rule needs one.
+- **Limits on one call.** Comparing addresses with patterns holds up the process, so one call has two limits. Its addresses may hold 65,536 characters together, and comparing them with your rules and leases may take a fixed number of steps. A step is a small piece of matching work, such as reading a few characters. Their number grows with rules times addresses, and is the same on every machine, whatever the order of the rules or the addresses. A call with hundreds of addresses can reach the second limit when hundreds of rules name its host.
+- **A call over either limit.** Every deny and ask rule for any of the call's hosts applies, and no lease and no allow rule with a web condition approves the call. Even when such an ask rule applies, the call is denied if your host callback denies it, or if it would be denied because nobody can be asked.
+- **Addresses only as given.** The pipeline looks up no names and checks no redirects. A tool must refuse redirects or treat each hop as a new call. Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so name both.
+
+A host, pattern, method or partition that isn't one throws `PermissionConfigError` when the pipeline is created. So does an empty list, because a deny rule whose blocklist failed to load would otherwise block nothing.
+
+## Leases allow some calls in advance, and are off until you turn them on
+
+A lease is a record an owner signs with `signLease()` from `@buildanagent/agent-safety`. It lets the agent make some calls without asking, on named hosts, within limits and until a set time.
+
+The pipeline reads leases only when `leasesEnabled` is `true`. Set `leases` to an object with `signed`, the signed leases as stored; `signer`, which holds their keys; and `store`, which keeps counts and revocations. A lease approves a call only when the tool has a `webAccess` function, every URL that function returns is on an allowed host, and the lease's `policyVersion` equals the pipeline's. The lease must also name the tool in `tools` and leave it out of `denyTools`. When the lease limits methods, the function must return an allowed one. The [shopping example](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/shopping-lease.ts) puts the parts together.
+
+- **What a lease comes before.** It allows a covered call before the pipeline looks at ask rules, the mode, allow rules or your host callback. So nobody is asked, your callback never sees the call, and `interactive: false` does not deny it. The decision's rule is `lease:<leaseId>`.
+- **What comes before a lease.** A hook's deny or ask, a deny rule and the `read_only` limit all beat it. For anything a lease must never approve, use a deny rule or a hook that denies.
+- **A lease in doubt is ignored.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The same holds for a call past the daily limit, one with an unknown price or host, and one for which a call to the store rejects. The remaining rules and the mode then decide, as with no lease at all. Usually a person is asked, but an allow rule or `bypass` can let the call run.
+- **A changed lease refuses.** The signer says through its `hasKey()` method whether it holds the lease's key. When it does and the record is not what was signed, the pipeline denies every tool the lease names, in `tools` or `denyTools`, on the hosts it names. It does so even if another lease allows the call. A limit taken out counts as a change, and so does a field put in or a signature taken out. Calls to other tools and hosts are unaffected.
+- **Some changed leases are ignored.** That happens when no tool or no host can be read, or when the lease names no key the signer holds. Any other value put in it, even one that JSON can't store, leaves it a changed lease that refuses.
+- **Hear of a failure with `onError`.** Without it, a failing store is silent: leases stop approving calls, and `denyTools` stops refusing them. `leases.onError(error, failure)` receives the original error, and `failure` names the `source`, the `tool` and, where there is one, the `leaseId`. The source is `store`, or your `unitPrice` or `checkVerdicts`. A `null` from either counts as a failure, and so does a failed cleanup of expired counts. You hear of the first failure of each decision only.
+- **`onError` gets the error unfiltered.** `failure` holds no signature, key or tool input, but `error` holds whatever the failing code put in it. The pipeline doesn't await a promise your function returns and ignores its failures, so no decision changes. Slow synchronous work in it does hold up the decision.
+- **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide. This refusal, and that of a changed lease, also stops calls in `bypass` mode.
+- **Several leases.** When more than one active lease covers a call, every one of them must approve it, so the strictest wins. Each counts the call. An expired or revoked lease, or one for another `policyVersion`, plays no part.
+- **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that. The cap is for one unit: a lease limits neither the quantity in a call nor the total spent.
+- **Daily limit.** The lease counts a call when it approves it, and keeps the count even if the tool then fails. A count is given back when the lease doesn't approve the call after all: another lease refuses it, the lease is revoked or expires after the count, or the store fails before the decision is made. A process that crashes in between leaves the count taken. A new count starts each UTC day. Shadow mode takes none.
+- **One count for each call.** A call that is decided again, such as when a turn resumes after an approval, takes nothing more. A changed input, a fork or a re-run is a new call. The harness's own turns supply what the pipeline needs to recognise a call. If you call the pipeline yourself, pass `entries` and `sessionScope`, or each decision takes a count.
+- **Checks.** A lease's `requireCheckPass` lists check ids. Your `leases.checkVerdicts` function returns a verdict for each id, and the lease approves only when every one is `YES`.
+
+`leases.store` keeps the counts and the revocations. `memoryLeaseStore()` forgets both when the process ends, so use it only in tests. `fileLeaseStore()` keeps them in a folder that every process on the machine can share. Its `revokeLease()` takes the lease's `leaseId`, a random one unless you chose it, and stops the lease from the next call:
+
+```ts
+import { fileLeaseStore } from "@buildanagent/harness/permissions/node";
+
+const store = fileLeaseStore({ dir: "/var/lib/shopper/leases" });
+await store.revokeLease("lease-1");
+```
+
+Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps small files for the calls it counts. Once a lease has expired, the pipeline has the store delete them, checking at most once an hour, and one empty file marks the lease as ended. Revocations stay. The store refuses a folder that belongs to another user, root excepted, and one that other users can write to. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
 
 ## A session belongs to a user, and every store call names both
 

@@ -10,6 +10,7 @@ import "../effects.test.js";
 import "../examples.test.js";
 import "../gateway-token.test.js";
 import "../hash.test.js";
+import "../lease.test.js";
 import "../outcome-types.test.js";
 import "../pending-types.test.js";
 import "../plan-approval.test.js";

@@ -2,7 +2,7 @@
 // Its `run` tool runs a command, and the pipeline allows `run`, so a rerun's fresh decision lets it start unless a test
 // adds a deny rule. The fake sandbox runs no program: `net-probe <host>` reaches a host only if the policy allows it.
 import { createModel, type Model } from "@buildanagent/gateway";
-import { createPermissionPipeline, type Rule } from "@buildanagent/harness/permissions";
+import { createPermissionPipeline, type PermissionHook, type Rule } from "@buildanagent/harness/permissions";
 import type { SandboxPolicy } from "@buildanagent/harness/sandbox";
 import { createHarness } from "@buildanagent/harness/server";
 import { createApprovals, type QuorumPolicy } from "@buildanagent/harness/session";
@@ -37,6 +37,8 @@ export interface EscalationHarnessOptions {
   /** Deny rules, such as one written after a pause. */
   readonly deny?: readonly Rule[];
   readonly quorum?: QuorumPolicy;
+  /** Hooks of the pipeline, for a test that looks at what a decision is given. */
+  readonly hooks?: readonly PermissionHook[];
   /** What the scripted model answers, for a test that runs a turn. */
   readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
   /** What the `run` tool does when the model calls it. Default: an error, because no test should reach it. */
@@ -66,6 +68,7 @@ export async function escalationHarness(options: EscalationHarnessOptions = {}) 
       mode: "default",
       interactive: true,
       policyVersion: "p1",
+      ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
       deny: [...(options.deny ?? [])],
       allow: [{ tool: "run" }],
     },

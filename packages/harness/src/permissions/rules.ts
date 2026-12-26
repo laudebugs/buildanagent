@@ -9,6 +9,7 @@ import {
   strippedWords,
 } from "./match.js";
 import type { Rule } from "./types.js";
+import { hasWebCondition, type WebCall } from "./web.js";
 
 /** What the rules read from one call. */
 export interface Target {
@@ -16,10 +17,12 @@ export interface Target {
   readonly names: readonly string[];
   readonly paths: readonly string[];
   readonly command: ParsedCommand | undefined;
+  /** What the call reaches on the web, or `undefined` for a tool the host declared as never using it. */
+  readonly web: WebCall | undefined;
 }
 
-export function targetOf(names: readonly string[], input: unknown): Target {
-  return { names, paths: pathsOf(input), command: commandOf(input) };
+export function targetOf(names: readonly string[], input: unknown, web: WebCall | undefined): Target {
+  return { names, paths: pathsOf(input), command: commandOf(input), web };
 }
 
 export function toolMatches(tool: string | RegExp, names: readonly string[]): boolean {
@@ -30,19 +33,20 @@ export function toolMatches(tool: string | RegExp, names: readonly string[]): bo
   });
 }
 
-/** True for a rule with no `paths` and no `commandPrefix`, which covers every call to its tool. */
+/** True for a rule that names only a tool, and so covers every call to it. */
 export function isUnconditional(rule: Rule): boolean {
-  return rule.paths === undefined && rule.commandPrefix === undefined;
+  return rule.paths === undefined && rule.commandPrefix === undefined && !hasWebCondition(rule);
 }
 
 // A deny or ask rule matches a relative glob below any directory, and an allow rule only from the workspace root.
 const pathHits = (rule: Rule, path: string, anywhere: boolean): boolean =>
   (rule.paths ?? []).some((glob) => globToRegExp(glob, anywhere).test(path));
 
-/** A deny or ask rule matches when the tool matches and any path and any command part it names is in the call. */
+/** A deny or ask rule matches when the tool does and any path, any URL and any command part it names is in the call. */
 export function restricts(rule: Rule, target: Target): boolean {
   if (!toolMatches(rule.tool, target.names)) return false;
   if (rule.paths !== undefined && !target.paths.some((path) => pathHits(rule, path, true))) return false;
+  if (hasWebCondition(rule) && !target.web?.restricts(rule)) return false;
   const prefix = rule.commandPrefix;
   if (prefix === undefined) return true;
   // A command the parser couldn't read, or that is in no field it knows, may be anything, so a restriction applies.
@@ -66,7 +70,7 @@ function writesOrReadsFiles(words: readonly string[]): boolean {
   });
 }
 
-/** Whether `rule` could allow this part of a call: its tool, its paths (all of the call's) and its command prefix. */
+/** Whether `rule` could allow this part of a call: its tool, every path and URL of the call, and its command prefix. */
 function permitsPart(rule: Rule, target: Target, words: readonly string[] | undefined): boolean {
   if (!toolMatches(rule.tool, target.names)) return false;
   if (
@@ -75,14 +79,15 @@ function permitsPart(rule: Rule, target: Target, words: readonly string[] | unde
   ) {
     return false;
   }
+  if (hasWebCondition(rule) && !target.web?.permits(rule)) return false;
   if (rule.commandPrefix === undefined) return true;
   return words !== undefined && startsWithWords(words, rule.commandPrefix) && !writesOrReadsFiles(words);
 }
 
 /**
  * The index of the allow rule that allows the whole call, or `undefined`. A rule with no command prefix allows the call
- * when its tool and paths match. Otherwise every command part must start with the prefix of some rule, and a command
- * that hides commands in a substitution is never allowed, because its parts can't all be read.
+ * when its tool, paths and web conditions match. Otherwise every command part must start with the prefix of some rule,
+ * and a command that hides commands in a substitution is never allowed, because its parts can't all be read.
  */
 export function permits(rules: readonly Rule[], target: Target): number | undefined {
   const whole = rules.findIndex((rule) => rule.commandPrefix === undefined && permitsPart(rule, target, undefined));

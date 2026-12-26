@@ -30,6 +30,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [One registry names, defers and wraps every tool](README.md#one-registry-names-defers-and-wraps-every-tool)
 - [The built-in tools reach files, commands and the web only through the sandbox and the egress proxy](README.md#the-built-in-tools-reach-files-commands-and-the-web-only-through-the-sandbox-and-the-egress-proxy)
 - [One pipeline decides every tool call, and a call no rule settles is denied when nobody can answer](README.md#one-pipeline-decides-every-tool-call-and-a-call-no-rule-settles-is-denied-when-nobody-can-answer)
+- [Web rules match a call's host, URL, method and partition](README.md#web-rules-match-a-calls-host-url-method-and-partition)
+- [Leases allow some calls in advance, and are off until you turn them on](README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on)
 - [A session belongs to a user, and every store call names both](README.md#a-session-belongs-to-a-user-and-every-store-call-names-both)
 - [One writer holds a session's lock, and a lock outlives a crash only by its lease](README.md#one-writer-holds-a-sessions-lock-and-a-lock-outlives-a-crash-only-by-its-lease)
 - [HEAD moves by entries, and a fork or a revert writes a new file and never edits an old one](README.md#head-moves-by-entries-and-a-fork-or-a-revert-writes-a-new-file-and-never-edits-an-old-one)
@@ -329,10 +331,17 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 ## Exports from `@buildanagent/harness/permissions`
 
+- `type CheckVerdict`: What a check says about one call.
 - `createPermissionPipeline()`: Creates the pipeline.
 - `interface Decision`: The pipeline's decision on one call.
 - `defaultAskRules`: The ask rules the harness ships: a change to a test file, and a change to a hook, CI configuration or a rules file.
 - `interface HookDecision`: What a hook may return: a refusal or a question, never an allow.
+- `interface LeaseConfig`: The leases a pipeline may use, and what it needs to judge a call against them.
+- `interface LeaseFailure`: Where a failure that `onError` in `LeaseConfig` hears of came from.
+- `interface LeaseOperation`: One call to count against a lease's daily limit.
+- `type LeaseReservation`: What counting an operation gave: `used_up` when the day's limit is reached and the call was not counted before.
+- `interface LeaseStore`: Where leases keep their daily counts and their revocations.
+- `memoryLeaseStore()`: A `LeaseStore` in this process's memory, for tests.
 - `interface PermissionConfig`: The pipeline's settings.
 - `class PermissionConfigError`: Thrown when a permission configuration could never work as written.
 - `type PermissionHook`: A hook that can deny or ask about a call and cannot allow it, by type and at run time.
@@ -343,7 +352,17 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface PolicySession`: The part of a session the permission code needs: somewhere to append the entries it writes.
 - `type RecordedEntry`: The entries the permission code writes.
 - `interface Rule`: A rule that matches tool calls.
+- `interface SessionScope`: A session and the branch its log is on.
 - `interface ToolCall`: One tool call to decide.
+- `interface UnitPrice`: The highest price of one unit that a call would pay.
+- `interface WebAccess`: What one call reaches on the web.
+- `type WebAccessReader`: Says what a call reaches on the web, or `"not_web"` for a tool that never uses it.
+- `type WebPartition`: A browser partition: `public` holds no sign-in, and `auth` holds the user's signed-in sessions.
+
+## Exports from `@buildanagent/harness/permissions/node`
+
+- `fileLeaseStore()`: A `LeaseStore` in the folder `dir`, for processes on one machine.
+- `interface FileLeaseStoreOptions`: The options of `fileLeaseStore()`.
 
 ## Exports from `@buildanagent/harness/sandbox`
 
@@ -751,6 +770,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type KeyStoreConformanceReport`: What `runKeyStoreConformance()` reports.
 - `type KeyStoreFactory`: Makes a fresh store for each case.
 - `interface KeyStoreUnderTest`: What a factory returns: the store under test.
+- `type LeaseStoreCase`: One lease store case.
+- `leaseStoreConformanceCases()`: The cases, each run against a store from `factory`.
+- `type LeaseStoreConformanceReport`: What `runLeaseStoreConformance()` reports.
+- `type LeaseStoreFactory`: Makes a fresh, empty store for each case.
+- `interface LeaseStoreUnderTest`: What a factory returns: an empty store, and optionally a second client of the same data.
 - `type LockCase`: One case of the lock conformance suite.
 - `lockConformanceCases()`: The lock conformance cases, each run against a fresh lock from `factory`.
 - `type LockConformanceReport`: The report the lock conformance suite returns.
@@ -766,6 +790,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface RecordedExec`: One command the fake received, with what the caller passed.
 - `runEgressConformance()`: Runs every egress conformance case and reports which passed, skipped and failed.
 - `runKeyStoreConformance()`: Runs every case and reports which passed, which skipped and which failed.
+- `runLeaseStoreConformance()`: Runs every case and reports which passed, which skipped and which failed.
 - `runLockConformance()`: Runs every lock conformance case and reports which passed, skipped and failed.
 - `runPortabilityConformance()`: Runs every conformance case for `target` and returns which passed, skipped and failed.
 - `runSandboxConformance()`: Runs every case against backends from `factory` and reports which passed, which skipped with a reason and which failed.

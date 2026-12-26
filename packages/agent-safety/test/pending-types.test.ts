@@ -32,6 +32,7 @@ interface SpecApprovalSigner {
   readonly keyId: string;
   sign(payload: Uint8Array): Promise<string>;
   verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
+  hasKey?(keyId: string): boolean;
 }
 type SpecRecheck = (p: SpecSignedPendingRequest, input: unknown) => Promise<"allow" | { deny: string }>;
 

@@ -40,8 +40,7 @@ Run deterministic domain verifiers (`check.ts`) inside an OS-sandboxed Node chil
 
 | File | Change |
 | --- | --- |
-| `packages/harness/src/permissions/node.ts` | (new) Node-only entry: Node `--permission` sandboxed `check.ts` runner with symlink containment and 5s timeout |
-| `packages/harness/package.json` | Add the `./permissions/node` entry to `exports` and `publishConfig.exports` |
+| `packages/harness/src/permissions/node.ts` | Node-only entry, which `Z1` created for `fileLeaseStore()`: add the Node `--permission` sandboxed `check.ts` runner with symlink containment and 5s timeout |
 | `packages/gateway/test/portability.test.ts` | List `permissions/node.ts` in `nodeOnlyFiles` |
 | `packages/harness/src/permissions/verifier-hook.ts` | (new) `PermissionHook` adapter routing `YES`/`NO`/`CANNOT_ASSESS` |
 | `packages/harness/src/permissions/fidelity.ts` | (new) Deterministic numeric/unit/caveat parity check for proposals |

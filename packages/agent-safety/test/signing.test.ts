@@ -143,7 +143,7 @@ test("no signer exposes its key through JSON, inspection or its own properties",
       assert.ok(!text.includes(key.join(",")), "key bytes are visible");
     }
   }
-  assert.deepEqual(Object.keys(signer).sort(), ["keyId", "sign", "verify"]);
+  assert.deepEqual(Object.keys(signer).sort(), ["hasKey", "keyId", "sign", "verify"]);
   assert.ok(Object.isFrozen(signer));
 });
 

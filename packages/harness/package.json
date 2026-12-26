@@ -78,6 +78,11 @@
       "types": "./dist/permissions/index.d.ts",
       "default": "./dist/permissions/index.js"
     },
+    "./permissions/node": {
+      "source": "./src/permissions/node.ts",
+      "types": "./dist/permissions/node.d.ts",
+      "default": "./dist/permissions/node.js"
+    },
     "./sandbox": {
       "source": "./src/sandbox/index.ts",
       "types": "./dist/sandbox/index.d.ts",
@@ -217,6 +222,10 @@
       "./permissions": {
         "types": "./dist/permissions/index.d.ts",
         "default": "./dist/permissions/index.js"
+      },
+      "./permissions/node": {
+        "types": "./dist/permissions/node.d.ts",
+        "default": "./dist/permissions/node.js"
       },
       "./sandbox": {
         "types": "./dist/sandbox/index.d.ts",
