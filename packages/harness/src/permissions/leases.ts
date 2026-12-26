@@ -91,7 +91,7 @@ function watchFor(config: LeaseConfig, tool: string): Watch {
   };
 }
 
-/** Not awaited, and its own failure is ignored, so the app's function can't delay or change a decision. */
+/** The promise of the app's function isn't awaited and its failure is ignored, so it changes no decision. */
 function report(config: LeaseConfig, error: unknown, failure: LeaseFailure): void {
   // An async function, so a throw becomes a rejection too.
   const told = async (): Promise<void> => config.onError?.(error, failure);

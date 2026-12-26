@@ -241,10 +241,10 @@ export interface LeaseConfig {
   ) => Readonly<Record<string, CheckVerdict>> | Promise<Readonly<Record<string, CheckVerdict>>>;
   /**
    * Receives the error when a call to `store` fails, as with a folder that can't be used or a damaged record, or when
-   * `unitPrice` or `checkVerdicts` throws, rejects or returns something that can't be read. It hears of the first
-   * failure of each decision, and of no other in that decision. `failure` holds no signature, key or tool input. `error`
-   * is the original, so it holds whatever the failing code put in it. The pipeline doesn't wait for this function and
-   * ignores its own failure, so it changes no decision.
+   * `unitPrice` or `checkVerdicts` throws, rejects or returns `null`. It hears of the first failure of each decision, and
+   * of no other in that decision. `failure` holds no signature, key or tool input. `error` is the original, so it holds
+   * whatever the failing code put in it. The pipeline doesn't await a promise this function returns and ignores its
+   * failure, so it changes no decision. Its synchronous work does hold up the decision.
    *
    * Default ignores the error, so a failure is then silent. While the store fails, the lease approves nothing and its
    * `denyTools` refuses nothing.

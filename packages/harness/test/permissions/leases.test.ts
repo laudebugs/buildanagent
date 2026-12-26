@@ -381,7 +381,7 @@ test("a report holds no signature, key or input of the call", async () => {
   for (const secret of [lease.signature, lease.keyId, ZARA]) assert.ok(!told.includes(secret));
 });
 
-test("an onError that throws, rejects or never settles changes and delays no decision", async () => {
+test("an onError that throws, rejects or never settles changes no decision, and its promise isn't awaited", async () => {
   const rejections: unknown[] = [];
   const onRejection = (reason: unknown) => rejections.push(reason);
   process.on("unhandledRejection", onRejection);

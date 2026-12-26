@@ -98,7 +98,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Either of these, with no key id, a key that left the ring, or no readable tool or host | The remaining rules and the mode decide |
 | A stored lease with a `bigint`, a function, a cyclic value or `Infinity` put in, and tools and hosts that can be read | `invalid_signature`; the calls it claims are denied |
 | The store, `unitPrice` or `checkVerdicts` fails | Decided as with no lease; `onError` hears once for each decision |
-| `onError` throws, rejects or never settles | Ignored; no decision changes or waits |
+| `onError` throws, rejects or never settles | Ignored; no decision changes, and none waits for its promise |
 | One lease counts a call, and the next refuses it | The first count is given back; if that fails, it stays taken; the remaining rules and the mode decide |
 | A lease expires | Its counts are deleted, its revocation stays, and it never counts again |
 | Deny pattern `https://www.zara.com/pay*` and a call over `http`, or the reverse | Denied; an allow pattern matches only its own scheme |
@@ -270,7 +270,7 @@ pnpm test
 70. An optional `onError` function in the `leases` setting hears when a call to the store fails, or when `unitPrice` or `checkVerdicts` does. It hears of the first failure of each decision only, and it changes no decision.
 71. A deny pattern `?del*=` covers `?delete` and `?delete=`, but not `?delete=1`. `?del*=*` covers any value.
 72. A host written `s.com:`, with an empty port, is read as `s.com`.
-73. The work of one decision has a limit, counted in steps over all its addresses, patterns, rules and lease hosts. Over it, the call is decided as one whose addresses are too long (decisions 65 and 66). The order of rules or addresses and the speed of the machine change nothing. The number itself is provisional: see "How far ordinary rules are from the limit".
+73. The work of one decision has a limit, counted in steps over all its addresses, patterns, rules and lease hosts. Over it, the call is decided as one whose addresses are too long (decisions 65 and 66). The order of rules or addresses and the speed of the machine change nothing. The limit is 25,000,000 steps. The owner kept that number after seeing the measurements in "How far ordinary rules are from the limit".
 74. `onError` also reports a failed cleanup of expired counts, and `null` from `unitPrice` or `checkVerdicts`.
 
 ### Why an address has a limit
@@ -316,7 +316,7 @@ The limit is 25,000,000 steps. "Path rules" are deny patterns such as `/*/admin1
 | 200 path rules | 800 with a query | 3,998,980 | 6 times |
 | 200 path rules | 800 with an encoded path and query | 21,757,920 | 1.1 times |
 
-The last three are within ten times of the limit, so the owner has still to choose the number.
+The last three are within ten times of the limit. The owner saw these numbers and kept it.
 
 ### How a call is recognised
 
