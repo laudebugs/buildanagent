@@ -102,7 +102,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ClarificationToolOptions`: The options of `clarificationTool()`.
 - `composeInterceptors()`: Joins interceptor objects into one.
 - `interface ConfirmAsk`: What an allow's `confirm` returns to hold the call back for a person: an `ask` that can't replace the input.
-- `type ConfirmDecision`: What an allow's `confirm` returns to stop the call: an `ask` for a person, or a `deny` whose `reason` the model reads.
+- `type ConfirmDecision`: What an allow's `confirm` returns to stop the call: an `ask`, or a `deny` whose `reason` the model reads.
 - `interface Context`: A run's conversation as plain JSON: the system prompt, every message so far and, for a run that paused, the signed requests it waits on.
 - `interface ContextEvent`: What `transformContext` receives: the conversation as it stands before the model call.
 - `interface ContinueOptions`: What `continueRun()` takes besides the shared options: the answers to a paused context's requests.

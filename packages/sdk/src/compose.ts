@@ -117,7 +117,7 @@ type Confirm = NonNullable<Allow["confirm"]>;
 
 const confirmsOf = ({ confirm }: Allow): readonly Confirm[] => (confirm === undefined ? [] : [confirm]);
 
-/** One `confirm` that asks each of `confirms` in turn. The first ask or deny wins, because one is enough to stop the call. */
+/** One `confirm` that asks each of `confirms` in turn. The first ask or deny wins, because one stops the call. */
 function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   if (confirms.length === 0) return {};
   return {

@@ -665,7 +665,7 @@ function withStickyAllowances<H>(
       // The call is about to run, so the card that the allowance is matched with here is the current one.
       return (await recordSticky(event, stop.policyVersion)) === undefined ? stop : undefined;
     };
-  /** The answer to a call the pipeline asks about at once: its own ask, or an allow when an allowance covers the call. */
+  /** The answer to a call the pipeline asks about at once: its own ask, or an allow when an allowance covers it. */
   const answerAsk = async (event: ToolCallEvent, decision: Ask): Promise<GateDecision> => {
     const { reason, policyVersion } = decision;
     const covered = await recordSticky(event, policyVersion);
