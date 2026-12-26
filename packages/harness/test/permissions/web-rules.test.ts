@@ -7,7 +7,7 @@ import {
   PermissionConfigError,
   type Rule,
 } from "@buildanagent/harness/permissions";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { base, call } from "./helpers.js";
 import {
   ALLOWED,
@@ -410,6 +410,8 @@ test("a deny pattern with a query needs each part it names, whatever other parts
     ["/api?a=1&*", "/api?b=2&a=1", DENIED],
     ["/api?a=1&*", "/api?a=1", ASKED],
     ["/api?*", "/api", ASKED],
+    ["/api*", "/api", DENIED],
+    ["/api*", "/api?a=1", DENIED],
     // A `*` stands for text inside one part, and for several parts in the order written.
     ["/api?a=1*&b=2", "/api?b=2&c=3&a=1", DENIED],
     ["/api?a=1*&b=2", "/api?a=1&c=3&b=2", DENIED],
@@ -429,8 +431,8 @@ test("a deny pattern with a query needs each part it names, whatever other parts
 test("a query with very many parts is decided at once", async () => {
   const parts = (count: number, value: string) => Array.from({ length: count }, () => value).join("&");
   const urlPatterns = [`https://s.test/api?${parts(200, "a=*")}&b=1`];
-  // As many parts as the pattern has, so each star is tried with each part, and far more than that.
-  for (const query of [parts(201, "a=1"), parts(200_000, "a=1")]) {
+  // As many parts as the pattern has, so each star is tried with each part, and about as many as an address may hold.
+  for (const query of [parts(201, "a=1"), parts(16_000, "a=1")]) {
     assert.equal(await denyRule({ urlPatterns }, visit(`https://s.test/api?${query}`)), ASKED);
   }
 });
@@ -450,18 +452,84 @@ test("an allow pattern matches neither another letter case, nor a parameter or a
   }
 });
 
-test("a restriction on a very long address is decided at once", async () => {
-  const path = `${"%25".repeat(60_000)}2e/${"../".repeat(20_000)}`;
+test("a restriction on the longest address that is still read is decided at once", async () => {
+  const path = `${"%25".repeat(15_000)}2e/${"../".repeat(6000)}`;
   const urlPatterns = [`https://www.zara.com/${"*a".repeat(40)}b`];
   assert.equal(await denyRule({ urlPatterns }, visit(`https://www.zara.com/${path}`)), ASKED);
-  const parameters = `${"A;x/".repeat(30_000)}?${"a".repeat(60_000)}`;
+  const parameters = `${"A;x/".repeat(8000)}?${"a".repeat(30_000)}`;
   assert.equal(await denyRule({ urlPatterns }, visit(`https://www.zara.com/${parameters}`)), ASKED);
 });
 
 test("a pattern built to make a backtracking matcher hang is decided at once", async () => {
   // A backtracking matcher would try every way to share the text between 40 stars, so this test would never end.
   const urlPatterns = [`https://www.zara.com/${"*a".repeat(40)}b`];
-  assert.equal(await allowRule({ urlPatterns }, visit(`https://www.zara.com/${"a".repeat(200_000)}`)), ASKED);
+  assert.equal(await allowRule({ urlPatterns }, visit(`https://www.zara.com/${"a".repeat(65_000)}`)), ASKED);
+});
+
+/** An address of so many characters, all of it spelled so that no server reads another one. */
+const addressOf = (length: number, start = "https://www.zara.com/cart?q=") => start + "a".repeat(length - start.length);
+const LONGEST = 65_536;
+
+test("an address over 65,536 characters meets each deny and ask rule for its site, and no allow rule", async () => {
+  const [read, tooLong] = [visit(addressOf(LONGEST)), visit(addressOf(LONGEST + 1))];
+  const elsewhere = { urlPatterns: ["https://www.zara.com/pay*"] };
+  assert.deepEqual([await denyRule(elsewhere, read), await denyRule(elsewhere, tooLong)], [ASKED, DENIED]);
+  const ask = [{ tool: "browser", ...elsewhere }];
+  assert.deepEqual([await outcome({ ask }, read), await outcome({ ask }, tooLong)], [ASKED, "ask ask[0]"]);
+  for (const rule of [{ hosts: ["www.zara.com"] }, { urlPatterns: ["https://www.zara.com/*"] }]) {
+    assert.deepEqual([await allowRule(rule, read), await allowRule(rule, tooLong)], [ALLOWED, ASKED]);
+    assert.equal(await denyRule(rule, tooLong), DENIED);
+  }
+  // One such address is enough among several.
+  const both = call("browser", { web: { urls: [ZARA, addressOf(LONGEST + 1)] } });
+  assert.equal(await denyRule(elsewhere, both), DENIED);
+  assert.equal(await allowRule({ hosts: ["www.zara.com"] }, both), ASKED);
+});
+
+test("an address over the limit leaves the rules for other sites alone, unless its host can't be read", async () => {
+  const tooLong = visit(addressOf(LONGEST + 1), { method: "GET" });
+  for (const rule of [
+    { hosts: ["evil.test"] },
+    { urlPatterns: ["https://evil.test/*"] },
+    { urlPatterns: ["https://evil.test"] },
+    { hosts: ["www.zara.com"], methods: ["POST"] },
+  ]) {
+    assert.equal(await denyRule(rule, tooLong), ASKED, JSON.stringify(rule));
+  }
+  // The host stands at the end of the address, after user info that looks like another host.
+  const hidden = `https://www.zara.com${"a".repeat(LONGEST)}@evil.test/`;
+  assert.equal(await denyRule({ hosts: ["evil.test"] }, visit(hidden)), DENIED);
+  assert.equal(await denyRule({ hosts: ["evil.test"] }, visit("a".repeat(LONGEST + 1))), DENIED);
+});
+
+test("the limit counts the characters that the host's function returned", async () => {
+  const urlPatterns = ["https://www.zara.com/pay*"];
+  const start = "https://www.zara.com/";
+  // Longer once it is encoded, and still read.
+  assert.equal(await denyRule({ urlPatterns }, visit(start + "é".repeat(LONGEST - start.length))), ASKED);
+  // Shorter once it is decoded, or once its fragment is dropped, and still too long.
+  assert.equal(await denyRule({ urlPatterns }, visit(start + "%61".repeat(LONGEST / 3))), DENIED);
+  assert.equal(await denyRule({ urlPatterns }, visit(`${ZARA}#${"a".repeat(LONGEST)}`)), DENIED);
+});
+
+test("an address over the limit is not searched, so its length adds no steps", async () => {
+  const urlPatterns = [`https://www.zara.com/cart?${Array.from({ length: 200 }, (_, n) => `q=*x${n}y*`).join("&")}`];
+  const stepsFor = async (parts: number) => {
+    const url = `${ZARA}?${Array.from({ length: parts }, (_, n) => `q=%78x${n}`).join("&")}`;
+    const steps = vi.spyOn(String.prototype, "startsWith");
+    try {
+      const decided = await denyRule({ urlPatterns }, visit(url));
+      return { decided, steps: steps.mock.calls.length };
+    } finally {
+      steps.mockRestore();
+    }
+  };
+  const [read, tooLong, farTooLong] = [await stepsFor(1000), await stepsFor(8000), await stepsFor(80_000)];
+  assert.equal(read.decided, ASKED);
+  assert.ok(read.steps > 1000, `a search takes ${read.steps} steps`);
+  assert.deepEqual([tooLong.decided, farTooLong.decided], [DENIED, DENIED]);
+  assert.equal(farTooLong.steps, tooLong.steps);
+  assert.ok(tooLong.steps < 1000, `no search takes ${tooLong.steps} steps`);
 });
 
 test("a deny or ask pattern covers http and https alike, whichever it names, and an allow pattern only its own", async () => {

@@ -25,6 +25,8 @@ export interface WebUrl {
   readonly path: string;
   /** The query with its `?`, or the empty string. */
   readonly query: string;
+  /** Longer than `MAX_ADDRESS_LENGTH`. Its path and query are then empty here, because nothing compares them. */
+  readonly isTooLong: boolean;
 }
 
 /** The web access of one call. An `undefined` value was not given or could not be read. */
@@ -38,6 +40,13 @@ const UNREADABLE: WebTarget = { urls: [undefined], method: undefined, partition:
 const PARTITIONS: readonly unknown[] = ["public", "auth"];
 const DEFAULT_PORTS: Readonly<Record<string, number>> = { http: 80, https: 443 };
 const WEB_SCHEMES: readonly string[] = Object.keys(DEFAULT_PORTS);
+
+/**
+ * The most characters of an address that are compared with a pattern. The time grows with the length of the address and
+ * with each `*` of the pattern, and nothing else runs meanwhile, so a hostile address could stop the process for
+ * seconds. Many servers refuse even a much shorter address by default.
+ */
+const MAX_ADDRESS_LENGTH = 65_536;
 
 function parseUrl(text: string): URL | undefined {
   try {
@@ -59,12 +68,15 @@ export function readWebUrl(text: unknown): WebUrl | undefined {
   const url = typeof text === "string" ? parseUrl(text) : undefined;
   const host = url === undefined ? undefined : canonicalHost(url.hostname);
   if (url === undefined || host === undefined) return undefined;
+  // Counted as the host's function returned it, because decoding a long address is part of the work to avoid.
+  const isTooLong = (text as string).length > MAX_ADDRESS_LENGTH;
   return {
     scheme: url.protocol.slice(0, -1),
     host,
     port: url.port === "" ? undefined : Number(url.port),
-    path: decodeUnreserved(url.pathname),
-    query: decodeUnreserved(url.search),
+    path: isTooLong ? "" : decodeUnreserved(url.pathname),
+    query: isTooLong ? "" : decodeUnreserved(url.search),
+    isTooLong,
   };
 }
 
@@ -102,7 +114,7 @@ function hostHits(pattern: HostPattern, url: WebUrl, use: MatchFor): boolean {
   // The dot is part of the comparison, so `evil-example.com` is not below `example.com`.
   const sameHost = url.host === pattern.host || (pattern.withSubdomains && url.host.endsWith(`.${pattern.host}`));
   if (!sameHost || use === "restrict") return sameHost;
-  if (!WEB_SCHEMES.includes(url.scheme)) return false;
+  if (url.isTooLong || !WEB_SCHEMES.includes(url.scheme)) return false;
   return pattern.port === undefined ? url.port === undefined : (url.port ?? DEFAULT_PORTS[url.scheme]) === pattern.port;
 }
 
@@ -371,6 +383,7 @@ function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor): boolea
   if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
   if (use === "permit") return hasOneReading(url.path) && wildcardMatches(pattern.rest, url.path + url.query);
   return (
+    url.isTooLong ||
     pattern.namesNoPath ||
     SERVERS.some((server, index) => restrictionHits(pattern.readings[index] as PatternReading, url, server))
   );

@@ -51,6 +51,8 @@ export interface Rule {
    * is. One with a query matches when the address has every part it names, in any order and among any others.
    *
    * With nothing after the host, a deny or ask pattern covers the whole site, and an allow pattern only the home page.
+   *
+   * An address of more than 65,536 characters meets every deny or ask pattern for its host, and no allow pattern.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */

@@ -107,6 +107,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Deny pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Denied; `/administrator` is not |
 | Deny pattern `https://s.com` and `https://s.com/pay` | Denied; an allow pattern `https://s.com` covers only the home page |
 | Deny pattern `/api?a=1&b=2` and `/api?b=2&a=1`, `/api?b=2&c=3&a=1` or `/api?B=2&A=1` | Denied; an allow pattern needs the query as written |
+| An address of 65,536 characters | Compared as any other |
+| An address of 65,537 characters | Meets every deny and ask rule for its host, and no allow rule for a host or URL; no lease approves it |
 | Deny pattern `/api?a=1&a=1` and `/api?a=1&b=2` | Not denied, because `a=1` is there once |
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
@@ -240,21 +242,19 @@ pnpm test
     - A pattern without a query matches as it did before.
 57. A deny or ask pattern ignores the letter case of a query, in names and values.
 58. `https://s.com` covers the whole site, and `https://s.com/` only the home page. `https://s.com?x=1` covers the home page, and decision 56 applies to its query.
+59. An address of more than 65,536 characters triggers the deny and ask rules for its host, as an address that can't be read triggers those for any host. No allow rule for a host or URL covers it, and no lease approves it. The characters are counted as the app's function returned them, before any decoding.
+60. An empty part of a pattern's query, as in `/api?a=1&`, names nothing. A pattern of empty parts alone is compared in the order written.
+61. `/api?*` needs at least one part, so it doesn't match `/api`. `/api*` covers both `/api` and `/api?a=1`.
+62. An encoded `&` belongs to the value it stands in, so `/api?a=1&b=2` doesn't match `/api?b=2%26a=1`.
 
-### A choice that awaits the owner
+### Why an address has a limit
 
-Should there be a limit on how long a deny or ask pattern may take over a hostile address? None is built. The time grows with the length of the address, and with the number of parts of the pattern's query that hold a `*`. The build machine measured this. The longer address has 200,000 parts:
+The time a deny or ask pattern takes grows with the length of the address and with the number of parts of the pattern's query that hold a `*`. Nothing else runs in the process meanwhile. The build machine measured a pattern with 200 such parts:
 
-| Pattern's query | Address | Time |
+| Address | Without the limit | With it |
 | --- | --- | --- |
-| 1 part, no `*` | 2.5 million characters | 0.6 s |
-| 20 parts with a `*` | 2.5 million characters | 1.1 s |
-| 200 parts with a `*` | 2.5 million characters | 5.8 s |
-| 200 parts with a `*` | 65,536 characters | 0.15 s |
-
-- **Limit the address.** A deny or ask rule for the host applies to any address above a set length, such as 65,536 characters, as it does to an address that can't be read.
-- **Limit the pattern.** A rule with more than a set number of such parts, such as 20, throws when the pipeline is created. A very long address still takes about a second.
-- **Set no limit.** Only a rule with very many such parts is slow, and the owner writes the rules.
+| 65,536 characters | 0.2 s | 0.2 s |
+| 2.5 million characters | 5.8 s | 0.003 s |
 
 ### How a call is recognised
 
@@ -281,8 +281,8 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
-- An empty part of a pattern's query, as in `/api?a=1&`, names nothing. A pattern of empty parts alone is compared in the order written.
-- An encoded `&` belongs to the value it stands in, so a deny pattern `/api?a=1&b=2` doesn't match `/api?b=2%26a=1`.
+- The limit on length holds for each address of a call. The pipeline does not limit how many addresses a call may have.
+- An allow rule that names no host or URL doesn't look at the address, so it still covers a call whose address is too long or can't be read.
 - The rule for a slash at the end applies after a star too, so a deny pattern `/admin*/*` also covers `/administrator`.
 - A deny pattern that names a `;` itself is compared with every parameter in place or with none. So `/a;b/*` doesn't match `/a;b;c/users`.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.

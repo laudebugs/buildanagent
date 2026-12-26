@@ -106,6 +106,16 @@ test("denyTools refuses a tool on the lease's hosts, even one the lease also all
   assert.equal(await outcome({ ...config, webAccess: {} }, buy({}, "place_order")), ASKED);
 });
 
+test("a lease approves no address over 65,536 characters, and still refuses one on its hosts", async () => {
+  const addressOf = (length: number) => `${ZARA}?`.padEnd(length, "a");
+  const urls = [addressOf(65_537)];
+  const lease = await leaseOf({ scope: { denyTools: ["place_order"] } });
+  assert.equal(await outcome(leasing([lease]), buy({ urls: [addressOf(65_536)] })), APPROVED);
+  assert.equal(await outcome(leasing([lease]), buy({ urls })), ASKED);
+  assert.equal(await outcome(leasing([lease]), buy({ urls }, "place_order")), REFUSED);
+  assert.equal(await outcome(leasing([tampered(lease)]), buy({ urls })), REFUSED);
+});
+
 test("denyTools beats another lease and a hook's ask, and stops with its own lease", async () => {
   const store = memoryLeaseStore();
   const forbids = await leaseOf({ id: "lease-1", scope: { tools: ["browser"], denyTools: ["add_to_cart"] } });

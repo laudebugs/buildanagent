@@ -103,9 +103,11 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
 
 `*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths. A deny or ask pattern for `https` also covers `http`, and the other way round. An allow pattern covers only the scheme it names.
 
-An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin` or `/admin;x`, doesn't escape a deny or ask pattern. A slash at the end makes no difference to one either, so `/admin/*` also covers `/admin`. A pattern with a query applies when the address has every part the pattern names, in any order and any letter case. So `/api?a=1&b=2` also stops `/api?b=2&c=3&a=1`.
+An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin` or `/admin;x`, doesn't escape a deny or ask pattern. A slash at the end makes no difference to one either, so `/admin/*` also covers `/admin`. A pattern with a query applies when the address has every part the pattern names, in any order and any letter case. So `/api?a=1&b=2` also stops `/api?b=2&c=3&a=1`. To cover a page with any query or none, write `/api*`: `/api?*` needs a query.
 
 A deny or ask pattern with no path, such as `https://shop.example`, covers the whole site. An allow pattern with no path covers only the home page, so write `https://shop.example/*` to allow every page. An allow pattern never covers a path that servers read in different ways, such as `/products/..;/cart`. A list of hosts, patterns or methods can't be empty: `createPermissionPipeline()` throws, so a blocklist that failed to load is noticed.
+
+An address of more than 65,536 characters is never compared with a pattern, because that could hold up the process. It meets every deny and ask rule for its host, and no allow rule for a host or URL covers it. No lease approves it either.
 
 The pipeline checks the URLs it is given and nothing else. If a tool follows redirects, make it refuse them, or treat each one as a new call. A rule that denies `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so deny both.
 
