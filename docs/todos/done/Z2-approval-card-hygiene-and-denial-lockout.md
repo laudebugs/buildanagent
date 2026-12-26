@@ -58,6 +58,8 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `packages/protocol/src/entries.ts` | The `denial_lockout_unlocked` entry and the `card` of `approval_requested`, with their schemas and docs |
 | `packages/agent-safety/src/card-emoji.ts`, `emoji-sequences.ts` | (new) The emoji Unicode 17 lists, in a generated table |
 | `packages/sdk/src/approval-cards.ts` | (new) The `approvalCard` option of a run |
+| `packages/sdk/src/hooks.ts`, `hook-runner.ts`, `compose.ts` | The `confirm` of a gate's `allow` |
+| `packages/sdk/test/gate-confirm.test.ts` | (new) Tests of `confirm` |
 | `packages/harness/src/session/approval-cards.ts` | (new) The `approvalCard` option of the harness |
 | `packages/harness/src/server/dispatcher.ts`, `answers.ts` | The `denial_lockout` event, `approval/unlock` and one answer to several calls |
 | `packages/harness/test/server/lockout.test.ts` | (new) Tests of the event, the unlock and grouped answers over the protocol |
@@ -86,6 +88,8 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `amount` 49.9 on one card and 49.90 on the other | The same card hash |
 | A card for a request signed without one | Refused with `card_mismatch` |
 | The card changes between the request and an allow | The call does not run |
+| An earlier call of the step changes the card of a call that a sticky allowance covers | The call does not run, and the person is asked with the new card |
+| A gate's `confirm` throws, or returns something else than an `ask` or nothing | The call is denied; the run rejects with `invalid_hook_result` |
 | The card function throws or returns a bad card | The call is denied, nobody is asked, and the model does not read the raw error |
 | The card function returns nothing | The person is asked without a card; for a request signed with one, `card_mismatch` |
 | `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
@@ -139,7 +143,7 @@ pnpm test
 
 ## Implementation Record
 
-Everything the owner decided is built, except decision 53. Its hook in the SDK waits for the owner to choose a shape.
+Everything the owner decided is built.
 
 **Owner decisions, 2026-12-24:**
 
@@ -203,13 +207,18 @@ Everything the owner decided is built, except decision 53. Its hook in the SDK w
 54. With `blockingApprovals()`, a call whose card changed stays blocked.
 55. A `commandPrefix` allowance on a request with a card covers another command only when both commands give the same card.
 
+**Owner decisions, 2026-12-26:**
+
+56. The hook behind decision 53 is a `confirm` function on a gate's `allow`, run right before that one call. It may only ask a person.
+57. When `confirm` asks, the other gates are not asked again. With several, they run in order and the first ask wins. A step with such a call runs its calls one at a time, and the log keeps the allowance's entry before the new request.
+58. Under `blockingApprovals()`, the message for a changed card says that the agent can call again to ask for a new approval. Other failed checks keep their text.
+
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 
 **Limits:**
 
 - A denial runs nothing, so it is not checked against a new card.
 - With `rpc --allow-unlock`, any program that holds the streams can unlock a tool, and the log can't say which program it was.
-- The harness checks the card of a call that a sticky allowance covers before any call of its step runs, so another call of the same step can still change it until decision 53 is built.
 - With `blockingApprovals()`, a call whose card changed is blocked and not asked about again.
 - Stacked combining marks and lookalike letters in `merchantOrTarget` pass the checks.
 - A sandbox escalation has no lockout (`Z12`) and no card.

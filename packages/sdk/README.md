@@ -248,6 +248,23 @@ Every event carries `runId`, `stepIndex`, `signal` and `timestamp`, and the two 
 
 The run asks about one call at a time, in the order the model sent them, and no call of the step starts until every gate has answered. Without a `beforeToolCall`, every registered tool is allowed. A gate must return a decision: returning nothing throws `invalid_hook_result`, so a forgotten `return` can't pass for permission.
 
+An `allow` may carry `confirm`, for a gate that relies on something an earlier call of the same step can change, such as a price:
+
+```ts
+declare function currentPrice(): Promise<string>; // your shop
+
+const gate = async () => {
+  const approved = await currentPrice();
+  const reason = "The price changed.";
+  return {
+    decision: "allow" as const,
+    confirm: async () => ((await currentPrice()) === approved ? undefined : { decision: "ask" as const, reason }),
+  };
+};
+```
+
+The run calls `confirm` right before that one call, after the step's earlier calls, so a step with a `confirm` runs its calls one at a time. When it returns nothing, the call runs. When it returns an `ask`, the call pauses with a signed request over the input it was about to run with, and calls that already ran keep their results. No gate is asked again. An `ask` is the only decision `confirm` can return. Any other shape rejects the run with `invalid_hook_result`.
+
 `afterToolCall` returns a patch of `content`, `details`, `structured`, `isError` or `terminate`. The patched result is what the model reads and what `tool_call_end` reports. It runs for calls that executed, a tool that threw included, and not for calls that never ran, such as an unknown tool, invalid input or a denied call. To change a write's `outcome`, replace `content` instead.
 
 ### `shouldStop` ends a run, or keeps it going
@@ -258,7 +275,7 @@ It returns `true` or `{ stop: "hook", reason }` to end the run `stopped`, with t
 
 By default a hook that throws stops the unsafe thing, and the run emits a `hook_error` event:
 
-- A failed `beforeToolCall` denies the call.
+- A failed `beforeToolCall` denies the call. A failed `confirm` does too, even under `onFailure: "continue"`.
 - A failed `afterToolCall` withholds the result, so a redaction that crashed can't leak the original. The stand-in tells the model the tool ran and keeps a write's outcome, so the model does not retry a write that was applied.
 - A failed `transformContext`, `beforeModelCall`, `afterModelCall` or `shouldStop` ends the run with `stopReason: "error"` and `error.kind: "hook"`. If the run was aborted, it ends `aborted` instead. When `afterModelCall` fails, the transcript and `model_call_end` hold an empty stand-in with `stopReason: "error"` and the call's usage and cost, so the response is withheld but the billed call is still on record.
 
@@ -266,7 +283,7 @@ Set `onFailure: "continue"` to skip a failed hook and go on as if it had returne
 
 ### `composeInterceptors()` joins several objects
 
-A run takes one `Interceptors` object, so `composeInterceptors(a, b)` joins a context policy, a permission check and an audit. For a moment that several define, the hooks run in the order given. `transformContext` passes the messages through each hook in turn. `beforeModelCall` merges the patches, a later field replacing an earlier one, and the first `{ stop }` ends the check, so the hooks after it are never called. `afterModelCall` and `afterToolCall` chain, each hook seeing the result so far. For gates the strictest answer wins: the first `deny` ends the check, an `ask` beats an `allow`, and an input one gate replaces is the input the next gate sees. For `shouldStop` the first stop wins, then the first continue. Each hook's return value is checked as if it ran alone, so a gate that returns nothing throws `invalid_hook_result` even when another gate allows the call. The joined `onFailure` is `"continue"` only when every object sets it to `"continue"`; an object that leaves it unset counts as `"fail_closed"`.
+A run takes one `Interceptors` object, so `composeInterceptors(a, b)` joins a context policy, a permission check and an audit. For a moment that several define, the hooks run in the order given. `transformContext` passes the messages through each hook in turn. `beforeModelCall` merges the patches, a later field replacing an earlier one, and the first `{ stop }` ends the check, so the hooks after it are never called. `afterModelCall` and `afterToolCall` chain, each hook seeing the result so far. For gates the strictest answer wins: the first `deny` ends the check, an `ask` beats an `allow`, and an input one gate replaces is the input the next gate sees. When every gate allows, each gate's `confirm` is asked in order right before the call, and the first `ask` wins. For `shouldStop` the first stop wins, then the first continue. Each hook's return value is checked as if it ran alone, so a gate that returns nothing throws `invalid_hook_result` even when another gate allows the call. The joined `onFailure` is `"continue"` only when every object sets it to `"continue"`; an object that leaves it unset counts as `"fail_closed"`.
 
 ### Observers watch without changing anything
 
@@ -351,7 +368,7 @@ const approvals = blockingApprovals(async (request, { input }) => askInTerminal(
 const interceptors = composeInterceptors({ beforeToolCall: gate }, approvals);
 ```
 
-When a gate asks, the run signs the request and emits `approval_request` before it calls the handler, so a crash while it waits still leaves a signed record to resume from. The handler returns a `Resolution` for that request, which the run checks against the request like a resumed one. An `allow` runs the call, and a `deny` gives the model an error result. An answer that names another request, an answer of the wrong kind, a handler that throws and an abort while the run waits each deny the call, and all but the abort emit a `hook_error` with `hook: "blockingApprovals"`. `composeInterceptors()` joins at most one `blockingApprovals()` object.
+When a gate asks, the run signs the request and emits `approval_request` before it calls the handler, so a crash while it waits still leaves a signed record to resume from. The handler returns a `Resolution` for that request, which the run checks against the request like a resumed one. An `allow` runs the call, and a `deny` gives the model an error result. An answer that names another request, an answer of the wrong kind, a handler that throws and an abort while the run waits each deny the call, and all but the abort emit a `hook_error` with `hook: "blockingApprovals"`. A call whose [card](#approvalcard-binds-what-the-person-saw-to-the-request) changed while the person decided is blocked too, and the model reads that it can call again to ask for a new approval. `composeInterceptors()` joins at most one `blockingApprovals()` object.
 
 ### Pass `hmacSigner()` wherever a pause may resume in another process
 
