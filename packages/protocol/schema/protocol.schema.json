@@ -1621,9 +1621,15 @@
       "additionalProperties": false
     },
     "ApprovalCard": {
-      "$ref": "#/$defs/shape-17113a3fd8"
+      "$ref": "#/$defs/shape-3708d0346e"
     },
-    "shape-17113a3fd8": {
+    "shape-d7a19ad6de": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "shape-3708d0346e": {
       "type": "object",
       "properties": {
         "action": {
@@ -1649,6 +1655,9 @@
         },
         "stateFingerprint": {
           "$ref": "#/$defs/shape-00404e6864"
+        },
+        "warnings": {
+          "$ref": "#/$defs/shape-d7a19ad6de"
         }
       },
       "required": [
@@ -1711,7 +1720,7 @@
           "$ref": "#/$defs/shape-16c3a65781"
         },
         {
-          "$ref": "#/$defs/shape-9c42203180"
+          "$ref": "#/$defs/shape-ea907f24d8"
         },
         {
           "$ref": "#/$defs/shape-e5b2fd3083"
@@ -2948,7 +2957,7 @@
       ],
       "additionalProperties": false
     },
-    "shape-9c42203180": {
+    "shape-ea907f24d8": {
       "type": "object",
       "properties": {
         "id": {
@@ -2975,7 +2984,7 @@
         },
         "input": {},
         "card": {
-          "$ref": "#/$defs/shape-17113a3fd8"
+          "$ref": "#/$defs/shape-3708d0346e"
         }
       },
       "required": [

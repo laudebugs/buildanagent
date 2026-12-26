@@ -1,6 +1,6 @@
 # The session file format
 
-A session is a JSONL file of typed entries, one JSON object per line, and your own tools can read it without the harness. Three things in it are stable: the six base fields every entry carries, the entry type names, and `formatVersion`. Every other field is documented below but may change, and a change ships with a `formatVersion` bump and a migration (see [How the format changes](#how-the-format-changes)). The entry types are defined in [`@buildanagent/protocol`](../../protocol/src/entries.ts), and the [JSON Schema](../../protocol/schema/session-entry.schema.json) checks one line of any of them.
+A session is a JSONL file of typed entries, one JSON object per line, and your own tools can read it without the harness. Three things in it are stable: the six base fields every entry carries, the entry type names, and `formatVersion`. Every other field is documented below but may change. A change to an existing field ships with a `formatVersion` bump and a migration. A release may add an entry type or an optional field without a bump (see [How the format changes](#how-the-format-changes)). The entry types are defined in [`@buildanagent/protocol`](../../protocol/src/entries.ts), and the [JSON Schema](../../protocol/schema/session-entry.schema.json) checks one line of any of them.
 
 ## Where the files are
 
@@ -232,7 +232,7 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 | --- | --- | --- |
 | `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, question?, reason?, keyId, signature, createdAt }`, with `kind` either `approval` or `clarification`. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
-| `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint? }`. Present when the harness has an `approvalCard` function. |
+| `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint?, warnings? }`. Present when the harness has an `approvalCard` function. |
 
 ### `approval_resolved`
 
@@ -276,7 +276,17 @@ A record the product owns. It sits outside the stable surface, and the harness n
 
 ## How the format changes
 
-`formatVersion` is in the `session_header`, and the current value is 1. A reader that meets another value refuses the file, so no tool misreads a newer one. A change to any field outside the stable surface, or any new field a reader must understand, bumps `formatVersion`, and the same release ships a migration that takes a file from the old version to the new one. `migrateSession()` writes the result as a new file, reads it back, and only then moves the pointer, so the old file stays as it was.
+`formatVersion` is in the `session_header`, and the current value is 1. A reader that meets another value refuses the file, so no tool misreads a newer one.
+
+**The version stays when a release only adds.** A new entry type or a new optional field leaves it at 1. Such a log can still reach an older version of the packages, which then does one of three things:
+
+- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`.
+- It loads a log that holds a field it doesn't know, and ignores the field.
+- It runs nothing when you approve a request whose approval card holds a field it doesn't know, such as `warnings`. The check of the card refuses it.
+
+**The version goes up when an existing field changes.** An older version would misread a field outside the stable surface that was renamed, removed or given another form or meaning. The same release ships a migration that takes a file from the old version to the new one. `migrateSession()` writes the result as a new file, reads it back, and only then moves the pointer, so the old file stays as it was.
+
+The JSON Schema is stricter than the packages: it refuses any field it doesn't list. Validate a log with the schema of the version that wrote it, or a later one.
 
 A tool of your own should read a line as JSON, check `type` against the names above, and ignore a field it does not know. It can rely on the base fields, the type names and `formatVersion` staying as they are. It should not rely on any other field name or value staying as it is across a version bump.
 

@@ -70,9 +70,16 @@ export function inputLines(input: unknown): string[] {
   return lines;
 }
 
+/** One line for each warning on the group's approval card, such as `Final Sale`. The group shares one card. */
+function warningLines(request: PersonRequest): string[] {
+  const card = "card" in request.params ? request.params.card : undefined;
+  return (card?.warnings ?? []).map((warning) => `Warning: ${visible(warning)}`);
+}
+
+/** What the person reads before the question. The card's warnings come last, so they stand directly above it. */
 function describe(group: Group): string {
-  const [first] = group.requests;
-  const signed = (first as PersonRequest).params.request;
+  const first = group.requests[0] as PersonRequest;
+  const signed = first.params.request;
   const count = group.requests.length;
   const who =
     count === 1
@@ -80,7 +87,8 @@ function describe(group: Group): string {
       : `${count} calls of ${visible(signed.tool)} need your approval`;
   const reason = signed.reason === undefined ? "" : `: ${visible(signed.reason)}`;
   const shown = group.input === undefined ? [`(input hash ${signed.inputHash})`] : inputLines(group.input);
-  return `${who}${reason}\n${shown.map((line) => `    ${line}\n`).join("")}`;
+  const lines = [...shown, ...warningLines(first)];
+  return `${who}${reason}\n${lines.map((line) => `    ${line}\n`).join("")}`;
 }
 
 /** Asks `question` until the person answers `y` or `n`, or returns `undefined` once input ends. */

@@ -283,7 +283,7 @@ The adapter rests on two functions in the root entry, which any host can call. `
 
 ## An approval card shows checked facts and no model text
 
-A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes seven fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
+A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes eight fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
 
 ```ts
 const card = buildCanonicalApprovalCard({ action: "purchase", merchantOrTarget: "Example Books", amount: "49.99", currency: "EUR" });
@@ -291,8 +291,9 @@ const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
 const pending = await signPending({ kind: "approval", ...call, card }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
 ```
 
-- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint`, each a non-empty string. Every card needs `action` and `merchantOrTarget`, and the others are optional.
+- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint` are each a non-empty string, and `warnings` is a list of them. Every card needs `action` and `merchantOrTarget`, and the others are optional.
 - **Length.** A field takes at most 200 characters, and `targetUrl` and its coded form 2,048, because a long name can push the amount off the screen. Characters are Unicode code points, so an emoji made of several counts as several. A longer field throws `invalid_card`.
+- **Warnings.** `warnings` lists what the seller warns about, such as `Final Sale`, in the seller's own words. A card holds at most 10, each checked like a field, and a repeat counts. An empty list is left out. The same warnings in another order are another card. A client or CLI from an older version asks without showing the warnings, and the person can still approve. Update every buildanagent package together.
 - **Amounts.** `amount` is plain decimal text, such as `49.99`, and comes together with a `currency` of three capital letters. A sign, an exponent, a separator or a leading zero is refused. The card keeps the amount as you wrote it, and its hash ignores trailing zeros, so `49.9` and `49.90` are one card.
 - **Lookalike addresses.** The builder adds `codedTargetUrl`, the address with its host name in ASCII. An address whose first letter is a Cyrillic а reads like the real one in `targetUrl` and starts with `xn--` in `codedTargetUrl`, so show both.
 - **Hidden characters.** `assertSafeCardText()` checks every field and throws `unsafe_card_text` for a bidi control, a control character or an invisible character. It also refuses characters that draw as blank space, such as U+FFFC and U+2800. It never strips one, because the card would then differ from what the call sends.
@@ -300,7 +301,28 @@ const pending = await signPending({ kind: "approval", ...call, card }, hmacSigne
 - **Joiners in words.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. The letter tables come from Unicode 13, so a joiner in a script encoded later is refused.
 - **Emoji.** The red heart, the flag of England and many other emoji are made with invisible characters: U+FE0F, U+200D or tag characters. A card accepts every sequence on Unicode 17's emoji lists and refuses the same characters anywhere else. The lists are a table in the package, so every runtime gives the same answer.
 
-`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify.
+`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card.
+
+A request signed without a card signs the same bytes as before, so the pauses you have stored still verify. A card without warnings keeps the hash it had before cards could hold them.
+
+### `assertCardMatchesSource()` refuses a card that drops a warning or shows another price
+
+A card helps only if it says what the shop says. Read the price and the warnings from the shop itself, then compare them with the card before a person sees it:
+
+```ts
+const card = { action: "purchase", merchantOrTarget: "Example Books", amount: "89.99", currency: "USD", warnings: ["Final Sale"] };
+const source = { amount: "89.99", currency: "USD", warnings: ["FINAL SALE"] }; // read from the shop's page
+assertCardMatchesSource(card, source);
+```
+
+Call it in the `approvalCard` function that you give the SDK's `run()` or the harness, right before you return the card. An error there denies the call and nobody is asked.
+
+- **Warnings.** Each of the source's warnings must be on the card with the same words and punctuation, so `Fee: 1.5%` and `Fee: 15%` differ. Capitals, extra spaces and the order make no difference, and neither does storing `é` as one character or as two. The card may show more warnings than the source, and a warning that the source repeats needs to be there once.
+- **Turkish letters.** Capitals follow no language's own rules. The Turkish `ı` therefore counts as `i`, so two different words can match. `İ` does not count as `i`, so a mere capital can refuse the call.
+- **The price.** The amount must be the same number and the currency the same code. `89.90` equals `89.9`, and no other difference is accepted.
+- **All three values are required.** Give `amount` and `currency` as text in the card's own form, such as `"89.90"` and `"USD"`. Something free costs `"0"`. An empty `warnings` list says that you looked and found none. You can't use the function for a call without a price.
+- **What it throws.** `card_source_mismatch` names the missing warnings and gives both prices when they differ. `invalid_card` means that the source lacks a value, or holds one in another form or a blank warning, which your app may have failed to read.
+- **What a card can't hold.** A warning over 200 characters, one with a hidden character that a card refuses or an eleventh different warning can't be on any card, so the call is refused.
 
 ## A signed lease lets an owner allow some calls in advance
 

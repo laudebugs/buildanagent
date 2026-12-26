@@ -346,7 +346,9 @@ const approvalCard: ApprovalCardBuilder = async ({ input }) => {
 };
 ```
 
-The run signs the card's hash with the request. It returns the card in `result.context.pendingCards`, by request id, and on the `approval_request` event, and a `blockingApprovals()` handler gets it as `card`. Show the approver that card, and store `pendingCards` with the context.
+The run signs the card's hash with the request. It returns the card in `result.context.pendingCards`, by request id, and on the `approval_request` event, and a `blockingApprovals()` handler gets it as `card`. Show the approver that card with every one of its `warnings`, such as "Final Sale", and store `pendingCards` with the context.
+
+To refuse a card that drops a warning or shows another price than the shop, call [`assertCardMatchesSource()`](https://github.com/laudebugs/buildanagent/blob/main/packages/agent-safety/README.md#assertcardmatchessource-refuses-a-card-that-drops-a-warning-or-shows-another-price) from the safety package before you return the card. A client from an older version shows no warnings, so update every buildanagent package together.
 
 When an approval comes back, the run calls the function again right before that call runs. Approved calls in a run with `approvalCard` therefore run one at a time, so a card that an earlier call changed is caught. If the new card differs from the signed one, the approval is refused with cause `card_mismatch` and the call asks again with the new card. Calls that already ran keep their results. The approval is refused the same way in these cases:
 

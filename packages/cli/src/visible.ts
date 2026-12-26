@@ -10,28 +10,18 @@ const NAMED: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\t"
 
 type Range = readonly [number, number];
 
-// The control characters below space, DEL and those from 0x80 to 0x9f, the soft hyphen, the combining grapheme
-// joiner, the Arabic letter mark, the Mongolian vowel separator, the zero-width characters, the bidirectional marks,
-// embeddings, overrides and isolates, the line and paragraph separators, the word joiner and the invisible operators,
-// the variation selectors, the byte-order mark, the tag characters, and a surrogate that pairs with nothing. A
-// variation selector or a tag character draws nothing, so a run of them can carry text an approver never sees.
-const INVISIBLE: readonly Range[] = [
-  [0x00, 0x1f],
-  [0x7f, 0x9f],
-  [0xad, 0xad],
-  [0x34f, 0x34f],
-  [0x61c, 0x61c],
-  [0x180e, 0x180e],
-  [0x200b, 0x200f],
-  [0x2028, 0x202e],
-  [0x2060, 0x2064],
-  [0x2066, 0x2069],
-  [0xd800, 0xdfff],
-  [0xfe00, 0xfe0f],
-  [0xfeff, 0xfeff],
-  [0xe0000, 0xe007f],
-  [0xe0100, 0xe01ef],
-];
+// Characters that act on the terminal, or that show nothing or a blank, so a run of them can carry text an approver
+// never sees. The named classes are the control characters (Cc), the line and paragraph separators (Zl and Zp), lone
+// surrogates (Cs), the controls that turn text around, and every character that Unicode says to draw as nothing. BLANK
+// adds the ones that show nothing or a wide blank without being in a class: the annotation marks, the object
+// replacement character, the blank Braille pattern, two blank hieroglyphs and the blank note head.
+// An approval card tests for the same characters, but accepts some of them inside emoji and words. Here each one is
+// escaped wherever it stands.
+const BLANK = String.raw`\uFFF9-\uFFFC\u2800\u{13441}\u{13442}\u{1D159}`;
+const HIDDEN = new RegExp(
+  String.raw`[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}${BLANK}]`,
+  "u",
+);
 
 // The spaces that are not ASCII's. The shell reads a no-break space as part of a word, so on one line, such as a
 // command, `rm a<no-break space>b` would otherwise read as removing two files.
@@ -65,12 +55,11 @@ function escaped(char: string): string {
 /** `text` on one line, with every control character, invisible character and non-ASCII space shown as an escape. */
 export const visible = (text: string): string =>
   text.replace(NOT_PRINTABLE_ASCII, (char) => {
-    const code = codeOf(char);
-    return within(code, INVISIBLE) || within(code, SPACES) ? escaped(char) : char;
+    return HIDDEN.test(char) || within(codeOf(char), SPACES) ? escaped(char) : char;
   });
 
 /** `text` with its line breaks, tabs and spaces kept, and every other control or invisible character escaped. */
 export const visibleBlock = (text: string): string =>
   text.replace(NOT_PRINTABLE_ASCII, (char) =>
-    char !== "\n" && char !== "\t" && within(codeOf(char), INVISIBLE) ? escaped(char) : char,
+    char !== "\n" && char !== "\t" && HIDDEN.test(char) ? escaped(char) : char,
   );

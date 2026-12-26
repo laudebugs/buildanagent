@@ -46,6 +46,9 @@ export const ApprovalCard = z.strictObject({
   codedTargetUrl: z.string().optional(),
   artifactSha256: z.string().optional(),
   stateFingerprint: z.string().optional(),
+  // Typed as read-only, as the card is. zod's readonly() would also write JSON Schema's `readOnly`, which means that
+  // only a server may set the value.
+  warnings: (z.array(z.string()) as z.ZodType<readonly string[]>).optional(),
 });
 
 /** A person's answer to a pending request. */
