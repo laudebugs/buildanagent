@@ -126,8 +126,9 @@ export async function ed25519Verifier(publicKeys: Readonly<Record<string, Uint8A
  * To rotate, add the new public key, make it `current` with its private key, and keep the old public key until every
  * lease that names it has ended. Programs that only check leases need `ed25519Verifier()` and no private key.
  *
- * Never use it for approvals. `run()`, `createHarness()`, `runPlan()`, `signedToolApproval()`, `signPending()` and
- * `signPlan()` throw for it, and `verifyResolution()` and `verifyPlanBeforeStep()` refuse what they check with it.
+ * Never use it for approvals. `run()`, `continueRun()`, `createHarness()`, `runPlan()`, `signedToolApproval()`,
+ * `signPending()` and `signPlan()` throw for it, and `verifyResolution()` and `verifyPlanBeforeStep()` refuse what they
+ * check with it.
  *
  * Every key is copied and read at once, and the private key must belong to the public key that `current` names. The
  * other public keys get the checks of `ed25519Verifier()` alone. Rejects

@@ -25,7 +25,7 @@
 
 **What happened.** A signer or key store refused its keys.
 
-**Why.** The message names the key. These are the causes:
+**Why.** The message says what is wrong and never holds a key's bytes. These are the causes:
 - A key id is not 1 to 64 letters, digits, `.`, `_`, `:` or `-` starting with a letter or digit.
 - A secret key is shorter than 32 bytes, or the ring holds no key.
 - `current` names a key that the ring lacks.
@@ -41,7 +41,7 @@
 
 **Why.** A field of the request is blank or malformed: `id`, `callId` or `tool` is not a non-empty, well-formed string, `kind` is neither `approval` nor `clarification`, or an optional field such as `policyVersion` is set to a blank. A signer also throws it when asked to sign something that is not bytes. `signPending()` and `signedToolApproval()` throw it for an Ed25519 signer.
 
-**Fix.** Give each field the value its type needs. The message names the field. Sign with a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
+**Fix.** Give each field the value its type needs. The message names the field. Sign with a signer that holds a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
 
 ## `invalid_card`
 

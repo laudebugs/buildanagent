@@ -198,8 +198,8 @@ export interface RunOptions<S = unknown, A = unknown> {
    * Signs the pending request a run writes when a `beforeToolCall` gate returns `ask`. The default,
    * `ephemeralSigner()`, holds a random key that lives only in this process, so only this process can verify its
    * pauses: on a serverless host, or anywhere a pause may resume in another process, pass `hmacSigner()` over a key
-   * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead. A signer marked
-   * `"Ed25519"` throws an `SdkError` with code `invalid_run_options`.
+   * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead. A run given a
+   * signer marked `"Ed25519"` throws an `SdkError` with code `invalid_run_options`.
    */
   readonly signer?: ApprovalSigner;
   /**

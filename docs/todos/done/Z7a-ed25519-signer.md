@@ -135,13 +135,13 @@ Everything the owner decided is built.
 2. After a switch to Ed25519 keys, leases signed with the old keys are ignored until the owner signs them again.
 3. The key ring gets no text parser for now.
 4. The fields of `Ed25519KeyRing` are `publicKeys`, `current` and `privateKey`.
-5. The docs warn against reusing a key id. Under a reused id an old lease reads as a changed one, so the pipeline refuses the tools it names. Under a new id it ignores the lease.
+5. The docs warn against reusing a key id. Under a reused id an old lease reads as a changed one, so the pipeline refuses the tools it names, on the hosts it names. Under a new id it ignores the lease.
 6. The SDK exports the type `SignatureVerifier` too.
-7. Each public key is copied before it is checked, so the checks read the bytes that are imported.
 
 **What was built:**
 
 - `ed25519Signer()` and `ed25519Verifier()` copy and read every key at once. They refuse a public key that is not a point on the curve, by RFC 8032's rule, and the seven weak encodings that libsodium lists.
+- Each public key is copied before it is checked, so the checks read the bytes that are imported.
 - `verifyLease()` and the harness's `leases.signer` take the new type `SignatureVerifier`, so either half fits. `ApprovalSigner` extends it.
 - The errors use codes that existed before, which was the builder's choice. The startup error is `invalid_run_options` in `run()` and `continueRun()`, `invalid_permission_config` in the harness, `invalid_plan` in `runPlan()` and `invalid_pending` in `signedToolApproval()`.
 - A copy such as `{ ...harness, signer }` never goes through `createHarness()`. So turns, code calls, approvals and escalations make the same check before they write to the log.
@@ -167,5 +167,5 @@ Everything the owner decided is built.
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7a`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
