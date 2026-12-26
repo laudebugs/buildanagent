@@ -20,6 +20,7 @@ export const CONFIG = {
   notExports: {
     AsyncLocalStorage: "Node's node:async_hooks class",
     Tracer: "OpenTelemetry's tracer type",
+    assertCardMatchesSource: "a function of the @buildanagent/agent-safety package",
     assertComplete: "a ScriptedModel, ReplayModel and scriptedApprovals() method",
     followUp: "a Run method",
     budgetBlock: "a function of the reference loop in reference-loop/",

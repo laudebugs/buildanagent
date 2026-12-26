@@ -190,6 +190,23 @@ describe.each(BACKENDS)("%s: a turn's request", (_name, make) => {
     await bound.session.close();
   });
 
+  test("a stored card with a field this version doesn't know loads, but approving its request runs nothing", async () => {
+    const { approvalCard } = refundCards();
+    const { setup, session, pending } = await paused(approvalCard);
+    const path = session.path.bind(session);
+    // Stands for a log that a later version wrote.
+    session.path = async () =>
+      (await path()).map((entry) =>
+        entry.type === "approval_requested" ? { ...entry, card: { ...CARD, addedLater: "x" } as typeof CARD } : entry,
+      );
+    const [waiting] = await pending();
+    const answer = { requestId: waiting?.request.id as string, decision: "allow", by } as const;
+    const result = await createApprovals({ ...setup.harness, approvalCard }).resolve(session, [answer]);
+    assert.ok("stopReason" in result && result.stopReason === "awaiting_approval", "the call asks again");
+    assert.deepEqual(setup.runs, []);
+    await session.close();
+  });
+
   test("a denial stands although the card has changed", async () => {
     const { approvalCard, shop } = refundCards();
     const { session, answer, pending } = await paused(approvalCard);

@@ -43,6 +43,11 @@ test("parseEntry() refuses a session header from another format version with a t
   assert.equal(FORMAT_VERSION, 1);
 });
 
+test("parseEntry() keeps a field it does not know, so a later version may add one", () => {
+  const entry = { ...FIXTURES[1], addedLater: "x" };
+  assert.deepEqual(parseEntry(JSON.stringify(entry)), entry);
+});
+
 test("parseEntry() refuses text that is not JSON, a value that is not an object, an unknown type and a bad base", () => {
   const entry = FIXTURES[1];
   const bad: unknown[] = [

@@ -43,14 +43,16 @@
 
 **Why.** `buildCanonicalApprovalCard()` takes a closed set of fields, and `signPending()` takes only a card the builder would have made. One of these rules broke:
 - The object has a key outside the set, a symbol, a getter or an inherited property. `codedTargetUrl` counts as outside the set, because the builder makes it.
-- A field is not a non-empty string.
+- A field is not a non-empty string, or `warnings` is not a plain list of them.
 - `action` or `merchantOrTarget` is missing.
-- A field is longer than 200 characters, or `targetUrl` or its coded form is longer than 2,048. Each Unicode code point counts as one character.
+- `warnings` holds more than 10.
+- A field or a warning is longer than 200 characters, or `targetUrl` or its coded form is longer than 2,048. Each Unicode code point counts as one character.
 - `amount` is not plain decimal text such as `49.99`, `currency` is not three capital letters, or one of the two is there without the other.
 - `targetUrl` is not a full `http` or `https` address, or it holds a user name or password.
 - `artifactSha256` is not 64 lowercase hex digits.
+- The source you gave `assertCardMatchesSource()` lacks a value, or has one in another form or a blank warning. The message then starts with "the card's source".
 
-**Fix.** Read the message, which names the field. Fill the card from the call itself, and pass `signPending()` the card exactly as the builder returned it.
+**Fix.** Read the message, which names the field. For a blank warning, check how your app reads the page, because it may have missed the text. Fill the card from the call itself, and pass `signPending()` the card exactly as the builder returned it.
 
 ## `unsafe_card_text`
 
@@ -67,6 +69,14 @@
 **Why.** The text starts or ends with a space, or holds two spaces in a row. Such padding can push the real amount or address off the screen. Every Unicode space counts, such as the no-break space U+00A0. The message names the field.
 
 **Fix.** Find where the text came from. When the extra spaces are part of an honest name, tidy the value where your app reads it, so that the card and the call use the same text.
+
+## `card_source_mismatch`
+
+**What happened.** `assertCardMatchesSource()` refused a card, because it says something else than its source.
+
+**Why.** The card lacks a warning that the source gives, or shows another amount or currency. The message names the missing warnings, the first ten in their own words, and gives both prices when they differ. Hidden characters appear as escapes, such as `\u{202E}`.
+
+**Fix.** Read the source again and build the card from what it says now. Copy each warning with its punctuation. If no card can hold a warning, because it is over 200 characters or the source gives more than 10, let a person make the purchase without the agent.
 
 ## `invalid_plan`
 

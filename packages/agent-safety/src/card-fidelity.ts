@@ -57,8 +57,7 @@ function checkedSource(source: CardSource): CardSource {
   const { amount, currency, warnings } = source;
   checkPrice(amount, currency, SOURCE);
   if (!Array.isArray(warnings)) throw invalidSource("warnings must be a list, empty when the source gives none");
-  // Array.from() also visits the gaps of a sparse list, which forEach() skips.
-  const copy: unknown[] = Array.from(warnings);
+  const copy: unknown[] = [...warnings];
   for (const [index, warning] of copy.entries()) {
     if (typeof warning !== "string") throw invalidSource(`warnings[${index}] must be a string`);
     if (withoutExtraSpaces(warning) === "") {
@@ -82,7 +81,7 @@ function missingWarnings(card: CanonicalApprovalCard, source: CardSource): strin
   const missing = new Map<string, string>();
   for (const warning of source.warnings) {
     const key = comparable(warning);
-    if (!shown.has(key) && !missing.has(key)) missing.set(key, warning);
+    if (!shown.has(key)) missing.set(key, warning);
   }
   return [...missing.values()];
 }

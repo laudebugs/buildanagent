@@ -27,6 +27,7 @@ declare global {
   type WriteOutcome = safety.WriteOutcome;
 
   const AIChatAgent: typeof chat.AIChatAgent;
+  const assertCardMatchesSource: typeof safety.assertCardMatchesSource;
   const buildCanonicalApprovalCard: typeof safety.buildCanonicalApprovalCard;
   const budgetRefusal: typeof cost.budgetRefusal;
   const canonicalInputHash: typeof safety.canonicalInputHash;

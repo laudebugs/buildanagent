@@ -52,6 +52,8 @@ Allow? [y/n]
 
 The chat shows a chained command one command per line, with the operator that joins it in front and the spaces normalised. A second command can't hide at the end of a long first one. If a quote or parenthesis never closes, the prompt adds a warning that the last line may hold more than one command. Any other input fields follow as one line of JSON.
 
+If the call's approval card has warnings from the seller, each stands on a line of its own directly above the question, such as `Warning: Final Sale`. The CLI shows nothing else from the card.
+
 Waiting calls of one tool with the same input are shown as one group, take one answer, and say how many calls the answer covers. That answer counts once, so one `n` to three identical calls is one denial. A tool whose `approvalReuse` is `none` or `sticky` is asked about call by call. A clarification, a question the agent asks you, takes a line of text as its answer.
 
 If you deny one tool three times in a row, the harness locks it. Your next answer about that tool is not used, and the chat offers to unlock it:

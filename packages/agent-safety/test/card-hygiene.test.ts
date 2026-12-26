@@ -228,6 +228,9 @@ describe("the card builder", () => {
       },
     });
     assert.equal(isRead, false, "a getter is refused without running it");
+    for (const optional of ["amount", "stateFingerprint", "warnings"]) {
+      refusesCard(Object.defineProperty({ ...FIELDS }, optional, { get: () => undefined, enumerable: true }));
+    }
     refusesCard(Object.create({ action: "purchase" }));
     refusesCard(Object.create(Object.assign(Object.create(null), { action: "purchase" })));
     for (const value of [null, undefined, "card", [], new Date(0), new Map()]) refusesCard(value);
