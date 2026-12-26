@@ -45,10 +45,10 @@ export interface Rule {
    * and the query. It never matches a path that servers read in different ways: one with an encoded slash, with a
    * segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once it is decoded.
    *
-   * A deny or ask pattern for `http` or `https` covers both. It matches with the query left out, in any letter case of
-   * the path, and however the path is encoded, with repeated slashes, dot segments or a `;x` after a segment name. A
-   * slash at the end makes no difference, so `/admin/*` also covers `/admin`. The letter case of a query
-   * counts, and the order of its `name=value` parts does not.
+   * A deny or ask pattern for `http` or `https` covers both. It matches in any letter case, and however the path is
+   * encoded, with repeated slashes, dot segments or a `;x` after a segment name. A slash at the end makes no
+   * difference, so `/admin/*` also covers `/admin`. A pattern with no query matches whatever the query of the address
+   * is. One with a query matches when the address has every part it names, in any order and among any others.
    *
    * With nothing after the host, a deny or ask pattern covers the whole site, and an allow pattern only the home page.
    */

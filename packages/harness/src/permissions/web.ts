@@ -138,62 +138,41 @@ function parseUrlPattern(text: string): UrlPattern | undefined {
   return {
     scheme: scheme.toLowerCase(),
     host,
-    rest: wildcardOf(path, query),
+    rest: (path + query).split("*"),
     namesNoPath: rest === "",
     readings: SERVERS.map((server) => readingOf(path, query, server)),
   };
 }
 
-/** The text of a pattern between two stars, as written and with the letter case of its path folded. */
-interface Piece {
-  readonly written: string;
-  readonly folded: string;
-}
-type Wildcard = readonly Piece[];
-
-/** Makes letters that differ only in case the same. Each is folded alone, so its neighbours never change the result. */
-const foldCase = (text: string): string => Array.from(text, (char) => char.toUpperCase().toLowerCase()).join("");
-
-function wildcardOf(path: string, query: string): Wildcard {
-  const folded = (foldCase(path) + query).split("*");
-  return (path + query).split("*").map((written, index) => ({ written, folded: folded[index] as string }));
-}
+/** A pattern as the texts between its stars. */
+type Wildcard = readonly string[];
 
 /**
- * Whether `text` matches the pattern, where a star is any run of characters. A piece that starts within the first
- * `foldedLength` characters is compared with its case folded, as those characters are, and any other as written.
- *
- * Each piece is taken at the first place it fits after the one before it, and never tried again, so for a given pattern
- * the time grows linearly with the text.
+ * Whether `text` matches the pattern, where a star is any run of characters. Each piece between two stars is taken at
+ * the first place it fits after the one before it, and never tried again, so for a given pattern the time grows
+ * linearly with the text.
  */
-function wildcardMatches(pattern: Wildcard, text: string, foldedLength = 0): boolean {
-  const [first, last] = [pattern[0] as Piece, pattern.at(-1) as Piece];
-  const start = foldedLength > 0 ? first.folded : first.written;
-  if (pattern.length === 1) return text === start;
-  if (!text.startsWith(start)) return false;
-  let from = start.length;
-  for (const piece of pattern.slice(1, -1)) {
-    const end = endOfPiece(piece, text, from, foldedLength);
-    if (end === undefined) return false;
-    from = end;
+function wildcardMatches(pattern: Wildcard, text: string): boolean {
+  const [first, last] = [pattern[0] as string, pattern.at(-1) as string];
+  if (pattern.length === 1) return text === first;
+  const end = text.length - last.length;
+  if (end < first.length || !text.startsWith(first) || !text.endsWith(last)) return false;
+  let from = first.length;
+  for (let index = 1; index < pattern.length - 1; index += 1) {
+    const piece = pattern[index] as string;
+    const found = text.indexOf(piece, from);
+    if (found < 0 || found + piece.length > end) return false;
+    from = found + piece.length;
   }
-  const foldedStart = text.length - last.folded.length;
-  const writtenStart = text.length - last.written.length;
-  return (
-    (foldedStart >= from && foldedStart < foldedLength && text.endsWith(last.folded)) ||
-    (writtenStart >= from && text.endsWith(last.written))
-  );
+  return true;
 }
 
-/** Where the first place that holds the piece ends, at `from` or later. */
-function endOfPiece(piece: Piece, text: string, from: number, foldedLength: number): number | undefined {
-  if (from < foldedLength) {
-    const found = text.indexOf(piece.folded, from);
-    if (found >= 0 && found < foldedLength) return found + piece.folded.length;
-  }
-  const found = text.indexOf(piece.written, from);
-  return found < 0 ? undefined : found + piece.written.length;
-}
+/** Makes letters that differ only in case the same. Each is folded alone, so its neighbours never change the result. */
+const foldCase = (text: string): string =>
+  /[^ -~]/.test(text)
+    ? Array.from(text, (char) => char.toUpperCase().toLowerCase()).join("")
+    : // The same for ASCII, and much faster on a long address.
+      text.toLowerCase();
 
 /**
  * Whether the schemes match. A restriction on `http` or `https` covers both, so changing one for the other is no use.
@@ -296,47 +275,63 @@ function pathsOf(path: string, { decode, route }: Server): Set<string> {
   return new Set(readings.flatMap((text) => withEitherEnd(route(text))));
 }
 
-/** A pattern's path and query as one server reads them. */
+/** A pattern's path and query as one server reads them, with the letter case folded. */
 interface PatternReading {
   readonly whole: Wildcard;
   readonly path: Wildcard;
-  /** The parts of the query, when each is `name=value`. Any other query is compared only in the order written. */
-  readonly queryParts: readonly Wildcard[] | undefined;
+  readonly queryParts: readonly Wildcard[];
 }
 
 /** The parts of a query, split before they are decoded, so an encoded `&` stays within its part. */
-const partsOf = (query: string, { decodeQuery }: Server): string[] => query.slice(1).split("&").map(decodeQuery);
+const partsOf = (query: string, { decodeQuery }: Server): string[] =>
+  query === ""
+    ? []
+    : query
+        .slice(1)
+        .split("&")
+        .map((part) => foldCase(decodeQuery(part)));
 
 function readingOf(path: string, query: string, server: Server): PatternReading {
-  const routedPath = server.route(server.decode(path));
-  const isPlain = query
-    .slice(1)
-    .split("&")
-    .every((part) => /^[^=]+=/.test(part));
+  const routedPath = foldCase(server.route(server.decode(path)));
   return {
-    whole: wildcardOf(routedPath, server.decodeQuery(query)),
-    path: wildcardOf(routedPath, ""),
-    queryParts: isPlain ? partsOf(query, server).map((part) => wildcardOf("", part)) : undefined,
+    whole: (routedPath + foldCase(server.decodeQuery(query))).split("*"),
+    path: routedPath.split("*"),
+    // An empty part, as in `?a=1&`, names nothing.
+    queryParts: partsOf(query, server)
+      .filter((part) => part !== "")
+      .map((part) => part.split("*")),
   };
 }
 
-/** Whether the pattern matches the path and query in any letter case of the path. */
-function matchesInAnyCase(pattern: Wildcard, path: string, query: string): boolean {
-  const folded = foldCase(path);
-  return wildcardMatches(pattern, path + query) || wildcardMatches(pattern, folded + query, folded.length);
+/**
+ * Whether the query has a part of its own for each part the pattern names, in any order. With n parts in the pattern,
+ * it reads the query once and once more for each part with a star. It keeps at most n candidates for each part, so
+ * pairing them up takes at most n * n * n steps, however long the query is.
+ */
+function hasEachPart(patterns: readonly Wildcard[], parts: readonly string[]): boolean {
+  if (parts.length < patterns.length) return false;
+  const places = new Map<string, number[]>();
+  for (const pattern of patterns) if (pattern.length === 1) places.set(pattern[0] as string, []);
+  parts.forEach((part, index) => {
+    const found = places.get(part);
+    if (found !== undefined && found.length < patterns.length) found.push(index);
+  });
+  const candidates: (readonly number[])[] = [];
+  for (const pattern of patterns) {
+    const found = pattern.length === 1 ? places.get(pattern[0] as string) : placesOf(pattern, parts, patterns.length);
+    if (found === undefined || found.length === 0) return false;
+    candidates.push(found);
+  }
+  return canAllChoose(candidates);
 }
 
-/**
- * Whether the parts of a query are those of the pattern, in any order. A query with more or fewer parts never is, so
- * the work beyond splitting the query is bounded by the pattern: with n parts, at most n * n comparisons and n * n * n
- * steps to pair them up.
- */
-function samePartsInAnyOrder(patterns: readonly Wildcard[], parts: readonly string[]): boolean {
-  if (patterns.length !== parts.length) return false;
-  const choices = patterns.map((pattern) =>
-    [...parts.keys()].filter((index) => wildcardMatches(pattern, parts[index] as string)),
-  );
-  return canAllChoose(choices);
+/** The first `most` parts that match. More are never needed when the pattern has `most` parts, as one is always free. */
+function placesOf(pattern: Wildcard, parts: readonly string[], most: number): number[] {
+  const found: number[] = [];
+  for (let index = 0; index < parts.length && found.length < most; index += 1) {
+    if (wildcardMatches(pattern, parts[index] as string)) found.push(index);
+  }
+  return found;
 }
 
 /** Whether every chooser can have one of its choices to itself. One that has a choice moves to another if it can. */
@@ -356,13 +351,13 @@ function canAllChoose(choices: readonly (readonly number[])[]): boolean {
 
 /** Whether a restriction's pattern covers the address as one server reads both. */
 function restrictionHits(pattern: PatternReading, url: WebUrl, server: Server): boolean {
-  const paths = [...pathsOf(url.path, server)];
-  const query = server.decodeQuery(url.query);
-  if (paths.some((path) => [query, ""].some((each) => matchesInAnyCase(pattern.whole, path, each)))) return true;
+  const paths = [...pathsOf(url.path, server)].map(foldCase);
+  const query = foldCase(server.decodeQuery(url.query));
+  if (paths.some((path) => [query, ""].some((each) => wildcardMatches(pattern.whole, path + each)))) return true;
   return (
-    pattern.queryParts !== undefined &&
-    samePartsInAnyOrder(pattern.queryParts, partsOf(url.query, server)) &&
-    paths.some((path) => matchesInAnyCase(pattern.path, path, ""))
+    pattern.queryParts.length > 0 &&
+    paths.some((path) => wildcardMatches(pattern.path, path)) &&
+    hasEachPart(pattern.queryParts, partsOf(url.query, server))
   );
 }
 

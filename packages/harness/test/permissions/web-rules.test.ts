@@ -196,6 +196,10 @@ test("no respelling of an address escapes a deny or ask pattern", async () => {
     ["/api*Action=Pay", "/API?x=1&Action=Pay"],
     ["/api*Action=Pay*", "/API?x=1&Action=Pay&y"],
     ["/api*Action*Pay", "/API?x=1&Action=Pay"],
+    // And one that ignores the letter case of the query.
+    ["/api?action=pay", "/api?Action=PAY"],
+    ["/api?ACTION=Pay&b=é", "/api?b=%C3%89&action=pay"],
+    ["/api*ACTION=pay*", "/api?action=PAY&x"],
     // One that shows the same page with a slash at the end and without it.
     ["/admin/*", "/admin"],
     ["/admin/*", "/admin?q=1"],
@@ -231,14 +235,9 @@ test("a deny pattern leaves other addresses alone", async () => {
     ["/admin/*", "/administrator;/admin"],
     ["/admin/", "/admin/users"],
     ["/admin;x/*", "/admin/users"],
-    // The letter case of a query still counts, wherever the pattern's star begins.
-    ["/api?action=pay", "/api?action=PAY"],
-    ["/api*action=pay", "/api?action=PAY"],
-    ["/api*ACTION=pay*", "/api?action=pay&x"],
-    ["/api*ACTION*", "/api?action=pay"],
-    ["/api*ACTION=pay", "/api?action=pay"],
-    // The two ends of a pattern can't share text.
+    // Two pieces of a pattern can't share text.
     ["/aba*ba", "/aba"],
+    ["/a*bc*c", "/a/bc"],
   ] as const;
   for (const [pattern, path] of rows) {
     const urlPatterns = [`https://s.test${pattern}`];
@@ -288,15 +287,18 @@ const shuffled = <T>(items: readonly T[]) =>
     .sort((one, other) => one.place - other.place)
     .map(({ item }) => item);
 
-/** A query of random parts, one of which may end in a star, and the same parts respelled in another order. */
+/** A query of random parts, one of which may end in a star, and the same parts respelled among others in any order. */
 function twoQueries(star: string): [string, string] {
   const parts = oneToThree(() => ({ name: word(), value: word(), star: "", more: "" }));
   if (star !== "") Object.assign(pick(parts), { star, more: pick(["", "x"]) });
   return [
     parts.map((part) => `${spelled(part.name)}=${spelled(part.value)}${part.star}`).join("&"),
-    shuffled(parts)
-      .map((part) => `${spelled(part.name, true)}=${spelled(part.value, true)}${part.more}`)
-      .join("&"),
+    shuffled([
+      ...parts.map(
+        (part) => `${spelled(inAnyCase(part.name), true)}=${spelled(inAnyCase(part.value), true)}${part.more}`,
+      ),
+      ...pick([[], [""], ["c"], [`${spelled(word(), true)}=${spelled(word(), true)}`, "c=3"]]),
+    ]).join("&"),
   ];
 }
 
@@ -381,26 +383,44 @@ test("a deny pattern matches the parts of a query in any order", async () => {
   }
 });
 
-test("a deny pattern whose query has other parts than the address is read in the order written", async () => {
+test("a deny pattern with a query needs each part it names, whatever other parts the address has", async () => {
   const rows = [
+    ["/api?a=1", "/api?a=1&c=3", DENIED],
+    ["/api?a=1&b=2", "/api?b=2&a=1&c=3", DENIED],
+    ["/api?a=1&b=2", "/api?b=2&a=1&a=1", DENIED],
+    ["/api?a=1&b=2", "/api?b=2&a=1&", DENIED],
+    ["/api?a=1&b=2", "/api?b=2&&x&a=1", DENIED],
+    ["https://s.test?x=1", "/?c=3&x=1", DENIED],
+    ["https://s.test?x=1", "/pay?c=3&x=1", ASKED],
     ["/api?a=1&b=2", "/api?b=2&a=3", ASKED],
-    ["/api?a=1&b=2", "/pay?b=2&a=1", ASKED],
-    ["/api?a=1&b=2", "/api?b=2%26a=1", ASKED],
-    // One part more or fewer, a part given twice, or an empty one.
-    ["/api?a=1&b=2", "/api?b=2&a=1&c=3", ASKED],
     ["/api?a=1&b=2", "/api?a=1", ASKED],
-    ["/api?a=1&b=2", "/api?b=2&a=1&a=1", ASKED],
+    ["/api?a=1&b=2", "/api", ASKED],
+    ["/api?a=1&b=2", "/pay?b=2&a=1", ASKED],
+    // An encoded `&` belongs to the value.
+    ["/api?a=1&b=2", "/api?b=2%26a=1", ASKED],
+    // A part with no `=` is a part like any other.
+    ["/api?a=1&flag", "/api?flag&a=1", DENIED],
+    ["/api?a=1&flag", "/api?flag=1&a=1", ASKED],
+    // A name given twice needs two parts.
+    ["/api?a=1&a=2", "/api?c&a=2&a=1", DENIED],
     ["/api?a=1&a=1", "/api?a=1&b=2", ASKED],
-    ["/api?a=1&b=2", "/api?b=2&a=1&", ASKED],
-    // A part that is no `name=value`, and a star that takes in several parts.
-    ["/api?a=1&flag", "/api?flag&a=1", ASKED],
-    ["/api?a=1&*", "/api?b=2&a=1", ASKED],
-    ["/api?a=1*&b=2", "/api?b=2&c=3&a=1", ASKED],
+    ["/api?a=1&a=1", "/api?a=1&b=2&a=1", DENIED],
+    ["/api?a=1*&a=12", "/api?a=12&b=2", ASKED],
+    // A `*` alone is any one part, and there must be one.
+    ["/api?a=1&*", "/api?b=2&a=1", DENIED],
+    ["/api?a=1&*", "/api?a=1", ASKED],
+    ["/api?*", "/api", ASKED],
+    // A `*` stands for text inside one part, and for several parts in the order written.
+    ["/api?a=1*&b=2", "/api?b=2&c=3&a=1", DENIED],
     ["/api?a=1*&b=2", "/api?a=1&c=3&b=2", DENIED],
-    ["/api?a=1&b=2*", "/api?a=1&b=2&c=3", DENIED],
+    ["/api?a=1*3&b=2", "/api?a=1&c=3&b=2", DENIED],
+    ["/api?a=1*3&b=2", "/api?b=2&a=1&c=3", ASKED],
+    // An empty part names nothing, so a pattern of those alone is read in the order written.
+    ["/api?a=1&", "/api?c=3&a=1", DENIED],
+    ["/api?&", "/api?a=1", ASKED],
   ] as const;
   for (const [pattern, path, expected] of rows) {
-    const urlPatterns = [`https://s.test${pattern}`];
+    const urlPatterns = [pattern.startsWith("https") ? pattern : `https://s.test${pattern}`];
     const toDecide = visit(`https://s.test${path}`);
     assert.equal(await denyRule({ urlPatterns }, toDecide), expected, `${pattern} and ${path}`);
   }
@@ -410,7 +430,7 @@ test("a query with very many parts is decided at once", async () => {
   const parts = (count: number, value: string) => Array.from({ length: count }, () => value).join("&");
   const urlPatterns = [`https://s.test/api?${parts(200, "a=*")}&b=1`];
   // As many parts as the pattern has, so each star is tried with each part, and far more than that.
-  for (const query of [parts(201, "a=1"), parts(100_000, "a=1")]) {
+  for (const query of [parts(201, "a=1"), parts(200_000, "a=1")]) {
     assert.equal(await denyRule({ urlPatterns }, visit(`https://s.test/api?${query}`)), ASKED);
   }
 });

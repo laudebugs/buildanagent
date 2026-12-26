@@ -106,7 +106,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Deny pattern `/admin/*` and `//admin/`, `/x/../admin/`, `/x%2f..%2fadmin/` or `/x/..;/admin/` | Denied |
 | Deny pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Denied; `/administrator` is not |
 | Deny pattern `https://s.com` and `https://s.com/pay` | Denied; an allow pattern `https://s.com` covers only the home page |
-| Deny pattern `/api?a=1&b=2` and `/api?b=2&a=1` | Denied; an allow pattern needs the order written |
+| Deny pattern `/api?a=1&b=2` and `/api?b=2&a=1`, `/api?b=2&c=3&a=1` or `/api?B=2&A=1` | Denied; an allow pattern needs the query as written |
+| Deny pattern `/api?a=1&a=1` and `/api?a=1&b=2` | Not denied, because `a=1` is there once |
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
 | A list of URLs with a hole in it | The hole is an unknown URL |
@@ -225,21 +226,35 @@ pnpm test
 49. For a deny or ask pattern, a slash at the end of the path makes no difference: `/admin/*` and `/admin/` cover `/admin`, and `/admin` covers `/admin/`. An allow pattern gains nothing from decisions 47 to 49.
 50. A lease that declines a call while it is being revoked leaves the call to the remaining rules, even if another lease would approve it.
 51. A deny or ask pattern with nothing after the host covers the whole site. An allow pattern with nothing after the host covers only the home page.
-52. A deny or ask pattern matches the parts of a query in any order. This holds for a query of `name=value` parts, with any `*` inside one part, when the address has the same number of parts.
+52. A deny or ask pattern matches the parts of a query in any order. Decision 56 says what happens when the address has other parts too.
 53. In a deny or ask pattern, a `+` in a query equals a space, and an encoded `%2A` also acts as a `*`.
 54. A changed lease whose `tools` can't be read, but whose `denyTools` and hosts can, counts as changed and not as malformed.
 55. `@buildanagent/agent-safety` exports `parseHostPattern()`, `canonicalHost()`, `parseHttpMethod()` and the type `HostPattern`.
 
-### Choices that await the owner
+### Decisions the owner made on the last pattern questions, on 2026-12-26
 
-The code makes these choices for deny and ask patterns, and the owner has not decided them yet:
+56. A deny or ask pattern with a query applies when the address has every part the pattern names, in any order, whatever other parts it has:
+    - A part with no `=` is a part like any other, and a part that is only `*` is any one part.
+    - A name that the pattern repeats needs that many matching parts in the address.
+    - A `*` stands for text inside one part. In the order written it also takes in several parts.
+    - A pattern without a query matches as it did before.
+57. A deny or ask pattern ignores the letter case of a query, in names and values.
+58. `https://s.com` covers the whole site, and `https://s.com/` only the home page. `https://s.com?x=1` covers the home page, and decision 56 applies to its query.
 
-- The letter case of a query counts: `/api?a=x` doesn't match `/api?a=X`.
-- An address with an extra part matches only in the order written. `/api?a=1&b=2` doesn't match `/api?b=2&a=1&c=3`, `/api?b=2&a=1&a=1` or `/api?b=2&a=1&`.
-- A pattern with a part that has no `=` matches only in the order written. `/api?a=1&flag` doesn't match `/api?flag&a=1`, and `/api?a=1&*` doesn't match `/api?b=2&a=1`.
-- A `*` takes in several parts only in the order written. `/api?a=1*&b=2` matches `/api?a=1&c=3&b=2` and not `/api?b=2&c=3&a=1`.
-- The parts of a repeated name match in any order too: `/api?a=1&a=2` matches `/api?a=2&a=1`.
-- `https://s.com/` and `https://s.com?x=1` cover only the home page, the second with that query.
+### A choice that awaits the owner
+
+Should there be a limit on how long a deny or ask pattern may take over a hostile address? None is built. The time grows with the length of the address, and with the number of parts of the pattern's query that hold a `*`. The build machine measured this. The longer address has 200,000 parts:
+
+| Pattern's query | Address | Time |
+| --- | --- | --- |
+| 1 part, no `*` | 2.5 million characters | 0.6 s |
+| 20 parts with a `*` | 2.5 million characters | 1.1 s |
+| 200 parts with a `*` | 2.5 million characters | 5.8 s |
+| 200 parts with a `*` | 65,536 characters | 0.15 s |
+
+- **Limit the address.** A deny or ask rule for the host applies to any address above a set length, such as 65,536 characters, as it does to an address that can't be read.
+- **Limit the pattern.** A rule with more than a set number of such parts, such as 20, throws when the pipeline is created. A very long address still takes about a second.
+- **Set no limit.** Only a rule with very many such parts is slow, and the owner writes the rules.
 
 ### How a call is recognised
 
@@ -266,7 +281,8 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
-- A deny pattern still distinguishes the letter case of a query. The order of the parts counts in the cases listed under "Choices that await the owner".
+- An empty part of a pattern's query, as in `/api?a=1&`, names nothing. A pattern of empty parts alone is compared in the order written.
+- An encoded `&` belongs to the value it stands in, so a deny pattern `/api?a=1&b=2` doesn't match `/api?b=2%26a=1`.
 - The rule for a slash at the end applies after a star too, so a deny pattern `/admin*/*` also covers `/administrator`.
 - A deny pattern that names a `;` itself is compared with every parameter in place or with none. So `/a;b/*` doesn't match `/a;b;c/users`.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.
