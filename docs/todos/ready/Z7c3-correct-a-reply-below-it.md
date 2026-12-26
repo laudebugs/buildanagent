@@ -12,7 +12,7 @@
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z7c2` finds the mismatches. `Z8` counts the entry this todo writes.
+**Dependency note:** `Z7c2` finds the mismatches. `Z8` counts the mismatches this todo reports.
 
 ## Goal
 

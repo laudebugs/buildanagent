@@ -106,7 +106,7 @@ pnpm test
 
 The owner decides each question below.
 
-- **Before the start: which values does the log hold?** A: the five existing kinds. Readers then treat `applied` as done, `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. B: the three words alone, which lose that a write was undone. Recommendation: A, with the kind alone and none of its text.
+- **Before the start: which values does the log hold?** The owner's answer names done, not done and unknown. A: the log holds the five existing kinds, which keep those three meanings. Readers treat `applied` as done, `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. B: the three words alone, which lose that a write was undone. Recommendation: A, with the kind alone and none of its text.
 
 Names that neither a question nor a source above covers are proposals.
 
