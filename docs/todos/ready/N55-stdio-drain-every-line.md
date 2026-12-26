@@ -14,15 +14,15 @@
 
 ## Goal
 
-Keep `stdioTransport()` from losing replies when its input ends. Today an app that wraps a dispatcher's `send` in code that waits, for example to log each message, can lose every reply, and nothing is logged.
+Keep `stdioTransport()` from losing replies when its input ends. Today an app that wraps the `send` passed to a dispatcher's `connect()` in code that waits, for example to log each message, can lose every reply, and nothing is logged.
 
 ## Context
 
 - The harness README promises that when `input` ends, the transport waits until every command it read has its response queued and every line is written.
 - `packages/harness/src/server/stdio.ts`, `#drain()`: the transport waits for the commands, then for the line being written. When no line is being written, it takes the queue for empty and closes the connection, which drops whatever still waits.
-- `packages/harness/src/server/outbox.ts`: the connection's queue hands over its next message only after the promise from `send` settles. A wrapper that waits before or after it writes leaves a gap in which no line is being written although messages wait.
+- `packages/harness/src/server/outbox.ts`: the connection's queue hands over its next message only after the promise from `send` settles. A wrapper that waits before or after it writes can leave a gap in which no line is being written although messages wait.
 - `Dispatcher` is a public interface, so an app can pass `stdioTransport()` its own dispatcher whose `connect()` wraps `send`.
-- **Measured** on 2026-12-26 at `8a7ab14b`: a client sent `initialize` and 50 `session/list` commands and closed its input. Each cell counts the lines written, of 51, and was the same in three runs. The slow output is a Node `Writable` that takes 1 ms per line and has `highWaterMark: 1`, so it is full after each line. With Node's default buffer it loses nothing to settled promises, but a slow Web `WritableStream` does.
+- **Measured** on 2026-12-26 at `8a7ab14b`: a client sent `initialize` and 50 `session/list` commands and closed its input. Each cell counts the lines written, of 51, and was the same in three runs. The slow output is a Node `Writable` that takes 1 ms per line and has `highWaterMark: 1`, so it is full after each line. A slow Node output with the default buffer loses no lines to settled promises, but a slow Web `WritableStream` does lose them.
 
 | What the wrapper does | Slow output | Output that takes each line at once |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Keep `stdioTransport()` from losing replies when its input ends. Today an app th
 | `signal` aborts, or the output fails, during the wait | The transport stops at once, as today |
 | The client closes its input and never reads, with and without a wrapper | The wait ends after `writeTimeoutMs`, as today without a wrapper |
 | `session/open` with `fromSeq` as the last command, and a wrapper that waits 1 ms (lost today) | The reply and every replayed entry. If the owner picks "Count the replies", only the reply is promised |
-| A wrapper that drops one message, or throws for it | Every other line, and the transport still ends. If the owner picks "Count the replies" and the message is a reply, it ends only at the limit in the second answer |
+| A wrapper that drops one message, or throws for it | Every other line, and the transport still ends. If the owner picks "Count the replies" and the message is a reply, it ends only when the second answer says to stop waiting |
 | A turn still runs when the input ends, and a wrapper waits 1 ms | Every reply. Events go on while the queue holds messages, as they do today over a slow output, so a busy turn can prolong the wait. If the owner picks "Count the replies", events queued after the last reply are lost |
 | A wrapper that returns before it calls `send` (lost today) | Every reply if the owner picks "Count the replies". Otherwise it stays lost, and the docs say so |
 | A wrapper whose promise never settles | As the owner decides |
@@ -109,14 +109,14 @@ The owner answers both questions before the work starts.
 **How should the transport learn that nothing is left to send?** All three options were tried on a scratch copy.
 
 - **Have the connection tell the transport (recommended):** `ConnectOptions` gains an optional callback, beside `onClose`, that says when the queue starts and stops holding messages. The wait then covers every message in the queue, events included, and no app's types break. An app that wraps `connect()` gets the fix if it passes the options on, as it already must for `onClose` and `identity`.
-- **Ask the connection:** the public `Connection` type gains a way to wait until its queue is empty. It covers the same messages. A required member breaks the types of every app that builds its own `Connection`, and here of `src/cloudflare/hibernation.ts` and four test files. With an optional one, such an app keeps losing lines until it passes the member on.
-- **Count the replies:** the transport remembers the id of each command it read and waits for each reply. No public type changes. But whatever is queued after the last reply can still be lost, above all the replay of a `session/open`: in one run, 9 of 11 lines. A wrapper that drops a reply on purpose keeps the transport waiting until `writeTimeoutMs`.
+- **Ask the connection:** the public `Connection` type gains a way to wait until its queue is empty. It covers the same messages. A required member breaks the types of every app that builds its own `Connection`, and here of `src/cloudflare/hibernation.ts`, four test files and, once #598 merges, the CLI's `owner-unlock.ts` and its test. With an optional one, such an app keeps losing lines until it passes the member on.
+- **Count the replies:** the transport remembers the id of each command it read and waits for each reply. No public type changes. But whatever is queued after the last reply can still be lost, above all the replay of a `session/open`: in one run, 9 of 11 lines. A wrapper that drops a reply on purpose keeps the transport waiting until the second question's answer ends the wait.
 
-They also differ for a wrapper that takes a message, returns at once and calls `send` later. The connection then believes the message is out. With either of the first two options, such a wrapper still lost all 51 lines, and counting the replies saved them all. If the owner picks one of the first two, the docs must say that a wrapper's promise has to settle after its `send`.
+The three options also differ for a wrapper that takes a message, returns at once and calls `send` later. The connection then believes the message is out. With either of the first two options, such a wrapper still lost all 51 lines, and counting the replies saved them all. If the owner picks one of the first two, the docs must say that a wrapper's promise has to settle after its `send`.
 
 **What should happen when a wrapper takes too long, or never finishes?** Today the transport doesn't wait for it.
 
-- **Stop after `writeTimeoutMs`, and log why (recommended):** the same limit already ends the wait on a client that never reads. A working wrapper that takes longer than that over one message is cut off too. Today's log line, "the output took no line", would blame the client, so this case needs its own.
+- **Stop after `writeTimeoutMs`, and log why (recommended):** the same limit, 30 seconds by default for each line the output takes, already ends the wait on a client that never reads. A working wrapper that takes longer than that over one message is cut off too. Today's log line, "the output took no line", would blame the client, so this case needs its own.
 - **Wait until the app aborts `signal`:** no slow wrapper is ever cut off, but a broken one keeps the process running.
 
 ## Definition of done
