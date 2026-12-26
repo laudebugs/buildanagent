@@ -44,9 +44,10 @@ export interface DenialLockoutOptions {
   readonly denialCaseId?: (call: DenialCaseCall) => string;
   /**
    * The ids of the people who may call `unlockDenialLockout()`. Naming them turns the lockout on. Without this list, or
-   * with an empty one, no case ever locks and every unlock is refused. An id that is not a non-empty string makes
-   * `createApprovals()` throw `invalid_permission_config`. Only the current list counts: an app that sets it later gets
-   * the count the log already holds. One that removes it, along with `maxConsecutiveDenials`, frees its locked cases.
+   * with an empty one, no case ever locks and every unlock is refused. A list that is not an array, or an id that
+   * is not a non-empty string, makes `createApprovals()` throw `invalid_permission_config`. Only the current list
+   * counts: an app that sets it later gets the count the log already holds. One that removes it, along with
+   * `maxConsecutiveDenials`, frees its locked cases.
    */
   readonly lockoutOwners?: readonly string[];
 }
@@ -154,8 +155,14 @@ function consecutiveDenials(
   return denials;
 }
 
-/** The owners `options` names. Throws for an id nobody can have, because the case it guards could never be unlocked. */
+/**
+ * The owners `options` names. Throws for a list that is not an array, such as one name, which a `Set` would split into
+ * letters, and for an id nobody can have: the cases they guard could never be unlocked.
+ */
 function checkedOwners({ lockoutOwners = [], maxConsecutiveDenials }: DenialLockoutOptions): ReadonlySet<string> {
+  if (!Array.isArray(lockoutOwners)) {
+    throw new HarnessError("invalid_permission_config", "lockoutOwners must be an array of owner ids");
+  }
   const owners = new Set<unknown>(lockoutOwners);
   for (const owner of owners) {
     if (typeof owner !== "string" || owner === "") {

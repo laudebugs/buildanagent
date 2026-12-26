@@ -203,6 +203,17 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     }
   });
 
+  test("an owner list that is not an array is refused when the approvals are created", () => {
+    const { harness } = reuseSetup([]);
+    for (const bad of ["olive", "", null, 7, new Set(["olive"]), { 0: "olive", length: 1 }]) {
+      const lockoutOwners = bad as unknown as string[];
+      assert.throws(
+        () => createApprovals(harness, { lockoutOwners }),
+        (error) => hasCode("invalid_permission_config")(error) && /must be an array/.test((error as Error).message),
+      );
+    }
+  });
+
   test("an app that names its owners later gets the count the log holds, and one that removes them frees the session", async () => {
     const { setup, approvals, session, answer, ask } = await start(4, {});
     for (let denial = 0; denial < 3; denial += 1) await answer("deny");

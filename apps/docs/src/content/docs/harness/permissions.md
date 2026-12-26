@@ -72,7 +72,7 @@ Set `by` yourself, and only after you have authenticated the approver. The harne
 
 Two checks protect the answer. A request made with a host context resumes only when the answer passes the same value, so that value acts as the caller's identity. The approved call also goes through the pipeline again, so a deny rule added after the pause turns the approval into a denial.
 
-An agent that asks again after every denial can wear a person down. To stop it, name the owners who may unlock a tool in `lockoutOwners` when you call `createApprovals()`. Without that list your app has no lockout. An empty id in the list, or a `maxConsecutiveDenials` without the list, makes `createApprovals()` throw `invalid_permission_config`.
+An agent that asks again after every denial can wear a person down. To stop it, name the owners who may unlock a tool in `lockoutOwners` when you call `createApprovals()`. Without that list your app has no lockout. A list that isn't an array, an empty id in it, or a `maxConsecutiveDenials` without the list, makes `createApprovals()` throw `invalid_permission_config`.
 
 With the list, three denials of one tool in a row lock it: `resolve()` applies no more answers to that tool's requests until an owner calls `unlockDenialLockout()`. It returns each answer it left out in `locked`, and applies the others.
 
