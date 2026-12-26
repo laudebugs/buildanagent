@@ -29,6 +29,7 @@ export {
 export type {
   CallOptions,
   ConfirmAsk,
+  ConfirmDecision,
   ContextEvent,
   GateDecision,
   HookEventBase,

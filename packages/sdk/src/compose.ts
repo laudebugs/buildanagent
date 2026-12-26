@@ -6,7 +6,7 @@ import type { Message, ModelContext } from "@buildanagent/gateway";
 import { SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
 import {
-  checkConfirmAsk,
+  checkConfirmDecision,
   checkDecision,
   checkMessages,
   checkModelPatch,
@@ -117,14 +117,14 @@ type Confirm = NonNullable<Allow["confirm"]>;
 
 const confirmsOf = ({ confirm }: Allow): readonly Confirm[] => (confirm === undefined ? [] : [confirm]);
 
-/** One `confirm` that asks each of `confirms` in turn. The first ask wins, because one is enough to hold the call back. */
+/** One `confirm` that asks each of `confirms` in turn. The first ask or deny wins, because one is enough to stop the call. */
 function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   if (confirms.length === 0) return {};
   return {
     async confirm() {
       for (const confirm of confirms) {
-        const ask = checkConfirmAsk(await confirm());
-        if (ask !== undefined) return ask;
+        const decision = checkConfirmDecision(await confirm());
+        if (decision !== undefined) return decision;
       }
       return undefined;
     },
@@ -174,7 +174,7 @@ const stop =
  * - `beforeToolCall`: the strictest decision wins. The first `deny` ends the check, an `ask` beats `allow`, and an
  *   input one gate replaces is the input the next gate sees. When a gate asks, the `ask` carries the last
  *   replacement, so the pending request is signed over the input the call would run with. When every gate allows, each
- *   one's `confirm` is asked in order right before the call runs, and the first `ask` wins.
+ *   one's `confirm` is asked in order right before the call runs, and the first `ask` or `deny` wins.
  * - `afterToolCall`: the patches are applied in order, each hook seeing the result so far.
  * - `shouldStop`: the first `stop` wins; failing that, the first `continue`.
  *

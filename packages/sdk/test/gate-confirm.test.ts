@@ -1,5 +1,5 @@
 // A gate's `confirm`: the last question an allowing gate gets, asked right before the call it allowed runs, so a call
-// that an earlier call of the same step has changed goes to a person instead.
+// that an earlier call of the same step has changed goes to a person or is refused instead.
 import assert from "node:assert/strict";
 import {
   type AgentEvent,
@@ -15,6 +15,7 @@ import { calls, processSigner, recordingTool, toolTexts } from "./resume-helpers
 import { determinism, drive, scripted, text } from "./run-helpers.js";
 
 const ASK = { decision: "ask", reason: "The price changed.", policyVersion: "p1" } as const;
+const DENY = { decision: "deny", reason: "The price is over the limit." } as const;
 
 /** Allows every call, with `confirm` on each refund's allow. */
 const refundGate = (confirm: unknown, input?: unknown): Interceptors => ({
@@ -140,11 +141,54 @@ describe("a gate's confirm", () => {
     }
   });
 
-  test("must be a function that returns nothing or an ask without an input", async () => {
+  test("refuses the call when it returns a deny, and the model reads the reason", async () => {
+    const { result, events, setPrice, refund } = await setPriceThenRefund(refundGate(() => DENY));
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual([setPrice.inputs.length, refund.inputs.length], [1, 0]);
+    assert.match(toolTexts(result.context.messages).c2 ?? "", /The price is over the limit\./);
+    const ended = events.find((event) => event.type === "tool_call_end" && event.callId === "c2");
+    assert.ok(ended?.type === "tool_call_end");
+    assert.deepEqual([ended.result.isError, ended.result.details], [true, { decision: "deny" }]);
+    assert.deepEqual(hookErrors(events), [], "a refusal is no failure");
+    assert.ok(!events.some((event) => event.type === "approval_request"));
+  });
+
+  test("refuses the call beside another gate's confirm, and no confirm is asked after the refusal", async () => {
+    const asked: string[] = [];
+    const say = (name: string, answer?: typeof DENY) => () => {
+      asked.push(name);
+      return answer;
+    };
+    const joined = composeInterceptors(
+      refundGate(say("first")),
+      refundGate(say("second", DENY)),
+      refundGate(say("third")),
+    );
+    const { result, events, refund } = await setPriceThenRefund(joined);
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(asked, ["first", "second"]);
+    assert.deepEqual(refund.inputs, []);
+    assert.match(toolTexts(result.context.messages).c2 ?? "", /The price is over the limit\./);
+    assert.deepEqual(hookErrors(events), []);
+  });
+
+  test('refuses the call under onFailure "continue" and under blockingApprovals(), whose handler is not asked', async () => {
+    const lenient: Interceptors = { ...refundGate(() => DENY), onFailure: "continue" };
+    const handler = blockingApprovals(async () => assert.fail("nobody is asked about a refused call"));
+    for (const interceptors of [lenient, composeInterceptors(lenient, handler)]) {
+      const { result, events, refund } = await setPriceThenRefund(interceptors);
+      assert.equal(result.stopReason, "done");
+      assert.deepEqual(refund.inputs, []);
+      assert.deepEqual(hookErrors(events), []);
+    }
+  });
+
+  test("must be a function that returns nothing, an ask without an input, or a deny with a reason", async () => {
     const wrong = [
       "yes",
       () => ({ decision: "allow" }),
-      () => ({ decision: "deny", reason: "No." }),
+      () => ({ decision: "deny" }),
+      () => ({ decision: "deny", reason: 5 }),
       () => ({ ...ASK, input: { order: 2 } }),
       () => ({ ...ASK, policyVersion: "" }),
       () => true,

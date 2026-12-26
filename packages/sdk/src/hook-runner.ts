@@ -22,7 +22,7 @@ import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
 import {
-  checkConfirmAsk,
+  checkConfirmDecision,
   checkDecision,
   checkMessages,
   checkModelPatch,
@@ -33,7 +33,7 @@ import {
 } from "./hook-checks.js";
 import type {
   CallOptions,
-  ConfirmAsk,
+  ConfirmDecision,
   GateDecision,
   HookEventBase,
   Interceptors,
@@ -154,10 +154,15 @@ function gateFailed(tool: string, error: unknown): { readonly blocked: ToolResul
 /** The pipeline hooks that the interceptors fill, left out when no interceptor needs them. */
 export type PipelineHooks = Pick<PipelineContext, "gate" | "after">;
 
+/** The error result of a call that a gate, or a gate's `confirm`, denied. */
+function refusedByGate(tool: string, reason: string): { readonly blocked: ToolResult } {
+  return { blocked: blocked(fillTemplate(APPROVALS.denied, { tool, reason }), { decision: "deny" }) };
+}
+
 function gateOutcome(tool: string, decision: Exclude<GateDecision, AskDecision>): GateOutcome | undefined {
   if (decision.decision === "allow")
     return decision.input === undefined ? undefined : { input: thawedCopy(decision.input) };
-  return { blocked: blocked(fillTemplate(APPROVALS.denied, { tool, reason: decision.reason }), { decision: "deny" }) };
+  return refusedByGate(tool, decision.reason);
 }
 
 const SAFETY_CODES: readonly string[] = [
@@ -328,23 +333,25 @@ export class HookRunner {
 
   /**
    * Asks an allow's `confirm` whether the call may still run, right before it does. An ask pauses the call over the input
-   * it was about to run with: `replacement`, or `seen`, the input the gate saw, when the gate replaced none. A `confirm`
-   * that throws denies the call even under `onFailure: "continue"`, because the allow it belongs to rests on it.
+   * it was about to run with: `replacement`, or `seen`, the input the gate saw, when the gate replaced none. A deny
+   * blocks it as a gate's does. A `confirm` that throws denies the call even under `onFailure: "continue"`, because the
+   * allow it belongs to rests on it.
    */
   async #confirm(
     confirm: () => unknown,
     { call, tool, seen, replacement }: { call: ToolCall; tool: AnyTool; seen: unknown; replacement: unknown },
   ): ReturnType<BeforeRun> {
-    let ask: ConfirmAsk | undefined;
+    let stop: ConfirmDecision | undefined;
     try {
-      ask = checkConfirmAsk(await confirm());
+      stop = checkConfirmDecision(await confirm());
     } catch (error) {
       if (isSdkError(error) && error.code === "invalid_hook_result") throw error;
       this.#setup.send({ type: "hook_error", hook: "beforeToolCall", error: messageOf(error) });
       return gateFailed(tool.name, error);
     }
-    if (ask === undefined) return undefined;
-    const decision = replacement === undefined ? ask : { ...ask, input: replacement };
+    if (stop === undefined) return undefined;
+    if (stop.decision === "deny") return refusedByGate(tool.name, stop.reason);
+    const decision = replacement === undefined ? stop : { ...stop, input: replacement };
     const outcome = await this.#pause(call, tool, seen, decision, true);
     if (outcome === undefined || "blocked" in outcome || "paused" in outcome) return outcome;
     // The handler of `blockingApprovals()` allowed the call, whose card may have changed while it decided.
