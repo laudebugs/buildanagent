@@ -180,8 +180,9 @@ test("a path into another package's output folder writes nothing", () => {
 });
 
 test("a stray string that holds an output's name writes nothing", () => {
+  // The call makes the parser read the source; its path is a variable, so it counts for nothing.
   const source =
-    'const name = "quick-start"; const path = "../examples/output/quick-start.txt"; test("quick-start", f);';
+    'const name = "quick-start"; const path = "../examples/output/quick-start.txt"; test("quick-start", () => { checkExampleOutput(path, text); });';
   assert.deepEqual(written(source), []);
 });
 
