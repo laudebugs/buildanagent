@@ -16,7 +16,7 @@ import {
   isModelCallStop,
 } from "./hook-checks.js";
 import type {
-  ConfirmDecision,
+  ConfirmAsk,
   GateDecision,
   Interceptors,
   ModelCallEvent,
@@ -126,7 +126,7 @@ function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   if (confirms.length === 0) return {};
   return {
     async confirm() {
-      let asked: ConfirmDecision | undefined;
+      let asked: ConfirmAsk | undefined;
       for (const confirm of confirms) {
         const decision = checkConfirmDecision(await confirm());
         if (decision?.decision === "deny") return decision;
