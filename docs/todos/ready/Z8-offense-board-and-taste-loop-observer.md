@@ -5,12 +5,14 @@
 | ID | `Z8` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-4-adaptive-offense-board-and-read-only-taste-loop) |
-| Depends on | Z1, Z3, Z7 |
+| Depends on | Z1, Z3b, Z7c3 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
 | Branch | `todo/Z8-offense-board-and-taste-loop-observer` |
 | PR title | `feat(harness): add Offense Board lease revocation and read-only Taste Loop observer` |
 | Size | M |
 | PR | — |
+
+**Dependency note:** `Z3` and `Z7` were split on 2026-12-26. This todo needs the check verdicts of `Z3b` (the rule `check:<id>`) and the `say_do_discrepancy` of `Z7c3`, and neither receipts nor held replies.
 
 ## Goal
 
@@ -20,7 +22,7 @@ Turn passive permission denials, Say-Do discrepancies, and human handoff rejecti
 
 - [Unified security boundary and handoffs](../../research/security-boundary/unified-security-boundary-and-handoffs.md): Gap 6 (Jaxon `offense/guardrails.ts` and `taste/loop.ts`).
 - [ADR 0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md): mandates read-only policy/skill/offense files for agents and `benchThreshold = 5`.
-- `packages/harness/src/permissions/leases.ts` (`Z1`), `verifier-hook.ts` (`Z3`), and `session/say-do-gate.ts` (`Z7`).
+- `packages/harness/src/permissions/leases.ts` (`Z1`), `checks.ts` (`Z3b`), and `session/say-do.ts` (`Z7c2`), which `Z7c3` runs after each reply.
 
 ## Scope
 
@@ -92,7 +94,7 @@ pnpm test
 ## Docs to update
 
 - `packages/harness/README.md` and `llms.txt` (`--write`).
-- `docs/plans/security-and-browser-boundary.md` (mark Round Z complete when all Z1–Z8 land).
+- `docs/plans/security-and-browser-boundary.md` (mark Round Z complete when every todo of the plan has landed).
 
 ## Risks and open questions
 
