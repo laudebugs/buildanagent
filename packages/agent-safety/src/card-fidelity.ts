@@ -38,8 +38,8 @@ const invalidSource = (why: string) => new SafetyError("invalid_card", `${SOURCE
 const withoutExtraSpaces = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
- * What two warnings share when they differ only in capitals and extra spaces. Lower case comes first and then upper
- * case, because one step alone leaves some pairs apart, such as `\u00df` and its capital `\u1e9e`.
+ * What two warnings share when they differ only in capitals and extra spaces. Both cases are needed: lower case alone
+ * keeps `\u00df` apart from `SS`, and upper case alone keeps it apart from its own capital, `\u1e9e`.
  */
 const comparable = (warning: string) => withoutExtraSpaces(warning).toLowerCase().toUpperCase();
 
