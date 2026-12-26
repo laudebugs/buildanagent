@@ -54,7 +54,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 ## `invalid_card`
 
-**What happened.** An approval card was refused, so nothing was signed.
+**What happened.** An approval card, or the source it was checked against, was refused, so nothing was signed.
 
 **Why.** `buildCanonicalApprovalCard()` takes a closed set of fields, and `signPending()` takes only a card the builder would have made. One of these rules broke:
 
@@ -92,7 +92,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 **Why.** The card lacks a warning that the source gives, or shows another amount or currency. The message names the missing warnings, the first ten in their own words, and gives both prices when they differ. Hidden characters appear as escapes, such as `\u{202E}`.
 
-**Fix.** Read the source again and build the card from what it says now. Copy each warning with its punctuation. If no card can hold a warning, because it is over 200 characters or the source gives more than 10, let a person make the purchase without the agent.
+**Fix.** Read the source again and build the card from what it says now. Copy each warning with its punctuation. If no card can hold a warning, because it is over 200 characters, holds a character that a card refuses, or is one of more than 10 different warnings, let a person make the purchase without the agent.
 
 ## `invalid_plan`
 

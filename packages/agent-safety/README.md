@@ -301,7 +301,9 @@ const pending = await signPending({ kind: "approval", ...call, card }, hmacSigne
 - **Joiners in words.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. The letter tables come from Unicode 13, so a joiner in a script encoded later is refused.
 - **Emoji.** The red heart, the flag of England and many other emoji are made with invisible characters: U+FE0F, U+200D or tag characters. A card accepts every sequence on Unicode 17's emoji lists and refuses the same characters anywhere else. The lists are a table in the package, so every runtime gives the same answer.
 
-`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify. A card without warnings keeps the hash it had before cards could hold them.
+`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card.
+
+A request signed without a card signs the same bytes as before, so the pauses you have stored still verify. A card without warnings keeps the hash it had before cards could hold them.
 
 ### `assertCardMatchesSource()` refuses a card that drops a warning or shows another price
 
@@ -313,14 +315,14 @@ const source = { amount: "89.99", currency: "USD", warnings: ["FINAL SALE"] }; /
 assertCardMatchesSource(card, source);
 ```
 
-Call it in your `approvalCard` function, right before you return the card. An error there denies the call and nobody is asked.
+Call it in the `approvalCard` function that you give the SDK's `run()` or the harness, right before you return the card. An error there denies the call and nobody is asked.
 
 - **Warnings.** Each of the source's warnings must be on the card with the same words and punctuation, so `Fee: 1.5%` and `Fee: 15%` differ. Capitals, extra spaces and the order make no difference, and neither does storing `é` as one character or as two. The card may show more warnings than the source, and a warning that the source repeats needs to be there once.
 - **Turkish letters.** Capitals follow no language's own rules. The Turkish `ı` therefore counts as `i`, so two different words can match. `İ` does not count as `i`, so a mere capital can refuse the call.
 - **The price.** The amount must be the same number and the currency the same code. `89.90` equals `89.9`, and no other difference is accepted.
 - **All three values are required.** Give `amount` and `currency` as text in the card's own form, such as `"89.90"` and `"USD"`. Something free costs `"0"`. An empty `warnings` list says that you looked and found none. You can't use the function for a call without a price.
 - **What it throws.** `card_source_mismatch` names the missing warnings and gives both prices when they differ. `invalid_card` means that the source lacks a value, or holds one in another form or a blank warning, which your app may have failed to read.
-- **What a card can't hold.** A warning over 200 characters, one with a hidden character or an eleventh different warning can't be on any card, so the call is refused.
+- **What a card can't hold.** A warning over 200 characters, one with a hidden character that a card refuses or an eleventh different warning can't be on any card, so the call is refused.
 
 ## A signed lease lets an owner allow some calls in advance
 

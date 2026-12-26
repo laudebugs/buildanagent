@@ -57,7 +57,7 @@ A host that runs calls for more than one caller can bind a request to the caller
 
 A host can also bind the request to the card the person saw. `buildCanonicalApprovalCard()` builds it from a closed set of fields, with no room for text the model wrote, and refuses hidden characters and extra spaces. Pass it as `card` to `signPending()`, and pass the card you build again right before the call to `verifyResolution()`.
 
-A card can also show up to 10 warnings from the seller, such as "Final Sale". Call `assertCardMatchesSource()` with the card and the shop's own amount, currency and warnings. It throws when the card lacks a warning or shows another price, so the person never approves one without seeing it. A client from an older version doesn't show the warnings, so update every buildanagent package together.
+A card can also show up to 10 warnings from the seller, such as "Final Sale". Before you show the card, call `assertCardMatchesSource()` with the card and the shop's own amount, currency and warnings. It throws when the card lacks a warning or shows another price, and you then show that card to nobody. A client from an older version doesn't show the warnings, so update every buildanagent package together.
 
 A passing check says the stored request is authentic and that the call matches it. It does not say that the person gave the answer, that the pending request is unused, or that today's policy still allows the call. Check the policy separately, right before the call runs.
 

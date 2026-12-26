@@ -123,8 +123,8 @@ function describeMissing(missing: readonly string[]): string {
  *
  * Every warning of the source must be on the card, with the same words and punctuation. Capitals, extra spaces, the
  * order and how an accented letter is stored make no difference, and the card may show more warnings than the source.
- * Capitals follow no language's own rules, so the Turkish `\u0131` counts as `i`, and `\u0130` does not. The amount must be the same number, so
- * `89.90` equals `89.9`, and the currency the same code.
+ * Capitals follow no language's own rules, so the Turkish dotless i (U+0131) counts as `i`, and the dotted capital I
+ * (U+0130) does not. The amount must be the same number, so `89.90` equals `89.9`, and the currency the same code.
  *
  * Throws a `SafetyError`: `card_source_mismatch`, which names up to ten missing warnings and gives both prices when they
  * differ, and `invalid_card` for a source that lacks one of its three values, has one of the wrong form or holds a

@@ -1,6 +1,6 @@
 # The session file format
 
-A session is a JSONL file of typed entries, one JSON object per line, and your own tools can read it without the harness. Three things in it are stable: the six base fields every entry carries, the entry type names, and `formatVersion`. Every other field is documented below but may change, and a change ships with a `formatVersion` bump and a migration. A release may add an entry type or an optional field without a bump (see [How the format changes](#how-the-format-changes)). The entry types are defined in [`@buildanagent/protocol`](../../protocol/src/entries.ts), and the [JSON Schema](../../protocol/schema/session-entry.schema.json) checks one line of any of them.
+A session is a JSONL file of typed entries, one JSON object per line, and your own tools can read it without the harness. Three things in it are stable: the six base fields every entry carries, the entry type names, and `formatVersion`. Every other field is documented below but may change. A change to an existing field ships with a `formatVersion` bump and a migration. A release may add an entry type or an optional field without a bump (see [How the format changes](#how-the-format-changes)). The entry types are defined in [`@buildanagent/protocol`](../../protocol/src/entries.ts), and the [JSON Schema](../../protocol/schema/session-entry.schema.json) checks one line of any of them.
 
 ## Where the files are
 

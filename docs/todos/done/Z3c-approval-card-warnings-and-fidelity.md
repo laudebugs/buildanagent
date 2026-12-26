@@ -155,7 +155,7 @@ An approval card now shows a seller's warnings, and a card that drops one or sho
 
 **Changed from the target files:** `packages/cli/src/render.ts` needed no change, because the question is printed in `ask.ts`. `packages/cli/src/visible.ts` changed instead.
 
-**Tests:** 5 for the card's warnings, 2 for the signed card, 19 for the helper, 1 more case in the SDK, 3 for the CLI, 1 for `parseEntry()` and 3 for a session turn, which run on both stores. In one of them a dropped warning denies the call and nobody is asked. Removing any of the new checks makes a test fail.
+**Tests:** 5 for the card's warnings, 2 for the signed card, 19 for the helper, 1 more case in the SDK, 4 for the CLI, 1 for `parseEntry()` and 3 for a session turn, which run on both stores. In one of them a dropped warning denies the call and nobody is asked. Removing any of the new checks makes a test fail.
 
 **Limits:**
 
@@ -169,5 +169,5 @@ An approval card now shows a seller's warnings, and a card that drops one or sho
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3c`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

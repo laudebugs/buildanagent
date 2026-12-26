@@ -1,6 +1,7 @@
 // Text the model or the log supplies reaches the terminal with its control characters shown as escapes, so a `\r`
 // or an escape sequence can't rewrite the approval prompt or the progress lines a person reads.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { SessionEntry } from "@buildanagent/protocol";
 import { describe, test } from "vitest";
 import { askPerson } from "../src/ask.js";
@@ -16,7 +17,26 @@ const acts = (text: string): boolean =>
     return (code < 0x20 && char !== "\n") || (code >= 0x7f && code <= 0x9f);
   });
 
+/** The character class of hidden text that a source file defines, as its two parts are written there. */
+function hiddenClassIn(file: URL): { blank: string | undefined; characters: string | undefined } {
+  const source = readFileSync(file, "utf8");
+  return {
+    blank: /const BLANK = String\.raw`([^`]+)`/.exec(source)?.[1],
+    characters: /new RegExp\(\s*String\.raw`(\[[^`]*\$\{BLANK\}\])`,\s*"u",?\s*\)/.exec(source)?.[1],
+  };
+}
+
 describe("visible", () => {
+  test("escapes the same characters that an approval card tests for", () => {
+    // The SDK's copy of the card code, which the SDK's own test keeps equal to the safety package's. The root entry is
+    // in src/ or in dist/, and src/ sits beside either.
+    const entry = import.meta.resolve("@buildanagent/sdk");
+    const sdkSource = new URL(entry.includes("/src/") ? "./" : "../src/", entry);
+    const card = hiddenClassIn(new URL("vendor/agent-safety/card-hygiene.ts", sdkSource));
+    assert.ok(card.blank !== undefined && card.characters !== undefined, "the card's class was found");
+    assert.deepEqual(hiddenClassIn(new URL("../src/visible.ts", import.meta.url)), card);
+  });
+
   test("shows each control character as an escape and drops none", () => {
     assert.equal(visible("a\rb\nc\td\u001b[2Ke\u007ff\u009bg"), "a\\rb\\nc\\td\\x1b[2Ke\\x7ff\\x9bg");
     assert.equal(visible("x\u202ey\u00a0z"), "x\\u202ey\\xa0z");
