@@ -657,7 +657,7 @@ function withStickyAllowances<H>(
     return { cardHash: coveredHash };
   };
   /** The pipeline's `confirm`, whose ask gives way to a sticky allowance. */
-  const withSticky =
+  const confirmUnlessSticky =
     (event: ToolCallEvent, confirm: Confirm): Confirm =>
     async () => {
       const stop = await confirm();
@@ -695,7 +695,7 @@ function withStickyAllowances<H>(
       const decision = (await gate.beforeToolCall?.(event)) ?? { decision: "allow" as const };
       if (decision.decision === "ask") return answerAsk(event, decision);
       if (decision.decision === "deny" || decision.confirm === undefined) return decision;
-      return { ...decision, confirm: withSticky(event, decision.confirm) };
+      return { ...decision, confirm: confirmUnlessSticky(event, decision.confirm) };
     },
   };
 }

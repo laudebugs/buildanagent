@@ -385,7 +385,7 @@ describe("a lease is checked again right before the call it covers", () => {
     for (const source of ["unitPrice", "checkVerdicts", "store"] as const) {
       let isDown = false;
       const failures: LeaseFailure[] = [];
-      const failing = <T>(name: string, value: T) => {
+      const unlessDown = <T>(name: string, value: T) => {
         if (isDown && source === name) throw new Error("down");
         return value;
       };
@@ -395,9 +395,9 @@ describe("a lease is checked again right before the call it covers", () => {
           isDown = true;
         },
         leaseConfig: {
-          store: { ...memory, isRevoked: async (id) => failing("store", await memory.isRevoked(id)) },
-          unitPrice: () => failing("unitPrice", { amount: 10, currency: "USD" }),
-          checkVerdicts: () => failing("checkVerdicts", { stock: "YES" as const }),
+          store: { ...memory, isRevoked: async (id) => unlessDown("store", await memory.isRevoked(id)) },
+          unitPrice: () => unlessDown("unitPrice", { amount: 10, currency: "USD" }),
+          checkVerdicts: () => unlessDown("checkVerdicts", { stock: "YES" as const }),
           onError: (_error, failure) => void failures.push(failure),
         },
       });
@@ -530,7 +530,7 @@ describe("a lease is checked again right before the call it covers", () => {
     const registry = createToolRegistry();
     const context = { session: recorder(), hostContext: undefined, entries: [] };
     // The callback's extra field looks like what the pipeline keeps for a lease.
-    const spoofed = { decision: "allow", reason: "fine", by: "lease", counted: { callKey: "k" } } as const;
+    const spoofed = { decision: "allow", reason: "fine", by: "lease", leased: { callKey: "k" } } as const;
     for (const config of [{ allow: [READ_RULE] }, { hostCallback: async () => spoofed }]) {
       const gate = createPermissionPipeline({ ...base, ...config }, registry).gate(() => context);
       const decision = await gate.beforeToolCall?.(call("read") as never);

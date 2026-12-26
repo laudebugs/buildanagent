@@ -6,13 +6,7 @@
 import { type ConfirmDecision, canonicalInputHash, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
 import { PermissionConfigError } from "./errors.js";
-import {
-  type CountedCall,
-  failureReporter,
-  LeaseApproval,
-  LeaseEvaluator,
-  type RunReportingFailure,
-} from "./leases.js";
+import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
@@ -42,15 +36,15 @@ const deny = (reason: string, rule?: string, by?: string): Decision => ({
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** What a decision came to, with what leases counted when they gave it. */
+/** What a decision came to. `leased` is set only when leases approved the call, even if they counted nothing. */
 interface RecordedDecision {
   readonly decision: Decision;
-  readonly counted: CountedCall | undefined;
+  readonly leased: LeasedCall | undefined;
 }
 
 /** What one decision brings to the leases: the counts it takes the place of, and its one report of a failure. */
 interface LeaseContext {
-  readonly earlier: CountedCall | undefined;
+  readonly earlier: LeasedCall | undefined;
   readonly runReportingFailure: RunReportingFailure;
 }
 
@@ -107,12 +101,12 @@ class Pipeline implements PermissionPipeline {
   /**
    * Decides a call and writes its entry. `earlier` is what leases counted when they approved the same call before. This
    * decision takes the place of that one, so those counts are given back once this one has taken any of its own. When
-   * `readInput` or the write to the log fails, it throws and leaves no count of either decision.
+   * `readInput` or the write to the log fails, it gives back the counts of both decisions and throws.
    */
   async #decideAndRecord(
     call: ToolCall,
     readInput: () => Promise<PolicyInput>,
-    earlier?: CountedCall,
+    earlier?: LeasedCall,
   ): Promise<RecordedDecision> {
     const { mode, policyVersion, leases } = this.#config;
     const runReportingFailure = failureReporter(leases, this.#namesOf(call.tool)[0] ?? call.tool);
@@ -128,15 +122,14 @@ class Pipeline implements PermissionPipeline {
     } finally {
       await earlier?.giveBack(runReportingFailure);
     }
-    const { decision, counted } =
-      settled instanceof LeaseApproval ? settled : { decision: settled, counted: undefined };
+    const { decision, leased } = settled instanceof LeaseApproval ? settled : { decision: settled, leased: undefined };
     try {
       await this.#record(call, ctx, decision, hashed.hash);
     } catch (error) {
-      await counted?.giveBack(runReportingFailure);
+      await leased?.giveBack(runReportingFailure);
       throw error;
     }
-    return { decision, counted };
+    return { decision, leased };
   }
 
   /** The hash of an input. One with no canonical form can't be compared on resume, so it is denied under a marker hash. */
@@ -175,35 +168,35 @@ class Pipeline implements PermissionPipeline {
   gate(context: Parameters<PermissionPipeline["gate"]>[0]): ReturnType<PermissionPipeline["gate"]> {
     return {
       beforeToolCall: async (event) => {
-        const { decision, counted } = await this.#decideForGate(event, context);
-        if (decision.decision !== "allow" || counted === undefined) return decision;
+        const { answer, leased } = await this.#decideForGate(event, context);
+        if (answer.decision !== "allow" || leased === undefined) return answer;
         return {
-          ...decision,
+          ...answer,
           // An earlier call of the step may have changed what the lease rests on, such as a price.
           confirm: async () => {
-            const again = await this.#decideForGate(event, context, counted);
-            return again.decision.decision === "allow" ? undefined : again.decision;
+            const { answer: second } = await this.#decideForGate(event, context, leased);
+            return second.decision === "allow" ? undefined : second;
           },
         };
       },
     };
   }
 
-  /** Decides a call for `gate()`. Anything that throws refuses the call, and no lease then counts it. */
+  /** Decides a call for `gate()`. A decision that throws has given back its counts, and refuses the call. */
   async #decideForGate(
     event: ToolCallEvent,
     context: Parameters<PermissionPipeline["gate"]>[0],
-    earlier?: CountedCall,
-  ): Promise<{ readonly decision: GateAnswer; readonly counted?: CountedCall | undefined }> {
+    earlier?: LeasedCall,
+  ): Promise<{ readonly answer: GateAnswer; readonly leased?: LeasedCall | undefined }> {
     const call: ToolCall = { callId: event.callId, tool: event.tool, input: event.input, initiator: "model" };
     try {
-      const { decision, counted } = await this.#decideAndRecord(call, async () => context(event), earlier);
+      const { decision, leased } = await this.#decideAndRecord(call, async () => context(event), earlier);
       const { decision: kind, reason } = decision;
-      if (kind === "ask") return { decision: { decision: kind, reason, policyVersion: this.#config.policyVersion } };
-      return { decision: { decision: kind, reason }, counted };
+      if (kind === "ask") return { answer: { decision: kind, reason, policyVersion: this.#config.policyVersion } };
+      return { answer: { decision: kind, reason }, leased };
     } catch (error) {
       const reason = `the permission check failed, so the call was refused: ${describe(error)}`;
-      return { decision: { decision: "deny", reason } };
+      return { answer: { decision: "deny", reason } };
     }
   }
 
@@ -260,8 +253,8 @@ class Pipeline implements PermissionPipeline {
     const refused = await leases?.refusal();
     if (refused !== undefined) return refused;
     if (hook !== undefined && !shadow) return hook;
-    const leased = shadow ? undefined : await leases?.approval(earlier);
-    if (leased !== undefined) return leased;
+    const approved = shadow ? undefined : await leases?.approval(earlier);
+    if (approved !== undefined) return approved;
     const asked = shadow ? undefined : this.#firstMatch("ask", this.#config.ask, target);
     if (asked === undefined) return this.#afterAskRules(call, ctx, target);
     if (target.web?.isOverLimit !== true) return asked;
