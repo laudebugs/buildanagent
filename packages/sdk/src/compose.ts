@@ -16,6 +16,7 @@ import {
   isModelCallStop,
 } from "./hook-checks.js";
 import type {
+  ConfirmDecision,
   GateDecision,
   Interceptors,
   ModelCallEvent,
@@ -117,16 +118,21 @@ type Confirm = NonNullable<Allow["confirm"]>;
 
 const confirmsOf = ({ confirm }: Allow): readonly Confirm[] => (confirm === undefined ? [] : [confirm]);
 
-/** One `confirm` that asks each of `confirms` in turn. The first ask or deny wins, because one stops the call. */
+/**
+ * One `confirm` that asks each of `confirms` in turn, by the rule the gates follow: the first deny ends the check, and an
+ * ask is held until the rest have answered, so that a person is never asked about a call that a later one refuses.
+ */
 function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   if (confirms.length === 0) return {};
   return {
     async confirm() {
+      let asked: ConfirmDecision | undefined;
       for (const confirm of confirms) {
         const decision = checkConfirmDecision(await confirm());
-        if (decision !== undefined) return decision;
+        if (decision?.decision === "deny") return decision;
+        asked ??= decision;
       }
-      return undefined;
+      return asked;
     },
   };
 }
@@ -174,7 +180,8 @@ const stop =
  * - `beforeToolCall`: the strictest decision wins. The first `deny` ends the check, an `ask` beats `allow`, and an
  *   input one gate replaces is the input the next gate sees. When a gate asks, the `ask` carries the last
  *   replacement, so the pending request is signed over the input the call would run with. When every gate allows, each
- *   one's `confirm` is asked in order right before the call runs, and the first `ask` or `deny` wins.
+ *   one's `confirm` is called in order right before the call runs, even when an earlier one has asked. The first `deny`
+ *   ends that check too, a `confirm` that throws denies the call, and of several asks the first is shown.
  * - `afterToolCall`: the patches are applied in order, each hook seeing the result so far.
  * - `shouldStop`: the first `stop` wins; failing that, the first `continue`.
  *

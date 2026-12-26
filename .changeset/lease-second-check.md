@@ -7,6 +7,8 @@ Fixed: a signed lease is now checked again right before each call it covers. The
 
 The gate of `createPermissionPipeline()` decides the call a second time with the whole pipeline. If the lease no longer covers the call, the remaining rules and the mode decide. The lease then gets its count back, and a call never takes a second count. The log holds a `permission_decision` entry for each decision.
 
-Changed, where leases are on: a step with a call that a lease covers runs its calls one at a time. `unitPrice` and `checkVerdicts` run twice for such a call, and so do your hooks and `webAccess` functions.
+Changed, where leases are on: a step with a call that a lease covers runs its calls one at a time. `unitPrice` and `checkVerdicts` run twice for such a call, and so do your permission hooks and `webAccess` functions. Your `hostCallback` is called when nothing else settles the second decision, even though the lease settled the first.
 
 New: the `confirm` of a gate's `allow` may return `{ decision: "deny", reason }`, which blocks the call. The model reads the reason, and no `hook_error` is sent. `ConfirmDecision` is the type of what `confirm` returns.
+
+Changed: in a gate that `composeInterceptors()` joined, every `confirm` runs even when an earlier one has asked, and a refusal beats an ask. Until now, the first ask ended the check, so a later `confirm` was never called. A `confirm` that throws after an earlier ask denies the call.

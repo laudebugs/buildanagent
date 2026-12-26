@@ -319,7 +319,8 @@ export interface PermissionPipeline {
    * An allow that a lease gave carries a `confirm`, because an earlier call of the step may change what the lease rests
    * on, such as a price. Right before the call runs, `confirm` asks `context` again and decides the call a second time,
    * with an entry of its own. When the lease no longer covers the call, the remaining rules and the mode decide, and
-   * the lease gets its count back. The second decision never takes a second count. A step with such a call runs its
+   * the lease gets its count back. The second decision never takes a second count. It runs even when the
+   * `confirm` of a gate joined before this one has asked, and its deny then wins. A step with such a call runs its
    * calls one at a time.
    */
   gate(context: (event: ToolCallEvent) => PolicyInput | Promise<PolicyInput>): Pick<Interceptors, "beforeToolCall">;

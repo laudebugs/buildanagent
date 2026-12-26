@@ -20,7 +20,7 @@ import {
   runTurn,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { type AgentEvent, blockingApprovals, type Interceptors, run } from "@buildanagent/sdk";
+import { type AgentEvent, blockingApprovals, composeInterceptors, type Interceptors, run } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { base, call, recorder, tool } from "../permissions/helpers.js";
@@ -582,6 +582,45 @@ describe("a lease is checked again right before the call it covers", () => {
     assert.ok(!events.some((event) => event.type === "hook_error"));
     assert.equal(counted(), 0);
     await session.close();
+  });
+
+  test("a second check that refuses beats the ask of an app's own confirm, and nobody is asked", async () => {
+    const lease = await leaseOf();
+    const handled: string[] = [];
+    const handler = blockingApprovals(async (request) => {
+      handled.push(request.callId);
+      return { requestId: request.id, decision: "allow", by };
+    });
+    const appGate: Interceptors = {
+      beforeToolCall: () => ({
+        decision: "allow",
+        confirm: () => ({ decision: "ask", reason: "The app wants a person." }),
+      }),
+    };
+    for (const interceptors of [appGate, composeInterceptors(appGate, handler)]) {
+      const { leases, turn, runs, resultOf, approvals, session } = await shop([buys(1, ZARA), say("No.")], {
+        interceptors: {
+          ...interceptors,
+          // The lease is changed once every call of the step is decided, right before the app's confirm asks.
+          beforeToolCall: async (event) => {
+            const decision = await interceptors.beforeToolCall?.(event);
+            assert.ok(decision?.decision === "allow");
+            const confirm = () => {
+              leases.splice(0, 1, tampered(lease));
+              return decision.confirm?.();
+            };
+            return { ...decision, confirm };
+          },
+        },
+      });
+      leases.push(lease);
+      assert.equal(await turn(), "done");
+      assert.equal(runs(), 0);
+      assert.deepEqual(handled, []);
+      assert.match(await resultOf("c1"), /the lease lease-1 is not what was signed/);
+      assert.deepEqual(await approvals.pending(session), []);
+      await session.close();
+    }
   });
 
   test("a step with two covered calls and a read runs one call at a time, in order", async () => {

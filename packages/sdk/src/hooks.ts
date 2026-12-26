@@ -143,7 +143,8 @@ export interface ModelCallStop {
  * as a price. The run calls it right before the call runs, after the step's earlier calls. Returning nothing lets the
  * call run. Returning an `ask` pauses it as an `ask` of the gate would, over the input it was about to run with, and no
  * gate is asked again. Returning a `deny` blocks it, and the model reads the `reason`. A `confirm` that throws denies
- * the call, whatever `onFailure` says. A step in which a call has a `confirm` runs one call at a time.
+ * the call, whatever `onFailure` says. A step in which a call has a `confirm` runs one call at a time. In a gate that
+ * `composeInterceptors()` joined, a `confirm` runs even when an earlier gate's has asked, because a `deny` beats an `ask`.
  */
 export type GateDecision =
   | {

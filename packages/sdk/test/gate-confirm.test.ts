@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   type AgentEvent,
   blockingApprovals,
+  type ConfirmDecision,
   composeInterceptors,
   type GateDecision,
   type Interceptors,
@@ -74,20 +75,24 @@ describe("a gate's confirm", () => {
     assert.equal(events.filter((event) => event.type === "approval_request").length, 1);
   });
 
-  test("is asked of every joined gate that allowed, in order, until one asks", async () => {
+  test("is asked of every joined gate that allowed, in order, and the first ask is the one a person sees", async () => {
     const asked: string[] = [];
-    const say = (name: string, answer?: typeof ASK) => () => {
+    const say = (name: string, answer?: ConfirmDecision) => () => {
       asked.push(name);
       return answer;
     };
     const joined = composeInterceptors(
       refundGate(say("first")),
       refundGate(say("second", ASK)),
-      refundGate(say("third")),
+      refundGate(say("third", { decision: "ask", reason: "Another reason.", policyVersion: "p2" })),
     );
     const { result, refund } = await setPriceThenRefund(joined);
-    assert.equal(result.stopReason, "awaiting_approval");
-    assert.deepEqual(asked, ["first", "second"]);
+    assert.ok(result.stopReason === "awaiting_approval");
+    assert.deepEqual(asked, ["first", "second", "third"]);
+    assert.deepEqual(
+      result.pending.map(({ reason, policyVersion }) => [reason, policyVersion]),
+      [[ASK.reason, "p1"]],
+    );
     assert.deepEqual(refund.inputs, []);
     asked.length = 0;
     const allowed = await setPriceThenRefund(composeInterceptors(refundGate(say("first")), refundGate(say("second"))));
@@ -180,6 +185,30 @@ describe("a gate's confirm", () => {
       assert.equal(result.stopReason, "done");
       assert.deepEqual(refund.inputs, []);
       assert.deepEqual(hookErrors(events), []);
+    }
+  });
+
+  test("refuses the call when a later confirm refuses or throws after an earlier one asked, and nobody is asked", async () => {
+    const throws = () => {
+      throw new Error("the shop is down");
+    };
+    const never = blockingApprovals(async () => assert.fail("nobody is asked about a refused call"));
+    for (const [later, read, errors] of [
+      [() => DENY, /The price is over the limit\./, []],
+      [throws, /its permission check failed/, ["beforeToolCall"]],
+    ] as const) {
+      const joined = composeInterceptors(
+        refundGate(() => ASK),
+        refundGate(later),
+      );
+      for (const interceptors of [joined, composeInterceptors(joined, never)]) {
+        const { result, events, refund } = await setPriceThenRefund(interceptors);
+        assert.equal(result.stopReason, "done");
+        assert.deepEqual(refund.inputs, []);
+        assert.match(toolTexts(result.context.messages).c2 ?? "", read);
+        assert.deepEqual(hookErrors(events), errors);
+        assert.ok(!events.some((event) => event.type === "approval_request"));
+      }
     }
   });
 
