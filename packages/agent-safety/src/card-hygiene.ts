@@ -199,10 +199,10 @@ function readClosed(value: unknown, allowed: readonly string[]): CheckedFields {
     if (typeof key !== "string" || !allowed.includes(key)) {
       throw new SafetyError("invalid_card", `an approval card takes only ${FIELDS.join(", ")}`);
     }
-    const field = plainValue(card, key, key);
-    if (field === undefined) continue;
-    if (key === WARNINGS_FIELD) warnings = checkedWarnings(field);
-    else texts.set(key, checkedText(field, key));
+    const fieldValue = plainValue(card, key, key);
+    if (fieldValue === undefined) continue;
+    if (key === WARNINGS_FIELD) warnings = checkedWarnings(fieldValue);
+    else texts.set(key, checkedText(fieldValue, key));
   }
   return { texts, warnings };
 }
@@ -264,9 +264,9 @@ export function buildCanonicalApprovalCard(fields: ApprovalCardFields): Canonica
   const targetUrl = texts.get("targetUrl");
   const coded = targetUrl === undefined ? {} : { [CODED_FIELD]: codedUrl(targetUrl) };
   // Left out when empty, so a card without warnings keeps the hash it had before cards could hold them.
-  const shown = warnings.length === 0 ? {} : { [WARNINGS_FIELD]: warnings };
+  const listed = warnings.length === 0 ? {} : { [WARNINGS_FIELD]: warnings };
   // checkFields() made sure that both required fields are there.
-  return Object.freeze({ ...(Object.fromEntries(texts) as unknown as ApprovalCardFields), ...coded, ...shown });
+  return Object.freeze({ ...(Object.fromEntries(texts) as unknown as ApprovalCardFields), ...coded, ...listed });
 }
 
 /**

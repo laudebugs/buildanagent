@@ -10,36 +10,18 @@ const NAMED: Readonly<Record<string, string>> = { "\n": "\\n", "\r": "\\r", "\t"
 
 type Range = readonly [number, number];
 
-// The control characters, the line and paragraph separators, a surrogate that pairs with nothing, and every character
-// that Unicode says to draw as nothing: the bidirectional controls, the zero-width characters, the variation selectors,
-// the tag characters and the rest. A run of such characters can carry text an approver never sees. The others draw as
-// a blank: the annotation marks and the object replacement character (0xfff9 to 0xfffc), the blank Braille pattern
-// (0x2800), two hieroglyphs (0x13441) and a musical note head (0x1d159). An approval card refuses the same characters.
-const INVISIBLE: readonly Range[] = [
-  [0x00, 0x1f],
-  [0x7f, 0x9f],
-  [0xad, 0xad],
-  [0x34f, 0x34f],
-  [0x61c, 0x61c],
-  [0x115f, 0x1160],
-  [0x17b4, 0x17b5],
-  [0x180b, 0x180f],
-  [0x200b, 0x200f],
-  [0x2028, 0x202e],
-  [0x2060, 0x206f],
-  [0x2800, 0x2800],
-  [0x3164, 0x3164],
-  [0xd800, 0xdfff],
-  [0xfe00, 0xfe0f],
-  [0xfeff, 0xfeff],
-  [0xffa0, 0xffa0],
-  [0xfff0, 0xfffc],
-  [0x13441, 0x13442],
-  [0x1bca0, 0x1bca3],
-  [0x1d159, 0x1d159],
-  [0x1d173, 0x1d17a],
-  [0xe0000, 0xe0fff],
-];
+// Characters that act on the terminal, or that show nothing or a blank, so a run of them can carry text an approver
+// never sees. The named classes are the control characters (Cc), the line and paragraph separators (Zl and Zp), lone
+// surrogates (Cs), the controls that turn text around, and every character that Unicode says to draw as nothing. BLANK
+// adds the ones that show nothing or a wide blank without being in a class: the annotation marks, the object
+// replacement character, the blank Braille pattern, two blank hieroglyphs and the blank note head.
+// An approval card tests for the same characters, but accepts some of them inside emoji and words. Here each one is
+// escaped wherever it stands.
+const BLANK = String.raw`\uFFF9-\uFFFC\u2800\u{13441}\u{13442}\u{1D159}`;
+const HIDDEN = new RegExp(
+  String.raw`[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}${BLANK}]`,
+  "u",
+);
 
 // The spaces that are not ASCII's. The shell reads a no-break space as part of a word, so on one line, such as a
 // command, `rm a<no-break space>b` would otherwise read as removing two files.
@@ -73,12 +55,11 @@ function escaped(char: string): string {
 /** `text` on one line, with every control character, invisible character and non-ASCII space shown as an escape. */
 export const visible = (text: string): string =>
   text.replace(NOT_PRINTABLE_ASCII, (char) => {
-    const code = codeOf(char);
-    return within(code, INVISIBLE) || within(code, SPACES) ? escaped(char) : char;
+    return HIDDEN.test(char) || within(codeOf(char), SPACES) ? escaped(char) : char;
   });
 
 /** `text` with its line breaks, tabs and spaces kept, and every other control or invisible character escaped. */
 export const visibleBlock = (text: string): string =>
   text.replace(NOT_PRINTABLE_ASCII, (char) =>
-    char !== "\n" && char !== "\t" && within(codeOf(char), INVISIBLE) ? escaped(char) : char,
+    char !== "\n" && char !== "\t" && HIDDEN.test(char) ? escaped(char) : char,
   );

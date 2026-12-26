@@ -26,13 +26,13 @@ export interface CardSource {
   readonly warnings: readonly string[];
 }
 
-const SOURCE = "the card's source's";
+const SOURCE_SUBJECT = "the card's source's";
 
 // An error quotes text from a page nobody checked, so it holds only so much of it.
 const MAX_QUOTED_WARNINGS = 10;
 const MAX_QUOTED_CHARACTERS = 200;
 
-const invalidSource = (why: string) => new SafetyError("invalid_card", `${SOURCE} ${why}`);
+const invalidSource = (why: string) => new SafetyError("invalid_card", `${SOURCE_SUBJECT} ${why}`);
 
 /**
  * `text` with each run of spaces or line breaks as one space, and none at the ends. `\s` and `trim()` won't do: they
@@ -46,7 +46,7 @@ const withoutExtraSpaces = (text: string) => text.replace(/\p{White_Space}+/gu, 
  * Both cases are needed: lower case alone
  * keeps `\u00df` apart from `SS`, and upper case alone keeps it apart from its own capital, `\u1e9e`.
  */
-const comparable = (warning: string) =>
+const comparisonKey = (warning: string) =>
   withoutExtraSpaces(warning.normalize("NFC")).toLowerCase().toUpperCase().normalize("NFC");
 
 /** The card as the builder makes it. A card with a coded address was built before, so that address is checked too. */
@@ -61,7 +61,7 @@ function checkedSource(source: CardSource): CardSource {
     throw new SafetyError("invalid_card", "the card's source must be an object with amount, currency and warnings");
   }
   const { amount, currency, warnings } = source;
-  checkPrice(amount, currency, SOURCE);
+  checkPrice(amount, currency, SOURCE_SUBJECT);
   if (!Array.isArray(warnings)) throw invalidSource("warnings must be a list, empty when the source gives none");
   const copy: unknown[] = [...warnings];
   for (const [index, warning] of copy.entries()) {
@@ -82,28 +82,28 @@ function cut(text: string): string {
 
 /** How the card's price differs from the source's, or `undefined` when they are equal. */
 function priceDifference(card: CanonicalApprovalCard, source: CardSource): string | undefined {
-  const wanted = `the source says ${cut(source.amount)} ${source.currency}`;
-  if (card.amount === undefined) return `it shows no amount and ${wanted}`;
+  const sourcePrice = `the source says ${cut(source.amount)} ${source.currency}`;
+  if (card.amount === undefined) return `it shows no amount and ${sourcePrice}`;
   const isSame = shortestAmount(card.amount) === shortestAmount(source.amount) && card.currency === source.currency;
-  return isSame ? undefined : `it shows ${card.amount} ${card.currency} and ${wanted}`;
+  return isSame ? undefined : `it shows ${card.amount} ${card.currency} and ${sourcePrice}`;
 }
 
 /** The source's warnings that the card doesn't show, each once. */
 function missingWarnings(card: CanonicalApprovalCard, source: CardSource): string[] {
-  const shown = new Set((card.warnings ?? []).map(comparable));
+  const shownKeys = new Set((card.warnings ?? []).map(comparisonKey));
   const missing = new Map<string, string>();
   for (const warning of source.warnings) {
-    const key = comparable(warning);
-    if (!shown.has(key)) missing.set(key, warning);
+    const key = comparisonKey(warning);
+    if (!shownKeys.has(key)) missing.set(key, warning);
   }
   return [...missing.values()];
 }
 
 /** `warning` in quotes on one line, cut when it is long, with every character that hides or reorders text escaped. */
 function quoted(warning: string): string {
-  const start = cut(withoutExtraSpaces(warning));
+  const excerpt = cut(withoutExtraSpaces(warning));
   // JSON.stringify() escapes quotes, control characters and lone surrogates; the rest are left to escape here.
-  return JSON.stringify(start).replace(new RegExp(UNSAFE_CHARACTER, "gu"), (character) => {
+  return JSON.stringify(excerpt).replace(new RegExp(UNSAFE_CHARACTER, "gu"), (character) => {
     return `\\u{${character.codePointAt(0)?.toString(16).toUpperCase()}}`;
   });
 }
@@ -132,10 +132,10 @@ function describeMissing(missing: readonly string[]): string {
  */
 export function assertCardMatchesSource(card: ApprovalCardFields | CanonicalApprovalCard, source: CardSource): void {
   const shown = builtCard(card);
-  const wanted = checkedSource(source);
-  const missing = missingWarnings(shown, wanted);
+  const checked = checkedSource(source);
+  const missing = missingWarnings(shown, checked);
   const differences: string[] = [];
-  const price = priceDifference(shown, wanted);
+  const price = priceDifference(shown, checked);
   if (price !== undefined) differences.push(price);
   if (missing.length > 0) differences.push(describeMissing(missing));
   if (differences.length === 0) return;
