@@ -76,7 +76,7 @@ Stop a busy machine from changing how the manual's code is highlighted. Today a 
 | --- | --- |
 | `const total = add(1, 2);` | 2 to 20: the `TypeError` |
 | `// a comment` | 2: the scopes are lost; 3: the `TypeError` |
-| `const a = add(1, 2);`, then `const b = 3;` | 30 to 38 of 66: the second line changes |
+| `const a = add(1, 2);`, then `const b = 3;` | 30 to 38 of 66: the second line changes; 2 to 20 and 44 to 53: the `TypeError` |
 
 The numbers depend on the grammar's version. A one-line sample can't test the second read, because only later lines change.
 
