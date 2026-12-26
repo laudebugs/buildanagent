@@ -604,7 +604,8 @@ function interceptorsOf<H>(
 /**
  * The pipeline's gate with the sticky allowances applied: a call the pipeline would ask about, and that a person's
  * earlier sticky `allow` covers, runs. A deny stays a deny, and the pipeline's own entry for the ask stays in the log
- * beside the entry that records the allowance.
+ * beside the entry that records the allowance. With approval cards, the call's card is built once more right before the
+ * call runs, and a card that has changed asks a person after all.
  */
 function withStickyAllowances<H>(
   gate: NonNullable<ReturnType<NonNullable<Harness<H>["pipeline"]>["gate"]>>,
@@ -623,13 +624,18 @@ function withStickyAllowances<H>(
       await writer.settled();
       const { input } = event;
       const tool = harness.registry.get(event.tool)?.canonicalName ?? event.tool;
+      const cardHash = () => currentCardHash(harness, { tool, input, hostContext });
+      let coveredHash: string | undefined;
       const covered = await findSticky(
         await session.path(),
         {
           tool: event.tool,
           input,
           policyVersion: decision.policyVersion,
-          cardHash: () => currentCardHash(harness, { tool, input, hostContext }),
+          cardHash: async () => {
+            coveredHash = await cardHash();
+            return coveredHash;
+          },
         },
         harness.registry,
       );
@@ -638,7 +644,25 @@ function withStickyAllowances<H>(
         "harness",
         await stickyDecision({ callId: event.callId, tool, input }, covered, decision.policyVersion),
       );
-      return { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" };
+      const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
+      if (harness.approvalCard === undefined) return allow;
+      const { reason, policyVersion } = decision;
+      const ask = {
+        decision: "ask" as const,
+        ...(reason === undefined ? {} : { reason }),
+        ...(policyVersion === undefined ? {} : { policyVersion }),
+      };
+      return {
+        ...allow,
+        // An earlier call of the step may have changed the card since.
+        async confirm() {
+          try {
+            return (await cardHash()) === coveredHash ? undefined : ask;
+          } catch {
+            return ask; // Asking builds the card again, and denies a call whose card can't be built.
+          }
+        },
+      };
     },
   };
 }

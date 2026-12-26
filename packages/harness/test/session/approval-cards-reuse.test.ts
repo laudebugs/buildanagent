@@ -93,6 +93,79 @@ describe.each(BACKENDS)("%s: a sticky allowance for a turn's call", (_name, make
     await session.close();
   });
 
+  /**
+   * A session whose two sticky allowances, for a refund and for a command, cover the turn that follows: the command, then
+   * the refund. `cardAfter` gives the refund's amount once that turn's command has run.
+   */
+  async function coveredStep(cardAfter: () => string) {
+    const setPrice = { command: "set-price o1" };
+    const first = { content: [...refund(1).content, ...calls("bash", [setPrice], 2).content] };
+    const next = { content: [...calls("bash", [setPrice], 3).content, ...refund(4).content] };
+    const setup = reuseSetup([first, done(), next, done(), done()]);
+    const approvalCard: ApprovalCardFunction = ({ tool }) => {
+      if (tool === "bash") return undefined;
+      const amount = setup.runs.length < 3 ? "49.90" : cardAfter();
+      return { action: "refund", merchantOrTarget: "Example Shop", amount, currency: "EUR" };
+    };
+    const harness: Harness = { ...setup.harness, approvalCard };
+    const backend = make();
+    const session = await open(backend);
+    const approvals = createApprovals(harness);
+    const allowAll = async (options: ResolveOptions = {}) => {
+      const waiting = await approvals.pending(session);
+      const allows = waiting.map(({ request }) => ({ requestId: request.id, decision: "allow" as const, by }));
+      return approvals.resolve(session, allows, options);
+    };
+    await runTurn(session, harness, { input: "go on" });
+    await allowAll({ sticky: "session" });
+    assert.deepEqual(setup.runs.splice(0, 2, "", ""), ["refund:o1", "bash:set-price o1"]);
+    const result = await runTurn(session, harness, { input: "again" });
+    /** What ran since the covered turn began. */
+    const runs = () => setup.runs.slice(2);
+    return { backend, session, approvals, allowAll, result, runs };
+  }
+
+  test("asks with the new card when an earlier call of the same step changed it, and keeps that call's result", async () => {
+    const { backend, runs, session, approvals, allowAll, result } = await coveredStep(() => "4999.00");
+    assert.equal(result.stopReason, "awaiting_approval");
+    assert.deepEqual(runs(), ["bash:set-price o1"]);
+    const pending = await approvals.pending(session);
+    assert.deepEqual(
+      pending.map(({ request, card }) => [request.callId, request.policyVersion, card?.amount]),
+      [["c4", "p1", "4999.00"]],
+    );
+    const log = await entriesOf(backend);
+    const results = log.flatMap((entry) => (entry.type === "tool_result" ? [entry.callId] : []));
+    assert.ok(results.includes("c3") && !results.includes("c4"));
+    const about = log.flatMap((entry) => {
+      if (entry.type === "permission_decision" && entry.callId === "c4") return [entry.decision];
+      return entry.type === "approval_requested" && entry.request.callId === "c4" ? ["requested"] : [];
+    });
+    assert.deepEqual(about, ["ask", "allow", "requested"], "the allowance's entry stays, and the request follows it");
+    await allowAll();
+    assert.deepEqual(runs(), ["bash:set-price o1", "refund:o1"]);
+    await session.close();
+  });
+
+  test("runs every covered call of a step whose cards stay the same", async () => {
+    const { runs, session, result } = await coveredStep(() => "49.90");
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(runs(), ["bash:set-price o1", "refund:o1"]);
+    await session.close();
+  });
+
+  test("denies a covered call whose card can't be built once an earlier call of the step has run", async () => {
+    const { backend, runs, session, approvals, result } = await coveredStep(() => {
+      throw new Error("the shop is down");
+    });
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(runs(), ["bash:set-price o1"]);
+    assert.deepEqual(await approvals.pending(session), []);
+    const denied = (await entriesOf(backend)).find((entry) => entry.type === "tool_result" && entry.callId === "c4");
+    assert.match(JSON.stringify(denied), /approval card could not be built. Nobody was asked/);
+    await session.close();
+  });
+
   test("a command prefix covers another command only while its card is the same", async () => {
     const card = { value: "deploy staging" };
     const approvalCard: ApprovalCardFunction = () => ({ action: "deploy", merchantOrTarget: card.value });
