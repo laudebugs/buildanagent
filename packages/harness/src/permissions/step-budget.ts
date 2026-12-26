@@ -15,7 +15,7 @@ export class OutOfSteps extends Error {}
  * Counts the steps of one decision. The sum decides whether they run out, and the caller takes every step of a call
  * before it uses any answer, so the order of the rules and of the addresses makes no difference.
  */
-export class Work {
+export class StepBudget {
   #left = MOST_STEPS;
 
   spend(steps: number): void {

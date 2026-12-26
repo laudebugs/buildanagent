@@ -73,10 +73,14 @@ function covers(lease: CapabilityLease, target: Target): boolean {
 }
 
 /** Runs a call to the store or to one of the app's functions. A failure is reported and then thrown on. */
-type Watch = <T>(source: LeaseFailure["source"], leaseId: string | undefined, run: () => Promise<T>) => Promise<T>;
+type RunReportingFailure = <T>(
+  source: LeaseFailure["source"],
+  leaseId: string | undefined,
+  run: () => Promise<T>,
+) => Promise<T>;
 
 /** Reports the first failure of one decision to the app, and leaves the rest out, so a failing store can't flood it. */
-function watchFor(config: LeaseConfig, tool: string): Watch {
+function failureReporter(config: LeaseConfig, tool: string): RunReportingFailure {
   let hasReported = false;
   return async (source, leaseId, run) => {
     try {
@@ -111,9 +115,9 @@ export class LeaseEvaluator {
 
   /** Verifies every lease once for this call. */
   async open(call: ToolCall, ctx: PolicyContext, target: Target): Promise<OpenLeases> {
-    const watch = watchFor(this.#config, target.names[0] ?? call.tool);
+    const runReportingFailure = failureReporter(this.#config, target.names[0] ?? call.tool);
     // Not awaited, because a slow or failed cleanup must not change a decision.
-    this.#cleanUp(watch).catch(() => undefined);
+    this.#cleanUp(runReportingFailure).catch(() => undefined);
     const options = { signer: this.#config.signer, now: this.#clock };
     const checks = await Promise.all(this.#config.signed.map((lease) => verifyLease(lease, options)));
     // Every lease that could cover the call, so that the order of the leases never decides the limit.
@@ -121,18 +125,18 @@ export class LeaseEvaluator {
       check.ok && namesAny(check.lease.scope.tools, target) ? check.lease : [],
     );
     target.web?.countLeaseHosts(mayCover.reduce((sum, { scope }) => sum + scope.allowedHosts.length, 0));
-    const judge = new LeaseJudge(this.#config, this.#clock, watch);
+    const judge = new LeaseJudge(this.#config, this.#clock, runReportingFailure);
     return {
       refusal: () => judge.refusal(checks, ctx, target),
       approval: () => judge.approval(checks, call, ctx, target),
     };
   }
 
-  async #cleanUp(watch: Watch): Promise<void> {
+  async #cleanUp(runReportingFailure: RunReportingFailure): Promise<void> {
     const now = this.#clock();
     if (now.getTime() < this.#nextCleanup) return;
     this.#nextCleanup = now.getTime() + CLEANUP_EVERY_MS;
-    await watch("store", undefined, async () => this.#config.store.deleteExpired(now));
+    await runReportingFailure("store", undefined, async () => this.#config.store.deleteExpired(now));
   }
 }
 
@@ -140,12 +144,12 @@ export class LeaseEvaluator {
 class LeaseJudge {
   readonly #config: LeaseConfig;
   readonly #clock: () => Date;
-  readonly #watch: Watch;
+  readonly #runReportingFailure: RunReportingFailure;
 
-  constructor(config: LeaseConfig, clock: () => Date, watch: Watch) {
+  constructor(config: LeaseConfig, clock: () => Date, runReportingFailure: RunReportingFailure) {
     this.#config = config;
     this.#clock = clock;
-    this.#watch = watch;
+    this.#runReportingFailure = runReportingFailure;
   }
 
   async refusal(checks: readonly LeaseCheck[], ctx: PolicyContext, target: Target): Promise<Decision | undefined> {
@@ -210,13 +214,13 @@ class LeaseJudge {
 
   /** Makes one call to the store about a lease. */
   #askStore<T>({ leaseId }: { readonly leaseId: string }, ask: (store: LeaseStore) => Promise<T>): Promise<T> {
-    return this.#watch("store", leaseId, async () => ask(this.#config.store));
+    return this.#runReportingFailure("store", leaseId, async () => ask(this.#config.store));
   }
 
   async #isWithinPrice(lease: CapabilityLease, call: ToolCall, ctx: PolicyContext): Promise<boolean> {
     const cap = lease.scope.maxUnitPriceUsd;
     if (cap === "unlimited") return true;
-    return this.#watch("unitPrice", lease.leaseId, async () => {
+    return this.#runReportingFailure("unitPrice", lease.leaseId, async () => {
       const price = await this.#config.unitPrice?.(call, ctx);
       if (price === undefined || price.currency !== "USD") return false;
       return Number.isFinite(price.amount) && price.amount >= 0 && price.amount <= cap;
@@ -226,7 +230,7 @@ class LeaseJudge {
   async #passesChecks(lease: CapabilityLease, call: ToolCall, ctx: PolicyContext): Promise<boolean> {
     const required = lease.scope.requireCheckPass ?? [];
     if (required.length === 0) return true;
-    return this.#watch("checkVerdicts", lease.leaseId, async () => {
+    return this.#runReportingFailure("checkVerdicts", lease.leaseId, async () => {
       const verdicts = await this.#config.checkVerdicts?.(call, required, ctx);
       if (verdicts === undefined) return false;
       return required.every((id) => Object.hasOwn(verdicts, id) && verdicts[id] === "YES");

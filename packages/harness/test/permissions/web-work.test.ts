@@ -4,7 +4,7 @@ import { createPermissionPipeline, type PermissionConfig, type Rule } from "@bui
 import { afterEach, test, vi } from "vitest";
 import { CallHosts } from "../../src/permissions/call-hosts.js";
 import { hasPairing } from "../../src/permissions/pairing.js";
-import { MOST_STEPS, Work } from "../../src/permissions/work.js";
+import { MOST_STEPS, StepBudget } from "../../src/permissions/step-budget.js";
 import { base, call, input, recorder } from "./helpers.js";
 import {
   ALLOWED,
@@ -27,7 +27,7 @@ afterEach(() => {
 
 /** Decides a call, and returns the outcome and the steps it took. */
 async function counted(config: Partial<PermissionConfig>, toDecide: ReturnType<typeof call>) {
-  const spend = vi.spyOn(Work.prototype, "spend");
+  const spend = vi.spyOn(StepBudget.prototype, "spend");
   const decided = await outcome(config, toDecide);
   const steps = spend.mock.calls.reduce((sum, [count]) => sum + count, 0);
   spend.mockRestore();
@@ -233,7 +233,7 @@ test("a pairing is found exactly when trying every way finds one", () => {
     const choosers = times(1 + random(6), () => room.map((_, choice) => choice).filter(() => random(2) === 0));
     const expected = byTrying(choosers, room);
     found[expected ? "yes" : "no"] += 1;
-    const isPaired = hasPairing(choosers, (choice) => room[choice] as number, new Work());
+    const isPaired = hasPairing(choosers, (choice) => room[choice] as number, new StepBudget());
     assert.equal(isPaired, expected, JSON.stringify({ choosers, room }));
   }
   assert.ok(found.yes > 500 && found.no > 500);
@@ -241,8 +241,8 @@ test("a pairing is found exactly when trying every way finds one", () => {
 
 /** The steps of looking for a pairing that doesn't exist, where every choice has room for one. */
 function stepsWithoutPairing(choosers: readonly (readonly number[])[]): number {
-  const spend = vi.spyOn(Work.prototype, "spend");
-  const isPaired = hasPairing(choosers, () => 1, new Work());
+  const spend = vi.spyOn(StepBudget.prototype, "spend");
+  const isPaired = hasPairing(choosers, () => 1, new StepBudget());
   const steps = spend.mock.calls.reduce((sum, [count]) => sum + count, 0);
   spend.mockRestore();
   assert.equal(isPaired, false);

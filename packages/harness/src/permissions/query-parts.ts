@@ -1,7 +1,7 @@
 /** Whether the query of an address has every part that a pattern names, in any order. */
 import { hasPairing } from "./pairing.js";
+import type { StepBudget } from "./step-budget.js";
 import { searchSteps, type Wildcard, wildcardMatches } from "./wildcard.js";
-import type { Work } from "./work.js";
 
 /** `name=` as `name`. A server gives both an empty value. */
 export const withoutEmptyValue = (part: string): string => (/^[^=]+=$/.test(part) ? part.slice(0, -1) : part);
@@ -89,8 +89,8 @@ export function queryPartsOf(parts: readonly string[]): QueryParts {
 }
 
 /** Whether the query has a part of its own for each part the pattern names. The cheapest checks come first. */
-export function hasEachPart(named: NamedParts, query: QueryParts, work: Work): boolean {
-  work.spend(1 + named.plain.size);
+export function hasEachPart(named: NamedParts, query: QueryParts, budget: StepBudget): boolean {
+  budget.spend(1 + named.plain.size);
   if (query.count < named.count) return false;
   const taken = new Map<number, number>();
   for (const [text, times] of named.plain) {
@@ -99,18 +99,18 @@ export function hasEachPart(named: NamedParts, query: QueryParts, work: Work): b
     taken.set(kind, times);
   }
   // Most addresses lack some part altogether, and one kind for each part shows that much sooner than all of them.
-  if (named.starred.some((part) => kindsOf(part, query, 1, work).length === 0)) return false;
+  if (named.starred.some((part) => kindsOf(part, query, 1, budget).length === 0)) return false;
   const roomOf = (kind: number): number => (query.sizes[kind] as number) - (taken.get(kind) ?? 0);
   const choosers: (readonly number[])[] = [];
   for (const part of named.starred) {
-    const kinds = kindsOf(part, query, named.count, work);
+    const kinds = kindsOf(part, query, named.count, budget);
     // One is always free, whatever the other parts take.
     if (kinds.length === named.count) continue;
-    work.spend(kinds.length);
+    budget.spend(kinds.length);
     const open = kinds.filter((kind) => roomOf(kind) > 0);
     for (let time = 0; time < part.times; time += 1) choosers.push(open);
   }
-  return hasPairing(choosers, roomOf, work);
+  return hasPairing(choosers, roomOf, budget);
 }
 
 /** The steps that a search takes beside those for the text it reads. */
@@ -124,26 +124,26 @@ function kindsOf(
   { text, wildcard, longest }: StarredPart,
   query: QueryParts,
   most: number,
-  work: Work,
+  budget: StepBudget,
 ): readonly number[] {
-  work.spend(1);
+  budget.spend(1);
   const byText = query.found.get(most) ?? new Map<string, readonly number[]>();
   query.found.set(most, byText);
   const known = byText.get(text);
   if (known !== undefined) return known;
   const { kindOf, forms, allForms, starts } = query;
-  work.spend(STEPS_TO_START_A_SEARCH);
+  budget.spend(STEPS_TO_START_A_SEARCH);
   const kinds = new Set<number>();
   let next = 0;
   while (next < forms.length && kinds.size < most) {
     const from = starts[next] as number;
     const at = allForms.indexOf(longest, from);
-    work.spend(searchSteps((at < 0 ? allForms.length : at) - from));
+    budget.spend(searchSteps((at < 0 ? allForms.length : at) - from));
     if (at < 0) break;
     // Often the very next form holds it, and then no search for the form is needed.
     const index = at < (starts[next + 1] ?? Number.POSITIVE_INFINITY) ? next : lastAtOrBefore(starts, at);
     const form = forms[index] as string;
-    if (wildcardMatches(wildcard, form, work)) kinds.add(kindOf.get(form) as number);
+    if (wildcardMatches(wildcard, form, budget)) kinds.add(kindOf.get(form) as number);
     next = index + 1;
   }
   const found = [...kinds];

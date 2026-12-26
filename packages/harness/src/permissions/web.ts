@@ -19,9 +19,9 @@ import {
   withEmptyValue,
   withoutEmptyValue,
 } from "./query-parts.js";
+import { OutOfSteps, StepBudget } from "./step-budget.js";
 import type { PolicyContext, Rule, ToolCall, WebAccessReader, WebPartition } from "./types.js";
 import { searchSteps, type Wildcard, wildcardMatches } from "./wildcard.js";
-import { OutOfSteps, Work } from "./work.js";
 
 /** Whether a match would allow a call or hold it back. */
 type MatchFor = "permit" | "restrict";
@@ -94,7 +94,7 @@ function once<T>(make: () => T): () => T {
  * Reads an absolute URL, or `undefined` when it isn't one or names no host. Reading a long address takes far longer than
  * comparing it, so what it holds is worked out once for every pattern that a decision compares it with.
  */
-function readWebUrl(text: unknown, isTooLong: boolean, work: Work): WebUrl | undefined {
+function readWebUrl(text: unknown, isTooLong: boolean, budget: StepBudget): WebUrl | undefined {
   const url = typeof text === "string" ? parseUrl(text) : undefined;
   const host = url === undefined ? undefined : canonicalHost(url.hostname);
   if (url === undefined || host === undefined) return undefined;
@@ -105,7 +105,7 @@ function readWebUrl(text: unknown, isTooLong: boolean, work: Work): WebUrl | und
     port: url.port === "" ? undefined : Number(url.port),
     written: path + query,
     hasOneReading: once(() => hasOneReading(path)),
-    readings: isTooLong ? [] : readingsBy(path, query, (server) => addressReadingOf(path, query, server, work)),
+    readings: isTooLong ? [] : readingsBy(path, query, (server) => addressReadingOf(path, query, server, budget)),
   };
 }
 
@@ -118,17 +118,17 @@ export async function webCallOf(
   call: ToolCall,
   ctx: PolicyContext,
 ): Promise<WebCall | undefined> {
-  const work = new Work();
-  if (reader === undefined) return new WebCall(UNREADABLE, work);
+  const budget = new StepBudget();
+  if (reader === undefined) return new WebCall(UNREADABLE, budget);
   try {
     const access: unknown = await reader(call, ctx);
-    return access === "not_web" ? undefined : new WebCall(readAccess(access, work), work);
+    return access === "not_web" ? undefined : new WebCall(readAccess(access, budget), budget);
   } catch {
-    return new WebCall(UNREADABLE, work);
+    return new WebCall(UNREADABLE, budget);
   }
 }
 
-function readAccess(access: unknown, work: Work): WebTarget {
+function readAccess(access: unknown, budget: StepBudget): WebTarget {
   if (typeof access !== "object" || access === null) return UNREADABLE;
   const { urls, method, partition } = access as Record<string, unknown>;
   // `Array.from` also visits the holes of a sparse list, so a hole counts as an address that can't be read.
@@ -137,7 +137,7 @@ function readAccess(access: unknown, work: Work): WebTarget {
   const length = texts.reduce<number>((sum, text) => sum + (typeof text === "string" ? text.length : 0), 0);
   const isTooLong = length > MAX_ADDRESS_LENGTH;
   return {
-    urls: texts.length > 0 ? texts.map((text) => readWebUrl(text, isTooLong, work)) : UNREADABLE.urls,
+    urls: texts.length > 0 ? texts.map((text) => readWebUrl(text, isTooLong, budget)) : UNREADABLE.urls,
     isTooLong,
     method: parseHttpMethod(method),
     partition: PARTITIONS.includes(partition) ? (partition as WebPartition) : undefined,
@@ -314,8 +314,8 @@ const isPlain = (path: string, query: string): boolean => !/[%;\\]|\/\/|[. ](?:\
 
 /**
  * What `read` makes of a path and a query for each of `SERVERS`, in that order. Servers that must get the same result
- * share one, which lets `someNew()` skip the repeat: all of them for plain text, and all that route when nothing is
- * encoded.
+ * share one, which lets `someDistinctPair()` skip the repeat: all of them for plain text, and all that route when
+ * nothing is encoded.
  */
 function readingsBy<T>(path: string, query: string, read: (server: Server) => T): readonly T[] {
   const [first, second, ...others] = SERVERS as [Server, Server, ...Server[]];
@@ -345,7 +345,7 @@ const SEPARATORS = [/&/, /[&;]/] as const;
 
 /**
  * What `read` makes of the query for each of `SEPARATORS`. A query with no `;` gets the same result twice, which lets
- * `someNew()` skip the repeat.
+ * `someDistinctPair()` skip the repeat.
  */
 function forEachSeparator<T>(query: string, read: (separator: RegExp) => T): readonly T[] {
   const [ampersand, either] = SEPARATORS;
@@ -370,7 +370,7 @@ const joined = (parts: readonly string[], write: (part: string) => string): stri
 interface PatternReading {
   /**
    * The path with the query as written, and with `;` read as `&` and `name=` as `name`. Two that are the same are one
-   * object, here and in an address, which lets `someNew()` skip the repeat.
+   * object, here and in an address, which lets `someDistinctPair()` skip the repeat.
    */
   readonly wholes: readonly Wildcard[];
   readonly path: Wildcard;
@@ -390,14 +390,14 @@ interface AddressReading {
 /** The steps of working out one form of an address, beside those for its length. */
 const STEPS_FOR_A_FORM = 20;
 
-function addressReadingOf(path: string, query: string, server: Server, work: Work): AddressReading {
-  const readOnce = <T>(make: () => T) =>
+function addressReadingOf(path: string, query: string, server: Server, budget: StepBudget): AddressReading {
+  const countedOnce = <T>(make: () => T) =>
     once(() => {
-      work.spend(STEPS_FOR_A_FORM + searchSteps(path.length + query.length));
+      budget.spend(STEPS_FOR_A_FORM + searchSteps(path.length + query.length));
       return make();
     });
-  const paths = readOnce(() => pathsOf(path, server));
-  const wholes = readOnce(() => {
+  const paths = countedOnce(() => pathsOf(path, server));
+  const wholes = countedOnce(() => {
     const parts = partsOf(query, /[&;]/, server);
     const written = foldCase(server.decodeQuery(query));
     const bare = joined(parts, withoutEmptyValue);
@@ -410,7 +410,7 @@ function addressReadingOf(path: string, query: string, server: Server, work: Wor
   return {
     paths,
     wholes,
-    queries: forEachSeparator(query, (separator) => readOnce(() => queryPartsOf(partsOf(query, separator, server)))),
+    queries: forEachSeparator(query, (separator) => countedOnce(() => queryPartsOf(partsOf(query, separator, server)))),
   };
 }
 
@@ -433,22 +433,26 @@ function patternReadingOf(path: string, query: string, server: Server): PatternR
 }
 
 /** Whether a restriction's pattern covers the address as one server reads both. */
-function readingHits(pattern: PatternReading, address: AddressReading, work: Work): boolean {
-  const matchesWhole = someNew(pattern.wholes, address.wholes(), (wildcard, wholes) =>
-    wholes.some((whole) => wildcardMatches(wildcard, whole, work)),
+function readingHits(pattern: PatternReading, address: AddressReading, budget: StepBudget): boolean {
+  const matchesWhole = someDistinctPair(pattern.wholes, address.wholes(), (wildcard, wholes) =>
+    wholes.some((whole) => wildcardMatches(wildcard, whole, budget)),
   );
   if (matchesWhole) return true;
   if (pattern.queries.every(({ count }) => count === 0)) return false;
-  if (!address.paths().some((path) => wildcardMatches(pattern.path, path, work))) return false;
-  return someNew(
+  if (!address.paths().some((path) => wildcardMatches(pattern.path, path, budget))) return false;
+  return someDistinctPair(
     pattern.queries,
     address.queries,
-    (named, query) => named.count > 0 && hasEachPart(named, query(), work),
+    (named, query) => named.count > 0 && hasEachPart(named, query(), budget),
   );
 }
 
-/** Whether `hits` holds for any two items at the same place, asked once for two that just stood side by side. */
-const someNew = <A, B>(ones: readonly A[], others: readonly B[], hits: (one: A, other: B) => boolean): boolean =>
+/** Whether `hits` holds for any pair of items at the same place. A pair that repeats the one before it is skipped. */
+const someDistinctPair = <A, B>(
+  ones: readonly A[],
+  others: readonly B[],
+  hits: (one: A, other: B) => boolean,
+): boolean =>
   ones.some((one, index) => {
     const other = others[index] as B;
     return !(index > 0 && one === ones[index - 1] && other === others[index - 1]) && hits(one, other);
@@ -456,15 +460,18 @@ const someNew = <A, B>(ones: readonly A[], others: readonly B[], hits: (one: A, 
 
 /** Whether servers agree on what the path means. Some decode twice, and some take `..;` for `..`. */
 function hasOneReading(path: string): boolean {
-  const once = decodeOnce(path);
-  return !ENCODED_SEPARATOR.test(path) && !/%(?:2[ef5]|5c)/i.test(once) && !/(?:^|[\\/])\.\.;/.test(once);
+  const decoded = decodeOnce(path);
+  return !ENCODED_SEPARATOR.test(path) && !/%(?:2[ef5]|5c)/i.test(decoded) && !/(?:^|[\\/])\.\.;/.test(decoded);
 }
 
-function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor, work: Work): boolean {
-  work.spend(1);
+function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor, budget: StepBudget): boolean {
+  budget.spend(1);
   if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
-  if (use === "permit") return url.hasOneReading() && wildcardMatches(pattern.rest, url.written, work);
-  return pattern.namesNoPath || someNew(pattern.readings, url.readings, (one, other) => readingHits(one, other, work));
+  if (use === "permit") return url.hasOneReading() && wildcardMatches(pattern.rest, url.written, budget);
+  return (
+    pattern.namesNoPath ||
+    someDistinctPair(pattern.readings, url.readings, (one, other) => readingHits(one, other, budget))
+  );
 }
 
 /** True for a rule that names a host, a URL, a method or a partition. */
@@ -498,8 +505,8 @@ export class WebPatterns {
     if (rule.partition !== undefined && !PARTITIONS.includes(rule.partition)) {
       throw new PermissionConfigError(`${JSON.stringify(rule.partition)} is not a partition, "public" or "auth"`);
     }
-    const hostOf = (text: string) => readOnce(this.#hosts, text, parseHostPattern);
-    const urlOf = (text: string) => readOnce(this.#urls, text, parseUrlPattern);
+    const hostOf = (text: string) => parseOnce(this.#hosts, text, parseHostPattern);
+    const urlOf = (text: string) => parseOnce(this.#urls, text, parseUrlPattern);
     return {
       hostPatterns:
         rule.hosts && parseAllOrThrow(rule.hosts, hostOf, "a host, such as www.example.com or *.example.com"),
@@ -511,7 +518,7 @@ export class WebPatterns {
   }
 }
 
-function readOnce<T>(known: Map<string, T | undefined>, text: string, read: (text: string) => T | undefined) {
+function parseOnce<T>(known: Map<string, T | undefined>, text: string, read: (text: string) => T | undefined) {
   if (!known.has(text)) known.set(text, read(text));
   return known.get(text);
 }
@@ -537,7 +544,7 @@ export interface WebRules {
  */
 export class WebCall {
   readonly #target: WebTarget;
-  readonly #work: Work;
+  readonly #budget: StepBudget;
   readonly #matched = {
     restrict: new Map<UrlPattern, readonly WebUrl[]>(),
     permit: new Map<UrlPattern, readonly WebUrl[]>(),
@@ -547,9 +554,9 @@ export class WebCall {
   readonly #hosts: () => CallHosts;
   #isOverLimit: boolean;
 
-  constructor(target: WebTarget, work: Work) {
+  constructor(target: WebTarget, budget: StepBudget) {
     this.#target = target;
-    this.#work = work;
+    this.#budget = budget;
     this.#isOverLimit = target.isTooLong;
     this.#hosts = once(() => {
       const hosts = new CallHosts();
@@ -569,7 +576,7 @@ export class WebCall {
   /** Compares the call with every rule. None is left out once one matches, so their order never decides the limit. */
   judge({ restricting, permitting }: WebRules, patterns: WebPatterns): void {
     for (const rule of restricting) this.#restrictions.set(rule, patterns.conditionsOf(rule));
-    this.#spend(() => {
+    this.#runWithinLimit(() => {
       for (const [rule, conditions] of this.#restrictions) {
         this.#answers.restrict.set(rule, this.#restricts(conditions, rule));
       }
@@ -579,7 +586,7 @@ export class WebCall {
 
   /** Counts the comparison of so many of a lease's hosts with every address, before any lease is asked. */
   countLeaseHosts(hosts: number): void {
-    this.#spend(() => this.#work.spend(hosts * this.#target.urls.length));
+    this.#runWithinLimit(() => this.#budget.spend(hosts * this.#target.urls.length));
   }
 
   /** Whether a deny or ask rule that `judge()` was given applies. One it was not given does, to be safe. */
@@ -606,7 +613,8 @@ export class WebCall {
     return this.#target.urls.every((url) => url !== undefined && hosts.some((host) => hostHits(host, url, "permit")));
   }
 
-  #spend(run: () => void): void {
+  /** Runs a comparison, unless the call is over the limit. One that runs out of steps takes it over. */
+  #runWithinLimit(run: () => void): void {
     if (this.#isOverLimit) return;
     try {
       run();
@@ -629,7 +637,7 @@ export class WebCall {
     if (urls.includes(undefined)) return true;
     if (this.#isOverLimit) return this.#namesAnyHost(conditions);
     if (urlPatterns !== undefined) return this.#urlsMeeting(conditions, "restrict").size > 0;
-    this.#work.spend(hostPatterns?.length ?? 0);
+    this.#budget.spend(hostPatterns?.length ?? 0);
     return this.reachesAny(hostPatterns ?? []);
   }
 
@@ -649,7 +657,7 @@ export class WebCall {
     const matched =
       urlPatterns === undefined ? urls : [...new Set(urlPatterns.flatMap((each) => this.#matching(each, urls, use)))];
     if (hostPatterns === undefined) return new Set(matched);
-    this.#work.spend(hostPatterns.length * matched.length);
+    this.#budget.spend(hostPatterns.length * matched.length);
     return new Set(matched.filter((url) => hostPatterns.some((host) => hostHits(host, url, use))));
   }
 
@@ -657,7 +665,7 @@ export class WebCall {
   #matching(pattern: UrlPattern, urls: readonly WebUrl[], use: MatchFor): readonly WebUrl[] {
     const known = this.#matched[use].get(pattern);
     if (known !== undefined) return known;
-    const matching = urls.filter((url) => urlPatternHits(pattern, url, use, this.#work));
+    const matching = urls.filter((url) => urlPatternHits(pattern, url, use, this.#budget));
     this.#matched[use].set(pattern, matching);
     return matching;
   }
