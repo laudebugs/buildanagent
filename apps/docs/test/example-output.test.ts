@@ -106,7 +106,8 @@ test("every committed output file is shown on a page", () => {
 
 test("every committed output file is written by a test of its package that always runs", () => {
   // Reading a package's tests is slow, so read them once for all its output files.
-  for (const [name = "", files] of Map.groupBy(committedOutputs(), packageOf)) {
+  for (const [name, files] of Map.groupBy(committedOutputs(), packageOf)) {
+    assert.ok(name !== undefined, `${files.join(", ")} is in no package`);
     const written = writtenBy(name);
     for (const file of files) assert.ok(written.has(fileName(file)), `no test of its package always writes ${file}`);
   }
