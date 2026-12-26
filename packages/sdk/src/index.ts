@@ -28,6 +28,7 @@ export {
 } from "./events.js";
 export type {
   CallOptions,
+  ConfirmAsk,
   ContextEvent,
   GateDecision,
   HookEventBase,

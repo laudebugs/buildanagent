@@ -66,7 +66,7 @@ export interface PipelineContext {
   onResult?(entry: ToolCallResult): void;
   /**
    * Receives each call the gate paused, with its signed request and the input that request signs, in model order and
-   * only once every call of the message has been gated.
+   * only once every call of the message has been gated. A call its last check paused arrives when its turn to run comes.
    */
   onPause?(entry: PausedCall): void;
   /**
@@ -86,9 +86,10 @@ export interface PipelineContext {
 
 /**
  * The last check of one call, made just before that call executes. `undefined` lets it run, `blocked` gives it a result
- * in its place, and `"held"` leaves it without one, as a pause does, for the caller to ask about again.
+ * in its place, a pause holds it for a person as the gate's own would, and `"held"` leaves it without a result for the
+ * caller to ask about again.
  */
-export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | "held" | undefined>;
+export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "held" | undefined>;
 
 /** What a gate decides besides letting a call run unchanged. */
 export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | AllowedGate;
@@ -100,7 +101,7 @@ interface AllowedGate {
 }
 
 /** The gate held the call for a person. */
-interface PausedGate {
+export interface PausedGate {
   readonly paused: SignedPendingRequest;
   readonly input: unknown;
   /** The card the request is bound to, when the run builds cards. */
@@ -342,6 +343,10 @@ async function gateCall(
   return { input: checked.value, replaced: true, beforeRun };
 }
 
+function pausedCall(call: ToolCall, { paused: request, ...signed }: PausedGate): PausedCall {
+  return { call, request, ...signed };
+}
+
 // Everything that happens before execution, for one call: name, cancellation, input checks, resource key, and the
 // gate. A call that fails any of them is `Done` with the result the model reads.
 async function prepareCall(
@@ -372,10 +377,7 @@ async function prepareCall(
   // Each call's gate settles before the next call's is asked, and every gate before any call executes.
   const gated = await gateCall(call, tool, checked.input, ctx);
   if ("blocked" in gated) return { kind: "done", call, result: gated.blocked };
-  if ("paused" in gated) {
-    const { paused: request, ...signed } = gated;
-    return { kind: "paused", call, tool, entry: { call, request, ...signed } };
-  }
+  if ("paused" in gated) return { kind: "paused", call, tool, entry: pausedCall(call, gated) };
   return { kind: "ready", call, tool, ...gated, key: resourceKeyOf(tool, gated.input) };
 }
 
@@ -420,6 +422,10 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
   try {
     const stopped = await item.beforeRun?.();
     if (stopped === "held") return undefined;
+    if (stopped !== undefined && "paused" in stopped) {
+      ctx.onPause?.(pausedCall(item.call, stopped));
+      return undefined;
+    }
     if (stopped !== undefined) return stopped.blocked;
     // The check may have taken a while, such as a request to a shop for its price.
     if (batch.signal.aborted) return cancelled();

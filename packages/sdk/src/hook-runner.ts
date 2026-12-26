@@ -22,6 +22,7 @@ import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
 import {
+  checkConfirmAsk,
   checkDecision,
   checkMessages,
   checkModelPatch,
@@ -30,11 +31,25 @@ import {
   checkStopDecision,
   type StopVerdict,
 } from "./hook-checks.js";
-import type { CallOptions, GateDecision, HookEventBase, Interceptors, ModelCallPatch, ModelCallStop } from "./hooks.js";
+import type {
+  CallOptions,
+  ConfirmAsk,
+  GateDecision,
+  HookEventBase,
+  Interceptors,
+  ModelCallPatch,
+  ModelCallStop,
+} from "./hooks.js";
 import { type ApprovalHandler, blockingHandlerOf, signPause } from "./pauses.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
-import { type AnyTool, type GateOutcome, isContentList, type PipelineContext } from "./tools/pipeline.js";
+import {
+  type AnyTool,
+  type BeforeRun,
+  type GateOutcome,
+  isContentList,
+  type PipelineContext,
+} from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import { isSafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
@@ -128,6 +143,12 @@ export function denied(
       ? fillTemplate(APPROVALS.deniedByApprover, { tool })
       : fillTemplate(APPROVALS.denied, { tool, reason });
   return blocked(text, { decision: "deny", requestId, ...(by === undefined ? {} : { by }) });
+}
+
+/** The error result of a call whose gate, or whose gate's `confirm`, threw. */
+function gateFailed(tool: string, error: unknown): { readonly blocked: ToolResult } {
+  const text = fillTemplate(APPROVALS.gateFailed, { tool });
+  return { blocked: blocked(text, { hook: "beforeToolCall", error: messageOf(error) }) };
 }
 
 /** The pipeline hooks that the interceptors fill, left out when no interceptor needs them. */
@@ -293,19 +314,41 @@ export class HookRunner {
     if (hook === undefined) return undefined;
     const { call, tool } = input;
     const event = this.#event({ callId: call.callId, tool: tool.name, input: input.input }, call.callId);
-    const failed = (error: unknown): GateOutcome => ({
-      blocked: blocked(fillTemplate(APPROVALS.gateFailed, { tool: tool.name }), {
-        hook: "beforeToolCall",
-        error: messageOf(error),
-      }),
-    });
+    const failed = (error: unknown): GateOutcome => gateFailed(tool.name, error);
     const guarded = await this.#guard("beforeToolCall", () => hook(event), failed);
     if (guarded.status === "skipped") return undefined;
     if (guarded.status === "closed") return guarded.value;
     const decision = checkDecision(guarded.value);
-    return decision.decision === "ask"
-      ? this.#pause(call, tool, input.input, decision, block)
-      : gateOutcome(tool.name, decision);
+    if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
+    const outcome = gateOutcome(tool.name, decision);
+    if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
+    const { confirm, input: replacement } = decision;
+    return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, replacement }) };
+  }
+
+  /**
+   * Asks an allow's `confirm` whether the call may still run, right before it does. An ask pauses the call over the input
+   * it was about to run with: `replacement`, or `seen`, the input the gate saw, when the gate replaced none. A `confirm`
+   * that throws denies the call even under `onFailure: "continue"`, because the allow it belongs to rests on it.
+   */
+  async #confirm(
+    confirm: () => unknown,
+    { call, tool, seen, replacement }: { call: ToolCall; tool: AnyTool; seen: unknown; replacement: unknown },
+  ): ReturnType<BeforeRun> {
+    let ask: ConfirmAsk | undefined;
+    try {
+      ask = checkConfirmAsk(await confirm());
+    } catch (error) {
+      if (isSdkError(error) && error.code === "invalid_hook_result") throw error;
+      this.#setup.send({ type: "hook_error", hook: "beforeToolCall", error: messageOf(error) });
+      return gateFailed(tool.name, error);
+    }
+    if (ask === undefined) return undefined;
+    const decision = replacement === undefined ? ask : { ...ask, input: replacement };
+    const outcome = await this.#pause(call, tool, seen, decision, true);
+    if (outcome === undefined || "blocked" in outcome || "paused" in outcome) return outcome;
+    // The handler of `blockingApprovals()` allowed the call, whose card may have changed while it decided.
+    return outcome.beforeRun?.();
   }
 
   /**
@@ -386,15 +429,11 @@ export class HookRunner {
     const { signal, signer } = this.#setup;
     const shown = { input, ...(card === undefined ? {} : { card }) };
     this.#setup.send({ type: "approval_request", request, ...shown });
-    const refuse = (why: string, error: string): { readonly blocked: ToolResult } => {
+    const refuseWith = (text: string, error: string): { readonly blocked: ToolResult } => {
       this.#setup.send({ type: "hook_error", hook: "blockingApprovals", error });
-      return {
-        blocked: blocked(fillTemplate(APPROVALS.refused, { tool, why }), {
-          decision: "ask",
-          requestId: request.id,
-        }),
-      };
+      return { blocked: blocked(text, { decision: "ask", requestId: request.id }) };
     };
+    const refuse = (why: string, error: string) => refuseWith(fillTemplate(APPROVALS.refused, { tool, why }), error);
     let answer: unknown;
     try {
       answer = await unlessAborted(Promise.resolve(handler(request, Object.freeze({ ...shown, signal }))), signal);
@@ -427,9 +466,12 @@ export class HookRunner {
       if (!needsCardCheck(request, this.#setup)) return allowed;
       // Every call of the step is answered before any runs, so the card is checked when this call's turn comes.
       const beforeRun = async () => {
-        const changed = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
-        if (changed === undefined) return undefined;
-        return refuse(APPROVALS.unverified, `the approval was refused (${changed})`);
+        const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
+        if (rejection === undefined) return undefined;
+        const error = `the approval was refused (${rejection.cause})`;
+        return rejection.cardChanged
+          ? refuseWith(fillTemplate(APPROVALS.cardChanged, { tool }), error)
+          : refuse(APPROVALS.unverified, error);
       };
       return { ...allowed, beforeRun };
     }

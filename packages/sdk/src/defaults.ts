@@ -86,10 +86,13 @@ export const SDK_DEFAULTS = deepFreeze({
     /** The reason a request carries when `continueRun()` asks again for a call whose earlier request failed its check. */
     reissuedReason: "The earlier request for this call could not be verified, so it needs a new answer.",
     gateFailed: 'Tool call "{tool}" was not run, because its permission check failed.',
-    /** A blocking approval that failed: `{why}` is `handlerFailed` or `unverified`. */
+    /** A blocking approval that failed: `{why}` is `handlerFailed` or `unverified`. A changed card has its own text. */
     refused: 'Tool call "{tool}" was not run, because {why}.',
     handlerFailed: "its approval handler failed",
     unverified: "its approval could not be verified",
+    cardChanged:
+      'Tool call "{tool}" was not run, because what it would do changed while it waited for approval. Call it again ' +
+      "to ask for a new approval.",
     abortedWhileWaiting: 'Tool call "{tool}" was not run, because the run was aborted while it waited for approval.',
     unsigned: 'Tool call "{tool}" needs approval, but its approval request could not be signed, so it was not run.',
     cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
@@ -123,7 +126,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "8940555e8bd8e04814d918780d233a770f7499a69f3ce7ddecb23de9b83a00f5";
+export const DEFAULTS_HASH = "aa999dbd4a141bbbdaa40e5da6e5eb730f800d01777ac60c55ff9770ce7401c4";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

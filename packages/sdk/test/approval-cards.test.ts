@@ -367,6 +367,10 @@ describe("a call that does not run", () => {
 });
 
 describe("blockingApprovals()", () => {
+  const CHANGED =
+    'Tool call "refund" was not run, because what it would do changed while it waited for approval. Call it again ' +
+    "to ask for a new approval.";
+
   async function blockingRun(build: ApprovalCardBuilder, onAsk: (card: CanonicalApprovalCard | undefined) => void) {
     const refund = recordingTool("refund");
     const { model } = scripted([calls(["refund", { order: 1 }, "c1"]), text("Done.")]);
@@ -429,15 +433,38 @@ describe("blockingApprovals()", () => {
     );
     assert.deepEqual(ran, ["refund 1"]);
     assert.deepEqual(hookErrors(events), ["blockingApprovals: the approval was refused (card_mismatch)"]);
-    assert.match(toolTexts(result.messages).c2 ?? "", /refused|not run/);
+    assert.equal(toolTexts(result.messages).c2, CHANGED);
   });
 
   test("a card that changes while the person decides denies the call", async () => {
     const { build, shop } = refundCards();
-    const { refund, events } = await blockingRun(build, () => {
+    const { refund, events, result } = await blockingRun(build, () => {
       shop.amount = "499.99";
     });
     assert.deepEqual(refund.inputs, []);
     assert.deepEqual(hookErrors(events), ["blockingApprovals: the approval was refused (card_mismatch)"]);
+    assert.equal(toolTexts(result.messages).c1, CHANGED);
+  });
+
+  test("a card that is gone counts as changed, and one that can't be built again as an approval that failed its check", async () => {
+    const { build } = refundCards();
+    const failing: ApprovalCardBuilder = () => {
+      throw new Error("the shop is down");
+    };
+    const unverified = 'Tool call "refund" was not run, because its approval could not be verified.';
+    for (const [after, expected] of [
+      [() => undefined, CHANGED],
+      [failing, unverified],
+    ] as const) {
+      let current: ApprovalCardBuilder = build;
+      const { refund, result } = await blockingRun(
+        (call) => current(call),
+        () => {
+          current = after;
+        },
+      );
+      assert.deepEqual(refund.inputs, []);
+      assert.equal(toolTexts(result.messages).c1, expected);
+    }
   });
 });

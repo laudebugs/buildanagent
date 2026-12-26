@@ -66,6 +66,13 @@ export function needsCardCheck(request: SignedPendingRequest, ctx: ApprovalCheck
   return ctx.approvalCard !== undefined || request.cardHash !== undefined;
 }
 
+/** Why an approved call fails the check of its rebuilt card. */
+export interface CardRejection {
+  readonly cause: ResolutionRejectionCause;
+  /** Whether the card is known to differ. A card that can't be built again gives the same `cause`, but `false` here. */
+  readonly cardChanged: boolean;
+}
+
 /**
  * Builds an approved call's card again and checks the approval against it, because what the call would do can change
  * while the person decides. Only an approval needs it: a denied call never runs. A request without a card, in a run
@@ -76,18 +83,21 @@ export async function rebuiltCardRejection(
   resolution: Resolution,
   call: PendingCall,
   ctx: ApprovalCheck,
-): Promise<ResolutionRejectionCause | undefined> {
-  if (ctx.approvalCard === undefined) return request.cardHash === undefined ? undefined : "card_mismatch";
+): Promise<CardRejection | undefined> {
+  if (ctx.approvalCard === undefined) {
+    return request.cardHash === undefined ? undefined : { cause: "card_mismatch", cardChanged: false };
+  }
   let current: CanonicalApprovalCard | undefined;
   try {
     current = await cardFor(ctx.approvalCard, { ...call, app: ctx.app });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     ctx.send({ type: "hook_error", hook: "approvalCard", error: message });
-    return "card_mismatch";
+    return { cause: "card_mismatch", cardChanged: false };
   }
   // With no card now, `rejectionCause()` refuses a request that was signed with one.
-  return rejectionCause(request, resolution, call, current, ctx);
+  const cause = await rejectionCause(request, resolution, call, current, ctx);
+  return cause === undefined ? undefined : { cause, cardChanged: cause === "card_mismatch" };
 }
 
 /** Why the request or its resolution failed `verifyResolution()`, or `undefined` when both passed. */

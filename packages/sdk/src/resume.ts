@@ -345,7 +345,8 @@ async function verdictOf(
   const approved = { kind: "run", call: { ...call, input }, requestId: request.id } as const;
   if (!needsCardCheck(request, ctx)) return approved;
   const pendingCall: PendingCall = { callId: call.callId, tool: call.name, input };
-  return { ...approved, cardCause: () => rebuiltCardRejection(request, resolution, pendingCall, ctx) };
+  const cardCause = async () => (await rebuiltCardRejection(request, resolution, pendingCall, ctx))?.cause;
+  return { ...approved, cardCause };
 }
 
 /** Why current policy blocks an approved call, or `undefined` when `recheck` allows it. Fails closed. */
