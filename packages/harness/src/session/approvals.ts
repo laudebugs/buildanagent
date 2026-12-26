@@ -315,7 +315,12 @@ export function approvalsBinding<H>(
   return made.get(approvals) as { readonly harness: Harness<H>; readonly quorum: QuorumPolicy } | undefined;
 }
 
-/** Creates the approvals of `harness`, which needs a `signer` to check the requests it resumes. */
+/**
+ * Creates the approvals of `harness`, which needs a `signer` to check the requests it resumes.
+ *
+ * Throws `invalid_permission_config` for a `maxConsecutiveDenials` that is not a whole number of at least 1 or is set
+ * without `lockoutOwners`, and for an id in `lockoutOwners` that is not a non-empty string.
+ */
 export function createApprovals<H = unknown>(harness: Harness<H>, settings: ApprovalsOptions = {}): Approvals<H> {
   const policy = settings.quorum ?? oneResolution;
   const lockout = denialLockout(harness.registry, settings);

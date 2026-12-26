@@ -96,7 +96,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
     for (const maxConsecutiveDenials of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       assert.throws(
-        () => createApprovals(reuseSetup([]).harness, { maxConsecutiveDenials }),
+        () => createApprovals(reuseSetup([]).harness, { ...OWNERS, maxConsecutiveDenials }),
         hasCode("invalid_permission_config"),
       );
     }
@@ -159,7 +159,12 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   test.each<[string, ApprovalsOptions]>([
     ["no owner list", {}],
     ["an empty owner list", { lockoutOwners: [] }],
-    ["a limit but no owner list", { maxConsecutiveDenials: 1 }],
+    // The types refuse an explicit `undefined`, but a caller without exact optional types can still pass one.
+    [
+      "undefined settings",
+      { lockoutOwners: undefined, maxConsecutiveDenials: undefined } as unknown as ApprovalsOptions,
+    ],
+    ["only denialCaseId", { denialCaseId: ({ tool }) => tool }],
   ])("with %s nothing locks, every answer is applied and nobody can unlock", async (_label, options) => {
     const { backend, setup, approvals, session, ask } = await start(6, options);
     const decisions = ["deny", "deny", "deny", "deny", "deny", "allow"] as const;
@@ -175,6 +180,27 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       hasCode("unlock_refused"),
     );
     await session.close();
+  });
+
+  test("a limit without owners is refused when the approvals are created", () => {
+    const { harness } = reuseSetup([]);
+    for (const owners of [{}, { lockoutOwners: undefined }, { lockoutOwners: [] }] as ApprovalsOptions[]) {
+      for (const maxConsecutiveDenials of [1, 3]) {
+        assert.throws(
+          () => createApprovals(harness, { ...owners, maxConsecutiveDenials }),
+          (error) => hasCode("invalid_permission_config")(error) && /lockoutOwners/.test((error as Error).message),
+        );
+      }
+    }
+  });
+
+  test("an owner id that is not a non-empty string is refused when the approvals are created", () => {
+    const { harness } = reuseSetup([]);
+    for (const bad of ["", undefined, null, 7]) {
+      for (const lockoutOwners of [[bad], ["olive", bad], [bad, "olive"]] as string[][]) {
+        assert.throws(() => createApprovals(harness, { lockoutOwners }), hasCode("invalid_permission_config"));
+      }
+    }
   });
 
   test("an app that names its owners later gets the count the log holds, and one that removes them frees the session", async () => {

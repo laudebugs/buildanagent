@@ -105,7 +105,9 @@ Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Un
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
 | 3 consecutive denials on the same case followed by 4th request | The 4th request can appear. Every answer to it, allow or deny, is listed in `locked` with `APPROVAL_DENIAL_FLOOD`, is not written, and leaves the request waiting |
 | Any number of denials in an app with no `lockoutOwners`, or an empty list | Nothing locks, every answer is applied, and every unlock is refused |
-| The app sets `lockoutOwners` after the denials, or removes it while a tool is locked | The count in the log applies at once; the locked session is freed |
+| The app sets `lockoutOwners` after the denials, or removes it (and any `maxConsecutiveDenials`) while a tool is locked | The count in the log applies at once; the locked session is freed |
+| `lockoutOwners` holds an empty id or a value that isn't text, even beside good ids | `createApprovals()` throws `invalid_permission_config` |
+| `maxConsecutiveDenials` set with `lockoutOwners` missing or empty | `createApprovals()` throws `invalid_permission_config` |
 | Locked case, and a call an allow rule or a lease covers | The call runs |
 | U+200C or U+200D outside a spelling or emoji that needs it | Rejected with `unsafe_card_text` |
 | `targetUrl` whose host has lookalike letters | Card holds the address as written and its `xn--` form |
@@ -225,7 +227,9 @@ Everything the owner decided is built.
 62. With `rpc --allow-unlock`, the client's answers to the harness's requests wait behind an unlock too, so everything is handled in the order the client sent it.
 63. The limit of 128 unanswered commands covers the commands held behind an unlock. One more gets `QueueFull`, and the rule that closes a connection for 128 unread refusals applies.
 64. At most 128 notifications wait behind an unlock, and one more closes the connection.
-65. The lockout works only while the app names its owners in `lockoutOwners`. Without the list, or with an empty one, nothing locks and every unlock is refused. The current list counts, not the log, so setting it later applies the count the log holds, and removing it frees locked sessions. `maxConsecutiveDenials` without owners does nothing and doesn't throw. This changes the default in decisions 3 and 6.
+65. The lockout works only while the app names its owners in `lockoutOwners`. Without the list, or with an empty one, nothing locks and every unlock is refused. The current list counts, not the log, so setting it later applies the count the log holds, and removing it frees locked sessions. This changes the default in decisions 3 and 6.
+66. `createApprovals()` throws `invalid_permission_config` when `lockoutOwners` holds an empty id or anything else that isn't a non-empty string, even beside good ids.
+67. It throws the same error when `maxConsecutiveDenials` is set and `lockoutOwners` is missing or empty. An explicit `undefined` counts as not set. So removing the list frees a locked session only if the limit goes too. `denialCaseId` without owners is allowed and has no effect.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 

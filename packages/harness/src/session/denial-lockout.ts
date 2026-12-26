@@ -30,20 +30,23 @@ export interface DenialCaseCall {
  */
 export interface DenialLockoutOptions {
   /**
-   * How many denials in a row by a person lock a case. A whole number of at least 1. Default 3. It has no effect
-   * without `lockoutOwners`, because the lockout is then off.
+   * How many denials in a row by a person lock a case. A whole number of at least 1. Default 3. Set it only
+   * together with `lockoutOwners`: without an owner `createApprovals()` throws `invalid_permission_config`, because the
+   * limit would do nothing.
    */
   readonly maxConsecutiveDenials?: number;
   /**
    * Names the case a call belongs to, for a host that wants a narrower lock than the whole tool. Default the tool's
    * canonical name. It runs again on every earlier request in the log, so it must give one call the same answer each
-   * time. Never build the name from text the model is free to vary: a new name starts a new count.
+   * time. Never build the name from text the model is free to vary: a new name starts a new count. It has no effect
+   * without `lockoutOwners`, because the lockout is then off.
    */
   readonly denialCaseId?: (call: DenialCaseCall) => string;
   /**
    * The ids of the people who may call `unlockDenialLockout()`. Naming them turns the lockout on. Without this list, or
-   * with an empty one, no case ever locks and every unlock is refused. Only the current list counts: an app that sets
-   * it later gets the count the log already holds, and one that removes it frees its locked cases.
+   * with an empty one, no case ever locks and every unlock is refused. An id that is not a non-empty string makes
+   * `createApprovals()` throw `invalid_permission_config`. Only the current list counts: an app that sets it later gets
+   * the count the log already holds. One that removes it, along with `maxConsecutiveDenials`, frees its locked cases.
    */
   readonly lockoutOwners?: readonly string[];
 }
@@ -151,6 +154,23 @@ function consecutiveDenials(
   return denials;
 }
 
+/** The owners `options` names. Throws for an id nobody can have, because the case it guards could never be unlocked. */
+function checkedOwners({ lockoutOwners = [], maxConsecutiveDenials }: DenialLockoutOptions): ReadonlySet<string> {
+  const owners = new Set<unknown>(lockoutOwners);
+  for (const owner of owners) {
+    if (typeof owner !== "string" || owner === "") {
+      throw new HarnessError("invalid_permission_config", "every id in lockoutOwners must be a non-empty string");
+    }
+  }
+  if (owners.size === 0 && maxConsecutiveDenials !== undefined) {
+    throw new HarnessError(
+      "invalid_permission_config",
+      "maxConsecutiveDenials does nothing without lockoutOwners; name the people who may unlock a tool, or remove it",
+    );
+  }
+  return owners as ReadonlySet<string>;
+}
+
 function checkedLimit(limit: number): number {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new HarnessError(
@@ -161,10 +181,13 @@ function checkedLimit(limit: number): number {
   return limit;
 }
 
-/** Checks the settings and returns the lockout they describe. Throws `invalid_permission_config` for a bad limit. */
+/**
+ * Checks the settings and returns the lockout they describe. Throws `invalid_permission_config` for a bad limit, a bad
+ * owner id, or a limit with no owner.
+ */
 export function denialLockout(registry: ToolRegistry, options: DenialLockoutOptions): DenialLockout {
   const limit = checkedLimit(options.maxConsecutiveDenials ?? DEFAULT_MAX_CONSECUTIVE_DENIALS);
-  const owners = new Set(options.lockoutOwners);
+  const owners = checkedOwners(options);
   const caseIdOf = options.denialCaseId ?? ((call: DenialCaseCall) => call.tool);
   const caseOf = ({ request, input }: PendingApproval): string => {
     const caseId: unknown = caseIdOf({ tool: registry.get(request.tool)?.canonicalName ?? request.tool, input });
