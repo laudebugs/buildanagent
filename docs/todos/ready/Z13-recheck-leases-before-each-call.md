@@ -33,6 +33,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 - The owner was told what this costs: a step with such a call runs its calls one at a time, and the app's price and check functions run twice.
 - `confirm` may also refuse a call. The call is refused and the agent is told why. This changes `Z2`'s decision 56, which let `confirm` only ask.
 - The second check never takes a second count, even when the session isn't known. This changes `Z1`'s decision 38 for the second check only: each separate decision on a call that can't be recognised still counts.
+- In a composed gate every `confirm` runs, and a refusal wins over an ask. This changes `Z2`'s decision 57, by which the first ask wins, where a later `confirm` refuses.
 - Earlier decisions settle the rest. A call counts once however often it is decided (`Z1`, 17). A count is given back when the lease doesn't approve after all (`Z1`, 11 and 22). A changed lease refuses (`Z1`, 2). When no rule covers the call and `interactive` is `false`, the call is refused, as today. When `confirm` asks, the other gates aren't asked again, and the log keeps the earlier entry before the new request (`Z2`, 57).
 
 ## Scope
@@ -44,7 +45,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 - Let the call run when the second decision allows it, whatever rule allows it. Ask or refuse when the second decision does.
 - Apply a sticky allowance when the second decision asks, because one would have applied from the start. Its card check still runs.
 - Give back each count that the first decision took under a lease that doesn't approve the second time.
-- In a composed gate, run every `confirm`, even after one asks, and let a refusal win over an ask (proposed below).
+- In a composed gate, run every `confirm`, even after one asks, and let a refusal win over an ask. Today `confirmAll()` in `compose.ts` stops at the first ask, and the pipeline's gate comes last, so another gate's ask would skip the second lease check.
 - Count the second decision under the first decision's call key, so it never takes a second count.
 - Write the second decision to the log as its own `permission_decision` entry, as a decision after an approval already is.
 
@@ -130,10 +131,6 @@ pnpm test
 ## Risks and open questions
 
 No question for the owner is open.
-
-**Proposed defaults, which the owner has not decided:**
-
-- In a composed gate, every `confirm` runs, even after one asks, and a refusal wins over an ask, as a deny does when the gates first run. Today `confirmAll()` in `compose.ts` stops at the first ask. The pipeline's gate comes last, so another gate's ask would skip the second lease check. Under `blockingApprovals()` the call could then run although that check would refuse it. This changes `Z2`'s decision 57, by which the first ask wins, only where a later `confirm` refuses.
 
 Names that neither a question nor a source above covers are proposals.
 

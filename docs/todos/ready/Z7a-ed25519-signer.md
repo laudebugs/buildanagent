@@ -28,7 +28,7 @@ Let a program check a signature without being able to make one. Today's keys are
 **What the owner decided on 2026-12-26:**
 
 - Ed25519 signs receipts and leases only. Approvals keep today's keys.
-- An approval with an Ed25519 key is an error in code: when the app starts, when a request is signed and when an answer is checked.
+- An Ed25519 key for approvals is an error when the app starts, and code refuses it again when a request is signed and when an answer is checked.
 - A signer may carry a mark that names its algorithm. Approvals refuse the Ed25519 mark and accept signers without a mark.
 - The check-only half is its own type without a sign function.
 - Keys are tested when the signer is made, so an app writes `await ed25519Signer(…)`. A damaged key, or two halves that don't belong together, is an error there.
@@ -87,7 +87,7 @@ Let a program check a signature without being able to make one. Today's keys are
 | A private key as 32 raw bytes | Making the signer fails, with an error that names PKCS#8 and holds no key |
 | An approval request with the new signer | `signPending()` throws |
 | A harness or a run gets the new signer for approvals | An error at startup, before any call is decided |
-| An answer or a plan is checked with the new signer or the check-only half | An error |
+| An answer or a plan is checked with the new signer or the check-only half | Refused |
 | A plan approval with the new signer | `signPlan()` throws |
 | An app's own signer without an algorithm mark | Accepted for approvals, as today |
 
