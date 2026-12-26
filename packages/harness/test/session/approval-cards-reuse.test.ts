@@ -215,6 +215,37 @@ describe.each(BACKENDS)("%s: a sticky allowance for a turn's call", (_name, make
     assert.equal(again.stopReason, "awaiting_approval");
     await session.close();
   });
+
+  test("is not given by an approval whose card changed, for a tool the model is sent only by name", async () => {
+    const { approvalCard, shop } = shopCards();
+    const setup = reuseSetup([refund(1), refund(2), done()], { refundExposure: "deferred" });
+    const harness: Harness = {
+      ...setup.harness,
+      approvalCard,
+      interceptors: { beforeModelCall: () => ({ activeTools: ["refund"] }) },
+    };
+    const session = await open(make());
+    await runTurn(session, harness, { input: "go on" });
+    const approvals = createApprovals(harness);
+    const allowWaiting = async (options: ResolveOptions = {}) => {
+      const requestId = (await approvals.pending(session))[0]?.request.id as string;
+      return approvals.resolve(session, [{ requestId, decision: "allow", by }], options);
+    };
+    shop.amount = "4999.00";
+    await allowWaiting({ sticky: "session" });
+    assert.deepEqual(
+      (await approvals.pending(session)).map(({ request, card }) => [request.callId, card?.amount]),
+      [["c1", "4999.00"]],
+    );
+    assert.deepEqual(setup.runs, []);
+    shop.amount = "49.90";
+    await allowWaiting();
+    assert.equal((await approvals.pending(session))[0]?.request.callId, "c1", "the card changed back, so it asks");
+    await allowWaiting();
+    assert.deepEqual(setup.runs, ["refund:o1"]);
+    assert.equal((await approvals.pending(session))[0]?.request.callId, "c2", "the refused answer covers nothing");
+    await session.close();
+  });
 });
 
 describe.each(BACKENDS)("%s: a sticky allowance for a code call", (_name, make) => {

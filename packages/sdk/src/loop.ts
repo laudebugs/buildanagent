@@ -263,10 +263,8 @@ interface Request {
   readonly active: readonly AnyTool[];
 }
 
-/** The tools a request sends unless `beforeModelCall` names others: the ones whose exposure is `direct`. */
-function directTools(tools: readonly AnyTool[]): AnyTool[] {
-  return tools.filter((tool) => (tool.exposure ?? "direct") === "direct");
-}
+/** Whether a request sends the tool unless `beforeModelCall` names others: its exposure is `direct`. */
+const isDirect = (tool: AnyTool): boolean => (tool.exposure ?? "direct") === "direct";
 
 /** The tools `names` picks, in definition order whatever order `names` is in. */
 function toolsNamed(tools: readonly AnyTool[], names: readonly string[]): AnyTool[] {
@@ -304,7 +302,7 @@ async function buildRequest(state: LoopState): Promise<Request | { readonly stop
     model: model.ref,
     lastUsage: state.lastUsage,
   });
-  const active = directTools(tools);
+  const active = tools.filter(isDirect);
   const context = { system, messages: [...(view ?? state.messages)], tools: state.wireOf(active) };
   const request: Request = { model, context, options: modelOptions, active };
   const patch = await state.hooks.beforeModelCall({ context, options: modelOptions });
@@ -951,10 +949,12 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     const pipeline = pipelineOf(state, asks);
     // A held call was announced when the approved calls began.
     const onStart = (call: ToolCall) => (held.has(call.callId) ? undefined : pipeline.onStart?.(call));
-    const ctx = { ...pipeline, onStart, gate: state.hooks.reissueGate() };
-    // Nothing verified these calls, so only the tools a request sends by default may ask again: a stored context
-    // can't get a new signed request for a tool the model is never sent.
-    await runToolCalls(batchOf(message, again), directTools(state.setup.tools), ctx);
+    // A held call's request was verified, and the run signed it only for a tool it had sent, so the call keeps its
+    // tool. Nothing verified the others, so they may ask again only for a tool that requests send by default: a stored
+    // context can't get a new signed request for a tool the model is never sent.
+    const offers = (call: ToolCall, tool: AnyTool) => held.has(call.callId) || isDirect(tool);
+    const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers };
+    await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
   const ends = ran.some(({ result }) => result.terminate === true && !result.isError);

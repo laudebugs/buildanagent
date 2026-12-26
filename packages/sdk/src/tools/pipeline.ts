@@ -82,6 +82,8 @@ export interface PipelineContext {
   readonly approved?: boolean;
   /** The last check of an approved call, when it needs one. Only a batch that is `approved` uses it. */
   beforeRunOf?(call: ToolCall): BeforeRun | undefined;
+  /** Whether this call may use this tool. A call that may not gets the unknown-tool error. Without it, every call may. */
+  offers?(call: ToolCall, tool: AnyTool): boolean;
 }
 
 /**
@@ -357,8 +359,9 @@ async function prepareCall(
 ): Promise<Prepared> {
   if (early !== undefined) return { kind: "done", call, result: early };
   const tool = byName.get(call.name);
-  if (tool === undefined) {
-    const availableTools = [...byName.keys()];
+  if (tool === undefined || ctx.offers?.(call, tool) === false) {
+    const offered = [...byName.values()].filter((candidate) => ctx.offers?.(call, candidate) !== false);
+    const availableTools = offered.map((candidate) => candidate.name);
     const failure: ToolFailure = {
       kind: "unknown_tool",
       tool: call.name,

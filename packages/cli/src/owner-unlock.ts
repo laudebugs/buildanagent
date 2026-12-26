@@ -11,11 +11,25 @@ import {
   inProcessTransport,
   RpcFailure,
 } from "@buildanagent/harness/server";
-import type { ClientCommand, ClientMessage, Id, RpcError, ServerMessage, UnlockResult } from "@buildanagent/protocol";
+import {
+  type ClientCommand,
+  type ClientMessage,
+  ErrorCodes,
+  type Id,
+  type RpcError,
+  type ServerMessage,
+  type UnlockResult,
+} from "@buildanagent/protocol";
 import { USER_ID } from "./host.js";
 
 type UnlockCommand = Extract<ClientCommand, { method: "approval/unlock" }>;
 type UnlockAnswer = { readonly result: UnlockResult } | { readonly error: RpcError };
+
+/** What the client reads when the owner's connection closed before it answered an unlock. */
+const NO_ANSWER: RpcError = {
+  code: ErrorCodes.InternalError,
+  message: "the unlock got no answer, so the tool may still be locked",
+};
 
 /**
  * `dispatcher`, for clients that may unlock a tool in the sessions they created or opened. Any other session's unlock
@@ -44,7 +58,7 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
           },
         },
       );
-      const owner = inProcessTransport(dispatcher, { identity: { userId: USER_ID } });
+      const owner = ownerClient(dispatcher);
       const unlockAsOwner = ownerUnlock(owner);
 
       /** The owner's answer in place of the refusal its stand-in got, or `message` itself. */
@@ -55,16 +69,40 @@ export function withOwnerUnlock(dispatcher: Dispatcher): Dispatcher {
         return { jsonrpc: "2.0", id: swap.id, ...swap.answer };
       }
 
+      const isOwners = (message: ClientMessage): message is UnlockCommand =>
+        isUnlock(message) && opened.has(message.params?.session);
+
+      /**
+       * Sends the unlock as the owner, and returns the message that goes to the client's own connection in its place.
+       * That connection refuses it, and the refusal is swapped for the owner's answer. The answer so goes out in the
+       * connection's order and counts against its limits.
+       */
+      async function standInFor(unlock: UnlockCommand): Promise<ClientMessage> {
+        const answer = await unlockAsOwner(unlock.params);
+        const id = crypto.randomUUID();
+        answers.set(id, { id: unlock.id, answer });
+        return { ...unlock, id };
+      }
+
+      /** While an unlock is on its way: settles once the client's connection has it and every message held behind it. */
+      let handedOn: Promise<void> | undefined;
+
       return {
-        async receive(message) {
-          if (!isUnlock(message) || !opened.has(message.params?.session)) return client.receive(message);
-          const answer = await unlockAsOwner(message.params);
-          if (answer === undefined) return;
-          // The client's own connection refuses this stand-in, and the refusal is swapped for the owner's answer. The
-          // answer so goes out in the connection's order and counts against its limits.
-          const id = crypto.randomUUID();
-          answers.set(id, { id: message.id, answer });
-          await client.receive({ ...message, id });
+        receive(message) {
+          // The harness may be waiting for an answer, so only commands and notifications keep behind an unlock.
+          if (!("method" in message)) return client.receive(message);
+          if (handedOn === undefined && !isOwners(message)) return client.receive(message);
+          let received: Promise<void> | undefined;
+          const handing = (handedOn ?? Promise.resolve()).then(async () => {
+            const next = isOwners(message) ? await standInFor(message) : message;
+            // Not awaited here: the next message waits until this one is handed on, not until it is answered.
+            received = client.receive(next);
+          });
+          handedOn = handing;
+          return handing.then(() => {
+            if (handedOn === handing) handedOn = undefined;
+            return received;
+          });
         },
         // Closing the client's connection closes the owner's too.
         close: () => client.close(),
@@ -85,7 +123,19 @@ function openedSession(response: Exclude<ServerMessage, { method: string }>): st
   return typeof result?.session === "string" && "head" in result ? result.session : undefined;
 }
 
-/** Sends unlocks over the owner's connection. Each resolves with the answer, or `undefined` once `owner` is closed. */
+/** The owner's connection. When the server closes it, its waiting requests fail, so nothing waits behind them for good. */
+function ownerClient(dispatcher: Dispatcher): InProcessClient {
+  const owner: InProcessClient = inProcessTransport(
+    {
+      connect: (send, options) => dispatcher.connect(send, { ...options, onClose: () => owner.close() }),
+      close: () => dispatcher.close(),
+    },
+    { identity: { userId: USER_ID } },
+  );
+  return owner;
+}
+
+/** Sends unlocks over the owner's connection. Each resolves with an answer, an error once `owner` is closed. */
 function ownerUnlock(owner: InProcessClient) {
   /** Each session the owner's connection has opened or is opening, which it must do before it unlocks there. */
   const openings = new Map<string, Promise<unknown>>();
@@ -100,12 +150,12 @@ function ownerUnlock(owner: InProcessClient) {
     return opening;
   }
 
-  return async (params: UnlockCommand["params"]): Promise<UnlockAnswer | undefined> => {
+  return async (params: UnlockCommand["params"]): Promise<UnlockAnswer> => {
     try {
       await open(params.session);
       return { result: await owner.request("approval/unlock", params) };
     } catch (error) {
-      return error instanceof RpcFailure ? { error: error.rpc } : undefined;
+      return { error: error instanceof RpcFailure ? error.rpc : NO_ANSWER };
     }
   };
 }

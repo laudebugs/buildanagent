@@ -95,6 +95,9 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
 | `approval/unlock` over `rpc`, without and with `--allow-unlock` | Refused with `UnlockRefused`; unlocked, and logged under `local` |
 | `approval/unlock` over `rpc --allow-unlock` for a session the client never opened | Refused with `UnlockRefused` |
+| A command sent right behind an unlock over `rpc --allow-unlock` | It runs after the unlock |
+| The card of an approved call to a deferred tool changes | The person is asked with the new card |
+| A sticky answer whose own call got a result without running | It covers no later call |
 | One "no" to three identical calls in the CLI | One denial |
 | One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
@@ -212,6 +215,7 @@ Everything the owner decided is built.
 56. The hook behind decision 53 is a `confirm` function on a gate's `allow`, run right before that one call. It may only ask a person.
 57. When `confirm` asks, the other gates are not asked again. With several, they run in order and the first ask wins. A step with such a call runs its calls one at a time, and the log keeps the allowance's entry before the new request.
 58. Under `blockingApprovals()`, the message for a changed card says that the agent can call again to ask for a new approval. Other failed checks keep their text.
+59. When a gate's `confirm` throws, the call is denied, even under `onFailure: "continue"`.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 

@@ -9,9 +9,11 @@
  */
 
 import type { PermissionDecisionEntry, SessionEntry } from "@buildanagent/protocol";
-import { canonicalInputHash, type SignedPendingRequest } from "@buildanagent/sdk";
+import { canonicalInputHash, type SignedPendingRequest, type ToolFailure } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import type { ApprovalReuse, ToolRegistry } from "../tools/types.js";
+import { PURGED_TEXT } from "./purge.js";
+import { isInterruptedResult } from "./resume.js";
 
 /** The command prefixes no sticky allowance may cover: each runs whatever text follows it. */
 export const INTERPRETER_PREFIXES: readonly (readonly string[])[] = [
@@ -245,13 +247,63 @@ function covers(
   return matchesInput(entry.allowance, hash, command);
 }
 
-const isDenial = (details: unknown): boolean =>
-  typeof details === "object" && details !== null && (details as { decision?: unknown }).decision === "deny";
+/** Whether a call that got each kind of failure had run: only a tool that threw did. */
+const RAN_BEFORE_FAILURE: Readonly<Record<ToolFailure["kind"], boolean>> = {
+  unknown_tool: false,
+  invalid_input: false,
+  truncated: false,
+  not_run: false,
+  execution_error: true,
+};
+
+/** Whether a result's `details` are ones the SDK gives a call that it stopped before the tool ran. */
+function marksNotRun(details: unknown): boolean {
+  if (typeof details !== "object" || details === null) return false;
+  const { decision, hook, failure } = details as {
+    decision?: unknown;
+    hook?: unknown;
+    failure?: { kind?: ToolFailure["kind"] } | null;
+  };
+  // A gate that denied the call, or asked and got no approval, leaves its decision; one that threw leaves its name.
+  if (decision === "deny" || decision === "ask" || hook === "beforeToolCall") return true;
+  return failure?.kind !== undefined && RAN_BEFORE_FAILURE[failure.kind] === false;
+}
+
+/**
+ * Whether a result shows that its call ran. A code call that never ran has a result of the harness's own. A call that
+ * a crash cut off may not have run, and a purged result has lost the `details` that would tell, so neither shows it.
+ */
+function showsRun(result: Extract<SessionEntry, { type: "tool_result" }>): boolean {
+  const [first] = result.content;
+  const purged = first?.type === "text" && first.text === PURGED_TEXT;
+  return result.origin === "tool" && !purged && !isInterruptedResult(result) && !marksNotRun(result.details);
+}
+
+/** What an entry written after an approval says: `true` when the approved call ran, `false` when it didn't, or nothing. */
+function ranBy(entry: SessionEntry, requestId: string, callId: string): boolean | undefined {
+  switch (entry.type) {
+    case "approval_resolved":
+      // A second answer to the same request means that the first one was refused with the request left waiting.
+      return entry.resolution.requestId === requestId ? false : undefined;
+    case "approval_requested":
+      return entry.request.callId === callId ? entry.request.kind === "clarification" : undefined;
+    case "permission_decision":
+      // Current policy may deny a call that a person approved, or fail to decide it, which denies it too.
+      return entry.callId === callId && entry.decision === "deny" ? false : undefined;
+    case "shadow_call":
+      // Shadow mode records the call in place of running it.
+      return entry.callId === callId ? false : undefined;
+    case "tool_result":
+      return entry.callId === callId ? showsRun(entry) : undefined;
+    default:
+      return undefined;
+  }
+}
 
 /**
  * Whether the approval at `path[index]` let its call run. The answer is written before the resume checks it, so an
  * approval that was refused is in the log too, and must not leave an allowance. The call's next entry tells them apart:
- * a refused call asks again, and one that ran has a result of its own, or a question from its tool.
+ * a refused call asks again, and one that ran has a result that shows it, or a question from its tool.
  */
 function letItsCallRun(path: readonly SessionEntry[], index: number): boolean {
   const answered = path[index];
@@ -261,21 +313,15 @@ function letItsCallRun(path: readonly SessionEntry[], index: number): boolean {
   if (asked?.type !== "approval_requested") return false;
   const { callId } = asked.request;
   for (const entry of path.slice(index + 1)) {
-    // A second answer to the same request means that the first one was refused with the request left waiting.
-    if (entry.type === "approval_resolved" && entry.resolution.requestId === requestId) return false;
-    if (entry.type === "approval_requested" && entry.request.callId === callId) {
-      return entry.request.kind === "clarification";
-    }
-    // Current policy may deny a call that a person approved, or fail to decide it, which denies it too.
-    if (entry.type === "permission_decision" && entry.callId === callId && entry.decision === "deny") return false;
-    if (entry.type === "tool_result" && entry.callId === callId) return !isDenial(entry.details);
+    const ran = ranBy(entry, requestId, callId);
+    if (ran !== undefined) return ran;
   }
   return false;
 }
 
 /**
- * The id of the sticky `approval_resolved` entry that covers this call, if one does. An allowance counts once its own
- * call was let run, and only while the call's card is the one the person saw; when the card can't be built nothing
+ * The id of the sticky `approval_resolved` entry that covers this call, if one does. An allowance counts once the log
+ * shows that its own call ran, and only while the call's card is the one the person saw; when the card can't be built nothing
  * covers the call, so it asks, and asking denies a call whose card fails. A `run` allowance counts from the latest turn
  * that started a run, so its resumes share it; a `session` allowance counts from the start of this session's own file,
  * so a fork never inherits its parent's. An allowance given under another policy version is ignored, because the policy

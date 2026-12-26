@@ -80,6 +80,24 @@ async function connected(steps: Steps = []) {
   return { host, connection, client, owner, seen, send, answersTo, closes: () => closes };
 }
 
+/** A dispatcher that answers each command at once, except `approval/list`, which waits for `release()`. */
+function slowLists() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const connect = (send: (message: ServerMessage) => void | PromiseLike<void>): Connection => ({
+    async receive(message) {
+      if (!("method" in message) || !("id" in message)) return;
+      if (message.method === "approval/list") await released;
+      const session = (message.params as { session?: string } | undefined)?.session;
+      await send({ jsonrpc: "2.0", id: message.id, result: { session, head: null } } as unknown as ServerMessage);
+    },
+    close: () => {},
+  });
+  return { dispatcher: { connect, close: async () => {} } satisfies Dispatcher, release: () => release() };
+}
+
 const unlock = (session: string, extra: object = {}) => ({ session, caseId: "refund", ...extra });
 const methodsOf = (link: Link) => link.received.map((message) => ("method" in message ? message.method : "an answer"));
 
@@ -207,6 +225,79 @@ describe("withOwnerUnlock()", () => {
       setup.connection.close();
       assert.equal(setup.closes(), 1);
     }
+  });
+
+  test("keeps commands and notifications sent right behind an unlock behind it, in order", async () => {
+    const { client, connection, send, answersTo, seen } = await connected([reply("Hi.")]);
+    await send(1, "session/create", { session: "s1", cwd: "/work" });
+    const cancel = { jsonrpc: "2.0", method: "$/cancelRequest", params: { id: 99 } } as const;
+    await Promise.all([
+      send(2, "approval/unlock", unlock("s1")),
+      connection.receive(cancel),
+      send(3, "approval/unlock", unlock("s1")),
+      send(4, "turn/start", { session: "s1", input: [{ type: "text", text: "Hello" }] }),
+    ]);
+    assert.deepEqual(answersTo(2), [{ jsonrpc: "2.0", id: 2, result: { unlocked: "refund" } }]);
+    assert.deepEqual(answersTo(3), [{ jsonrpc: "2.0", id: 3, result: { unlocked: "refund" } }]);
+    assert.equal((answersTo(4)[0]?.result as { accepted?: boolean } | undefined)?.accepted, true);
+    assert.deepEqual(methodsOf(client).slice(1), [
+      "approval/unlock",
+      "$/cancelRequest",
+      "approval/unlock",
+      "turn/start",
+    ]);
+    await until(() => seen.some((message) => "method" in message && message.method === "turn/settled"), "the turn");
+    const sent = client.received.length;
+    const later = send(5, "approval/list", { session: "s1" });
+    assert.equal(client.received.length, sent + 1, "with no unlock on its way, a command goes on at once");
+    await later;
+  });
+
+  test("passes the client's answers on at once while an unlock is on its way", async () => {
+    const { client, connection, send } = await connected();
+    await send(1, "session/create", { session: "s1", cwd: "/work" });
+    const unlocking = send(2, "approval/unlock", unlock("s1"));
+    const listing = send(3, "approval/list", { session: "s1" });
+    void connection.receive({ jsonrpc: "2.0", id: "x", result: { resolutions: [] } } as ClientMessage);
+    assert.deepEqual(methodsOf(client), ["session/create", "an answer"]);
+    await Promise.all([unlocking, listing]);
+    assert.deepEqual(methodsOf(client), ["session/create", "an answer", "approval/unlock", "approval/list"]);
+  });
+
+  test("a command behind an unlock is not held until an earlier held command is answered", async () => {
+    const { dispatcher, release } = slowLists();
+    const seen: ServerMessage[] = [];
+    const connection = withOwnerUnlock(dispatcher).connect((message) => void seen.push(message));
+    const send = (id: number, method: string, params: unknown) =>
+      connection.receive({ jsonrpc: "2.0", id, method, params } as ClientMessage);
+    await send(1, "session/create", { session: "s1", cwd: "/work" });
+    const unlocking = send(2, "approval/unlock", unlock("s1"));
+    const listing = send(3, "approval/list", {});
+    await Promise.all([unlocking, send(4, "session/create", { session: "s2", cwd: "/work" })]);
+    release();
+    await listing;
+  });
+
+  test("answers an unlock and lets the commands behind it go when the owner's connection closes", async () => {
+    const { client, owner, send, answersTo } = await connected();
+    await send(1, "session/create", { session: "s1", cwd: "/work" });
+    const sent = [send(2, "approval/unlock", unlock("s1")), send(3, "approval/list", { session: "s1" })];
+    owner.connection.close();
+    await Promise.all(sent);
+    assert.equal(answersTo(2)[0]?.error?.code, ErrorCodes.InternalError);
+    assert.ok(answersTo(3)[0]?.result !== undefined);
+    assert.equal(client.open, true);
+    await send(4, "approval/unlock", unlock("s1"));
+    assert.equal(answersTo(4)[0]?.error?.code, ErrorCodes.InternalError, "a later unlock is answered too");
+  });
+
+  test("settles the commands behind an unlock that a close interrupts", async () => {
+    const { connection, send, seen } = await connected();
+    await send(1, "session/create", { session: "s1", cwd: "/work" });
+    const sent = [send(2, "approval/unlock", unlock("s1")), send(3, "approval/list", { session: "s1" })];
+    connection.close();
+    await Promise.all(sent);
+    assert.equal(seen.length, 1);
   });
 
   test("settles an unlock that a close interrupts, and sends nothing after it", async () => {

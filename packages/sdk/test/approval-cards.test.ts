@@ -22,6 +22,7 @@ import {
   type Interceptors,
   type RunResult,
   run,
+  type ToolFailure,
 } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import {
@@ -285,6 +286,39 @@ describe("an approval", () => {
     assert.equal(result.context.pendingCards?.[request?.id as string]?.amount, "4999.00");
     assert.deepEqual(toolTexts(result.messages), { c1: "set_price done", c3: "notify done" });
     assert.equal(events.filter((event) => event.type === "tool_call_start" && event.callId === "c2").length, 1);
+  });
+
+  test("for a tool the model is sent only by name asks again once its card has changed, and an unchecked one does not", async () => {
+    const { build, shop } = refundCards();
+    const cards: ApprovalCardBuilder = (call) => (call.callId === "c1" ? build(call) : undefined);
+    const refund = recordingTool("refund");
+    const tools = [recordingTool("lookup").tool, { ...refund.tool, exposure: "deferred" as const }];
+    const interceptors: Interceptors = {
+      beforeModelCall: () => ({ activeTools: ["lookup", "refund"] }),
+      beforeToolCall: () => ({ decision: "ask" }),
+    };
+    const { model } = scripted([calls(["refund", { order: 1 }, "c1"], ["refund", { order: 2 }, "c2"]), text("Done.")]);
+    const shared = { model, tools, interceptors, signer: processSigner(), approvalCard: cards };
+    const paused = await drive(run({ ...shared, system: "s", input: "i", ...determinism() }));
+    const { context } = awaiting(paused.result);
+    const [first, second] = context.pending ?? [];
+    assert.ok(first !== undefined && second !== undefined);
+    // The second request no longer verifies, so nothing shows that the run ever sent the model this tool.
+    const edited: Context = { ...context, pending: [first, { ...second, signature: first.signature }] };
+    const resolutions = [first, second].map(({ id }) => ({ requestId: id, decision: "allow" as const }));
+    shop.amount = "499.99";
+    const { idGenerator: _ids, ...clock } = determinism();
+    const { result, events } = await drive(continueRun(edited, { ...shared, ...clock, resolutions }));
+    assert.deepEqual(refund.inputs, []);
+    assert.deepEqual(
+      awaiting(result).pending.map(({ id, callId }) => [callId, result.context.pendingCards?.[id]?.amount]),
+      [["c1", "499.99"]],
+    );
+    const ended = events.flatMap((event) => (event.type === "tool_call_end" ? [event] : []));
+    assert.deepEqual(
+      ended.map(({ callId, result: { details } }) => [callId, (details as { failure: ToolFailure }).failure]),
+      [["c2", { kind: "unknown_tool", tool: "refund", callId: "c2", input: { order: 2 }, availableTools: ["lookup"] }]],
+    );
   });
 
   test("shows and stores the builder's own frozen card, never the object the function returned", async () => {
