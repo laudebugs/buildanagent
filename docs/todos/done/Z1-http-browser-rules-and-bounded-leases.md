@@ -182,7 +182,7 @@ pnpm test
 6. The URLs, method and partition come only from a function the app supplies for each tool, which can mark the tool as not using the web. Without a readable value, leases and `allow[]` don't match, and `deny[]` and `ask[]` rules that name the value apply.
 7. An exact host matches itself alone. `*.zara.com` matches `zara.com` and its subdomains at any depth.
 8. A lease or `allow[]` rule covers `http` and `https` on their default ports, and other ports only when written out. `deny[]` and `ask[]` cover every port.
-9. A `*` in a URL pattern matches any text, slashes included, and cannot stand in the scheme or host.
+9. A `*` in a URL pattern matches any text, slashes included. It cannot stand in the scheme, and in the host only as a leading `*.`, as in `hosts`. The owner first ruled it out of the host altogether and allowed the leading `*.` on 2026-12-26.
 10. `denyTools` blocks a tool only on the hosts the lease covers.
 11. The daily count is taken when a call is approved, and kept even if the call then fails. Shadow mode takes none. It is given back in the case that decision 22 adds, when a lease is revoked or expires after the count, and when a store fails before the decision is made.
 12. Counts and revocations live in one `LeaseStore`: in memory for tests, and in local files that several processes share. Both pass one conformance suite.
