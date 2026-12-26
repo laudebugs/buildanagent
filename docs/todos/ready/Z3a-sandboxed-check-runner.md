@@ -28,8 +28,8 @@ Run a check, a small program that judges one call, in a separate Node process wi
 **What the owner decided on 2026-12-26:**
 
 - The wall is Node's `--permission` flags, plus a small guard that switches off the network and database modules before the check loads. The docs say to run only checks you trust.
-- The app supplies the facts a check judges. This runner passes them on and never fetches any.
-- Only a timeout means "can't decide". A crash, bad output or a folder that changed since startup means the check is broken, and `Z3b` refuses the call. The docs say that a change made before startup goes unnoticed.
+- The app supplies the facts a check judges. A check receives the call (its tool and input) and the app's evidence, and no user or session id.
+- Of a check's failures, only a timeout counts as `CANNOT_ASSESS`; a check may also return that verdict itself. A crash, bad output or a folder that changed since startup means the check is broken, and `Z3b` refuses the call. The docs say that a change made before startup goes unnoticed.
 
 ## Scope
 
@@ -59,7 +59,6 @@ Run a check, a small program that judges one call, in a separate Node process wi
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
 - [ ] Write the escape checks first, and see them succeed without the guard.
 - [ ] Write the guard and the runner, and make the escape checks fail.
 - [ ] Confirm that the built `dist/` guard loads, because the child process reads that file and not the source.
@@ -72,6 +71,8 @@ Run a check, a small program that judges one call, in a separate Node process wi
 | A check reads a file outside its folder, writes a file, or starts a process or a worker | The operation fails with `ERR_ACCESS_DENIED` |
 | A check imports a network module, `node:dns` or `node:sqlite`, in each of the ways above | The import is refused |
 | A check calls `fetch()` | It is undefined |
+| A check looks for the user or the session in its input | It finds only the call's tool and input and the app's evidence |
+| A check returns `CANNOT_ASSESS` itself | The result is that verdict, with its reason |
 | A check that catches such an error and returns a verdict | The verdict counts, because the check did not get out |
 | A check runs longer than 5 seconds | The process is killed and the result is `CANNOT_ASSESS`, with the timeout as the reason |
 | A check throws, exits early, or returns something other than the three verdicts | The result says the check is broken |
@@ -112,11 +113,15 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+No question for the owner is open.
 
-- **Before the start: what does a check look like to its author?** Recommendation: a module that exports `check(input)`, where `input` is `{ call: { tool, input }, evidence }`, and that returns `{ verdict, reason, span? }`. `span` is a quotation from the evidence. The alternative passes the evidence alone, which keeps out what the model wrote and also keeps out the quantity it asked for.
-- **May a check send signals to other processes?** On Node 22.18, 24.19 and 25.2, a check under the flags and a test guard still reached the app's process with `process.kill(process.ppid, 0)`. A: switch `process.kill` off in the guard. B: document the limit. Recommendation: A, since it is one more line in the same guard.
-- **Which size limits?** Recommendation: 1 MiB of input and 64 KiB of output; more counts as a broken check.
+**Proposed defaults, which the owner has not decided:**
+
+- A check is a module that exports `check({ call: { tool, input }, evidence })` and returns `{ verdict, reason, span? }`. `span` is a quotation from the evidence.
+- The guard also switches off `process.kill`. Under the flags and a test guard, a check still reached the app's process with `process.kill(process.ppid, 0)`.
+- A check gets at most 1 MiB of input and returns at most 64 KiB. More counts as a broken check.
+
+Names that neither a question nor a source above covers are proposals.
 
 A test of such a guard on 2026-12-26 refused every module above on Node 22.18.0, 24.19.0 and 25.2.1. The harness needs Node 22.19 or later, which was not tested. A check can change between the fingerprint and the start of the process, so the folder belongs where the agent can't write.
 

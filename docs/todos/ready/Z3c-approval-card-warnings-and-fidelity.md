@@ -22,6 +22,8 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 
 - `packages/agent-safety/src/card-hygiene.ts` (from `Z2`): the closed list of card fields, the character check and the card's hash.
 - `packages/sdk/src/vendor/agent-safety/`: a copy that a test keeps equal, so both change together.
+- `approvalCardHash()` in that file hashes the fields a card has, as canonical JSON. A field that is left out changes no hash, and a list keeps its order.
+- `packages/cli/src/ask.ts`: the CLI's question. It prints no card today.
 - `Z2`, decision 21: an error in the app's `approvalCard` function already denies the call, so the helper can run there.
 
 **What the owner decided on 2026-12-26:**
@@ -35,12 +37,15 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 
 - Add an optional `warnings` list to the card, checked like every other text on it and covered by `cardHash`.
 - Add a helper that compares a card with the source: every warning is present, and the amount and the currency match as a number and a code.
-- Show the warnings wherever the CLI and the protocol carry a card.
+- Leave out the field when a card has no warnings, so its hash stays as it is. The same warnings in another order are another card. Both follow from how the hash is made.
+- Hold each warning to 200 characters, as every text field (`Z2`, decision 49).
+- Carry the warnings in the protocol's schemas, and print them in the CLI's question.
 
 **Out of scope** (name the todo that covers it):
 
 - Finding the warnings on a page. The app reads them from its source.
 - Judging whether a price is fair (`Z3a`, `Z3b`).
+- Units and quantities: the card has no field for them. An app can judge them with a check.
 
 ## Target files
 
@@ -48,13 +53,13 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 | --- | --- |
 | `packages/agent-safety/src/card-hygiene.ts` and its copy in `packages/sdk/src/vendor/` | The `warnings` field and its hash |
 | `packages/agent-safety/src/card-fidelity.ts` | (new) The comparison with the source |
-| `packages/protocol/scripts/`, `packages/protocol/schema/`, `packages/harness/src/server/protocol.schema.json` | The new field in both schemas |
-| `packages/cli/src/` | Print the warnings with the card |
-| `packages/agent-safety/test/`, `packages/harness/test/session/approval-cards.test.ts` | Tests |
+| `packages/protocol/scripts/session-entry-schema.ts`, `packages/protocol/schema/session-entry.schema.json`, `packages/protocol/schema/protocol.schema.json` | The new field in both schemas |
+| `packages/harness/src/server/protocol.schema.json` | Copy of the protocol's schema |
+| `packages/cli/src/ask.ts`, `packages/cli/src/render.ts` | Print the warnings before the question |
+| `packages/agent-safety/test/card-hygiene.test.ts`, `packages/agent-safety/test/card-fidelity.test.ts` (new), `packages/harness/test/session/approval-cards.test.ts` | Tests |
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
 - [ ] Add the field, with a test that a stored card without warnings keeps its hash.
 - [ ] Add the comparison helper.
 - [ ] Regenerate the schemas and print the warnings in the CLI.
@@ -102,11 +107,15 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+No question for the owner is open.
 
-- **Before the start: how do old cards keep their hash?** A: a card without warnings hashes as today, and one with warnings uses a new tag. B: every card gets the new tag, so requests waiting during an upgrade fail. Recommendation: A.
-- **Before the start: does a different order of the same warnings count as a different card?** Recommendation: yes, since the person approved what was shown, and the app can sort them.
-- **Which limits?** Recommendation: at most 10 warnings, each held to the 200 characters of the other fields.
+**Proposed defaults, which the owner has not decided:**
+
+- A card holds at most 10 warnings.
+
+Names that neither a question nor a source above covers are proposals.
+
+An older version refuses a card with the new field, because it knows only its own list of fields. Say so in the changeset.
 
 ## Definition of done
 

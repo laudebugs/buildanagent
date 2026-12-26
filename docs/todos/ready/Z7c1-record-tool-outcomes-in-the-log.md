@@ -20,7 +20,9 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 ## Context
 
-- `packages/harness/src/session/runner.ts`: `#toolResult()` writes the entry and leaves the outcome out, although `result.outcome` is at hand.
+- `packages/harness/src/session/runner.ts`: `#toolResult()` writes the entry and leaves the outcome out. `result.outcome` is there when the tool returned one.
+- `packages/sdk/src/tools/pipeline.ts`: when a tool throws, `execute()` returns `details.failure.kind: "execution_error"` and no outcome.
+- `packages/harness/src/session/code-call.ts`: `thrownResult()` keeps the outcome of a thrown write only in `details`.
 - `packages/agent-safety/src/outcome.ts`: five kinds of outcome: `applied`, `not_applied`, `compensated`, `partial` and `unknown`.
 - `packages/harness/src/session/purge.ts`: a purge replaces a result's content and drops its `details`, and keeps the entry's other fields.
 
@@ -46,15 +48,17 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 | File | Change |
 | --- | --- |
-| `packages/protocol/src/entries.ts`, `scripts/session-entry-schema.ts`, `schema/` | The optional field |
-| `packages/harness/src/session/runner.ts`, `code-call-result.ts`, `resume.ts` | Fill it in |
-| `packages/harness/test/session/`, `packages/protocol/test/` | Tests |
+| `packages/protocol/src/entries.ts`, `scripts/session-entry-schema.ts`, `schema/session-entry.schema.json` | The optional field |
+| `packages/harness/src/server/protocol.schema.json` | Copy of the protocol's schema, if it changes |
+| `packages/harness/src/session/runner.ts`, `code-call.ts`, `code-call-result.ts`, `resume.ts` | Fill it in |
+| `packages/harness/test/session/outcomes.test.ts` (new), `packages/protocol/test/schema.test.ts` | Tests |
 
 ## Steps
 
 - [ ] Get the owner's answers to the questions marked **before the start** below.
 - [ ] Add the field and regenerate the schemas.
 - [ ] Fill it in the three places.
+- [ ] In a model's turn, record `unknown` when a tool with a write effect ends in `execution_error`, and nothing when it never ran (`invalid_input`, `not_run`, a denial).
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
@@ -64,7 +68,9 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 | A tool returns an outcome | The entry holds it |
 | A tool returns only text | The entry has no outcome |
 | A page's text imitates an outcome | The entry has no outcome |
-| A write tool throws | The outcome is unknown |
+| A write tool throws, in a turn or in a code call | The outcome is unknown |
+| A write that never started, for example with invalid input | No outcome |
+| A read-only tool throws | No outcome |
 | The process dies during a write | The repaired entry says unknown |
 | A denied call | No outcome; the denial is in `permission_decision` |
 | A log written before this change | It still loads |
@@ -77,7 +83,7 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 ## Tests
 
-At least 8 cases, one for each row.
+At least 10 cases, one for each row.
 
 ## Verification
 
@@ -98,9 +104,11 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+The owner decides each question below.
 
 - **Before the start: which values does the log hold?** A: the five existing kinds. Readers then treat `applied` as done, `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. B: the three words alone, which lose that a write was undone. Recommendation: A, with the kind alone and none of its text.
+
+Names that neither a question nor a source above covers are proposals.
 
 ## Definition of done
 

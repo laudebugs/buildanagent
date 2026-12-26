@@ -1,4 +1,4 @@
-# Z7b2: Write a receipt for a session's outside actions
+# Z7b2: Write receipts for what a session did
 
 | Field | Value |
 | --- | --- |
@@ -16,7 +16,7 @@
 
 ## Goal
 
-Give the owner a record of what the agent did outside, which stays readable when the log is gone. After a turn that changed something, the harness builds a receipt from the session, blanks out known secrets, signs it and hands it to a store that the app supplies.
+Give the owner a record of what the agent did outside, which stays readable when the log is gone. The harness builds a receipt from the session, for the turns that `Z7b1` settles, blanks out known secrets, signs it and hands it to a store that the app supplies.
 
 ## Context
 
@@ -65,13 +65,15 @@ Give the owner a record of what the agent did outside, which stays readable when
 
 | Input | Expected |
 | --- | --- |
-| A turn that only read | No receipt |
+| A turn that only read, with nothing refused | No receipt |
 | A purchase that a person approved | Seven steps, with the card and who approved it |
 | A purchase under a lease | The approval step names the lease |
 | A purchase whose outcome is unknown | A receipt whose effect step says unknown |
 | A turn pauses for approval and resumes in another process | One receipt, with the checks of the last decision |
 | A known secret in a tool's result | Blanked out, and the receipt verifies |
 | The session is purged | The receipt still verifies and still holds the text |
+| The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say they were lost |
+| The app's store fails | As the owner chooses below |
 
 ## Acceptance criteria
 
@@ -102,11 +104,17 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+The owner decides each question below.
 
-- **Before the start: when is a receipt written?** Recommendation: one for each turn that changed something outside or may have, with every such action in it. The alternative, one for each action, repeats the goal and the reply.
-- **Before the start: what if the store fails?** The action has already happened. Recommendation: the turn still succeeds, the app hears of the error, and the receipt can be built again from the log. The alternative fails the turn, which would hide a purchase that was made.
-- **What does the evidence step hold when no check ran?** Recommendation: it says that none was used, and quotes no page text.
+- **Before the start: what if the app's store fails?** The action has already happened. A: the turn still succeeds, and the app hears of the error and receives the finished receipt, so it can store it later. B: the turn fails, which would hide a purchase that was made. Recommendation: A.
+
+**Proposed defaults, which the owner has not decided:**
+
+- When the process dies after an action and before its receipt, the next turn writes one whose evidence and check steps say that they were lost.
+
+Names that neither a question nor a source above covers are proposals.
+
+`Z7b1` settles what a receipt covers. The receipt can't be built again from the log, which holds no evidence and no reason of a check.
 
 ## Definition of done
 

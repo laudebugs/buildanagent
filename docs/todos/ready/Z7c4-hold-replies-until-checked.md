@@ -1,18 +1,18 @@
-# Z7c3: Let an app hold a reply until it matches the log
+# Z7c4: Let an app hold a reply until it matches the log
 
 | Field | Value |
 | --- | --- |
-| ID | `Z7c3` |
+| ID | `Z7c4` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-3-live-say-do-truthfulness-and-tamper-evident-receipts) |
-| Depends on | Z7c2 |
+| Depends on | Z7c3 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
-| Branch | `todo/Z7c3-hold-replies-until-checked` |
+| Branch | `todo/Z7c4-hold-replies-until-checked` |
 | PR title | `feat(harness): add a setting that holds replies until they are checked` |
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z7c2` compares a reply with the log and sends corrections. Holding a reply changes streaming and calls the model again, so it is a pull request of its own.
+**Dependency note:** `Z7c3` compares each reply with the log and sends corrections. Holding a reply changes streaming and calls the model again, so it is a pull request of its own.
 
 ## Goal
 
@@ -48,7 +48,8 @@ Give an app the stricter choice: no reply appears before it was compared with th
 | File | Change |
 | --- | --- |
 | `packages/harness/src/session/runner.ts`, `harness.ts` | The setting, the hold and the rewrite |
-| `packages/harness/src/server/` | Hold text for remote clients too |
+| `packages/harness/src/server/dispatcher.ts` | Hold text for remote clients too |
+| `packages/protocol/src/entries.ts`, `scripts/session-entry-schema.ts`, `schema/session-entry.schema.json` | The mark of a reply that was not shown, if the owner chooses option A below |
 | `packages/harness/test/session/say-do-hold.test.ts` | (new) Tests |
 
 ## Steps
@@ -98,17 +99,22 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+The owner decides each question below.
 
-- **Before the start: what does the log keep of a held reply?** Recommendation: the false reply, marked as not shown, because it is what the agent said and `Z8` counts it.
-- **Who writes the notice?** Recommendation: a fixed English text that the app can replace, followed by the list of what really happened.
+- **Before the start: what does the log keep of a held reply that was never shown?** A: the reply, marked as not shown, because it is what the agent said and `Z8` counts it. B: only what the person saw, so nobody can later find out what was held back. Recommendation: A.
+
+**Proposed defaults, which the owner has not decided:**
+
+- The notice is a fixed English text that the app can replace, followed by the list of what really happened.
+
+Names that neither a question nor a source above covers are proposals.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7c3`)
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7c4`)
 - [ ] Follows the applicable guidelines
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7c3`) in the last work commit and added an **Implementation Record**
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7c4`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

@@ -78,7 +78,7 @@ export interface BrowserShellAdapter {
 }
 ```
 
-The shell sets `obstacle` when a person must act, such as at a login or a CAPTCHA. Without the field the broker could not tell a login wall from any other page. Todo `Z4b1` settles its values.
+The shell sets `obstacle` when a person must act, such as at a login or a CAPTCHA. Without the field the broker could not tell a login wall from any other page. Todo `Z4b1` lists its values.
 
 Each shell implements only transport and lifecycle glue:
 
@@ -88,4 +88,4 @@ Each shell implements only transport and lifecycle glue:
 
 ## Recommendation
 
-Adopt **Shell A (thin cross-platform C++ CEF 156 Hybrid Views shell + TypeScript/Node 24 `buildanagent`/`jaxon` broker + React/Vite UI)** as the primary desktop shell for both Harmattan and the Job Agent application. Ship the shell-agnostic broker core (`Z4b1`, `Z4b2`, `Z4c2`), prioritize the CEF 156 TypeScript adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`), and keep the Real Chrome Side Panel adapter (`Z5`) as a drop-in optional shell sharing the exact same broker contract.
+Adopt **Shell A (thin cross-platform C++ CEF 156 Hybrid Views shell + TypeScript/Node 24 `buildanagent`/`jaxon` broker + React/Vite UI)** as the primary desktop shell for both Harmattan and the Job Agent application. Ship the shell-agnostic broker core (`Z4b1`, `Z4b2`, `Z4b3`, `Z4c2`), prioritize the CEF 156 TypeScript adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`), and keep the Real Chrome Side Panel adapter (`Z5`) as a drop-in optional shell sharing the exact same broker contract.

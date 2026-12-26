@@ -5,14 +5,14 @@
 | ID | `Z5` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b2, Z4c2 |
+| Depends on | Z4b3, Z4c2 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z5-chrome-sidepanel-and-native-messaging-adapter` |
 | PR title | `feat(browser-boundary): add Chrome Side Panel and Native Messaging adapter` |
 | Size | M |
 | PR | — |
 
-**Dependency note:** `Z4` was split on 2026-12-26. The adapter must pass the whole conformance suite: `Z4b1` starts it, `Z4b2` adds passwords and handoffs, and `Z4c2` adds uploads.
+**Dependency note:** `Z4` was split on 2026-12-26. The adapter must pass the whole conformance suite: `Z4b1` starts it, `Z4b2` adds the broker, `Z4b3` adds passwords and handoffs, and `Z4c2` adds uploads.
 
 ## Goal
 
@@ -22,7 +22,7 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 
 - [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): Shell B (optional / secondary zero-bundle architecture: `chrome.sidePanel` + length-prefixed Native Messaging JSON-RPC).
 - [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): secondary zero-bundle shell alongside the primary C++ CEF 156 Hybrid Views shell (`Z6`, `Z6b`).
-- `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4b1`, `Z4b2` and `Z4c2`): `BrowserShellAdapter` contract and broker conformance suite.
+- `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4b1`, `Z4b2`, `Z4b3` and `Z4c2`): `BrowserShellAdapter` contract and broker conformance suite.
 
 ## Scope
 

@@ -33,9 +33,10 @@ Define a receipt: a signed record of what an agent did and why, in seven steps f
 **In scope:**
 
 - Seven steps in a fixed order: `goal`, `policy`, `evidence`, `check`, `approval`, `effect`, `reply`. Each holds its text and the hash of the step before it.
+- When a receipt covers several actions, the policy, evidence, check, approval and effect steps hold one item per call id.
 - One signature over the last hash and the receipt's own fields.
 - A verifier that says which step is wrong and why.
-- A step that didn't happen says so and is never left out.
+- A check of a series of receipts that reports a missing one, if receipts name the one before.
 
 **Out of scope** (name the todo that covers it):
 
@@ -66,6 +67,7 @@ Define a receipt: a signed record of what an agent did and why, in seven steps f
 | A forged signature, or an unknown key | Refused with a cause of its own |
 | A step that didn't happen | Marked as such, and the receipt verifies |
 | An unknown field | Refused |
+| Two purchases in one receipt, and the items of one call are swapped with the other's | Refused |
 | A receipt whose predecessor is missing | It verifies alone, and a check of the series reports the gap |
 
 ## Acceptance criteria
@@ -96,9 +98,13 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+The owner decides each question below.
 
-- **Before the start: does each receipt name the one before it?** Recommendation: yes, by hash, so a missing receipt in the middle shows. A missing last receipt shows only to someone who kept a copy.
+- **Before the start: what does one receipt cover, and does it name the one before it?** A: one receipt for each turn that changed something outside or may have, with every such action in it, and the hash of the receipt before, so a missing one in the middle shows. B: one for each action, which repeats the goal and the reply. Recommendation: A. A missing last receipt shows only to someone who kept a copy.
+- **Before the start: does an action that was refused or denied get a receipt?** ADR 0065 says that every refusal leaves one. A: yes, so a turn with a refusal gets a receipt even when nothing changed. B: no, the log alone records refusals, and the ADR's sentence changes. Recommendation: A, because it keeps the accepted decision.
+- **Before the start: what does a step hold that didn't happen, such as a check when no check ran?** A: the step stays and says "none". B: the step is left out, and a reader can't tell that from a removed one. Recommendation: A.
+
+Names that neither a question nor a source above covers are proposals.
 
 A receipt proves that the holder of the key wrote it and that nobody changed it since. It can't prove that the text was true.
 

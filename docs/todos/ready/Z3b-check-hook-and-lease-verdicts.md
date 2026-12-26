@@ -30,7 +30,7 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 - The app lists each check with its id, its file and the tools it covers. A call's checks run at the same time, and one run serves both the hook and the lease.
 - "Can't decide" asks for an approval that names the check and the reason. It beats a lease.
 - An app function supplies the evidence.
-- A crash, bad output or a folder changed since startup refuses the call. Only a timeout is "can't decide".
+- A crash, bad output or a folder changed since startup refuses the call. Of a check's failures, only a timeout counts as `CANNOT_ASSESS`; a check may also return it.
 
 ## Scope
 
@@ -39,6 +39,7 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 - Add a portable function that takes the list of checks, the runner and the app's evidence function, and returns a hook and a matching `checkVerdicts`.
 - Run every check that covers the call at the same time, once for each decision, and give the lease the same verdicts.
 - Refuse on any `NO` or broken check, ask when a check can't decide, and otherwise return nothing.
+- Name a check's refusal or question `check:<id>` in the decision's `rule`, which `Z8` reads.
 - Refuse at startup a list that names one id twice.
 
 **Out of scope** (name the todo that covers it):
@@ -55,7 +56,7 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 | `packages/harness/src/permissions/index.ts` | Export it |
 | `packages/harness/test/permissions/checks.test.ts` | (new) Decisions with a fake runner |
 | `packages/harness/test/session/checks-session.test.ts` | (new) Whole turns with the real runner, a lease and an approval |
-| `packages/harness/examples/` | Extend the shopping example with one check |
+| `packages/harness/examples/shopping-lease.ts` | Extend the shopping example with one check |
 
 ## Steps
 
@@ -69,7 +70,7 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 
 | Input | Expected |
 | --- | --- |
-| A check says `NO`, and a lease covers the call | The call is refused, and the decision names the check |
+| A check says `NO`, and a lease covers the call | The call is refused, and the decision's `rule` is `check:<id>` |
 | A check can't decide, and a lease covers the call | A person is asked, and the reason names the check |
 | A person approves that request | The checks run again: a `NO` refuses the call, and "can't decide" lets it run |
 | One check can't decide and another says `NO` | The call is refused |
@@ -78,7 +79,8 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 | A lease requires a check that isn't on the list, or that doesn't cover the tool | The lease doesn't approve, and the remaining rules decide |
 | A call with two checks of 200 ms each | Both run at the same time, and each once for that decision |
 | `interactive: false`, and a check can't decide | The pipeline returns the ask, as it does for an ask rule today |
-| Shadow mode | The verdict is logged and nobody is asked |
+| Shadow mode, and a check can't decide | Nobody is asked, and the log holds shadow mode's allow |
+| Shadow mode, and a check says `NO` | The log holds a deny |
 
 ## Acceptance criteria
 
@@ -89,7 +91,7 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 
 ## Tests
 
-At least 12 cases in `checks.test.ts` and 4 whole turns in `checks-session.test.ts`. A scripted model, no network.
+At least 13 cases in `checks.test.ts` and 4 whole turns in `checks-session.test.ts`. A scripted model, no network.
 
 ## Verification
 
@@ -111,11 +113,16 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+The owner decides each question below.
 
 - **Before the start: may the approval request show the text a check quotes from a page?** The card may hold no untrusted text (`Z2`). A: show the quotation beside the card, labelled as text from the page and passed through `assertSafeCardText()`; a text that fails is left out. B: show the check's id and reason only. Recommendation: A, because the person must judge what the check could not.
-- **Before the start: what is the public function called, and what does it take?** Recommendation: `createChecks({ checks: [{ id, file, tools }], run, evidence })`, which returns `{ hook, checkVerdicts }`. It keeps the hook and the lease on one list.
-- **What if a check names a tool that nobody registered?** Recommendation: refuse at startup, because a misspelled name would switch the check off without a word. The alternative accepts it, since an app may register a tool later.
+- **Before the start: what is the public function called, and what does it take?** A: `createChecks({ checks: [{ id, file, tools }], run, evidence, registry })`, which returns `{ hook, checkVerdicts }`, so the hook and the lease share one list. B: two functions, one for the hook and one for leases, which an app could give different lists. Recommendation: A.
+
+**Proposed defaults, which the owner has not decided:**
+
+- `createChecks()` refuses a check that names a tool the registry doesn't hold, because a misspelled name would switch the check off without a word. Register a tool before the checks that cover it.
+
+Names that neither a question nor a source above covers are proposals.
 
 Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` runs the checks of a lease-covered call twice.
 

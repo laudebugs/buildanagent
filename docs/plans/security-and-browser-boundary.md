@@ -1,10 +1,10 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. Its cloud stores are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the open choices in `Z3`, `Z4` and `Z7`, which were then split into 15 todos, and added `Z13`.
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. Its cloud stores are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the open choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`.
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4b1`, `Z4b2`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z8`, `Z9`, `Z10`, `Z11`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z8`, `Z9`, `Z10`, `Z11`
 
 ## 1. Goal and non-goals
 
@@ -49,11 +49,11 @@ Every proposed Tier 3–4 action can run `check.ts` verifiers in a restricted No
 
 ### SB5. Closed canonical approval cards and 3-denial flood lockout (Accepted, ADR 0065)
 
-Approval cards reject Unicode bidi/control/padding glyphs, render only closed host-extracted fields (zero untrusted agent prose), and lock out a session/case after three consecutive denials (`APPROVAL_DENIAL_FLOOD`).
+Approval cards reject Unicode bidi/control/padding glyphs, render only closed host-extracted fields (zero untrusted agent prose), and lock out a session/case after three consecutive denials (`APPROVAL_DENIAL_FLOOD`). The card also carries a signed list of warnings; a missing warning or a wrong amount is refused (owner, 2026-12-26).
 
 ### SB6. Live Say-Do gate, Ed25519 7-hop receipts, and adaptive Offense/Taste loops (Accepted, ADR 0065)
 
-Plain code compares the claims in an assistant's reply with the outcomes in the session log (`D1`–`D4` and `D12`, with `finagent`'s meanings, and a new code for a hidden policy block). A reply that doesn't match gets a correction below it, or is held back when the app chooses that. A turn that changed something outside gives an Ed25519-signed 7-hop SHA-256 receipt (Web Crypto `crypto.subtle`) with the full text, kept apart from the log in a place the app gives. Approvals keep their HMAC keys (owner, 2026-12-26). A session observer routes agent faults to an Offense Board (revoking Tier 3 leases / benching at `benchThreshold = 5`) and human denials to read-only `draft_approve` Taste Loop proposals.
+Plain code compares the claims in an assistant's reply with the outcomes in the session log (`D1`–`D4` and `D12`, with `finagent`'s meanings, an unknown result under `D2`, and a new code for a hidden policy block). A reply that doesn't match gets a correction below it, or is held back when the app chooses that. The app can show a list of what really happened beside the reply. Receipts are Ed25519-signed (Web Crypto `crypto.subtle`), seven steps chained by SHA-256, hold the full text, and are kept apart from the log in a place the app gives. Approvals keep their HMAC keys (owner, 2026-12-26). `Z7b1` settles when a receipt is written. A session observer routes agent faults to an Offense Board (revoking Tier 3 leases / benching at `benchThreshold = 5`) and human denials to read-only `draft_approve` Taste Loop proposals.
 
 ## 3. Execution phases and todos (Round Z)
 
@@ -77,15 +77,17 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
-| `Z4a1` | Signed handoff pause in agent-safety, the SDK and the log types | `Z2` | M |
-| `Z4a2` | The handoff pause in the harness, the server and the CLI | `Z4a1` | M |
-| `Z4b1` | `@buildanagent/browser-boundary`: the whole `BrowserShellAdapter` contract, broker, snapshot redaction, fake shell and conformance suite | `Z1` | M |
-| `Z4b2` | `SecretStore`, password fills bound to the exact site, login check, and the handoff at a named obstacle | `Z4a2`, `Z4b1` | M |
-| `Z4c1` | Keychain store for site passwords (`@napi-rs/keyring`, optional) | `Z4b2` | S |
-| `Z4c2` | Uploads that match the approved card, from a private copy | `Z2`, `Z4b1` | M |
-| `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b2`, `Z4c2` | M |
+| `Z4a1` | Signed handoff request in agent-safety and the log's schema | `Z2` | M |
+| `Z4a2` | Pause and resume a run for a handoff in the SDK | `Z4a1` | M |
+| `Z4a3` | The handoff pause in the harness, the server and the CLI | `Z4a2` | M |
+| `Z4b1` | `@buildanagent/browser-boundary`: the `BrowserShellAdapter` contract, a fake shell and the conformance suite | `Z1` | M |
+| `Z4b2` | The broker with its list of sites, and the snapshot scrubber | `Z4b1` | M |
+| `Z4b3` | `SecretStore`, password fills bound to the exact site, login check, and the handoff at a named obstacle | `Z4a3`, `Z4b2` | M |
+| `Z4c1` | Keychain store for site passwords (`@napi-rs/keyring`, optional) | `Z4b3` | S |
+| `Z4c2` | Uploads that match the approved card, from a private copy | `Z2`, `Z4b2` | M |
+| `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b3`, `Z4c2` | M |
 | `Z6b` | Reusable cross-platform C++ CEF 156 Hybrid Views host shell (`hybrid_shell.cc`, `CMakeLists.txt`, `main_mac.mm`, `main_win.cc`, `main_linux.cc`, Unix socket / named pipe IPC, fail-closed `OnBeforeResourceLoad`, CI & packaging) | `Z6` | L (split before it starts) |
-| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4b2`, `Z4c2` | M |
+| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4b3`, `Z4c2` | M |
 
 ### Phase 3: Live Say-Do truthfulness and tamper-evident receipts
 
@@ -93,16 +95,17 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | --- | --- | --- | --- |
 | `Z7a` | Ed25519 signer and check-only half, for leases and receipts | `Z1` | M |
 | `Z7b1` | Seven-step receipt format, builder and offline verifier | `Z7a` | M |
-| `Z7b2` | Receipts for a session's outside actions, in a store the app gives | `Z3b`, `Z7b1`, `Z7c1` | M |
+| `Z7b2` | Receipts for what a session did, in a store the app gives | `Z3b`, `Z7b1`, `Z7c1` | M |
 | `Z7c1` | Optional outcome on the logged `tool_result` | `Z2` | S |
-| `Z7c2` | Compare typed claims and a narrow phrase list with the log, and correct a false reply below it | `Z7c1` | M |
-| `Z7c3` | Setting that holds a reply, allows one rewrite, then shows a fixed notice | `Z7c2` | M |
+| `Z7c2` | Compare typed claims and a narrow phrase list with the log, as a pure function | `Z7c1` | M |
+| `Z7c3` | Correction below a reply that doesn't match, with its event, log entry and CLI output | `Z7c2` | M |
+| `Z7c4` | Setting that holds a reply, allows one rewrite, then shows a fixed notice | `Z7c3` | M |
 
 ### Phase 4: Adaptive Offense Board and read-only Taste Loop
 
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
-| `Z8` | Session observer wiring policy denials, Say-Do discrepancies, and AB10 attempts to Offense Board auto-revocation (`benchThreshold = 5`) and human denials to read-only `draft_approve` Taste Loop proposals | `Z1`, `Z3b`, `Z7c2` | M |
+| `Z8` | Session observer wiring policy denials, Say-Do discrepancies, and AB10 attempts to Offense Board auto-revocation (`benchThreshold = 5`) and human denials to read-only `draft_approve` Taste Loop proposals | `Z1`, `Z3b`, `Z7c3` | M |
 
 ## 4. Dependency graph
 
@@ -111,15 +114,16 @@ Z1 ────────────► Z3a, Z4b1, Z7a, Z9, Z10, Z11
 Z2 ────────────► Z3c, Z4a1, Z7c1
 Z1, Z2 ────────► Z13
 Z1, Z2, Z3a, Z13 ► Z3b
-Z4a1 ──────────► Z4a2
-Z4a2, Z4b1 ────► Z4b2 ──► Z4c1
-Z2, Z4b1 ──────► Z4c2
-Z4b2, Z4c2 ────► Z5, Z6
+Z4a1 ──────────► Z4a2 ──► Z4a3
+Z4b1 ──────────► Z4b2
+Z4a3, Z4b2 ────► Z4b3 ──► Z4c1
+Z2, Z4b2 ──────► Z4c2
+Z4b3, Z4c2 ────► Z5, Z6
 Z6 ────────────► Z6b
 Z7a ───────────► Z7b1
-Z7c1 ──────────► Z7c2 ──► Z7c3
+Z7c1 ──────────► Z7c2 ──► Z7c3 ──► Z7c4
 Z3b, Z7b1, Z7c1 ► Z7b2
-Z1, Z3b, Z7c2 ─► Z8
+Z1, Z3b, Z7c3 ─► Z8
 ```
 
 ## 5. Verification standard

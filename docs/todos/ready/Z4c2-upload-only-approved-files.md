@@ -5,14 +5,14 @@
 | ID | `Z4c2` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z2, Z4b1 |
+| Depends on | Z2, Z4b2 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4c2-upload-only-approved-files` |
 | PR title | `feat(browser-boundary): upload only files on an approved card` |
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z2` puts a file's fingerprint on the approval card, and `Z4b1` supplies the broker.
+**Dependency note:** `Z2` puts a file's fingerprint on the approval card, and `Z4b2` supplies the broker.
 
 ## Goal
 
@@ -36,7 +36,7 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 - Take the expected fingerprint from the approved card, never from the tool's input.
 - Copy the file to a folder only this process can read, fingerprint the copy, and hand the copy's path to the shell.
 - Delete the copy when the upload ends, and at the next start if the process died.
-- Refuse an upload with no approved card, a lease's or a sticky allowance's included.
+- Refuse an upload with no approved card, such as one that a lease or an allow rule let through.
 
 **Out of scope** (name the todo that covers it):
 
@@ -49,8 +49,9 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 | --- | --- |
 | `packages/browser-boundary/src/broker.ts` | The upload and its checks |
 | `packages/browser-boundary/src/artifact-copy.ts` | (new) Node-only private copy, exported from `./node` |
+| `packages/browser-boundary/src/node.ts`, `package.json` | The Node-only `./node` entry, unless `Z4c1` already added it |
 | `packages/gateway/test/portability.test.ts` | List `browser-boundary/artifact-copy.ts` in `nodeOnlyFiles` |
-| `packages/sdk/src/tools/types.ts` and the harness's runner | Give a tool the approved card, if the owner chooses option A below |
+| `packages/sdk/src/tools/types.ts`, `packages/sdk/src/tools/pipeline.ts`, `packages/sdk/src/resume.ts`, `packages/harness/src/session/runner.ts` | Give a tool the approved card, if the owner chooses option A below |
 | `packages/browser-boundary/test/upload.test.ts` | (new) Tests |
 
 ## Steps
@@ -67,7 +68,8 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 | --- | --- |
 | The file's fingerprint differs from the card's | `ARTIFACT_SHA256_MISMATCH`, and the shell is never called |
 | The agent passes a fingerprint of its own | Ignored; only the card counts |
-| The call ran without an approved card | `UNAPPROVED_UPLOAD_ARTIFACT` |
+| The call ran without an approved card, under a lease or an allow rule | `UNAPPROVED_UPLOAD_ARTIFACT` |
+| A sticky allowance covers a second upload with the same card | As the owner chooses below |
 | The file is swapped after the check | The approved copy is uploaded |
 | The path is a symbolic link to another file | The copy holds that file's bytes, which don't match the card |
 | A path to `~/.ssh/id_rsa` | Refused, because no card holds its fingerprint |
@@ -105,10 +107,16 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+The owner decides each question below.
 
 - **Before the start: how does the broker learn which card was approved?** A: the run puts the verified card on `ToolContext` for the one call it covers, which adds a field to the SDK. B: the app passes a function that reads the approval from the session log, so each app must get it right. Recommendation: A.
-- **Where does the private copy live?** Recommendation: a new folder with access for the owner only, inside the system's temporary folder. An app may name another place.
+- **Before the start: may a sticky allowance with the same card upload the same file again?** `Z2`'s decision 44 lets a sticky allowance cover a later call while the card is the same, and the same card means the same file. A: yes, so a person who chose "allow for this session" isn't asked again. B: no, so each upload needs its own approval, which contradicts what a sticky allowance means elsewhere. Recommendation: A, since the card also names the target.
+
+**Proposed defaults, which the owner has not decided:**
+
+- The private copy lives in a new folder with access for the owner only, inside the system's temporary folder. An app may name another place.
+
+Names that neither a question nor a source above covers are proposals.
 
 ## Definition of done
 

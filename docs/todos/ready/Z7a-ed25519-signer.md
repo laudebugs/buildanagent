@@ -27,8 +27,9 @@ Let a program check a signature without being able to make one. Today's keys are
 
 **What the owner decided on 2026-12-26:**
 
-- Ed25519 signs receipts and leases only. Approvals and the other pauses keep today's keys.
-- A check-only signer holds no private key.
+- Ed25519 signs receipts and leases only. Approvals keep today's keys.
+- Signing an approval request with an Ed25519 key is an error in code.
+- The check-only half is its own type without a sign function.
 
 ## Scope
 
@@ -37,7 +38,8 @@ Let a program check a signature without being able to make one. Today's keys are
 - Add a signer over Web Crypto that signs with one private key and checks with several public keys, found by key id.
 - Add the check-only half, built from public keys alone.
 - Add a key ring type for these keys: PKCS#8 for private keys, raw bytes for public ones.
-- Accept both for leases, and refuse them for approvals.
+- Mark a signer with its algorithm, so code can tell the two apart.
+- Accept both halves for leases. Refuse the new signer in `signPending()`, which signs every pause, and in `signPlan()`, which signs a plan's approval.
 
 **Out of scope** (name the todo that covers it):
 
@@ -50,13 +52,14 @@ Let a program check a signature without being able to make one. Today's keys are
 | File | Change |
 | --- | --- |
 | `packages/agent-safety/src/ed25519-signer.ts` | (new) Signer, check-only half and key ring type |
-| `packages/agent-safety/src/pending.ts` and its copy in `packages/sdk/src/vendor/` | Refuse the new signer, if the owner agrees |
+| `packages/agent-safety/src/signer.ts` and `packages/sdk/src/vendor/agent-safety/signer.ts` | The algorithm mark, which an app's own signer may leave out |
+| `packages/agent-safety/src/pending.ts` and `packages/sdk/src/vendor/agent-safety/pending.ts` | `signPending()` refuses the new signer |
+| `packages/agent-safety/src/plan-approval.ts` | `signPlan()` refuses it too |
 | `packages/agent-safety/src/lease.ts`, `packages/harness/src/permissions/types.ts` | Accept a check-only verifier |
 | `packages/agent-safety/test/ed25519-signer.test.ts`, `test/workerd/` | (new) Tests in Node and in workerd |
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
 - [ ] Write the signer and its tests in both runtimes.
 - [ ] Verify a lease with the check-only half, through the pipeline.
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
@@ -69,9 +72,11 @@ Let a program check a signature without being able to make one. Today's keys are
 | One changed byte, or another key's signature | Refused |
 | A signature by a key that was replaced but is still in the ring | Accepted, and new signatures use the new key |
 | A key id that isn't in the ring | `unknown_key`, as for leases today |
-| The check-only half is asked to sign | Impossible by type, or refused |
+| The check-only half is asked to sign | Impossible by type |
 | A private key as 32 raw bytes | An error that names PKCS#8 and holds no key |
-| An approval signed with the new signer | Refused |
+| An approval request with the new signer | `signPending()` throws |
+| A plan approval with the new signer | `signPlan()` throws |
+| An app's own signer without an algorithm mark | Accepted for approvals, as today |
 
 ## Acceptance criteria
 
@@ -82,7 +87,7 @@ Let a program check a signature without being able to make one. Today's keys are
 
 ## Tests
 
-At least 10 cases, run in Node and in workerd, and one pipeline test.
+At least 12 cases, run in Node and in workerd, and one pipeline test.
 
 ## Verification
 
@@ -103,10 +108,15 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. Names in this todo that no question covers are proposals.
+No question for the owner is open.
 
-- **Before the start: what shape has the check-only half?** A: a narrower type with `verify()` and `hasKey()`, which leases then accept in place of a whole signer. B: a whole signer whose `sign()` always fails. Recommendation: A, because the compiler then stops the mistake.
-- **Before the start: do approvals refuse the new signer in code?** A: `signPending()` refuses it. B: only the docs warn. Recommendation: A, because the harm is silent.
+**Proposed defaults, which the owner has not decided:**
+
+- A signer carries an optional mark that names its algorithm. `signPending()` and `signPlan()` refuse the Ed25519 mark and accept a signer without one, so an app's own signers keep working.
+
+Names that neither a question nor a source above covers are proposals.
+
+An app's own signer that uses a public-key algorithm and carries no mark would still pass. The docs say that approvals need a secret key.
 
 ## Definition of done
 

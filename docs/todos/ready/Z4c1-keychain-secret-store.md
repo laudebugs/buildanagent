@@ -5,14 +5,14 @@
 | ID | `Z4c1` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b2 |
+| Depends on | Z4b3 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4c1-keychain-secret-store` |
 | PR title | `feat(browser-boundary): add a keychain store for site passwords` |
 | Size | S (under 200 changed lines) |
 | PR | — |
 
-**Dependency note:** `Z4b2` defines `SecretStore`. Uploads moved to `Z4c2`: the two share no code, and one is a new native dependency that deserves its own review.
+**Dependency note:** `Z4b3` defines `SecretStore`. Uploads moved to `Z4c2`: the two share no code, and one is a new native dependency that deserves its own review.
 
 ## Goal
 
@@ -46,15 +46,15 @@ Keep website passwords in the keychain of the person's computer, so that they su
 
 | File | Change |
 | --- | --- |
-| `packages/browser-boundary/src/node.ts`, `keyring-store.ts` | (new) Node-only entry and store |
-| `packages/browser-boundary/package.json` | The `./node` export and the optional peer dependency |
-| `packages/gateway/test/portability.test.ts` | List `browser-boundary/node.ts` and `browser-boundary/keyring-store.ts` in `nodeOnlyFiles` |
+| `packages/browser-boundary/src/keyring-store.ts` | (new) The store |
+| `packages/browser-boundary/src/node.ts`, `package.json` | The Node-only `./node` entry, unless `Z4c2` already added it, and the optional peer dependency |
+| `packages/gateway/test/portability.test.ts` | List `browser-boundary/keyring-store.ts` in `nodeOnlyFiles`, only if it uses a Node API itself |
 | `packages/browser-boundary/test/keyring-store.test.ts` | (new) Tests with a fake library |
 
 ## Steps
 
 - [ ] Check the version's age and licence again under the repository's rules for dependencies.
-- [ ] Write the store against a fake of the library, and run `Z4b2`'s store tests on it.
+- [ ] Write the store against a fake of the library, and run `Z4b3`'s store tests on it.
 - [ ] Try it once by hand on macOS with a made-up password, and delete that entry.
 - [ ] Add tests, TSDoc and the README.
 

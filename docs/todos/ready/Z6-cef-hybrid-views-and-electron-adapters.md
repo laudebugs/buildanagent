@@ -5,14 +5,14 @@
 | ID | `Z6` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b2, Z4c2 |
+| Depends on | Z4b3, Z4c2 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z6-cef-hybrid-views-and-electron-adapters` |
 | PR title | `feat(browser-boundary): add CEF 156 Hybrid Views and Electron adapters` |
 | Size | M |
 | PR | — |
 
-**Dependency note:** `Z4` was split on 2026-12-26. Both adapters must pass the whole conformance suite: `Z4b1` starts it, `Z4b2` adds passwords and handoffs, and `Z4c2` adds uploads.
+**Dependency note:** `Z4` was split on 2026-12-26. Both adapters must pass the whole conformance suite: `Z4b1` starts it, `Z4b2` adds the broker, `Z4b3` adds passwords and handoffs, and `Z4c2` adds uploads.
 
 ## Goal
 
@@ -22,7 +22,7 @@ Implement **`CefHybridViewsAdapter`** (`kind: "cef-hybrid-views"`) in `@buildana
 
 - [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): Shell A (Primary) verified on CEF 156 (`Chromium 156.0.8078.149`) macOS ARM64 (`ChromeWindowOneBrowserViewOneAlloyOverlay`, `CefRequestContext` init rules, `inside_border_insets` split drawer, `CefDisplayHandler::OnAddressChange`, and pre-built Spotify CEF codec/OAuth caveats).
 - [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): establishes the thin C++ CEF 156 Hybrid Views shell as primary desktop architecture (`Z6` -> `Z6b`).
-- `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4b1`, `Z4b2` and `Z4c2`): shared `BrowserShellAdapter` contract (`setDrawerState`, `onVerifiedOriginChanged`, `blindInsertText`, `blindUploadApprovedFile`) and conformance suite.
+- `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4b1`, `Z4b2`, `Z4b3` and `Z4c2`): shared `BrowserShellAdapter` contract (`setDrawerState`, `onVerifiedOriginChanged`, `blindInsertText`, `blindUploadApprovedFile`) and conformance suite.
 
 ## Scope
 
