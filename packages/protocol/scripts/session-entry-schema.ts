@@ -46,6 +46,7 @@ export const ApprovalCard = z.strictObject({
   codedTargetUrl: z.string().optional(),
   artifactSha256: z.string().optional(),
   stateFingerprint: z.string().optional(),
+  warnings: z.array(z.string()).optional(),
 });
 
 /** A person's answer to a pending request. */

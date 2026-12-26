@@ -12,6 +12,7 @@
  * @module @buildanagent/agent-safety
  */
 
+export { assertCardMatchesSource, type CardSource } from "./card-fidelity.js";
 export {
   type ApprovalCardFields,
   assertSafeCardText,

@@ -322,6 +322,55 @@ describe("the card builder", () => {
   });
 });
 
+describe("warnings", () => {
+  const warned = (warnings: unknown) =>
+    buildCanonicalApprovalCard({ ...FIELDS, warnings } as unknown as ApprovalCardFields);
+  const refusesWarnings = (warnings: unknown, expected = "invalid_card") =>
+    assert.throws(() => warned(warnings), code(expected), JSON.stringify(warnings));
+
+  test("a card keeps its warnings as given, in order, repeats included, in a list nobody can change", () => {
+    const given = ["Final Sale", "No returns", "FINAL SALE", "Final Sale"];
+    const card = warned(given);
+    given.push("Added later");
+    assert.deepEqual(card.warnings, ["Final Sale", "No returns", "FINAL SALE", "Final Sale"]);
+    assert.ok(Object.isFrozen(card.warnings));
+  });
+
+  test("an empty list and undefined leave the field out", () => {
+    for (const none of [[], undefined]) assert.ok(!("warnings" in warned(none)));
+  });
+
+  test("a card holds at most 10 warnings, repeats counted, of 200 characters each", () => {
+    const tenLongest = Array.from({ length: 10 }, () => "\u{1f4d6}".repeat(200));
+    assert.equal(warned(tenLongest).warnings?.length, 10);
+    refusesWarnings(Array.from({ length: 11 }, () => "Final Sale"));
+    refusesWarnings(["a".repeat(201)]);
+  });
+
+  test("each warning is checked like any other text, and the error names its place", () => {
+    refusesWarnings(["Final Sale", "No \u202e returns"], "unsafe_card_text");
+    refusesWarnings(["Final  Sale"], "unsafe_card_padding");
+    assert.throws(() => warned(["Final Sale", " No returns"]), /warnings\[1\]/);
+  });
+
+  test("only a plain list of non-empty strings is accepted, and a getter is never run", () => {
+    for (const warnings of ["Final Sale", { 0: "Final Sale" }, null, 1, [""], [7], [null], [["Final Sale"]]])
+      refusesWarnings(warnings);
+    refusesWarnings(new Array(1));
+    refusesWarnings(Object.assign(["Final Sale"], { note: "unshown" }));
+    let isRead = false;
+    const withGetter = Object.defineProperty(["Final Sale"], 0, {
+      get: () => {
+        isRead = true;
+        return "Final Sale";
+      },
+    });
+    // refusesWarnings() prints its argument, which would run the getter.
+    assert.throws(() => warned(withGetter), code("invalid_card"));
+    assert.equal(isRead, false);
+  });
+});
+
 describe("a signed card", () => {
   const card = buildCanonicalApprovalCard(FIELDS);
   const signer = testSigner();
@@ -406,6 +455,31 @@ describe("a signed card", () => {
       assert.equal(await check(request, { card: other }), "card_mismatch");
       await assert.rejects(sign({ card: other }), (error) => isSafetyError(error));
     }
+  });
+
+  test("a card without warnings keeps the hash and signature it had before cards could hold them", async () => {
+    // Both values come from the release before the field existed, so a pause stored then still verifies.
+    const stored = await sign({ card });
+    assert.equal(stored.cardHash, "a1ed465d3a0d85933900504cdc38356f1936e681c2a248b5c545482978f6ab89");
+    assert.equal(stored.signature, "fPyVZ-Q9Sf_KFowDzMaqrfxu3Gody2FAIUa-h9uEMes");
+    const emptyList = buildCanonicalApprovalCard({ ...FIELDS, warnings: [] });
+    assert.equal(await check(stored, { card: emptyList }), "ok");
+  });
+
+  test("a warning added, dropped, reworded or moved after the approval is refused with card_mismatch", async () => {
+    const warned = (...warnings: string[]) => buildCanonicalApprovalCard({ ...FIELDS, warnings });
+    const request = await sign({ card: warned("Final Sale", "No returns") });
+    const same = JSON.parse(JSON.stringify(warned("Final Sale", "No returns"))) as CanonicalApprovalCard;
+    assert.equal(await check(request, { card: same }), "ok");
+    const others = [
+      card,
+      warned("Final Sale"),
+      warned("Final Sale", "No returns", "Ships late"),
+      warned("FINAL SALE", "No returns"),
+      warned("No returns", "Final Sale"),
+    ];
+    for (const other of others) assert.equal(await check(request, { card: other }), "card_mismatch");
+    assert.equal(await check(await sign({ card }), { card: warned("Final Sale") }), "card_mismatch");
   });
 
   test("a hash that was changed, removed or added breaks the signature before the card is checked", async () => {
