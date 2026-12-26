@@ -9,6 +9,7 @@ import type * as chat from "@cloudflare/ai-chat";
 import type * as ai from "ai";
 
 declare global {
+  type Ed25519KeyRing = safety.Ed25519KeyRing;
   type EffectScope = safety.EffectScope;
   type EffectStore = safety.EffectStore;
   type GuardableProvider = cost.GuardableProvider;
@@ -32,6 +33,8 @@ declare global {
   const canonicalInputHash: typeof safety.canonicalInputHash;
   const checkModelRoutes: typeof safety.checkModelRoutes;
   const costGuard: typeof cost.costGuard;
+  const ed25519Signer: typeof safety.ed25519Signer;
+  const ed25519Verifier: typeof safety.ed25519Verifier;
   const explicitProvider: typeof byok.explicitProvider;
   const generateText: typeof ai.generateText;
   const guardedProvider: typeof cost.guardedProvider;
@@ -67,6 +70,7 @@ declare global {
   const deniedCallIds: ReadonlySet<string>;
   const env: { readonly APPROVAL_KEYS: string };
   const gatewayURL: string;
+  const ring: safety.Ed25519KeyRing;
   const input: { readonly orderId: string; readonly amountCents: number };
   const inputSchema: ai.FlexibleSchema<{ orderId: string; amountCents: number }>;
   const issueRefund: (input: { orderId: string; amountCents: number }) => Promise<safety.WriteOutcome>;

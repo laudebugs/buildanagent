@@ -255,6 +255,8 @@ const signer = hmacSigner(parseKeyRing(env.APPROVAL_KEYS));
 
 `hmacSigner()` signs with the `current` key and verifies with any key in the ring. To rotate, add a new key and make it current, then remove the old one once no unanswered pause names it. Your platform's secret tooling does the rotation; the signer only reads the ring. `signerFromKeyStore()` builds the same signer from any `KeyStore`, an object whose `load()` returns the ring.
 
+Approvals need a secret key like these. A request can sign private data of the caller, and anyone who holds a public key could test guesses of that data. So approvals refuse `ed25519Signer()`, which [signs leases](#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one).
+
 The signers compare signatures in constant time, copy the keys you pass, and keep them inside Web Crypto. No error message, log line or signer property holds a key's bytes. For tests, `testSigner()` signs with a fixed, published key, so its signatures are the same in every process. Anyone can forge them, so it lives in its own subpath, `@buildanagent/agent-safety/testing`, which only test code should import.
 
 ## Keep pending requests where the resume can find them
@@ -322,6 +324,40 @@ const check = await verifyLease(lease, { signer });
 - **Give each key an id of its own.** If you put new bytes under an old key id, every lease signed with the old bytes reads as changed.
 
 `verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, and checks again right before each of them runs. It also counts the lease's daily operations and checks its revocation.
+
+### Ed25519 keys let a program check a lease without being able to sign one
+
+With `hmacSigner()`, every program that can check a lease can also forge one, because both take the same secret. An Ed25519 key has two halves: the private one signs, and the public one only checks. Keep the private key where the owner signs, and give the agent's process the public key alone. This function makes a pair:
+
+```ts
+/** What Web Crypto makes for Ed25519. Its own type also allows a single key. */
+type KeyPair = { readonly publicKey: CryptoKey; readonly privateKey: CryptoKey };
+
+/** Makes a key pair, in the forms that `ed25519Signer()` and `ed25519Verifier()` read. */
+export async function newLeaseKeys(keyId: string): Promise<Ed25519KeyRing> {
+  const pair = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as KeyPair;
+  const privateKey = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  return { publicKeys: { [keyId]: publicKey }, current: keyId, privateKey };
+}
+```
+
+Build one half for each program:
+
+```ts
+const ownerSigner = await ed25519Signer(ring);                  // where the owner signs
+const leaseVerifier = await ed25519Verifier(ring.publicKeys);   // where the agent runs
+```
+
+Pass `ownerSigner` to `signLease()`. Pass `leaseVerifier` as the `signer` of `verifyLease()`, or of the harness's `leases` setting. That setting is called `signer` because it takes either half.
+
+- **Key forms.** The private key is in PKCS#8 form and each public key is 32 raw bytes. Node 22 and Cloudflare's runtime both refuse a private key given as raw bytes.
+- **Bad keys fail when the signer is made.** Both functions read every key at once and reject with `invalid_key_ring`. `ed25519Signer()` also checks that the private key belongs to the public key `current` names. A public key that anyone can sign for, such as one of all zeros, is refused.
+- **Some damaged public keys can't be found.** Both functions refuse a public key that isn't a point on the curve. About half of all damaged keys still are one, and only the private key could show the damage. Such a key is accepted and then verifies no signature, so check a real lease once after you copy a key.
+- **Rotation.** Add the new public key and make it `current` with its private key. Keep the old public key until every lease it signed has ended.
+- **Approvals refuse these keys.** `runPlan()` and `signedToolApproval()` throw before they do anything, and so do the SDK's `run()` and `continueRun()` and the harness's `createHarness()`. `signPending()` and `signPlan()` throw too, `verifyResolution()` returns `signature_invalid` and `verifyPlanBeforeStep()` returns `tampered`.
+- **Your own signer.** Approvals recognise an Ed25519 signer by its `algorithm`, which is `"Ed25519"`. An `ApprovalSigner` of your own without an `algorithm` is accepted for approvals, so set it if yours signs with Ed25519.
+- **Sign older leases again after a switch.** Under a new id, a verifier that holds only Ed25519 keys doesn't know the key of a lease that `hmacSigner()` signed. `verifyLease()` then returns `unknown_key` for it, and the harness ignores the lease, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names, on the hosts it names.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 
@@ -457,7 +493,7 @@ The mapping onto the five write outcomes is fixed, and `renderPlanOutcome()` ren
 
 A resume needs a durable `EffectStore` and a durable `PlanLedger`: with in-memory ones, a new process forgets the plan. A compensation that crashed before it settled is checked with `reconcileCompensation`, and without that hook it comes back `unknown` and goes to a person.
 
-`runPlan()` throws a `SafetyError` with the code `invalid_plan` when the steps are not the signed ones, a compensable step has no `compensate`, or a step that can't be undone has one.
+`runPlan()` throws a `SafetyError` with the code `invalid_plan` when the signer uses Ed25519, the steps are not the signed ones, a compensable step has no `compensate`, or a step that can't be undone has one.
 
 It can't catch a value you left out of `state`: if a step's arguments came from a value the plan never listed, the approval does not cover that value, and no check can find the gap. That is a known miss, and the rule in the `state` section above is the only guard against it. Keep a plan inside one process: one that outlives it needs plan state beyond what the effect store holds, which is out of scope here.
 

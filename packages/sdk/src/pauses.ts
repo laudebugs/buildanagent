@@ -67,7 +67,7 @@ export function isSigner(signer: unknown): signer is ApprovalSigner {
  * `options.generateId` makes the request's id (default `crypto.randomUUID()`) and `options.now` its `createdAt`
  * (default the current time). Rejects with an `SdkError` with code `invalid_run_options` for a `kind` other than
  * `"approval"` or a signer that isn't an `ApprovalSigner`, and with a `SafetyError` with code `invalid_pending` for a
- * blank field, `invalid_input` for an input with no canonical JSON form, or a card code such as `invalid_card` for a
+ * blank field or an Ed25519 signer, `invalid_input` for an input with no canonical JSON form, or a card code such as `invalid_card` for a
  * card the builder would not make.
  */
 export function createPendingRequest(

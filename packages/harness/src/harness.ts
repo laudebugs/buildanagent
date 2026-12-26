@@ -100,7 +100,10 @@ export interface HarnessOptions<H = unknown> {
   readonly observers?: readonly Observer[];
   /** Binds a tool to the turn's host context, such as a write cap. A tool can also read it as `ctx.app`. */
   readonly wrap?: ToolWrapper<H>;
-  /** Signs the pauses a turn ends in. */
+  /**
+   * Signs the pauses a turn ends in, with a secret key, such as `hmacSigner()`. `createHarness()` throws for one marked
+   * `"Ed25519"`; that kind signs leases.
+   */
   readonly signer?: ApprovalSigner;
   /**
    * Describes a call that needs a person's approval. The harness builds an approval card from the fields, signs its

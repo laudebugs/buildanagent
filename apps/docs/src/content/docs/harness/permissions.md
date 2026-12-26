@@ -103,6 +103,15 @@ Set `onError` in `leases` to hear when the store, your `unitPrice` or your `chec
 
 A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change, and so is putting in any value, even one that JSON can't store. This refusal needs a signer with `hasKey()`: with any other signer, a changed lease is ignored.
 
+With `hmacSigner()`, the process that checks a lease could also sign one. To prevent that, sign leases with `ed25519Signer()` from `@buildanagent/agent-safety`, and give the pipeline `ed25519Verifier()`, which holds public keys alone. It goes in the same `signer` setting, which takes either one. This function makes the keys:
+
+```ts file="packages/agent-safety/examples/lease-keys.ts" region="keys"
+```
+
+After you switch, sign your older leases again: the pipeline ignores a lease that names a key id it doesn't hold, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names, on the hosts it names.
+
+Approvals still need a signer with a secret key, such as `hmacSigner()`, and `createHarness()` throws for an Ed25519 signer.
+
 The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The pipeline calls `unitPrice` and `checkVerdicts` at both checks. The price can still change between the second check and the shop's own processing, so have a tool that buys send the price it expects, if the shop accepts one. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
 
 A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from then on. A call that the lease allowed but that hasn't started goes back to your other rules. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
