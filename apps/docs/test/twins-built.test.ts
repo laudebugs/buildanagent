@@ -160,9 +160,10 @@ test("llms.txt lists every twin exactly once with an absolute address, and llms-
   );
 });
 
-test("the twins stay under 2.5 MB across all six packages", () => {
+test("the twins stay under 4 MB across all six packages", () => {
   const dist = builtSite();
   const total = pages.reduce((sum, page) => sum + statSync(twinFile(dist, page.url)).size, 0);
-  // 964 twins across six packages total ~1.28 MB; 2.5 MB leaves room for upcoming written guides while catching bloat.
-  assert.ok(total < 2_500_000, `the twins total ${total} bytes`);
+  // About 1,240 twins total ~2.5 MB in CI, where each source location is a link; a local build has none of those links
+  // and totals ~2 MB. 4 MB leaves room for new API and guides while catching a sudden jump.
+  assert.ok(total < 4_000_000, `the twins total ${total} bytes`);
 });
