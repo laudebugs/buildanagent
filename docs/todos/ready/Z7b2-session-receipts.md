@@ -36,6 +36,7 @@ Give the owner a record of what the agent did outside, which stays readable when
 
 - A setting on the harness with the signer, the store and the known secrets.
 - Build the seven steps from the session's entries and the last decision's checks.
+- Have the checks of `Z3b` report each run's evidence, verdicts and reasons to the harness.
 - Blank out known secrets before signing.
 - Say in the docs, where purging is described, that a purge leaves receipts alone and that the app must delete there too.
 
@@ -51,6 +52,7 @@ Give the owner a record of what the agent did outside, which stays readable when
 | --- | --- |
 | `packages/harness/src/session/receipts.ts` | (new) From a turn to a receipt |
 | `packages/harness/src/harness.ts`, `session/runner.ts` | The setting, and the call at the end of a turn |
+| `packages/harness/src/permissions/checks.ts` | Report each run's evidence, verdicts and reasons to the harness |
 | `packages/harness/test/session/receipts.test.ts` | (new) Tests |
 
 ## Steps
@@ -62,6 +64,8 @@ Give the owner a record of what the agent did outside, which stays readable when
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
+
+The rows assume the recommended answers below and in `Z7b1`. Change them if the owner chooses otherwise.
 
 | Input | Expected |
 | --- | --- |

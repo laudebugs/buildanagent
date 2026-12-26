@@ -77,7 +77,7 @@ Run a check, a small program that judges one call, in a separate Node process wi
 | A check gets more than 1 MiB of input or returns more than 64 KiB | The result says the check is broken |
 | A check looks for the user or the session in its input | It finds only the call's tool and input and the app's evidence |
 | A check returns `CANNOT_ASSESS` itself | The result is that verdict, with its reason |
-| A check that catches such an error and returns a verdict | The verdict counts, because the check did not get out |
+| A check that catches the error of a refused operation and returns a verdict | The verdict counts, because the check did not get out |
 | A check runs longer than 5 seconds | The process is killed and the result is `CANNOT_ASSESS`, with the timeout as the reason |
 | A check throws, exits early, or returns something other than the three verdicts | The result says the check is broken |
 | A file in the folder is changed, added or removed after startup | The result says the folder changed, and the check doesn't start |

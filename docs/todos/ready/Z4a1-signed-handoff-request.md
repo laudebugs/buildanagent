@@ -34,10 +34,10 @@ Add the signed record behind a new pause: the agent stops and hands the browser 
 
 **In scope:**
 
-- Add the third kind to the signed request, with the site, the kind of obstacle, the partition and an optional address to open outside.
+- Add the third kind to the signed request, with the site, the kind of obstacle, the partition and an optional address to open outside. The obstacle is stored as a string, and `Z4b1` defines its values (proposed).
 - Add an answer that is either finished or cancelled, and refuse any other answer to a handoff.
 - Give the new kind a payload tag of its own, so that stored approvals and clarifications still verify.
-- Update both schemas, so a log can hold the request.
+- Update both schemas, so a log can hold the request and its answer. `Resolution` is a closed union today.
 
 **Out of scope** (name the todo that covers it):
 
@@ -51,7 +51,7 @@ Add the signed record behind a new pause: the agent stops and hands the browser 
 | --- | --- |
 | `packages/agent-safety/src/pending.ts` and `packages/sdk/src/vendor/agent-safety/pending.ts` | The third kind, its payload and its answer |
 | `packages/agent-safety/src/index.ts` | Export the new types |
-| `packages/protocol/scripts/session-entry-schema.ts`, `packages/protocol/schema/session-entry.schema.json`, `packages/protocol/schema/protocol.schema.json` | The kind and its fields |
+| `packages/protocol/scripts/session-entry-schema.ts`, `packages/protocol/schema/session-entry.schema.json`, `packages/protocol/schema/protocol.schema.json` | The kind, its fields and its answer |
 | `packages/harness/src/server/protocol.schema.json` | Copy of the protocol's schema |
 | `packages/agent-safety/test/handoff-request.test.ts` | (new) Tests |
 
@@ -63,6 +63,8 @@ Add the signed record behind a new pause: the agent stops and hands the browser 
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
+
+The rows assume the recommended answers below. Change them if the owner chooses otherwise.
 
 | Input | Expected |
 | --- | --- |

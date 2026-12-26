@@ -54,6 +54,7 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 | --- | --- |
 | `packages/agent-safety/src/card-hygiene.ts` and its copy in `packages/sdk/src/vendor/` | The `warnings` field and its hash |
 | `packages/agent-safety/src/card-fidelity.ts` | (new) The comparison with the source |
+| `packages/agent-safety/src/index.ts` | Export the comparison |
 | `packages/protocol/scripts/session-entry-schema.ts`, `packages/protocol/schema/session-entry.schema.json`, `packages/protocol/schema/protocol.schema.json` | The new field in both schemas |
 | `packages/harness/src/server/protocol.schema.json` | Copy of the protocol's schema |
 | `packages/cli/src/ask.ts`, `packages/cli/src/render.ts` | Print the warnings before the question |

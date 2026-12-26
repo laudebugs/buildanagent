@@ -28,19 +28,24 @@ Let a program check a signature without being able to make one. Today's keys are
 **What the owner decided on 2026-12-26:**
 
 - Ed25519 signs receipts and leases only. Approvals keep today's keys.
-- Signing an approval request with an Ed25519 key is an error in code.
+- An approval with an Ed25519 key is an error in code: when the app starts, when a request is signed and when an answer is checked.
 - A signer may carry a mark that names its algorithm. Approvals refuse the Ed25519 mark and accept signers without a mark.
 - The check-only half is its own type without a sign function.
+- Keys are tested when the signer is made, so an app writes `await ed25519Signer(…)`. A damaged key, or two halves that don't belong together, is an error there.
+- The setting for leases keeps the name `signer` and accepts either half.
+- The public names are `ed25519Signer()`, `ed25519Verifier()`, the types `Ed25519KeyRing` and `SignatureVerifier`, and `algorithm` for the mark.
 
 ## Scope
 
 **In scope:**
 
-- Add a signer over Web Crypto that signs with one private key and checks with several public keys, found by key id.
-- Add the check-only half, built from public keys alone.
-- Add a key ring type for these keys: PKCS#8 for private keys, raw bytes for public ones.
-- Add the optional mark to `ApprovalSigner`, and set it on the new signer.
-- Accept both halves for leases. Refuse the new signer in `signPending()`, which signs every pause, and in `signPlan()`, which signs a plan's approval.
+- Add `ed25519Signer()`, a signer over Web Crypto that signs with one private key and checks with several public keys, found by key id.
+- Add `ed25519Verifier()`, the check-only half of type `SignatureVerifier`, built from public keys alone.
+- Add `Ed25519KeyRing`, the key ring type for these keys: PKCS#8 for private keys, raw bytes for public ones. Test every key and each pair when the signer is made.
+- Add the optional mark `algorithm` to `ApprovalSigner`, and set it on the new signer.
+- Accept both halves in the `signer` setting for leases.
+- Refuse the Ed25519 mark for approvals at startup: in the harness's `signer`, in the options of a run, in `runPlan()` and in `signedToolApproval()`.
+- Refuse it again when signing, in `signPending()` and `signPlan()`, and when checking, in `verifyResolution()` and `verifyPlanBeforeStep()`.
 
 **Out of scope** (name the todo that covers it):
 
@@ -53,11 +58,14 @@ Let a program check a signature without being able to make one. Today's keys are
 | File | Change |
 | --- | --- |
 | `packages/agent-safety/src/ed25519-signer.ts` | (new) Signer, check-only half and key ring type |
-| `packages/agent-safety/src/signer.ts` and `packages/sdk/src/vendor/agent-safety/signer.ts` | The algorithm mark, which an app's own signer may leave out |
-| `packages/agent-safety/src/pending.ts` and `packages/sdk/src/vendor/agent-safety/pending.ts` | `signPending()` refuses the new signer |
-| `packages/agent-safety/src/plan-approval.ts` | `signPlan()` refuses it too |
+| `packages/agent-safety/src/index.ts` | Export all three |
+| `packages/agent-safety/src/signer.ts` and `packages/sdk/src/vendor/agent-safety/signer.ts` | The mark `algorithm`, which an app's own signer may leave out |
+| `packages/agent-safety/src/pending.ts` and `packages/sdk/src/vendor/agent-safety/pending.ts` | `signPending()` and `verifyResolution()` refuse the new signer |
+| `packages/agent-safety/src/plan-approval.ts`, `packages/agent-safety/src/plan-run.ts`, `packages/agent-safety/src/ai/tool-approval.ts` | Plans and the AI SDK's approvals refuse it too |
+| `packages/sdk/src/pauses.ts`, `packages/sdk/src/run.ts`, `packages/harness/src/harness.ts` | Refuse it at startup |
 | `packages/agent-safety/src/lease.ts`, `packages/harness/src/permissions/types.ts` | Accept a check-only verifier |
 | `packages/agent-safety/test/ed25519-signer.test.ts`, `test/workerd/` | (new) Tests in Node and in workerd |
+| `packages/harness/test/permissions/ed25519-lease.test.ts` | (new) The pipeline test |
 
 ## Steps
 
@@ -74,8 +82,12 @@ Let a program check a signature without being able to make one. Today's keys are
 | A signature by a key that was replaced but is still in the ring | Accepted, and new signatures use the new key |
 | A key id that isn't in the ring | `unknown_key`, as for leases today |
 | The check-only half is asked to sign | Impossible by type |
-| A private key as 32 raw bytes | An error that names PKCS#8 and holds no key |
+| A damaged key | Making the signer fails, and the error holds no key |
+| A private and a public half that don't belong together | Making the signer fails |
+| A private key as 32 raw bytes | Making the signer fails, with an error that names PKCS#8 and holds no key |
 | An approval request with the new signer | `signPending()` throws |
+| A harness or a run gets the new signer for approvals | An error at startup, before any call is decided |
+| An answer or a plan is checked with the new signer or the check-only half | An error |
 | A plan approval with the new signer | `signPlan()` throws |
 | An app's own signer without an algorithm mark | Accepted for approvals, as today |
 
@@ -88,7 +100,7 @@ Let a program check a signature without being able to make one. Today's keys are
 
 ## Tests
 
-At least 12 cases, run in Node and in workerd, and one pipeline test.
+At least 16 cases, run in Node and in workerd, one pipeline test, and one startup test each for the harness and a run.
 
 ## Verification
 

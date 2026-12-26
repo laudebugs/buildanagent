@@ -44,6 +44,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 - Let the call run when the second decision allows it, whatever rule allows it. Ask or refuse when the second decision does.
 - Apply a sticky allowance when the second decision asks, because one would have applied from the start. Its card check still runs.
 - Give back each count that the first decision took under a lease that doesn't approve the second time.
+- In a composed gate, run every `confirm`, even after one asks, and let a refusal win over an ask (proposed below).
 - Count the second decision under the first decision's call key, so it never takes a second count.
 - Write the second decision to the log as its own `permission_decision` entry, as a decision after an approval already is.
 
@@ -51,7 +52,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 
 - Allows that no lease gave, such as an allow rule's: they are not decided again.
 - Calls the host's own code makes: `code-call.ts` runs the tool straight after the decision, with no other call of a step between.
-- A call a person approved: it is already decided again before it runs.
+- A call a person approved: a resume already decides it again. Under `blockingApprovals()` it isn't decided again, and this todo leaves that as it is.
 - The check verifiers behind `checkVerdicts` (`Z3a`, `Z3b`).
 
 ## Target files
@@ -61,7 +62,8 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 | `packages/harness/src/permissions/pipeline.ts` | Return a `confirm` with a lease's allow |
 | `packages/harness/src/permissions/leases.ts` | Keep what the first decision counted, so the second can give it back |
 | `packages/harness/src/session/runner.ts` | Apply sticky allowances and the card check to a second decision that asks |
-| `packages/sdk/src/hooks.ts`, `hook-checks.ts`, `hook-runner.ts`, `compose.ts` | Let `confirm` return a deny with a reason |
+| `packages/sdk/src/hooks.ts`, `hook-checks.ts`, `hook-runner.ts`, `compose.ts` | Let `confirm` return a deny with a reason, and run every `confirm` of a composed gate |
+| `packages/sdk/test/gate-confirm.test.ts` | Refusals from `confirm` |
 | `packages/harness/test/session/leases-and-approvals.test.ts` | The cases below |
 
 ## Steps
@@ -90,6 +92,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 | A direct user of `gate()` passes no `sessionScope`, and the lease allows one call a day | The call runs and one count is taken |
 | Under `blockingApprovals()`, the second decision asks | The handler is asked right then, and its answer decides |
 | The second decision refuses | The call doesn't run, the model reads the rule's reason, and no `hook_error` is sent |
+| An earlier gate's `confirm` asks, and the second decision refuses | The call is refused, and nobody is asked |
 | One step with two lease-covered calls and one read | The calls run one at a time, in order |
 
 ## Acceptance criteria
@@ -101,7 +104,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 
 ## Tests
 
-At least 14 cases in `packages/harness/test/session/leases-and-approvals.test.ts`, one for each row. Add at least 3 to the SDK's hook tests: a refusal, a refusal beside another gate's `confirm`, and one under `onFailure: "continue"`.
+At least 15 cases in `packages/harness/test/session/leases-and-approvals.test.ts`, one for each row. Add at least 3 to the SDK's hook tests: a refusal, a refusal after another gate's `confirm` has asked, which wins, and one under `onFailure: "continue"`.
 
 ## Verification
 
@@ -127,6 +130,10 @@ pnpm test
 ## Risks and open questions
 
 No question for the owner is open.
+
+**Proposed defaults, which the owner has not decided:**
+
+- In a composed gate, every `confirm` runs, even after one asks, and a refusal wins over an ask, as a deny does when the gates first run. Today `confirmAll()` in `compose.ts` stops at the first ask. The pipeline's gate comes last, so another gate's ask would skip the second lease check. Under `blockingApprovals()` the call could then run although that check would refuse it. This changes `Z2`'s decision 57, by which the first ask wins, only where a later `confirm` refuses.
 
 Names that neither a question nor a source above covers are proposals.
 

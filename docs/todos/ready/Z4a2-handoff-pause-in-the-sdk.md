@@ -67,6 +67,8 @@ Let a tool stop a run so that a person can act in the browser, and let the run g
 
 ## Edge cases (must be covered)
 
+The rows assume the recommended answers below. Change them if the owner chooses otherwise.
+
 | Input | Expected |
 | --- | --- |
 | A tool returns a handoff for `bank.example` | The run ends with the new stop reason and a signed request |

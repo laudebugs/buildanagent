@@ -52,6 +52,7 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 | `packages/browser-boundary/src/node.ts`, `package.json` | The Node-only `./node` entry, unless `Z4c1` already added it |
 | `packages/gateway/test/portability.test.ts` | List `browser-boundary/artifact-copy.ts` in `nodeOnlyFiles` |
 | `packages/sdk/src/tools/types.ts`, `packages/sdk/src/tools/pipeline.ts`, `packages/sdk/src/resume.ts`, `packages/harness/src/session/runner.ts` | Give a tool the approved card, if the owner chooses option A below |
+| `packages/browser-boundary/src/testing/conformance.ts`, `packages/browser-boundary/src/testing/fake-shell.ts` | Upload cases for every shell |
 | `packages/browser-boundary/test/upload.test.ts` | (new) Tests |
 
 ## Steps

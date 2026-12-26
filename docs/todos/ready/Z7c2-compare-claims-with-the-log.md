@@ -30,7 +30,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 - The app supplies typed claims, and plain code compares them with the log. We add a narrow list of English phrases and say that it is incomplete.
 - The app can show a list of what really happened beside the reply.
 - The app says which tools prove which claims. A tool without an outcome gives "can't tell", never a mismatch.
-- The option the owner chose for proof (question Z7-3, option A) adds that the whole session counts, not only the current turn.
+- The option the owner chose for proof also says that the whole session counts, not only the current turn.
 - The codes keep the original project's meanings, `D4` ("says it didn't, but it did") included. An unknown result falls under `D2`. A policy block that the agent hides gets a new code.
 
 ## Scope
@@ -38,6 +38,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 **In scope:**
 
 - A function that takes a session's entries, the claims and the app's table of proofs, and returns matches, mismatches with codes, and "can't tell".
+- A call that a rule or a person denied counts as not done. The log holds a person's denial in `approval_resolved`.
 - The narrow phrase list, as one source of claims.
 - The list of what really happened: each action with its outcome.
 
@@ -74,7 +75,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 | "I didn't pay", and a payment is recorded as done | `D4` |
 | "All done", with no claim that code can check | `D12` |
 | The agent says an action was done that a rule blocked | The new code, as the owner settles below |
-| The tool that would prove the claim returned no outcome | "Can't tell" |
+| The tool that would prove the claim ran and returned no outcome | "Can't tell" |
 | An order placed in an earlier turn of the session | A match |
 | "I prepared the draft and wait for your approval" | No claim |
 | "Your order was placed on Monday", about an earlier session | No claim: the narrow list finds none |
@@ -83,7 +84,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 ## Acceptance criteria
 
 - [ ] The comparison uses no model and gives the same answer each time.
-- [ ] No missing outcome ever counts as a mismatch.
+- [ ] A tool that ran and returned no outcome never counts as a mismatch.
 - [ ] The README says that the phrase list misses most rewordings and every other language, with the figures of the sample replies. A trial list caught 5 of 15 made-up false claims and wrongly flagged 2 of 20 true ones.
 
 ## Tests

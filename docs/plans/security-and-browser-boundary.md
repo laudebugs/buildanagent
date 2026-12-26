@@ -34,7 +34,7 @@ All external writes default to **Tier 4 Effect-Bound Approval**. Multi-step work
 
 A live macOS ARM64 spike verified **CEF 156 (`Chromium 156.0.8078.149`)** loading Harmattan (`HTTP 200`) alongside live H&M, Zara, ASOS, Lyst, and Craigslist (`HTTP 200`, zero spoofing, zero Akamai `Access Denied`). To support genuine Chromium browsing across macOS, Windows, and Linux without duplicating native code, `@buildanagent/browser-boundary` isolates browser transport behind `BrowserShellAdapter` (including `setDrawerState`, host-pushed `onVerifiedOriginChanged`, blind CDP `Input.insertText`, and SHA-256-verified `blindUploadApprovedFile`) and a token-authenticated local IPC bridge:
 1. **CEF 156 Hybrid Views TypeScript adapter (`Z6`) + reusable C++ host shell (`Z6b`) — Primary:** Single-window split-pane desktop app hosting one `CEF_RUNTIME_STYLE_CHROME` drawer (`CEF_CTT_NONE`, global `CefRequestContext`) plus one `CEF_RUNTIME_STYLE_ALLOY` chromeless Trusted App overlay (`AddOverlayView`, isolated in-memory `CefRequestContext`) using pre-built Spotify CEF binaries.
-2. **Electron compatibility adapter (`Z6`):** Thin structural delegate wrapper (zero `electron` runtime dependency) for legacy spikes and offline tests, routing edge blocks via `openExternal`.
+2. **Electron compatibility adapter (`Z6`):** Thin structural delegate wrapper (zero `electron` runtime dependency) for legacy spikes and offline tests, using `openExternal` where a named obstacle needs the person's own browser.
 3. **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`) — Optional / Secondary:** Zero-bundle shell inside the user's installed Chrome browser for users who prefer an extension over a standalone desktop window.
 
 The owner settled the core's open choices on 2026-12-26:

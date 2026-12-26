@@ -60,6 +60,8 @@ Define a receipt: a signed record of what an agent did and why, in seven steps f
 
 ## Edge cases (must be covered)
 
+The rows assume the recommended answers below. Change them if the owner chooses otherwise.
+
 | Input | Expected |
 | --- | --- |
 | One byte changed in the third step | The verifier names `evidence` |

@@ -72,26 +72,27 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 | --- | --- |
 | A check says `NO`, and a lease covers the call | The call is refused, and the decision's `rule` is `check:<id>` |
 | A check can't decide, and a lease covers the call | A person is asked, and the reason names the check |
-| A person approves that request | The checks run again: a `NO` refuses the call, and "can't decide" lets it run |
+| A person approves that request, and the session resumes | The checks run again: a `NO` refuses the call, and "can't decide" lets it run |
 | One check can't decide and another says `NO` | The call is refused |
 | A check is broken, or its folder changed | The call is refused, and the reason says which |
 | The evidence function throws | The call is refused |
 | A lease requires a check that isn't on the list, or that doesn't cover the tool | The lease doesn't approve, and the remaining rules decide |
 | A call with two checks of 200 ms each | Both run at the same time, and each once for that decision |
 | `interactive: false`, and a check can't decide | The pipeline returns the ask, as it does for an ask rule today |
+| A check can't decide, and a person's earlier sticky answer covers the call | As the owner chooses below |
 | Shadow mode, and a check can't decide | Nobody is asked, and the log holds shadow mode's allow |
 | Shadow mode, and a check says `NO` | The log holds a deny |
 
 ## Acceptance criteria
 
-- [ ] No verdict but `YES` lets a call go on without a refusal or a question.
+- [ ] No verdict but `YES` lets a call go on without a refusal or a question, except under an earlier sticky answer if the owner chooses option A below.
 - [ ] A lease with `requireCheckPass` approves only when every named check said `YES` in the same decision.
 - [ ] A test counts the runs: one for each check and decision, with a lease or without one.
 - [ ] The new file imports no Node module.
 
 ## Tests
 
-At least 13 cases in `checks.test.ts` and 4 whole turns in `checks-session.test.ts`. A scripted model, no network.
+At least 13 cases in `checks.test.ts` and 5 whole turns in `checks-session.test.ts`. A scripted model, no network.
 
 ## Verification
 
@@ -116,6 +117,7 @@ pnpm test
 The owner decides each question below.
 
 - **Before the start: may the approval request show the text a check quotes from a page?** The card may hold no untrusted text (`Z2`). A: show the quotation beside the card, labelled as text from the page and passed through `assertSafeCardText()`; a text that fails is left out. B: show the check's id and reason only. Recommendation: A, because the person must judge what the check could not.
+- **Before the start: does a person's earlier sticky answer, such as "allow for this session", also cover a check's question?** Today `withStickyAllowances()` in `packages/harness/src/session/runner.ts` lets such an answer stand in for any ask, whichever rule asked. The answer covers a later call only with the same input or allowed command, the same policy version and the same card. A: yes, as for every other question, so nobody is asked twice about the same call. The person's answer may be older than the check's doubt. B: no, a check's question always reaches a person, which adds `runner.ts` to this todo and asks more often. Either way a `NO` refuses the call. Recommendation: A.
 - **Before the start: what is the public function called, and what does it take?** A: `createChecks({ checks: [{ id, file, tools }], run, evidence, registry })`, which returns `{ hook, checkVerdicts }`, so the hook and the lease share one list. B: two functions, one for the hook and one for leases, which an app could give different lists. Recommendation: A.
 
 **Proposed defaults, which the owner has not decided:**

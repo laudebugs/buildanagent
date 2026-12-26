@@ -34,6 +34,7 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 **In scope:**
 
 - Check every address against the list of its partition: in `navigate()`, after redirects, in `setDrawerState()` and when the shell reports a new address.
+- Apply the rule the owner chooses below to `openExternal()`.
 - Stop the agent on a 403, with an error and no retry.
 - Remove known secrets from every text of a snapshot, and drop the values of password fields.
 - Reject a login signal that carries more than cookie names.
@@ -66,6 +67,7 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 | --- | --- |
 | A site that is not on the list, in either partition | `EGRESS_HOST_BLOCKED`, and the shell's `navigate()` is never called |
 | `setDrawerState()` with an address that is not on the list | `EGRESS_HOST_BLOCKED`, and the shell is never called |
+| `openExternal()` with an address the rule doesn't allow | Refused, and the shell is never called |
 | A listed site redirects to one that is not | The agent is stopped, and the page's content is never returned |
 | A site allowed in `public` and opened in `auth` | Blocked, unless the `auth` list names it too |
 | The shell reports a 403 and no obstacle | An error; the broker doesn't retry, and no person is called |

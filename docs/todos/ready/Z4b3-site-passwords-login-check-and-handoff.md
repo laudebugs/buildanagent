@@ -34,7 +34,7 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 
 **In scope:**
 
-- Add the `SecretStore` interface and an in-memory store for tests. One call returns the site a handle belongs to and another the secret, because the broker compares the site before it reads the secret (option A of question Z4-3).
+- Add the `SecretStore` interface and an in-memory store for tests. One call returns the site a handle belongs to and another the secret, because the broker compares the site before it reads the secret.
 - Fill a password in the `auth` partition: compare the page's site, as the shell reports it, with the secret's site before the secret is read.
 - Turn a named obstacle into the signed handoff pause, and refuse every page read and action until the person answers, with no timeout. `Z4` set that rule.
 - After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown.

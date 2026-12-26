@@ -28,7 +28,6 @@ Create `@buildanagent/browser-boundary`, the package that will stand between the
 **What the owner decided on 2026-12-26:**
 
 - The shell names the obstacle on a page, such as `captcha` or `login`. A plain 403 stops the agent on that page.
-- Not asked, so `Z4`'s default stands: the package stays private until `Z6` passes.
 
 ## Scope
 
@@ -107,6 +106,10 @@ pnpm test
 ## Risks and open questions
 
 No question for the owner is open.
+
+**Proposed defaults, which the owner has not decided:**
+
+- The package stays private until `Z6` passes. This was `Z4`'s default.
 
 Names that neither a question nor a source above covers are proposals.
 

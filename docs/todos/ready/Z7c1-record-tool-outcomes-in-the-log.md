@@ -72,7 +72,7 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 | A write that never started, for example with invalid input | No outcome |
 | A read-only tool throws | No outcome |
 | The process dies during a write | The repaired entry says unknown |
-| A denied call | No outcome; the denial is in `permission_decision` |
+| A denied call | No outcome; the log holds the denial in `permission_decision`, or in `approval_resolved` when a person denied it |
 | A log written before this change | It still loads |
 | The result is purged | The outcome stays, because it holds no content |
 
