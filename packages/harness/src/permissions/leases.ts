@@ -30,7 +30,7 @@ export interface CountedCall {
   /** The key the call was counted under. A second decision that counts under it takes nothing more. */
   readonly callKey: string;
   /** Takes back this decision's counts. A lease that a second decision counted meanwhile keeps the call counted. */
-  giveBack(): Promise<void>;
+  giveBack(runReportingFailure: RunReportingFailure): Promise<void>;
 }
 
 /** An allow that leases gave. It is a class, so that nothing a host callback returns can pass for one. */
@@ -98,14 +98,14 @@ function covers(lease: CapabilityLease, target: Target): boolean {
 }
 
 /** Runs a call to the store or to one of the app's functions. A failure is reported and then thrown on. */
-type RunReportingFailure = <T>(
+export type RunReportingFailure = <T>(
   source: LeaseFailure["source"],
   leaseId: string | undefined,
   run: () => Promise<T>,
 ) => Promise<T>;
 
 /** Reports the first failure of one decision to the app, and leaves the rest out, so a failing store can't flood it. */
-function failureReporter(config: LeaseConfig, tool: string): RunReportingFailure {
+export function failureReporter(config: LeaseConfig | undefined, tool: string): RunReportingFailure {
   let hasReported = false;
   return async (source, leaseId, run) => {
     try {
@@ -121,10 +121,23 @@ function failureReporter(config: LeaseConfig, tool: string): RunReportingFailure
 }
 
 /** The promise of the app's function isn't awaited and its failure is ignored, so it changes no decision. */
-function report(config: LeaseConfig, error: unknown, failure: LeaseFailure): void {
+function report(config: LeaseConfig | undefined, error: unknown, failure: LeaseFailure): void {
   // An async function, so a throw becomes a rejection too.
-  const told = async (): Promise<void> => config.onError?.(error, failure);
+  const told = async (): Promise<void> => config?.onError?.(error, failure);
   told().catch(() => undefined);
+}
+
+/** Takes counts back. One that can't be taken back stays, and keeps no other. */
+async function giveBack(
+  store: LeaseStore,
+  operations: readonly LeaseOperation[],
+  runReportingFailure: RunReportingFailure,
+): Promise<void> {
+  await Promise.allSettled(
+    operations.map((operation) =>
+      runReportingFailure("store", operation.leaseId, async () => store.undoReservation(operation)),
+    ),
+  );
 }
 
 /** Judges calls against the leases of one pipeline. The pipeline creates it only when leases are enabled. */
@@ -139,8 +152,12 @@ export class LeaseEvaluator {
   }
 
   /** Verifies every lease once for this call. */
-  async open(call: ToolCall, ctx: PolicyContext, target: Target): Promise<OpenLeases> {
-    const runReportingFailure = failureReporter(this.#config, target.names[0] ?? call.tool);
+  async open(
+    call: ToolCall,
+    ctx: PolicyContext,
+    target: Target,
+    runReportingFailure: RunReportingFailure,
+  ): Promise<OpenLeases> {
     // Not awaited, because a slow or failed cleanup must not change a decision.
     this.#cleanUp(runReportingFailure).catch(() => undefined);
     const options = { signer: this.#config.signer, now: this.#clock };
@@ -283,7 +300,8 @@ class LeaseJudge {
       // A store that can't say whether a lease was revoked is doubt, and doubt approves nothing.
       const inForce = await this.#stillInForce(remaining, ctx).catch(() => []);
       if (inForce.length === remaining.length) {
-        return { leases: remaining, counted: { callKey, giveBack: () => this.#giveBack(operations) } };
+        const { store } = this.#config;
+        return { leases: remaining, counted: { callKey, giveBack: (run) => giveBack(store, operations, run) } };
       }
       await this.#giveBack(operations);
       remaining = inForce;
@@ -336,10 +354,7 @@ class LeaseJudge {
     }
   }
 
-  /** Takes counts back. One that can't be taken back stays, and keeps no other. */
-  async #giveBack(tried: readonly LeaseOperation[]): Promise<void> {
-    await Promise.allSettled(
-      tried.map((operation) => this.#askStore(operation, (store) => store.undoReservation(operation))),
-    );
+  #giveBack(operations: readonly LeaseOperation[]): Promise<void> {
+    return giveBack(this.#config.store, operations, this.#runReportingFailure);
   }
 }

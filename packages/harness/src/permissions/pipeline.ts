@@ -6,7 +6,13 @@
 import { type ConfirmDecision, canonicalInputHash, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
 import { PermissionConfigError } from "./errors.js";
-import { type CountedCall, LeaseApproval, LeaseEvaluator } from "./leases.js";
+import {
+  type CountedCall,
+  failureReporter,
+  LeaseApproval,
+  LeaseEvaluator,
+  type RunReportingFailure,
+} from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
@@ -40,6 +46,12 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
 interface RecordedDecision {
   readonly decision: Decision;
   readonly counted: CountedCall | undefined;
+}
+
+/** What one decision brings to the leases: the counts it takes the place of, and its one report of a failure. */
+interface LeaseContext {
+  readonly earlier: CountedCall | undefined;
+  readonly runReportingFailure: RunReportingFailure;
 }
 
 /** A gate's answer before a `confirm` is added to it. An ask or a deny is also what a `confirm` may return. */
@@ -89,22 +101,41 @@ class Pipeline implements PermissionPipeline {
   }
 
   async decide(call: ToolCall, input: PolicyInput): Promise<Decision> {
-    return (await this.#decideAndRecord(call, input)).decision;
+    return (await this.#decideAndRecord(call, async () => input)).decision;
   }
 
   /**
    * Decides a call and writes its entry. `earlier` is what leases counted when they approved the same call before. This
-   * decision takes the place of that one, so those counts are given back once this one has taken any of its own.
+   * decision takes the place of that one, so those counts are given back once this one has taken any of its own. When
+   * `readInput` or the write to the log fails, it throws and leaves no count of either decision.
    */
-  async #decideAndRecord(call: ToolCall, input: PolicyInput, earlier?: CountedCall): Promise<RecordedDecision> {
-    const ctx: PolicyContext = { ...input, mode: this.#config.mode, policyVersion: this.#config.policyVersion };
+  async #decideAndRecord(
+    call: ToolCall,
+    readInput: () => Promise<PolicyInput>,
+    earlier?: CountedCall,
+  ): Promise<RecordedDecision> {
+    const { mode, policyVersion, leases } = this.#config;
+    const runReportingFailure = failureReporter(leases, this.#namesOf(call.tool)[0] ?? call.tool);
     const hashed = await this.#hash(call.input);
-    const settled =
-      hashed.error === undefined ? await this.#settle(call, ctx, earlier) : deny(hashed.error, "unreadable_call");
-    await earlier?.giveBack();
+    let ctx: PolicyContext;
+    let settled: Decision | LeaseApproval;
+    try {
+      ctx = { ...(await readInput()), mode, policyVersion };
+      settled =
+        hashed.error === undefined
+          ? await this.#settle(call, ctx, { earlier, runReportingFailure })
+          : deny(hashed.error, "unreadable_call");
+    } finally {
+      await earlier?.giveBack(runReportingFailure);
+    }
     const { decision, counted } =
       settled instanceof LeaseApproval ? settled : { decision: settled, counted: undefined };
-    await this.#record(call, ctx, decision, hashed.hash);
+    try {
+      await this.#record(call, ctx, decision, hashed.hash);
+    } catch (error) {
+      await counted?.giveBack(runReportingFailure);
+      throw error;
+    }
     return { decision, counted };
   }
 
@@ -121,11 +152,7 @@ class Pipeline implements PermissionPipeline {
   }
 
   /** `#evaluate()` with a failure turned into a denial, which is logged like any other decision. */
-  async #settle(
-    call: ToolCall,
-    ctx: PolicyContext,
-    earlier: CountedCall | undefined,
-  ): Promise<Decision | LeaseApproval> {
+  async #settle(call: ToolCall, ctx: PolicyContext, leaseContext: LeaseContext): Promise<Decision | LeaseApproval> {
     try {
       if (ctx.mode === "shadow" && !this.#wrapped) {
         return deny(
@@ -133,7 +160,7 @@ class Pipeline implements PermissionPipeline {
           "shadow_unwrapped",
         );
       }
-      return await this.#evaluate(call, ctx, earlier);
+      return await this.#evaluate(call, ctx, leaseContext);
     } catch (error) {
       const rule = error instanceof PermissionConfigError ? "invalid_config" : "evaluation_failed";
       return deny(`the call could not be decided, so it was refused: ${describe(error)}`, rule);
@@ -162,7 +189,7 @@ class Pipeline implements PermissionPipeline {
     };
   }
 
-  /** Decides a call for `gate()`. Anything that throws refuses the call, which gives back what leases had counted. */
+  /** Decides a call for `gate()`. Anything that throws refuses the call, and no lease then counts it. */
   async #decideForGate(
     event: ToolCallEvent,
     context: Parameters<PermissionPipeline["gate"]>[0],
@@ -170,12 +197,11 @@ class Pipeline implements PermissionPipeline {
   ): Promise<{ readonly decision: GateAnswer; readonly counted?: CountedCall | undefined }> {
     const call: ToolCall = { callId: event.callId, tool: event.tool, input: event.input, initiator: "model" };
     try {
-      const { decision, counted } = await this.#decideAndRecord(call, await context(event), earlier);
+      const { decision, counted } = await this.#decideAndRecord(call, async () => context(event), earlier);
       const { decision: kind, reason } = decision;
       if (kind === "ask") return { decision: { decision: kind, reason, policyVersion: this.#config.policyVersion } };
       return { decision: { decision: kind, reason }, counted };
     } catch (error) {
-      await earlier?.giveBack();
       const reason = `the permission check failed, so the call was refused: ${describe(error)}`;
       return { decision: { decision: "deny", reason } };
     }
@@ -211,7 +237,7 @@ class Pipeline implements PermissionPipeline {
   async #evaluate(
     call: ToolCall,
     ctx: PolicyContext,
-    earlier: CountedCall | undefined,
+    { earlier, runReportingFailure }: LeaseContext,
   ): Promise<Decision | LeaseApproval> {
     const names = this.#namesOf(call.tool);
     const target = targetOf(names, call.input, await this.#webCallOf(names, call, ctx));
@@ -225,7 +251,7 @@ class Pipeline implements PermissionPipeline {
     // Nothing runs in shadow mode, so a question to a person would have no call to wait for.
     const shadow = ctx.mode === "shadow";
     const wasOverLimit = target.web?.isOverLimit;
-    const leases = await this.#leases?.open(call, ctx, target);
+    const leases = await this.#leases?.open(call, ctx, target, runReportingFailure);
     // The leases' hosts count too. When they take the call over the limit, a deny rule may apply that didn't before.
     const deniedNow =
       target.web?.isOverLimit === wasOverLimit ? undefined : this.#firstMatch("deny", this.#config.deny, target);

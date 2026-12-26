@@ -180,7 +180,8 @@ export interface LeaseStore {
    *
    * The pipeline calls it when a lease has counted a call, or may have, and the lease then doesn't approve it after all.
    * That happens when another lease refuses the call, when a lease is revoked or expires after the count, and when the
-   * store fails while it counts or is asked again. One lease alone is enough for the last two. It is also called after
+   * store fails while it counts or is asked again. One lease alone is enough for the last two. It is also called when
+   * the session's log refuses the entry of a decision that the lease made, because the call then doesn't run, and after
    * the second decision on a call, for the counts of the first. The second has then taken its own under the same
    * `callKey`, so a lease that still covers the call keeps it counted.
    */
@@ -322,6 +323,8 @@ export interface PermissionPipeline {
    * the lease gets its count back. The second decision never takes a second count. It runs even when the
    * `confirm` of a gate joined before this one has asked, and its deny then wins. A step with such a call runs its
    * calls one at a time.
+   *
+   * If your own gate wraps this one, return its `confirm` with the allow. Without it, the call isn't checked again.
    */
   gate(context: (event: ToolCallEvent) => PolicyInput | Promise<PolicyInput>): Pick<Interceptors, "beforeToolCall">;
   /**

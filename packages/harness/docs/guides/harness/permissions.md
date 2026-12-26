@@ -144,7 +144,7 @@ A lease allows a covered call before the pipeline looks at ask rules, the mode, 
 
 The model can ask for several calls in one step, and the pipeline decides all of them before the first one runs. An earlier call may then raise a price, or a lease may end. So the pipeline decides each call that a lease allowed once more, right before it runs. If the lease no longer covers the call, your other rules and the mode decide. A step with such a call runs its calls one at a time.
 
-When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval or right before it runs. A lease that no longer covers the call gets its count back. If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count.
+When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval or right before it runs. The daily limit is for calls the lease approved, not calls that ran, so a call that you or another gate then refuse still counts. A lease that no longer covers the call gets its count back. If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count.
 
 When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
 
