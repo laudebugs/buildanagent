@@ -43,7 +43,7 @@ Every proposed Tier 3–4 action can run OS-sandboxed `check.ts` verifiers (`--p
 
 ### SB5. Closed canonical approval cards and 3-denial flood lockout (Accepted, ADR 0065)
 
-Approval cards reject Unicode bidi, control and invisible characters and any extra space, allow joiners only where a script or a listed emoji needs them, and hold only closed host-extracted fields (zero untrusted agent prose). Three denials in a row by a person lock that tool in the session: `createApprovals()` refuses every answer to its requests (`APPROVAL_DENIAL_FLOOD`) until an owner unlocks it, and a further request can still appear. The owner decided the spaces, joiners, emoji and per-tool lockout on 2026-12-24.
+Approval cards reject Unicode bidi, control and invisible characters and any extra space, allow joiners only where a script or a listed emoji needs them, and hold only closed host-extracted fields (zero untrusted agent prose). In an app that names its lockout owners, three denials in a row by a person lock that tool in the session: `createApprovals()` refuses every answer to its requests (`APPROVAL_DENIAL_FLOOD`) until an owner unlocks it, and a further request can still appear. The owner decided the spaces, joiners, emoji and per-tool lockout on 2026-12-24, and the need for owners on 2026-12-26.
 
 ### SB6. Live Say-Do gate, Ed25519 7-hop receipts, and adaptive Offense/Taste loops (Accepted, ADR 0065)
 

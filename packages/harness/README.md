@@ -1335,7 +1335,7 @@ When the permission pipeline's gate returns `ask`, the turn ends `awaiting_appro
 `createApprovals(harness)` from `@buildanagent/harness/session` reads and answers the pauses:
 
 - `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs.
-- `resolve(session, resolutions, options?)` returns the turn's result and `locked`, the answers it didn't apply because [their tool is locked](#three-denials-in-a-row-lock-a-tool-until-an-owner-unlocks-it). It throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
+- `resolve(session, resolutions, options?)` returns the turn's result and `locked`, the answers it didn't apply because [their tool is locked](#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool). It throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
 - Each approved call goes through the permission pipeline once more before it runs. A deny rule added after the pause turns the approval into a denial result, and a question the pipeline would ask again does not stop a call a person approved.
 - `options` takes the same settings as a turn: `budgetUsd`, `signal`, `hostContext`, `clock`, `newId`, `maxSteps`, `output`, `turnRetries` and `modelOptions`, plus `model`. The log holds none of the settings except the tools, so the host passes them again.
 - The tools are the paused turn's, read from the log. A `model` that differs from the paused turn's is recorded as a `loadout`.
@@ -1381,9 +1381,11 @@ Without `approvalCard`, requests carry no card and sign the same bytes as before
 - **What the log keeps.** A denial by the policy, not a person, is written with `by: "policy"`. That name belongs to the harness, so `resolve()` throws `approver_name_reserved` for an answer that uses it. A pending answer is marked `quorum: "pending"` so that crash detection does not read it as an answer a run received.
 - **Requester.** `requesterId` names who asked, and an approver equal to it throws `approver_is_requester`. The host authenticates approvers and fills `Resolution.by`; the harness trusts what it is given.
 
-### Three denials in a row lock a tool until an owner unlocks it
+### Once an app names its owners, three denials in a row lock a tool
 
-An agent that asks again after every denial can wear a person down. So once a person has denied one tool three times in a row, `resolve()` applies no more answers to that tool's requests, a denial included. It lists each such answer in the result's `locked`, with the code `APPROVAL_DENIAL_FLOOD`, and the request waits. The lock is on by default:
+An agent that asks again after every denial can wear a person down. The denial lockout stops it, and you turn the lockout on by naming its owners in `lockoutOwners`. **An app without that list has no lockout:** nothing ever locks, and `resolve()` applies every answer.
+
+With owners set, three denials of one tool in a row by a person lock it. `resolve()` then applies no more answers to that tool's requests, a denial included. It lists each such answer in the result's `locked`, with the code `APPROVAL_DENIAL_FLOOD`, and the request waits:
 
 ```ts
 const approvals = createApprovals(harness, { lockoutOwners: ["olive"] });
@@ -1393,18 +1395,20 @@ for (const { caseId } of locked) await approvals.unlockDenialLockout(session, { 
 ```
 
 - **Read `locked`.** A lock never throws, even when every answer was for a locked tool. `locked` is empty when every answer was applied.
-- **Set `lockoutOwners`.** Only an id on that list can unlock, and without the list nobody can. A session whose tool is locked then stays paused on the request. Never offer the unlock as a tool.
+- **What a locked session can't do.** While its turn waits on a locked tool's request, the session takes no new turn, and even a denial doesn't end the wait. An owner's unlock frees it. So does a higher `maxConsecutiveDenials`, or taking the owner list away.
+- **Who can unlock.** Only an id in `lockoutOwners` can, so without the list every unlock throws `unlock_refused`. Never offer the unlock as a tool.
+- **Setting the list later.** Only the current list counts, and denials are in the log either way. An app that sets the list later therefore starts with the count the log holds, and one that removes it frees its locked sessions.
 - **What counts.** Only a person's denials count, and one answer given to a group counts once. A request that expires, or that the quorum policy refuses, does not count. A person's approval and an unlock each start the count over.
-- **What is locked.** The count is per tool, by canonical name, across turns and code calls. `maxConsecutiveDenials` changes the number. `denialCaseId({ tool, input })` names a narrower case, such as one customer. Don't build that name from text the model can vary, because each new name starts a new count.
+- **What is locked.** The count is per tool, by canonical name, across turns and code calls. `maxConsecutiveDenials` changes the number, and has no effect without `lockoutOwners`. `denialCaseId({ tool, input })` names a narrower case, such as one customer. Don't build that name from text the model can vary, because each new name starts a new count.
 - **What still works.** The model can still ask, so a fourth request can appear. Calls that need no approval run as before, and other tools' requests can be answered. The other answers in the same `resolve()` are applied.
 - **Where the count lives.** It is read from the session's log, so it holds after a restart and in any process. The unlock is a `denial_lockout_unlocked` entry with the case and the owner. A re-run from an earlier entry starts with the count as it stood at that entry. A client that answers a locked request over the server is asked about it again, at most three times.
 
 #### A remote client hears of a lock, and its owner can unlock it
 
-A client of the [dispatcher](#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gets both parts over the protocol:
+A client of the [dispatcher](#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gets both parts over the protocol, if the app names its owners:
 
 - **The event.** When an answer is for a locked tool, every connection that watches the session gets a `denial_lockout` event with the `caseId` and the `requestIds` that still wait.
-- **The command.** `approval/unlock` takes `{ session, caseId }`. The owner is the user you bound the connection to, and the command refuses a `by` field. A connection with no identity, or whose user is not in `lockoutOwners`, gets `UnlockRefused`. `buildanagent rpc --allow-unlock` sends its client's unlocks over a second connection, bound to the owner, so whoever holds its streams can unlock a tool. Pass the list through the dispatcher's `approvals` option, as `createApprovals(harness, { lockoutOwners })`. During a turn the answer is `SessionLocked`. Before the first turn nothing can be locked, so an owner's unlock succeeds and writes nothing. After the unlock, the server asks about the waiting requests again.
+- **The command.** `approval/unlock` takes `{ session, caseId }`. The owner is the user you bound the connection to, and the command refuses a `by` field. A connection with no identity, or whose user is not in `lockoutOwners`, gets `UnlockRefused`. `buildanagent rpc --allow-unlock` sends its client's unlocks over a second connection, bound to the owner, so whoever holds its streams can unlock a tool. Pass the list through the dispatcher's `approvals` option, as `createApprovals(harness, { lockoutOwners })`. The default `approvals` has no owners, so it never locks. During a turn the answer is `SessionLocked`. Before the first turn nothing can be locked, so an owner's unlock succeeds and writes nothing. After the unlock, the server asks about the waiting requests again.
 - **One answer to several identical calls.** A client may answer one `approval/request` with a resolution for each of several waiting requests. They must have the same tool, input, card, decision, `reason` and `by`, and the client must have been asked about each one. The server then counts one denial, not several, and withdraws the other questions. It treats any other mix, and a tool whose `approvalReuse` forbids grouping, as a malformed answer.
 
 The lock does not cover a [sandbox escalation](#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch), which `escalation()` answers.

@@ -5,8 +5,8 @@
  * wait, and `resolve()` answers them from any process that can open the session and load the key ring, because the log
  * holds everything the resume needs. A turn's answers resume the turn; a code call's answer runs the call with no model
  * step. An answer may also cover more than its own call (sticky and grouped answers), and a quorum policy may need
- * several answers before a call runs. After several denials in a row by a person, the denial lockout refuses every
- * answer to that tool's requests until an owner unlocks it.
+ * several answers before a call runs. If the app names lockout owners, several denials in a row by a person make the
+ * denial lockout refuse every answer to that tool's requests until an owner unlocks it.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
 import type { Resolution, SignedPendingRequest } from "@buildanagent/sdk";
@@ -154,12 +154,13 @@ export interface Approvals<H = unknown> {
    * deny it; `pending` returns `awaiting_approval`. A request whose call already has a result, or started before a
    * crash, no longer waits, so its tool runs at most once.
    *
-   * A person who denies one tool three times in a row locks it (`ApprovalsOptions.maxConsecutiveDenials` and
-   * `denialCaseId` change the number and what is counted). While it is locked, an answer to any of its requests, a
-   * denial included, is not applied and not written. The result's `locked` lists each such answer with the code
-   * `APPROVAL_DENIAL_FLOOD`, and the other answers of the same call are applied. The locked requests keep waiting,
-   * whatever the quorum policy says, until `unlockDenialLockout()`. The model may still ask, and calls that need no
-   * approval still run.
+   * Once `ApprovalsOptions.lockoutOwners` names someone, a person who denies one tool three times in a row locks it
+   * (`maxConsecutiveDenials` and `denialCaseId` change the number and what is counted). Without owners nothing ever
+   * locks. While a tool is locked, an answer to any of its requests, a denial included, is not applied and not written.
+   * The result's `locked` lists each such answer with the code `APPROVAL_DENIAL_FLOOD`, and the other answers of the
+   * same call are applied. The locked requests keep waiting, whatever the quorum policy says, until
+   * `unlockDenialLockout()`, and a session whose turn waits on one takes no new turn. The model may still ask, and
+   * calls that need no approval still run.
    *
    * Throws `approval_not_pending` for a request that does not wait, `approval_unavailable` without a signer,
    * `approver_is_requester` when an approver is the requester, `approver_name_reserved` for a `by` of `policy`, the
@@ -176,7 +177,7 @@ export interface Approvals<H = unknown> {
    * writes nothing. Call it from your own code for a person you have authenticated, and never offer it as a tool.
    *
    * Throws `unlock_refused` for a `by` that is not in `ApprovalsOptions.lockoutOwners`, for every caller when that list
-   * is not set, and for an empty case.
+   * is empty or not set, and for an empty case.
    */
   unlockDenialLockout(session: Session, unlock: DenialUnlock): Promise<void>;
 }

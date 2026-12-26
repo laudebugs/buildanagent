@@ -277,8 +277,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       const next = reuseSetup([calls("bash", [{ command }], 20 + n), done()]);
       assert.equal((await runTurn(session, next.harness, { input: command })).stopReason, "awaiting_approval", command);
       assert.deepEqual(next.runs, [], command);
-      // Every command is denied in turn, so the limit is set above their number to keep the tool unlocked.
-      await createApprovals(next.harness, { maxConsecutiveDenials: chained.length + 1 }).resolve(session, [
+      await createApprovals(next.harness).resolve(session, [
         {
           requestId: (await createApprovals(next.harness).pending(session))[0]?.request.id as string,
           decision: "deny",

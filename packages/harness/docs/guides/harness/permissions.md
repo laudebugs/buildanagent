@@ -91,6 +91,8 @@ return log.createApprovals(run.harness).resolve(run.session, answers, { ...extra
 
 Two checks protect the answer. A request made with a host context resumes only when the answer passes the same value, so that value acts as the caller's identity. The approved call also goes through the pipeline again, so a deny rule added after the pause turns the approval into a denial.
 
-An agent that asks again after every denial can wear a person down. After three denials of one tool in a row, `resolve()` applies no more answers to that tool's requests until an owner calls `unlockDenialLockout()`. It returns each answer it left out in `locked`, and applies the others. Name the owners in `lockoutOwners` when you call `createApprovals()`, because without that list nobody can unlock. A remote client learns of the lock from a `denial_lockout` event, and an owner unlocks it with the `approval/unlock` command.
+An agent that asks again after every denial can wear a person down. To stop it, name the owners who may unlock a tool in `lockoutOwners` when you call `createApprovals()`. Without that list your app has no lockout.
+
+With the list, three denials of one tool in a row lock it: `resolve()` applies no more answers to that tool's requests until an owner calls `unlockDenialLockout()`. It returns each answer it left out in `locked`, and applies the others. A session that waits on a locked tool takes no new turn until an owner unlocks the tool or you raise `maxConsecutiveDenials`. A remote client learns of the lock from a `denial_lockout` event, and an owner unlocks it with the `approval/unlock` command.
 
 Next, learn how the [sandbox](sandbox.md) confines commands and keeps credentials out of reach.

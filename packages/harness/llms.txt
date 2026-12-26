@@ -64,7 +64,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [A call that needs a person is a signed pause that any process with the key file can resume](README.md#a-call-that-needs-a-person-is-a-signed-pause-that-any-process-with-the-key-file-can-resume)
   - [`approvalCard` gives each request a card, and a changed card runs nothing](README.md#approvalcard-gives-each-request-a-card-and-a-changed-card-runs-nothing)
   - [One answer can cover more than its call, and a quorum can ask for several](README.md#one-answer-can-cover-more-than-its-call-and-a-quorum-can-ask-for-several)
-  - [Three denials in a row lock a tool until an owner unlocks it](README.md#three-denials-in-a-row-lock-a-tool-until-an-owner-unlocks-it)
+  - [Once an app names its owners, three denials in a row lock a tool](README.md#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool)
   - [Code runs a side effect through the same pipeline and pause as the model, with no model call](README.md#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call)
   - [The key ring is a 0600 file outside the log and the sandbox](README.md#the-key-ring-is-a-0600-file-outside-the-log-and-the-sandbox)
   - [A read-only secret can hold the key ring instead](README.md#a-read-only-secret-can-hold-the-key-ring-instead)

@@ -14,7 +14,7 @@
 
 ## Goal
 
-Stop an agent from wearing a person down with sandbox escalations, the requests to run a command outside the sandbox. Since Z2, three denials in a row lock a tool, but an escalation is answered through `escalation()`, which that lockout does not cover. So an agent can still ask to leave the sandbox as often as it likes. The owner chose on 2026-12-24 to build this lockout as its own todo.
+Stop an agent from wearing a person down with sandbox escalations, the requests to run a command outside the sandbox. Since Z2, three denials in a row lock a tool in an app that names its lockout owners, but an escalation is answered through `escalation()`, which that lockout does not cover. So an agent can still ask to leave the sandbox as often as it likes. The owner chose on 2026-12-24 to build this lockout as its own todo.
 
 ## Context
 

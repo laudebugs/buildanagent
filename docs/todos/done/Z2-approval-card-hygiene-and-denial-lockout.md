@@ -14,7 +14,7 @@
 
 ## Goal
 
-Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Unicode bidirectional and control characters. Cards are closed descriptors that only the host fills, with no untrusted LLM prose. After three denials in a row, `createApprovals()` locks the tool, per session and case, and refuses every answer to its requests.
+Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Unicode bidirectional and control characters. Cards are closed descriptors that only the host fills, with no untrusted LLM prose. Once the app names its owners, three denials in a row make `createApprovals()` lock the tool, per session and case, and refuses every answer to its requests.
 
 ## Context
 
@@ -30,7 +30,7 @@ Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Un
 - Add `assertSafeCardText()` and `CanonicalApprovalCard` descriptor builder in `packages/agent-safety/src/card-hygiene.ts`, rejecting Unicode bidi overrides (`U+202A`–`U+202E`, `U+2066`–`U+2069`, `U+200E`, `U+200F`, `U+061C`), C0/C1 control characters, zero-width spoofing chars, and over-length whitespace padding. U+200C and U+200D pass only where RFC 5892 (CONTEXTJ) allows them. U+200D, U+FE0F and tag characters pass inside an emoji on Unicode's lists. A leading or trailing space and two spaces in a row are refused with `unsafe_card_padding`.
 - Store a web address on the card as written and in its coded (`xn--`) form. The builder works out the coded form, and `cardHash` covers both.
 - Bind `cardHash` (SHA-256 of canonical host-extracted fields) into `SignedPendingRequest` verification so post-approval or preview-to-dispatch card drift fails closed (`AB10` / `card_mismatch`).
-- Add configurable `maxConsecutiveDenials` (default `3`) in `packages/harness/src/session/approvals.ts`, refusing every answer to a locked case's requests with `APPROVAL_DENIAL_FLOOD` until an owner on the app's list calls `unlockDenialLockout()`.
+- Add configurable `maxConsecutiveDenials` (default `3`) in `packages/harness/src/session/approvals.ts`. For an app that sets `lockoutOwners`, refuse every answer to a locked case's requests with `APPROVAL_DENIAL_FLOOD` until an owner on the app's list calls `unlockDenialLockout()`.
 - List each refused answer in `resolve()`'s result, apply the others, and never throw for a lock.
 - Add `approvalCard` to the SDK's `run()` and `continueRun()` and to `createHarness()`: it builds the card for each approval, and the card is checked again before the call runs.
 - Tell a remote client that a tool is locked with a `denial_lockout` event, and let the owner the host bound to the connection unlock it with `approval/unlock`.
@@ -104,6 +104,8 @@ Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Un
 | One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
 | 3 consecutive denials on the same case followed by 4th request | The 4th request can appear. Every answer to it, allow or deny, is listed in `locked` with `APPROVAL_DENIAL_FLOOD`, is not written, and leaves the request waiting |
+| Any number of denials in an app with no `lockoutOwners`, or an empty list | Nothing locks, every answer is applied, and every unlock is refused |
+| The app sets `lockoutOwners` after the denials, or removes it while a tool is locked | The count in the log applies at once; the locked session is freed |
 | Locked case, and a call an allow rule or a lease covers | The call runs |
 | U+200C or U+200D outside a spelling or emoji that needs it | Rejected with `unsafe_card_text` |
 | `targetUrl` whose host has lookalike letters | Card holds the address as written and its `xn--` form |
@@ -115,7 +117,7 @@ Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Un
 ## Acceptance criteria
 
 - [x] Bidi, control, zero-width, and padding attacks fail closed before signing or displaying any card.
-- [x] After 3 consecutive denials, every answer to that case's requests is refused until owner unlock. A further prompt can still appear.
+- [x] With `lockoutOwners` set, after 3 consecutive denials, every answer to that case's requests is refused until owner unlock. A further prompt can still appear.
 - [x] Existing `pending.ts` and `approvals.ts` tests remain green.
 
 ## Tests
@@ -154,10 +156,10 @@ Everything the owner decided is built.
 
 1. `cardHash` is optional and uses a new signature version. A request without a card signs the same bytes as before.
 2. The lockout refuses in `createApprovals()` when a request is answered, not in the permission gate. A fourth prompt can appear. While a tool is locked, every answer is refused, allow or deny, and the request waits. This covers turn requests and code calls.
-3. The count is per canonical tool name, never by input. The app can supply a function for a narrower case. The threshold is 3 by default.
+3. The count is per canonical tool name, never by input. The app can supply a function for a narrower case. The threshold is 3 by default. *(Default changed by decision 65: no lockout without owners.)*
 4. Only a person's denials count, and one answer to a group counts once. A person's approval and an unlock reset the count. The count comes from the session log.
 5. Calls that need no approval still run while the tool is locked.
-6. `unlockDenialLockout()` is a host API, never a tool. The app lists the owner ids, and with no list nobody can unlock.
+6. `unlockDenialLockout()` is a host API, never a tool. The app lists the owner ids, and with no list nobody can unlock. *(Default changed by decision 65: with no list nothing locks.)*
 7. An unlock is a new session log entry type in the protocol.
 8. U+200C and U+200D pass only in valid emoji sequences and where scripts need them (RFC 5892, CONTEXTJ).
 9. `amount` is decimal text with a currency code. Negatives, exponents and anything not canonical are refused.
@@ -223,6 +225,7 @@ Everything the owner decided is built.
 62. With `rpc --allow-unlock`, the client's answers to the harness's requests wait behind an unlock too, so everything is handled in the order the client sent it.
 63. The limit of 128 unanswered commands covers the commands held behind an unlock. One more gets `QueueFull`, and the rule that closes a connection for 128 unread refusals applies.
 64. At most 128 notifications wait behind an unlock, and one more closes the connection.
+65. The lockout works only while the app names its owners in `lockoutOwners`. Without the list, or with an empty one, nothing locks and every unlock is refused. The current list counts, not the log, so setting it later applies the count the log holds, and removing it frees locked sessions. `maxConsecutiveDenials` without owners does nothing and doesn't throw. This changes the default in decisions 3 and 6.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 

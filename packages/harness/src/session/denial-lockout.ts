@@ -1,6 +1,7 @@
 /**
  * The denial lockout: once a person has denied one case several times in a row, no more answers to it are taken until
- * an owner unlocks it, so an agent can't wear a person down by asking again. The count is read from the session's log
+ * an owner unlocks it, so an agent can't wear a person down by asking again. It works only while the app names its
+ * owners, because a case nobody can unlock would stop its session for good. The count is read from the session's log
  * each time and kept nowhere else, so it is the same after a restart and in every process.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
@@ -23,9 +24,15 @@ export interface DenialCaseCall {
   readonly input: unknown;
 }
 
-/** The settings of the denial lockout, which are part of `createApprovals()`'s options. */
+/**
+ * The settings of the denial lockout, which are part of `createApprovals()`'s options. The lockout is off until
+ * `lockoutOwners` names someone.
+ */
 export interface DenialLockoutOptions {
-  /** How many denials in a row by a person lock a case. A whole number of at least 1. Default 3. */
+  /**
+   * How many denials in a row by a person lock a case. A whole number of at least 1. Default 3. It has no effect
+   * without `lockoutOwners`, because the lockout is then off.
+   */
   readonly maxConsecutiveDenials?: number;
   /**
    * Names the case a call belongs to, for a host that wants a narrower lock than the whole tool. Default the tool's
@@ -33,7 +40,11 @@ export interface DenialLockoutOptions {
    * time. Never build the name from text the model is free to vary: a new name starts a new count.
    */
   readonly denialCaseId?: (call: DenialCaseCall) => string;
-  /** The ids of the people who may call `unlockDenialLockout()`. Without this list nobody can unlock a case. */
+  /**
+   * The ids of the people who may call `unlockDenialLockout()`. Naming them turns the lockout on. Without this list, or
+   * with an empty one, no case ever locks and every unlock is refused. Only the current list counts: an app that sets
+   * it later gets the count the log already holds, and one that removes it frees its locked cases.
+   */
   readonly lockoutOwners?: readonly string[];
 }
 
@@ -74,7 +85,7 @@ export function lockedAnswers(
 
 /** The lockout of one `createApprovals()`, with its settings checked. */
 export interface DenialLockout {
-  /** The requests among `waiting` whose case is locked, by request id, each with its case. */
+  /** The requests among `waiting` whose case is locked, by request id, each with its case. None without an owner. */
   lockedRequests(path: readonly SessionEntry[], waiting: readonly PendingApproval[]): Map<string, string>;
   /** Throws `unlock_refused` unless `unlock` names a case and one of the owners. */
   checkUnlock(unlock: DenialUnlock): void;
@@ -164,6 +175,7 @@ export function denialLockout(registry: ToolRegistry, options: DenialLockoutOpti
   };
   return {
     lockedRequests(path, waiting) {
+      if (owners.size === 0) return new Map();
       const denials = consecutiveDenials(path, caseOf);
       const caseByLockedRequest = new Map<string, string>();
       for (const pending of waiting) {

@@ -144,12 +144,10 @@ describe("a locked tool", () => {
   });
 
   test("stays locked for a bound user who is not on the app's owner list", async () => {
-    for (const settings of [{}, { approvals: { lockoutOwners: ["olive"] } }]) {
-      const { setup, client, session } = await locked(settings, "ada");
-      const refused = client.request("approval/unlock", { session, caseId: "refund" });
-      assert.equal(await codeOf(refused), ErrorCodes.UnlockRefused);
-      assert.deepEqual(unlocks(await logOf(setup, session)), []);
-    }
+    const { setup, client, session } = await locked({ approvals: { lockoutOwners: ["olive"] } }, "ada");
+    const refused = client.request("approval/unlock", { session, caseId: "refund" });
+    assert.equal(await codeOf(refused), ErrorCodes.UnlockRefused);
+    assert.deepEqual(unlocks(await logOf(setup, session)), []);
   });
 
   test("can be unlocked by its owner before the session's first turn, which writes nothing", async () => {
@@ -171,7 +169,7 @@ describe("a locked tool", () => {
     const denialCaseId = ({ input }: { input: unknown }) => (input as { id: string }).id;
     const refundTool = { ...fixedTool("refund"), execute: async () => "not a tool result" as never };
     const steps = [{ content: [refund("c1", "a")] }, { content: [refund("c2", "a"), refund("c3", "b")] }];
-    const settings = { approvals: { maxConsecutiveDenials: 1, denialCaseId }, refundTool };
+    const settings = { approvals: { ...OWNED.approvals, maxConsecutiveDenials: 1, denialCaseId }, refundTool };
     const setup = approvalSetup(steps, [], {}, memoryBackend(), settings);
     const { client, seen } = clientOf(setup);
     // Answers each request as it arrives, while the turn still runs, so one resume takes both answers of the second
@@ -223,6 +221,23 @@ describe("a locked tool", () => {
     assert.equal(await codeOf(refused), ErrorCodes.InvalidParams);
     assert.deepEqual(unlocks(await logOf(setup, session)), []);
   });
+});
+
+test("without an owner list every answer is applied, no lock is announced, and an unlock is refused", async () => {
+  const steps = ["c1", "c2", "c3", "c4", "c5"].map((callId) => ({ content: [refund(callId)] }));
+  const setup = approvalSetup([...steps, reply("Done.")]);
+  const { client, seen } = clientOf(setup, "ada");
+  await init(client);
+  const { session } = await client.request("session/create", { cwd: "/work" });
+  await client.request("turn/start", { session, input: text("Refund everything") });
+  await until(() => settledCount(seen) === 1, "the turn");
+  for (const decision of ["deny", "deny", "deny", "deny", "allow"] as const) await answer(client, seen, decision);
+  assert.deepEqual(setup.refunds, [{ id: "c5" }]);
+  assert.equal(approvals(seen).length, 5, "no request was asked twice");
+  assert.deepEqual(lockouts(seen), []);
+  const refused = client.request("approval/unlock", { session, caseId: "refund" });
+  assert.equal(await codeOf(refused), ErrorCodes.UnlockRefused);
+  assert.deepEqual(unlocks(await logOf(setup, session)), []);
 });
 
 describe("one answer to several calls", () => {

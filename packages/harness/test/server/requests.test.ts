@@ -128,7 +128,9 @@ describe("approval and clarification requests", () => {
 
   test("a client that answers a locked request by itself is asked again three times and no more", async () => {
     const refund = (callId: string) => ({ content: [callTool(callId, "refund", { id: callId })] });
-    const setup = approvalSetup([refund("c1"), refund("c2"), refund("c3"), refund("c4")]);
+    const setup = approvalSetup([refund("c1"), refund("c2"), refund("c3"), refund("c4")], [], {}, memoryBackend(), {
+      approvals: { lockoutOwners: ["olive"] },
+    });
     const { client, seen } = recorded(setup.dispatcher);
     client.onMessage((message) => {
       if ("id" in message && "method" in message && message.method === "approval/request") {

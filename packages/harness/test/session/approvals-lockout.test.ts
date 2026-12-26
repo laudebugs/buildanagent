@@ -1,4 +1,5 @@
-// The denial lockout: three denials in a row by a person stop every answer to a tool until an owner unlocks it.
+// The denial lockout: once the app names its owners, three denials in a row by a person stop every answer to a tool
+// until an owner unlocks it.
 import assert from "node:assert/strict";
 import { isHarnessError } from "@buildanagent/harness";
 import {
@@ -88,7 +89,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   });
 
   test("the third denial itself is taken, and the limit can be set", async () => {
-    const { approvals, session, answer, ask } = await start(2, { maxConsecutiveDenials: 1 });
+    const { approvals, session, answer, ask } = await start(2, { ...OWNERS, maxConsecutiveDenials: 1 });
     await answer("deny");
     const requestId = await ask();
     await refusedAnswer(approvals, session, { requestId, decision: "deny" });
@@ -155,6 +156,50 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
   });
 
+  test.each<[string, ApprovalsOptions]>([
+    ["no owner list", {}],
+    ["an empty owner list", { lockoutOwners: [] }],
+    ["a limit but no owner list", { maxConsecutiveDenials: 1 }],
+  ])("with %s nothing locks, every answer is applied and nobody can unlock", async (_label, options) => {
+    const { backend, setup, approvals, session, ask } = await start(6, options);
+    const decisions = ["deny", "deny", "deny", "deny", "deny", "allow"] as const;
+    for (const decision of decisions) {
+      const requestId = await ask();
+      const { locked } = await approvals.resolve(session, [{ requestId, decision, by }]);
+      assert.deepEqual(locked, []);
+    }
+    assert.equal(await answersIn(backend), decisions.length);
+    assert.deepEqual(setup.runs, ["refund:o6"]);
+    await assert.rejects(
+      approvals.unlockDenialLockout(session, { caseId: "refund", by: "olive" }),
+      hasCode("unlock_refused"),
+    );
+    await session.close();
+  });
+
+  test("an app that names its owners later gets the count the log holds, and one that removes them frees the session", async () => {
+    const { setup, approvals, session, answer, ask } = await start(4, {});
+    for (let denial = 0; denial < 3; denial += 1) await answer("deny");
+    const requestId = await ask();
+    await refusedAnswer(createApprovals(setup.harness, OWNERS), session, { requestId, decision: "allow" });
+    const { locked } = await approvals.resolve(session, [{ requestId, decision: "allow", by }]);
+    assert.deepEqual(locked, []);
+    assert.deepEqual(setup.runs, ["refund:o4"]);
+    await session.close();
+  });
+
+  test("a turn that waits on a locked tool keeps the session from taking a new turn, until the limit is raised", async () => {
+    const { setup, session, answer, ask } = await start(4);
+    for (let denial = 0; denial < 3; denial += 1) await answer("deny");
+    const requestId = await ask();
+    await refusedAnswer(createApprovals(setup.harness, OWNERS), session, { requestId, decision: "deny" });
+    await assert.rejects(runTurn(session, setup.harness, { input: "never mind" }), hasCode("invalid_turn_options"));
+    const raised = createApprovals(setup.harness, { ...OWNERS, maxConsecutiveDenials: 4 });
+    assert.deepEqual((await raised.resolve(session, [{ requestId, decision: "allow", by }])).locked, []);
+    assert.deepEqual(setup.runs, ["refund:o4"]);
+    await session.close();
+  });
+
   test("only a listed owner can unlock, and nobody can without a list", async () => {
     const { backend, setup, approvals, session, answer, ask } = await start(4);
     for (let denial = 0; denial < 3; denial += 1) await answer("deny");
@@ -187,12 +232,12 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const locked = reuseSetup([]);
     const reopened = await open(backend);
     const allow = { requestId, decision: "allow" as const, by };
-    await refusedAnswer(createApprovals(locked.harness), reopened, allow);
+    await refusedAnswer(createApprovals(locked.harness, OWNERS), reopened, allow);
     await createApprovals(locked.harness, OWNERS).unlockDenialLockout(reopened, { caseId: "refund", by: "olive" });
     await reopened.close();
     const unlocked = reuseSetup([done()]);
     const last = await open(backend);
-    await createApprovals(unlocked.harness).resolve(last, [allow]);
+    await createApprovals(unlocked.harness, OWNERS).resolve(last, [allow]);
     assert.deepEqual(unlocked.runs, ["refund:o4"]);
     await last.close();
   });
@@ -200,7 +245,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   test("the lock is on one tool: another tool's requests are still answered", async () => {
     const backend = make();
     const setup = reuseSetup([...refundTurns(3), calls("bash", [{ command: "ls" }], 4), done()]);
-    const approvals = createApprovals(setup.harness);
+    const approvals = createApprovals(setup.harness, OWNERS);
     const session = await open(backend);
     for (let denial = 0; denial < 3; denial += 1) await askAndAnswer(setup, approvals, session, "deny");
     await askAndAnswer(setup, approvals, session, "allow");
@@ -211,16 +256,16 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   test("a host can name narrower cases, and a name that isn't text is refused", async () => {
     const denialCaseId: ApprovalsOptions["denialCaseId"] = ({ tool, input }) =>
       `${tool}:${(input as { orderId: string }).orderId === "o4" ? "vip" : "other"}`;
-    const { setup, session, answer, ask } = await start(5, { denialCaseId });
+    const { setup, session, answer, ask } = await start(5, { ...OWNERS, denialCaseId });
     for (let denial = 0; denial < 3; denial += 1) await answer("deny");
     await answer("allow");
     assert.deepEqual(setup.runs, ["refund:o4"], "the other case is not locked");
     const requestId = await ask();
     // An approval of one case leaves the other locked.
     const allow = { requestId, decision: "allow" as const };
-    await refusedAnswer(createApprovals(setup.harness, { denialCaseId }), session, allow, "refund:other");
+    await refusedAnswer(createApprovals(setup.harness, { ...OWNERS, denialCaseId }), session, allow, "refund:other");
     await assert.rejects(
-      createApprovals(setup.harness, { denialCaseId: () => "" }).resolve(session, [{ ...allow, by }]),
+      createApprovals(setup.harness, { ...OWNERS, denialCaseId: () => "" }).resolve(session, [{ ...allow, by }]),
       hasCode("invalid_permission_config"),
     );
     await session.close();
@@ -231,7 +276,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const same = [{ orderId: "o1" }, { orderId: "o1" }, { orderId: "o1" }];
     const steps = [1, 4, 7, 10].flatMap((first) => [calls("refund", same, first), done()]);
     const setup = reuseSetup(steps);
-    const approvals = createApprovals(setup.harness);
+    const approvals = createApprovals(setup.harness, OWNERS);
     const session = await open(backend);
     const answerGroup = async (decision: Decision) => {
       await runTurn(session, setup.harness, { input: "go on" });
@@ -252,7 +297,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   test("a group denied again after a resume that died before it started counts as a second denial", async () => {
     const backend = make();
     const setup = reuseSetup([calls("refund", [{ orderId: "o1" }, { orderId: "o1" }])]);
-    const approvals = createApprovals(setup.harness, { maxConsecutiveDenials: 2 });
+    const approvals = createApprovals(setup.harness, { ...OWNERS, maxConsecutiveDenials: 2 });
     const session = await open(backend);
     await runTurn(session, setup.harness, { input: "go on" });
     const ids = await waitingIds(approvals, session);
@@ -280,7 +325,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const { setup, approvals, session, answer, ask } = await start(5);
     for (let expiry = 0; expiry < 4; expiry += 1) {
       await ask();
-      await createApprovals(setup.harness, { quorum: expiring }).resolve(session, []);
+      await createApprovals(setup.harness, { ...OWNERS, quorum: expiring }).resolve(session, []);
     }
     await answer("allow");
     assert.deepEqual(setup.runs, ["refund:o5"]);
@@ -299,11 +344,11 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const setup = reuseSetup([...refundTurns(3), mixed]);
     const session = await open(backend);
     for (let denial = 0; denial < 3; denial += 1) {
-      await askAndAnswer(setup, createApprovals(setup.harness), session, "deny");
+      await askAndAnswer(setup, createApprovals(setup.harness, OWNERS), session, "deny");
     }
     await runTurn(session, setup.harness, { input: "go on" });
     const met: QuorumPolicy = { evaluate: () => "met" };
-    const approvals = createApprovals(setup.harness, { quorum: met });
+    const approvals = createApprovals(setup.harness, { ...OWNERS, quorum: met });
     const [refund, bash] = await waitingIds(approvals, session);
     const both = [refund, bash].map((requestId) => ({
       requestId: requestId as string,
@@ -325,7 +370,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
       calls("refund", [{ orderId: "o1" }, { orderId: "o2" }], 4),
       done(),
     ]);
-    const approvals = createApprovals(setup.harness, { maxConsecutiveDenials: 2 });
+    const approvals = createApprovals(setup.harness, { ...OWNERS, maxConsecutiveDenials: 2 });
     const session = await open(backend);
     await runTurn(session, setup.harness, { input: "go on" });
     const all = async (decision: Decision) =>
@@ -346,7 +391,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     const backend = make();
     const inputs = ["o1", "o2", "o3", "o4"].map((orderId) => ({ orderId }));
     const setup = reuseSetup([calls("refund", inputs), done(), calls("refund", [{ orderId: "o5" }], 5)]);
-    const approvals = createApprovals(setup.harness);
+    const approvals = createApprovals(setup.harness, OWNERS);
     const session = await open(backend);
     await runTurn(session, setup.harness, { input: "go on" });
     const ids = await waitingIds(approvals, session);
@@ -377,15 +422,15 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   test("an answer a quorum already holds does not run a request once its tool is locked", async () => {
     const { setup, session, ask } = await start(1);
     const requestId = await ask();
-    const quorum = createApprovals(setup.harness, { quorum: quorumOf(2) });
+    const quorum = createApprovals(setup.harness, { ...OWNERS, quorum: quorumOf(2) });
     await quorum.resolve(session, [{ requestId, decision: "allow", by }]);
     const waits: QuorumPolicy = { evaluate: () => "pending" };
-    const holding = createApprovals(setup.harness, { quorum: waits });
+    const holding = createApprovals(setup.harness, { ...OWNERS, quorum: waits });
     for (let denial = 0; denial < 3; denial += 1) {
       await holding.resolve(session, [{ requestId, decision: "deny", by: `reviewer-${denial}` }]);
     }
     const met: QuorumPolicy = { evaluate: () => "met" };
-    await createApprovals(setup.harness, { quorum: met }).resolve(session, []);
+    await createApprovals(setup.harness, { ...OWNERS, quorum: met }).resolve(session, []);
     assert.deepEqual(setup.runs, []);
     assert.deepEqual(await waitingIds(quorum, session), [requestId]);
     await session.close();

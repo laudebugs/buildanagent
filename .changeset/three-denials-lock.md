@@ -6,9 +6,11 @@
 "@buildanagent/cli": minor
 ---
 
-Breaking Changes: three denials in a row by a person now lock a tool. `Approvals.resolve()` then applies no answer to that tool's requests, a denial included, until an owner calls the new `Approvals.unlockDenialLockout()`. `resolve()` never throws for a lock. Its result has a new `locked` list, with the request, the case and the code `APPROVAL_DENIAL_FLOOD` for each answer left out. The other answers are applied. Read that list after each call. The lock is on by default, and nobody can unlock until you pass `lockoutOwners`, so set it. `maxConsecutiveDenials` changes the number and `denialCaseId` narrows what is counted. The count comes from the session log, so it holds after a restart.
+New: an opt-in denial lockout. An app that names its owners in `createApprovals(harness, { lockoutOwners })` locks a tool after three denials in a row by a person. An app without the list, or with an empty one, has no lockout: nothing ever locks and `resolve()` applies every answer.
 
-Several public types grew, so an exhaustive `switch` needs a new case and a hand-written `Approvals` needs a new method and a `locked` list:
+While a tool is locked, `Approvals.resolve()` applies no answer to its requests, a denial included. It never throws for a lock: its result's new `locked` list holds the request, the case and the code `APPROVAL_DENIAL_FLOOD` for each answer left out. The other answers are applied. A session whose turn waits on a locked tool takes no new turn until an owner calls the new `Approvals.unlockDenialLockout()`. Raising the limit, `maxConsecutiveDenials`, frees it too. That limit does nothing without owners. `denialCaseId` narrows what is counted. The count comes from the session log, so it holds after a restart, and an app that sets the list later starts with the denials already there.
+
+Breaking Changes: several public types grew, so an exhaustive `switch` needs a new case and a hand-written `Approvals` needs a new method and a `locked` list:
 
 - `SessionEntry` and `SESSION_ENTRY_TYPES` gain `denial_lockout_unlocked`, `{ caseId, by }`, and `approval_requested` gains an optional `card`. `formatVersion` stays 1, and an earlier `parseEntry()` refuses a log that holds the new entry.
 - `RejectionCause` gains `card_mismatch`, so the SDK's `ResolutionRejectionCause` and the `ai` adapter's `ApprovalRejectionCause` do too.
@@ -32,7 +34,7 @@ New: an `allow` from `beforeToolCall` may carry `confirm`, a function the run ca
 
 Changed defaults: when `blockingApprovals()` blocks a call because its card changed, the model reads that it can call again to ask for a new approval. A call whose card can't be built has its own text too. `DEFAULTS_HASH` changes with them.
 
-New: over the protocol, a `denial_lockout` event tells every watching client that an answer was not applied because its tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends. `approval/request` and `initialize` carry each request's card as an optional `card`, and `approval/list` as `pendingCards`.
+New: over the protocol, where the app names owners, a `denial_lockout` event tells every watching client that an answer was not applied because its tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends. `approval/request` and `initialize` carry each request's card as an optional `card`, and `approval/list` as `pendingCards`.
 
 New: `buildanagent rpc --allow-unlock` accepts `approval/unlock`, and the log records the unlock under `local`. Any program that holds the streams can then unlock a tool in the sessions it created or opened. The flag is off by default and grants nothing else. What the client sends behind an unlock is handled after it, and the limit of 128 unanswered commands covers the commands that wait.
 

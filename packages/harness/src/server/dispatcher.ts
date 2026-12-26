@@ -95,7 +95,10 @@ export interface DispatcherOptions<H = unknown> {
    * the server drops them. A whole number of at least 1. Default 128.
    */
   readonly queueSize?: number;
-  /** The approvals a client's answers go through. Default `createApprovals(harness)`. */
+  /**
+   * The approvals a client's answers go through. Default `createApprovals(harness)`, which names no lockout owners, so
+   * no tool ever locks. Pass your own with `lockoutOwners` to turn the denial lockout on.
+   */
   readonly approvals?: Approvals<H>;
 }
 
