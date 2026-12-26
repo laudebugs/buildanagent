@@ -3,10 +3,10 @@
  * leases, ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends
  * the decision, and the pipeline fails closed: anything it can't read or run is a denial.
  */
-import { canonicalInputHash } from "@buildanagent/sdk";
+import { type ConfirmDecision, canonicalInputHash, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
 import { PermissionConfigError } from "./errors.js";
-import { LeaseEvaluator } from "./leases.js";
+import { type CountedCall, LeaseApproval, LeaseEvaluator } from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
@@ -35,6 +35,15 @@ const deny = (reason: string, rule?: string, by?: string): Decision => ({
 });
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** What a decision came to, with what leases counted when they gave it. */
+interface RecordedDecision {
+  readonly decision: Decision;
+  readonly counted: CountedCall | undefined;
+}
+
+/** A gate's answer before a `confirm` is added to it. An ask or a deny is also what a `confirm` may return. */
+type GateAnswer = ConfirmDecision | { readonly decision: "allow"; readonly reason: string };
 
 class Pipeline implements PermissionPipeline {
   readonly #config: PermissionConfig;
@@ -80,11 +89,23 @@ class Pipeline implements PermissionPipeline {
   }
 
   async decide(call: ToolCall, input: PolicyInput): Promise<Decision> {
+    return (await this.#decideAndRecord(call, input)).decision;
+  }
+
+  /**
+   * Decides a call and writes its entry. `earlier` is what leases counted when they approved the same call before. This
+   * decision takes the place of that one, so those counts are given back once this one has taken any of its own.
+   */
+  async #decideAndRecord(call: ToolCall, input: PolicyInput, earlier?: CountedCall): Promise<RecordedDecision> {
     const ctx: PolicyContext = { ...input, mode: this.#config.mode, policyVersion: this.#config.policyVersion };
     const hashed = await this.#hash(call.input);
-    const decision = hashed.error === undefined ? await this.#settle(call, ctx) : deny(hashed.error, "unreadable_call");
+    const settled =
+      hashed.error === undefined ? await this.#settle(call, ctx, earlier) : deny(hashed.error, "unreadable_call");
+    await earlier?.giveBack();
+    const { decision, counted } =
+      settled instanceof LeaseApproval ? settled : { decision: settled, counted: undefined };
     await this.#record(call, ctx, decision, hashed.hash);
-    return decision;
+    return { decision, counted };
   }
 
   /** The hash of an input. One with no canonical form can't be compared on resume, so it is denied under a marker hash. */
@@ -100,7 +121,11 @@ class Pipeline implements PermissionPipeline {
   }
 
   /** `#evaluate()` with a failure turned into a denial, which is logged like any other decision. */
-  async #settle(call: ToolCall, ctx: PolicyContext): Promise<Decision> {
+  async #settle(
+    call: ToolCall,
+    ctx: PolicyContext,
+    earlier: CountedCall | undefined,
+  ): Promise<Decision | LeaseApproval> {
     try {
       if (ctx.mode === "shadow" && !this.#wrapped) {
         return deny(
@@ -108,7 +133,7 @@ class Pipeline implements PermissionPipeline {
           "shadow_unwrapped",
         );
       }
-      return await this.#evaluate(call, ctx);
+      return await this.#evaluate(call, ctx, earlier);
     } catch (error) {
       const rule = error instanceof PermissionConfigError ? "invalid_config" : "evaluation_failed";
       return deny(`the call could not be decided, so it was refused: ${describe(error)}`, rule);
@@ -123,23 +148,37 @@ class Pipeline implements PermissionPipeline {
   gate(context: Parameters<PermissionPipeline["gate"]>[0]): ReturnType<PermissionPipeline["gate"]> {
     return {
       beforeToolCall: async (event) => {
-        try {
-          const call: ToolCall = { callId: event.callId, tool: event.tool, input: event.input, initiator: "model" };
-          const decision = await this.decide(call, await context(event));
-          if (decision.decision === "ask") {
-            return { decision: "ask", reason: decision.reason, policyVersion: this.#config.policyVersion };
-          }
-          return decision.decision === "allow"
-            ? { decision: "allow", reason: decision.reason }
-            : { decision: "deny", reason: decision.reason };
-        } catch (error) {
-          return {
-            decision: "deny",
-            reason: `the permission check failed, so the call was refused: ${describe(error)}`,
-          };
-        }
+        const { decision, counted } = await this.#decideForGate(event, context);
+        if (decision.decision !== "allow" || counted === undefined) return decision;
+        return {
+          ...decision,
+          // An earlier call of the step may have changed what the lease rests on, such as a price.
+          confirm: async () => {
+            const again = await this.#decideForGate(event, context, counted);
+            return again.decision.decision === "allow" ? undefined : again.decision;
+          },
+        };
       },
     };
+  }
+
+  /** Decides a call for `gate()`. Anything that throws refuses the call, which gives back what leases had counted. */
+  async #decideForGate(
+    event: ToolCallEvent,
+    context: Parameters<PermissionPipeline["gate"]>[0],
+    earlier?: CountedCall,
+  ): Promise<{ readonly decision: GateAnswer; readonly counted?: CountedCall | undefined }> {
+    const call: ToolCall = { callId: event.callId, tool: event.tool, input: event.input, initiator: "model" };
+    try {
+      const { decision, counted } = await this.#decideAndRecord(call, await context(event), earlier);
+      const { decision: kind, reason } = decision;
+      if (kind === "ask") return { decision: { decision: kind, reason, policyVersion: this.#config.policyVersion } };
+      return { decision: { decision: kind, reason }, counted };
+    } catch (error) {
+      await earlier?.giveBack();
+      const reason = `the permission check failed, so the call was refused: ${describe(error)}`;
+      return { decision: { decision: "deny", reason } };
+    }
   }
 
   async #record(call: ToolCall, ctx: PolicyContext, decision: Decision, inputHash: string): Promise<void> {
@@ -169,7 +208,11 @@ class Pipeline implements PermissionPipeline {
     return web;
   }
 
-  async #evaluate(call: ToolCall, ctx: PolicyContext): Promise<Decision> {
+  async #evaluate(
+    call: ToolCall,
+    ctx: PolicyContext,
+    earlier: CountedCall | undefined,
+  ): Promise<Decision | LeaseApproval> {
     const names = this.#namesOf(call.tool);
     const target = targetOf(names, call.input, await this.#webCallOf(names, call, ctx));
     const hook = await this.#runHooks(call, ctx);
@@ -191,7 +234,7 @@ class Pipeline implements PermissionPipeline {
     const refused = await leases?.refusal();
     if (refused !== undefined) return refused;
     if (hook !== undefined && !shadow) return hook;
-    const leased = shadow ? undefined : await leases?.approval();
+    const leased = shadow ? undefined : await leases?.approval(earlier);
     if (leased !== undefined) return leased;
     const asked = shadow ? undefined : this.#firstMatch("ask", this.#config.ask, target);
     if (asked === undefined) return this.#afterAskRules(call, ctx, target);

@@ -25,15 +25,40 @@ import type {
   ToolCall,
 } from "./types.js";
 
+/** What a decision that leases approved has counted, so that a second decision on the same call can take its place. */
+export interface CountedCall {
+  /** The key the call was counted under. A second decision that counts under it takes nothing more. */
+  readonly callKey: string;
+  /** Takes back this decision's counts. A lease that a second decision counted meanwhile keeps the call counted. */
+  giveBack(): Promise<void>;
+}
+
+/** An allow that leases gave. It is a class, so that nothing a host callback returns can pass for one. */
+export class LeaseApproval {
+  readonly decision: Decision;
+  readonly counted: CountedCall;
+
+  constructor(decision: Decision, counted: CountedCall) {
+    this.decision = decision;
+    this.counted = counted;
+  }
+}
+
+/** The leases that approve a call, and what they counted for it. */
+interface Approvers {
+  readonly leases: readonly CapabilityLease[];
+  readonly counted: CountedCall;
+}
+
 /** The leases as they stand for one call. */
 export interface OpenLeases {
   /** The denial of the first lease that refuses the call: a changed one that names it, or one that forbids the tool. */
   refusal(): Promise<Decision | undefined>;
   /**
    * The approval of every active lease that covers the call. If one of them doesn't approve, there is none. It counts
-   * the call once against each.
+   * the call once against each, under the key that `earlier` counted it under when the call was approved before.
    */
-  approval(): Promise<Decision | undefined>;
+  approval(earlier: CountedCall | undefined): Promise<LeaseApproval | undefined>;
 }
 
 // How often a pipeline asks the store to delete the counts of expired leases.
@@ -128,7 +153,7 @@ export class LeaseEvaluator {
     const judge = new LeaseJudge(this.#config, this.#clock, runReportingFailure);
     return {
       refusal: () => judge.refusal(checks, ctx, target),
-      approval: () => judge.approval(checks, call, ctx, target),
+      approval: (earlier) => judge.approval(checks, call, ctx, target, earlier),
     };
   }
 
@@ -179,7 +204,8 @@ class LeaseJudge {
     call: ToolCall,
     ctx: PolicyContext,
     target: Target,
-  ): Promise<Decision | undefined> {
+    earlier: CountedCall | undefined,
+  ): Promise<LeaseApproval | undefined> {
     try {
       const leases = await this.#activeLeases(checks, ctx, target);
       for (const lease of leases) {
@@ -188,10 +214,13 @@ class LeaseJudge {
         }
       }
       // Last, because a count is given back only when a lease then doesn't approve the call.
-      const [approving, ...others] = await this.#countAndRecheck(leases, call, ctx);
-      if (approving === undefined) return undefined;
+      const callKey = earlier?.callKey ?? (await callKeyOf(call, ctx));
+      const approvers = await this.#countAndRecheck(leases, callKey, ctx);
+      const [approving, ...others] = approvers?.leases ?? [];
+      if (approvers === undefined || approving === undefined) return undefined;
       const names = others.map(({ leaseId }) => leaseId);
-      return decide(approving.leaseId, "allow", ["covers this call", ...names].join(", as does "));
+      const decision = decide(approving.leaseId, "allow", ["covers this call", ...names].join(", as does "));
+      return new LeaseApproval(decision, approvers.counted);
     } catch {
       return undefined;
     }
@@ -238,27 +267,28 @@ class LeaseJudge {
   }
 
   /**
-   * Counts the call against every lease with a daily limit, and returns the leases that approve it, or none. A lease
+   * Counts the call against every lease with a daily limit, and returns the leases that approve it, if any. A lease
    * may end or be revoked while the prices, the checks and the counts are read, so each is looked at once more
    * afterwards. One that is no longer in force plays no part, so the counts are given back and taken again without it.
    */
   async #countAndRecheck(
     leases: readonly CapabilityLease[],
-    call: ToolCall,
+    callKey: string,
     ctx: PolicyContext,
-  ): Promise<readonly CapabilityLease[]> {
-    const callKey = await callKeyOf(call, ctx);
+  ): Promise<Approvers | undefined> {
     let remaining = leases;
     while (remaining.length > 0) {
       const operations = this.#operationsOf(remaining, callKey);
-      if (!(await this.#reserveAll(operations))) return [];
+      if (!(await this.#reserveAll(operations))) return undefined;
       // A store that can't say whether a lease was revoked is doubt, and doubt approves nothing.
       const inForce = await this.#stillInForce(remaining, ctx).catch(() => []);
-      if (inForce.length === remaining.length) return remaining;
+      if (inForce.length === remaining.length) {
+        return { leases: remaining, counted: { callKey, giveBack: () => this.#giveBack(operations) } };
+      }
       await this.#giveBack(operations);
       remaining = inForce;
     }
-    return [];
+    return undefined;
   }
 
   async #stillInForce(leases: readonly CapabilityLease[], ctx: PolicyContext): Promise<CapabilityLease[]> {

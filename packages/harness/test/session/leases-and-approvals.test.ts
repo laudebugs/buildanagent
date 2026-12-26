@@ -1,8 +1,16 @@
-// A signed lease beside approval cards, a second decision after an approval, sticky allowances and the denial lockout.
+// A signed lease beside approval cards, a second decision after an approval or right before the call, sticky allowances
+// and the denial lockout.
 import assert from "node:assert/strict";
 import type { SignedCapabilityLease } from "@buildanagent/agent-safety";
 import { createModel, type Model } from "@buildanagent/gateway";
-import { createPermissionPipeline, type LeaseStore, memoryLeaseStore } from "@buildanagent/harness/permissions";
+import {
+  createPermissionPipeline,
+  type LeaseConfig,
+  type LeaseFailure,
+  type LeaseStore,
+  memoryLeaseStore,
+  type PermissionConfig,
+} from "@buildanagent/harness/permissions";
 import { type ApprovalCardFunction, createHarness } from "@buildanagent/harness/server";
 import {
   type ApprovalsOptions,
@@ -12,10 +20,11 @@ import {
   runTurn,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
+import { type AgentEvent, blockingApprovals, type Interceptors, run } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
-import { test } from "vitest";
-import { base, tool } from "../permissions/helpers.js";
-import { leaseOf, leasing, signer, tampered, webOf, ZARA } from "../permissions/web-helpers.js";
+import { describe, test } from "vitest";
+import { base, call, recorder, tool } from "../permissions/helpers.js";
+import { END, leaseOf, leasing, START, signer, tampered, webOf, ZARA } from "../permissions/web-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
 
 const by = "ada";
@@ -29,26 +38,52 @@ const buys = (first: number, ...urls: string[]) => ({
     input: { web: { urls: [url], method: "POST" } },
   })),
 });
+/** A step that reads a page as `c<first>`, then makes one `add_to_cart` for each address. */
+const readsThenBuys = (first: number, ...urls: string[]) => ({
+  content: [
+    { type: "tool_call" as const, callId: `c${first}`, name: "read", input: {} },
+    ...buys(first + 1, ...urls).content,
+  ],
+});
 const OFF_LEASE = "https://other.example/cart";
 
 interface ShopOptions {
   readonly approvals?: ApprovalsOptions;
   readonly approvalCard?: ApprovalCardFunction;
-  /** Called each time the tool runs. */
+  /** Called each time `add_to_cart` runs. */
   readonly onRun?: () => void;
+  /** Called each time `read` runs. */
+  readonly onRead?: () => void;
+  readonly permissions?: Partial<PermissionConfig>;
+  readonly leaseConfig?: Partial<LeaseConfig>;
+  readonly interceptors?: Interceptors;
 }
 
-/** A session with one tool, and the leases in force, which a test can add to while the session is open. */
+/** A session with a cart and a page to read, and the leases in force, which a test can change while a turn runs. */
 async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], options: ShopOptions = {}) {
   const leases: SignedCapabilityLease[] = [];
   const memory = memoryLeaseStore();
   /** The key of every count a lease was asked for, in order. */
   const countedKeys: string[] = [];
+  /** For each lease and call, the decisions that count it now. */
+  const holds = new Map<string, Set<string>>();
+  const holdersOf = (leaseId: string, callKey: string) => {
+    const key = `${leaseId} ${callKey}`;
+    const holders = holds.get(key) ?? new Set<string>();
+    holds.set(key, holders);
+    return holders;
+  };
   const store: LeaseStore = {
     ...memory,
-    reserveOperation(operation) {
+    async reserveOperation(operation) {
       countedKeys.push(operation.callKey);
-      return memory.reserveOperation(operation);
+      const reservation = await memory.reserveOperation(operation);
+      if (reservation === "reserved") holdersOf(operation.leaseId, operation.callKey).add(operation.decisionId);
+      return reservation;
+    },
+    async undoReservation(operation) {
+      await memory.undoReservation(operation);
+      holdersOf(operation.leaseId, operation.callKey).delete(operation.decisionId);
     },
   };
   let runs = 0;
@@ -58,18 +93,28 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
   });
   const registry = createToolRegistry();
   registry.register({ name: "add_to_cart", source: "builtin", definition });
+  registry.register({ name: "read", source: "builtin", definition: tool("read", options.onRead) });
   const pipeline = createPermissionPipeline(
-    { ...base, webAccess: { add_to_cart: webOf }, ...leasing(leases, { store }) },
+    {
+      ...base,
+      allow: [{ tool: "read" }],
+      webAccess: { add_to_cart: webOf },
+      ...options.permissions,
+      ...leasing(leases, { store, ...options.leaseConfig }),
+    },
     registry,
   );
   const model = createModel({ adapter: new ScriptedModel(steps), id: "scripted-model", retries: 0 }) as Model;
-  const { approvalCard } = options;
+  const { approvalCard, interceptors } = options;
+  const events: AgentEvent[] = [];
   const harness = createHarness({
     registry,
     model,
     system: "You shop.",
     signer,
     pipeline,
+    observers: [(event: AgentEvent) => void events.push(event)],
+    ...(interceptors === undefined ? {} : { interceptors }),
     ...(approvalCard === undefined ? {} : { approvalCard }),
   });
   const { store: sessions, index, lock } = memoryBackend();
@@ -78,6 +123,11 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
   return {
     leases,
     countedKeys,
+    store,
+    events,
+    /** How many calls a lease counts now. */
+    counted: (leaseId = "lease-1") =>
+      [...holds].filter(([key, holders]) => key.startsWith(`${leaseId} `) && holders.size > 0).length,
     session,
     approvals,
     runs: () => runs,
@@ -87,6 +137,13 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
       const waiting = await approvals.pending(session);
       const answers = waiting.map(({ request }) => ({ requestId: request.id, decision, by }));
       return approvals.resolve(session, answers, resolveOptions);
+    },
+    /** What the model reads as a call's result. */
+    async resultOf(callId: string) {
+      const path = await session.path();
+      const result = path.findLast((entry) => entry.type === "tool_result" && entry.callId === callId);
+      assert.ok(result?.type === "tool_result");
+      return result.content.map((block) => (block.type === "text" ? block.text : "")).join("");
     },
     /** The rule of each decision on a call, in order. */
     async rulesFor(callId: string) {
@@ -113,7 +170,7 @@ test("a call a lease covers runs without a card, even when its card can't be bui
   assert.equal(await turn(), "done");
   assert.equal(runs(), 1);
   assert.equal(cardsBuilt, 0);
-  assert.deepEqual(await rulesFor("c1"), ["lease:lease-1"]);
+  assert.deepEqual(await rulesFor("c1"), ["lease:lease-1", "lease:lease-1"]);
   assert.deepEqual(await approvals.pending(session), []);
   await session.close();
 });
@@ -168,7 +225,7 @@ test("a sticky allowance covers a call only when no lease does, and a changed le
 
   leases.splice(0, 1, await leaseOf({ id: "lease-2", scope: { maxDailyOps: 1 } }));
   assert.equal(await turn(), "done");
-  assert.deepEqual(await rulesFor("c4"), ["lease:lease-2"]);
+  assert.deepEqual(await rulesFor("c4"), ["lease:lease-2", "lease:lease-2"]);
   assert.equal(new Set(countedKeys).size, 2);
 
   leases.splice(0, 1, tampered(await leaseOf()));
@@ -196,4 +253,357 @@ test("a call a lease covers runs while its tool is locked, and the tool stays lo
   );
   assert.equal(runs(), 1);
   await session.close();
+});
+
+describe("a lease is checked again right before the call it covers", () => {
+  const CAP = { scope: { maxUnitPriceUsd: 50 } } as const;
+  const SHOP_RULE = { tool: "add_to_cart", hosts: ["www.zara.com"] } as const;
+  const READ_RULE = { tool: "read" } as const;
+
+  /** A price that `read` raises from $10 to $999, and a lease config that gives it. */
+  function risingPrice() {
+    let amount = 10;
+    const prices: number[] = [];
+    return {
+      prices,
+      set: (next: number) => {
+        amount = next;
+      },
+      onRead: () => {
+        amount = 999;
+      },
+      leaseConfig: {
+        unitPrice: () => {
+          prices.push(amount);
+          return { amount, currency: "USD" };
+        },
+      } satisfies Partial<LeaseConfig>,
+    };
+  }
+
+  test("a price that an earlier call raised past the cap stops the purchase, and a person is asked", async () => {
+    const price = risingPrice();
+    const { leases, turn, runs, rulesFor, approvals, session } = await shop([readsThenBuys(1, ZARA)], price);
+    leases.push(await leaseOf(CAP));
+    assert.equal(await turn(), "awaiting_approval");
+    assert.equal(runs(), 0);
+    assert.deepEqual(price.prices, [10, 999]);
+    assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "no_match"]);
+    assert.deepEqual(
+      (await approvals.pending(session)).map(({ request }) => [request.callId, request.policyVersion]),
+      [["c2", "p1"]],
+    );
+    await session.close();
+  });
+
+  test("the purchase runs when an allow rule covers it, and the log names the rule", async () => {
+    const { leases, turn, runs, rulesFor, counted, session } = await shop([readsThenBuys(1, ZARA), say("Added.")], {
+      ...risingPrice(),
+      permissions: { allow: [READ_RULE, SHOP_RULE] },
+    });
+    leases.push(await leaseOf({ scope: { ...CAP.scope, maxDailyOps: 1 } }));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "allow[1]"]);
+    assert.equal(counted(), 0, "the lease didn't approve the call that ran");
+    await session.close();
+  });
+
+  test("the purchase is refused when no rule covers it and nobody can be asked", async () => {
+    const { leases, turn, runs, rulesFor, approvals, session } = await shop([readsThenBuys(1, ZARA), say("No.")], {
+      ...risingPrice(),
+      permissions: { interactive: false },
+    });
+    leases.push(await leaseOf(CAP));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 0);
+    assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "no_match"]);
+    assert.deepEqual(await approvals.pending(session), []);
+    await session.close();
+  });
+
+  test("the purchase runs under a sticky allowance, whose card is compared again", async () => {
+    const price = risingPrice();
+    let merchantOrTarget = "Example Shop";
+    const steps = [buys(1, ZARA), say("Added."), readsThenBuys(2, ZARA), say("Added."), readsThenBuys(4, ZARA)];
+    const { leases, turn, answer, runs, rulesFor, session } = await shop(steps, {
+      ...price,
+      approvalCard: () => ({ action: "buy", merchantOrTarget }),
+    });
+    assert.equal(await turn(), "awaiting_approval");
+    await answer("allow", { sticky: "session" });
+    assert.equal(runs(), 1);
+
+    leases.push(await leaseOf(CAP));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 2);
+    assert.deepEqual(await rulesFor("c3"), ["lease:lease-1", "no_match", "sticky"]);
+
+    price.set(10);
+    merchantOrTarget = "Another Shop";
+    assert.equal(await turn(), "awaiting_approval", "the card is no longer the one a person approved");
+    assert.equal(runs(), 2);
+    assert.deepEqual(await rulesFor("c5"), ["lease:lease-1", "no_match"]);
+    await session.close();
+  });
+
+  test("a lease that expires or is revoked while an earlier call runs leaves the call to the other rules", async () => {
+    for (const end of ["expired", "revoked"] as const) {
+      let now = new Date(START);
+      const opened = await shop([readsThenBuys(1, ZARA)], {
+        leaseConfig: { clock: () => now },
+        onRead: () => {
+          if (end === "expired") now = new Date(END);
+          else void opened.store.revokeLease("lease-1");
+        },
+      });
+      const { leases, turn, runs, rulesFor, counted, session } = opened;
+      leases.push(await leaseOf({ scope: { maxDailyOps: 5 } }));
+      assert.equal(await turn(), "awaiting_approval", end);
+      assert.equal(runs(), 0);
+      assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "no_match"]);
+      assert.equal(counted(), 0, `the ${end} lease gets its count back`);
+      await session.close();
+    }
+  });
+
+  test("a stored lease that is changed while an earlier call runs refuses the call", async () => {
+    const lease = await leaseOf({ scope: { maxDailyOps: 5 } });
+    const { leases, turn, runs, resultOf, counted, session } = await shop([readsThenBuys(1, ZARA), say("No.")], {
+      onRead: () => void leases.splice(0, 1, tampered(lease)),
+      permissions: { allow: [READ_RULE, SHOP_RULE] },
+    });
+    leases.push(lease);
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 0, "a refusal beats the allow rule");
+    assert.match(await resultOf("c2"), /the lease lease-1 is not what was signed/);
+    assert.equal(counted(), 0);
+    await session.close();
+  });
+
+  test("a price, check or store that fails the second time leaves the call to the other rules, and onError hears", async () => {
+    for (const source of ["unitPrice", "checkVerdicts", "store"] as const) {
+      let isDown = false;
+      const failures: LeaseFailure[] = [];
+      const failing = <T>(name: string, value: T) => {
+        if (isDown && source === name) throw new Error("down");
+        return value;
+      };
+      const memory = memoryLeaseStore();
+      const { leases, turn, runs, rulesFor, session } = await shop([readsThenBuys(1, ZARA)], {
+        onRead: () => {
+          isDown = true;
+        },
+        leaseConfig: {
+          store: { ...memory, isRevoked: async (id) => failing("store", await memory.isRevoked(id)) },
+          unitPrice: () => failing("unitPrice", { amount: 10, currency: "USD" }),
+          checkVerdicts: () => failing("checkVerdicts", { stock: "YES" as const }),
+          onError: (_error, failure) => void failures.push(failure),
+        },
+      });
+      leases.push(await leaseOf({ scope: { ...CAP.scope, requireCheckPass: ["stock"] } }));
+      assert.equal(await turn(), "awaiting_approval", source);
+      assert.equal(runs(), 0);
+      assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "no_match"]);
+      assert.deepEqual(failures, [{ source, tool: "add_to_cart", leaseId: "lease-1" }]);
+      await session.close();
+    }
+  });
+
+  test("a call the lease still covers runs and takes one count, with room for one call that day", async () => {
+    const price = risingPrice();
+    let verdicts = 0;
+    const { leases, turn, runs, rulesFor, counted, countedKeys, session } = await shop(
+      [buys(1, ZARA), say("Added."), buys(2, ZARA)],
+      {
+        leaseConfig: {
+          ...price.leaseConfig,
+          checkVerdicts: () => {
+            verdicts += 1;
+            return { stock: "YES" as const };
+          },
+        },
+      },
+    );
+    leases.push(await leaseOf({ scope: { ...CAP.scope, maxDailyOps: 1, requireCheckPass: ["stock"] } }));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.deepEqual([price.prices.length, verdicts], [2, 2]);
+    assert.deepEqual(await rulesFor("c1"), ["lease:lease-1", "lease:lease-1"]);
+    assert.equal(counted(), 1);
+    assert.equal(new Set(countedKeys).size, 1);
+    assert.equal(await turn(), "awaiting_approval", "the day's one call is used up");
+    await session.close();
+  });
+
+  test("the count of a call the lease no longer covers is given back, and the next call can use it", async () => {
+    const price = risingPrice();
+    const { leases, turn, answer, runs, counted, rulesFor, session } = await shop(
+      [readsThenBuys(1, ZARA), say("No."), buys(3, ZARA), say("Added.")],
+      price,
+    );
+    leases.push(await leaseOf({ scope: { ...CAP.scope, maxDailyOps: 1 } }));
+    assert.equal(await turn(), "awaiting_approval");
+    assert.equal(counted(), 0);
+    await answer("deny");
+    price.set(10);
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c3"), ["lease:lease-1", "lease:lease-1"]);
+    assert.equal(counted(), 1);
+    await session.close();
+  });
+
+  test("of two leases that counted a call, the one that is revoked gets its count back", async () => {
+    const opened = await shop([readsThenBuys(1, ZARA), say("Added.")], {
+      onRead: () => void opened.store.revokeLease("lease-1"),
+    });
+    const { leases, turn, runs, rulesFor, counted, session } = opened;
+    for (const id of ["lease-1", "lease-2"]) leases.push(await leaseOf({ id, scope: { maxDailyOps: 5 } }));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "lease:lease-2"]);
+    assert.deepEqual([counted("lease-1"), counted("lease-2")], [0, 1]);
+    await session.close();
+  });
+
+  test("a direct user of gate() who names no session runs the call and takes one count", async () => {
+    const memory = memoryLeaseStore();
+    const registry = createToolRegistry();
+    let runs = 0;
+    const definition = tool("add_to_cart", () => {
+      runs += 1;
+    });
+    registry.register({ name: "add_to_cart", source: "builtin", definition });
+    const lease = await leaseOf({ scope: { maxDailyOps: 1 } });
+    const pipeline = createPermissionPipeline(
+      { ...base, webAccess: { add_to_cart: webOf }, ...leasing([lease], { store: memory }) },
+      registry,
+    );
+    const session = recorder();
+    const context = { session, hostContext: undefined, entries: [] };
+    const model = createModel({
+      adapter: new ScriptedModel([buys(1, ZARA), say("Added.")]),
+      id: "scripted-model",
+      retries: 0,
+    }) as Model;
+    const result = await run({
+      model,
+      system: "You shop.",
+      input: "go on",
+      tools: [definition],
+      interceptors: pipeline.gate(() => context),
+      signer,
+    }).result;
+    assert.equal(result.stopReason, "done");
+    assert.equal(runs, 1);
+    assert.equal(session.entries.length, 2, "both decisions are recorded");
+    const next = call("add_to_cart", { web: { urls: [ZARA], method: "POST" } });
+    assert.equal((await pipeline.decide(next, context)).decision, "ask", "the day's one call is used up");
+  });
+
+  test("a second check whose context can't be read refuses the call and gives the count back", async () => {
+    const memory = memoryLeaseStore();
+    const lease = await leaseOf({ scope: { maxDailyOps: 1 } });
+    const registry = createToolRegistry();
+    const pipeline = createPermissionPipeline(
+      { ...base, webAccess: { add_to_cart: webOf }, ...leasing([lease], { store: memory }) },
+      registry,
+    );
+    const context = { session: recorder(), hostContext: undefined, entries: [] };
+    let isDown = false;
+    const gate = pipeline.gate(() => {
+      if (isDown) throw new Error("the log can't be read");
+      return context;
+    });
+    const buy = call("add_to_cart", { web: { urls: [ZARA], method: "POST" } });
+    const decision = await gate.beforeToolCall?.({ ...buy, callId: "c1" } as never);
+    assert.ok(decision?.decision === "allow" && decision.confirm !== undefined);
+    isDown = true;
+    const second = await decision.confirm();
+    assert.ok(second?.decision === "deny");
+    assert.match(second.reason, /the log can't be read/);
+    assert.equal((await pipeline.decide(buy, context)).decision, "allow", "the day's one count is free again");
+  });
+
+  test("only an allow that a lease gave is checked again", async () => {
+    const registry = createToolRegistry();
+    const context = { session: recorder(), hostContext: undefined, entries: [] };
+    // The callback's extra field looks like what the pipeline keeps for a lease.
+    const spoofed = { decision: "allow", reason: "fine", by: "lease", counted: { callKey: "k" } } as const;
+    for (const config of [{ allow: [READ_RULE] }, { hostCallback: async () => spoofed }]) {
+      const gate = createPermissionPipeline({ ...base, ...config }, registry).gate(() => context);
+      const decision = await gate.beforeToolCall?.(call("read") as never);
+      assert.ok(decision?.decision === "allow");
+      assert.equal(decision.confirm, undefined);
+    }
+  });
+
+  test("under blockingApprovals(), a second check that asks waits for the handler, whose answer decides", async () => {
+    for (const decision of ["allow", "deny"] as const) {
+      const asked: string[] = [];
+      const { leases, turn, runs, counted, session } = await shop([readsThenBuys(1, ZARA), say("Fine.")], {
+        ...risingPrice(),
+        interceptors: blockingApprovals(async (request) => {
+          asked.push(request.callId);
+          return { requestId: request.id, decision, by };
+        }),
+      });
+      leases.push(await leaseOf({ scope: { ...CAP.scope, maxDailyOps: 1 } }));
+      assert.equal(await turn(), "done");
+      assert.deepEqual(asked, ["c2"]);
+      assert.equal(runs(), decision === "allow" ? 1 : 0);
+      assert.equal(counted(), 0, "a person decided the call, and not the lease");
+      await session.close();
+    }
+  });
+
+  test("a second check that refuses stops the call, and the model reads the rule's reason", async () => {
+    let isClosed = false;
+    const { leases, turn, runs, resultOf, rulesFor, events, counted, session } = await shop(
+      [readsThenBuys(1, ZARA), say("No.")],
+      {
+        onRead: () => {
+          isClosed = true;
+        },
+        permissions: {
+          hooks: [
+            async ({ tool: name }) =>
+              isClosed && name === "add_to_cart" ? { decision: "deny", reason: "The shop is closed." } : undefined,
+          ],
+        },
+      },
+    );
+    leases.push(await leaseOf({ scope: { maxDailyOps: 1 } }));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 0);
+    assert.match(await resultOf("c2"), /The shop is closed\./);
+    assert.deepEqual(await rulesFor("c2"), ["lease:lease-1", "hook[0]"]);
+    assert.ok(!events.some((event) => event.type === "hook_error"));
+    assert.equal(counted(), 0);
+    await session.close();
+  });
+
+  test("a step with two covered calls and a read runs one call at a time, in order", async () => {
+    const order: string[] = [];
+    const { leases, turn, runs, events, session } = await shop([readsThenBuys(1, ZARA, ZARA), say("Added.")], {
+      onRead: () => void order.push("read"),
+      onRun: () => void order.push("buy"),
+      leaseConfig: {
+        unitPrice: () => {
+          order.push("price");
+          return { amount: 10, currency: "USD" };
+        },
+      },
+    });
+    leases.push(await leaseOf(CAP));
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 2);
+    assert.deepEqual(order, ["price", "price", "read", "price", "buy", "price", "buy"]);
+    assert.deepEqual(
+      events.flatMap((event) => (event.type === "tool_call_end" ? [event.callId] : [])),
+      ["c1", "c2", "c3"],
+    );
+    await session.close();
+  });
 });

@@ -89,7 +89,7 @@ test("two calls with one id in one session are counted apart, and so are two cod
   await runTurn(session, harness, { input: "add it" });
   await runTurn(session, harness, { input: "add it again" });
   for (const _ of [1, 2]) await harness.invokeTool(session, { tool: "add_to_cart", input: {} });
-  assert.equal(keys.length, 4);
+  assert.equal(keys.length, 6, "each call of the model is decided twice, and each code call once");
   assert.equal(new Set(keys).size, 4);
   // A call the pipeline could not place in the session would have a random UUID as its key.
   for (const key of keys) assert.doesNotMatch(key, /^[0-9a-f]{8}-[0-9a-f]{4}-/);
