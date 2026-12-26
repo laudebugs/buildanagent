@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z3a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z1 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -29,6 +29,7 @@ Run a check, a small program that judges one call, in a separate Node process wi
 
 - The wall is Node's `--permission` flags, plus a small guard that switches off the network and database modules before the check loads. The docs say to run only checks you trust.
 - The app supplies the facts a check judges. A check receives the call (its tool and input) and the app's evidence, and no user or session id.
+- A check is a module that exports a function named `check`, which receives `{ call: { tool, input }, evidence }`.
 - A check returns `{ verdict, reason, span? }`, where `span` is a quotation from the evidence. It gets at most 1 MiB of input and returns at most 64 KiB.
 - A check can't send signals: the guard switches `process.kill` off.
 - Of a check's failures, only a timeout counts as `CANNOT_ASSESS`; a check may also return that verdict itself. A crash, bad output or a folder that changed since startup means the check is broken, and `Z3b` refuses the call. The docs say that a change made before startup goes unnoticed.
@@ -117,15 +118,16 @@ pnpm test
 
 ## Risks and open questions
 
-No question for the owner is open.
+**The owner still has to decide,** before the build: the runner's public names, options and result; its environment; the time limit; what happens on a runtime where the wall doesn't hold; and what the guard switches off beyond the scope above.
 
-**Proposed defaults, which the owner has not decided:**
+**What a prototype showed on 2026-12-26,** on Node 22.18.0, 22.19.0, 22.21.1, 24.19.0 and 25.2.1:
 
-- A check is a module that exports a function named `check`, which receives `{ call: { tool, input }, evidence }`.
+- `process.kill` can be switched off, by every way to reach it.
+- A guard limited to the scope above leaves ways around it. The network stays open through `module.registerHooks()` and through `process.stdout.constructor`, which is a network socket when output is a pipe. `process._kill`, `process._debugProcess` and `os.setPriority()` still reach the app's process. `node:trace_events` writes a file on some versions, and a pipe's own handle creates one, in spite of the flags.
+- A wider guard closed all of these on Node 22.18.0, 22.19.0, 24.19.0 and 25.2.1. A check can still forge its own verdict, because it shares a process with the code that reports it.
+- Bun 1.4.4 ignores the flags without an error. Node 20 refuses them.
 
-Names that neither a question nor a source above covers are proposals.
-
-A test of such a guard on 2026-12-26 refused every module above on Node 22.18.0, 24.19.0 and 25.2.1. It left `process.kill` on, and a check then reached the app's process with it, so this part is untested. The harness needs Node 22.19 or later, which was not tested. A check can change between the fingerprint and the start of the process, so the folder belongs where the agent can't write.
+A check can change between the fingerprint and the start of the process, so the folder belongs where the agent can't write.
 
 ## Definition of done
 
