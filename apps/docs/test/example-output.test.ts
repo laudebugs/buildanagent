@@ -105,9 +105,10 @@ test("every committed output file is shown on a page", () => {
 });
 
 test("every committed output file is written by a test of its package that always runs", () => {
-  for (const file of committedOutputs()) {
-    const written = writtenBy(packageOf(file) ?? "");
-    assert.ok(written.has(fileName(file)), `no test of its package always writes ${file}`);
+  // Reading a package's tests is slow, so read them once for all its output files.
+  for (const [name = "", files] of Map.groupBy(committedOutputs(), packageOf)) {
+    const written = writtenBy(name);
+    for (const file of files) assert.ok(written.has(fileName(file)), `no test of its package always writes ${file}`);
   }
 });
 
