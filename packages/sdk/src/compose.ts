@@ -119,8 +119,8 @@ type Confirm = NonNullable<Allow["confirm"]>;
 const confirmsOf = ({ confirm }: Allow): readonly Confirm[] => (confirm === undefined ? [] : [confirm]);
 
 /**
- * One `confirm` that asks each of `confirms` in turn, by the rule the gates follow: the first deny ends the check, and an
- * ask is held until the rest have answered, so that a person is never asked about a call that a later one refuses.
+ * One `confirm` that asks each of `confirms` in turn, by the rule the gates follow: the first deny ends the check, and
+ * an ask is held until the rest have answered, so that a person is never asked about a call that a later one refuses.
  */
 function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   if (confirms.length === 0) return {};
