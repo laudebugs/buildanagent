@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import {
+  type ApprovalSigner,
   type EffectRecord,
   type EffectStore,
   isSafetyError,
@@ -123,13 +124,21 @@ async function setup(overrides: { store?: EffectStore; ledger?: PlanLedger } = {
   const store = overrides.store ?? memoryEffectStore();
   const ledger = overrides.ledger ?? memoryPlanLedger();
   const clock = { at: APPROVED_AT.getTime() + 60_000 };
-  const run = (extra: { signal?: AbortSignal; steps?: PlanStepImpl[]; approval?: unknown; store?: EffectStore } = {}) =>
+  const run = (
+    extra: {
+      signal?: AbortSignal;
+      steps?: PlanStepImpl[];
+      approval?: unknown;
+      store?: EffectStore;
+      by?: ApprovalSigner;
+    } = {},
+  ) =>
     runPlan({
       approval: extra.approval ?? approval,
       steps: extra.steps ?? system.steps(approval),
       store: extra.store ?? store,
       scope: SCOPE,
-      signer,
+      signer: extra.by ?? signer,
       ledger,
       readState: system.readState,
       now: () => new Date(clock.at),
@@ -670,4 +679,14 @@ test("an ai agent that calls a plan tool reads the rendered outcome in its next 
   assert.equal(value.kind, "compensated");
   assert.deepEqual(value.reverted, ["b: Do b", "a: Do a"]);
   expect(value.message).toContain("took effect and was then undone");
+});
+
+test("runPlan() throws for an Ed25519 signer before it reads the approval or runs a step", async () => {
+  const { run, system } = await setup();
+  const refused = (error: unknown) =>
+    isSafetyError(error) && error.code === "invalid_plan" && /Ed25519/.test(error.message);
+  await assert.rejects(run({ by: { ...testSigner(), algorithm: "Ed25519" } }), refused);
+  await assert.rejects(run({ by: { ...testSigner(), algorithm: "Ed25519" }, approval: {} }), refused);
+  assert.deepEqual(system.ops(), []);
+  assert.equal((await run({ by: { ...testSigner(), algorithm: "HMAC" } })).status, "completed");
 });

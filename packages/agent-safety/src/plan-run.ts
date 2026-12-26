@@ -25,6 +25,7 @@ import {
   type PlanLedger,
   type PlanStep,
   type PlanStepCheck,
+  refuseEd25519ForPlans,
   type StateRead,
   verifyPlanBeforeStep,
 } from "./plan-approval.js";
@@ -65,7 +66,7 @@ export interface RunPlanOptions {
   readonly store: EffectStore;
   /** The tenant, session and branch the plan's writes belong to. */
   readonly scope: PlanScope;
-  /** A signer that holds the key the approval names. */
+  /** A signer that holds the key the approval names. `runPlan()` throws `invalid_plan` for an Ed25519 one. */
   readonly signer: ApprovalSigner;
   /** Where each step's claim is recorded. Use a durable ledger wherever a plan must resume after a crash. */
   readonly ledger: PlanLedger;
@@ -519,10 +520,11 @@ async function runForward(run: Run): Promise<PlanOutcome> {
  *   again under a fresh key. A later call reconciles it and, if it took effect, runs forward.
  * - After the pivot nothing is undone: a step that can't finish is retried, or handed to a person.
  *
- * It throws a `SafetyError`, code `invalid_plan`, when the steps are not the signed ones or a compensable step has no
- * `compensate`, and code `invalid_effect` for an empty scope field. A malformed or forged approval returns `rejected`.
+ * It throws a `SafetyError`, code `invalid_plan`, for an Ed25519 signer, when the steps are not the signed ones or when
+ * a compensable step has no `compensate`, and code `invalid_effect` for an empty scope field. A malformed or forged approval returns `rejected`.
  */
 export async function runPlan(options: RunPlanOptions): Promise<PlanOutcome> {
+  refuseEd25519ForPlans(options.signer);
   checkEffectScope({ ...options.scope, toolCallId: "plan" });
   const approval = await checkedPlanApproval(options.approval, options.signer);
   if (approval === undefined) {

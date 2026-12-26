@@ -3,6 +3,7 @@
  * runner. It is apart from the harness's types because the runner imports them.
  */
 import { type AblationConfig, ablationHash, validateAblation } from "./ablation.js";
+import { refuseEd25519Signer } from "./approval-signer.js";
 import { HarnessError } from "./errors.js";
 import type { ExtensionLoadedRecord } from "./extensions/types.js";
 import type { Harness, HarnessOptions } from "./harness.js";
@@ -49,10 +50,15 @@ function ablatedComponents<H>(options: HarnessOptions<H>) {
   };
 }
 
-/** Creates a harness. `H` types the host context of each turn, so `runTurn()` checks it. */
+/**
+ * Creates a harness. `H` types the host context of each turn, so `runTurn()` checks it. Throws a `HarnessError`, code
+ * `invalid_permission_config`, for a `signer` that uses Ed25519, because approvals need a secret key.
+ */
 export function createHarness<H = unknown>(options: HarnessOptions<H>): Harness<H> {
   const ablation = options.ablation;
   if (ablation !== undefined) validateAblation(ablation);
+  // A run would refuse it too, but a harness may be made long before its first turn.
+  refuseEd25519Signer(options.signer);
   const sandbox = resolveSandboxTier(options as HarnessOptions<unknown>);
   const {
     extensionRecords: _origRecords,

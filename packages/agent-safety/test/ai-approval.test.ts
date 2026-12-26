@@ -619,3 +619,18 @@ test("settleDeniedApprovals moves only the named approval-responded parts to out
     "the input is unchanged",
   );
 });
+
+test("signedToolApproval() throws for an Ed25519 signer when it is called, not at the first pause", () => {
+  const make = (algorithm: string) => () =>
+    signedToolApproval({
+      signer: { ...testSigner(), algorithm },
+      store: memoryPendingStore(),
+      policy: { refund: "user-approval" },
+      recheck: async () => "allow",
+    });
+  assert.throws(
+    make("Ed25519"),
+    (error) => isSafetyError(error) && error.code === "invalid_pending" && /Ed25519/.test(error.message),
+  );
+  assert.doesNotThrow(make("HMAC"));
+});

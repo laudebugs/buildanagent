@@ -18,6 +18,7 @@ import {
   verifyResolution,
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
+import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
 import type { Decision, PolicySession } from "../permissions/types.js";
@@ -138,6 +139,7 @@ function checkHarness<H>(harness: Harness<H>): void {
   if (harness.signer === undefined) {
     throw new HarnessError("approval_unavailable", "the harness has no signer, so a code call could not ask anyone");
   }
+  refuseEd25519Signer(harness.signer);
 }
 
 /**
