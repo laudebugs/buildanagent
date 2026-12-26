@@ -14,7 +14,7 @@
 
 ## Goal
 
-Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unicode bidirectional and control characters across approval card fields, enforcing closed canonical host-only card descriptors (zero untrusted LLM prose), and adding a 3-denial flood lockout per session and case in `createApprovals()`, which refuses a locked tool's requests when they are answered.
+Stop approval-card spoofing and approval-fatigue spamming. Card fields reject Unicode bidirectional and control characters. Cards are closed descriptors that only the host fills, with no untrusted LLM prose. After three denials in a row, `createApprovals()` locks the tool, per session and case, and refuses every answer to its requests.
 
 ## Context
 
@@ -90,7 +90,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | A card for a request signed without one | Refused with `card_mismatch` |
 | The card changes between the request and an allow | The call does not run |
 | An earlier call of the step changes the card of a call that a sticky allowance covers | The call does not run, and the person is asked with the new card |
-| A gate's `confirm` throws, or returns something else than an `ask` or nothing | The call is denied; the run rejects with `invalid_hook_result` |
+| A gate's `confirm` throws, or returns something other than an `ask` or nothing | The call is denied; the run rejects with `invalid_hook_result` |
 | The card function throws or returns a bad card | The call is denied, nobody is asked, and the model does not read the raw error |
 | The card function returns nothing | The person is asked without a card; for a request signed with one, `card_mismatch` |
 | `approval/unlock` from a connection with no identity, or a user off the owner list | Refused with `UnlockRefused` |
@@ -99,7 +99,7 @@ Eliminate approval-card spoofing and approval-fatigue spamming by rejecting Unic
 | A command, or an answer to a request, sent right behind an unlock over `rpc --allow-unlock` | It is handled after the unlock |
 | More than 128 unanswered commands, with those behind an unlock counted | The rest get `QueueFull`; 128 unread refusals close the connection at the next one |
 | The card of an approved call to a deferred tool changes | The person is asked with the new card |
-| A sticky answer whose own call got a result without running | It covers no later call |
+| A sticky answer, with or without a card, whose own call got a result without running | It covers no later call |
 | One "no" to three identical calls in the CLI | One denial |
 | One `resolve()` with a good answer and one for a locked tool | The good answer is applied and the other is listed in `locked` |
 | Unknown/unlisted prose key passed into `buildCanonicalApprovalCard()` | Rejected (closed schema) |
@@ -222,6 +222,7 @@ Everything the owner decided is built.
 61. A tool that refuses inside its own `execute` counts as having run, so its allowance can be reused.
 62. With `rpc --allow-unlock`, the client's answers to the harness's requests wait behind an unlock too, so everything is handled in the order the client sent it.
 63. The limit of 128 unanswered commands covers the commands held behind an unlock. One more gets `QueueFull`, and the rule that closes a connection for 128 unread refusals applies.
+64. At most 128 notifications wait behind an unlock, and one more closes the connection.
 
 **What was built:** the signature tag is `buildanagent.pending.v3`, used only with a card, and a changed or missing card gives `card_mismatch`. The log's `formatVersion` stays 1, as it did for `code_call`. The emoji come from a generated table of Unicode 17.0.0, because Node 22's own lists stop at Unicode 16 and refuse 146 of the listed sequences.
 

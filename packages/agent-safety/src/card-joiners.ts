@@ -8,7 +8,8 @@ const ZWNJ = 0x200c;
 const ZWJ = 0x200d;
 
 // JavaScript's regular expressions have no Canonical_Combining_Class or Joining_Type property, so these are the
-// characters of each class in Unicode 13. A script encoded later is refused until the lists are generated again.
+// characters of each class in Unicode 13. A joiner in a script encoded later is refused until the lists are generated
+// again.
 /** Canonical_Combining_Class=Virama. */
 const VIRAMA =
   String.raw`\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D3B\u0D3C\u0D4D\u0DCA\u0E3A\u0EBA\u0F84\u1039\u103A` +

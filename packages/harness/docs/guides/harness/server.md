@@ -10,7 +10,7 @@ Check who is connecting before you hand a transport its streams or socket. The t
 
 Once you know who the user is, pass that user to the transport as `identity: { userId }`. The dispatcher then refuses, with `IdentityMismatch`, an approval whose `by` names anyone else, and it writes the user as `by` when an answer leaves `by` out. A connection bound to a user other than the dispatcher's own gets `IdentityMismatch` for every command. Without an identity, `by` is passed on as the client sent it.
 
-The same user decides who may unlock a tool. When a person has denied a tool too many times in a row, every client that watches the session gets a `denial_lockout` event with a `caseId`. The client sends `approval/unlock` with that `caseId`, and the dispatcher unlocks the tool only if the bound user is in your `lockoutOwners` list. A connection without an identity gets `UnlockRefused`. [`buildanagent rpc --allow-unlock`](https://docs.buildanagent.fyi/cli/commands.md) sends its client's unlocks over a second connection, bound to the owner, so whoever holds its streams can unlock a tool.
+The same user decides who may unlock a tool. When a person has denied a tool too many times in a row and then answers about it again, every client that watches the session gets a `denial_lockout` event with a `caseId`. The client sends `approval/unlock` with that `caseId`, and the dispatcher unlocks the tool only if the bound user is in your `lockoutOwners` list. A connection without an identity gets `UnlockRefused`. [`buildanagent rpc --allow-unlock`](https://docs.buildanagent.fyi/cli/commands.md) sends its client's unlocks over a second connection, bound to the owner, so whoever holds its streams can unlock a tool.
 
 ## A client in the same process needs no framing
 

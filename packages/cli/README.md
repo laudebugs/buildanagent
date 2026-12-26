@@ -50,7 +50,9 @@ bash needs your approval: A command can change files.
 Allow? [y/n]
 ```
 
-The chat shows a chained command one command per line, with the operator that joins it in front and the spaces normalised. A second command can't hide at the end of a long first one. If a quote or parenthesis never closes, the prompt adds a warning that the last line may hold more than one command. Any other input fields follow as one line of JSON. Waiting calls of one tool with the same input are shown as one group, take one answer, and say how many calls the answer covers. That answer counts once, so one `n` to three identical calls is one denial. A tool whose `approvalReuse` is `none` or `sticky` is asked about call by call. A clarification, a question the agent asks you, takes a line of text as its answer.
+The chat shows a chained command one command per line, with the operator that joins it in front and the spaces normalised. A second command can't hide at the end of a long first one. If a quote or parenthesis never closes, the prompt adds a warning that the last line may hold more than one command. Any other input fields follow as one line of JSON.
+
+Waiting calls of one tool with the same input are shown as one group, take one answer, and say how many calls the answer covers. That answer counts once, so one `n` to three identical calls is one denial. A tool whose `approvalReuse` is `none` or `sticky` is asked about call by call. A clarification, a question the agent asks you, takes a line of text as its answer.
 
 If you deny one tool three times in a row, the harness locks it. Your next answer about that tool is not used, and the chat offers to unlock it:
 
@@ -60,7 +62,7 @@ refund is locked: you denied it too many times in a row, so your last answer was
 Unlock? [y/n]
 ```
 
-Answer `y` to unlock the tool and be asked about the request again. Answer `n` to leave it locked: the chat ends, and `buildanagent resume <session>` asks again later. You are the owner of your own sessions, so nobody else can unlock them.
+Answer `y` to unlock the tool and be asked about the request again. Answer `n` to leave it locked: the chat ends, and `buildanagent resume <session>` asks again later. In `chat` and `resume` you are the owner of your own sessions, so the terminal offers the unlock to you.
 
 As of November 2026 the harness ships no built-in tools, such as a shell or a file editor, so the binary's agent only answers in text. A program that passes its own tools to `runCli()` gets the approval flow above.
 
@@ -107,7 +109,7 @@ buildanagent rpc --model anthropic:claude-sonnet-5-5
 
 `rpc` binds no identity to its streams: whoever holds its standard input and output acts as the dispatcher's user, and a `Resolution.by` field is passed on as the client sent it. Run it only where you trust every process that can reach those streams. A program that needs `by` checked serves the harness itself and passes the user it has decided on to `stdioTransport()` as `identity: { userId }`. The dispatcher then writes every resolution with that user as `by` and refuses, with `IdentityMismatch`, an answer that names anyone else. The [harness README](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gives the rules. `rpc` takes no flag for an identity, because the CLI stores every session under one local user and authenticates nobody, so a flag would only name a user that nothing checks.
 
-After you deny one tool three times in a row, the client gets a `denial_lockout` event, and by default `rpc` refuses its `approval/unlock`. Pass `--allow-unlock` to accept it:
+Once you have denied one tool three times in a row, your next answer about it brings the client a `denial_lockout` event, and by default `rpc` refuses its `approval/unlock`. Pass `--allow-unlock` to accept it:
 
 ```sh
 buildanagent rpc --model anthropic:claude-sonnet-5-5 --allow-unlock
@@ -115,7 +117,7 @@ buildanagent rpc --model anthropic:claude-sonnet-5-5 --allow-unlock
 
 Any program that holds the streams can then unlock a tool in the sessions it created or opened, so pass the flag only when you trust every one of them to act as you. The log records each unlock under `local`, the name the CLI gives the person at the terminal, and never a name the client sends. The flag grants nothing else, and the other commands ignore it.
 
-`rpc` handles what the client sends in order, so a command or an answer sent right behind an unlock takes effect after it. The commands that wait behind an unlock count towards the 128 a connection may have unanswered, and one more is refused, because the queue is full. Answers to the server's requests are never refused. Once 128 notifications wait behind an unlock, one more closes the connection.
+With the flag, `rpc` handles what the client sends in order, so a command or an answer sent right behind an unlock takes effect after it. The commands that wait behind an unlock count towards the 128 a connection may have unanswered, and one more is refused, because the queue is full. Answers to the server's requests are never refused. Once 128 notifications wait behind an unlock, one more closes the connection.
 
 The [protocol README](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md) lists every method. The client sends `initialize`, then `session/create` or `session/open`, then `turn/start`, and waits for each response before it sends the next command. The server writes each command's response, the session's `event` notifications and one `turn/settled` per turn to standard output:
 

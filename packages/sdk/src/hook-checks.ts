@@ -122,7 +122,7 @@ function checkConfirm(decision: GateDecision["decision"], confirm: unknown): voi
 export function checkConfirmAsk(value: unknown): ConfirmAsk | undefined {
   if (value === undefined) return undefined;
   if (!isObject(value) || value.decision !== "ask") {
-    invalid("beforeToolCall", "returned a confirm that gave neither an ask nor nothing");
+    invalid("beforeToolCall", "returned a confirm that gave something other than an ask or nothing");
   }
   if (value.input !== undefined) invalid("beforeToolCall", "returned a confirm whose ask replaces the input");
   checkAsk(value);

@@ -57,7 +57,7 @@ export function describeServerMessage(message: ServerMessage): string {
 
 The server's own requests are `approval/request`, `clarification/request` and `tool/call`. The client answers each with a response that has the same id. Events arrive as `event` notifications that carry a sequence number.
 
-When a person has denied one tool too many times in a row, a `denial_lockout` event names the locked case. An owner unlocks it with `approval/unlock`, on a connection the host has bound to that owner. The server then asks about the waiting requests again.
+When a person has denied one tool too many times in a row and then answers about it again, a `denial_lockout` event names the locked case. An owner unlocks it with `approval/unlock`, on a connection the host has bound to that owner. The server then asks about the waiting requests again.
 
 ## Read a stream that arrives in pieces
 
