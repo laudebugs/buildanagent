@@ -177,7 +177,7 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 - An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool.
 - A rule's `hosts`, `urlPatterns`, `methods` or `partition` holds a value that is not one, such as a host with a scheme, or an empty list.
 - `fileLeaseStore()` got a relative path.
-- The lease store's folder belongs to another user, root excepted, or other users can write to it. Every call to the store then rejects. The pipeline doesn't throw: it ignores the leases, their `denyTools` included, and the remaining rules and the mode decide.
+- The lease store's folder belongs to another user, root excepted, or other users can write to it. Every call to the store then rejects. The pipeline doesn't throw: it tells `leases.onError`, ignores the leases, their `denyTools` included, and lets the remaining rules and the mode decide.
 - A record in that folder is damaged, so a lease's count is unknown. The calls to the store that need the count reject, and the pipeline ignores the lease in the same way.
 - A quorum's number of approvers is not a whole number of at least 1.
 

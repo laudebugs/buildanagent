@@ -337,6 +337,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `defaultAskRules`: The ask rules the harness ships: a change to a test file, and a change to a hook, CI configuration or a rules file.
 - `interface HookDecision`: What a hook may return: a refusal or a question, never an allow.
 - `interface LeaseConfig`: The leases a pipeline may use, and what it needs to judge a call against them.
+- `interface LeaseFailure`: Where a failure that `onError` in `LeaseConfig` hears of came from.
 - `interface LeaseOperation`: One call to count against a lease's daily limit.
 - `type LeaseReservation`: What counting an operation gave: `used_up` when the day's limit is reached and the call was not counted before.
 - `interface LeaseStore`: Where leases keep their daily counts and their revocations.

@@ -14,6 +14,7 @@ export type {
   Decision,
   HookDecision,
   LeaseConfig,
+  LeaseFailure,
   LeaseOperation,
   LeaseReservation,
   LeaseStore,

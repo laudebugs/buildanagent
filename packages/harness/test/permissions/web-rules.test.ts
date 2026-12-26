@@ -102,6 +102,11 @@ test("an allow rule needs every URL of the call, and a deny rule needs one", asy
 
 // --- Rules: URL patterns ---
 
+test("a host written with an empty port is the host itself", async () => {
+  assert.equal(await allowRule({ hosts: ["www.zara.com:"] }, visit(ZARA)), ALLOWED);
+  assert.equal(await denyRule({ hosts: ["www.zara.com:"] }, visit("https://www.zara.com:8443/")), DENIED);
+});
+
 test("a * in a URL pattern matches any text after the host, slashes included", async () => {
   const urlPatterns = ["https://www.zara.com/*/cart"];
   for (const path of ["us/cart", "us/en/cart", "/cart"]) {
@@ -229,6 +234,9 @@ test("no respelling of an address escapes a deny or ask pattern", async () => {
     ["/api?delete=", "/api?delete"],
     ["/api?delete=*", "/api?delete"],
     ["/api?del*=", "/api?delete"],
+    ["/api?del*=", "/api?delete="],
+    ["/api?del*=*", "/api?delete"],
+    ["/api?del*=*", "/api?delete=1"],
     ["/api*delete=", "/api?a=1&delete"],
     ["/api*delete", "/api?a=1&delete="],
     ["/api?*lete", "/api?x=1&DELETE="],

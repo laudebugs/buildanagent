@@ -97,6 +97,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | A stored lease whose signature is missing, empty or not text, with a key the signer holds | The same: `invalid_signature`, and the calls it claims are denied |
 | Either of these, with no key id, a key that left the ring, or no readable tool or host | The remaining rules and the mode decide |
 | A stored lease with a `bigint`, a function, a cyclic value or `Infinity` put in, and tools and hosts that can be read | `invalid_signature`; the calls it claims are denied |
+| The store, `unitPrice` or `checkVerdicts` fails | Decided as with no lease; `onError` hears once for each decision |
+| `onError` throws, rejects or never settles | Ignored; no decision changes or waits |
 | One lease counts a call, and the next refuses it | The first count is given back; if that fails, it stays taken; the remaining rules and the mode decide |
 | A lease expires | Its counts are deleted, its revocation stays, and it never counts again |
 | Deny pattern `https://www.zara.com/pay*` and a call over `http`, or the reverse | Denied; an allow pattern matches only its own scheme |
@@ -259,6 +261,13 @@ pnpm test
     - Dots, spaces and control characters at the end of a path segment, written or encoded, may be left out. Dot segments keep their meaning.
     - A `;` in a query may separate parts, as `&` does.
 65. The limit of 65,536 characters is shared by all the addresses of one call. When they hold more, every deny and ask rule for any of their hosts applies, and no lease and no allow rule with web conditions approves the call. This replaces the limit for each address in decision 59.
+66. An allow rule that names only `methods` or `partition` doesn't approve a call over the limit either.
+67. A path segment of three or more dots is also read as empty, so a deny pattern `/a` also covers `/.../a`.
+68. An encoded `;` stays in its value, so `/api?a=1` doesn't match `/api?x=2%3Ba=1`.
+69. The dots at the end of a pattern's own segment are taken literally, so `/admin./*` doesn't match `/admin/users`.
+70. An optional `onError` function in the `leases` setting hears when a call to the store fails, or when `unitPrice` or `checkVerdicts` does. It hears of the first failure of each decision only, and it changes no decision.
+71. A deny pattern `?del*=` covers `?delete` and `?delete=`, but not `?delete=1`. `?del*=*` covers any value.
+72. A host written `s.com:`, with an empty port, is read as `s.com`.
 
 ### Why an address has a limit
 
@@ -301,11 +310,12 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
+- The limit on length doesn't bound every case. When many starred parts of a pattern compete for too few parts of an address, pairing them takes long. With 200 such patterns of 200 parts each, one call at the limit took 3 to 6 minutes over 30 addresses, and about 1 minute with one address. With 20 parts each, it took 8 to 9 seconds over 30 addresses.
 - The pipeline does not limit how many addresses a call may have, only how many characters they hold together.
 - An allow rule that names only a method or a partition still covers a call whose address can't be read.
 - A deny pattern that itself ends a segment with dots or spaces is compared with every such ending in place or with none. So `/a./b` doesn't match `/a./b.`.
 - A segment of three or more dots is also read as empty, so a deny pattern `/a` also covers `/.../a`.
-- The pipeline doesn't tell the app that the lease store failed. How it should is a question for the owner.
+- Without `onError`, the app doesn't hear that the lease store, `unitPrice` or `checkVerdicts` failed. With it, the app hears of the first failure of each decision only.
 - The rule for a slash at the end applies after a star too, so a deny pattern `/admin*/*` also covers `/administrator`.
 - A deny pattern that names a `;` itself is compared with every parameter in place or with none. So `/a;b/*` doesn't match `/a;b;c/users`.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.

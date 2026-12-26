@@ -103,7 +103,7 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
 
 `*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths. A deny or ask pattern for `https` also covers `http`, and the other way round. An allow pattern covers only the scheme it names.
 
-An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin`, `/admin.` or `/admin;x`, doesn't escape a deny or ask pattern. A slash at the end makes no difference to one either, so `/admin/*` also covers `/admin`. A pattern with a query applies when the address has every part the pattern names, in any order and any letter case. So `/api?a=1&b=2` also stops `/api?b=2&c=3&a=1`. It treats `?delete` and `?delete=` alike, and `?a=1` also stops `?x=2;a=1`, because some servers read a `;` as `&`. To cover a page with any query or none, write `/api*`: `/api?*` needs a query.
+An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin`, `/admin.` or `/admin;x`, doesn't escape a deny or ask pattern. A slash at the end makes no difference to one either, so `/admin/*` also covers `/admin`. A pattern with a query applies when the address has every part the pattern names, in any order and any letter case. So `/api?a=1&b=2` also stops `/api?b=2&c=3&a=1`. It treats `?delete` and `?delete=` alike, so `?del*=` covers both but not `?delete=1`, while `?del*=*` covers any value. It reads a `;` as `&` too, as some servers do, so `?a=1` also stops `?x=2;a=1`. To cover a page with any query or none, write `/api*`: `/api?*` needs a query.
 
 A deny or ask pattern with no path, such as `https://shop.example`, covers the whole site. An allow pattern with no path covers only the home page, so write `https://shop.example/*` to allow every page. An allow pattern never covers a path that servers read in different ways, such as `/products/..;/cart`. A list of hosts, patterns or methods can't be empty: `createPermissionPipeline()` throws, so a blocklist that failed to load is noticed.
 
@@ -137,6 +137,8 @@ With `leasesEnabled` set to `true`, the lease answers the question that an ask r
 When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval.
 
 When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
+
+Set `onError` in `leases` to hear when the store, your `unitPrice` or your `checkVerdicts` fails. It receives the error, with the source, the tool and the lease id, for the first failure of each decision. Without it these failures are silent, and a failing store also switches off the lease's `denyTools`.
 
 A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change, and so is putting in any value, even one that JSON can't store.
 

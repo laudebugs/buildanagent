@@ -206,6 +206,16 @@ export interface UnitPrice {
 /** What a check says about one call. */
 export type CheckVerdict = "YES" | "NO" | "CANNOT_ASSESS";
 
+/** Where a failure that `onError` in `LeaseConfig` hears of came from. */
+export interface LeaseFailure {
+  /** What failed: a call to the lease store, or one of the app's functions. */
+  readonly source: "store" | "unitPrice" | "checkVerdicts";
+  /** The name of the tool whose call was being decided. */
+  readonly tool: string;
+  /** The lease that was being judged. Left out when the store failed to delete the counts of expired leases. */
+  readonly leaseId?: string;
+}
+
 /** The leases a pipeline may use, and what it needs to judge a call against them. */
 export interface LeaseConfig {
   /** The signed leases, as stored. Each is verified again for every call. */
@@ -229,6 +239,17 @@ export interface LeaseConfig {
     required: readonly string[],
     ctx: PolicyContext,
   ) => Readonly<Record<string, CheckVerdict>> | Promise<Readonly<Record<string, CheckVerdict>>>;
+  /**
+   * Receives the error when a call to `store` fails, as with a folder that can't be used or a damaged record, or when
+   * `unitPrice` or `checkVerdicts` throws, rejects or returns something that can't be read. It hears of the first
+   * failure of each decision, and of no other in that decision. `failure` holds no signature, key or tool input. `error`
+   * is the original, so it holds whatever the failing code put in it. The pipeline doesn't wait for this function and
+   * ignores its own failure, so it changes no decision.
+   *
+   * Default ignores the error, so a failure is then silent. While the store fails, the lease approves nothing and its
+   * `denyTools` refuses nothing.
+   */
+  readonly onError?: (error: unknown, failure: LeaseFailure) => void;
   /** The clock that expiry and the UTC day are read from. Default the system clock. */
   readonly clock?: () => Date;
 }

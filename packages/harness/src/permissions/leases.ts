@@ -13,7 +13,15 @@ import {
 } from "@buildanagent/agent-safety";
 import { callKeyOf } from "./call-key.js";
 import type { Target } from "./rules.js";
-import type { Decision, LeaseConfig, LeaseOperation, PolicyContext, ToolCall } from "./types.js";
+import type {
+  Decision,
+  LeaseConfig,
+  LeaseFailure,
+  LeaseOperation,
+  LeaseStore,
+  PolicyContext,
+  ToolCall,
+} from "./types.js";
 import { hostCovers, type MatchFor, type WebUrl } from "./web.js";
 
 /** The leases as they stand for one call. */
@@ -63,6 +71,32 @@ function covers(lease: CapabilityLease, target: Target): boolean {
   return web.urls.every((url) => onAllowedHost(lease, url, "permit"));
 }
 
+/** Runs a call to the store or to one of the app's functions. A failure is reported and then thrown on. */
+type Watch = <T>(source: LeaseFailure["source"], leaseId: string | undefined, run: () => Promise<T>) => Promise<T>;
+
+/** Reports the first failure of one decision to the app, and leaves the rest out, so a failing store can't flood it. */
+function watchFor(config: LeaseConfig, tool: string): Watch {
+  let hasReported = false;
+  return async (source, leaseId, run) => {
+    try {
+      return await run();
+    } catch (error) {
+      if (!hasReported) {
+        hasReported = true;
+        report(config, error, { source, tool, ...(leaseId === undefined ? {} : { leaseId }) });
+      }
+      throw error;
+    }
+  };
+}
+
+/** Not awaited, and its own failure is ignored, so the app's function can't delay or change a decision. */
+function report(config: LeaseConfig, error: unknown, failure: LeaseFailure): void {
+  // An async function, so a throw becomes a rejection too.
+  const told = async (): Promise<void> => config.onError?.(error, failure);
+  told().catch(() => undefined);
+}
+
 /** Judges calls against the leases of one pipeline. The pipeline creates it only when leases are enabled. */
 export class LeaseEvaluator {
   readonly #config: LeaseConfig;
@@ -76,24 +110,39 @@ export class LeaseEvaluator {
 
   /** Verifies every lease once for this call. */
   async open(call: ToolCall, ctx: PolicyContext, target: Target): Promise<OpenLeases> {
-    // Not awaited and never reported, because a slow or failed cleanup must not change a decision.
-    this.#cleanUp().catch(() => undefined);
+    const watch = watchFor(this.#config, target.names[0] ?? call.tool);
+    // Not awaited, because a slow or failed cleanup must not change a decision.
+    this.#cleanUp(watch).catch(() => undefined);
     const options = { signer: this.#config.signer, now: this.#clock };
     const checks = await Promise.all(this.#config.signed.map((lease) => verifyLease(lease, options)));
+    const judge = new LeaseJudge(this.#config, this.#clock, watch);
     return {
-      refusal: () => this.#refusal(checks, ctx, target),
-      approval: () => this.#approval(checks, call, ctx, target),
+      refusal: () => judge.refusal(checks, ctx, target),
+      approval: () => judge.approval(checks, call, ctx, target),
     };
   }
 
-  async #cleanUp(): Promise<void> {
+  async #cleanUp(watch: Watch): Promise<void> {
     const now = this.#clock();
     if (now.getTime() < this.#nextCleanup) return;
     this.#nextCleanup = now.getTime() + CLEANUP_EVERY_MS;
-    await this.#config.store.deleteExpired(now);
+    await watch("store", undefined, async () => this.#config.store.deleteExpired(now));
+  }
+}
+
+/** Judges one call against the verified leases. */
+class LeaseJudge {
+  readonly #config: LeaseConfig;
+  readonly #clock: () => Date;
+  readonly #watch: Watch;
+
+  constructor(config: LeaseConfig, clock: () => Date, watch: Watch) {
+    this.#config = config;
+    this.#clock = clock;
+    this.#watch = watch;
   }
 
-  async #refusal(checks: readonly LeaseCheck[], ctx: PolicyContext, target: Target): Promise<Decision | undefined> {
+  async refusal(checks: readonly LeaseCheck[], ctx: PolicyContext, target: Target): Promise<Decision | undefined> {
     for (const check of checks) {
       if (!check.ok) {
         if (check.cause !== "invalid_signature") continue;
@@ -115,7 +164,7 @@ export class LeaseEvaluator {
   }
 
   /** Anything that throws is doubt, and doubt approves nothing. */
-  async #approval(
+  async approval(
     checks: readonly LeaseCheck[],
     call: ToolCall,
     ctx: PolicyContext,
@@ -149,23 +198,33 @@ export class LeaseEvaluator {
 
   /** Whether the lease was signed for the current policy and is not revoked. Rejects when the store can't tell. */
   async #isActive(lease: CapabilityLease, ctx: PolicyContext): Promise<boolean> {
-    return lease.policyVersion === ctx.policyVersion && !(await this.#config.store.isRevoked(lease.leaseId));
+    if (lease.policyVersion !== ctx.policyVersion) return false;
+    return !(await this.#askStore(lease, (store) => store.isRevoked(lease.leaseId)));
+  }
+
+  /** Makes one call to the store about a lease. */
+  #askStore<T>({ leaseId }: { readonly leaseId: string }, ask: (store: LeaseStore) => Promise<T>): Promise<T> {
+    return this.#watch("store", leaseId, async () => ask(this.#config.store));
   }
 
   async #isWithinPrice(lease: CapabilityLease, call: ToolCall, ctx: PolicyContext): Promise<boolean> {
     const cap = lease.scope.maxUnitPriceUsd;
     if (cap === "unlimited") return true;
-    const price = await this.#config.unitPrice?.(call, ctx);
-    if (price === undefined || price.currency !== "USD") return false;
-    return Number.isFinite(price.amount) && price.amount >= 0 && price.amount <= cap;
+    return this.#watch("unitPrice", lease.leaseId, async () => {
+      const price = await this.#config.unitPrice?.(call, ctx);
+      if (price === undefined || price.currency !== "USD") return false;
+      return Number.isFinite(price.amount) && price.amount >= 0 && price.amount <= cap;
+    });
   }
 
   async #passesChecks(lease: CapabilityLease, call: ToolCall, ctx: PolicyContext): Promise<boolean> {
     const required = lease.scope.requireCheckPass ?? [];
     if (required.length === 0) return true;
-    const verdicts = await this.#config.checkVerdicts?.(call, required, ctx);
-    if (verdicts === undefined) return false;
-    return required.every((id) => Object.hasOwn(verdicts, id) && verdicts[id] === "YES");
+    return this.#watch("checkVerdicts", lease.leaseId, async () => {
+      const verdicts = await this.#config.checkVerdicts?.(call, required, ctx);
+      if (verdicts === undefined) return false;
+      return required.every((id) => Object.hasOwn(verdicts, id) && verdicts[id] === "YES");
+    });
   }
 
   /**
@@ -214,10 +273,9 @@ export class LeaseEvaluator {
 
   /** Takes every count or none. A process that dies in between leaves the counts it had taken. */
   async #reserveAll(operations: readonly LeaseOperation[]): Promise<boolean> {
-    const { store } = this.#config;
     // Every lease is asked before any counts, so a lease that is used up doesn't cost the others a count.
     for (const operation of operations) {
-      if ((await store.hasRoom(operation)) !== true) return false;
+      if ((await this.#askStore(operation, (store) => store.hasRoom(operation))) !== true) return false;
     }
     const tried: LeaseOperation[] = [];
     for (const operation of operations) {
@@ -232,7 +290,7 @@ export class LeaseEvaluator {
 
   async #reserves(operation: LeaseOperation): Promise<boolean> {
     try {
-      return (await this.#config.store.reserveOperation(operation)) === "reserved";
+      return (await this.#askStore(operation, (store) => store.reserveOperation(operation))) === "reserved";
     } catch {
       return false;
     }
@@ -240,6 +298,8 @@ export class LeaseEvaluator {
 
   /** Takes counts back. One that can't be taken back stays, and keeps no other. */
   async #giveBack(tried: readonly LeaseOperation[]): Promise<void> {
-    await Promise.allSettled(tried.map(async (operation) => this.#config.store.undoReservation(operation)));
+    await Promise.allSettled(
+      tried.map((operation) => this.#askStore(operation, (store) => store.undoReservation(operation))),
+    );
   }
 }

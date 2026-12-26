@@ -16,6 +16,7 @@ import { testSigner } from "@buildanagent/sdk/testing";
 import { afterAll, test } from "vitest";
 import { testEnv } from "../sandbox/home.js";
 import { base, call, input, registryOf } from "./helpers.js";
+import { ASKED, buy, leaseOf, leasing, outcome } from "./web-helpers.js";
 
 const root = mkdtempSync(join(tmpdir(), "harness-leases-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -104,6 +105,26 @@ test("a damaged record rejects, so the lease approves nothing", async () => {
     writeFileSync(join(logOf(dir), "1"), text);
     await assert.rejects(fileLeaseStore({ dir }).reserveOperation(operation("b", 5)), text);
     await assert.rejects(fileLeaseStore({ dir }).hasRoom(operation("b", 5)), text);
+  }
+});
+
+test("the app hears of a folder that can't be used and of a damaged record", async () => {
+  const shared = freshDir();
+  mkdirSync(shared);
+  chmodSync(shared, 0o777);
+  const damaged = freshDir();
+  await fileLeaseStore({ dir: damaged }).reserveOperation(operation("a", 5));
+  writeFileSync(join(logOf(damaged), "1"), "{}");
+  const signed = [await leaseOf({ scope: { maxDailyOps: 5 } })];
+  for (const [dir, message] of [
+    [shared, /writable by others/],
+    [damaged, /is damaged/],
+  ] as const) {
+    const reports: unknown[] = [];
+    const config = leasing(signed, { store: fileLeaseStore({ dir }), onError: (error) => void reports.push(error) });
+    assert.equal(await outcome(config, buy()), ASKED);
+    assert.equal(reports.length, 1);
+    assert.match(String(reports[0]), message);
   }
 });
 

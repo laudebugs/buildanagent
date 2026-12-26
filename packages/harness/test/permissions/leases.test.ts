@@ -6,6 +6,7 @@ import {
   type LeaseConfig,
   type LeaseStore,
   memoryLeaseStore,
+  type PermissionConfig,
   type PermissionHook,
   type SessionScope,
 } from "@buildanagent/harness/permissions";
@@ -260,6 +261,154 @@ test("a store that fails approves nothing and refuses nothing", async () => {
   for (const broken of failing) assert.equal(await outcome(leasing(signed, { store: broken }), buy()), ASKED);
   const noRevocations = leasing(signed, { store: { ...store, isRevoked: down } });
   assert.equal(await outcome(noRevocations, buy({}, "place_order")), ASKED);
+});
+
+const DOWN = new Error("the disk is full");
+/** A store with one method that always fails with `DOWN`. */
+const failingOn = (method: keyof LeaseStore): LeaseStore => ({
+  ...memoryLeaseStore(),
+  [method]: () => Promise.reject(DOWN),
+});
+
+/** Decides one call, and returns the decision and what `onError` was told once every pending failure has arrived. */
+async function reportsOf(config: Partial<PermissionConfig>, toDecide = buy()) {
+  const reports: unknown[][] = [];
+  const leases = { ...(config.leases as LeaseConfig), onError: (...told: unknown[]) => void reports.push(told) };
+  const decided = await outcome({ ...config, leases }, toDecide);
+  await new Promise((resolve) => setImmediate(resolve));
+  return { decided, reports };
+}
+
+const LIMITED = { maxDailyOps: 5, maxUnitPriceUsd: 50, requireCheckPass: ["no-fake-sale-30d"], denyTools: ["browser"] };
+const known = {
+  unitPrice: () => ({ amount: 20, currency: "USD" }),
+  checkVerdicts: () => ({ "no-fake-sale-30d": "YES" }) as const,
+};
+
+test("onError hears of each store call and each of the app's functions that fails, with its source and lease", async () => {
+  const signed = [await leaseOf({ scope: LIMITED })];
+  const down = () => Promise.reject(DOWN);
+  const throwing = () => {
+    throw DOWN;
+  };
+  const store = (method: keyof LeaseStore) => ({ store: failingOn(method) });
+  const lease = { leaseId: "lease-1" };
+  const rows: [Partial<LeaseConfig>, object, string][] = [
+    [store("isRevoked"), { source: "store", ...lease }, ASKED],
+    [store("hasRoom"), { source: "store", ...lease }, ASKED],
+    [store("reserveOperation"), { source: "store", ...lease }, ASKED],
+    [store("deleteExpired"), { source: "store" }, APPROVED],
+    [{ unitPrice: down }, { source: "unitPrice", ...lease }, ASKED],
+    [{ unitPrice: throwing }, { source: "unitPrice", ...lease }, ASKED],
+    [{ checkVerdicts: down }, { source: "checkVerdicts", ...lease }, ASKED],
+    [{ checkVerdicts: throwing }, { source: "checkVerdicts", ...lease }, ASKED],
+  ];
+  for (const [change, failure, expected] of rows) {
+    const { decided, reports } = await reportsOf(leasing(signed, { ...known, ...change }));
+    assert.equal(decided, expected);
+    assert.deepEqual(reports, [[DOWN, { ...failure, tool: "add_to_cart" }]]);
+    assert.equal(reports[0]?.[0], DOWN, "the original error");
+  }
+});
+
+test("onError hears why denyTools stopped working, in every mode", async () => {
+  const config = leasing([await leaseOf({ scope: LIMITED })], { ...known, store: failingOn("isRevoked") });
+  for (const [mode, expected] of [
+    ["default", ASKED],
+    ["bypass", "allow mode:bypass"],
+    ["shadow", "allow mode:shadow"],
+  ] as const) {
+    const reports: unknown[][] = [];
+    const leases = { ...config.leases, onError: (...told: unknown[]) => void reports.push(told) };
+    const pipeline = createPermissionPipeline({ ...base, webAccess, leasesEnabled: true, leases, mode }, registry);
+    if (mode === "shadow") pipeline.shadowWrapper(recorder());
+    const { decision, rule } = await pipeline.decide(buy({}, "browser"), input());
+    assert.equal(`${decision} ${rule}`, expected);
+    assert.deepEqual(reports, [[DOWN, { source: "store", tool: "browser", leaseId: "lease-1" }]], mode);
+  }
+});
+
+test("onError hears of a count that can't be given back", async () => {
+  const signed = [await leaseOf({ scope: LIMITED }), await leaseOf({ id: "lease-2", scope: LIMITED })];
+  const store: LeaseStore = {
+    ...failingOn("undoReservation"),
+    reserveOperation: async ({ leaseId }) => (leaseId === "lease-2" ? "used_up" : "reserved"),
+  };
+  const { decided, reports } = await reportsOf(leasing(signed, { ...known, store }));
+  assert.equal(decided, ASKED);
+  assert.deepEqual(reports, [[DOWN, { source: "store", tool: "add_to_cart", leaseId: "lease-1" }]]);
+});
+
+test("onError hears once for each decision, of the first failure", async () => {
+  const signed = await Promise.all(
+    ["one", "two", "three"].map((id) => leaseOf({ id, scope: { denyTools: ["browser"] } })),
+  );
+  const store = { ...failingOn("isRevoked"), deleteExpired: () => new Promise<void>(() => undefined) };
+  const reports: unknown[][] = [];
+  const leases = { ...leasing(signed, { store }).leases, onError: (...told: unknown[]) => void reports.push(told) };
+  const pipeline = createPermissionPipeline({ ...base, webAccess, leases, leasesEnabled: true }, registry);
+  const failure = [DOWN, { source: "store", tool: "browser", leaseId: "one" }];
+  await pipeline.decide(buy({}, "browser"), input());
+  assert.deepEqual(reports, [failure]);
+  await pipeline.decide(buy({}, "browser"), input());
+  assert.deepEqual(reports, [failure, failure]);
+});
+
+test("onError hears nothing when nothing failed, and of a wrong shape only when reading it throws", async () => {
+  const signed = [await leaseOf({ scope: LIMITED })];
+  const oddly = (more: object) => reportsOf(leasing(signed, { ...known, ...more } as Partial<LeaseConfig>));
+  assert.deepEqual(await oddly({}), { decided: APPROVED, reports: [] });
+  const quiet = [
+    { unitPrice: undefined },
+    { unitPrice: () => undefined },
+    { unitPrice: () => ({ amount: "20", currency: "USD" }) },
+    { checkVerdicts: () => ({ "no-fake-sale-30d": "NO" }) },
+    { checkVerdicts: () => "YES" },
+  ];
+  for (const more of quiet) assert.deepEqual(await oddly(more), { decided: ASKED, reports: [] });
+  for (const source of ["unitPrice", "checkVerdicts"]) {
+    const { decided, reports } = await oddly({ [source]: () => null });
+    assert.equal(decided, ASKED);
+    assert.ok(reports[0]?.[0] instanceof TypeError);
+    assert.deepEqual(reports[0]?.[1], { source, tool: "add_to_cart", leaseId: "lease-1" });
+  }
+});
+
+test("a report holds no signature, key or input of the call", async () => {
+  const lease = await leaseOf({ scope: LIMITED });
+  const { reports } = await reportsOf(leasing([lease], { ...known, store: failingOn("isRevoked") }));
+  const told = JSON.stringify(reports.map(([, failure]) => failure));
+  for (const secret of [lease.signature, lease.keyId, ZARA]) assert.ok(!told.includes(secret));
+});
+
+test("an onError that throws, rejects or never settles changes and delays no decision", async () => {
+  const rejections: unknown[] = [];
+  const onRejection = (reason: unknown) => rejections.push(reason);
+  process.on("unhandledRejection", onRejection);
+  try {
+    const signed = [await leaseOf({ scope: LIMITED })];
+    const reporters = [
+      () => {
+        throw new Error("no");
+      },
+      () => Promise.reject(new Error("no")),
+      () => new Promise(() => undefined),
+    ];
+    for (const onError of reporters) {
+      for (const [method, expected] of [
+        ["isRevoked", ASKED],
+        ["deleteExpired", APPROVED],
+      ] as const) {
+        const config = { ...known, store: failingOn(method), onError } as Partial<LeaseConfig>;
+        assert.equal(await outcome(leasing(signed, config), buy()), expected);
+      }
+    }
+    // An unhandled rejection is raised after the microtasks have run.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(rejections, []);
+  } finally {
+    process.off("unhandledRejection", onRejection);
+  }
 });
 
 test("a price cap is met only by a known price in US dollars at or under it, from the host's function", async () => {
