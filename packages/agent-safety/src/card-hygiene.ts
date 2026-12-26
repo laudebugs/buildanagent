@@ -28,6 +28,11 @@ export interface ApprovalCardFields {
   readonly artifactSha256?: string;
   /** A fingerprint of the state the card was read from, such as `stateHash()` gives. */
   readonly stateFingerprint?: string;
+  /**
+   * What the seller warns about, such as `Final Sale`: at most 10 warnings of 200 characters each. Copy the seller's
+   * words. An empty list is the same as none, and the same warnings in another order are another card.
+   */
+  readonly warnings?: readonly string[];
 }
 
 /** The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`. */
@@ -40,7 +45,7 @@ export interface CanonicalApprovalCard extends ApprovalCardFields {
   readonly codedTargetUrl?: string;
 }
 
-const FIELDS = [
+const TEXT_FIELDS = [
   "action",
   "merchantOrTarget",
   "amount",
@@ -49,6 +54,8 @@ const FIELDS = [
   "artifactSha256",
   "stateFingerprint",
 ] as const satisfies readonly (keyof ApprovalCardFields)[];
+const WARNINGS_FIELD = "warnings";
+const FIELDS: readonly string[] = [...TEXT_FIELDS, WARNINGS_FIELD];
 const REQUIRED_FIELDS = ["action", "merchantOrTarget"] as const;
 const CODED_FIELD = "codedTargetUrl";
 
@@ -66,7 +73,8 @@ const USERINFO = /^[^:]*:[\\/]*[^\\/?#]*@/;
 // nothing, or a wide blank, though Unicode does not list them as ignorable: the interlinear annotation marks, the
 // object replacement character, the blank braille pattern, the two blank hieroglyphs and the musical null notehead.
 const BLANK = String.raw`\uFFF9-\uFFFC\u2800\u{13441}\u{13442}\u{1D159}`;
-const UNSAFE = new RegExp(
+/** Matches one character that a card refuses outside words and emoji that need it. Not exported from the package. */
+export const UNSAFE_CHARACTER = new RegExp(
   String.raw`[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}${BLANK}]`,
   "u",
 );
@@ -78,6 +86,7 @@ const PADDING = /^\p{Zs}|\p{Zs}$|\p{Zs}{2}/u;
 // Longer text can push the real amount out of sight. An address needs more room than a name.
 const MAX_CHARACTERS = 200;
 const MAX_ADDRESS_CHARACTERS = 2048;
+const MAX_WARNINGS = 10;
 
 const invalid = (why: string) => new SafetyError("invalid_card", `an approval card's ${why}`);
 
@@ -105,7 +114,7 @@ export function assertSafeCardText(text: string, field: string): void {
   const chars = [...text];
   let unitIndex = 0;
   for (const [charIndex, char] of chars.entries()) {
-    const isAllowed = !UNSAFE.test(char) || listedEmoji.has(unitIndex) || isJoinerInContext(chars, charIndex);
+    const isAllowed = !UNSAFE_CHARACTER.test(char) || listedEmoji.has(unitIndex) || isJoinerInContext(chars, charIndex);
     if (!isAllowed) {
       const codePoint = char.codePointAt(0) as number; // Spreading a string never yields an empty one.
       throw new SafetyError(
@@ -143,30 +152,59 @@ function plainCard(value: unknown): object {
   return value;
 }
 
-/** The text of one property, checked, or `undefined` for a property set to `undefined`. A getter is never run. */
-function textOf(card: object, key: string): string | undefined {
-  const property = Object.getOwnPropertyDescriptor(card, key);
-  if (property === undefined || !("value" in property)) throw invalid(`${key} must be a plain value, not a getter`);
-  const text: unknown = property.value;
-  if (text === undefined) return undefined;
-  if (typeof text !== "string" || text === "") throw invalid(`${key} must be a non-empty string`);
-  checkLength(text, key);
-  assertSafeCardText(text, key);
-  return text;
+/** The value of one property, which the error calls `name`. A getter is refused and never run. */
+function plainValue(owner: object, key: string, name: string): unknown {
+  const property = Object.getOwnPropertyDescriptor(owner, key);
+  if (property === undefined || !("value" in property)) throw invalid(`${name} must be a plain value, not a getter`);
+  return property.value;
+}
+
+/** Checks that `value` is text a card may show, and returns it. */
+function checkedText(value: unknown, name: string): string {
+  if (typeof value !== "string" || value === "") throw invalid(`${name} must be a non-empty string`);
+  checkLength(value, name);
+  assertSafeCardText(value, name);
+  return value;
+}
+
+/** A frozen copy of a card's warnings, each checked. */
+function checkedWarnings(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) throw invalid(`${WARNINGS_FIELD} must be a list`);
+  if (value.length > MAX_WARNINGS) throw invalid(`${WARNINGS_FIELD} must hold at most ${MAX_WARNINGS}`);
+  // A list's own keys are one for each item and `length`, so any other count means a gap or an extra property.
+  if (Reflect.ownKeys(value).length !== value.length + 1) {
+    throw invalid(`${WARNINGS_FIELD} must hold its warnings and nothing else`);
+  }
+  const warnings: string[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const name = `${WARNINGS_FIELD}[${index}]`;
+    warnings.push(checkedText(plainValue(value, String(index), name), name));
+  }
+  return Object.freeze(warnings);
+}
+
+/** A card's fields as read and checked one by one. */
+interface CheckedFields {
+  readonly texts: Map<string, string>;
+  /** Empty when the card has none. */
+  readonly warnings: readonly string[];
 }
 
 /** Reads a card's fields, each once. A key outside `allowed` is refused, so nothing unshown can ride along. */
-function readClosed(value: unknown, allowed: readonly string[]): Map<string, string> {
+function readClosed(value: unknown, allowed: readonly string[]): CheckedFields {
   const card = plainCard(value);
-  const fields = new Map<string, string>();
+  const texts = new Map<string, string>();
+  let warnings: readonly string[] = [];
   for (const key of Reflect.ownKeys(card)) {
     if (typeof key !== "string" || !allowed.includes(key)) {
       throw new SafetyError("invalid_card", `an approval card takes only ${FIELDS.join(", ")}`);
     }
-    const text = textOf(card, key);
-    if (text !== undefined) fields.set(key, text);
+    const fieldValue = plainValue(card, key, key);
+    if (fieldValue === undefined) continue;
+    if (key === WARNINGS_FIELD) warnings = checkedWarnings(fieldValue);
+    else texts.set(key, checkedText(fieldValue, key));
   }
-  return fields;
+  return { texts, warnings };
 }
 
 /** The coded form of an address: what the URL parser makes of it, with the host name in ASCII. */
@@ -185,17 +223,27 @@ function codedUrl(written: string): string {
   return url.href;
 }
 
+/**
+ * Checks the form of a price's two parts. `subject` starts the error, such as "an approval card's". Not exported from
+ * the package.
+ */
+export function checkPrice(amount: unknown, currency: unknown, subject: string): void {
+  if (typeof amount !== "string" || !AMOUNT.test(amount)) {
+    throw new SafetyError("invalid_card", `${subject} amount must be plain decimal text, such as "49.99"`);
+  }
+  if (typeof currency !== "string" || !CURRENCY.test(currency)) {
+    throw new SafetyError("invalid_card", `${subject} currency must be three capital letters, such as "EUR"`);
+  }
+}
+
 /** Checks what the text of the fields can't show one by one: required ones, pairs and the form of each value. */
 function checkFields(fields: ReadonlyMap<string, string>): void {
   const amount = fields.get("amount");
   const currency = fields.get("currency");
   const artifactSha256 = fields.get("artifactSha256");
   for (const field of REQUIRED_FIELDS) if (!fields.has(field)) throw invalid(`${field} is required`);
-  if (amount !== undefined && !AMOUNT.test(amount)) throw invalid(`amount must be plain decimal text, such as "49.99"`);
   if ((amount === undefined) !== (currency === undefined)) throw invalid("amount and currency must come together");
-  if (currency !== undefined && !CURRENCY.test(currency)) {
-    throw invalid(`currency must be three capital letters, such as "EUR"`);
-  }
+  if (amount !== undefined) checkPrice(amount, currency, "an approval card's");
   if (artifactSha256 !== undefined && !SHA256.test(artifactSha256)) {
     throw invalid("artifactSha256 must be 64 lowercase hex digits");
   }
@@ -207,21 +255,25 @@ function checkFields(fields: ReadonlyMap<string, string>): void {
  *
  * Throws a `SafetyError`: `unsafe_card_text` or `unsafe_card_padding` for text `assertSafeCardText()` refuses, and
  * `invalid_card` for a missing `action` or `merchantOrTarget`, an unknown key, a symbol, a getter, an inherited
- * property, a value of the wrong form, a field over 200 characters or an address over 2,048.
+ * property, a value of the wrong form, a field or a warning over 200 characters, an address over 2,048 or more than 10
+ * warnings.
  */
 export function buildCanonicalApprovalCard(fields: ApprovalCardFields): CanonicalApprovalCard {
-  const given = readClosed(fields, FIELDS);
-  checkFields(given);
-  const targetUrl = given.get("targetUrl");
+  const { texts, warnings } = readClosed(fields, FIELDS);
+  checkFields(texts);
+  const targetUrl = texts.get("targetUrl");
   const coded = targetUrl === undefined ? {} : { [CODED_FIELD]: codedUrl(targetUrl) };
+  // Left out when empty, so a card without warnings keeps the hash it had before cards could hold them.
+  const listed = warnings.length === 0 ? {} : { [WARNINGS_FIELD]: warnings };
   // checkFields() made sure that both required fields are there.
-  return Object.freeze({ ...(Object.fromEntries(given) as unknown as ApprovalCardFields), ...coded });
+  return Object.freeze({ ...(Object.fromEntries(texts) as unknown as ApprovalCardFields), ...coded, ...listed });
 }
 
 /**
  * The amount without the zeros that change nothing, so `49.90` and `49.9` are one amount, and so are `49.00` and `49`.
+ * Not exported from the package.
  */
-function shortestAmount(amount: string): string {
+export function shortestAmount(amount: string): string {
   if (!amount.includes(".")) return amount;
   let end = amount.length;
   while (amount[end - 1] === "0") end -= 1;
@@ -235,11 +287,12 @@ function shortestAmount(amount: string): string {
  * builder throws, and `invalid_card` when the coded address isn't the builder's. Not exported from the package.
  */
 export function rebuildApprovalCard(card: CanonicalApprovalCard): CanonicalApprovalCard {
-  const fields = readClosed(card, [...FIELDS, CODED_FIELD]);
-  const given = fields.get(CODED_FIELD);
-  fields.delete(CODED_FIELD);
+  const { texts, warnings } = readClosed(card, [...FIELDS, CODED_FIELD]);
+  const given = texts.get(CODED_FIELD);
+  texts.delete(CODED_FIELD);
   // The builder checks the required fields itself, and refuses a card that lacks one.
-  const built = buildCanonicalApprovalCard(Object.fromEntries(fields) as unknown as ApprovalCardFields);
+  const fields = { ...Object.fromEntries(texts), [WARNINGS_FIELD]: warnings };
+  const built = buildCanonicalApprovalCard(fields as unknown as ApprovalCardFields);
   if (given !== built.codedTargetUrl) throw invalid("codedTargetUrl must be the one buildCanonicalApprovalCard() made");
   return built;
 }

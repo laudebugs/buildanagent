@@ -12,7 +12,8 @@
  * lacks a required field, or has a key or a value its closed form doesn't allow, such as text that is too long.
  * `unsafe_card_text`: a card's text holds a character that can hide or reorder what a person reads.
  * `unsafe_card_padding`: a card's text starts or ends with a space or holds two in a row, which can push the real
- * amount out of sight. `invalid_byok_config`: a model provider's key or base URL is empty, malformed or points at a
+ * amount out of sight. `card_source_mismatch`: a card lacks a warning its source gives, or shows another price.
+ * `invalid_byok_config`: a model provider's key or base URL is empty, malformed or points at a
  * gateway that may bill another credential. `egress_refused`: a model request would leave for another host or carry
  * another credential. `default_provider`: code resolved a string model id, or another default provider is set, so a
  * call could reach a gateway nobody configured. `invalid_plan`: a plan's steps, state reads or expiry can't be signed
@@ -31,6 +32,7 @@ export type SafetyErrorCode =
   | "invalid_card"
   | "unsafe_card_text"
   | "unsafe_card_padding"
+  | "card_source_mismatch"
   | "invalid_plan"
   | "invalid_lease"
   | "invalid_byok_config"
