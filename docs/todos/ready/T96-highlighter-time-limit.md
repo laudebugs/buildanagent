@@ -18,15 +18,15 @@ Stop a busy machine from changing how the manual's code is highlighted. Today a 
 
 ## Context
 
-- `apps/manual/src/markdown/highlight.ts`: `highlightLines()` calls Shiki's `codeToTokens()` with `includeExplanation: "scopeName"` and sets no time limit.
+- `apps/manual/src/markdown/highlight.ts`: `highlightLines()` calls Shiki's `codeToTokens()` with `includeExplanation: "scopeName"` and passes no `tokenizeTimeLimit`, so Shiki's default applies.
 - `@shikijs/primitive` 4.6.0 (as of December 2026), `_tokenizeWithTheme()` in `dist/index.mjs`: `tokenizeTimeLimit` defaults to 500 ms. With an explanation asked for, Shiki reads each line twice, first with `tokenizeLine()` for the scopes and then with `tokenizeLine2()` for the colours, and gives each read that limit. It never looks at the `stoppedEarly` mark on either result.
 - **The crash:** when the first read stops early and the second finishes, Shiki looks for scopes past the end of the first result and throws. While building `Z1`, an agent saw this in `apps/manual/test/markdown.test.ts` under load, and reproduced it by moving the clock forward one second. With `tokenizeTimeLimit: 0` the error did not occur.
 - **Wrong colours:** some stalls change the scopes without an error. A script with a controlled clock reproduces the three cases below, though nobody has seen them on a built page. For the first two it moves the clock forward one second once, at one chosen clock read, and tries each read in turn. For the third it moves the clock at every read.
   - **The second read stalls:** the stalled line stays correct, but the lines after it can be wrong, because Shiki carries the unfinished state forward. After a stall on `const a = add(1, 2);`, the `const` on the next line became a function name.
-  - **The first read stalls before any token:** a line with a single token, such as `// a comment`, loses its scopes. Most other lines crash.
+  - **The first read stalls before any token:** a line with a single token, such as `// a comment`, loses its scopes. Most other lines throw the `TypeError`.
   - **Both reads stall on every line:** the whole listing comes out plain.
 - `apps/manual/src/markdown/rehype-code-kinds.ts` and `remark-book-directives.ts` both highlight through this file. `apps/site/astro.config.mjs` imports `rehypeCodeKinds`, so the bug and the fix reach the site too.
-- The docs site, `apps/docs`, highlights through `@expressive-code/plugin-shiki`, which calls Shiki's `codeToTokensBase()` without an explanation and sets no limit. It can't hit this crash, but by its source it can still lose or change colours. No other code in `apps/`, `packages/` or `scripts/` calls Shiki's tokenizer directly.
+- The docs site, `apps/docs`, highlights through `@expressive-code/plugin-shiki`, which calls Shiki's `codeToTokensBase()` without an explanation and passes no `tokenizeTimeLimit`. The docs site can't hit this crash, but according to the plugin's source it can still lose or change colours. No other code in `apps/`, `packages/` or `scripts/` calls Shiki's tokenizer directly.
 
 ## Scope
 
@@ -52,7 +52,7 @@ Stop a busy machine from changing how the manual's code is highlighted. Today a 
 - [ ] Build the manual and the site, and keep a copy of both `dist/` folders to compare with.
 - [ ] Write a test for each edge case below. See the first fail with the `TypeError` and the other three with changed tokens.
 - [ ] Apply the chosen limit, and see the tests pass.
-- [ ] Build both again, and compare the highlighted HTML with the copies.
+- [ ] Build the manual and the site again, and compare the highlighted HTML with the copies.
 
 ## Edge cases (must be covered)
 
@@ -70,7 +70,7 @@ Stop a busy machine from changing how the manual's code is highlighted. Today a 
 
 ## Tests
 
-`apps/manual/test/markdown.test.ts`: one case for each row above, with a controlled clock and no real waiting. Replace `Date.now` with a function that adds 1,000 ms from a chosen call onwards. Many calls change nothing, so find one that fails before the fix by trying each in turn. In December 2026 these calls failed, counted within one highlight:
+`apps/manual/test/markdown.test.ts`: one case for each row above, with a controlled clock and no real waiting. Replace `Date.now` with a function that adds 1,000 ms from a chosen call onwards. A jump from many of the calls changes nothing, so try each call in turn to find one that fails before the fix. In December 2026 a jump from these calls failed, counted within one highlight:
 
 | Sample | Calls that fail |
 | --- | --- |
@@ -98,12 +98,12 @@ None.
 
 The owner answers both questions before the work starts.
 
-**Which limit should the highlighter use?** Shiki checks its limit only between matches, so no limit can interrupt one slow regular expression. Its grammar engine also has a guard of its own against a grammar that loops without moving forward.
+**Which limit should the highlighter use?** Shiki checks its limit only between matches, so no limit, however short, can interrupt one slow regular expression. Its grammar engine also has a guard of its own against a grammar that loops without moving forward.
 
 - **No limit** (`tokenizeTimeLimit: 0`): a stall can't affect the result. If a grammar still loops on a line, the manual's and the site's build workflows stop after 15 minutes, `ci.yml` stops after 20, and a local build hangs until someone stops it.
-- **A longer limit**, such as 30 seconds: a line that loops ends in the same error or wrong colours, and only a stall longer than the limit can cause them by accident.
+- **A longer limit**, such as 30 seconds: a line that loops ends in the `TypeError` or wrong colours, and only a stall longer than the limit can cause either by accident.
 
-**Should this todo cover the docs site too?** The same default limit applies there, through a plugin we don't own. By the plugin's source, a Shiki transformer with a `preprocess` hook, set in `apps/docs/astro.config.mjs`, could change the limit; nobody has tried it. If the owner includes the docs site, add that file to the target files, a test that a stall leaves its colours unchanged, and `apps/docs` to the before-and-after comparison. The options are to include it here, to give it a todo of its own, or to leave it as it is.
+**Should this todo cover the docs site too?** The options are to include the docs site here, to give it a todo of its own, or to leave it as it is. The same default limit applies there, through a plugin we don't own. By the plugin's source, a Shiki transformer with a `preprocess` hook, set in `apps/docs/astro.config.mjs`, could change the limit; nobody has tried it. If the owner includes the docs site, add that file to the target files and `apps/docs` to the before-and-after comparison, and add a test that a stall leaves the docs site's colours unchanged.
 
 ## Definition of done
 
