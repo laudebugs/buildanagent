@@ -142,19 +142,23 @@ export interface ModelCallStop {
  * An `allow` may carry `confirm`, for a gate that vouches for something an earlier call of the same step can change, such
  * as a price. The run calls it right before the call runs, after the step's earlier calls. Returning nothing lets the
  * call run. Returning an `ask` pauses it as an `ask` of the gate would, over the input it was about to run with, and no
- * gate is asked again. A `confirm` that throws denies the call, whatever `onFailure` says. A step in which a call has a
- * `confirm` runs one call at a time.
+ * gate is asked again. Returning a `deny` blocks it, and the model reads the `reason`. A `confirm` that throws denies
+ * the call, whatever `onFailure` says. A step in which a call has a `confirm` runs one call at a time. In a gate that
+ * `composeInterceptors()` joined, a `confirm` runs even when an earlier gate's has asked, and a `deny` beats an `ask`.
  */
 export type GateDecision =
   | {
       readonly decision: "allow";
       readonly input?: unknown;
       readonly reason?: string;
-      /** Asked right before the call runs. Returning an `ask` holds the call back for a person. */
-      readonly confirm?: () => MaybePromise<OrNothing<ConfirmAsk>>;
+      /** Asked right before the call runs. An `ask` holds the call back for a person, and a `deny` blocks it. */
+      readonly confirm?: () => MaybePromise<OrNothing<ConfirmDecision>>;
     }
   | { readonly decision: "deny"; readonly reason: string }
   | { readonly decision: "ask"; readonly input?: unknown; readonly reason?: string; readonly policyVersion?: string };
+
+/** What an allow's `confirm` returns to stop the call: an `ask`, or a `deny` whose `reason` the model reads. */
+export type ConfirmDecision = ConfirmAsk | { readonly decision: "deny"; readonly reason: string };
 
 /** What an allow's `confirm` returns to hold the call back for a person: an `ask` that can't replace the input. */
 export interface ConfirmAsk {

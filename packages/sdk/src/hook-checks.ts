@@ -4,7 +4,7 @@
  */
 import type { AssistantMessage, ContentBlock, Message, Model } from "@buildanagent/gateway";
 import { SdkError } from "./errors.js";
-import type { ConfirmAsk, GateDecision, ModelCallPatch, ModelCallStop, StopDecision } from "./hooks.js";
+import type { ConfirmDecision, GateDecision, ModelCallPatch, ModelCallStop, StopDecision } from "./hooks.js";
 import { isContentList } from "./tools/pipeline.js";
 
 function invalid(hook: string, problem: string): never {
@@ -98,6 +98,10 @@ function checkAsk(value: Record<string, unknown>): void {
   }
 }
 
+function checkDenyReason(reason: unknown): void {
+  if (typeof reason !== "string") invalid("beforeToolCall", "returned deny without a reason");
+}
+
 /** Checks `beforeToolCall`'s decision. */
 export function checkDecision(value: unknown): GateDecision {
   if (!isObject(value)) invalid("beforeToolCall", "must return a decision: allow, deny or ask");
@@ -105,7 +109,7 @@ export function checkDecision(value: unknown): GateDecision {
   if (decision !== "allow" && decision !== "deny" && decision !== "ask") {
     invalid("beforeToolCall", `returned the decision ${JSON.stringify(decision)}; it must be allow, deny or ask`);
   }
-  if (decision === "deny" && typeof reason !== "string") invalid("beforeToolCall", "returned deny without a reason");
+  if (decision === "deny") checkDenyReason(reason);
   if (decision === "ask") checkAsk(value);
   checkConfirm(decision, value.confirm);
   return value as unknown as GateDecision;
@@ -119,14 +123,18 @@ function checkConfirm(decision: GateDecision["decision"], confirm: unknown): voi
 }
 
 /** Checks what an allow's `confirm` returned. */
-export function checkConfirmAsk(value: unknown): ConfirmAsk | undefined {
+export function checkConfirmDecision(value: unknown): ConfirmDecision | undefined {
   if (value === undefined) return undefined;
-  if (!isObject(value) || value.decision !== "ask") {
-    invalid("beforeToolCall", "returned a confirm that gave something other than an ask or nothing");
+  if (!isObject(value) || (value.decision !== "ask" && value.decision !== "deny")) {
+    invalid("beforeToolCall", "returned a confirm that gave something other than an ask, a deny or nothing");
   }
-  if (value.input !== undefined) invalid("beforeToolCall", "returned a confirm whose ask replaces the input");
-  checkAsk(value);
-  return value as unknown as ConfirmAsk;
+  if (value.decision === "deny") {
+    checkDenyReason(value.reason);
+  } else {
+    if (value.input !== undefined) invalid("beforeToolCall", "returned a confirm whose ask replaces the input");
+    checkAsk(value);
+  }
+  return value as unknown as ConfirmDecision;
 }
 
 /** Checks `afterToolCall`'s patch. */

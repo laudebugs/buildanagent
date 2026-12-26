@@ -354,6 +354,74 @@ test("onError hears once for each decision, of the first failure", async () => {
   assert.deepEqual(reports, [failure, failure]);
 });
 
+/** Decides `buy()` through the gate, and returns the allow's `confirm`, the lease's one count and what `onError` heard. */
+async function gated(change: Partial<LeaseConfig>, append: () => Promise<void> = async () => undefined) {
+  const store = change.store ?? memoryLeaseStore();
+  const reports: unknown[][] = [];
+  const lease = await leaseOf({ scope: { maxDailyOps: 1, maxUnitPriceUsd: 50 } });
+  const config = leasing([lease], { ...known, ...change, store, onError: (...told) => void reports.push(told) });
+  const pipeline = createPermissionPipeline({ ...base, webAccess, ...config }, registry);
+  const context = { session: { append }, hostContext: undefined, entries: [] };
+  const first = await pipeline.gate(() => context).beforeToolCall?.(buy() as never);
+  assert.ok(first !== undefined);
+  return {
+    first,
+    reports,
+    second: async () => {
+      assert.ok(first.decision === "allow");
+      return first.confirm?.();
+    },
+    nextIsApproved: async () => {
+      const next = await createPermissionPipeline({ ...base, webAccess, ...config }, registry).decide(buy(), input());
+      return next.rule === "lease:lease-1";
+    },
+  };
+}
+
+test("a decision that can't be written to the log refuses the call and gives its count back", async () => {
+  for (const failsAt of [1, 2]) {
+    let writes = 0;
+    const { first, second, nextIsApproved } = await gated({}, async () => {
+      writes += 1;
+      if (writes === failsAt) throw new Error("the log is full");
+    });
+    const last = failsAt === 1 ? first : await second();
+    assert.ok(last?.decision === "deny");
+    assert.match(last.reason, /the log is full/);
+    assert.equal(writes, failsAt);
+    assert.ok(await nextIsApproved(), `the count of decision ${failsAt} is given back`);
+  }
+});
+
+test("onError hears of a count that the second check can't give back, whatever the first check reported", async () => {
+  const cleanupFailed = new Error("the cleanup failed");
+  let amount = 20;
+  const { second, reports } = await gated({
+    store: { ...failingOn("undoReservation"), deleteExpired: () => Promise.reject(cleanupFailed) },
+    unitPrice: () => ({ amount, currency: "USD" }),
+  });
+  assert.deepEqual(reports, [[cleanupFailed, { source: "store", tool: "add_to_cart" }]]);
+  amount = 999;
+  assert.equal((await second())?.decision, "ask");
+  assert.deepEqual(reports.slice(1), [[DOWN, { source: "store", tool: "add_to_cart", leaseId: "lease-1" }]]);
+});
+
+test("onError hears once of a store that is down at the second check", async () => {
+  const memory = memoryLeaseStore();
+  let isDown = false;
+  const unlessDown = async <T>(ask: () => Promise<T>) => (isDown ? Promise.reject(DOWN) : ask());
+  const { second, reports } = await gated({
+    store: {
+      ...memory,
+      isRevoked: (id) => unlessDown(() => memory.isRevoked(id)),
+      undoReservation: (operation) => unlessDown(() => memory.undoReservation(operation)),
+    },
+  });
+  isDown = true;
+  assert.equal((await second())?.decision, "ask");
+  assert.deepEqual(reports, [[DOWN, { source: "store", tool: "add_to_cart", leaseId: "lease-1" }]]);
+});
+
 test("onError hears nothing when nothing failed, and of a wrong shape only when reading it throws", async () => {
   const signed = [await leaseOf({ scope: LIMITED })];
   const oddly = (more: object) => reportsOf(leasing(signed, { ...known, ...more } as Partial<LeaseConfig>));

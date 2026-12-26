@@ -100,7 +100,8 @@ export interface PolicyInput {
   readonly entries: readonly SessionEntry[];
   /**
    * Which session the call belongs to. A lease needs it, with `entries`, to count a call once however often it is
-   * decided. Without it, each decision a lease approves takes a count.
+   * decided. Without it, each `decide()` that a lease approves takes a count. `gate()` takes one count for a call even
+   * without it.
    */
   readonly sessionScope?: SessionScope;
 }
@@ -179,7 +180,10 @@ export interface LeaseStore {
    *
    * The pipeline calls it when a lease has counted a call, or may have, and the lease then doesn't approve it after all.
    * That happens when another lease refuses the call, when a lease is revoked or expires after the count, and when the
-   * store fails while it counts or is asked again. One lease alone is enough for the last two.
+   * store fails while it counts or is asked again. One lease alone is enough for the last two. It is also called when
+   * the session's log refuses the entry of a decision that the lease made, because the call then doesn't run. And it is
+   * called after the second decision on a call, for the counts of the first. The second has then taken its own under the
+   * same `callKey`, so a lease that still covers the call keeps it counted.
    */
   undoReservation(operation: LeaseOperation): Promise<void>;
   /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */
@@ -218,7 +222,7 @@ export interface LeaseFailure {
 
 /** The leases a pipeline may use, and what it needs to judge a call against them. */
 export interface LeaseConfig {
-  /** The signed leases, as stored. Each is verified again for every call. */
+  /** The signed leases, as stored. Each is verified for every decision, so twice for a call `gate()` allows by one. */
   readonly signed: readonly SignedCapabilityLease[];
   /** A signer that holds the keys the leases were signed with. */
   readonly signer: ApprovalSigner;
@@ -228,11 +232,15 @@ export interface LeaseConfig {
    * Gives the unit price a call would pay, or `undefined` when it isn't known. A lease with a price limit approves
    * nothing without it. The pipeline trusts the answer, so read the price from the shop or your own records, and never
    * from the call's input or other text the model wrote.
+   *
+   * For a call that a lease allowed, `gate()` asks again right before the call runs. The price can still change after
+   * that, so have a tool that buys send the shop the price it expects, if the shop accepts one.
    */
   readonly unitPrice?: (call: ToolCall, ctx: PolicyContext) => UnitPrice | undefined | Promise<UnitPrice | undefined>;
   /**
    * Gives the verdict of each check in `required` for this call, by check id. A lease with `requireCheckPass` approves
-   * nothing without it, and needs `YES` from every check it names.
+   * nothing without it, and needs `YES` from every check it names. For a call that a lease allowed, `gate()`
+   * asks again right before the call runs.
    */
   readonly checkVerdicts?: (
     call: ToolCall,
@@ -287,6 +295,7 @@ export interface PermissionConfig {
   /**
    * Leases an owner signed. A valid lease that covers a call allows it before ask rules, the mode, allow rules and
    * `hostCallback` are looked at. When several cover it, each must approve it and each counts it, so the strictest wins.
+   * `gate()` checks again right before the call runs.
    * A hook's deny or ask, a deny rule and the `read_only` limit still win. A lease that can't be used, such as an
    * expired one, changes nothing.
    *
@@ -307,6 +316,15 @@ export interface PermissionPipeline {
   /**
    * The SDK's `beforeToolCall` gate. `context` supplies the session, host context and entries for each call, and the
    * gate denies a call when `context` or `decide()` throws. An `ask` carries the config's `policyVersion`.
+   *
+   * An allow that a lease gave carries a `confirm`, because an earlier call of the step may change what the lease rests
+   * on, such as a price. Right before the call runs, `confirm` asks `context` again and decides the call a second time,
+   * with an entry of its own. When the lease no longer covers the call, the remaining rules and the mode decide, and
+   * the lease gets its count back. The second decision never takes a second count. It runs even when the
+   * `confirm` of a gate joined before this one has asked, and its deny then wins. A step with such a call runs its
+   * calls one at a time.
+   *
+   * If your own gate wraps this one, return its `confirm` with the allow. Without it, the call isn't checked again.
    */
   gate(context: (event: ToolCallEvent) => PolicyInput | Promise<PolicyInput>): Pick<Interceptors, "beforeToolCall">;
   /**

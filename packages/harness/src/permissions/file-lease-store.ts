@@ -264,9 +264,10 @@ class FileLeaseStore implements LeaseStore {
 
 /**
  * A `LeaseStore` in the folder `dir`, for processes on one machine. Counts and revocations survive a restart, and a
- * revocation reaches every process that shares the folder from its next call. Keep the folder outside every sandbox and
- * every path the agent's tools can write, because deleting it forgets the counts and the revocations. Once a lease has
- * expired, `deleteExpired()` deletes its counts and leaves one empty file in their place.
+ * revocation reaches every process that shares the folder at its next check, including the one right before a call that
+ * the lease already allowed. Keep the folder outside every sandbox and every path the agent's tools can write, because
+ * deleting it forgets the counts and the revocations. Once a lease has expired, `deleteExpired()` deletes its counts and
+ * leaves one empty file in their place.
  *
  * It needs a local disk: an exclusive create is not reliable on a network file system. Throws a
  * `PermissionConfigError`, code `invalid_permission_config`, for a `dir` that is not an absolute path. Every call
