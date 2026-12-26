@@ -5,6 +5,7 @@
  */
 import { SdkError } from "./errors.js";
 import type { Interceptors, MaybePromise } from "./hooks.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import {
   type PendingFields,
   type Resolution,
@@ -34,6 +35,11 @@ export interface PendingRequestFields {
    * binds no app data.
    */
   readonly app?: unknown;
+  /**
+   * The card shown to the approver, from the safety package's `buildCanonicalApprovalCard()`. The request signs its
+   * hash and never stores the card, so keep the card beside the request. Leave it out for a request without a card.
+   */
+  readonly card?: CanonicalApprovalCard;
 }
 
 /** The one call the SDK signs a pending request through, from the loop and from `createPendingRequest()`. */
@@ -55,12 +61,14 @@ export function isSigner(signer: unknown): signer is ApprovalSigner {
 /**
  * Signs an approval request for a tool call outside a run, such as a call your own code wants to make, with the
  * payload a run writes when a gate returns `ask`: for the same fields, id and signer, the two requests and their
- * signatures are identical, an `appHash` included when `fields.app` is the run's `app`. Store the request, and check a person's answer against it before the call runs.
+ * signatures are identical, an `appHash` included when `fields.app` is the run's `app`, and a `cardHash` when
+ * `fields.card` is the run's card. Store the request, and check a person's answer against it before the call runs.
  *
  * `options.generateId` makes the request's id (default `crypto.randomUUID()`) and `options.now` its `createdAt`
  * (default the current time). Rejects with an `SdkError` with code `invalid_run_options` for a `kind` other than
  * `"approval"` or a signer that isn't an `ApprovalSigner`, and with a `SafetyError` with code `invalid_pending` for a
- * blank field or `invalid_input` for an input with no canonical JSON form.
+ * blank field, `invalid_input` for an input with no canonical JSON form, or a card code such as `invalid_card` for a
+ * card the builder would not make.
  */
 export function createPendingRequest(
   fields: PendingRequestFields,
@@ -77,7 +85,7 @@ export function createPendingRequest(
       new SdkError("invalid_run_options", "createPendingRequest() needs an ApprovalSigner, such as hmacSigner()"),
     );
   }
-  const { kind, callId, tool, input, policyVersion, reason, app } = fields;
+  const { kind, callId, tool, input, policyVersion, reason, app, card } = fields;
   return signPause(
     {
       kind,
@@ -87,6 +95,7 @@ export function createPendingRequest(
       ...(policyVersion === undefined ? {} : { policyVersion }),
       ...(reason === undefined ? {} : { reason }),
       ...(app === undefined ? {} : { app }),
+      ...(card === undefined ? {} : { card }),
     },
     signer,
     options,
@@ -97,6 +106,8 @@ export function createPendingRequest(
 export interface ApprovalDetails {
   /** The input the request signs and the call runs with once allowed. Show the approver this input. */
   readonly input: unknown;
+  /** The card the request is bound to, when the run has an `approvalCard` function. Show the approver this card. */
+  readonly card?: CanonicalApprovalCard;
   /** Fires when the run is aborted; the call then doesn't run, whatever the handler answers. */
   readonly signal: AbortSignal;
 }

@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/harness sets on a HarnessError: what happened, why and how to fix it.
 
-`@buildanagent/harness` throws a `HarnessError` and sets `code` to one of these 61 values. Read `error.code` to tell the causes apart, and test for the class with `isHarnessError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/harness` throws a `HarnessError` and sets `code` to one of these 63 values. Read `error.code` to tell the causes apart, and test for the class with `isHarnessError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `sandbox_unavailable`
 
@@ -172,7 +172,7 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 **What happened.** The permission setup was refused before any call, or a call to the lease store failed because its folder can't be used.
 
-**Why.** The quorum cause, listed last, gives a `HarnessError` with this code; the others give a `PermissionConfigError`. The first three are refused before any call:
+**Why.** The last two causes give a `HarnessError` with this code; the others give a `PermissionConfigError`. The first three are refused before any call:
 
 - An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool.
 - A rule's `hosts`, `urlPatterns`, `methods` or `partition` holds a value that is not one, such as a host with a scheme, or an empty list.
@@ -180,8 +180,9 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 - The lease store's folder belongs to another user, root excepted, or other users can write to it. Every call to the store then rejects. The pipeline doesn't throw: it tells `leases.onError`, ignores every validly signed lease, its `denyTools` included, and lets the remaining rules and the mode decide. A changed lease still refuses.
 - A record in that folder is damaged, so a lease's count is unknown. The calls to the store that need the count reject, and the lease then approves nothing; its `denyTools` still refuses.
 - A quorum's number of approvers is not a whole number of at least 1.
+- `createApprovals()` got a `lockoutOwners` that isn't an array, an id in it that isn't a non-empty string, a `maxConsecutiveDenials` set without owners, or a limit that isn't a whole number of at least 1.
 
-**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. See [permissions](../../harness/permissions.md).
+**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. See [permissions](../../harness/permissions.md).
 
 ## `invalid_lock_options`
 
@@ -345,13 +346,29 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 **Fix.** Have a different person approve the request.
 
+## `approver_name_reserved`
+
+**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written.
+
+**Why.** The resolution's `by` is `policy`. The harness signs its own refusals with that name, and they don't count towards the lockout after three denials. A person's denial under the same name would escape the count.
+
+**Fix.** Set `by` to the id of the person who answered.
+
 ## `approval_refused`
 
 **What happened.** A signed request failed its check when it was resolved, so nothing ran and nothing was written.
 
-**Why.** A code call's or a sandbox escalation's request did not verify against its signer, or a classifier tried to approve an escalation. The message gives the check that failed.
+**Why.** A code call's or a sandbox escalation's request did not verify against its signer, a code call's approval card changed after the request was signed, or a classifier tried to approve an escalation. The message gives the check that failed, such as `card_mismatch`.
 
-**Fix.** Ask again so the harness signs a new request, and approve that one.
+**Fix.** Ask again so the harness signs a new request, and approve that one. A code call whose card changed still waits: deny it, then make the call again.
+
+## `unlock_refused`
+
+**What happened.** `unlockDenialLockout()` was refused, and nothing was written.
+
+**Why.** `by` is not an id in `lockoutOwners`, `createApprovals()` was given no `lockoutOwners`, or `caseId` is empty.
+
+**Fix.** Pass the owner's ids to `createApprovals()` as `lockoutOwners`, and call the unlock with one of them for a person you have authenticated.
 
 ## `invalid_code_call`
 

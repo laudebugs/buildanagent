@@ -12,7 +12,7 @@
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z2` builds the approval card. This todo is a pull request of its own after #598, and needs neither `Z3a` nor `Z3b`.
+**Dependency note:** `Z2` built the approval card. This todo is a pull request of its own, and needs neither `Z3a` nor `Z3b`.
 
 ## Goal
 
@@ -29,7 +29,8 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 **What the owner decided on 2026-12-26:**
 
 - The card carries a list of warnings, and the signature covers it. A missing warning or a wrong amount is refused.
-- This is its own pull request after #598.
+- This is a pull request of its own.
+- A card holds at most 10 warnings, of 200 characters each. A card with more is refused.
 
 ## Scope
 
@@ -38,7 +39,7 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 - Add an optional `warnings` list to the card, checked like every other text on it and covered by `cardHash`.
 - Add a helper that compares a card with the source: every warning is present, and the amount and the currency match as a number and a code.
 - Leave out the field when a card has no warnings, so its hash stays as it is. The same warnings in another order are another card. Both follow from how the hash is made.
-- Hold each warning to 200 characters, as every text field (`Z2`, decision 49).
+- Refuse a card with more than 10 warnings, or one of over 200 characters.
 - Carry the warnings in the protocol's schemas, and print them in the CLI's question.
 
 **Out of scope** (name the todo that covers it):
@@ -73,6 +74,7 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 | The source costs 89.99 USD and the card says 79.99 USD | Refused |
 | The source costs 89.90 USD and the card says 89.9 USD | Accepted: the amounts are equal |
 | The source is in EUR and the card in USD | Refused |
+| A card with 11 warnings, or one warning of 201 characters | Refused |
 | A warning holds a character that turns text around | The card is refused, as for any other field |
 | A warning is added to a card after the person approved it | The approval no longer fits (`card_mismatch`) |
 | A request stored before this change is resumed | It still verifies |
@@ -85,7 +87,7 @@ Make sure a person never approves a purchase without seeing "Final Sale". Today'
 
 ## Tests
 
-At least 10 cases across the card and the helper, and one session test in which a dropped warning denies the call.
+At least 11 cases across the card and the helper, and one session test in which a dropped warning denies the call.
 
 ## Verification
 
@@ -108,10 +110,6 @@ pnpm test
 ## Risks and open questions
 
 No question for the owner is open.
-
-**Proposed defaults, which the owner has not decided:**
-
-- A card holds at most 10 warnings.
 
 Names that neither a question nor a source above covers are proposals.
 

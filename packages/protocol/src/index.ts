@@ -10,6 +10,7 @@ export type {
   CodeCallEntry,
   CompactionEntry,
   CompletionCheckEntry,
+  DenialLockoutUnlockedEntry,
   EntryBase,
   EnvStampEntry,
   ExtensionLoadedEntry,
@@ -71,6 +72,7 @@ export type {
   SessionListItem,
   SessionOpened,
   TurnResultSummary,
+  UnlockResult,
 } from "./messages.js";
 
 /** The package's name. */

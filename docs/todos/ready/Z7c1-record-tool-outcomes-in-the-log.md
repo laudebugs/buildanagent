@@ -12,7 +12,7 @@
 | Size | S (under 200 changed lines) |
 | PR | — |
 
-**Dependency note:** `Z2` changes the same runner and schemas. The gate that reads the outcome is `Z7c2`: a change to the log format deserves its own review.
+**Dependency note:** `Z2` changed the same runner and schemas. The gate that reads the outcome is `Z7c2`: a change to the log format deserves its own review.
 
 ## Goal
 

@@ -1,10 +1,10 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. Its cloud stores are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the open choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`.
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the open choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`.
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z8`, `Z9`, `Z10`, `Z11`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
 
 ## 1. Goal and non-goals
 
@@ -49,7 +49,7 @@ Every proposed Tier 3–4 action can run `check.ts` verifiers in a restricted No
 
 ### SB5. Closed canonical approval cards and 3-denial flood lockout (Accepted, ADR 0065)
 
-Approval cards reject Unicode bidi/control/padding glyphs, render only closed host-extracted fields (zero untrusted agent prose), and lock out a session/case after three consecutive denials (`APPROVAL_DENIAL_FLOOD`). The card also carries a signed list of warnings; a missing warning or a wrong amount is refused (owner, 2026-12-26).
+Approval cards reject Unicode bidi, control and invisible characters and any extra space, allow joiners only where a script or a listed emoji needs them, and hold only closed host-extracted fields (zero untrusted agent prose). In an app that names its lockout owners, three denials in a row by a person lock that tool in the session: `createApprovals()` refuses every answer to its requests (`APPROVAL_DENIAL_FLOOD`) until an owner unlocks it, and a further request can still appear. The owner decided the spaces, joiners, emoji and per-tool lockout on 2026-12-24, and the need for owners on 2026-12-26. The card also gets a signed list of warnings, at most 10; a missing warning or a wrong amount is refused (owner, 2026-12-26, `Z3c`).
 
 ### SB6. Live Say-Do gate, Ed25519 7-hop receipts, and adaptive Offense/Taste loops (Accepted, ADR 0065)
 
@@ -106,12 +106,13 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | ID | Summary | Depends on | Size |
 | --- | --- | --- | --- |
 | `Z8` | Session observer wiring policy denials, Say-Do discrepancies, and AB10 attempts to Offense Board auto-revocation (`benchThreshold = 5`) and human denials to read-only `draft_approve` Taste Loop proposals | `Z1`, `Z3b`, `Z7c3` | M |
+| `Z12` | Denial lockout for sandbox escalations, which `escalation()` answers outside `createApprovals()`'s lockout | `Z2` | S |
 
 ## 4. Dependency graph
 
 ```text
 Z1 ────────────► Z3a, Z4b1, Z7a, Z9, Z10, Z11
-Z2 ────────────► Z3c, Z4a1, Z7c1
+Z2 ────────────► Z3c, Z4a1, Z7c1, Z12
 Z1, Z2 ────────► Z13
 Z1, Z2, Z3a, Z13 ► Z3b
 Z4a1 ──────────► Z4a2 ──► Z4a3

@@ -4,7 +4,7 @@
  */
 import type { AssistantMessage, ContentBlock, Message, Model } from "@buildanagent/gateway";
 import { SdkError } from "./errors.js";
-import type { GateDecision, ModelCallPatch, ModelCallStop, StopDecision } from "./hooks.js";
+import type { ConfirmAsk, GateDecision, ModelCallPatch, ModelCallStop, StopDecision } from "./hooks.js";
 import { isContentList } from "./tools/pipeline.js";
 
 function invalid(hook: string, problem: string): never {
@@ -107,7 +107,26 @@ export function checkDecision(value: unknown): GateDecision {
   }
   if (decision === "deny" && typeof reason !== "string") invalid("beforeToolCall", "returned deny without a reason");
   if (decision === "ask") checkAsk(value);
+  checkConfirm(decision, value.confirm);
   return value as unknown as GateDecision;
+}
+
+/** Only an allow has a call left to confirm, so a `confirm` anywhere else would never be asked. */
+function checkConfirm(decision: GateDecision["decision"], confirm: unknown): void {
+  if (confirm === undefined) return;
+  if (decision !== "allow") invalid("beforeToolCall", `returned ${decision} with a confirm; only an allow takes one`);
+  if (typeof confirm !== "function") invalid("beforeToolCall", "returned a confirm that is not a function");
+}
+
+/** Checks what an allow's `confirm` returned. */
+export function checkConfirmAsk(value: unknown): ConfirmAsk | undefined {
+  if (value === undefined) return undefined;
+  if (!isObject(value) || value.decision !== "ask") {
+    invalid("beforeToolCall", "returned a confirm that gave something other than an ask or nothing");
+  }
+  if (value.input !== undefined) invalid("beforeToolCall", "returned a confirm whose ask replaces the input");
+  checkAsk(value);
+  return value as unknown as ConfirmAsk;
 }
 
 /** Checks `afterToolCall`'s patch. */

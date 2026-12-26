@@ -52,7 +52,10 @@ A host that runs calls for more than one caller can bind a request to the caller
 - `app_mismatch`: the request is bound to the caller's data, and the host passed none or other data.
 - `call_mismatch`: the call id or tool differs from the call about to run.
 - `input_changed`: the call's input differs from the input that was signed.
+- `card_mismatch`: the request is bound to an approval card and the host passed none or one that differs, or the host passed a card for a request signed without one.
 - `resolution_mismatch`: the answer does not fit the request's kind.
+
+A host can also bind the request to the card the person saw. `buildCanonicalApprovalCard()` builds it from a closed set of fields, with no room for text the model wrote, and refuses hidden characters and extra spaces. Pass it as `card` to `signPending()`, and pass the card you build again right before the call to `verifyResolution()`.
 
 A passing check says the stored request is authentic and that the call matches it. It does not say that the person gave the answer, that the pending request is unused, or that today's policy still allows the call. Check the policy separately, right before the call runs.
 

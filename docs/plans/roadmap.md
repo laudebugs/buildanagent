@@ -88,7 +88,7 @@ Round Z (the security and browser boundary, added 2026-12-24) extends the harnes
  Z2, Z4b2 ─► Z4c2
  Z4b3, Z4c2 ─┬─► Z6 ─► Z6b
              └─► Z5
- Z2 ─► Z3c        Z1 ─► Z9, Z10, Z11
+ Z2 ─► Z3c, Z12        Z1 ─► Z9, Z10, Z11
 ```
 
 Round E also feeds later todos, which list it in **Depends on**: E1 ─► B10 and B14, E3 ─► B15, E2 ─► N7, N40 and W6, and E7 ─► N45. Plan review 2 also added two edges outside Round E: N50 ─► N46b (Cloudflare egress, whose interception the owner accepted on 2026-11-28 as [ADR 0061](../decisions/0061-cloudflare-backend-intercepts-allowed-tls.md)) and W12 ─► W8 (the ten coding-agent eval tasks).
@@ -122,7 +122,7 @@ Round E also feeds later todos, which list it in **Depends on**: E1 ─► B10 a
 | M7b The triage agent (deferred 2026-11-18) | A1–A24, N38b | `@buildanagent/triage-agent`, built from [build-agent.md](build-agent.md) when its round resumes ([ADR 0032](../decisions/0032-personal-coding-agent-first.md)) |
 | M8 Our agent platform (next phase, added 2026-11-18) | F1–F16 | `@buildanagent/platform`, built from [build-agent-platform.md](build-agent-platform.md): a multi-user platform that generates agents on Cloudflare `agents` 0.33.0 or `ai` 7.0.173, gates them, and deploys them into the user's own Cloudflare or Vercel account |
 | M9 Agent platform on AWS and our SDK (added 2026-11-18) | F17, F18 | The AWS deploy target and our SDK and harness as the default generation target, after M5 and M6 |
-| Z Security and browser boundary (added 2026-12-24) | Z1, Z2, Z3a–Z3c, Z4a1–Z4c2, Z5, Z6, Z6b, Z7a–Z7c4, Z8–Z11, Z13 | HTTP and browser permission rules with opt-in bounded leases (Z1), hardened approval cards (Z2), a second lease check right before each call (Z13), restricted `check.ts` verifiers (Z3a–Z3c), the `interactive_handoff_v1` pause and the `@buildanagent/browser-boundary` core (Z4a1–Z4c2), its Chrome Side Panel adapter (Z5), its CEF 156 Hybrid Views and Electron adapters (Z6), a C++ CEF host shell (Z6b), Ed25519 receipts and the comparison of replies with the log (Z7a–Z7c4), the Offense Board and Taste Loop observer (Z8), and the cloud lease stores (Z9–Z11), built from [security-and-browser-boundary.md](security-and-browser-boundary.md) |
+| Z Security and browser boundary (added 2026-12-24) | Z1, Z2, Z3a–Z3c, Z4a1–Z4c2, Z5, Z6, Z6b, Z7a–Z7c4, Z8–Z13 | HTTP and browser permission rules with opt-in bounded leases (Z1), hardened approval cards (Z2), a second lease check right before each call (Z13), restricted `check.ts` verifiers (Z3a–Z3c), the `interactive_handoff_v1` pause and the `@buildanagent/browser-boundary` core (Z4a1–Z4c2), its Chrome Side Panel adapter (Z5), its CEF 156 Hybrid Views and Electron adapters (Z6), a C++ CEF host shell (Z6b), Ed25519 receipts and the comparison of replies with the log (Z7a–Z7c4), the Offense Board and Taste Loop observer (Z8), the cloud lease stores (Z9–Z11), and a denial lockout for sandbox escalations (Z12), built from [security-and-browser-boundary.md](security-and-browser-boundary.md) |
 
 ## How each todo is worked
 

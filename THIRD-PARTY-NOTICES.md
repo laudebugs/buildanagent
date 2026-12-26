@@ -22,6 +22,52 @@ The rows below come from each mirror's `_manifest.json` (repository, tag, commit
 
 [`packages/harness/src/context/summary-template.ts`](packages/harness/src/context/summary-template.ts) holds the system prompt and the section template that [earendil-works/pi](https://github.com/earendil-works/pi) `v1.5.2` sends in its compaction call, copied from the text a recorded run of that release sent ([`verify/pi/results/transcripts/06-compaction.json`](verify/pi/results/transcripts/06-compaction.json)). Pi's licence is MIT, copyright 2025 Mario Zechner. The file's header comment keeps that notice, and Pi's unchanged [LICENSE](docs/reference/pi/source/LICENSE) is mirrored under `docs/reference/pi/`. The file adds the conversation wrapper, the focus line and our own message rendering.
 
+## Approval cards carry Unicode character data, under the Unicode License V3
+
+Two files of the safety package hold data from the Unicode Character Database, and the SDK carries a copy of both. [`emoji-sequences.ts`](packages/agent-safety/src/emoji-sequences.ts) lists the emoji sequences of Unicode 17.0.0 that hold an invisible character; [`generate-emoji-sequences.mjs`](packages/agent-safety/scripts/generate-emoji-sequences.mjs) writes it from the two source files it pins by SHA-256. [`card-joiners.ts`](packages/agent-safety/src/card-joiners.ts) holds joining types and viramas from Unicode 13. The licence asks for this notice:
+
+```text
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
+
 ## The anatomy skill is vendored at one upstream commit, under its MIT licence
 
 [`.agents/skills/anatomy/`](.agents/skills/anatomy/) is a copy of [wheresryan22/anatomy](https://github.com/wheresryan22/anatomy) at commit `1482e8469b0a9e0d8cc18ea2740a01423d29ae80` (2026-10-18), fetched as that commit's tarball on 2026-11-19. The owner approved vendoring it on 2026-11-19. Its licence is MIT, copyright 2026 Ryan, and its unchanged [LICENSE](.agents/skills/anatomy/LICENSE) sits beside the files; the repository has no NOTICE file at that commit, so none is copied. Every copied file is byte-identical to the tarball's, `SKILL.md` and the kit, audit and line check included. Four kinds of upstream file are left out:

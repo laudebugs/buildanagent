@@ -12,7 +12,7 @@
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z1` built the leases, and `Z2` builds `confirm`, the function that runs right before one call. `Z3b` waits for this todo, because both change the order in which the pipeline and its hooks run.
+**Dependency note:** `Z1` built the leases, and `Z2` built `confirm`, the function that runs right before one call. `Z3b` waits for this todo, because both change the order in which the pipeline and its hooks run.
 
 ## Goal
 
@@ -24,7 +24,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 - `packages/harness/src/permissions/leases.ts`: `approval()` reads the price and the checks, and `#countAndRecheck()` looks at expiry and revocation once more, all inside that one decision.
 - `packages/sdk/src/hooks.ts` and `hook-runner.ts` (from `Z2`): `confirm` on a gate's `allow`, run right before that one call.
 - `packages/harness/src/session/runner.ts` (from `Z2`): `withStickyAllowances()` is a working example of `confirm`. `packages/harness/test/session/leases-and-approvals.test.ts` holds the tests to extend.
-- `docs/todos/done/`: the numbered decisions in the records of `Z1` and `Z2`, which the list below cites.
+- `docs/todos/done/Z1-http-browser-rules-and-bounded-leases.md` and `docs/todos/done/Z2-approval-card-hygiene-and-denial-lockout.md`: the numbered decisions in the records of `Z1` and `Z2`, which the list below cites.
 
 **What the owner decided on 2026-12-26:**
 
@@ -32,6 +32,7 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 - When it no longer covers the call, the remaining rules and the mode decide, as when no lease covered the call from the start. An allow rule lets the call run, a deny refuses it, and otherwise a person is asked.
 - The owner was told what this costs: a step with such a call runs its calls one at a time, and the app's price and check functions run twice.
 - `confirm` may also refuse a call. The call is refused and the agent is told why. This changes `Z2`'s decision 56, which let `confirm` only ask.
+- The second check never takes a second count, even when the session isn't known. This changes `Z1`'s decision 38 for the second check only: each separate decision on a call that can't be recognised still counts.
 - Earlier decisions settle the rest. A call counts once however often it is decided (`Z1`, 17). A count is given back when the lease doesn't approve after all (`Z1`, 11 and 22). A changed lease refuses (`Z1`, 2). When no rule covers the call and `interactive` is `false`, the call is refused, as today. When `confirm` asks, the other gates aren't asked again, and the log keeps the earlier entry before the new request (`Z2`, 57).
 
 ## Scope
@@ -121,16 +122,11 @@ pnpm test
 - TSDoc in `packages/harness/src/permissions/types.ts`: `leases.signed` ("Each is verified again for every call"), `unitPrice`, `checkVerdicts` and `gate()`.
 - `packages/agent-safety/README.md`: the sentence that says the harness decides which calls a lease covers.
 - `packages/sdk/README.md`: the paragraphs on `confirm`, which say that it may only ask.
-- `.changeset/web-rules-and-leases.md`, if it is still unreleased.
 - `docs/plans/security-and-browser-boundary.md` (status note when done).
 
 ## Risks and open questions
 
 No question for the owner is open.
-
-**Proposed defaults, which the owner has not decided:**
-
-- Without `sessionScope` or `entries`, the second check takes no second count. `Z1`'s decision 38 says that each check then counts, because the pipeline can't recognise the call. Here the gate knows that it is the same call, so decision 17 fits.
 
 Names that neither a question nor a source above covers are proposals.
 

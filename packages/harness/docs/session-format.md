@@ -18,7 +18,7 @@ A session is a JSONL file of typed entries, one JSON object per line, and your o
 | `parentId` | string or `null` | The entry this one follows, or `null` for the first entry. |
 | `seq` | integer | The position in the file, from 0 and rising by 1. |
 | `timestamp` | string | When the entry was written, as an ISO 8601 date and time with a zone. |
-| `type` | string | The entry type name, one of the twenty-one below. |
+| `type` | string | The entry type name, one of the twenty-two below. |
 | `origin` | string | Who produced the content: `user`, `operator`, `model`, `tool` or `harness`. |
 
 The log is an append-only tree: `parentId` links an entry to the entry it follows, and a branch is a second entry with the same parent. The entries a session sees are the path from the root to its HEAD, and a `checkout` entry moves HEAD.
@@ -230,8 +230,9 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, question?, reason?, keyId, signature, createdAt }`, with `kind` either `approval` or `clarification`. |
+| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, question?, reason?, keyId, signature, createdAt }`, with `kind` either `approval` or `clarification`. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
+| `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint? }`. Present when the harness has an `approvalCard` function. |
 
 ### `approval_resolved`
 
@@ -244,6 +245,15 @@ A person's answer to a pending request, written before the run that applies it s
 | `allowance` | object, optional | What a sticky allowance matches: `{ tool, inputHash?, commandPrefix?, policyVersion? }`. |
 | `groupId` | string, optional | Set when one answer covered several requests of one step that share a tool and an input. |
 | `quorum` | `"pending"`, optional | Set on an answer that a quorum still waits on, which no run has been given yet. |
+
+### `denial_lockout_unlocked`
+
+An owner unlocked a case that a person had denied too many times in a row. Its count of denials starts over from here, and `timestamp` says when.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `caseId` | string | The case: the tool's canonical name, unless the host names its cases itself. |
+| `by` | string | The id of the owner who unlocked it. |
 
 ### `shadow_call`
 

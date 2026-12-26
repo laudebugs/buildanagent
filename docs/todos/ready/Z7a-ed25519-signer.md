@@ -29,6 +29,7 @@ Let a program check a signature without being able to make one. Today's keys are
 
 - Ed25519 signs receipts and leases only. Approvals keep today's keys.
 - Signing an approval request with an Ed25519 key is an error in code.
+- A signer may carry a mark that names its algorithm. Approvals refuse the Ed25519 mark and accept signers without a mark.
 - The check-only half is its own type without a sign function.
 
 ## Scope
@@ -38,7 +39,7 @@ Let a program check a signature without being able to make one. Today's keys are
 - Add a signer over Web Crypto that signs with one private key and checks with several public keys, found by key id.
 - Add the check-only half, built from public keys alone.
 - Add a key ring type for these keys: PKCS#8 for private keys, raw bytes for public ones.
-- Mark a signer with its algorithm, so code can tell the two apart.
+- Add the optional mark to `ApprovalSigner`, and set it on the new signer.
 - Accept both halves for leases. Refuse the new signer in `signPending()`, which signs every pause, and in `signPlan()`, which signs a plan's approval.
 
 **Out of scope** (name the todo that covers it):
@@ -109,10 +110,6 @@ pnpm test
 ## Risks and open questions
 
 No question for the owner is open.
-
-**Proposed defaults, which the owner has not decided:**
-
-- A signer carries an optional mark that names its algorithm. `signPending()` and `signPlan()` refuse the Ed25519 mark and accept a signer without one, so an app's own signers keep working.
 
 Names that neither a question nor a source above covers are proposals.
 

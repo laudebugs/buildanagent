@@ -14,11 +14,14 @@ import {
   type SessionEntry,
   type TurnResultSummary,
 } from "@buildanagent/protocol";
-import type { AgentEvent, Resolution } from "@buildanagent/sdk";
+import type { AgentEvent } from "@buildanagent/sdk";
 import { CliError } from "./errors.js";
 
 /** A request for a person: an approval or a clarification. */
 export type PersonRequest = Extract<ServerRequest, { method: "approval/request" | "clarification/request" }>;
+
+/** What a person answered: a decision about calls, or the text of a clarification. */
+export type PersonAnswer = { readonly decision: "allow" | "deny" } | { readonly answer: string };
 
 /** Called with each event of the session; `replayed` is true for an event read back from the log on open. */
 export type EventListener = (event: AgentEvent | HarnessEvent, seq: number, replayed: boolean) => void;
@@ -167,13 +170,29 @@ export class SessionWatch {
     }
   }
 
-  /** Answers one request for a person. */
-  answer(request: PersonRequest, resolution: Resolution): void {
-    const id = request.params.request.id;
-    this.asked.delete(id);
-    this.#answered.add(id);
-    this.#unwritten.add(id);
-    this.#client.respond(request, { resolutions: [resolution] });
+  /**
+   * Gives one answer to `requests`: a clarification, or approvals for calls that are the same. It goes out as one
+   * response, so the server counts it as one answer.
+   */
+  answer(requests: readonly PersonRequest[], answer: PersonAnswer): void {
+    const [first] = requests;
+    if (first === undefined) return;
+    const ids = requests.map((request) => request.params.request.id);
+    for (const id of ids) {
+      this.asked.delete(id);
+      this.#answered.add(id);
+      this.#unwritten.add(id);
+    }
+    this.#client.respond(first, { resolutions: ids.map((requestId) => ({ requestId, ...answer })) });
+  }
+
+  /**
+   * Forgets an answer the server did not apply, because its tool is locked. The server asks about the request again, so
+   * no turn will settle for that answer.
+   */
+  forgetAnswer(requestId: string): void {
+    this.#unwritten.delete(requestId);
+    this.#answered.delete(requestId);
   }
 
   /**

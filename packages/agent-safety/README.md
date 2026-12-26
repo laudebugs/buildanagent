@@ -279,6 +279,27 @@ const messages = settleDeniedApprovals(agent.messages, deniedCallIds);
 
 The adapter rests on two functions in the root entry, which any host can call. `signPending()` hashes a call's input and signs the pending request, and `verifyResolution()` checks a person's answer against it before the call runs. `verifyResolution()` never throws for bad input; it returns `ok: false` with the first check that failed. A host that runs a call for a particular caller can bind the request to that caller. Pass `signPending()` the caller's data as `app`, which signs its canonical JSON with the signer and stores the MAC as `appHash`, and pass `verifyResolution()` the `app` it has now. A bound request is refused with `app_mismatch` when the app is missing or different. The check comes right after the signature, so a resume as another caller is told so whatever else is wrong. The MAC is keyed and verified under the request's own key, so it reveals nothing about a small value and survives a key rotation that keeps the old key in the ring. The MAC joins the signed fields under a second signature layout, so a request without one keeps the first layout and a reader that doesn't know the field refuses a bound request.
 
+## An approval card shows checked facts and no model text
+
+A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes seven fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
+
+```ts
+const card = buildCanonicalApprovalCard({ action: "purchase", merchantOrTarget: "Example Books", amount: "49.99", currency: "EUR" });
+const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
+const pending = await signPending({ kind: "approval", ...call, card }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
+```
+
+- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint`, each a non-empty string. Every card needs `action` and `merchantOrTarget`, and the others are optional.
+- **Length.** A field takes at most 200 characters, and `targetUrl` and its coded form 2,048, because a long name can push the amount off the screen. Characters are Unicode code points, so an emoji made of several counts as several. A longer field throws `invalid_card`.
+- **Amounts.** `amount` is plain decimal text, such as `49.99`, and comes together with a `currency` of three capital letters. A sign, an exponent, a separator or a leading zero is refused. The card keeps the amount as you wrote it, and its hash ignores trailing zeros, so `49.9` and `49.90` are one card.
+- **Lookalike addresses.** The builder adds `codedTargetUrl`, the address with its host name in ASCII. An address whose first letter is a Cyrillic а reads like the real one in `targetUrl` and starts with `xn--` in `codedTargetUrl`, so show both.
+- **Hidden characters.** `assertSafeCardText()` checks every field and throws `unsafe_card_text` for a bidi control, a control character or an invisible character. It also refuses characters that draw as blank space, such as U+FFFC and U+2800. It never strips one, because the card would then differ from what the call sends.
+- **Padding.** Spaces can push the real amount off the screen, so a space at either end of a field, or two in a row, throws `unsafe_card_padding`. The rule covers every Unicode space, such as the no-break space.
+- **Joiners in words.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. The letter tables come from Unicode 13, so a joiner in a script encoded later is refused.
+- **Emoji.** The red heart, the flag of England and many other emoji are made with invisible characters: U+FE0F, U+200D or tag characters. A card accepts every sequence on Unicode 17's emoji lists and refuses the same characters anywhere else. The lists are a table in the package, so every runtime gives the same answer.
+
+`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card. A request signed without a card signs the same bytes as before, so the pauses you have stored still verify.
+
 ## A signed lease lets an owner allow some calls in advance
 
 An approval covers one call, and asking about each cheap, routine write wears an owner out. With a capability lease, an owner signs one record that names the tools, the hosts and the limits under which an agent may act without asking. A lease always has an end, and the owner can revoke it sooner. `signLease()` signs it:

@@ -12,7 +12,7 @@
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z2` puts a file's fingerprint on the approval card, and `Z4b2` supplies the broker.
+**Dependency note:** `Z2` put a file's fingerprint on the approval card, and `Z4b2` supplies the broker.
 
 ## Goal
 

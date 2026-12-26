@@ -7,7 +7,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 ## Docs
 
 - [Install the alpha with `pnpm add @buildanagent/harness@alpha`](README.md#install-the-alpha-with-pnpm-add-buildanagentharnessalpha)
-- [The session log holds twenty-one entry types](README.md#the-session-log-holds-twenty-one-entry-types)
+- [The session log holds twenty-two entry types](README.md#the-session-log-holds-twenty-two-entry-types)
 - [A sandbox says what it stops, and the host decides what it may touch](README.md#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch)
 - [A denied command becomes a signed request, and an approved one reruns once](README.md#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once)
 - [The srt backend confines each command with Anthropic's OS sandbox](README.md#the-srt-backend-confines-each-command-with-anthropics-os-sandbox)
@@ -64,7 +64,9 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [`AGENTS.md`, `CLAUDE.md` and the plan files lead every request, labelled untrusted](README.md#agentsmd-claudemd-and-the-plan-files-lead-every-request-labelled-untrusted)
 - [Long-term memory is an extension of sourced records that expire, and a delete reaches the log](README.md#long-term-memory-is-an-extension-of-sourced-records-that-expire-and-a-delete-reaches-the-log)
 - [A call that needs a person is a signed pause that any process with the key file can resume](README.md#a-call-that-needs-a-person-is-a-signed-pause-that-any-process-with-the-key-file-can-resume)
+  - [`approvalCard` gives each request a card, and a changed card runs nothing](README.md#approvalcard-gives-each-request-a-card-and-a-changed-card-runs-nothing)
   - [One answer can cover more than its call, and a quorum can ask for several](README.md#one-answer-can-cover-more-than-its-call-and-a-quorum-can-ask-for-several)
+  - [Once an app names its owners, three denials in a row lock a tool](README.md#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool)
   - [Code runs a side effect through the same pipeline and pause as the model, with no model call](README.md#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call)
   - [The key ring is a 0600 file outside the log and the sandbox](README.md#the-key-ring-is-a-0600-file-outside-the-log-and-the-sandbox)
   - [A read-only secret can hold the key ring instead](README.md#a-read-only-secret-can-hold-the-key-ring-instead)
@@ -138,6 +140,10 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `DEFAULT_CHECK_TIMEOUT_MS`: How long one check may run before it is stopped with exit code 124.
 - `DEFAULT_MAX_ENTRY_BYTES`: The default bound on one entry's JSON, in bytes.
 - `DEFAULT_PLATFORM_HINT`: Where a read-only store's error sends the owner when no hint is given.
+- `interface DenialCaseCall`: The call a request asks about, as `DenialLockoutOptions.denialCaseId` receives it.
+- `interface DenialLockoutOptions`: The settings of the denial lockout, which are part of `createApprovals()`'s options.
+- `DenialLockoutUnlockedEntry`: re-exported from `@buildanagent/protocol`.
+- `interface DenialUnlock`: What `Approvals.unlockDenialLockout()` takes: the case, and who unlocks it.
 - `DENIED_EXIT_CODE`: The exit code recorded for a check that the sandbox's policy refused to run.
 - `DERIVED`: The prefix of the name of a file that holds part of a session, such as a revert's or a migration's file.
 - `DISCOVERED_SCRIPTS`: The `package.json` scripts discovery runs, in the order it runs them.
@@ -158,6 +164,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `listSessions()`: The user's sessions, oldest first, without the files that only hold part of a session (a revert's or a migration's).
 - `interface LoadOptions`: The options of `load()`.
 - `LoadoutEntry`: re-exported from `@buildanagent/protocol`.
+- `interface LockedAnswer`: An answer that `Approvals.resolve()` did not apply, because the case of its request is locked.
 - `interface LockHandle`: What `acquire()` returns to the writer that got the lock.
 - `marksIn()`: The marks whose call has an entry among `entries`, one file read whole.
 - `MAX_FLAGS`: The most flags one check records.
@@ -201,6 +208,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `resolveChecks()`: Finds what checks the task.
 - `interface ResolvedChecks`: The checks to run, and whether the project named them or the harness found them.
 - `interface ResolveOptions`: The settings a resume takes besides the answers: a turn's settings, and what the answers cover.
+- `type ResolveResult`: What `Approvals.resolve()` returns: the result of the turn or of the code call, and the answers a denial lockout refused.
 - `rotateKeys()`: Adds a new current key to `store` and returns its id.
 - `runCompletionCheck()`: Runs the checks `start` resolved before the turn, in the sandbox, one after another and all of them even when one fails, and compares the workspace and the check config with `start`.
 - `runTurn()`: Runs one turn on a session and writes it to the log.
@@ -649,6 +657,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 ## Exports from `@buildanagent/harness/server`
 
+- `type ApprovalCardFunction`: Names the card fields a person sees for one call.
+- `interface CardCall`: The call an `approvalCard` function describes.
 - `interface CodeCall`: A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step.
 - `type CodeCallResult`: What a code call ended in.
 - `interface Connection`: One client's end of the dispatcher: send it messages, and it calls back with what the server sends.

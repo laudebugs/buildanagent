@@ -5,6 +5,7 @@
 import "../ai-adapter.test.js";
 import "../ai-approval.test.js";
 import "../ai-effects.test.js";
+import "../card-hygiene.test.js";
 import "../cost-guard.test.js";
 import "../effects.test.js";
 import "../examples.test.js";

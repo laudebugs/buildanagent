@@ -10,7 +10,7 @@ A session holds one conversation as an append-only log: the harness adds entries
 
 HEAD is the entry the next append follows, and each new entry moves it to itself.
 
-There are 21 entry types, from `session_header` to `product_record`. The [session file page](https://docs.buildanagent.fyi/protocol/session-files.md) shows how to read them.
+There are 22 entry types, from `session_header` to `product_record`. The [session file page](https://docs.buildanagent.fyi/protocol/session-files.md) shows how to read them.
 
 The file store writes one entry per line to the log file `<folder>/<user>/<session>.jsonl`. Each append is one write of whole lines followed by an `fsync`, which asks the operating system to put the bytes on disk. A crash therefore leaves at most one unfinished last line, and the next append cuts it off.
 

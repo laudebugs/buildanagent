@@ -28,11 +28,24 @@ export const SignedPendingRequest = z.strictObject({
   inputHash: z.string(),
   policyVersion: z.string().optional(),
   appHash: z.string().optional(),
+  cardHash: z.string().optional(),
   question: z.string().optional(),
   reason: z.string().optional(),
   keyId: z.string(),
   signature: z.string(),
   createdAt: z.string(),
+});
+
+/** The card a request is bound to: the safety package's closed set of fields, and the coded address it adds. */
+export const ApprovalCard = z.strictObject({
+  action: z.string(),
+  merchantOrTarget: z.string(),
+  amount: z.string().optional(),
+  currency: z.string().optional(),
+  targetUrl: z.string().optional(),
+  codedTargetUrl: z.string().optional(),
+  artifactSha256: z.string().optional(),
+  stateFingerprint: z.string().optional(),
 });
 
 /** A person's answer to a pending request. */
@@ -203,7 +216,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     spawningCallId: z.string().optional(),
     stepId: z.string().optional(),
   }),
-  entry("approval_requested", { request: SignedPendingRequest, input: z.unknown() }),
+  entry("approval_requested", { request: SignedPendingRequest, input: z.unknown(), card: ApprovalCard.optional() }),
   entry("approval_resolved", {
     resolution: Resolution,
     sticky: z.enum(["run", "session"]).optional(),
@@ -213,11 +226,13 @@ export const SessionEntry = z.discriminatedUnion("type", [
         inputHash: z.string().optional(),
         commandPrefix: z.array(z.string()).optional(),
         policyVersion: z.string().optional(),
+        cardHash: z.string().optional(),
       })
       .optional(),
     groupId: z.string().optional(),
     quorum: z.literal("pending").optional(),
   }),
+  entry("denial_lockout_unlocked", { caseId: z.string(), by: z.string() }),
   entry("shadow_call", { callId: z.string(), tool: z.string(), inputHash: z.string() }),
   entry("product_record", { name: z.string(), data: z.unknown() }),
 ]);

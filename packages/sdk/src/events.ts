@@ -8,6 +8,7 @@ import type { AssistantMessage, ContentBlock, DumpedOptions, ModelContext, Model
 import type { RunError, RunResult } from "./result.js";
 import type { DeliveryReceipt } from "./steering.js";
 import type { ToolResult } from "./tools/types.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import type { RejectionCause, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** The fields every event carries. `seq` counts the run's events from 0; `stepIndex` counts its model calls from 0. */
@@ -133,7 +134,13 @@ export type AgentEventBody =
    * with; it comes once every call of the step has its result. A waiting call gets no `tool_call_end`, and the run
    * ends `awaiting_approval` or `clarification_requested` after the step.
    */
-  | { readonly type: "approval_request"; readonly request: SignedPendingRequest; readonly input: unknown }
+  | {
+      readonly type: "approval_request";
+      readonly request: SignedPendingRequest;
+      readonly input: unknown;
+      /** The card the request is bound to, when the run has an `approvalCard` function. A question has none. */
+      readonly card?: CanonicalApprovalCard;
+    }
   /**
    * `continueRun()` refused a resolution, or a stored request it had to check: the call did not run, and unless the
    * resolution named no request in the context, the call asks again with a new request, which an `approval_request`

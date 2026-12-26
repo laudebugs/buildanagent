@@ -41,11 +41,12 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface CompletionCheckEntry`: The commands that checked a finished task, and whether they passed.
 - `decode()`: Reads one message from a line of JSON text or a parsed value, and checks its envelope.
 - `DEFAULT_MAX_LINE_BYTES`: The default bound on one line, in bytes.
+- `interface DenialLockoutUnlockedEntry`: An owner unlocked a case that a person had denied too many times in a row, so its requests can be answered again and its count of denials starts over.
 - `type Disposition`: The answer to a turn command: the server took it, or why it did not.
 - `encode()`: Turns a message into one line of JSON ending in `\n`, after the same envelope check `decode()` makes.
 - `interface EntryBase`: The fields every entry has, with its `type`.
 - `interface EnvStampEntry`: The environment a session ran in.
-- `ErrorCodes`: The JSON-RPC error codes the protocol uses: the standard ones, and four of its own in the server-error range.
+- `ErrorCodes`: The JSON-RPC error codes the protocol uses: the standard ones, and five of its own in the server-error range.
 - `EXPERIMENTAL_METHODS`: The client methods that need an opt-in, because they may change before a client other than ours uses them.
 - `interface ExtensionLoadedEntry`: An extension was loaded, with the hash of what ran.
 - `FORMAT_VERSION`: The format version of every entry this package writes and reads.
@@ -94,4 +95,5 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface TurnEndEntry`: A turn ended, with the stop reason of its run.
 - `interface TurnResultSummary`: How a turn ended, in `turn/settled`.
 - `interface TurnStartEntry`: A turn began.
+- `interface UnlockResult`: The answer to `approval/unlock`: the case now unlocked.
 - `interface UsageEntry`: The tokens and cost of one model call, a summary or a judge call.

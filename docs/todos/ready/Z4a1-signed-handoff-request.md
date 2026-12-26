@@ -12,7 +12,7 @@
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z2` changes the same signed request and its payload tags. The SDK follows in `Z4a2` and the harness, the server and the CLI in `Z4a3`: the pause touches over 25 source files, too many for one pull request.
+**Dependency note:** `Z2` changed the same signed request and its payload tags. The SDK follows in `Z4a2` and the harness, the server and the CLI in `Z4a3`: the pause touches over 25 source files, too many for one pull request.
 
 ## Goal
 

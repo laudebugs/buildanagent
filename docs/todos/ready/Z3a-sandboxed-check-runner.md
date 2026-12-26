@@ -29,6 +29,8 @@ Run a check, a small program that judges one call, in a separate Node process wi
 
 - The wall is Node's `--permission` flags, plus a small guard that switches off the network and database modules before the check loads. The docs say to run only checks you trust.
 - The app supplies the facts a check judges. A check receives the call (its tool and input) and the app's evidence, and no user or session id.
+- A check returns `{ verdict, reason, span? }`, where `span` is a quotation from the evidence. It gets at most 1 MiB of input and returns at most 64 KiB.
+- A check can't send signals: the guard switches `process.kill` off.
 - Of a check's failures, only a timeout counts as `CANNOT_ASSESS`; a check may also return that verdict itself. A crash, bad output or a folder that changed since startup means the check is broken, and `Z3b` refuses the call. The docs say that a change made before startup goes unnoticed.
 
 ## Scope
@@ -36,7 +38,7 @@ Run a check, a small program that judges one call, in a separate Node process wi
 **In scope:**
 
 - Start `node --permission` with read access to the check's folder and the guard file only, an empty environment apart from an allowlist, and a 5-second limit.
-- Load a guard with `--import` that refuses the network modules (`net`, `http`, `https`, `http2`, `tls`, `dgram`, `dns`), `sqlite` and `inspector`, by `import`, `require`, `process.getBuiltinModule` and `process.binding`, and removes `fetch`, `WebSocket` and `EventSource`.
+- Load a guard with `--import` that refuses the network modules (`net`, `http`, `https`, `http2`, `tls`, `dgram`, `dns`), `sqlite` and `inspector`, by `import`, `require`, `process.getBuiltinModule` and `process.binding`, removes `fetch`, `WebSocket` and `EventSource`, and switches `process.kill` off.
 - Fingerprint every file in the check's folder at startup, refuse a folder that holds a symbolic link, and compare the fingerprint before each run.
 - Return the verdict over a channel of its own, so a check that prints to the console can't spoil it.
 
@@ -71,6 +73,8 @@ Run a check, a small program that judges one call, in a separate Node process wi
 | A check reads a file outside its folder, writes a file, or starts a process or a worker | The operation fails with `ERR_ACCESS_DENIED` |
 | A check imports a network module, `node:dns` or `node:sqlite`, in each of the ways above | The import is refused |
 | A check calls `fetch()` | It is undefined |
+| A check calls `process.kill()`, on the app's process or any other | Refused |
+| A check gets more than 1 MiB of input or returns more than 64 KiB | The result says the check is broken |
 | A check looks for the user or the session in its input | It finds only the call's tool and input and the app's evidence |
 | A check returns `CANNOT_ASSESS` itself | The result is that verdict, with its reason |
 | A check that catches such an error and returns a verdict | The verdict counts, because the check did not get out |
@@ -91,7 +95,7 @@ Run a check, a small program that judges one call, in a separate Node process wi
 
 ## Tests
 
-At least 16 cases in `check-runner.test.ts`: the three verdicts, every row above and a run of each fixture check. They start real Node processes and make no network call.
+At least 20 cases in `check-runner.test.ts`: the three verdicts, every row above and a run of each fixture check. They start real Node processes and make no network call.
 
 ## Verification
 
@@ -117,13 +121,11 @@ No question for the owner is open.
 
 **Proposed defaults, which the owner has not decided:**
 
-- A check is a module that exports `check({ call: { tool, input }, evidence })` and returns `{ verdict, reason, span? }`. `span` is a quotation from the evidence.
-- The guard also switches off `process.kill`. Under the flags and a test guard, a check still reached the app's process with `process.kill(process.ppid, 0)`.
-- A check gets at most 1 MiB of input and returns at most 64 KiB. More counts as a broken check.
+- A check is a module that exports a function named `check`, which receives `{ call: { tool, input }, evidence }`.
 
 Names that neither a question nor a source above covers are proposals.
 
-A test of such a guard on 2026-12-26 refused every module above on Node 22.18.0, 24.19.0 and 25.2.1. The harness needs Node 22.19 or later, which was not tested. A check can change between the fingerprint and the start of the process, so the folder belongs where the agent can't write.
+A test of such a guard on 2026-12-26 refused every module above on Node 22.18.0, 24.19.0 and 25.2.1. It left `process.kill` on, and a check then reached the app's process with it, so this part is untested. The harness needs Node 22.19 or later, which was not tested. A check can change between the fingerprint and the start of the process, so the folder belongs where the agent can't write.
 
 ## Definition of done
 

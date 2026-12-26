@@ -40,6 +40,7 @@ import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
+import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
 import { contextOf } from "./rebuild.js";
 import { settleOpenCalls, unansweredCalls } from "./resume.js";
@@ -448,7 +449,12 @@ class EventRecorder {
         return;
       case "approval_request":
         // The request is in the log before any client hears of it: the harness's own observers wait for the writes.
-        this.#queue("harness", { type: "approval_requested", request: event.request, input: event.input });
+        this.#queue("harness", {
+          type: "approval_requested",
+          request: event.request,
+          input: event.input,
+          ...(event.card === undefined ? {} : { card: event.card }),
+        });
         return;
       case "model_call_end":
         this.#pending = event.message;
@@ -567,7 +573,9 @@ function interceptorsOf<H>(
     };
   });
   const gate =
-    pipelineGate === undefined ? undefined : withStickyAllowances(pipelineGate, harness, session, writer, recorder);
+    pipelineGate === undefined
+      ? undefined
+      : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
   const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
   const inner = composed.beforeModelCall;
@@ -602,7 +610,8 @@ function interceptorsOf<H>(
 /**
  * The pipeline's gate with the sticky allowances applied: a call the pipeline would ask about, and that a person's
  * earlier sticky `allow` covers, runs. A deny stays a deny, and the pipeline's own entry for the ask stays in the log
- * beside the entry that records the allowance.
+ * beside the entry that records the allowance. With approval cards, the call's card is built once more right before the
+ * call runs, and a card that has changed asks a person after all.
  */
 function withStickyAllowances<H>(
   gate: NonNullable<ReturnType<NonNullable<Harness<H>["pipeline"]>["gate"]>>,
@@ -610,6 +619,7 @@ function withStickyAllowances<H>(
   session: Session,
   writer: EntryWriter,
   recorder: EventRecorder,
+  hostContext: H | undefined,
 ): Pick<Interceptors, "beforeToolCall"> {
   return {
     async beforeToolCall(event) {
@@ -618,18 +628,47 @@ function withStickyAllowances<H>(
       if (decision.decision !== "ask") return decision;
       recorder.flush();
       await writer.settled();
+      const { input } = event;
+      const tool = harness.registry.get(event.tool)?.canonicalName ?? event.tool;
+      const cardHash = () => currentCardHash(harness, { tool, input, hostContext });
+      let coveredHash: string | undefined;
       const covered = await findSticky(
         await session.path(),
-        { tool: event.tool, input: event.input, policyVersion: decision.policyVersion },
+        {
+          tool: event.tool,
+          input,
+          policyVersion: decision.policyVersion,
+          cardHash: async () => {
+            coveredHash = await cardHash();
+            return coveredHash;
+          },
+        },
         harness.registry,
       );
       if (covered === undefined) return decision;
-      const tool = harness.registry.get(event.tool)?.canonicalName ?? event.tool;
       await writer.write(
         "harness",
-        await stickyDecision({ callId: event.callId, tool, input: event.input }, covered, decision.policyVersion),
+        await stickyDecision({ callId: event.callId, tool, input }, covered, decision.policyVersion),
       );
-      return { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" };
+      const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
+      if (harness.approvalCard === undefined) return allow;
+      const { reason, policyVersion } = decision;
+      const ask = {
+        decision: "ask" as const,
+        ...(reason === undefined ? {} : { reason }),
+        ...(policyVersion === undefined ? {} : { policyVersion }),
+      };
+      return {
+        ...allow,
+        // An earlier call of the step may have changed the card since.
+        async confirm() {
+          try {
+            return (await cardHash()) === coveredHash ? undefined : ask;
+          } catch {
+            return ask; // Asking builds the card again, and denies a call whose card can't be built.
+          }
+        },
+      };
     },
   };
 }
@@ -675,6 +714,7 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
     ...(options.modelOptions === undefined ? {} : { modelOptions: options.modelOptions }),
     ...(options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd }),
     ...(harness.signer === undefined ? {} : { signer: harness.signer }),
+    ...cardRunOption(harness),
   };
 }
 
@@ -859,7 +899,7 @@ export async function rerunFrom<H = unknown>(
 export interface ResolutionRecord {
   readonly resolution: Resolution;
   readonly sticky?: "run" | "session";
-  readonly allowance?: { tool: string; inputHash?: string; commandPrefix?: string[]; policyVersion?: string };
+  readonly allowance?: NonNullable<Extract<SessionEntry, { type: "approval_resolved" }>["allowance"]>;
   readonly groupId?: string;
   readonly quorum?: "pending";
 }

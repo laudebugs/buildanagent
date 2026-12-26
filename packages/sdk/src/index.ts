@@ -12,6 +12,7 @@
  */
 // Re-exported so a caller that calls `Model.complete()` outside the loop projects a cost with the loop's own formula.
 export { projectCallCost } from "@buildanagent/gateway";
+export type { ApprovalCardBuilder, ApprovalCardCall } from "./approval-cards.js";
 export { CAPABILITIES } from "./capabilities.js";
 export { composeInterceptors } from "./compose.js";
 export { DEFAULTS_HASH } from "./defaults.js";
@@ -27,6 +28,7 @@ export {
 } from "./events.js";
 export type {
   CallOptions,
+  ConfirmAsk,
   ContextEvent,
   GateDecision,
   HookEventBase,
@@ -100,6 +102,7 @@ export type {
   ToolResult,
   ToolSchema,
 } from "./tools/types.js";
+export type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 export { isSafetyError, SafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
 export { canonicalInputHash } from "./vendor/agent-safety/hash.js";
 export type { WriteOutcome } from "./vendor/agent-safety/outcome.js";

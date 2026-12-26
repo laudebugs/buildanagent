@@ -41,6 +41,8 @@ The CLI signs each pause for approval with a key from a key ring, the set of sig
 
 The command binds no identity: whoever holds those streams acts as the session's user, and an approval's `by` is passed on as the client sent it. Run it only where you trust every process that can reach them. A program that needs `by` checked serves the harness with `stdioTransport()` and an `identity`, as [the server page](https://docs.buildanagent.fyi/harness/server.md) describes.
 
+With `--allow-unlock`, the client may also unlock a tool that was denied too many times in a row. Any program that holds the streams can then do so, and the log records the unlock under `local`, the CLI's name for the person at the terminal. Without the flag, `rpc` refuses every unlock.
+
 ## Read the full help
 
 This is what `buildanagent --help` prints:
@@ -85,6 +87,9 @@ Options:
                               ~/.local/state/buildanagent.
   --otlp-endpoint <url>       Send OpenTelemetry spans, without content, here.
   --force                     Confirm session unlock.
+  --allow-unlock              With rpc: let the client unlock a tool that was
+                              denied too many times in a row. Any program that
+                              holds the streams can then unlock it.
   -h, --help                  Print this help and exit.
 ```
 

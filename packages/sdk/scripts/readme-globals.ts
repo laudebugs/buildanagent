@@ -1,5 +1,6 @@
 // The names the README's TypeScript blocks use without defining them, for scripts/docs-check.mjs, which type-checks
 // each block as a module beside this file. A block's own imports and declarations shadow these.
+import type * as safety from "@buildanagent/agent-safety";
 import type * as gateway from "@buildanagent/gateway";
 import type * as sdk from "@buildanagent/sdk";
 import type * as testing from "@buildanagent/sdk/testing";
@@ -7,6 +8,7 @@ import type * as zod from "zod";
 
 declare global {
   const blockingApprovals: typeof sdk.blockingApprovals;
+  const buildCanonicalApprovalCard: typeof safety.buildCanonicalApprovalCard;
   const composeInterceptors: typeof sdk.composeInterceptors;
   const continueRun: typeof sdk.continueRun;
   const createModel: typeof gateway.createModel;
@@ -24,6 +26,7 @@ declare global {
   const testSigner: typeof testing.testSigner;
   const z: typeof zod.z;
 
+  type ApprovalCardBuilder = sdk.ApprovalCardBuilder;
   type ToolContext = sdk.ToolContext;
   type WriteOutcome = sdk.WriteOutcome;
   type FindOrder = (order: number) => Promise<{ readonly status: string } | undefined>;
@@ -55,6 +58,7 @@ declare global {
   const reason: string;
   const reply: { readonly code: string };
   const requestId: string;
+  const shop: { cart(input: unknown): Promise<{ readonly shop: string; readonly total: string }> };
   const signer: sdk.ApprovalSigner;
   const store: { save(context: sdk.Context): Promise<void>; load(id: string): Promise<sdk.Context> };
   const system: string;
