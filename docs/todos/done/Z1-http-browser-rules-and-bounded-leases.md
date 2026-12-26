@@ -116,6 +116,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Addresses of 65,536 characters in one call | Compared as any others |
 | Addresses of 65,537 characters in one call | Every deny and ask rule for any of their hosts applies; no allow rule with a web condition and no lease approves the call |
 | A call whose comparisons take more steps than the limit, whatever the order of rules or addresses | The same; a deny rule that matches still denies |
+| A call over either limit that a host callback refuses, or that nobody can be asked about, and an ask rule for its host | Denied; the ask rule may not match, so it doesn't replace the refusal |
 | The hosts of the leases take the call over the limit | The same, and the deny rules are checked again |
 | Deny pattern `/api?a=1&a=1` and `/api?a=1&b=2` | Not denied, because `a=1` is there once |
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
@@ -345,6 +346,7 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
 - A call can still hold up the process for about a second, the time the slowest shape found takes to reach the step limit.
 - Hundreds of rules for one host and a call with hundreds of addresses can go over the step limit. The call then meets every deny and ask rule for its hosts, even one whose pattern doesn't match.
+- Over either limit, the host callback is asked even when an ask rule for the host applies, because its refusal comes first.
 - The pipeline limits the characters and the steps of a call, not the number of its addresses.
 - An allow rule that names only a method or a partition still covers a call whose address can't be read.
 - A deny pattern that itself ends a segment with dots or spaces is compared with every such ending in place or with none. So `/a./b` doesn't match `/a./b.`.

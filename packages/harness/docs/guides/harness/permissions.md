@@ -107,7 +107,9 @@ An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin`, `/admin.
 
 A deny or ask pattern with no path, such as `https://shop.example`, covers the whole site. An allow pattern with no path covers only the home page, so write `https://shop.example/*` to allow every page. An allow pattern never covers a path that servers read in different ways, such as `/products/..;/cart`. A list of hosts, patterns or methods can't be empty: `createPermissionPipeline()` throws, so a blocklist that failed to load is noticed.
 
-Comparing addresses with patterns holds up the process, so one call has two limits. Its addresses may hold 65,536 characters together, and comparing them with your rules and leases may take a fixed number of steps. Over either limit, every deny and ask rule for any of the call's hosts applies. No lease and no allow rule with a web condition approves the call. A call with hundreds of addresses can reach the second limit when hundreds of rules name its host.
+Comparing addresses with patterns holds up the process, so one call has two limits. Its addresses may hold 65,536 characters together, and comparing them with your rules and leases may take a fixed number of steps.
+
+Over either limit, every deny and ask rule for any of the call's hosts applies. No lease and no allow rule with a web condition approves the call. A refusal by your host callback, or because nobody can be asked, still comes before such an ask rule. A call with hundreds of addresses can reach the second limit when hundreds of rules name its host.
 
 The pipeline checks the URLs it is given and nothing else. If a tool follows redirects, make it refuse them, or treat each one as a new call. A rule that denies `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so deny both.
 

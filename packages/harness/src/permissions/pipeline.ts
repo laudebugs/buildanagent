@@ -194,7 +194,15 @@ class Pipeline implements PermissionPipeline {
     const leased = shadow ? undefined : await leases?.approval();
     if (leased !== undefined) return leased;
     const asked = shadow ? undefined : this.#firstMatch("ask", this.#config.ask, target);
-    if (asked !== undefined) return asked;
+    if (asked === undefined) return this.#afterAskRules(call, ctx, target);
+    if (target.web?.isOverLimit !== true) return asked;
+    // Over the limit, the ask rule may not match at all, so it must not replace a refusal that would come after it.
+    const otherwise = await this.#afterAskRules(call, ctx, target);
+    return otherwise.decision === "deny" ? otherwise : asked;
+  }
+
+  /** The decision on a call that no deny rule, lease or ask rule settles. */
+  async #afterAskRules(call: ToolCall, ctx: PolicyContext, target: Target): Promise<Decision> {
     return (
       this.#byMode(target, ctx.mode) ??
       this.#byAllowRule(target) ??

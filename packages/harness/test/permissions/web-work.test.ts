@@ -128,6 +128,28 @@ test("a deny rule that matches still denies when the steps run out, wherever it 
   assert.equal(await outcome({ deny: [matching], ask: [heavy(OVER)] }, visit(LONG)), DENIED);
 });
 
+test("over the limit, an ask rule for the host never replaces a refusal that would come after it", async () => {
+  // The rule doesn't match either address, so without a limit the call is refused in each of these ways.
+  const ask: Rule[] = [{ tool: "browser", urlPatterns: [`${SHOP}/never`] }];
+  const tooLong = `${SHOP}/${"a".repeat(70_000)}`;
+  const callback = (decision: "deny" | "ask" | "allow") => ({
+    hostCallback: async () => ({ decision, reason: "host" }),
+  });
+  const heavyAsk = { ask: [...ask, heavy(OVER)] };
+  for (const [config, url] of [
+    [{ ask }, tooLong],
+    [heavyAsk, LONG],
+  ] as const) {
+    assert.equal(await outcome({ ...config, interactive: false }, visit(url)), "deny no_match");
+    assert.equal(await outcome({ ...config, ...callback("deny") }, visit(url)), "deny undefined");
+    for (const more of [{}, callback("ask"), callback("allow"), { mode: "bypass" }] as const) {
+      assert.equal(await outcome({ ...config, ...more }, visit(url)), "ask ask[0]");
+    }
+  }
+  const matching = { ask: [{ tool: "browser", urlPatterns: [`${SHOP}/x`] }], interactive: false };
+  assert.equal(await outcome(matching, visit(`${SHOP}/x`)), "ask ask[0]", "under the limit, the ask rule comes first");
+});
+
 test("over the limit, a rule with hosts and URL patterns needs one address on both", async () => {
   const over = { ask: [heavy(OVER)] };
   const urls = [LONG, "https://a.other.test/", "ftp://files.test/"];
