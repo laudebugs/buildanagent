@@ -53,8 +53,8 @@ export interface Rule {
    *
    * With nothing after the host, a deny or ask pattern covers the whole site, and an allow pattern only the home page.
    *
-   * When the addresses of one call hold more than 65,536 characters together, every deny or ask pattern for any of their
-   * hosts matches. No allow rule with a web condition then does.
+   * When the addresses of one call hold more than 65,536 characters together, or take too much work to compare, every
+   * deny or ask pattern for any of their hosts matches. No allow rule with a web condition then does.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */

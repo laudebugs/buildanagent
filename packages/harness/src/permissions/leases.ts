@@ -6,8 +6,10 @@
  */
 import {
   type CapabilityLease,
+  type HostPattern,
   type LeaseCheck,
   type LeaseScope,
+  parseHostPattern,
   parseHttpMethod,
   verifyLease,
 } from "@buildanagent/agent-safety";
@@ -22,7 +24,6 @@ import type {
   PolicyContext,
   ToolCall,
 } from "./types.js";
-import { hostCovers, type MatchFor, type WebUrl } from "./web.js";
 
 /** The leases as they stand for one call. */
 export interface OpenLeases {
@@ -52,12 +53,12 @@ const namesAny = (tools: readonly string[] | undefined, target: Target): boolean
 /** A lease, or what a changed one claims. */
 type NamesHosts = { readonly scope: Pick<LeaseScope, "allowedHosts"> };
 
-const onAllowedHost = (lease: NamesHosts, url: WebUrl | undefined, use: MatchFor): boolean =>
-  url !== undefined && lease.scope.allowedHosts.some((host) => hostCovers(host, url, use));
+/** The hosts a lease names. A text that isn't a host names none. */
+const hostsOf = (lease: NamesHosts): HostPattern[] =>
+  lease.scope.allowedHosts.map((host) => parseHostPattern(host)).filter((host) => host !== undefined);
 
 /** Whether a call reaches any host the lease names, on any port. A call whose hosts are unknown reaches none. */
-const reaches = (lease: NamesHosts, target: Target): boolean =>
-  target.web?.urls.some((url) => onAllowedHost(lease, url, "restrict")) ?? false;
+const reaches = (lease: NamesHosts, target: Target): boolean => target.web?.reachesAny(hostsOf(lease)) ?? false;
 
 /** Whether the lease names the call's tool, its method and the host of every one of its URLs. */
 function covers(lease: CapabilityLease, target: Target): boolean {
@@ -68,7 +69,7 @@ function covers(lease: CapabilityLease, target: Target): boolean {
     const methods = allowedMethods.map(parseHttpMethod);
     if (web.method === undefined || !methods.includes(web.method)) return false;
   }
-  return web.urls.every((url) => onAllowedHost(lease, url, "permit"));
+  return web.staysOn(hostsOf(lease));
 }
 
 /** Runs a call to the store or to one of the app's functions. A failure is reported and then thrown on. */
@@ -115,6 +116,11 @@ export class LeaseEvaluator {
     this.#cleanUp(watch).catch(() => undefined);
     const options = { signer: this.#config.signer, now: this.#clock };
     const checks = await Promise.all(this.#config.signed.map((lease) => verifyLease(lease, options)));
+    // Every lease that could cover the call, so that the order of the leases never decides the limit.
+    const mayCover = checks.flatMap((check) =>
+      check.ok && namesAny(check.lease.scope.tools, target) ? check.lease : [],
+    );
+    target.web?.countLeaseHosts(mayCover.reduce((sum, { scope }) => sum + scope.allowedHosts.length, 0));
     const judge = new LeaseJudge(this.#config, this.#clock, watch);
     return {
       refusal: () => judge.refusal(checks, ctx, target),

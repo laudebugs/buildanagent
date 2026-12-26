@@ -9,7 +9,7 @@ import {
   strippedWords,
 } from "./match.js";
 import type { Rule } from "./types.js";
-import { hasWebCondition, type WebTarget, webPermits, webRestricts } from "./web.js";
+import { hasWebCondition, type WebCall } from "./web.js";
 
 /** What the rules read from one call. */
 export interface Target {
@@ -18,10 +18,10 @@ export interface Target {
   readonly paths: readonly string[];
   readonly command: ParsedCommand | undefined;
   /** What the call reaches on the web, or `undefined` for a tool the host declared as never using it. */
-  readonly web: WebTarget | undefined;
+  readonly web: WebCall | undefined;
 }
 
-export function targetOf(names: readonly string[], input: unknown, web: WebTarget | undefined): Target {
+export function targetOf(names: readonly string[], input: unknown, web: WebCall | undefined): Target {
   return { names, paths: pathsOf(input), command: commandOf(input), web };
 }
 
@@ -46,7 +46,7 @@ const pathHits = (rule: Rule, path: string, anywhere: boolean): boolean =>
 export function restricts(rule: Rule, target: Target): boolean {
   if (!toolMatches(rule.tool, target.names)) return false;
   if (rule.paths !== undefined && !target.paths.some((path) => pathHits(rule, path, true))) return false;
-  if (!webRestricts(rule, target.web)) return false;
+  if (hasWebCondition(rule) && !target.web?.restricts(rule)) return false;
   const prefix = rule.commandPrefix;
   if (prefix === undefined) return true;
   // A command the parser couldn't read, or that is in no field it knows, may be anything, so a restriction applies.
@@ -79,7 +79,7 @@ function permitsPart(rule: Rule, target: Target, words: readonly string[] | unde
   ) {
     return false;
   }
-  if (!webPermits(rule, target.web)) return false;
+  if (hasWebCondition(rule) && !target.web?.permits(rule)) return false;
   if (rule.commandPrefix === undefined) return true;
   return words !== undefined && startsWithWords(words, rule.commandPrefix) && !writesOrReadsFiles(words);
 }

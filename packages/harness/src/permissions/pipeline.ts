@@ -21,7 +21,7 @@ import type {
   ToolCall,
   WebAccessReader,
 } from "./types.js";
-import { type WebTarget, webConditionsOf, webTargetOf } from "./web.js";
+import { hasWebCondition, type WebCall, WebPatterns, webCallOf } from "./web.js";
 
 const DEFAULT_EDIT_TOOLS = ["write", "edit", "multi_edit", "apply_patch"];
 const DEFAULT_READ_ONLY_TOOLS = ["read", "grep", "glob"];
@@ -41,6 +41,7 @@ class Pipeline implements PermissionPipeline {
   readonly #registry: ToolRegistry;
   /** Set only when the host both supplied leases and enabled them. */
   readonly #leases: LeaseEvaluator | undefined;
+  readonly #webPatterns = new WebPatterns();
   #wrapped = false;
 
   constructor(config: PermissionConfig, registry: ToolRegistry) {
@@ -55,7 +56,7 @@ class Pipeline implements PermissionPipeline {
   /** Reads every rule's web conditions once, so a mistyped host is an error here and not a rule that never matches. */
   #checkWebConditions(): void {
     const { deny: denyRules = [], ask = [], allow = [] } = this.#config;
-    for (const rule of [...denyRules, ...ask, ...allow]) webConditionsOf(rule);
+    for (const rule of [...denyRules, ...ask, ...allow]) this.#webPatterns.conditionsOf(rule);
   }
 
   /** A rule that allows every call to a registered tool leaves the host callback nothing to decide for that tool. */
@@ -154,16 +155,23 @@ class Pipeline implements PermissionPipeline {
     });
   }
 
-  /** What the host's function for the tool says the call reaches on the web. */
-  #webTargetOf(names: readonly string[], call: ToolCall, ctx: PolicyContext): Promise<WebTarget | undefined> {
+  /** What the host's function for the tool says the call reaches on the web, compared with every rule for the tool. */
+  async #webCallOf(names: readonly string[], call: ToolCall, ctx: PolicyContext): Promise<WebCall | undefined> {
     const readers: Readonly<Record<string, WebAccessReader>> = this.#config.webAccess ?? {};
     const name = names.find((candidate) => Object.hasOwn(readers, candidate));
-    return webTargetOf(name === undefined ? undefined : readers[name], call, ctx);
+    const web = await webCallOf(name === undefined ? undefined : readers[name], call, ctx);
+    const { deny: denyRules = [], ask = [], allow = [] } = this.#config;
+    const mayApply = (rule: Rule) => hasWebCondition(rule) && toolMatches(rule.tool, names);
+    web?.judge(
+      { restricting: [...denyRules, ...ask].filter(mayApply), permitting: allow.filter(mayApply) },
+      this.#webPatterns,
+    );
+    return web;
   }
 
   async #evaluate(call: ToolCall, ctx: PolicyContext): Promise<Decision> {
     const names = this.#namesOf(call.tool);
-    const target = targetOf(names, call.input, await this.#webTargetOf(names, call, ctx));
+    const target = targetOf(names, call.input, await this.#webCallOf(names, call, ctx));
     const hook = await this.#runHooks(call, ctx);
     if (hook?.decision === "deny") return hook;
     const denied = this.#firstMatch("deny", this.#config.deny, target);
@@ -173,7 +181,12 @@ class Pipeline implements PermissionPipeline {
     if (readOnly?.decision === "deny") return readOnly;
     // Nothing runs in shadow mode, so a question to a person would have no call to wait for.
     const shadow = ctx.mode === "shadow";
+    const wasOverLimit = target.web?.isOverLimit;
     const leases = await this.#leases?.open(call, ctx, target);
+    // The leases' hosts count too. When they take the call over the limit, a deny rule may apply that didn't before.
+    const deniedNow =
+      target.web?.isOverLimit === wasOverLimit ? undefined : this.#firstMatch("deny", this.#config.deny, target);
+    if (deniedNow !== undefined) return deniedNow;
     // A lease's refusal is a deny like any other, so it comes before a hook's question. Its approval comes after.
     const refused = await leases?.refusal();
     if (refused !== undefined) return refused;

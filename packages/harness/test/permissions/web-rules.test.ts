@@ -286,6 +286,7 @@ test("a deny pattern leaves other addresses alone", async () => {
     ["/api?*=", "/api?delete=1"],
     ["/api?del*=", "/api?delete=1"],
     ["/api?a=1", "/api?a=1.;b=2"],
+    ["/api?a=*&a=*", "/api?a=1&b=2&c=3"],
     // An encoded `;` belongs to the value, as an encoded `&` does.
     ["/api?a=1", "/api?x=2%3Ba=1"],
   ] as const;
@@ -433,6 +434,7 @@ test("a deny pattern matches the parts of a query in any order", async () => {
     // The star takes `a=2`, because only `a=1` is left for the other part.
     ["/api?a=*&a=1", "/api?a=1&a=2"],
     ["/api?a=*&a=1*&a=12", "/api?a=12&a=13&a=2"],
+    ["/api?a=*&a=*", "/api?b=2&a=1&a=1"],
   ] as const;
   for (const [pattern, path] of swapped) {
     const urlPatterns = [`https://s.test${pattern}`];
