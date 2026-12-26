@@ -142,7 +142,9 @@ The pipeline reads leases only when `leasesEnabled` is `true`. Set `leases` to a
 
 A lease allows a covered call before the pipeline looks at ask rules, the mode, allow rules or the host callback. So the call runs even if the callback would deny it or `interactive` is `false`. Hooks, deny rules and the `read_only` limit still win. For anything a lease must never approve, use a deny rule or a hook that denies. A tool in `denyTools` is denied on the lease's hosts, in `bypass` mode too.
 
-When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval. If you call the pipeline yourself, pass `entries` and `sessionScope`, or each decision takes a count.
+The model can ask for several calls in one step, and the pipeline decides all of them before the first one runs. An earlier call may then raise a price, or a lease may end. So the pipeline decides each call that a lease allowed once more, right before it runs. If the lease no longer covers the call, your other rules and the mode decide. A step with such a call runs its calls one at a time.
+
+When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval or right before it runs. The daily limit is for calls the lease approved, not calls that ran, so a call still counts when you or another gate then refuses it. A lease that no longer covers the call gets its count back. If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count.
 
 When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
 
@@ -150,9 +152,9 @@ Set `onError` in `leases` to hear when the store, your `unitPrice` or your `chec
 
 A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change, and so is putting in any value, even one that JSON can't store. This refusal needs a signer with `hasKey()`: with any other signer, a changed lease is ignored.
 
-The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
+The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The pipeline calls `unitPrice` and `checkVerdicts` at both checks. The price can still change between the second check and the shop's own processing, so have a tool that buys send the price it expects, if the shop accepts one. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
 
-A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from the next call. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
+A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from then on. A call that the lease allowed but that hasn't started goes back to your other rules. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
 
 Give `fileLeaseStore()` an absolute path to a folder on a local disk, which only you can write to and the agent's tools cannot. Deleting that folder forgets the counts and the revocations.
 

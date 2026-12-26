@@ -321,7 +321,7 @@ const check = await verifyLease(lease, { signer });
 - **Hosts and methods are read in one place.** `parseHostPattern()`, `canonicalHost()` and `parseHttpMethod()` read them for signing, for checking and for the harness's rules. Use them if you match a lease yourself.
 - **Give each key an id of its own.** If you put new bytes under an old key id, every lease signed with the old bytes reads as changed.
 
-`verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, counts its daily operations and checks its revocation.
+`verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, and checks again right before each of them runs. It also counts the lease's daily operations and checks its revocation.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 

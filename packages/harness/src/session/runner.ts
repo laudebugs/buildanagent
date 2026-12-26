@@ -14,6 +14,7 @@ import {
   composeInterceptors,
   continueRun,
   DEFAULTS_HASH,
+  type GateDecision,
   type Interceptors,
   type Observer,
   type Recheck,
@@ -22,6 +23,7 @@ import {
   type RunResult,
   run,
   SDK_VERSION,
+  type ToolCallEvent,
   type ToolDefinition,
   type ToolResult,
 } from "@buildanagent/sdk";
@@ -607,11 +609,15 @@ function interceptorsOf<H>(
   };
 }
 
+type Ask = Extract<GateDecision, { decision: "ask" }>;
+type Confirm = NonNullable<Extract<GateDecision, { decision: "allow" }>["confirm"]>;
+
 /**
  * The pipeline's gate with the sticky allowances applied: a call the pipeline would ask about, and that a person's
- * earlier sticky `allow` covers, runs. A deny stays a deny, and the pipeline's own entry for the ask stays in the log
- * beside the entry that records the allowance. With approval cards, the call's card is built once more right before the
- * call runs, and a card that has changed asks a person after all.
+ * earlier sticky `allow` covers, runs. The pipeline may ask at once, or right before the call, when it decides a call
+ * that a lease covered again. A deny stays a deny, and the pipeline's own entry for the ask stays in the log beside the
+ * entry that records the allowance. With approval cards, the call's card is built once more right before the call runs,
+ * and a card that has changed asks a person after all.
  */
 function withStickyAllowances<H>(
   gate: NonNullable<ReturnType<NonNullable<Harness<H>["pipeline"]>["gate"]>>,
@@ -621,54 +627,75 @@ function withStickyAllowances<H>(
   recorder: EventRecorder,
   hostContext: H | undefined,
 ): Pick<Interceptors, "beforeToolCall"> {
+  const toolOf = (event: ToolCallEvent) => harness.registry.get(event.tool)?.canonicalName ?? event.tool;
+  const cardHashOf = (event: ToolCallEvent) =>
+    currentCardHash(harness, { tool: toolOf(event), input: event.input, hostContext });
+  /** Records the allowance that covers a call and gives the hash of the card it covers. Without one, `undefined`. */
+  const recordSticky = async (
+    event: ToolCallEvent,
+    policyVersion: string | undefined,
+  ): Promise<{ readonly cardHash: string | undefined } | undefined> => {
+    recorder.flush();
+    await writer.settled();
+    const { callId, input } = event;
+    let coveredHash: string | undefined;
+    const covered = await findSticky(
+      await session.path(),
+      {
+        tool: event.tool,
+        input,
+        policyVersion,
+        cardHash: async () => {
+          coveredHash = await cardHashOf(event);
+          return coveredHash;
+        },
+      },
+      harness.registry,
+    );
+    if (covered === undefined) return undefined;
+    await writer.write("harness", await stickyDecision({ callId, tool: toolOf(event), input }, covered, policyVersion));
+    return { cardHash: coveredHash };
+  };
+  /** The pipeline's `confirm`, whose ask gives way to a sticky allowance. */
+  const confirmUnlessSticky =
+    (event: ToolCallEvent, confirm: Confirm): Confirm =>
+    async () => {
+      const stop = await confirm();
+      if (stop?.decision !== "ask") return stop;
+      // The call is about to run, so the card that the allowance is matched with here is the current one.
+      return (await recordSticky(event, stop.policyVersion)) === undefined ? stop : undefined;
+    };
+  /** The answer to a call the pipeline asks about at once: its own ask, or an allow when an allowance covers it. */
+  const answerAsk = async (event: ToolCallEvent, decision: Ask): Promise<GateDecision> => {
+    const { reason, policyVersion } = decision;
+    const covered = await recordSticky(event, policyVersion);
+    if (covered === undefined) return decision;
+    const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
+    if (harness.approvalCard === undefined) return allow;
+    const ask = {
+      decision: "ask" as const,
+      ...(reason === undefined ? {} : { reason }),
+      ...(policyVersion === undefined ? {} : { policyVersion }),
+    };
+    return {
+      ...allow,
+      // An earlier call of the step may have changed the card since.
+      async confirm() {
+        try {
+          return (await cardHashOf(event)) === covered.cardHash ? undefined : ask;
+        } catch {
+          return ask; // Asking builds the card again, and denies a call whose card can't be built.
+        }
+      },
+    };
+  };
   return {
     async beforeToolCall(event) {
       // The pipeline's gate always has a `beforeToolCall`; a gate without one has nothing to ask.
       const decision = (await gate.beforeToolCall?.(event)) ?? { decision: "allow" as const };
-      if (decision.decision !== "ask") return decision;
-      recorder.flush();
-      await writer.settled();
-      const { input } = event;
-      const tool = harness.registry.get(event.tool)?.canonicalName ?? event.tool;
-      const cardHash = () => currentCardHash(harness, { tool, input, hostContext });
-      let coveredHash: string | undefined;
-      const covered = await findSticky(
-        await session.path(),
-        {
-          tool: event.tool,
-          input,
-          policyVersion: decision.policyVersion,
-          cardHash: async () => {
-            coveredHash = await cardHash();
-            return coveredHash;
-          },
-        },
-        harness.registry,
-      );
-      if (covered === undefined) return decision;
-      await writer.write(
-        "harness",
-        await stickyDecision({ callId: event.callId, tool, input }, covered, decision.policyVersion),
-      );
-      const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
-      if (harness.approvalCard === undefined) return allow;
-      const { reason, policyVersion } = decision;
-      const ask = {
-        decision: "ask" as const,
-        ...(reason === undefined ? {} : { reason }),
-        ...(policyVersion === undefined ? {} : { policyVersion }),
-      };
-      return {
-        ...allow,
-        // An earlier call of the step may have changed the card since.
-        async confirm() {
-          try {
-            return (await cardHash()) === coveredHash ? undefined : ask;
-          } catch {
-            return ask; // Asking builds the card again, and denies a call whose card can't be built.
-          }
-        },
-      };
+      if (decision.decision === "ask") return answerAsk(event, decision);
+      if (decision.decision === "deny" || decision.confirm === undefined) return decision;
+      return { ...decision, confirm: confirmUnlessSticky(event, decision.confirm) };
     },
   };
 }

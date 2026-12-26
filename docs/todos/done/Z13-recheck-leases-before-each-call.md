@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z13` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z1, Z2 |
 | ADRs | [0063](../../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) |
@@ -69,12 +69,12 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 
 ## Steps
 
-- [ ] Let `confirm` refuse in the SDK, with its tests.
-- [ ] Write the failing test first: two calls in one step, the first of which raises the price from $10 to $999 under a $50 cap.
-- [ ] Add the `confirm` to the gate, and carry the second decision to the run.
-- [ ] Give each count back whose lease no longer approves, and reuse the first decision's call key.
-- [ ] Cover the sticky allowance and `blockingApprovals()`.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Let `confirm` refuse in the SDK, with its tests.
+- [x] Write the failing test first: two calls in one step, the first of which raises the price from $10 to $999 under a $50 cap.
+- [x] Add the `confirm` to the gate, and carry the second decision to the run.
+- [x] Give each count back whose lease no longer approves, and reuse the first decision's call key.
+- [x] Cover the sticky allowance and `blockingApprovals()`.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -98,10 +98,10 @@ Stop a call from running under a lease that no longer covers it. The harness dec
 
 ## Acceptance criteria
 
-- [ ] The $999 purchase from the goal doesn't run, and the test fails without the change.
-- [ ] Every row above has a test that runs a real turn, with a scripted model and no network.
-- [ ] The price function and `checkVerdicts` each run twice for a covered call, and the count is taken once.
-- [ ] No sentence in the docs says or implies that a lease is checked only once.
+- [x] The $999 purchase from the goal doesn't run, and the test fails without the change.
+- [x] Every row above has a test that runs a real turn, with a scripted model and no network.
+- [x] The price function and `checkVerdicts` each run twice for a covered call, and the count is taken once.
+- [x] No sentence in the docs says or implies that a lease is checked only once.
 
 ## Tests
 
@@ -136,12 +136,51 @@ Names that neither a question nor a source above covers are proposals.
 
 A small gap remains: the price can change between the second check and the shop's own processing. Document that a buying tool should send the shop the price it expects, where the shop accepts one.
 
+## Implementation Record
+
+A lease is now checked twice for each call it covers: when the step is decided, and right before the call runs. The $999 purchase from the goal no longer runs.
+
+**Owner decisions, 2026-12-26:**
+
+1. A lease is checked again right before each call it covers.
+2. When it no longer covers the call, the remaining rules and the mode decide.
+3. `confirm` may also refuse a call, and the agent reads the reason. This changes `Z2`'s decision 56.
+4. The second check never takes a second count, even when the session isn't known. This changes `Z1`'s decision 38 for the second check only.
+5. In a joined gate, every `confirm` runs even when an earlier one has asked, and a refusal beats an ask. This changes `Z2`'s decision 57 where a later `confirm` refuses. Of several asks, a person still sees the first.
+6. A lease keeps its count when another gate or a person then refuses the call. The daily limit is for calls the lease approved, not calls that ran.
+7. A lease gets its count back when a hook or a deny rule refuses at the second check, and when the decision can't be written to the log.
+8. The public type is named `ConfirmDecision`.
+
+**What was built:**
+
+- `gate()` returns a `confirm` with each allow that a lease gave. It decides the call again with the whole pipeline and writes a second `permission_decision` entry.
+- The second decision counts under the first one's key, and the first one's counts are then given back. A lease that still covers the call keeps one count.
+- When the second decision asks, a sticky allowance is looked for, and its card is built and compared at that moment.
+- The SDK exports `ConfirmDecision`, the type of what `confirm` returns. Code that reads what a `confirm` returned must now handle a deny, so the changeset names a breaking change.
+- As with the gates themselves, the first refusal ends the check, so a `confirm` after it doesn't run. A `confirm` that throws denies the call.
+
+**Found in review and fixed:**
+
+- A decision that couldn't be written to the log kept its count, although the call was refused.
+- `onError` could miss a count that wasn't given back, or hear twice of one failure. Each decision now has one reporter.
+
+**Tests:** each row of the table has a test in `leases-and-approvals.test.ts`. The row about a direct user of `gate()` runs through the SDK's `run()`, and the others through a session turn. Removing the second check or the give-back makes these tests fail.
+
+**Limits:**
+
+- The price can change between the second check and the shop's own processing. The docs say to send the shop the price that the tool expects.
+- A gate that wraps `pipeline.gate()` and drops its `confirm` loses the second check. The TSDoc and the README say so.
+- A call that a person approved under `blockingApprovals()` isn't decided again.
+- The app's permission hooks and `webAccess` functions also run twice for a covered call. A custom lease store gets two reservations and one give-back for each covered call with a daily limit.
+
+**Process:** the todo reached `main` after the work had started, so the claim is not the branch's first commit.
+
 ## Definition of done
 
 - [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z13`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z13`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z13`) in the last work commit and added an **Implementation Record**
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
