@@ -183,7 +183,7 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 - `createApprovals()` got a `lockoutOwners` that isn't an array, an id in it that isn't a non-empty string, a `maxConsecutiveDenials` set without owners, or a limit that isn't a whole number of at least 1.
 - `createHarness()` got a `signer` that uses Ed25519. Approvals need a secret key.
 
-**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. Pass `createHarness()` a signer with a secret key, such as `hmacSigner()`, and keep the Ed25519 one for leases. See [permissions](../../harness/permissions.md).
+**Fix.** Narrow the allow rule, or leave the host callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path to your own folder, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. Pass `createHarness()` a signer with a secret key, such as `hmacSigner()`. See [permissions](../../harness/permissions.md).
 
 ## `invalid_lock_options`
 
