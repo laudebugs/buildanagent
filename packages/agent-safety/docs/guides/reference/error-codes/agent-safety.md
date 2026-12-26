@@ -33,17 +33,24 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 **What happened.** A signer or key store refused its keys.
 
-**Why.** A key id is not 1 to 64 letters, digits, `.`, `_`, `:` or `-` starting with a letter or digit, or a key is shorter than 32 bytes. `keys` is empty, or `current` names a key that `keys` lacks. A stored key file is not valid JSON, has no string `current`, or holds a key that is not unpadded base64url.
+**Why.** The message says what is wrong and never holds a key's bytes. These are the causes:
 
-**Fix.** Generate each key from at least 32 random bytes, give it a short plain id, and set `current` to one of the ids. Read the message, which names the key.
+- A key id is not 1 to 64 letters, digits, `.`, `_`, `:` or `-` starting with a letter or digit.
+- A secret key is shorter than 32 bytes, or the ring holds no key.
+- `current` names a key that the ring lacks.
+- A stored key file is not valid JSON, has no string `current`, or holds a key that is not unpadded base64url.
+- An Ed25519 public key is not 32 bytes, is not a point on the curve, or is so weak that anyone can sign for it.
+- An Ed25519 private key is not in PKCS#8 form, or belongs to another public key.
+
+**Fix.** Generate each secret key from at least 32 random bytes, give it a short plain id, and set `current` to one of the ids. Export an Ed25519 private key as `pkcs8` and its public key as `raw`.
 
 ## `invalid_pending`
 
 **What happened.** A pending request could not be signed.
 
-**Why.** A field of the request is blank or malformed: `id`, `callId` or `tool` is not a non-empty, well-formed string, `kind` is neither `approval` nor `clarification`, or an optional field such as `policyVersion` is set to a blank. A signer also throws it when asked to sign something that is not bytes.
+**Why.** A field of the request is blank or malformed: `id`, `callId` or `tool` is not a non-empty, well-formed string, `kind` is neither `approval` nor `clarification`, or an optional field such as `policyVersion` is set to a blank. A signer also throws it when asked to sign something that is not bytes. `signPending()` and `signedToolApproval()` throw it for an Ed25519 signer.
 
-**Fix.** Give each field the value its type needs. The message names the field.
+**Fix.** Give each field the value its type needs. The message names the field. Sign with a signer that holds a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
 
 ## `invalid_card`
 
@@ -98,6 +105,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - A state read is not an array of `{ source, key, value }`, or one has a blank or malformed source or key, or two repeat a source and key.
 - `expiresInMs` is under 1 or not finite, or `now()` plus `expiresInMs` is not a valid time.
 - The plan's id from `generateId` is blank or malformed.
+- `signPlan()` or `runPlan()` got an Ed25519 signer. Approvals need a secret key.
 - A plan ledger's step index is not a whole number from 0 to 2147483647.
 - `runPlan()` got a different number of steps than the plan signs, or a step that differs in id, tool, class or business key.
 - A step's business key starts with `buildanagent.plan-compensation:`, which compensations use.

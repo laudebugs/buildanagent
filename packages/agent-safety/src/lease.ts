@@ -8,7 +8,7 @@
  */
 import { SafetyError } from "./errors.js";
 import { canonicalJson } from "./hash.js";
-import type { ApprovalSigner } from "./signer.js";
+import type { ApprovalSigner, SignatureVerifier } from "./signer.js";
 import { parseHostPattern, parseHttpMethod } from "./web-scope.js";
 
 /**
@@ -74,8 +74,8 @@ export interface SignLeaseOptions {
 
 /** The options of `verifyLease()`. */
 export interface VerifyLeaseOptions {
-  /** A signer that holds the key the lease names. */
-  readonly signer: ApprovalSigner;
+  /** What holds the key the lease names: a signer, or `ed25519Verifier()`'s check-only half, which is enough here. */
+  readonly signer: SignatureVerifier;
   /** Returns the current time. Defaults to `new Date()`. */
   readonly now?: () => Date;
 }

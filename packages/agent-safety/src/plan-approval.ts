@@ -12,7 +12,7 @@
 import { constantTimeEqual } from "./bytes.js";
 import { SafetyError } from "./errors.js";
 import { canonicalInputHash, canonicalJson, canonicalTextHash } from "./hash.js";
-import type { ApprovalSigner } from "./signer.js";
+import { type ApprovalSigner, isEd25519 } from "./signer.js";
 
 /**
  * How a step behaves if the plan fails. `compensable`: a later step's failure can undo it. `pivot`: the point of no
@@ -131,7 +131,7 @@ export interface PlanLedger {
 
 /** The options of `verifyPlanBeforeStep()`. */
 export interface VerifyPlanStepOptions {
-  /** A signer that holds the key the approval names. */
+  /** A signer that holds the key the approval names. An Ed25519 one makes every check answer `"tampered"`. */
   readonly signer: ApprovalSigner;
   /** Where each step's claim is recorded, so no step passes twice and none passes before the steps ahead of it. */
   readonly ledger: PlanLedger;
@@ -147,8 +147,8 @@ export interface VerifyPlanStepOptions {
 /**
  * What `verifyPlanBeforeStep()` found. `ok`: run the step. `stale_approval`: a value the plan was computed from has
  * changed. `expired`: the approval has lapsed. `tampered`: the record is malformed, its signature fails or names an
- * unknown key, or the step's tool or input differs from the signed one. `step_not_in_plan`: no signed step has the
- * id. `replayed`: the step already passed once. `out_of_order`: a step ahead of it hasn't passed yet.
+ * unknown key, the signer uses Ed25519 or throws, or the step's tool or input differs from the signed one.
+ * `step_not_in_plan`: no signed step has the id. `replayed`: the step already passed once. `out_of_order`: a step ahead of it hasn't passed yet.
  */
 export type PlanStepCheck =
   | "ok"
@@ -328,6 +328,14 @@ function expiryOf(now: Date, expiresInMs: unknown): string {
   return at.toISOString();
 }
 
+/** Throws `invalid_plan` for a signer that uses Ed25519. `runPlan()` shares it. Not exported from the package. */
+export function refuseEd25519ForPlans(signer: ApprovalSigner): void {
+  if (!isEd25519(signer)) return;
+  throw invalidPlan(
+    "a plan can't be signed or checked with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
+  );
+}
+
 /**
  * Signs a plan approval. Call it once the person has approved the plan's card, with the steps and state you built
  * the card from and kept on your server, never with fields the client sends back. It checks the steps with
@@ -335,14 +343,15 @@ function expiryOf(now: Date, expiresInMs: unknown): string {
  * the signer's current key, and returns the record to store. The inputs and state values themselves aren't stored.
  *
  * Throws a `SafetyError`, code `invalid_plan`, for a blank or malformed field, steps out of order, a read listed
- * twice or an `expiresInMs` that isn't a finite number of at least 1, and code `invalid_input` for an input or state value with no
- * canonical JSON form.
+ * twice, an `expiresInMs` that isn't a finite number of at least 1, or an Ed25519 signer, and code `invalid_input` for
+ * an input or state value with no canonical JSON form.
  */
 export async function signPlan(
   fields: PlanFields,
   signer: ApprovalSigner,
   options: SignPlanOptions = {},
 ): Promise<PlanApproval> {
+  refuseEd25519ForPlans(signer);
   const planId = (options.generateId ?? (() => crypto.randomUUID()))();
   if (!isText(planId)) throw invalidPlan("a plan's id must be a non-empty, well-formed string");
   const { steps, state, expiresInMs } = isRecord(fields) ? fields : ({} as Record<string, unknown>);
@@ -446,6 +455,8 @@ async function checkFreshness(approval: PlanApproval, options: VerifyPlanStepOpt
 
 async function signatureHolds(signer: ApprovalSigner, record: PlanApproval): Promise<boolean> {
   try {
+    // Inside the try, so a missing signer or an unreadable mark refuses the step too.
+    if (isEd25519(signer)) return false;
     return (await signer.verify(record.keyId, planPayload(record), record.signature)) === true;
   } catch {
     return false;
@@ -481,8 +492,9 @@ export async function checkedPlanApproval(
  * `"stale_approval"` or `"expired"` before the ledger can answer `"replayed"`. Track which steps ran yourself, run the
  * next step only after the last one succeeded, and never compensate once the pivot has run.
  *
- * It returns the first failure it finds. It never throws for a bad record or call, and a signer that throws counts as
- * `"tampered"`. It rejects only when `readState` or the ledger rejects, and then the step must not run either.
+ * It returns the first failure it finds. It never throws for a bad record or call. An Ed25519 signer, or one that
+ * throws, counts as `"tampered"`. It rejects only when `readState` or the ledger rejects, and then the step must not
+ * run either.
  */
 export async function verifyPlanBeforeStep(
   approval: unknown,

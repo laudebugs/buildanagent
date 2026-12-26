@@ -45,6 +45,14 @@ export function fromBase64Url(text: string): Uint8Array | undefined {
 }
 
 /**
+ * A copy of the view's own bytes. `new Uint8Array(view)` would read a DataView as empty and convert a wider typed array
+ * element by element, so two different payloads could share a signature.
+ */
+export function copyBytes(view: ArrayBufferView): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+}
+
+/**
  * True when two byte strings are equal. It compares every byte, whatever the first difference, so the time it takes
  * reveals only the lengths, which are public for a MAC.
  */

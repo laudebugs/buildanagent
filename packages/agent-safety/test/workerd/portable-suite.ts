@@ -8,6 +8,7 @@ import "../ai-effects.test.js";
 import "../card-fidelity.test.js";
 import "../card-hygiene.test.js";
 import "../cost-guard.test.js";
+import "../ed25519-signer.test.js";
 import "../effects.test.js";
 import "../examples.test.js";
 import "../gateway-token.test.js";
