@@ -26,7 +26,7 @@ test("a pipeline that holds only public keys approves a lease signed elsewhere, 
 
 test("a lease signed with the old secret key is ignored after the switch", async () => {
   const older = await leaseOf({ scope: { denyTools: ["place_order"] } });
-  const config = { ...leasing([older], { signer: await ed25519Verifier(PUBLIC_KEYS) }) };
+  const config = leasing([older], { signer: await ed25519Verifier(PUBLIC_KEYS) });
   assert.equal(await outcome(config, buy()), ASKED);
   assert.equal(await outcome(config, buy({}, "place_order")), ASKED);
 });

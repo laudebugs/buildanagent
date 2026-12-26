@@ -151,7 +151,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface RunPlanOptions`: The options of `runPlan()`.
 - `class SafetyError`: Thrown for a mistake in how the safety package is called, and, as its subclass `BudgetExceeded`, for a model call refused under a USD cap.
 - `type SafetyErrorCode`: Why a `SafetyError` was thrown.
-- `type SignatureVerifier`: Checks signatures and can't make one.
+- `interface SignatureVerifier`: The part of a signer that checks signatures.
 - `interface SignedCapabilityLease`: A lease with its signature.
 - `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
 - `signerFromKeyStore()`: Loads the ring from `store` and returns `hmacSigner()` over it.

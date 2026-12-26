@@ -23,7 +23,6 @@ export {
   type Ed25519KeyRing,
   ed25519Signer,
   ed25519Verifier,
-  type SignatureVerifier,
 } from "./ed25519-signer.js";
 export { type EffectScope, effectKey } from "./effect-key.js";
 export { type EffectClaim, type EffectRecord, type EffectStore, memoryEffectStore } from "./effect-store.js";
@@ -131,5 +130,6 @@ export {
   type HmacSignerOptions,
   hmacSigner,
   MIN_KEY_BYTES,
+  type SignatureVerifier,
 } from "./signer.js";
 export { canonicalHost, type HostPattern, parseHostPattern, parseHttpMethod } from "./web-scope.js";

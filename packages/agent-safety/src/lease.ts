@@ -6,10 +6,9 @@
  * This file says whether a lease is authentic and unexpired. What a lease covers is decided where calls are decided,
  * in the harness's permission pipeline.
  */
-import type { SignatureVerifier } from "./ed25519-signer.js";
 import { SafetyError } from "./errors.js";
 import { canonicalJson } from "./hash.js";
-import type { ApprovalSigner } from "./signer.js";
+import type { ApprovalSigner, SignatureVerifier } from "./signer.js";
 import { parseHostPattern, parseHttpMethod } from "./web-scope.js";
 
 /**

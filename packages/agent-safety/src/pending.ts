@@ -101,10 +101,10 @@ export interface PendingCall {
  * Why `verifyResolution()` refused. `malformed`: the stored request isn't a well-formed pending request.
  * `unknown_request`: the resolution names another request. `signature_invalid`: the signature is wrong, its key id
  * isn't in the ring, or the signer uses Ed25519, which approvals refuse. `call_mismatch`: the call id or tool differs
- * from the call about to run. `input_changed`: the input differs from the one that was signed. `app_mismatch`: the request is bound to app data, and the host passed
- * none or other data. `card_mismatch`: the request is bound to an approval card and the host passed none or one that
- * differs, or the host passed a card and the request is bound to none. `resolution_mismatch`: the resolution doesn't
- * fit the request's kind.
+ * from the call about to run. `input_changed`: the input differs from the one that was signed. `app_mismatch`: the
+ * request is bound to app data, and the host passed none or other data. `card_mismatch`: the request is bound to an
+ * approval card and the host passed none or one that differs, or the host passed a card and the request is bound to
+ * none. `resolution_mismatch`: the resolution doesn't fit the request's kind.
  */
 export type RejectionCause =
   | "malformed"

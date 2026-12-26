@@ -1,7 +1,7 @@
 // Runs the examples in examples/: the quick start's refund tool, the signed approval check, the outcome tool, the refund
-// that a regenerated turn can't repeat, the key pair for leases, the refund plan a person signs once, the run that stops at its USD cap, and the
-// call on the user's own key under a cap. The model is a MockLanguageModelV4 or a stub transport and the payment API a
-// stub, so nothing leaves the process.
+// that a regenerated turn can't repeat, the key pair for leases, the refund plan a person signs once, the run that stops
+// at its USD cap, and the call on the user's own key under a cap. The model is a MockLanguageModelV4 or a stub transport
+// and the payment API a stub, so nothing leaves the process.
 import assert from "node:assert/strict";
 import {
   ed25519Signer,

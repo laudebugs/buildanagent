@@ -1,29 +1,37 @@
 /**
  * The approval signers. Every signature names the key that made it, so a verifier can hold a ring of keys and rotate
  * the current one without stranding stored pauses (D5, ADR 0005). The signers here are HMAC-SHA-256 through Web Crypto;
- * the Ed25519 one is in ed25519-signer.ts. A key's bytes stay inside a non-extractable `CryptoKey` once imported: no signer exposes, logs or serializes a key.
+ * the Ed25519 one is in ed25519-signer.ts. A key's bytes stay inside a non-extractable `CryptoKey` once imported: no
+ * signer exposes, logs or serializes a key.
  * Web Crypto is the bare `crypto` global, as in hash.ts, so the file type-checks against the Workers types too.
  */
 import { constantTimeEqual, copyBytes, fromBase64Url, toBase64Url } from "./bytes.js";
 import { SafetyError } from "./errors.js";
 
 /**
+ * The part of a signer that checks signatures. Code that takes one can't sign through it, so it accepts a whole signer
+ * or an object that holds public keys alone, such as the one `ed25519Verifier()` in `@buildanagent/agent-safety` makes.
+ */
+export interface SignatureVerifier {
+  /** True only when `signature` is the signature of `payload` under the key named `keyId`. */
+  verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
+  /**
+   * True when it holds the key named `keyId`, so a caller can tell a wrong signature from one made with a key that has
+   * left the ring. It is optional: without it, nobody can tell the two apart.
+   */
+  hasKey?(keyId: string): boolean;
+}
+
+/**
  * Signs and verifies the payload of a pending request. `keyId` names the key `sign()` uses now; `verify()` accepts a
  * signature from any key the signer holds. `verify()` resolves to `false` for an unknown key id or a malformed or
  * wrong signature, and never throws for bad input.
  */
-export interface ApprovalSigner {
+export interface ApprovalSigner extends SignatureVerifier {
   /** The id of the key that `sign()` uses. */
   readonly keyId: string;
   /** Signs `payload` with the current key. */
   sign(payload: Uint8Array): Promise<string>;
-  /** True only when `signature` is the signature of `payload` under the key named `keyId`. */
-  verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
-  /**
-   * True when the signer holds the key named `keyId`, so a caller can tell a wrong signature from one made with a key
-   * that has left the ring. It is optional: a signer without it can't tell the two apart.
-   */
-  hasKey?(keyId: string): boolean;
   /**
    * The signature algorithm, by its Web Crypto name. Approvals refuse a signer marked `"Ed25519"`, as
    * `ed25519Signer()` in `@buildanagent/agent-safety` marks its own, because approvals need a secret key: anyone with a

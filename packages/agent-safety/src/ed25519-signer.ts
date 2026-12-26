@@ -7,13 +7,7 @@
 import { copyBytes, fromBase64Url, toBase64Url } from "./bytes.js";
 import { isCurvePoint } from "./ed25519-point.js";
 import { SafetyError } from "./errors.js";
-import { type ApprovalSigner, checkKeyId, ED25519, hex, invalidRing } from "./signer.js";
-
-/**
- * Checks signatures and can't make one. Every `ApprovalSigner` is one too, so a setting of this type takes a signer
- * or, from `ed25519Verifier()`, an object that holds public keys alone.
- */
-export type SignatureVerifier = Pick<ApprovalSigner, "verify" | "hasKey">;
+import { type ApprovalSigner, checkKeyId, ED25519, hex, invalidRing, type SignatureVerifier } from "./signer.js";
 
 /** The keys of `ed25519Signer()`: one private key that signs, and every public key it may verify with. */
 export interface Ed25519KeyRing {
@@ -26,6 +20,7 @@ export interface Ed25519KeyRing {
 }
 
 const PUBLIC_KEY_BYTES = 32;
+const RAW_PRIVATE_KEY_BYTES = 32;
 const SIGNATURE_BYTES = 64;
 // Signed and checked once when a signer is made. No signed record starts with this text.
 const PAIR_CHECK = new TextEncoder().encode("buildanagent.key-pair-check.v1");
@@ -89,7 +84,7 @@ async function importPublicKeys(publicKeys: unknown): Promise<ReadonlyMap<string
 
 /** Copies the private key, so a later change to the caller's array has no effect. */
 function copyPrivateKey(privateKey: unknown): Uint8Array<ArrayBuffer> {
-  if (!(privateKey instanceof Uint8Array) || privateKey.length <= PUBLIC_KEY_BYTES) {
+  if (!(privateKey instanceof Uint8Array) || privateKey.length <= RAW_PRIVATE_KEY_BYTES) {
     throw invalidRing("the private key must be a Uint8Array in PKCS#8 form, not the key's 32 raw bytes");
   }
   return copyBytes(privateKey);

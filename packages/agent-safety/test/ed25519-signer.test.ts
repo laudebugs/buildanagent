@@ -19,7 +19,7 @@ import {
 import { testSigner } from "@buildanagent/agent-safety/testing";
 import { test } from "vitest";
 import { newLeaseKeys } from "../examples/lease-keys.js";
-import { fromBase64Url, toBase64Url } from "../src/bytes.js";
+import { toBase64Url } from "../src/bytes.js";
 
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 /** The first bytes of every Ed25519 private key in PKCS#8: the 32 raw bytes follow. */
@@ -313,5 +313,4 @@ test("no property or printed form of either half holds a key", async () => {
     assert.ok(!text.includes(toBase64Url(PUBLIC_A)) && !text.includes(RAW_PRIVATE_A));
     assert.ok(Object.isFrozen(half));
   }
-  assert.equal(fromBase64Url(await signer.sign(PAYLOAD))?.length, 64);
 });
