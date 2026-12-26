@@ -112,10 +112,13 @@ export function commandPlaces() {
 /**
  * The client's output, which takes one message at a time. Its connection already waits for each message, but a refusal
  * for a full queue is written beside the connection, so it takes its turn here.
+ *
+ * The next message goes out in the same step in which the last one is taken. After the input has ended, the transport
+ * closes the connection as soon as it finds nothing being written, so any wait in between could lose what still waits.
  */
 export function clientOutput(send: Deliver) {
-  /** The message the client is still taking, and those behind it. */
-  let writing: Promise<void> | undefined;
+  const waiting: { readonly message: ServerMessage; readonly onTaken: () => void }[] = [];
+  let writing = false;
   let open = true;
 
   /** Sends one message. A client's own failure to take it is not the server's, so it counts as taken. */
@@ -128,23 +131,45 @@ export function clientOutput(send: Deliver) {
     }
   }
 
+  /** Sends what waits, in order. It loops over messages taken at once, so many of them never deepen the stack. */
+  function writeWaiting(): void {
+    writing = true;
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      const { message, onTaken } = next;
+      const sent = sendOne(message);
+      if (sent !== undefined) {
+        const goOn = () => {
+          onTaken();
+          writeWaiting();
+        };
+        void Promise.resolve(sent).then(goOn, goOn);
+        return;
+      }
+      onTaken();
+    }
+    writing = false;
+  }
+
   return {
     /** Sends the message, and calls `onTaken` once the client has taken it. The promise says when it has. */
     write(message: ServerMessage, onTaken?: () => void): Promise<void> | undefined {
-      const sent = writing === undefined ? sendOne(message) : writing.then(() => sendOne(message));
-      if (sent === undefined) {
-        onTaken?.();
-        return undefined;
-      }
-      const taken = () => {
-        if (writing === written) writing = undefined;
-        onTaken?.();
-      };
-      const written: Promise<void> = Promise.resolve(sent).then(taken, taken);
-      writing = written;
-      return written;
+      let taken = false;
+      let resolve = () => {};
+      waiting.push({
+        message,
+        onTaken: () => {
+          taken = true;
+          onTaken?.();
+          resolve();
+        },
+      });
+      if (!writing) writeWaiting();
+      if (taken) return undefined;
+      return new Promise<void>((settle) => {
+        resolve = settle;
+      });
     },
-    /** Sends nothing more. */
+    /** Sends nothing more. What waits counts as taken. */
     close(): void {
       open = false;
     },

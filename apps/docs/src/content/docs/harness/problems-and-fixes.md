@@ -113,11 +113,11 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 ### `createApprovals()` throws `invalid_permission_config`
 
-**You see.** `createApprovals()` throws a `HarnessError` with the code [`invalid_permission_config`](/reference/error-codes/harness/#invalid_permission_config). The message reads `every id in lockoutOwners must be a non-empty string`, or starts with `maxConsecutiveDenials does nothing without lockoutOwners`.
+**You see.** `createApprovals()` throws a `HarnessError` with the code [`invalid_permission_config`](/reference/error-codes/harness/#invalid_permission_config). The message is one of three: `every id in lockoutOwners must be a non-empty string`, or one that starts with `maxConsecutiveDenials does nothing without lockoutOwners` or with `maxConsecutiveDenials must be a whole number of at least 1`.
 
-**Cause.** An owner's id is empty, often because the setting that holds it is missing. Or the app sets how many denials lock a tool but names nobody who may unlock it.
+**Cause.** An owner's id is empty or not a string, often because the setting that holds it is missing. Or the app sets how many denials lock a tool but names nobody who may unlock it. Or that number is not a whole number of at least 1.
 
-**Fix.** Pass the id of at least one real owner in `lockoutOwners`. If you want no lockout, remove both options.
+**Fix.** Pass the id of at least one real owner in `lockoutOwners`. Give `maxConsecutiveDenials` a whole number of at least 1. If you want no lockout, remove both options.
 
 ### Answering an approval throws `approval_unavailable`
 

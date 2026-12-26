@@ -172,9 +172,9 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 **What happened.** The permission setup was refused before any call.
 
-**Why.** An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. The error is a `PermissionConfigError`. A quorum whose number of approvers is not a whole number of at least 1 throws this code too.
+**Why.** An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool. The error is a `PermissionConfigError`. A quorum whose number of approvers is not a whole number of at least 1 throws this code too. `createApprovals()` also throws it for three lockout settings: an id in `lockoutOwners` that isn't a non-empty string, a `maxConsecutiveDenials` set without owners, and a limit that isn't a whole number of at least 1.
 
-**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Give a quorum a whole number of approvers. See [permissions](../../harness/permissions.md).
+**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Give a quorum a whole number of approvers. Pass real owner ids in `lockoutOwners`, or remove both lockout options for no lockout. See [permissions](../../harness/permissions.md).
 
 ## `invalid_lock_options`
 
