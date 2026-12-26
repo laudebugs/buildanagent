@@ -16,7 +16,8 @@ export interface HostPattern {
 
 // The characters that would make the text more than a host and a port, and a `*` that isn't the leading `*.`.
 const NOT_IN_HOST = /[\s*/\\?#@]/;
-const PORT = /:(\d{1,5})$/;
+const PORT = /:(\d+)$/;
+const MOST_PORT_DIGITS = 5;
 const IP_ADDRESS = /^(?:\[.*\]|\d+\.\d+\.\d+\.\d+)$/;
 const METHOD = /^[A-Za-z][A-Za-z-]*$/;
 
@@ -41,7 +42,7 @@ export function canonicalHost(hostname: string): string | undefined {
 
 /**
  * Reads a host pattern: a host with an optional leading `*.` and an optional port. `undefined` for anything else, such
- * as a scheme, a path, a port that doesn't exist or a `*.` before an IP address, because no call could match it.
+ * as a scheme, a path, a port that doesn't exist or has more than five digits, or a `*.` before an IP address.
  */
 export function parseHostPattern(text: unknown): HostPattern | undefined {
   if (typeof text !== "string") return undefined;
@@ -50,6 +51,8 @@ export function parseHostPattern(text: unknown): HostPattern | undefined {
   // The URL parser reads the text whole first, because it alone knows which ports exist.
   if (named === "" || NOT_IN_HOST.test(named) || hostOf(named) === undefined) return undefined;
   const port = PORT.exec(named)?.[1];
+  // A port padded with zeros is more likely a slip than a port, so it is refused and not read as another one.
+  if (port !== undefined && port.length > MOST_PORT_DIGITS) return undefined;
   const host = canonicalHost(named.replace(PORT, ""));
   // An address has no subdomains, so a wildcard over one is a mistake.
   if (host === undefined || (withSubdomains && IP_ADDRESS.test(host))) return undefined;

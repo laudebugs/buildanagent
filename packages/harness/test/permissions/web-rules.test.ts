@@ -512,6 +512,29 @@ test("the limit counts the characters that the host's function returned", async 
   assert.equal(await denyRule({ urlPatterns }, visit(`${ZARA}#${"a".repeat(LONGEST)}`)), DENIED);
 });
 
+test("an address is decoded and split once, however many patterns and rules it is compared with", async () => {
+  const url = `https://s.test/${"中".repeat(5000)}?${"q=%78&".repeat(1000)}`;
+  /** How often a decision works through a text as long as the address, for so many patterns in each kind of rule. */
+  const passesFor = async (patterns: number) => {
+    const urlPatterns = Array.from({ length: patterns }, (_, n) => `https://s.test/*?z${n}=1&y=2`);
+    const rules = [
+      { tool: "browser", urlPatterns },
+      { tool: "*", urlPatterns },
+    ];
+    const spies = (["replace", "split", "toUpperCase"] as const).map((name) => vi.spyOn(String.prototype, name));
+    try {
+      assert.equal(await outcome({ deny: rules, ask: rules, allow: rules }, visit(url)), ASKED);
+      const texts = spies.flatMap((spy) => spy.mock.contexts.map(String));
+      return texts.filter((text) => text.length > 4000).length;
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  };
+  const forOne = await passesFor(1);
+  assert.ok(forOne > 0);
+  assert.equal(await passesFor(20), forOne);
+});
+
 test("an address over the limit is not searched, so its length adds no steps", async () => {
   const urlPatterns = [`https://www.zara.com/cart?${Array.from({ length: 200 }, (_, n) => `q=*x${n}y*`).join("&")}`];
   const stepsFor = async (parts: number) => {
@@ -675,6 +698,8 @@ test("a host, method or partition that is not one is a configuration error", () 
     { hosts: [""] },
     { methods: ["GET POST"] },
     { hosts: ["s.test:99999"] },
+    { hosts: ["s.test:008443"] },
+    { urlPatterns: ["https://s.test:008443/*"] },
     { hosts: [] },
     { urlPatterns: [] },
     { methods: [] },

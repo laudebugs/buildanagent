@@ -170,14 +170,15 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 ## `invalid_permission_config`
 
-**What happened.** The permission setup was refused before any call.
+**What happened.** The permission setup was refused before any call, or a call to the lease store failed because its folder can't be used.
 
-**Why.** The first four causes throw a `PermissionConfigError`:
+**Why.** All but the last of these causes give a `PermissionConfigError`. The first three are refused before any call:
 
 - An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool.
 - A rule's `hosts`, `urlPatterns`, `methods` or `partition` holds a value that is not one, such as a host with a scheme, or an empty list.
-- `fileLeaseStore()` got a relative path, or its folder belongs to another user or can be written by other users. Root may own it.
-- A record in the lease store's folder is damaged, so the lease's count is unknown.
+- `fileLeaseStore()` got a relative path.
+- The lease store's folder belongs to another user, root excepted, or other users can write to it. Every call to the store then rejects. The pipeline doesn't throw: it ignores the leases, their `denyTools` included, and the remaining rules and the mode decide.
+- A record in that folder is damaged, so a lease's count is unknown. The calls to the store that need the count reject, and the pipeline ignores the lease in the same way.
 - A quorum's number of approvers is not a whole number of at least 1.
 
 **Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. See [permissions](../../harness/permissions.md).

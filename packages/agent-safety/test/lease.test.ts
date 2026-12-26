@@ -321,7 +321,16 @@ test("signing refuses a wildcard tool, and a host wildcard anywhere but a leadin
 test("a host or a method that no call can ever have is refused, and a stored lease that holds one is malformed", async () => {
   const lease = unsignedOf(await sign());
   const scopes = [
-    ...["s.test:99999", "s.test:https", "*.10.0.0.1", "*.[::1]", "s .test", "%"].map((host) => ({
+    ...[
+      "s.test:99999",
+      "s.test:008443",
+      "*.s.test:000080",
+      "s.test:https",
+      "*.10.0.0.1",
+      "*.[::1]",
+      "s .test",
+      "%",
+    ].map((host) => ({
       allowedHosts: [host],
     })),
     ...["PO ST", "", "GET/1", "unlimited", "Unlimited"].map((method) => ({ allowedMethods: [method] })),

@@ -173,7 +173,11 @@ export interface LeaseStore {
   /**
    * Takes back what `reserveOperation()` counted for this operation's `decisionId`. A call that another decision
    * counted too stays counted. It must be atomic, and undoing an operation twice, or one never counted, changes
-   * nothing. The pipeline calls it only when one lease counted a call and another then did not approve it.
+   * nothing.
+   *
+   * The pipeline calls it when a lease has counted a call, or may have, and the lease then doesn't approve it after all.
+   * That happens when another lease refuses the call, when a lease is revoked or expires after the count, and when the
+   * store fails while it counts or is asked again. One lease alone is enough for the last two.
    */
   undoReservation(operation: LeaseOperation): Promise<void>;
   /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */

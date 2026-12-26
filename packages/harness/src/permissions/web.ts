@@ -22,11 +22,14 @@ export interface WebUrl {
   readonly host: string;
   /** The port as written in the URL, or `undefined` when it is the scheme's default. */
   readonly port: number | undefined;
-  readonly path: string;
-  /** The query with its `?`, or the empty string. */
-  readonly query: string;
-  /** Longer than `MAX_ADDRESS_LENGTH`. Its path and query are then empty here, because nothing compares them. */
+  /** Longer than `MAX_ADDRESS_LENGTH`. Nothing then compares its path and query, so the fields below hold neither. */
   readonly isTooLong: boolean;
+  /** The path and query as an allow pattern compares them. */
+  readonly written: string;
+  /** Whether servers agree on what the path means. */
+  readonly hasOneReading: () => boolean;
+  /** The address as each of `SERVERS` reads it, in that order, which a restriction compares. */
+  readonly readings: readonly AddressReading[];
 }
 
 /** The web access of one call. An `undefined` value was not given or could not be read. */
@@ -63,20 +66,34 @@ const decodeUnreserved = (text: string): string =>
     return /[A-Za-z0-9._~-]/.test(char) ? char : encoded.toUpperCase();
   });
 
-/** Reads an absolute URL, or `undefined` when it isn't one or names no host. */
+/** Calls `make` the first time its value is needed and never again. */
+function once<T>(make: () => T): () => T {
+  let made: { readonly value: T } | undefined;
+  return () => {
+    made ??= { value: make() };
+    return made.value;
+  };
+}
+
+/**
+ * Reads an absolute URL, or `undefined` when it isn't one or names no host. Reading a long address takes far longer than
+ * comparing it, so what it holds is worked out once for every pattern that a decision compares it with.
+ */
 export function readWebUrl(text: unknown): WebUrl | undefined {
   const url = typeof text === "string" ? parseUrl(text) : undefined;
   const host = url === undefined ? undefined : canonicalHost(url.hostname);
   if (url === undefined || host === undefined) return undefined;
   // Counted as the host's function returned it, because decoding a long address is part of the work to avoid.
   const isTooLong = (text as string).length > MAX_ADDRESS_LENGTH;
+  const [path, query] = isTooLong ? ["", ""] : [decodeUnreserved(url.pathname), decodeUnreserved(url.search)];
   return {
     scheme: url.protocol.slice(0, -1),
     host,
     port: url.port === "" ? undefined : Number(url.port),
-    path: isTooLong ? "" : decodeUnreserved(url.pathname),
-    query: isTooLong ? "" : decodeUnreserved(url.search),
     isTooLong,
+    written: path + query,
+    hasOneReading: once(() => hasOneReading(path)),
+    readings: isTooLong ? [] : SERVERS.map((server) => addressReadingOf(path, query, server)),
   };
 }
 
@@ -152,7 +169,7 @@ function parseUrlPattern(text: string): UrlPattern | undefined {
     host,
     rest: (path + query).split("*"),
     namesNoPath: rest === "",
-    readings: SERVERS.map((server) => readingOf(path, query, server)),
+    readings: SERVERS.map((server) => patternReadingOf(path, query, server)),
   };
 }
 
@@ -279,12 +296,12 @@ function withEitherEnd(path: string): string[] {
   return [path, path.endsWith("/") ? path.slice(0, -1) : `${path}/`];
 }
 
-/** Every path that a restriction compares for one server. */
-function pathsOf(path: string, { decode, route }: Server): Set<string> {
+/** Every path that a restriction compares for one server, with the letter case folded. */
+function pathsOf(path: string, { decode, route }: Server): string[] {
   // Some servers drop the parameters before they decode, so an encoded slash in a parameter goes with it.
   const decoded = [decode(path), decode(withoutParameters(path))];
   const readings = decoded.flatMap((text) => [text, withoutDotParameters(text), withoutParameters(text)]);
-  return new Set(readings.flatMap((text) => withEitherEnd(route(text))));
+  return [...new Set([...new Set(readings)].flatMap((text) => withEitherEnd(foldCase(route(text)))))];
 }
 
 /** A pattern's path and query as one server reads them, with the letter case folded. */
@@ -303,7 +320,44 @@ const partsOf = (query: string, { decodeQuery }: Server): string[] =>
         .split("&")
         .map((part) => foldCase(decodeQuery(part)));
 
-function readingOf(path: string, query: string, server: Server): PatternReading {
+/** The parts of an address's query, and the places where each text stands among them. */
+interface QueryReading {
+  readonly parts: readonly string[];
+  readonly places: ReadonlyMap<string, readonly number[]>;
+}
+
+/** An address as one server reads it, with the letter case folded. Each part is worked out when it is first needed. */
+interface AddressReading {
+  readonly paths: () => readonly string[];
+  /** Each path with the query and without it. */
+  readonly wholes: () => readonly string[];
+  readonly query: () => QueryReading;
+}
+
+function addressReadingOf(path: string, query: string, server: Server): AddressReading {
+  const paths = once(() => pathsOf(path, server));
+  return {
+    paths,
+    wholes: once(() => {
+      const decodedQuery = foldCase(server.decodeQuery(query));
+      return [...new Set(paths().flatMap((each) => [each + decodedQuery, each]))];
+    }),
+    query: once(() => queryReadingOf(query, server)),
+  };
+}
+
+function queryReadingOf(query: string, server: Server): QueryReading {
+  const parts = partsOf(query, server);
+  const places = new Map<string, number[]>();
+  parts.forEach((part, index) => {
+    const found = places.get(part);
+    if (found === undefined) places.set(part, [index]);
+    else found.push(index);
+  });
+  return { parts, places };
+}
+
+function patternReadingOf(path: string, query: string, server: Server): PatternReading {
   const routedPath = foldCase(server.route(server.decode(path)));
   return {
     whole: (routedPath + foldCase(server.decodeQuery(query))).split("*"),
@@ -317,20 +371,17 @@ function readingOf(path: string, query: string, server: Server): PatternReading 
 
 /**
  * Whether the query has a part of its own for each part the pattern names, in any order. With n parts in the pattern,
- * it reads the query once and once more for each part with a star. It keeps at most n candidates for each part, so
- * pairing them up takes at most n * n * n steps, however long the query is.
+ * it reads the query once for each part with a star. It keeps at most n candidates for each part, so pairing them up
+ * takes at most n * n * n steps, however long the query is.
  */
-function hasEachPart(patterns: readonly Wildcard[], parts: readonly string[]): boolean {
+function hasEachPart(patterns: readonly Wildcard[], { parts, places }: QueryReading): boolean {
   if (parts.length < patterns.length) return false;
-  const places = new Map<string, number[]>();
-  for (const pattern of patterns) if (pattern.length === 1) places.set(pattern[0] as string, []);
-  parts.forEach((part, index) => {
-    const found = places.get(part);
-    if (found !== undefined && found.length < patterns.length) found.push(index);
-  });
   const candidates: (readonly number[])[] = [];
   for (const pattern of patterns) {
-    const found = pattern.length === 1 ? places.get(pattern[0] as string) : placesOf(pattern, parts, patterns.length);
+    const found =
+      pattern.length === 1
+        ? places.get(pattern[0] as string)?.slice(0, patterns.length)
+        : placesOf(pattern, parts, patterns.length);
     if (found === undefined || found.length === 0) return false;
     candidates.push(found);
   }
@@ -362,16 +413,11 @@ function canAllChoose(choices: readonly (readonly number[])[]): boolean {
 }
 
 /** Whether a restriction's pattern covers the address as one server reads both. */
-function restrictionHits(pattern: PatternReading, url: WebUrl, server: Server): boolean {
-  const paths = [...pathsOf(url.path, server)].map(foldCase);
-  const query = foldCase(server.decodeQuery(url.query));
-  if (paths.some((path) => [query, ""].some((each) => wildcardMatches(pattern.whole, path + each)))) return true;
-  return (
-    pattern.queryParts.length > 0 &&
-    paths.some((path) => wildcardMatches(pattern.path, path)) &&
-    hasEachPart(pattern.queryParts, partsOf(url.query, server))
-  );
-}
+const restrictionHits = (pattern: PatternReading, address: AddressReading): boolean =>
+  address.wholes().some((whole) => wildcardMatches(pattern.whole, whole)) ||
+  (pattern.queryParts.length > 0 &&
+    address.paths().some((path) => wildcardMatches(pattern.path, path)) &&
+    hasEachPart(pattern.queryParts, address.query()));
 
 /** Whether servers agree on what the path means. Some decode twice, and some take `..;` for `..`. */
 function hasOneReading(path: string): boolean {
@@ -381,11 +427,11 @@ function hasOneReading(path: string): boolean {
 
 function urlPatternHits(pattern: UrlPattern, url: WebUrl, use: MatchFor): boolean {
   if (!schemeHits(pattern.scheme, url.scheme, use) || !hostHits(pattern.host, url, use)) return false;
-  if (use === "permit") return hasOneReading(url.path) && wildcardMatches(pattern.rest, url.path + url.query);
+  if (use === "permit") return url.hasOneReading() && wildcardMatches(pattern.rest, url.written);
   return (
     url.isTooLong ||
     pattern.namesNoPath ||
-    SERVERS.some((server, index) => restrictionHits(pattern.readings[index] as PatternReading, url, server))
+    pattern.readings.some((reading, index) => restrictionHits(reading, url.readings[index] as AddressReading))
   );
 }
 

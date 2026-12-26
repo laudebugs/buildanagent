@@ -113,8 +113,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
 | A list of URLs with a hole in it | The hole is an unknown URL |
-| A rule with an empty list of hosts, URL patterns or methods | `PermissionConfigError` when the pipeline is created |
-| A lease with the host `s.com:99999` or the method `PO ST` | `signLease()` throws `invalid_lease`; stored and validly signed, it is `malformed` |
+| A rule with an empty list of hosts, URL patterns or methods, or with a port of more than five digits, such as `s.com:008443` | `PermissionConfigError` when the pipeline is created |
+| A lease with the host `s.com:99999` or `s.com:008443`, or the method `PO ST` | `signLease()` throws `invalid_lease`; stored and validly signed, it is `malformed` |
 | A lease revoked or expired while a price or a check is read | It plays no part, and the counts taken with it are given back |
 | A store folder owned by root, or by another user | Root's is accepted, the other refused; either is refused if others can write to it |
 
@@ -175,7 +175,7 @@ pnpm test
 8. A lease or `allow[]` rule covers `http` and `https` on their default ports, and other ports only when written out. `deny[]` and `ask[]` cover every port.
 9. A `*` in a URL pattern matches any text, slashes included, and cannot stand in the scheme or host.
 10. `denyTools` blocks a tool only on the hosts the lease covers.
-11. The daily count is taken when a call is approved, and kept even if the call then fails. Shadow mode takes none. Decision 22 adds one case in which it is given back.
+11. The daily count is taken when a call is approved, and kept even if the call then fails. Shadow mode takes none. Decision 22 adds a case in which it is given back, and so does a lease that is revoked or expires after the count, or a store that fails before the decision is made.
 12. Counts and revocations live in one `LeaseStore`: in memory for tests, and in local files that several processes share. Both pass one conformance suite.
 13. The Cloudflare, DynamoDB and Postgres stores are todos of their own: `Z9`, `Z10` and `Z11`.
 
