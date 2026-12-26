@@ -12,7 +12,7 @@ import { memoryStore, type SessionStore } from "@buildanagent/harness/session";
 import { createPostgresHarnessTables, postgresStore } from "@buildanagent/harness/vercel";
 import type { SessionEntry } from "@buildanagent/protocol";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, describe, test } from "vitest";
+import { afterAll, beforeAll, describe, test } from "vitest";
 import { fakeDynamoDb } from "../aws/fake-dynamodb.js";
 import {
   CASES,
@@ -25,10 +25,18 @@ import {
 } from "../capstone/triage-fixture.js";
 
 const dirs: string[] = [];
-const databases: PGlite[] = [];
+let db: PGlite;
+
+// PGlite takes seconds to start on a loaded machine, so the cases share one database, started here rather than inside a
+// test's time limit.
+beforeAll(async () => {
+  db = new PGlite();
+  await createPostgresHarnessTables(db);
+}, 60_000);
+
 afterAll(async () => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-  for (const db of databases) await db.close();
+  await db.close();
 });
 
 /** The capstone's files in a new folder: the JSONL store with its index and lock. */
@@ -38,10 +46,9 @@ function files() {
   return filesAt(dir);
 }
 
+/** The Postgres store with empty tables. */
 async function postgres(): Promise<SessionStore> {
-  const db = new PGlite();
-  databases.push(db);
-  await createPostgresHarnessTables(db);
+  await db.query("TRUNCATE harness_session_entries, harness_session_locks, harness_wakes");
   return postgresStore(db);
 }
 
@@ -52,9 +59,6 @@ const OTHER_STORES: Record<string, () => SessionStore | Promise<SessionStore>> =
   Postgres: postgres,
 };
 
-/** Each Postgres case starts its own PGlite, which can take more than Vitest's 5 s default on a busy CI machine. */
-const SLOW_START_MS = 30_000;
-
 /** One run of a case on `run`'s store, and the entries it wrote. */
 async function logOf(name: CaseName, run: Files): Promise<SessionEntry[]> {
   await recordCase(run, CASES[name]);
@@ -64,9 +68,7 @@ async function logOf(name: CaseName, run: Files): Promise<SessionEntry[]> {
 describe("a session's entries do not depend on its store's speed", () => {
   for (const name of Object.keys(CASES) as CaseName[]) {
     for (const [label, make] of Object.entries(OTHER_STORES)) {
-      test(`the ${name} case writes the JSONL run's log on the ${label} store`, {
-        timeout: SLOW_START_MS,
-      }, async () => {
+      test(`the ${name} case writes the JSONL run's log on the ${label} store`, async () => {
         const onFiles = await logOf(name, files());
         const run = { ...files(), store: scrubbing(await make()) };
         assert.deepEqual(await logOf(name, run), onFiles);
