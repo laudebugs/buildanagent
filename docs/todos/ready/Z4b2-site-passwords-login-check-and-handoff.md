@@ -1,0 +1,127 @@
+# Z4b2: Fill passwords without showing them, check logins and hand over at an obstacle
+
+| Field | Value |
+| --- | --- |
+| ID | `Z4b2` |
+| Status | `ready` |
+| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
+| Depends on | Z4a2, Z4b1 |
+| ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
+| Branch | `todo/Z4b2-site-passwords-login-check-and-handoff` |
+| PR title | `feat(browser-boundary): add bound passwords, login checks and handoffs` |
+| Size | M (200-400) |
+| PR | — |
+
+**Dependency note:** `Z4b1` supplies the broker and the fake shell. `Z4a2` lets a session wait for a person.
+
+## Goal
+
+Let the agent sign in without ever seeing a password, and hand the browser over where only a person may act. Each password is bound to its exact site, so a shop's password is never typed into a copycat. At a login wall, a payment or a "prove you're human" page the agent stops, and it goes on only once the person says they are done.
+
+## Context
+
+- `packages/agent-safety/src/key-store.ts`: `KeyStore` holds the keys that sign approvals. It has no way to look up a password or its site, so it can't be used here.
+- `packages/browser-boundary/src/broker.ts` (from `Z4b1`) and the obstacle that a shell reports.
+- `packages/sdk/src/tools/types.ts` (from `Z4a1`): the handoff pause a tool returns.
+
+**What the owner decided on 2026-12-26:**
+
+- Passwords live in a new, small `SecretStore`, and each is bound to its exact site.
+- A named obstacle hands the browser over. A plain 403 doesn't.
+- The person says finished or cancelled. The broker verifies a login itself, and a payment stays unknown until the shop confirms it.
+
+## Scope
+
+**In scope:**
+
+- Add the `SecretStore` interface and an in-memory store for tests.
+- Fill a password in the `auth` partition: compare the page's site, as the shell reports it, with the secret's site before the secret is read.
+- Turn a named obstacle into the signed handoff pause, and refuse every page read and action until it ends.
+- After a login, check the shell's signal for that site. Report a payment as unknown.
+
+**Out of scope** (name the todo that covers it):
+
+- The system keychain (`Z4c1`).
+- Confirming a payment on a shop's page: that belongs to the app.
+- The window the person sees (`Z5`, `Z6`).
+
+## Target files
+
+| File | Change |
+| --- | --- |
+| `packages/browser-boundary/src/secret-store.ts` | (new) `SecretStore` and the in-memory store |
+| `packages/browser-boundary/src/broker.ts` | Fill, lock during a handoff, login check |
+| `packages/browser-boundary/src/handoff.ts` | (new) From obstacle to pause, and from answer to result |
+| `packages/browser-boundary/src/testing/` | Conformance cases for fills and handoffs |
+| `packages/browser-boundary/test/` | (new) Tests, one with a harness session |
+
+## Steps
+
+- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [ ] Write the store and the fill, with the copycat test first.
+- [ ] Connect the obstacle to the pause and lock the page while it waits.
+- [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
+- [ ] Add tests, TSDoc and the README.
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+| --- | --- |
+| A fill for `shop.example` while the page is `shop.example.evil.test` | `SECRET_HOST_MISMATCH`, and the secret is never read |
+| The page changes site between the check and the fill | The fill is refused |
+| A fill in the `public` partition | `AUTH_PARTITION_REQUIRED` |
+| The agent asks for a snapshot during a handoff | Refused until the person answers |
+| The person says finished, but the site shows no login | The model reads that the person is not signed in |
+| The person says finished after a payment page | The model reads that the result is unknown |
+| The person cancels | The model reads that, and the page stays closed to it until it asks again |
+| The shell disconnects during a handoff | Never counted as finished |
+| A tool's result or an error after a fill | Holds no part of the secret |
+
+## Acceptance criteria
+
+- [ ] No test path returns, logs or throws a secret.
+- [ ] The site is compared before the store is asked for the secret.
+- [ ] A payment is never reported as done by this package.
+
+## Tests
+
+At least 14 cases, one of them a session that restarts during a handoff.
+
+## Verification
+
+```sh
+pnpm build
+pnpm check
+pnpm check:todos
+pnpm check:links
+pnpm check:deps
+pnpm check:unused
+pnpm check:ids
+pnpm typecheck
+pnpm test
+```
+
+## Docs to update
+
+- `packages/browser-boundary/README.md`: how to store a password, and what each obstacle does.
+- `docs/plans/security-and-browser-boundary.md` (status note when done).
+
+## Risks and open questions
+
+The owner decides each question below. Names in this todo that no question covers are proposals.
+
+- **Before the start: what is "the exact site"?** Recommendation: scheme, host and port together, and only `https`, with no wildcard. A shop that signs in on a second host gets a second entry.
+- **Before the start: what does `SecretStore` look like?** Recommendation: one call returns the site a handle belongs to, and another returns the secret, so the comparison comes first.
+- **How long may the page stay locked?** Recommendation: until the person answers, with no timeout, because a timeout would let the agent read a half-finished payment page.
+
+The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite tests that.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b2`)
+- [ ] Follows the applicable guidelines
+- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b2`) in the last work commit and added an **Implementation Record**
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

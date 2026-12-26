@@ -1,6 +1,6 @@
 # 0064. Decouple `@buildanagent/browser-boundary` behind `BrowserShellAdapter`, with a thin C++ CEF 156 Hybrid Views shell as primary desktop shell
 
-- **Status:** Accepted (owner, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike)
+- **Status:** Accepted (owner, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike); amended 2026-12-26 (site passwords live in a `SecretStore`, only a named obstacle hands over, and an upload must match the approved card)
 - **Date:** 2026-12-24
 - **Plan:** [security-and-browser-boundary.md §2, SB3](../plans/security-and-browser-boundary.md#sb3-buildanagentbrowser-boundary-is-shell-agnostic-with-cef-156-hybrid-views-as-primary-shell-accepted-adr-0064)
 
@@ -13,6 +13,7 @@ A live macOS ARM64 spike on **CEF 156 (`Chromium 156.0.8078.149`)** verified a H
 ## Decision
 
 1. **Separate the browser security core from the browser shell.** `@buildanagent/browser-boundary` defines a pure TypeScript broker core (partition routing, egress policy checks, OS-vault `KeyStore` backed by `@napi-rs/keyring`, blind CDP `Input.insertText` fills, SHA-256-verified `blindUploadApprovedFile` via CDP `DOM.setFileInputFiles`, `scrubSecrets()` snapshot redaction, `setDrawerState`, un-spoofable `onVerifiedOriginChanged` origin events, and `interactive_handoff_v1` pause orchestration) communicating through a shell-agnostic `BrowserShellAdapter` interface and token-authenticated local IPC bridge.
+   *Amended (owner, 2026-12-26): site passwords do not live in `KeyStore`, which holds the keys that sign approvals and can't look up a password. They live in a new, small `SecretStore` that binds each password to its exact site. `@napi-rs/keyring` is an optional peer dependency behind it, and on Linux the store requires Secret Service or gives an error. An upload must match the `artifactSha256` on the approved card, and the broker checks and uploads a private copy. The broker keeps its own list of sites for both partitions, and the permission rules must allow the call as well. Snapshots need the harness's text scrubber, because `scrubSecrets()` accepts only session log entries.*
 2. **Standardize on the thin cross-platform C++ CEF 156 Hybrid Views shell, with a Node 24 broker and a React/Vite UI, as the primary desktop shell (`Z6`, `Z6b`):**
    - Uses pre-built Spotify CEF binaries on macOS, Windows, and Linux without compiling Chromium from source.
    - Hosts at most one `CEF_RUNTIME_STYLE_CHROME` `CefBrowserView` (`CEF_CTT_NONE`) for the live external site drawer paired with a `CEF_RUNTIME_STYLE_ALLOY` `CefBrowserView` (`AddOverlayView`) for the chromeless Trusted App UI. No toolbar shows by default, and the host denies every Chrome command off its allow-list through `CefCommandHandler::OnChromeCommand`, because Chrome's accelerators stay registered in the Chrome-style pane ([`cef_command_handler.h`](https://github.com/chromiumembedded/cef/blob/8078/include/cef_command_handler.h#L51-L66)).
@@ -25,10 +26,11 @@ A live macOS ARM64 spike on **CEF 156 (`Chromium 156.0.8078.149`)** verified a H
    - **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`):** Optional zero-bundle shell inside the user's installed Chrome browser.
    - **Electron compatibility adapter (`Z6`):** Thin structural delegate wrapper (zero direct `electron` dependency) for legacy spikes and offline tests.
 4. **Never spoof identity or bypass bot checks.** Authentication, 2FA/OTP, Google OAuth (`accounts.google.com`), Widevine DRM on services that require a VMP-verified client, H.264-only video where pre-built CEF omits `proprietary_codecs`, payment entry, and anti-bot challenges escalate cleanly to `interactive_handoff_v1` or `openExternal`.
+   *Amended (owner, 2026-12-26): the shell names the obstacle, and only a named obstacle hands over. A plain 403 stops the agent on that page. The handoff is a third signed kind of pause. The person says finished or cancelled, the broker verifies a login, and a payment stays unknown until the shop confirms it.*
 
 ## Consequences
 
-- Both Harmattan and the Job Agent app share one cross-platform C++ CEF 156 Views host (`Z6b`) and one TypeScript security broker (`Z4`, `Z6`), eliminating duplicated native glue and Electron Akamai blocks.
+- Both Harmattan and the Job Agent app share one cross-platform C++ CEF 156 Views host (`Z6b`) and one TypeScript security broker (`Z4b1`, `Z4b2`, `Z6`), eliminating duplicated native glue and Electron Akamai blocks.
 - Shell A costs each app a large bundle: the official CEF `156.0.35` archives hold about 350 MB on disk for macOS ARM64 and about 430–445 MB for Windows x64 before our own code, or about 106 MB and 141–143 MB as an xz-compressed download (measured December 2026; [research report](../research/security-boundary/chromium-browser-shells-and-cef.md#comparing-the-three-legitimate-chromium-backed-desktop-shells)).
 - Resume and document uploads in the Job Agent app (`Workday`, `Ashby`, `Greenhouse`, `Lever`, `Indeed`) require owner-approved SHA-256 verification before CDP `DOM.setFileInputFiles`, preventing prompt injection from exfiltrating arbitrary local files.
 - Swapping between the primary CEF desktop app and the optional Chrome Side Panel extension changes only the `BrowserShellAdapter` transport; every policy rule, capability lease, `check.ts` verifier, approval card, and receipt remains identical.

@@ -1,0 +1,136 @@
+# Z13: Check a lease again right before each call it covers
+
+| Field | Value |
+| --- | --- |
+| ID | `Z13` |
+| Status | `ready` |
+| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
+| Depends on | Z1, Z2 |
+| ADRs | [0063](../../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) |
+| Branch | `todo/Z13-recheck-leases-before-each-call` |
+| PR title | `fix(harness): check a lease again right before each call it covers` |
+| Size | M (200-400) |
+| PR | — |
+
+**Dependency note:** `Z1` built the leases, and `Z2` builds `confirm`, the function that runs right before one call. `Z3b` waits for this todo, because both change the order in which the pipeline and its hooks run.
+
+## Goal
+
+Stop a call from running under a lease that no longer covers it. The harness decides every call of a step before the first of them runs, so an earlier call can change what the lease rested on. In a test, a lease with a $50 cap approved a purchase at $10, an earlier call in the same step raised the price, and the purchase ran at $999 without asking. From reading the code, a lease that expires or is revoked in the meantime still lets the call run too. The gap is on `main` since #597. Leases are off by default.
+
+## Context
+
+- `packages/harness/src/permissions/pipeline.ts`: `gate()` decides a call once, and `decide()` runs the whole pipeline and writes a `permission_decision` entry.
+- `packages/harness/src/permissions/leases.ts`: `approval()` reads the price and the checks, and `#countAndRecheck()` looks at expiry and revocation once more, all inside that one decision.
+- `packages/sdk/src/hooks.ts` and `hook-runner.ts` (from `Z2`): `confirm` on a gate's `allow`, run right before that one call.
+- `packages/harness/src/session/runner.ts` (from `Z2`): `withStickyAllowances()` is a working example of `confirm`. `packages/harness/test/session/leases-and-approvals.test.ts` holds the tests to extend.
+- `docs/todos/done/`: the numbered decisions in the records of `Z1` and `Z2`, which the list below cites.
+
+**What the owner decided on 2026-12-26:**
+
+- A lease is checked again right before each call it covers.
+- When it no longer covers the call, the remaining rules and the mode decide, as when no lease covered the call from the start. An allow rule lets the call run, a deny refuses it, and otherwise a person is asked.
+- The owner was told what this costs: a step with such a call runs its calls one at a time, and the app's price and check functions run twice.
+- Earlier decisions settle the rest. A call counts once however often it is decided (`Z1`, 17). A count is given back when the lease doesn't approve after all (`Z1`, 11 and 22). A changed lease refuses (`Z1`, 2). When no rule covers the call and `interactive` is `false`, the call is refused, as today. When `confirm` asks, the other gates aren't asked again, and the log keeps the earlier entry before the new request (`Z2`, 57).
+
+## Scope
+
+**In scope:**
+
+- Return a `confirm` from the pipeline's gate for each allow that a lease gave, and decide the call again in it with the whole pipeline.
+- Let the call run when the second decision allows it, whatever rule allows it. Ask or refuse when the second decision does.
+- Apply a sticky allowance when the second decision asks, because one would have applied from the start. Its card check still runs.
+- Give back the count that the first decision took when no lease approves the second time.
+- Write the second decision to the log as its own `permission_decision` entry, as a decision after an approval already is.
+
+**Out of scope** (name the todo that covers it):
+
+- Allows that no lease gave, such as an allow rule's: they are not decided again.
+- Calls the host's own code makes: `code-call.ts` runs the tool straight after the decision, with no other call of a step between.
+- A call a person approved: it is already decided again before it runs.
+- The check verifiers behind `checkVerdicts` (`Z3a`, `Z3b`).
+
+## Target files
+
+| File | Change |
+| --- | --- |
+| `packages/harness/src/permissions/pipeline.ts` | Return a `confirm` with a lease's allow |
+| `packages/harness/src/permissions/leases.ts` | Keep what the first decision counted, so the second can give it back |
+| `packages/harness/src/session/runner.ts` | Apply sticky allowances and the card check to a second decision that asks |
+| `packages/sdk/src/hooks.ts`, `hook-checks.ts`, `hook-runner.ts`, `compose.ts` | Let `confirm` refuse, if the owner chooses option A below |
+| `packages/harness/test/session/leases-and-approvals.test.ts` | The cases below |
+
+## Steps
+
+- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [ ] Write the failing test first: two calls in one step, the first of which raises the price from $10 to $999 under a $50 cap.
+- [ ] Add the `confirm` to the gate, and carry the second decision to the run.
+- [ ] Give the count back when the lease no longer approves.
+- [ ] Cover the sticky allowance and `blockingApprovals()`.
+- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+| --- | --- |
+| An earlier call of the step raises the price from $10 to $999, cap $50, no other rule | The purchase doesn't run and a person is asked |
+| The same, with an allow rule for that shop | The purchase runs, and the log names the allow rule |
+| The same, with `interactive: false` and no rule for the call | The purchase is refused |
+| The same, and a sticky allowance covers the call | The purchase runs under the sticky allowance |
+| The lease expires or is revoked while an earlier call runs | The remaining rules decide |
+| The stored lease is changed while an earlier call runs | The call is refused |
+| The price function, a check or the store fails the second time | The remaining rules decide, and `onError` hears of it |
+| The lease still covers the call, with room for one call that day | The call runs and one count is taken |
+| The lease no longer covers the call | The count is given back, and the next call can use it |
+| One step with two lease-covered calls and one read | The calls run one at a time, in order |
+
+## Acceptance criteria
+
+- [ ] The $999 purchase from the goal doesn't run, and the test fails without the change.
+- [ ] Every row above has a test that runs a real turn, with a scripted model and no network.
+- [ ] The price function and `checkVerdicts` each run twice for a covered call, and the count is taken once.
+- [ ] No sentence in the docs says or implies that a lease is checked only once.
+
+## Tests
+
+At least 10 cases in `packages/harness/test/session/leases-and-approvals.test.ts`, one for each row. If `confirm` may refuse, add at least 3 to the SDK's hook tests: a refusal, a refusal beside another gate's `confirm`, and one under `onFailure: "continue"`.
+
+## Verification
+
+```sh
+pnpm check
+pnpm check:todos
+pnpm check:links
+pnpm check:deps
+pnpm check:ids
+pnpm typecheck
+pnpm test
+```
+
+## Docs to update
+
+- `packages/harness/README.md`, the section on leases: the bullets "What a lease comes before", "A lease in doubt is ignored", "Daily limit", "One count for each call", "Price" and "Checks", and the sentence that `revokeLease()` "stops the lease from the next call".
+- `packages/harness/docs/guides/harness/permissions.md` and `apps/docs/src/content/docs/harness/permissions.md`: the same statements under "A lease allows some calls in advance".
+- TSDoc in `packages/harness/src/permissions/types.ts`: `leases.signed` ("Each is verified again for every call"), `unitPrice`, `checkVerdicts` and `gate()`.
+- `packages/agent-safety/README.md`: the sentence that says the harness decides which calls a lease covers.
+- `packages/sdk/README.md`: the paragraphs on `confirm`, if it may refuse.
+- `.changeset/web-rules-and-leases.md`, if it is still unreleased.
+- `docs/plans/security-and-browser-boundary.md` (status note when done).
+
+## Risks and open questions
+
+The owner decides each question below. Names in this todo that no question covers are proposals.
+
+- **Before the start: how does the second check refuse a call?** `Z2`'s decision 56 lets `confirm` only ask, and the owner's rule needs a refusal too. A: let `confirm` return a deny with its reason, which changes decision 56 and the SDK's public API. B: throw, which already denies the call (`Z2`, 59), but reports a hook error and gives the model a general text about a failed check. Recommendation: A, because a rule's refusal is not a failure and the model should read its reason.
+
+A small gap remains: the price can change between the second check and the shop's own processing. Document that a buying tool should send the shop the price it expects, where the shop accepts one.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z13`)
+- [ ] Follows the applicable guidelines
+- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z13`) in the last work commit and added an **Implementation Record**
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

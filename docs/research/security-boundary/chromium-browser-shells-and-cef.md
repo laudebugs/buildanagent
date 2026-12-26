@@ -59,7 +59,7 @@ Because the security guarantees—egress allowlists, secret scrubbing, blind cre
 ```ts
 export interface BrowserShellAdapter {
   readonly kind: "cef-hybrid-views" | "chrome-sidepanel" | "electron";
-  navigate(target: { partition: "public" | "auth"; url: string }): Promise<{ finalUrl: string; status: number }>;
+  navigate(target: { partition: "public" | "auth"; url: string }): Promise<{ finalUrl: string; status: number; obstacle?: Obstacle }>;
   setDrawerState(opts: { visible: boolean; url?: string; showLocationBar?: boolean }): Promise<void>;
   onVerifiedOriginChanged(
     listener: (event: { url: string; host: string; isHttps: boolean }) => void,
@@ -78,6 +78,8 @@ export interface BrowserShellAdapter {
 }
 ```
 
+The shell sets `obstacle` when a person must act, such as at a login or a CAPTCHA. Without the field the broker could not tell a login wall from any other page. Todo `Z4b1` settles its values.
+
 Each shell implements only transport and lifecycle glue:
 
 - **CEF 156 Hybrid Views adapter (`Z6`) + reusable C++ host shell (`Z6b`):** Primary desktop architecture. Connects over Unix domain socket / Windows named pipe JSON-RPC authenticated by a per-launch 256-bit random bearer token; validates per-pane runtime styles (`storePaneRuntimeStyle: "chrome"` required, `appPaneRuntimeStyle: "alloy" | "chrome"`); routes [`CefResourceRequestHandler::OnBeforeResourceLoad`](https://github.com/chromiumembedded/cef/blob/8078/include/cef_resource_request_handler.h) egress checks fail-closed through `PermissionPipeline`, returning the handler from both `CefRequestHandler::GetResourceRequestHandler` and [`CefRequestContextHandler::GetResourceRequestHandler`](https://github.com/chromiumembedded/cef/blob/8078/include/cef_request_context_handler.h#L64-L96), because only the context-level getter sees requests that have no browser, such as a service worker's; pushes un-spoofable `onVerifiedOriginChanged` events from `CefDisplayHandler::OnAddressChange`; and uses CDP [`Input.insertText`](https://chromedevtools.github.io/devtools-protocol/tot/Input/#method-insertText) (experimental as of December 2026) for blind Keychain fills and SHA-256-verified CDP [`DOM.setFileInputFiles`](https://chromedevtools.github.io/devtools-protocol/tot/DOM/#method-setFileInputFiles) for owner-approved resume/document uploads.
@@ -86,4 +88,4 @@ Each shell implements only transport and lifecycle glue:
 
 ## Recommendation
 
-Adopt **Shell A (thin cross-platform C++ CEF 156 Hybrid Views shell + TypeScript/Node 24 `buildanagent`/`jaxon` broker + React/Vite UI)** as the primary desktop shell for both Harmattan and the Job Agent application. Ship the shell-agnostic broker core (`Z4`), prioritize the CEF 156 TypeScript adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`), and keep the Real Chrome Side Panel adapter (`Z5`) as a drop-in optional shell sharing the exact same broker contract.
+Adopt **Shell A (thin cross-platform C++ CEF 156 Hybrid Views shell + TypeScript/Node 24 `buildanagent`/`jaxon` broker + React/Vite UI)** as the primary desktop shell for both Harmattan and the Job Agent application. Ship the shell-agnostic broker core (`Z4b1`, `Z4b2`, `Z4c2`), prioritize the CEF 156 TypeScript adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`), and keep the Real Chrome Side Panel adapter (`Z5`) as a drop-in optional shell sharing the exact same broker contract.

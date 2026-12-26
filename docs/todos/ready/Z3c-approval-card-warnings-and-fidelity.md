@@ -1,0 +1,119 @@
+# Z3c: Put a seller's warnings on the approval card and check them against the source
+
+| Field | Value |
+| --- | --- |
+| ID | `Z3c` |
+| Status | `ready` |
+| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
+| Depends on | Z2 |
+| ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
+| Branch | `todo/Z3c-approval-card-warnings-and-fidelity` |
+| PR title | `feat(agent-safety): add warnings to the approval card and check them against the source` |
+| Size | M (200-400) |
+| PR | — |
+
+**Dependency note:** `Z2` builds the approval card. This todo is a pull request of its own after #598, and needs neither `Z3a` nor `Z3b`.
+
+## Goal
+
+Make sure a person never approves a purchase without seeing "Final Sale". Today's card has no place for a warning, and it stores an amount as `89.99` with a separate `USD`, so the text "$89.99" could never match it word for word. The card gets a signed list of warnings, and a helper refuses a card that leaves one out or shows another price.
+
+## Context
+
+- `packages/agent-safety/src/card-hygiene.ts` (from `Z2`): the closed list of card fields, the character check and the card's hash.
+- `packages/sdk/src/vendor/agent-safety/`: a copy that a test keeps equal, so both change together.
+- `Z2`, decision 21: an error in the app's `approvalCard` function already denies the call, so the helper can run there.
+
+**What the owner decided on 2026-12-26:**
+
+- The card carries a list of warnings, and the signature covers it. A missing warning or a wrong amount is refused.
+- This is its own pull request after #598.
+
+## Scope
+
+**In scope:**
+
+- Add an optional `warnings` list to the card, checked like every other text on it and covered by `cardHash`.
+- Add a helper that compares a card with the source: every warning is present, and the amount and the currency match as a number and a code.
+- Show the warnings wherever the CLI and the protocol carry a card.
+
+**Out of scope** (name the todo that covers it):
+
+- Finding the warnings on a page. The app reads them from its source.
+- Judging whether a price is fair (`Z3a`, `Z3b`).
+
+## Target files
+
+| File | Change |
+| --- | --- |
+| `packages/agent-safety/src/card-hygiene.ts` and its copy in `packages/sdk/src/vendor/` | The `warnings` field and its hash |
+| `packages/agent-safety/src/card-fidelity.ts` | (new) The comparison with the source |
+| `packages/protocol/scripts/`, `packages/protocol/schema/`, `packages/harness/src/server/protocol.schema.json` | The new field in both schemas |
+| `packages/cli/src/` | Print the warnings with the card |
+| `packages/agent-safety/test/`, `packages/harness/test/session/approval-cards.test.ts` | Tests |
+
+## Steps
+
+- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [ ] Add the field, with a test that a stored card without warnings keeps its hash.
+- [ ] Add the comparison helper.
+- [ ] Regenerate the schemas and print the warnings in the CLI.
+- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+| --- | --- |
+| The source says "Final Sale" and the card has no warnings | Refused, and the error names the missing warning |
+| The source costs 89.99 USD and the card says 79.99 USD | Refused |
+| The source costs 89.90 USD and the card says 89.9 USD | Accepted: the amounts are equal |
+| The source is in EUR and the card in USD | Refused |
+| A warning holds a character that turns text around | The card is refused, as for any other field |
+| A warning is added to a card after the person approved it | The approval no longer fits (`card_mismatch`) |
+| A request stored before this change is resumed | It still verifies |
+
+## Acceptance criteria
+
+- [ ] A card without a warning the source holds never reaches a person when the app uses the helper.
+- [ ] The hash of a card without warnings is unchanged.
+- [ ] The CLI shows every warning before it asks.
+
+## Tests
+
+At least 10 cases across the card and the helper, and one session test in which a dropped warning denies the call.
+
+## Verification
+
+```sh
+pnpm check
+pnpm check:todos
+pnpm check:links
+pnpm check:deps
+pnpm check:ids
+pnpm typecheck
+pnpm test
+```
+
+## Docs to update
+
+- `packages/agent-safety/README.md`, `packages/sdk/README.md` and `packages/harness/README.md`: the card's fields.
+- `llms.txt` files (`--write`).
+- `docs/plans/security-and-browser-boundary.md` (status note when done).
+
+## Risks and open questions
+
+The owner decides each question below. Names in this todo that no question covers are proposals.
+
+- **Before the start: how do old cards keep their hash?** A: a card without warnings hashes as today, and one with warnings uses a new tag. B: every card gets the new tag, so requests waiting during an upgrade fail. Recommendation: A.
+- **Before the start: does a different order of the same warnings count as a different card?** Recommendation: yes, since the person approved what was shown, and the app can sort them.
+- **Which limits?** Recommendation: at most 10 warnings, each held to the 200 characters of the other fields.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3c`)
+- [ ] Follows the applicable guidelines
+- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3c`) in the last work commit and added an **Implementation Record**
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
