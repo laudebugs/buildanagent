@@ -33,9 +33,16 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 **What happened.** A signer or key store refused its keys.
 
-**Why.** A key id is not 1 to 64 letters, digits, `.`, `_`, `:` or `-` starting with a letter or digit, or a key is shorter than 32 bytes. `keys` is empty, or `current` names a key that `keys` lacks. A stored key file is not valid JSON, has no string `current`, or holds a key that is not unpadded base64url. For an Ed25519 key ring, a public key is not 32 bytes, is not a point on the curve or is so weak that anyone can sign for it, or the private key is not in PKCS#8 form or belongs to another public key.
+**Why.** The message names the key. These are the causes:
 
-**Fix.** Generate each secret key from at least 32 random bytes, give it a short plain id, and set `current` to one of the ids. Export an Ed25519 private key as `pkcs8` and its public key as `raw`. Read the message, which names the key.
+- A key id is not 1 to 64 letters, digits, `.`, `_`, `:` or `-` starting with a letter or digit.
+- A secret key is shorter than 32 bytes, or the ring holds no key.
+- `current` names a key that the ring lacks.
+- A stored key file is not valid JSON, has no string `current`, or holds a key that is not unpadded base64url.
+- An Ed25519 public key is not 32 bytes, is not a point on the curve, or is so weak that anyone can sign for it.
+- An Ed25519 private key is not in PKCS#8 form, or belongs to another public key.
+
+**Fix.** Generate each secret key from at least 32 random bytes, give it a short plain id, and set `current` to one of the ids. Export an Ed25519 private key as `pkcs8` and its public key as `raw`.
 
 ## `invalid_pending`
 

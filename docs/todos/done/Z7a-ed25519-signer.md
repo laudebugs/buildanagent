@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z7a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-3-live-say-do-truthfulness-and-tamper-evident-receipts) |
 | Depends on | Z1 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -69,9 +69,9 @@ Let a program check a signature without being able to make one. Today's keys are
 
 ## Steps
 
-- [ ] Write the signer and its tests in both runtimes.
-- [ ] Verify a lease with the check-only half, through the pipeline.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Write the signer and its tests in both runtimes.
+- [x] Verify a lease with the check-only half, through the pipeline.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -93,10 +93,10 @@ Let a program check a signature without being able to make one. Today's keys are
 
 ## Acceptance criteria
 
-- [ ] The same tests pass in Node and in workerd.
-- [ ] The file uses Web Crypto and no Node-only global.
-- [ ] A pipeline that holds only public keys approves a lease signed elsewhere.
-- [ ] No error or log text holds a key.
+- [x] The same tests pass in Node and in workerd.
+- [x] The file uses Web Crypto and no Node-only global.
+- [x] A pipeline that holds only public keys approves a lease signed elsewhere.
+- [x] No error or log text holds a key.
 
 ## Tests
 
@@ -123,16 +123,45 @@ pnpm test
 
 No question for the owner is open.
 
-Names that neither a question nor a source above covers are proposals.
-
 An app's own signer that uses a public-key algorithm and carries no mark would still pass. The docs say that approvals need a secret key.
+
+## Implementation Record
+
+Everything the owner decided is built.
+
+**More owner decisions, 2026-12-26:**
+
+1. A public key so weak that anyone can sign for it, such as one of all zeros, is refused when the signer is made.
+2. After a switch to Ed25519 keys, leases signed with the old keys are ignored until the owner signs them again.
+3. The key ring gets no text parser for now.
+
+**What was built:**
+
+- `ed25519Signer()` and `ed25519Verifier()` copy and read every key at once. They refuse a public key that is not a point on the curve, by RFC 8032's rule, and the seven weak encodings that libsodium lists.
+- `verifyLease()` and the harness's `leases.signer` take the new type `SignatureVerifier`, so either half fits. `ApprovalSigner` extends it.
+- The startup error is `invalid_run_options` in `run()` and `continueRun()`, `invalid_permission_config` in the harness, `invalid_plan` in `runPlan()` and `invalid_pending` in `signedToolApproval()`.
+- A copy such as `{ ...harness, signer }` never goes through `createHarness()`. So turns, code calls, approvals and escalations make the same check before they write to the log.
+- `ed25519Verifier()` carries the mark at run time, although its type doesn't show it. An approval therefore refuses it when plain JavaScript passes it as a signer.
+
+**What the checks found:**
+
+- Node 22.18.0, Node 24.19.0 and workerd all accept a PKCS#8 private key and a raw 32-byte public key, and refuse a raw private key.
+- All three import weak public keys. Of 64 forged signatures, Node 22 and workerd accepted 16 under the all-zero key and all 64 under another, and Node 24 accepted none.
+- With a refusal at signing alone, a run ended normally, the call never ran and nobody was asked. That is why the startup check exists.
+
+**Limits:**
+
+- About half of all damaged public keys still are points on the curve. Only the private key can show that damage, so the signer finds it in its current key, and the check-only half can't. Such a key verifies no signature.
+- An app's own signer that uses a public-key algorithm and carries no mark passes for approvals. The README says so.
+- The mark must be exactly `"Ed25519"`.
+- The pipeline test is in `packages/harness/test/permissions/ed25519-leases.test.ts`, not the file name planned above.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7a`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7a`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7a`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7a`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
