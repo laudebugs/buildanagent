@@ -70,7 +70,7 @@ An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin`, `/admin.
 
 A deny or ask pattern with no path, such as `https://shop.example`, covers the whole site. An allow pattern with no path covers only the home page, so write `https://shop.example/*` to allow every page. An allow pattern never covers a path that servers read in different ways, such as `/products/..;/cart`. A list of hosts, patterns or methods can't be empty: `createPermissionPipeline()` throws, so a blocklist that failed to load is noticed.
 
-The addresses of one call may hold 65,536 characters together. When they hold more, none is compared with a pattern, because that could hold up the process. Every deny and ask rule for any of their hosts then applies. No lease and no allow rule with a web condition approves the call.
+Comparing addresses with patterns holds up the process, so one call has two limits. Its addresses may hold 65,536 characters together, and comparing them with your rules and leases may take a fixed number of steps. Over either limit, every deny and ask rule for any of the call's hosts applies. No lease and no allow rule with a web condition approves the call. A call with hundreds of addresses can reach the second limit when hundreds of rules name its host.
 
 The pipeline checks the URLs it is given and nothing else. If a tool follows redirects, make it refuse them, or treat each one as a new call. A rule that denies `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so deny both.
 
@@ -89,7 +89,7 @@ When several leases cover a call, all of them must approve it, so the strictest 
 
 When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
 
-Set `onError` in `leases` to hear when the store, your `unitPrice` or your `checkVerdicts` fails. It receives the error, with the source, the tool and the lease id, for the first failure of each decision. Without it these failures are silent, and a failing store also switches off the lease's `denyTools`.
+Set `onError` in `leases` to hear when the store, your `unitPrice` or your `checkVerdicts` fails. It receives the error, with the source, the tool and the lease id, for the first failure of each decision. A `null` from either function counts as a failure, and so does a failed cleanup of expired counts. Without `onError` these failures are silent, and a failing store also switches off the lease's `denyTools`.
 
 A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change, and so is putting in any value, even one that JSON can't store.
 

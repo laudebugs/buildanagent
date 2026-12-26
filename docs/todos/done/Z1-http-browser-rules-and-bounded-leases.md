@@ -115,6 +115,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Deny pattern `/api?a=1` and `/api?x=2;a=1` | Denied; `/api?x=2%3Ba=1` is not |
 | Addresses of 65,536 characters in one call | Compared as any others |
 | Addresses of 65,537 characters in one call | Every deny and ask rule for any of their hosts applies; no allow rule with a web condition and no lease approves the call |
+| A call whose comparisons take more steps than the limit, whatever the order of rules or addresses | The same; a deny rule that matches still denies |
+| The hosts of the leases take the call over the limit | The same, and the deny rules are checked again |
 | Deny pattern `/api?a=1&a=1` and `/api?a=1&b=2` | Not denied, because `a=1` is there once |
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
@@ -268,6 +270,8 @@ pnpm test
 70. An optional `onError` function in the `leases` setting hears when a call to the store fails, or when `unitPrice` or `checkVerdicts` does. It hears of the first failure of each decision only, and it changes no decision.
 71. A deny pattern `?del*=` covers `?delete` and `?delete=`, but not `?delete=1`. `?del*=*` covers any value.
 72. A host written `s.com:`, with an empty port, is read as `s.com`.
+73. The work of one decision has a limit, counted in steps over all its addresses, patterns, rules and lease hosts. Over it, the call is decided as one whose addresses are too long (decisions 65 and 66). The order of rules or addresses and the speed of the machine change nothing. The number itself is provisional: see "How far ordinary rules are from the limit".
+74. `onError` also reports a failed cleanup of expired counts, and `null` from `unitPrice` or `checkVerdicts`.
 
 ### Why an address has a limit
 
@@ -284,6 +288,35 @@ The second review added readings, so the build machine measured one call at the 
 | --- | --- | --- |
 | 1 | 0.11 s | 0.46 s |
 | 30 | 0.12 s | 0.43 s |
+
+### Why the work has a limit too
+
+The limit on length left calls that took minutes. Pairing is now Hopcroft–Karp, after cheaper checks: the number of parts, the parts without a `*`, and whether each starred part matches anything. Rules that name the same pattern share its result. The step limit bounds the rest. The build machine, busy with another build, measured 200 deny patterns against one call at the limit on length:
+
+| Call | Before | Now |
+| --- | --- | --- |
+| 200 starred parts in each pattern that can't be paired, 1 address | 57 to 60 s | 0.01 s |
+| The same over 30 addresses | 196 to 383 s | 0.4 to 0.6 s |
+| 4,600 short addresses with an encoded query | not measured | 0.8 to 1.0 s |
+| 5,000 short addresses with an encoded path | not measured | 0.6 to 0.9 s |
+
+The last two are the slowest shapes found. The old and the new matcher gave the same answer in 1,366,480 random comparisons under the step limit. Against trying every pairing, the new one was right in all 279,481 cases.
+
+### How far ordinary rules are from the limit
+
+The limit is 25,000,000 steps. "Path rules" are deny patterns such as `/*/admin1/*`, all for the host of the call:
+
+| Rules | Addresses | Steps | Below the limit |
+| --- | --- | --- | --- |
+| 20 with 2 starred parts | 1 | 569 | 44,000 times |
+| 200 with 5 starred parts | 1 | 4,271 | 5,900 times |
+| 200 with 5 starred parts | 800 with a query | 1,475,117 | 17 times |
+| 200 path rules | 800 without a query | 2,097,980 | 12 times |
+| 200 with 5 starred parts | 800 with an encoded query | 5,482,701 | 4.6 times |
+| 200 path rules | 800 with a query | 3,998,980 | 6 times |
+| 200 path rules | 800 with an encoded path and query | 21,757,920 | 1.1 times |
+
+The last three are within ten times of the limit, so the owner has still to choose the number.
 
 ### How a call is recognised
 
@@ -310,8 +343,9 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
-- The limit on length doesn't bound every case. When many starred parts of a pattern compete for too few parts of an address, pairing them takes long. With 200 such patterns of 200 parts each, one call at the limit took 3 to 6 minutes over 30 addresses, and about 1 minute with one address. With 20 parts each, it took 8 to 9 seconds over 30 addresses.
-- The pipeline does not limit how many addresses a call may have, only how many characters they hold together.
+- A call can still hold up the process for about a second, the time the slowest shape found takes to reach the step limit.
+- Hundreds of rules for one host and a call with hundreds of addresses can go over the step limit. The call then meets every deny and ask rule for its hosts, even one whose pattern doesn't match.
+- The pipeline limits the characters and the steps of a call, not the number of its addresses.
 - An allow rule that names only a method or a partition still covers a call whose address can't be read.
 - A deny pattern that itself ends a segment with dots or spaces is compared with every such ending in place or with none. So `/a./b` doesn't match `/a./b.`.
 - A segment of three or more dots is also read as empty, so a deny pattern `/a` also covers `/.../a`.
