@@ -1,5 +1,13 @@
 # @buildanagent/protocol
 
+## 0.1.0-alpha.56
+
+### Patch Changes
+
+- Updated dependencies [9405def]
+  - @buildanagent/sdk@0.1.0-alpha.56
+  - @buildanagent/gateway@0.1.0-alpha.56
+
 ## 0.1.0-alpha.55
 
 ### Minor Changes
