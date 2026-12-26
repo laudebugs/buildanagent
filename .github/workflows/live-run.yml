@@ -52,7 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v6.1.1 # pnpm's version comes from packageManager
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Confirm that the live-run environment still requires the owner's approval and admits only main
@@ -121,7 +121,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v6.1.1 # pnpm's version comes from packageManager
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Confirm that the live-run environment still requires the owner's approval and admits only main
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - uses: actions/download-artifact@v8.0.2
