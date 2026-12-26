@@ -95,7 +95,8 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | A lease that leaves out `maxDailyOps`, `maxUnitPriceUsd` or `allowedMethods` | `signLease()` throws `invalid_lease`; `verifyLease()` never returns `ok` for it |
 | A stored lease with a field removed, added or altered, and tools and hosts that can be read | `invalid_signature`; the calls it claims are denied |
 | A stored lease whose signature is missing, empty or not text, with a key the signer holds | The same: `invalid_signature`, and the calls it claims are denied |
-| Either of these, with no key id, a key that left the ring, no readable tool or host, or a value JSON can't store | The remaining rules and the mode decide |
+| Either of these, with no key id, a key that left the ring, or no readable tool or host | The remaining rules and the mode decide |
+| A stored lease with a `bigint`, a function, a cyclic value or `Infinity` put in, and tools and hosts that can be read | `invalid_signature`; the calls it claims are denied |
 | One lease counts a call, and the next refuses it | The first count is given back; if that fails, it stays taken; the remaining rules and the mode decide |
 | A lease expires | Its counts are deleted, its revocation stays, and it never counts again |
 | Deny pattern `https://www.zara.com/pay*` and a call over `http`, or the reverse | Denied; an allow pattern matches only its own scheme |
@@ -107,8 +108,11 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 | Deny pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Denied; `/administrator` is not |
 | Deny pattern `https://s.com` and `https://s.com/pay` | Denied; an allow pattern `https://s.com` covers only the home page |
 | Deny pattern `/api?a=1&b=2` and `/api?b=2&a=1`, `/api?b=2&c=3&a=1` or `/api?B=2&A=1` | Denied; an allow pattern needs the query as written |
-| An address of 65,536 characters | Compared as any other |
-| An address of 65,537 characters | Meets every deny and ask rule for its host, and no allow rule for a host or URL; no lease approves it |
+| Deny pattern `/admin/*` and `/admin./users`, `/admin%20/users` or `/admin%00/users` | Denied |
+| Deny pattern `/api?delete` and `/api?delete=`, or the reverse | Denied; `/api?delete=1` is not |
+| Deny pattern `/api?a=1` and `/api?x=2;a=1` | Denied; `/api?x=2%3Ba=1` is not |
+| Addresses of 65,536 characters in one call | Compared as any others |
+| Addresses of 65,537 characters in one call | Every deny and ask rule for any of their hosts applies; no allow rule with a web condition and no lease approves the call |
 | Deny pattern `/api?a=1&a=1` and `/api?a=1&b=2` | Not denied, because `a=1` is there once |
 | Allow pattern `/admin/*` and `/admin;x/users`, `/Admin/users` or `/admin` | Not allowed |
 | Allow pattern `/products/*` and `/products/..;/cart` or `/products/%252e%252e/cart` | Not allowed |
@@ -221,7 +225,7 @@ pnpm test
 42. An empty list of hosts, URL patterns or methods in a rule throws when the pipeline is created.
 43. A changed lease also refuses the tools in its readable `denyTools`, on the hosts it names.
 44. An allow pattern never matches a path with a segment that starts with `..;`, or one that still holds an encoded dot, slash or percent sign after one decode. Deny and ask patterns catch those readings.
-45. A lease that holds a value JSON can't store is ignored, so the remaining rules and the mode decide.
+45. Replaced by decision 63. A lease that held a value JSON can't store was ignored.
 46. `fileLeaseStore()` accepts a folder owned by root or by the user who runs the harness, and refuses any other owner's. Neither may be writable by others.
 47. A deny or ask pattern also matches the address with every `;` and what follows it removed from its path segments. The address as written still counts too.
 48. A deny or ask pattern matches the path in any letter case.
@@ -242,10 +246,19 @@ pnpm test
     - A pattern without a query matches as it did before.
 57. A deny or ask pattern ignores the letter case of a query, in names and values.
 58. `https://s.com` covers the whole site, and `https://s.com/` only the home page. `https://s.com?x=1` covers the home page, and decision 56 applies to its query.
-59. An address of more than 65,536 characters triggers the deny and ask rules for its host, as an address that can't be read triggers those for any host. No allow rule for a host or URL covers it, and no lease approves it. The characters are counted as the app's function returned them, before any decoding.
+59. Decision 65 now applies this limit to all the addresses of a call together. An address of more than 65,536 characters triggers the deny and ask rules for its host, as an address that can't be read triggers those for any host. No allow rule for a host or URL covers it, and no lease approves it. The characters are counted as the app's function returned them, before any decoding.
 60. An empty part of a pattern's query, as in `/api?a=1&`, names nothing. A pattern of empty parts alone is compared in the order written.
 61. `/api?*` needs at least one part, so it doesn't match `/api`. `/api*` covers both `/api` and `/api?a=1`.
 62. An encoded `&` belongs to the value it stands in, so `/api?a=1&b=2` doesn't match `/api?b=2%26a=1`.
+
+### Decisions the owner made on the second review, on 2026-12-26
+
+63. A changed lease refuses the tools and sites it names whenever they can still be read, whatever value was put in it. This replaces decision 45. When they can't be read, the lease is malformed.
+64. Deny and ask patterns cover three more groups of spellings. Allow patterns gain nothing:
+    - `?name` and `?name=` are the same part, in the pattern and in the address, and `?name=*` matches both.
+    - Dots, spaces and control characters at the end of a path segment, written or encoded, may be left out. Dot segments keep their meaning.
+    - A `;` in a query may separate parts, as `&` does.
+65. The limit of 65,536 characters is shared by all the addresses of one call. When they hold more, every deny and ask rule for any of their hosts applies, and no lease and no allow rule with web conditions approves the call. This replaces the limit for each address in decision 59.
 
 ### Why an address has a limit
 
@@ -255,6 +268,13 @@ The time a deny or ask pattern takes grows with the length of the address and wi
 | --- | --- | --- |
 | 65,536 characters | 0.2 s | 0.2 s |
 | 2.5 million characters | 5.8 s | 0.003 s |
+
+The second review added readings, so the build machine measured one call at the limit again, against 200 patterns with a `*` each. The longest time over thirteen shapes of address was:
+
+| Addresses in the call | ASCII | CJK |
+| --- | --- | --- |
+| 1 | 0.11 s | 0.46 s |
+| 30 | 0.12 s | 0.43 s |
 
 ### How a call is recognised
 
@@ -281,8 +301,11 @@ The key a lease counts a call under is a hash of the tenant, the user, the sessi
 - A lease caps neither the quantity in a call nor the total spent: the price is for one unit, and the count is of calls.
 - The pipeline checks only the URLs it is given. A tool that follows redirects must refuse them or treat each hop as a new call.
 - Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`.
-- The limit on length holds for each address of a call. The pipeline does not limit how many addresses a call may have.
-- An allow rule that names no host or URL doesn't look at the address, so it still covers a call whose address is too long or can't be read.
+- The pipeline does not limit how many addresses a call may have, only how many characters they hold together.
+- An allow rule that names only a method or a partition still covers a call whose address can't be read.
+- A deny pattern that itself ends a segment with dots or spaces is compared with every such ending in place or with none. So `/a./b` doesn't match `/a./b.`.
+- A segment of three or more dots is also read as empty, so a deny pattern `/a` also covers `/.../a`.
+- The pipeline doesn't tell the app that the lease store failed. How it should is a question for the owner.
 - The rule for a slash at the end applies after a star too, so a deny pattern `/admin*/*` also covers `/administrator`.
 - A deny pattern that names a `;` itself is compared with every parameter in place or with none. So `/a;b/*` doesn't match `/a;b;c/users`.
 - `fileLeaseStore()` needs a local disk, and it forgets everything if its folder is deleted. An agent that can write to the folder can reset its own limits.

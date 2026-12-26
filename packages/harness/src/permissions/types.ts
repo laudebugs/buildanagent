@@ -46,13 +46,15 @@ export interface Rule {
    * segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once it is decoded.
    *
    * A deny or ask pattern for `http` or `https` covers both. It matches in any letter case, and however the path is
-   * encoded, with repeated slashes, dot segments or a `;x` after a segment name. A slash at the end makes no
-   * difference, so `/admin/*` also covers `/admin`. A pattern with no query matches whatever the query of the address
-   * is. One with a query matches when the address has every part it names, in any order and among any others.
+   * encoded, with repeated slashes, dot segments, or a `;x`, dots, spaces or control characters after a segment name.
+   * A slash at the end makes no difference, so `/admin/*` also covers `/admin`. A pattern with no query matches
+   * whatever the query of the address is. One with a query matches when the address has every part it names, in any
+   * order and among any others. There `name` and `name=` are the same, and a `;` may stand for `&`.
    *
    * With nothing after the host, a deny or ask pattern covers the whole site, and an allow pattern only the home page.
    *
-   * An address of more than 65,536 characters meets every deny or ask pattern for its host, and no allow pattern.
+   * When the addresses of one call hold more than 65,536 characters together, every deny or ask pattern for any of their
+   * hosts matches. No allow rule with a web condition then does.
    */
   readonly urlPatterns?: readonly string[];
   /** HTTP methods, in any letter case. */

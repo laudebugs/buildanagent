@@ -103,11 +103,11 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
 
 `*.shop.example` covers `shop.example` and every host below it, on the usual web ports. A `*` in a URL pattern matches any text after the host, slashes included, so an allow pattern also covers deeper paths. A deny or ask pattern for `https` also covers `http`, and the other way round. An allow pattern covers only the scheme it names.
 
-An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin` or `/admin;x`, doesn't escape a deny or ask pattern. A slash at the end makes no difference to one either, so `/admin/*` also covers `/admin`. A pattern with a query applies when the address has every part the pattern names, in any order and any letter case. So `/api?a=1&b=2` also stops `/api?b=2&c=3&a=1`. To cover a page with any query or none, write `/api*`: `/api?*` needs a query.
+An odd spelling of an address, such as `//admin`, `/%61dmin`, `/Admin`, `/admin.` or `/admin;x`, doesn't escape a deny or ask pattern. A slash at the end makes no difference to one either, so `/admin/*` also covers `/admin`. A pattern with a query applies when the address has every part the pattern names, in any order and any letter case. So `/api?a=1&b=2` also stops `/api?b=2&c=3&a=1`. It treats `?delete` and `?delete=` alike, and `?a=1` also stops `?x=2;a=1`, because some servers read a `;` as `&`. To cover a page with any query or none, write `/api*`: `/api?*` needs a query.
 
 A deny or ask pattern with no path, such as `https://shop.example`, covers the whole site. An allow pattern with no path covers only the home page, so write `https://shop.example/*` to allow every page. An allow pattern never covers a path that servers read in different ways, such as `/products/..;/cart`. A list of hosts, patterns or methods can't be empty: `createPermissionPipeline()` throws, so a blocklist that failed to load is noticed.
 
-An address of more than 65,536 characters is never compared with a pattern, because that could hold up the process. It meets every deny and ask rule for its host, and no allow rule for a host or URL covers it. No lease approves it either.
+The addresses of one call may hold 65,536 characters together. When they hold more, none is compared with a pattern, because that could hold up the process. Every deny and ask rule for any of their hosts then applies. No lease and no allow rule with a web condition approves the call.
 
 The pipeline checks the URLs it is given and nothing else. If a tool follows redirects, make it refuse them, or treat each one as a new call. A rule that denies `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so deny both.
 
@@ -138,7 +138,7 @@ When several leases cover a call, all of them must approve it, so the strictest 
 
 When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
 
-A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change.
+A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change, and so is putting in any value, even one that JSON can't store.
 
 The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
 

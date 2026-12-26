@@ -210,6 +210,38 @@ test("no respelling of an address escapes a deny or ask pattern", async () => {
     ["/admin/*", "//x/%2e%2e/ADMIN;x=1?q=1"],
     ["/shop/admin/", "/x%2f..%2fShop;v//%41dmin%3by"],
     ["/a/*/c", "/A//C;x"],
+    // A server that ignores dots, spaces and control characters at the end of a segment.
+    ["/admin/*", "/admin./users"],
+    ["/admin/*", "/admin%20/"],
+    ["/admin/*", "/admin%00/users"],
+    ["/admin", "/admin.%20.%09"],
+    ["/admin", "/admin%252e"],
+    ["/admin/users", "/admin./users%20"],
+    ["/admin.x/y.z", "/admin.x./y.z."],
+    ["/admin/*", "//x/%2e%2e/ADMIN.;v=1./users"],
+    ["/admin/*", "/admin%20;x/users"],
+    ["/admin/*", "/x/..%20/admin/users"],
+    ["/admin/*", "/x/..%00%2fadmin/users"],
+    ["/admin/*", "/.../admin/users"],
+    ["/admin./*", "/admin./users"],
+    // A server that reads a parameter with no value and one with an empty value alike.
+    ["/api?delete", "/api?delete="],
+    ["/api?delete=", "/api?delete"],
+    ["/api?delete=*", "/api?delete"],
+    ["/api?del*=", "/api?delete"],
+    ["/api*delete=", "/api?a=1&delete"],
+    ["/api*delete", "/api?a=1&delete="],
+    ["/api?*lete", "/api?x=1&DELETE="],
+    ["/api?delete&a=1", "/api?a=1&b&delete="],
+    ["/api?a=1*3&delete", "/api?a=1&c=3&delete="],
+    // A server that takes `;` for `&`.
+    ["/api?a=1", "/api?x=2;a=1"],
+    ["/api?a=1&b=2", "/api?b=2;c;a=1&d"],
+    ["/api?a=1;b=2", "/api?a=1;b=2"],
+    ["/api?a=1;b=2", "/api?b=2&a=1"],
+    ["/api?a=1*3&b=2", "/api?a=1;c=3;b=2"],
+    ["/api?note=a;b", "/api?c=3&note=a;b"],
+    ["/api?delete", "//API./?x=2;DELETE="],
     // Nothing that matched as written is lost: a second slash, a `+` that a star reaches, and an encoded `?`.
     ["/*/", "//"],
     ["/*b+", "/a?x=b+"],
@@ -238,6 +270,16 @@ test("a deny pattern leaves other addresses alone", async () => {
     // Two pieces of a pattern can't share text.
     ["/aba*ba", "/aba"],
     ["/a*bc*c", "/a/bc"],
+    ["/admin/*", "/admin.x/users"],
+    ["/admin/*", "/.admin/users"],
+    ["/admin/*", "/%20admin/users"],
+    ["/admin./*", "/admin/users"],
+    ["/api?delete", "/api?delete=1"],
+    ["/api?*=", "/api?delete=1"],
+    ["/api?del*=", "/api?delete=1"],
+    ["/api?a=1", "/api?a=1.;b=2"],
+    // An encoded `;` belongs to the value, as an encoded `&` does.
+    ["/api?a=1", "/api?x=2%3Ba=1"],
   ] as const;
   for (const [pattern, path] of rows) {
     const urlPatterns = [`https://s.test${pattern}`];
@@ -277,7 +319,11 @@ function twoPaths(): [string, string] {
   const detours = separator === "%2F" ? ENCODED_DETOURS : [...ENCODED_DETOURS, "x/../"];
   // A pattern that has a `;` of its own is compared with the parameters in place, so nothing is added to them.
   const parameters = segments.some((segment) => segment.includes(";")) ? [""] : ["", ";", ";v=1", "%3Bx;y", "%253bx"];
-  const respelled = segments.map((segment) => pick(detours) + spelled(inAnyCase(segment), true) + pick(parameters));
+  // The same for a segment that ends in a space of its own.
+  const ends = segments.some((segment) => segment.endsWith(" ")) ? [""] : ["", "", ".", "%20", "%2E%09.", "%252e%00"];
+  const respelled = segments.map(
+    (segment) => pick(detours) + spelled(inAnyCase(segment), true) + pick(ends) + pick(parameters),
+  );
   return [`/${segments.map((segment) => spelled(segment)).join("/")}`, `/${respelled.join(separator)}`];
 }
 
@@ -289,16 +335,21 @@ const shuffled = <T>(items: readonly T[]) =>
 
 /** A query of random parts, one of which may end in a star, and the same parts respelled among others in any order. */
 function twoQueries(star: string): [string, string] {
-  const parts = oneToThree(() => ({ name: word(), value: word(), star: "", more: "" }));
+  const parts = oneToThree(() => ({ name: word(), value: pick([word(), ""]), star: "", more: "" }));
   if (star !== "") Object.assign(pick(parts), { star, more: pick(["", "x"]) });
+  /** An empty value may lose its `=`. */
+  const pair = (name: string, value: string) => (value === "" ? name + pick(["", "="]) : `${name}=${value}`);
+  // A pattern's own `;` may be spelled `%3B`, which separates nothing, so a `;` then separates no parts either.
+  const hasSemicolon = parts.some(({ name, value }) => (name + value).includes(";"));
+  const separator = hasSemicolon ? "&" : pick(["&", ";"]);
   return [
-    parts.map((part) => `${spelled(part.name)}=${spelled(part.value)}${part.star}`).join("&"),
+    parts.map((part) => pair(spelled(part.name), spelled(part.value) + part.star)).join("&"),
     shuffled([
-      ...parts.map(
-        (part) => `${spelled(inAnyCase(part.name), true)}=${spelled(inAnyCase(part.value), true)}${part.more}`,
+      ...parts.map((part) =>
+        pair(spelled(inAnyCase(part.name), true), spelled(inAnyCase(part.value), true) + part.more),
       ),
       ...pick([[], [""], ["c"], [`${spelled(word(), true)}=${spelled(word(), true)}`, "c=3"]]),
-    ]).join("&"),
+    ]).join(separator),
   ];
 }
 
@@ -445,6 +496,11 @@ test("an allow pattern matches neither another letter case, nor a parameter or a
     ["/admin/*", "/admin"],
     ["/admin/", "/admin"],
     ["/admin", "/admin/"],
+    ["/admin/*", "/admin./users"],
+    ["/admin/*", "/admin%20/users"],
+    ["/api?delete", "/api?delete="],
+    ["/api?a=1", "/api?x=2;a=1"],
+    ["/api?a=1&b=2", "/api?a=1;b=2"],
   ] as const;
   for (const [pattern, path] of rows) {
     const urlPatterns = [`https://s.test${pattern}`];
@@ -480,10 +536,34 @@ test("an address over 65,536 characters meets each deny and ask rule for its sit
     assert.deepEqual([await allowRule(rule, read), await allowRule(rule, tooLong)], [ALLOWED, ASKED]);
     assert.equal(await denyRule(rule, tooLong), DENIED);
   }
-  // One such address is enough among several.
-  const both = call("browser", { web: { urls: [ZARA, addressOf(LONGEST + 1)] } });
-  assert.equal(await denyRule(elsewhere, both), DENIED);
-  assert.equal(await allowRule({ hosts: ["www.zara.com"] }, both), ASKED);
+  // Nor does an allow rule that names only a method or a partition.
+  const get = { method: "GET", partition: "public" } as const;
+  for (const rule of [{ methods: ["GET"] }, { partition: "public" }] as const) {
+    assert.equal(await allowRule(rule, visit(addressOf(LONGEST), get)), ALLOWED);
+    assert.equal(await allowRule(rule, visit(addressOf(LONGEST + 1), get)), ASKED);
+  }
+});
+
+test("the addresses of one call share the limit", async () => {
+  const visitAll = (urls: unknown[]) => call("browser", { web: { urls } });
+  const half = addressOf(LONGEST / 2);
+  const other = (length: number) => addressOf(length, "https://other.test/");
+  const [read, tooLong] = [visitAll([half, other(LONGEST / 2)]), visitAll([half, other(LONGEST / 2 + 1)])];
+  for (const host of ["www.zara.com", "other.test"]) {
+    const urlPatterns = [`https://${host}/pay*`];
+    assert.deepEqual(
+      [await denyRule({ urlPatterns }, read), await denyRule({ urlPatterns }, tooLong)],
+      [ASKED, DENIED],
+    );
+  }
+  assert.equal(await denyRule({ urlPatterns: ["https://evil.test/*"] }, tooLong), ASKED);
+  const hosts = ["www.zara.com", "other.test"];
+  assert.deepEqual([await allowRule({ hosts }, read), await allowRule({ hosts }, tooLong)], [ALLOWED, ASKED]);
+  const many = Array.from({ length: 30 }, () => addressOf(2185));
+  assert.deepEqual(
+    [await allowRule({ hosts }, visitAll(many.slice(1))), await allowRule({ hosts }, visitAll(many))],
+    [ALLOWED, ASKED],
+  );
 });
 
 test("an address over the limit leaves the rules for other sites alone, unless its host can't be read", async () => {
@@ -536,7 +616,8 @@ test("an address is decoded and split once, however many patterns and rules it i
 });
 
 test("an address over the limit is not searched, so its length adds no steps", async () => {
-  const urlPatterns = [`https://www.zara.com/cart?${Array.from({ length: 200 }, (_, n) => `q=*x${n}y*`).join("&")}`];
+  // Every part of the address holds the pattern's `q=`, so a search compares each part.
+  const urlPatterns = [`https://www.zara.com/cart?${Array.from({ length: 200 }, () => "q=*x*y*").join("&")}`];
   const stepsFor = async (parts: number) => {
     const url = `${ZARA}?${Array.from({ length: parts }, (_, n) => `q=%78x${n}`).join("&")}`;
     const steps = vi.spyOn(String.prototype, "startsWith");

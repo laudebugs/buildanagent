@@ -114,6 +114,10 @@ test("a lease approves no address over 65,536 characters, and still refuses one 
   assert.equal(await outcome(leasing([lease]), buy({ urls })), ASKED);
   assert.equal(await outcome(leasing([lease]), buy({ urls }, "place_order")), REFUSED);
   assert.equal(await outcome(leasing([tampered(lease)]), buy({ urls })), REFUSED);
+  // The addresses of one call share the limit.
+  const [half, more] = [addressOf(32_768), addressOf(32_769)];
+  assert.equal(await outcome(leasing([lease]), buy({ urls: [half, half] })), APPROVED);
+  assert.equal(await outcome(leasing([lease]), buy({ urls: [half, more] })), ASKED);
 });
 
 test("denyTools beats another lease and a hook's ask, and stops with its own lease", async () => {
@@ -143,6 +147,14 @@ test("a changed lease still refuses the tools it forbids, on its hosts", async (
     assert.equal(await outcome(config, buy({}, "place_order")), REFUSED);
     assert.equal(await outcome(config, buy({ urls: ["https://other.test/"] }, "place_order")), "allow mode:bypass");
     assert.equal(await outcome(config, buy({}, "browser")), "allow mode:bypass");
+  }
+});
+
+test("a changed lease refuses, whatever value was put in it", async () => {
+  const lease = await leaseOf();
+  for (const value of [Number.POSITIVE_INFINITY, 5n, () => 5, new Date(START)]) {
+    const record = { ...lease, scope: { ...lease.scope, maxUnitPriceUsd: value } } as unknown as SignedCapabilityLease;
+    assert.equal(await outcome(leasing([record]), buy()), REFUSED, String(value));
   }
 });
 

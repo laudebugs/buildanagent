@@ -169,14 +169,6 @@ test("a signer that throws gives a cause instead of a rejection", async () => {
 
 test("a record that can't be read, or that names no key, is malformed", async () => {
   const signed = await sign();
-  const cyclic: Record<string, unknown> = { ...signed };
-  cyclic.self = cyclic;
-  const throwing = Object.defineProperty({ ...signed }, "leaseId", {
-    enumerable: true,
-    get: () => {
-      throw new Error("no");
-    },
-  });
   const { denyTools: _denyTools, ...allowing } = SCOPE;
   const unreadableScope = [null, "all", ...["add_to_cart", [], ["*"]].map((tools) => ({ ...allowing, tools }))];
   const records: unknown[] = [
@@ -185,9 +177,9 @@ test("a record that can't be read, or that names no key, is malformed", async ()
     "lease",
     [],
     {},
-    cyclic,
-    throwing,
     unsignedOf(signed),
+    { ...signed, scope: { ...signed.scope, allowedHosts: [7n] } },
+    { ...signed, scope: () => SCOPE },
     { ...signed, keyId: undefined },
     { ...signed, keyId: "" },
     { ...signed, keyId: 7 },
@@ -221,6 +213,43 @@ test("any field that is added, removed or altered reads as a changed lease while
     const claims = { ...(record as object), keyId: "gone" };
     assert.notEqual(await causeOf(claims), "invalid_signature", `${name}, under a key that left the ring`);
   }
+});
+
+test("a value that JSON can't store reads as a change wherever it stands, and the names beside it are kept", async () => {
+  const signed = await sign();
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  const throwing = (key: string) =>
+    Object.defineProperty({ ...signed }, key, {
+      enumerable: true,
+      get: () => {
+        throw new Error("no");
+      },
+    });
+  let deep: unknown = 1;
+  for (let depth = 0; depth < 50_000; depth += 1) deep = [deep];
+  // Two ways round, so a copy that follows them would never end.
+  cyclic.again = cyclic;
+  const values = { bigint: 2n, function: () => 2, symbol: Symbol("2"), cyclic, deep, infinity: 1 / 0, nan: Number.NaN };
+  const records: Record<string, object> = { "a getter that throws": throwing("policyVersion") };
+  for (const [name, value] of Object.entries(values)) {
+    records[`${name}, in a limit`] = { ...signed, scope: { ...signed.scope, maxDailyOps: value } };
+    records[`${name}, added`] = { ...signed, extra: value };
+    records[`${name}, among the tools`] = { ...signed, scope: { ...signed.scope, tools: [...SCOPE.tools, value] } };
+  }
+  const { tools, denyTools, allowedHosts } = SCOPE;
+  for (const [name, record] of Object.entries(records)) {
+    const check = await verify(record);
+    assert.ok(!check.ok && check.cause === "invalid_signature", name);
+    assert.deepEqual(check.claimed, { leaseId: "lease-1", scope: { tools, denyTools, allowedHosts } }, name);
+  }
+  const nullSigned = await signedAsIs({ ...unsignedOf(signed), extra: null });
+  assert.equal(await causeOf(nullSigned), "malformed", "a signed field this version doesn't know");
+  for (const extra of [1n, 1 / 0]) assert.equal(await causeOf({ ...nullSigned, extra }), "invalid_signature");
+  const changed = { ...signed, extra: 1n };
+  assert.equal(await causeOf({ ...changed, keyId: "gone" }), "malformed", "a key that left the ring");
+  // A field that holds undefined is the same as no field, in JSON and here.
+  assert.equal(await causeOf({ ...signed, extra: undefined }), "ok");
 });
 
 test("a lease without a usable signature reads as changed while its key is held and its scope can be read", async () => {
@@ -274,6 +303,14 @@ test("an untouched lease that this version doesn't understand is malformed, and 
   assert.equal(await causeOf(await signedAsIs({ ...lease, addedLater: true })), "malformed");
   const scope = { ...lease.scope, maxWeeklyOps: 9 };
   assert.equal(await causeOf(await signedAsIs({ ...lease, scope })), "malformed");
+  // `JSON.stringify()` asks a value for its JSON form once, so a form that is the value itself is no cycle.
+  const ownForm = {
+    toJSON() {
+      return this;
+    },
+  };
+  const withExtra = await signedAsIs({ ...lease, extra: { a: 1 } });
+  assert.equal(await causeOf({ ...withExtra, extra: Object.assign(Object.create(ownForm), { a: 1 }) }), "malformed");
   // A database driver may give the end back as a Date. It says what was signed, so it isn't a change.
   assert.equal(await causeOf({ ...(await sign()), expiresAt: new Date(END) }), "malformed");
 });
@@ -288,6 +325,27 @@ test("a getter can't show the signature one value and the caller another", async
   const check = await verify(shifty);
   assert.ok(check.ok);
   assert.equal(check.lease.policyVersion, "p1");
+});
+
+test("a value that changes on each read is judged, and reported, as it was read once", async () => {
+  const signed = await sign();
+  /** A record whose tools change on each read, beside a value that JSON can't store. */
+  const shifting = (make: (tools: () => string[]) => object) => {
+    let reads = 0;
+    const tools = () => [`tool-${++reads}`];
+    return { record: { ...signed, extra: 1n, scope: make(tools) }, readsOf: () => reads };
+  };
+  const getter = shifting((tools) =>
+    Object.defineProperty({ ...signed.scope }, "tools", { enumerable: true, get: tools }),
+  );
+  const toJson = shifting((tools) => ({ ...signed.scope, tools: { toJSON: tools } }));
+  for (const { record, readsOf } of [getter, toJson]) {
+    const check = await verify(record);
+    assert.ok(!check.ok && check.cause === "invalid_signature");
+    const [claimed] = check.claimed.scope.tools;
+    assert.equal(claimed, `tool-${readsOf()}`);
+    assert.deepEqual(check.claimed.scope.tools, [claimed], "the claim holds plain values and reads nothing again");
+  }
 });
 
 test("a signature made for a pending approval never verifies as a lease", async () => {

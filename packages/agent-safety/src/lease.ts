@@ -240,10 +240,13 @@ function hasEnded(lease: CapabilityLease, now: () => Date = () => new Date()): b
   return !(now().getTime() < Date.parse(lease.expiresAt));
 }
 
-/** An untrusted record as plain data. `isExact` is false when it held a value that JSON can't carry unchanged. */
+/** An untrusted record as plain data. */
 interface StoredRecord {
   readonly data: Record<string, unknown>;
+  /** False when the record held a value that JSON can't carry unchanged, such as a `Date`. */
   readonly isExact: boolean;
+  /** False when it held a value that JSON can't store at all, so nobody signed the record as it stands. */
+  readonly isStorable: boolean;
 }
 
 /** Runs `read`, or returns `undefined` when it throws. */
@@ -255,26 +258,48 @@ function attempt<T>(read: () => T): T | undefined {
   }
 }
 
-/** The record's other fields. It never reads the signature, which may be a getter that throws. */
-const withoutSignature = (record: unknown): unknown =>
-  isRecord(record)
-    ? Object.fromEntries(
-        Object.keys(record)
-          .filter((key) => key !== "signature")
-          .map((key) => [key, record[key]]),
-      )
-    : undefined;
+/**
+ * Copies a value as `JSON.stringify()` reads it, each property once. In place of a value that JSON can't store, or that
+ * can't be read, it puts `null` and calls `onUnstorable`, so the rest of the record can still be read.
+ */
+function plainCopy(value: unknown, onUnstorable: () => void, parents: readonly unknown[] = []): unknown {
+  /** Any failure to read one property, too deep a nesting included, costs that property alone. */
+  const read = (get: () => unknown): unknown => {
+    try {
+      return plainCopy(get(), onUnstorable, [...parents, value]);
+    } catch {
+      onUnstorable();
+      return null;
+    }
+  };
+  const isInfinite = typeof value === "number" && !Number.isFinite(value);
+  if (isInfinite || ["bigint", "function", "symbol"].includes(typeof value) || parents.includes(value)) {
+    onUnstorable();
+    return null;
+  }
+  if (typeof value !== "object" || value === null) return value;
+  const { toJSON } = value as { toJSON?: unknown };
+  const form: unknown = typeof toJSON === "function" ? toJSON.call(value) : value;
+  if (form !== value && (typeof form !== "object" || form === null)) return plainCopy(form, onUnstorable, parents);
+  if (Array.isArray(form)) return Array.from(form.keys(), (index) => read(() => form[index]) ?? null);
+  const fields = Object.keys(form as object).map(
+    (key) => [key, read(() => (form as Record<string, unknown>)[key])] as const,
+  );
+  return Object.fromEntries(fields.filter(([, copy]) => copy !== undefined));
+}
 
-/** Reads a record, or returns `undefined` when it isn't an object or JSON can't write it at all. */
+/** Reads a record, or returns `undefined` when it isn't an object. */
 function readRecord(record: unknown): StoredRecord | undefined {
   const exact = attempt(() => snapshot(record));
+  if (exact !== undefined) return isRecord(exact) ? { data: exact, isExact: true, isStorable: true } : undefined;
   // A value such as `Infinity` was never signed, but the record may still say which calls it claims.
-  const data =
-    exact ??
-    attempt((): unknown => JSON.parse(JSON.stringify(record))) ??
-    // Only an unreadable signature is left out, because without one the record can still say which calls it claims.
-    attempt((): unknown => JSON.parse(JSON.stringify(withoutSignature(record))));
-  return isRecord(data) ? { data, isExact: exact !== undefined } : undefined;
+  let isStorable = true;
+  const data = attempt(() =>
+    plainCopy(record, () => {
+      isStorable = false;
+    }),
+  );
+  return isRecord(data) ? { data, isExact: false, isStorable } : undefined;
 }
 
 /** What an unverified record names, or `undefined` when no tool or no host in it can be read. */
@@ -308,7 +333,7 @@ export async function verifyLease(record: unknown, options: VerifyLeaseOptions):
   try {
     // The signature is checked over the record as stored, before its shape. An untouched lease with a field this
     // version doesn't know, which a later version may sign, is therefore malformed and never reads as a changed one.
-    const payload = attempt(() => leasePayload(fields));
+    const payload = attempt(() => (stored.isStorable ? leasePayload(fields) : undefined));
     const hasSignature = isText(signature);
     const isSigned = hasSignature && payload !== undefined && (await signer.verify(keyId, payload, signature)) === true;
     const isWellFormed = stored.isExact && leaseProblem(fields) === undefined;

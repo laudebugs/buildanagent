@@ -22,7 +22,10 @@ export interface WebUrl {
   readonly host: string;
   /** The port as written in the URL, or `undefined` when it is the scheme's default. */
   readonly port: number | undefined;
-  /** Longer than `MAX_ADDRESS_LENGTH`. Nothing then compares its path and query, so the fields below hold neither. */
+  /**
+   * The addresses of the call are longer than `MAX_ADDRESS_LENGTH`. Nothing then compares the path and query, so the
+   * fields below hold neither.
+   */
   readonly isTooLong: boolean;
   /** The path and query as an allow pattern compares them. */
   readonly written: string;
@@ -45,9 +48,9 @@ const DEFAULT_PORTS: Readonly<Record<string, number>> = { http: 80, https: 443 }
 const WEB_SCHEMES: readonly string[] = Object.keys(DEFAULT_PORTS);
 
 /**
- * The most characters of an address that are compared with a pattern. The time grows with the length of the address and
- * with each `*` of the pattern, and nothing else runs meanwhile, so a hostile address could stop the process for
- * seconds. Many servers refuse even a much shorter address by default.
+ * The most characters that the addresses of one call may hold together and still be compared with a pattern. The time
+ * grows with their length and with each `*` of the pattern, and nothing else runs meanwhile, so hostile addresses could
+ * stop the process for seconds. Many servers refuse even a much shorter address by default.
  */
 const MAX_ADDRESS_LENGTH = 65_536;
 
@@ -79,12 +82,10 @@ function once<T>(make: () => T): () => T {
  * Reads an absolute URL, or `undefined` when it isn't one or names no host. Reading a long address takes far longer than
  * comparing it, so what it holds is worked out once for every pattern that a decision compares it with.
  */
-export function readWebUrl(text: unknown): WebUrl | undefined {
+function readWebUrl(text: unknown, isTooLong: boolean): WebUrl | undefined {
   const url = typeof text === "string" ? parseUrl(text) : undefined;
   const host = url === undefined ? undefined : canonicalHost(url.hostname);
   if (url === undefined || host === undefined) return undefined;
-  // Counted as the host's function returned it, because decoding a long address is part of the work to avoid.
-  const isTooLong = (text as string).length > MAX_ADDRESS_LENGTH;
   const [path, query] = isTooLong ? ["", ""] : [decodeUnreserved(url.pathname), decodeUnreserved(url.search)];
   return {
     scheme: url.protocol.slice(0, -1),
@@ -118,10 +119,12 @@ export async function webTargetOf(
 function readAccess(access: unknown): WebTarget {
   if (typeof access !== "object" || access === null) return UNREADABLE;
   const { urls, method, partition } = access as Record<string, unknown>;
+  // `Array.from` also visits the holes of a sparse list, so a hole counts as an address that can't be read.
+  const texts: unknown[] = Array.isArray(urls) ? Array.from(urls) : [];
+  // Counted as the host's function returned them, because decoding a long address is part of the work to avoid.
+  const length = texts.reduce<number>((sum, text) => sum + (typeof text === "string" ? text.length : 0), 0);
   return {
-    // `Array.from` also visits the holes of a sparse list, so a hole counts as an address that can't be read.
-    urls:
-      Array.isArray(urls) && urls.length > 0 ? Array.from(urls, (url: unknown) => readWebUrl(url)) : UNREADABLE.urls,
+    urls: texts.length > 0 ? texts.map((text) => readWebUrl(text, length > MAX_ADDRESS_LENGTH)) : UNREADABLE.urls,
     method: parseHttpMethod(method),
     partition: PARTITIONS.includes(partition) ? (partition as WebPartition) : undefined,
   };
@@ -131,6 +134,7 @@ function hostHits(pattern: HostPattern, url: WebUrl, use: MatchFor): boolean {
   // The dot is part of the comparison, so `evil-example.com` is not below `example.com`.
   const sameHost = url.host === pattern.host || (pattern.withSubdomains && url.host.endsWith(`.${pattern.host}`));
   if (!sameHost || use === "restrict") return sameHost;
+  // A lease has no other check that an address is too long to read.
   if (url.isTooLong || !WEB_SCHEMES.includes(url.scheme)) return false;
   return pattern.port === undefined ? url.port === undefined : (url.port ?? DEFAULT_PORTS[url.scheme]) === pattern.port;
 }
@@ -253,6 +257,30 @@ const withoutParameters = (path: string): string => path.replace(/;[^\\/]*/g, ""
 /** The same for `.` and `..` alone, as a server does that keeps the parameters of other segments. */
 const withoutDotParameters = (path: string): string => path.replace(/(^|[\\/])(\.{1,2});[^\\/]*/g, "$1$2");
 
+/** Which characters a server may drop at the end of a segment: dots, spaces and control characters. */
+const isDroppable = (char: string): boolean => char === "." || isBlank(char);
+const isBlank = (char: string): boolean => char <= " " || (char >= "\u007f" && char <= "\u009f");
+
+/** The text without the characters at its end that `drops` accepts. A loop, because a pattern would try every run. */
+function withoutEnd(text: string, drops: (char: string) => boolean): string {
+  let end = text.length;
+  while (end > 0 && drops(text[end - 1] as string)) end -= 1;
+  return text.slice(0, end);
+}
+
+/**
+ * Drops the dots, spaces and control characters at the end of each segment, as some servers do. A `.` or `..` followed
+ * by spaces alone stays a dot segment.
+ */
+const withoutSegmentEnds = (path: string): string =>
+  path
+    .split(/([\\/])/)
+    .map((segment) => {
+      const unspaced = withoutEnd(segment, isBlank);
+      return unspaced === "." || unspaced === ".." ? unspaced : withoutEnd(segment, isDroppable);
+    })
+    .join("");
+
 /** A path as a server routes it: `.` and `..` resolved, one slash between segments, and a slash at the end kept. */
 function routed(path: string): string {
   const segments = path.split(/[\\/]+/);
@@ -300,101 +328,174 @@ function withEitherEnd(path: string): string[] {
 function pathsOf(path: string, { decode, route }: Server): string[] {
   // Some servers drop the parameters before they decode, so an encoded slash in a parameter goes with it.
   const decoded = [decode(path), decode(withoutParameters(path))];
-  const readings = decoded.flatMap((text) => [text, withoutDotParameters(text), withoutParameters(text)]);
+  const written = decoded.flatMap((text) => [text, withoutDotParameters(text), withoutParameters(text)]);
+  const readings = [...written, ...written.map(withoutSegmentEnds)];
   return [...new Set([...new Set(readings)].flatMap((text) => withEitherEnd(foldCase(route(text)))))];
 }
 
-/** A pattern's path and query as one server reads them, with the letter case folded. */
-interface PatternReading {
-  readonly whole: Wildcard;
-  readonly path: Wildcard;
-  readonly queryParts: readonly Wildcard[];
+/** What stands between the parts of a query. Some servers take a `;` for a `&`. */
+const SEPARATORS = [/&/, /[&;]/] as const;
+
+/**
+ * What `read` makes of the query for each of `SEPARATORS`. A query with no `;` gets the same result twice, which lets
+ * `restrictionHits()` compare it once.
+ */
+function forEachSeparator<T>(query: string, read: (separator: RegExp) => T): readonly T[] {
+  const [ampersand, either] = SEPARATORS;
+  const first = read(ampersand);
+  return [first, query.includes(";") ? read(either) : first];
 }
 
 /** The parts of a query, split before they are decoded, so an encoded `&` stays within its part. */
-const partsOf = (query: string, { decodeQuery }: Server): string[] =>
+const partsOf = (query: string, separator: RegExp, { decodeQuery }: Server): string[] =>
   query === ""
     ? []
     : query
         .slice(1)
-        .split("&")
+        .split(separator)
         .map((part) => foldCase(decodeQuery(part)));
 
-/** The parts of an address's query, and the places where each text stands among them. */
+/** `name=` as `name`. A server gives both an empty value. */
+const withoutEmptyValue = (part: string): string => (/^[^=]+=$/.test(part) ? part.slice(0, -1) : part);
+/** `name` as `name=`. */
+const withEmptyValue = (part: string): string => (part === "" || part.includes("=") ? part : `${part}=`);
+
+/** A query's parts as text again, each with its empty value written the one way or the other. */
+const joined = (parts: readonly string[], write: (part: string) => string): string =>
+  parts.length === 0 ? "" : `?${parts.map(write).join("&")}`;
+
+/** A pattern's path and query as one server reads them, with the letter case folded. */
+interface PatternReading {
+  /** The path with the query as written, and with `;` read as `&` and `name=` as `name`. */
+  readonly wholes: readonly Wildcard[];
+  readonly path: Wildcard;
+  /** The parts that the query names, for each of `SEPARATORS`. */
+  readonly queries: readonly (readonly Wildcard[])[];
+}
+
+/** The parts of an address's query, made for finding the few that a pattern matches without trying each. */
 interface QueryReading {
-  readonly parts: readonly string[];
+  /** How many parts the query has. */
+  readonly length: number;
+  /** Every way to write a part, with the parts written so. */
   readonly places: ReadonlyMap<string, readonly number[]>;
+  /** The keys of `places`, one after another in one text, and where each starts in it. */
+  readonly forms: readonly string[];
+  readonly allForms: string;
+  readonly starts: readonly number[];
 }
 
 /** An address as one server reads it, with the letter case folded. Each part is worked out when it is first needed. */
 interface AddressReading {
   readonly paths: () => readonly string[];
-  /** Each path with the query and without it. */
-  readonly wholes: () => readonly string[];
-  readonly query: () => QueryReading;
+  /** What each of a pattern's `wholes` is compared with: each path without a query, and with the ways to write it. */
+  readonly wholes: readonly (() => readonly string[])[];
+  /** The query for each of `SEPARATORS`. */
+  readonly queries: readonly (() => QueryReading)[];
 }
 
 function addressReadingOf(path: string, query: string, server: Server): AddressReading {
   const paths = once(() => pathsOf(path, server));
+  const anyParts = once(() => partsOf(query, /[&;]/, server));
+  const wholesWith = (queries: () => readonly string[]) =>
+    once(() => [...new Set(paths().flatMap((each) => [each, ...queries().map((text) => each + text)]))]);
   return {
     paths,
-    wholes: once(() => {
-      const decodedQuery = foldCase(server.decodeQuery(query));
-      return [...new Set(paths().flatMap((each) => [each + decodedQuery, each]))];
-    }),
-    query: once(() => queryReadingOf(query, server)),
+    wholes: [
+      wholesWith(() => [foldCase(server.decodeQuery(query)), joined(anyParts(), withEmptyValue)]),
+      wholesWith(() => [joined(anyParts(), withoutEmptyValue)]),
+    ],
+    queries: forEachSeparator(query, (separator) => once(() => queryReadingOf(partsOf(query, separator, server)))),
   };
 }
 
-function queryReadingOf(query: string, server: Server): QueryReading {
-  const parts = partsOf(query, server);
+function queryReadingOf(parts: readonly string[]): QueryReading {
   const places = new Map<string, number[]>();
   parts.forEach((part, index) => {
-    const found = places.get(part);
-    if (found === undefined) places.set(part, [index]);
-    else found.push(index);
+    for (const text of formsOf(part)) {
+      const found = places.get(text);
+      if (found === undefined) places.set(text, [index]);
+      else found.push(index);
+    }
   });
-  return { parts, places };
+  const forms = [...places.keys()];
+  const starts: number[] = [];
+  let start = 0;
+  for (const form of forms) {
+    starts.push(start);
+    start += form.length + 1;
+  }
+  return { length: parts.length, places, forms, allForms: forms.join("&"), starts };
 }
+
+/** How a part of an address may be written: `name` and `name=` are the same. */
+const formsOf = (part: string): string[] => [...new Set([part, withoutEmptyValue(part), withEmptyValue(part)])];
 
 function patternReadingOf(path: string, query: string, server: Server): PatternReading {
   const routedPath = foldCase(server.route(server.decode(path)));
+  // `na*=` stays as it is, because `na*` would also cover `name=1`.
+  const bareQuery = joined(partsOf(query, /[&;]/, server), (part) =>
+    part.includes("*") ? part : withoutEmptyValue(part),
+  );
   return {
-    whole: (routedPath + foldCase(server.decodeQuery(query))).split("*"),
+    wholes: [foldCase(server.decodeQuery(query)), bareQuery].map((each) => (routedPath + each).split("*")),
     path: routedPath.split("*"),
-    // An empty part, as in `?a=1&`, names nothing.
-    queryParts: partsOf(query, server)
-      .filter((part) => part !== "")
-      .map((part) => part.split("*")),
+    queries: forEachSeparator(query, (separator) =>
+      partsOf(query, separator, server)
+        // An empty part, as in `?a=1&`, names nothing.
+        .filter((part) => part !== "")
+        .map((part) => part.split("*")),
+    ),
   };
 }
 
 /**
  * Whether the query has a part of its own for each part the pattern names, in any order. With n parts in the pattern,
- * it reads the query once for each part with a star. It keeps at most n candidates for each part, so pairing them up
- * takes at most n * n * n steps, however long the query is.
+ * it reads the query at most twice for each part with a star. It keeps at most n candidates for each part, so pairing
+ * them up takes at most n * n * n steps, however long the query is.
  */
-function hasEachPart(patterns: readonly Wildcard[], { parts, places }: QueryReading): boolean {
-  if (parts.length < patterns.length) return false;
-  const candidates: (readonly number[])[] = [];
-  for (const pattern of patterns) {
-    const found =
-      pattern.length === 1
-        ? places.get(pattern[0] as string)?.slice(0, patterns.length)
-        : placesOf(pattern, parts, patterns.length);
-    if (found === undefined || found.length === 0) return false;
-    candidates.push(found);
-  }
-  return canAllChoose(candidates);
+function hasEachPart(patterns: readonly Wildcard[], query: QueryReading): boolean {
+  if (query.length < patterns.length) return false;
+  // Most addresses lack some part altogether, and one place for each part shows that much sooner than all of them.
+  if (patterns.some((pattern) => placesOf(pattern, query, 1).length === 0)) return false;
+  return canAllChoose(patterns.map((pattern) => placesOf(pattern, query, patterns.length)));
 }
 
-/** The first `most` parts that match. More are never needed when the pattern has `most` parts, as one is always free. */
-function placesOf(pattern: Wildcard, parts: readonly string[], most: number): number[] {
-  const found: number[] = [];
-  for (let index = 0; index < parts.length && found.length < most; index += 1) {
-    if (wildcardMatches(pattern, parts[index] as string)) found.push(index);
+/**
+ * At most `most` parts that match. More are never needed when the pattern has `most` parts, as one is always free. It
+ * searches all parts at once for the pattern's longest text, and compares the pattern only with parts that hold it.
+ */
+function placesOf(
+  pattern: Wildcard,
+  { places, forms, allForms, starts }: QueryReading,
+  most: number,
+): readonly number[] {
+  if (pattern.length === 1) return places.get(pattern[0] as string)?.slice(0, most) ?? [];
+  const longest = pattern.reduce((one, other) => (other.length > one.length ? other : one));
+  const found = new Set<number>();
+  let next = 0;
+  while (next < forms.length && found.size < most) {
+    const at = allForms.indexOf(longest, starts[next]);
+    if (at < 0) break;
+    // Often the very next form holds it, and then no search for the form is needed.
+    const index = at < (starts[next + 1] ?? Number.POSITIVE_INFINITY) ? next : lastAtOrBefore(starts, at);
+    const form = forms[index] as string;
+    // The slice keeps a text that stands in many parts from adding them all.
+    if (wildcardMatches(pattern, form)) for (const place of (places.get(form) ?? []).slice(0, most)) found.add(place);
+    next = index + 1;
   }
-  return found;
+  return [...found].slice(0, most);
+}
+
+/** The index of the last of some rising numbers that is at most `limit`. The first number always is. */
+function lastAtOrBefore(numbers: readonly number[], limit: number): number {
+  let [low, high] = [0, numbers.length - 1];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if ((numbers[middle] as number) <= limit) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 /** Whether every chooser can have one of its choices to itself. One that has a choice moves to another if it can. */
@@ -413,11 +514,18 @@ function canAllChoose(choices: readonly (readonly number[])[]): boolean {
 }
 
 /** Whether a restriction's pattern covers the address as one server reads both. */
-const restrictionHits = (pattern: PatternReading, address: AddressReading): boolean =>
-  address.wholes().some((whole) => wildcardMatches(pattern.whole, whole)) ||
-  (pattern.queryParts.length > 0 &&
-    address.paths().some((path) => wildcardMatches(pattern.path, path)) &&
-    hasEachPart(pattern.queryParts, address.query()));
+function restrictionHits(pattern: PatternReading, address: AddressReading): boolean {
+  const matchesWhole = pattern.wholes.some((wildcard, index) =>
+    address.wholes[index]?.().some((whole) => wildcardMatches(wildcard, whole)),
+  );
+  if (matchesWhole) return true;
+  if (!address.paths().some((path) => wildcardMatches(pattern.path, path))) return false;
+  return pattern.queries.some((parts, index) => {
+    const query = address.queries[index] as () => QueryReading;
+    const isRepeat = index > 0 && parts === pattern.queries[0] && query === address.queries[0];
+    return !isRepeat && parts.length > 0 && hasEachPart(parts, query());
+  });
+}
 
 /** Whether servers agree on what the path means. Some decode twice, and some take `..;` for `..`. */
 function hasOneReading(path: string): boolean {
@@ -499,6 +607,8 @@ export function webRestricts(rule: Rule, web: WebTarget | undefined): boolean {
 export function webPermits(rule: Rule, web: WebTarget | undefined): boolean {
   if (!hasWebCondition(rule)) return true;
   if (web === undefined) return false;
+  // Nothing may approve addresses that are too long to read, whichever condition the rule names.
+  if (web.urls.some((url) => url?.isTooLong)) return false;
   const conditions = webConditionsOf(rule);
   return (
     (namesNoUrl(conditions) || web.urls.every((url) => url !== undefined && urlHits(conditions, url, "permit"))) &&
