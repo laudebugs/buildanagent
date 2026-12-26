@@ -36,7 +36,7 @@ Extend `@buildanagent/harness` permission rules to match browser and HTTP fields
 
 **Out of scope** (name the todo that covers it):
 
-- Executing `requireCheckPass[]` inside Node `--permission` sandboxes (`Z3`).
+- Executing `requireCheckPass[]` inside Node `--permission` sandboxes (`Z3a` and `Z3b`, which replaced `Z3`).
 - Automatic lease revocation from Offense Board thresholds (`Z8`).
 - Lease stores on Cloudflare (`Z9`), DynamoDB (`Z10`) and Postgres (`Z11`).
 

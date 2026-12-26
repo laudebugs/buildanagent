@@ -1,6 +1,6 @@
 # 0063. `buildanagent` is the shared zero-trust security boundary for desktop and browser apps, with Tier 3 capability leases off by default
 
-- **Status:** Accepted (owner, 2026-12-24)
+- **Status:** Accepted (owner, 2026-12-24); amended 2026-12-26 (owner: a lease is checked again right before each call)
 - **Date:** 2026-12-24
 - **Plan:** [security-and-browser-boundary.md §2, SB1–SB2](../plans/security-and-browser-boundary.md#sb1-buildanagent-is-the-canonical-shared-security-core-accepted-adr-0063)
 
@@ -14,6 +14,7 @@ At the same time, balancing safety against approval fatigue raises a default-pol
 
 1. **Extend `buildanagent` as the canonical shared security core.** All browser and desktop agent applications import their permission pipeline, approval gate, egress proxy, secret scrubber, verifier hooks, and browser boundary from `buildanagent` packages (`@buildanagent/agent-safety`, `@buildanagent/harness`, `@buildanagent/sdk`, and `@buildanagent/browser-boundary`).
 2. **Keep Tier 3 Bounded Capability Leases off by default.** Every external write defaults to Tier 4 Effect-Bound Approval (or single-click multi-step Saga approval via existing `signPlan()` and `verifyPlanBeforeStep()`). Tier 3 autonomy activates only when the owner signs an explicit, revocable `SignedCapabilityLease` specifying host allowlists, unit/daily caps, expiry, and mandatory `check.ts` invariants.
+   *Amended (owner, 2026-12-26): a lease is checked again right before each call it covers. When it no longer covers the call, the remaining rules and the mode decide. The second check never takes a second count.*
 
 ## Consequences
 
