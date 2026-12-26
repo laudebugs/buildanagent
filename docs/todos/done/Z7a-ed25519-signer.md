@@ -134,12 +134,16 @@ Everything the owner decided is built.
 1. A public key so weak that anyone can sign for it, such as one of all zeros, is refused when the signer is made.
 2. After a switch to Ed25519 keys, leases signed with the old keys are ignored until the owner signs them again.
 3. The key ring gets no text parser for now.
+4. The fields of `Ed25519KeyRing` are `publicKeys`, `current` and `privateKey`.
+5. The docs warn against reusing a key id. Under a reused id an old lease reads as a changed one, so the pipeline refuses the tools it names. Under a new id it ignores the lease.
+6. The SDK exports the type `SignatureVerifier` too.
+7. Each public key is copied before it is checked, so the checks read the bytes that are imported.
 
 **What was built:**
 
 - `ed25519Signer()` and `ed25519Verifier()` copy and read every key at once. They refuse a public key that is not a point on the curve, by RFC 8032's rule, and the seven weak encodings that libsodium lists.
 - `verifyLease()` and the harness's `leases.signer` take the new type `SignatureVerifier`, so either half fits. `ApprovalSigner` extends it.
-- The startup error is `invalid_run_options` in `run()` and `continueRun()`, `invalid_permission_config` in the harness, `invalid_plan` in `runPlan()` and `invalid_pending` in `signedToolApproval()`.
+- The errors use codes that existed before, which was the builder's choice. The startup error is `invalid_run_options` in `run()` and `continueRun()`, `invalid_permission_config` in the harness, `invalid_plan` in `runPlan()` and `invalid_pending` in `signedToolApproval()`.
 - A copy such as `{ ...harness, signer }` never goes through `createHarness()`. So turns, code calls, approvals and escalations make the same check before they write to the log.
 - `ed25519Verifier()` carries the mark at run time, although its type doesn't show it. An approval therefore refuses it when plain JavaScript passes it as a signer.
 

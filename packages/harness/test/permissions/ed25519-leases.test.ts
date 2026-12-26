@@ -24,11 +24,19 @@ test("a pipeline that holds only public keys approves a lease signed elsewhere, 
   assert.equal(await outcome(leasing([tampered(lease)], { signer: verifier }), buy()), REFUSED);
 });
 
-test("a lease signed with the old secret key is ignored after the switch", async () => {
+test("under a new key id, a lease signed with the old secret key is ignored after the switch", async () => {
   const older = await leaseOf({ scope: { denyTools: ["place_order"] } });
   const config = leasing([older], { signer: await ed25519Verifier(PUBLIC_KEYS) });
   assert.equal(await outcome(config, buy()), ASKED);
   assert.equal(await outcome(config, buy({}, "place_order")), ASKED);
+});
+
+test("under a reused key id, a lease signed with the old secret key reads as changed, and its tools are refused", async () => {
+  const older = await leaseOf({ scope: { denyTools: ["place_order"] } });
+  const verifier = await ed25519Verifier({ [older.keyId]: PUBLIC_KEYS.owner });
+  const config = leasing([older], { signer: verifier });
+  assert.equal(await outcome(config, buy()), REFUSED);
+  assert.equal(await outcome(config, buy({}, "place_order")), REFUSED);
 });
 
 test("createHarness() throws for an Ed25519 signer, and accepts one without a mark or with another", async () => {

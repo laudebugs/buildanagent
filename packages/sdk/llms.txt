@@ -163,6 +163,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `SDK_VERSION`: The version of `@buildanagent/sdk` in use, such as `0.1.0-alpha.13`.
 - `class SdkError`: Thrown for a mistake in how the SDK is called.
 - `type SdkErrorCode`: Why an `SdkError` was thrown.
+- `interface SignatureVerifier`: The part of a signer that checks signatures.
 - `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
 - `interface SignPendingOptions`: Where `signPending()` takes its request id and time from.
 - `interface StepEvent`: What `shouldStop` receives, after a step's tool calls have their results.

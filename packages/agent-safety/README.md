@@ -357,7 +357,7 @@ Pass `ownerSigner` to `signLease()`. Pass `leaseVerifier` as the `signer` of `ve
 - **Rotation.** Add the new public key and make it `current` with its private key. Keep the old public key until every lease it signed has ended.
 - **Approvals refuse these keys.** `runPlan()` and `signedToolApproval()` throw before they do anything, and so do the SDK's `run()` and `continueRun()` and the harness's `createHarness()`. `signPending()` and `signPlan()` throw too, `verifyResolution()` returns `signature_invalid` and `verifyPlanBeforeStep()` returns `tampered`.
 - **Your own signer.** The signer is recognised by its `algorithm`, which is `"Ed25519"`. An `ApprovalSigner` of your own without an `algorithm` is accepted for approvals, so set it if yours signs with Ed25519.
-- **Sign older leases again after a switch.** A verifier that holds only Ed25519 keys doesn't know the key of a lease that `hmacSigner()` signed. `verifyLease()` returns `unknown_key` for it, and the harness ignores the lease, its `denyTools` included.
+- **Sign older leases again after a switch.** Under a new id, a verifier that holds only Ed25519 keys doesn't know the key of a lease that `hmacSigner()` signed. `verifyLease()` then returns `unknown_key` for it, and the harness ignores the lease, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 

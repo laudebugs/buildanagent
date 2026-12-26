@@ -405,7 +405,7 @@ It verifies the signature under the key the request names, so a ring that has ro
 
 ### The signers and the record belong to the safety package
 
-`ApprovalSigner`, `ephemeralSigner()`, `hmacSigner()`, `canonicalInputHash()`, `verifyResolution()`, `SignedPendingRequest`, `Resolution`, `Recheck`, `RejectionCause`, `ResolutionCheck`, `VerifyResolutionOptions`, `CanonicalApprovalCard`, `PendingCall` and `SignPendingOptions` are `@buildanagent/agent-safety`'s, re-exported unchanged. So are `SafetyError` and `isSafetyError()`, because `hmacSigner()` throws a `SafetyError` with code `invalid_key_ring` for an unusable ring, and `createPendingRequest()` rejects with one, code `invalid_pending` or `invalid_input`, for a blank field or an input with no canonical JSON form.
+`ApprovalSigner`, `SignatureVerifier`, `ephemeralSigner()`, `hmacSigner()`, `canonicalInputHash()`, `verifyResolution()`, `SignedPendingRequest`, `Resolution`, `Recheck`, `RejectionCause`, `ResolutionCheck`, `VerifyResolutionOptions`, `CanonicalApprovalCard`, `PendingCall` and `SignPendingOptions` are `@buildanagent/agent-safety`'s, re-exported unchanged. So are `SafetyError` and `isSafetyError()`, because `hmacSigner()` throws a `SafetyError` with code `invalid_key_ring` for an unusable ring, and `createPendingRequest()` rejects with one, code `invalid_pending` or `invalid_input`, for a blank field or an input with no canonical JSON form.
 
 Until the safety package is published, the SDK carries byte-identical copies of its files, and a test fails if they drift. One consequence follows from the copies: in a process that loads both packages, each has its own ephemeral signer, so a pause signed by one's default doesn't verify with the other's.
 

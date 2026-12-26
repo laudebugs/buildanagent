@@ -432,7 +432,7 @@ interface RunError {
 
 // Pauses (guide §7; SDK decision 8; D5). Revision (ADR 0043, plan review 2): SignedPendingRequest, Resolution,
 // ApprovalSigner, ephemeralSigner, hmacSigner and canonicalInputHash are defined in @buildanagent/agent-safety
-// (E1, E3) and re-exported here unchanged; createPendingRequest and blockingApprovals stay in the SDK.
+// (E1, E3) and re-exported here unchanged, as is SignatureVerifier, the part of a signer that checks (Z7a); createPendingRequest and blockingApprovals stay in the SDK.
 interface SignedPendingRequest {
   id: string; kind: "approval" | "clarification"; callId: string; tool: string;
   inputHash: string; policyVersion?: string; question?: string; reason?: string;

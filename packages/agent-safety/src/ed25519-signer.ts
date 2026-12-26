@@ -40,7 +40,6 @@ const WEAK_PUBLIC_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 function isWeak(publicKey: Uint8Array): boolean {
-  // copyBytes(), because a Node Buffer's own slice() shares its memory, and this would then change the caller's key.
   const withoutSign = copyBytes(publicKey);
   withoutSign[PUBLIC_KEY_BYTES - 1] = (withoutSign[PUBLIC_KEY_BYTES - 1] ?? 0) & 0x7f;
   return WEAK_PUBLIC_KEYS.has(hex(withoutSign));
@@ -71,9 +70,12 @@ async function importPublicKeys(publicKeys: unknown): Promise<ReadonlyMap<string
     if (!(bytes instanceof Uint8Array) || bytes.length !== PUBLIC_KEY_BYTES) {
       throw invalidRing(`${what} must be a Uint8Array of ${PUBLIC_KEY_BYTES} bytes`);
     }
-    if (isWeak(bytes)) throw invalidRing(`${what} is weak: anyone can make a signature that it accepts`);
-    if (!isCurvePoint(bytes)) throw invalidRing(`${what} is not a valid Ed25519 public key, so it may be damaged`);
-    return { id, bytes: copyBytes(bytes), what };
+    // Copied before the checks, so they read exactly the bytes that are imported. copyBytes(), because a Node Buffer's
+    // own slice() shares its memory.
+    const copy = copyBytes(bytes);
+    if (isWeak(copy)) throw invalidRing(`${what} is weak: anyone can make a signature that it accepts`);
+    if (!isCurvePoint(copy)) throw invalidRing(`${what} is not a valid Ed25519 public key, so it may be damaged`);
+    return { id, bytes: copy, what };
   });
   if (copies.length === 0) throw invalidRing("publicKeys must hold at least one key");
   const imported = copies.map(

@@ -122,6 +122,7 @@ export {
   ephemeralSigner,
   type HmacSignerOptions,
   hmacSigner,
+  type SignatureVerifier,
 } from "./vendor/agent-safety/signer.js";
 export { SDK_VERSION } from "./version.js";
 

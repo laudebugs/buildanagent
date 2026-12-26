@@ -165,7 +165,9 @@ export async function newLeaseKeys(keyId: string): Promise<Ed25519KeyRing> {
 }
 ```
 
-After you switch, sign your older leases again: the pipeline ignores a lease whose key it doesn't hold, its `denyTools` included. Approvals still need `hmacSigner()`, and `createHarness()` throws for an Ed25519 signer.
+After you switch, sign your older leases again: the pipeline ignores a lease that names a key id it doesn't hold, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names.
+
+Approvals still need `hmacSigner()`, and `createHarness()` throws for an Ed25519 signer.
 
 The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
 

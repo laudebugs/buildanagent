@@ -17,7 +17,9 @@ import {
   type Resolution,
   type SignedPendingRequest,
   signerFromKeyStore,
+  signLease,
   signPending,
+  verifyLease,
   verifyResolution,
 } from "@buildanagent/agent-safety";
 import { TEST_KEY_ID, testSigner } from "@buildanagent/agent-safety/testing";
@@ -486,12 +488,35 @@ test("signPending refuses an app with no canonical JSON form", async () => {
   );
 });
 
+// RFC 8032's SHA(abc) test key, whose public half has its sign bit set.
+const ED25519_PUBLIC_HEX = "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf";
+const ED25519_PRIVATE_HEX =
+  "302e020100300506032b657004220420833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42";
+
+test("a whole lease signs and verifies with Ed25519 keys passed as Buffers", async () => {
+  const publicKeys = { a: Buffer.from(ED25519_PUBLIC_HEX, "hex") };
+  const signer = await ed25519Signer({ publicKeys, current: "a", privateKey: Buffer.from(ED25519_PRIVATE_HEX, "hex") });
+  const scope = {
+    tools: ["add_to_cart"],
+    allowedHosts: ["www.shop.example"],
+    allowedMethods: ["POST"],
+    maxUnitPriceUsd: 50,
+    maxDailyOps: 3,
+  } as const;
+  const lease = await signLease({ scope, expiresAt: "2026-11-20T12:00:00.000Z", policyVersion: "p1" }, signer, FIXED);
+  for (const half of [signer, await ed25519Verifier(publicKeys)]) {
+    const options = { signer: half, now: FIXED.now };
+    assert.equal((await verifyLease(lease, options)).ok, true);
+    const changed = { ...lease, scope: { ...scope, maxUnitPriceUsd: 5000 } };
+    const check = await verifyLease(changed, options);
+    assert.equal(check.ok ? "ok" : check.cause, "invalid_signature");
+  }
+  assert.equal(hex(publicKeys.a), ED25519_PUBLIC_HEX);
+});
+
 test("keys passed as Buffers, whose slice() shares memory, are left unchanged and still verify", async () => {
-  // RFC 8032's SHA(abc) test key, whose public half has its sign bit set.
-  const publicHex = "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf";
-  const privateHex = `302e020100300506032b657004220420833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42`;
-  const publicKeys = { a: Buffer.from(publicHex, "hex") };
-  const privateKey = Buffer.from(privateHex, "hex");
+  const publicKeys = { a: Buffer.from(ED25519_PUBLIC_HEX, "hex") };
+  const privateKey = Buffer.from(ED25519_PRIVATE_HEX, "hex");
   const secret = Buffer.alloc(32, 0xa1);
   const signer = await ed25519Signer({ publicKeys, current: "a", privateKey });
   const signature = await signer.sign(PAYLOAD);
@@ -501,5 +526,8 @@ test("keys passed as Buffers, whose slice() shares memory, are left unchanged an
     await mac.sign(Buffer.from(PAYLOAD)),
     await hmacSigner({ keys: { a: KEY_A }, current: "a" }).sign(PAYLOAD),
   );
-  assert.deepEqual([hex(publicKeys.a), hex(privateKey), hex(secret)], [publicHex, privateHex, "a1".repeat(32)]);
+  assert.deepEqual(
+    [hex(publicKeys.a), hex(privateKey), hex(secret)],
+    [ED25519_PUBLIC_HEX, ED25519_PRIVATE_HEX, "a1".repeat(32)],
+  );
 });
