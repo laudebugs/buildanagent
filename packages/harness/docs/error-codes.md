@@ -160,7 +160,7 @@
 
 **What happened.** The permission setup was refused before any call, or a call to the lease store failed because its folder can't be used.
 
-**Why.** The last two causes give a `HarnessError` with this code; the others give a `PermissionConfigError`. The first three are refused before any call:
+**Why.** The last three causes give a `HarnessError` with this code; the others give a `PermissionConfigError`. The first three are refused before any call:
 - An allow rule covers every call to a tool while a host callback is set, so the callback could never decide a call to that tool.
 - A rule's `hosts`, `urlPatterns`, `methods` or `partition` holds a value that is not one, such as a host with a scheme, or an empty list.
 - `fileLeaseStore()` got a relative path.
@@ -168,8 +168,9 @@
 - A record in that folder is damaged, so a lease's count is unknown. The calls to the store that need the count reject, and the lease then approves nothing; its `denyTools` still refuses.
 - A quorum's number of approvers is not a whole number of at least 1.
 - `createApprovals()` got a `lockoutOwners` that isn't an array, an id in it that isn't a non-empty string, a `maxConsecutiveDenials` set without owners, or a limit that isn't a whole number of at least 1.
+- `createHarness()` got a `signer` that uses Ed25519. Approvals need a secret key.
 
-**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. See [permissions](/harness/permissions/).
+**Fix.** Narrow the allow rule so some calls reach the host callback, or leave the callback out. Write a host as `www.shop.example` or `*.shop.example`, and a URL pattern as a full URL. Give the lease store an absolute path, use a folder of your own, and run `chmod 700` on it. If a record is damaged, restore the folder from a backup, or revoke the lease and sign a new one. Give a quorum a whole number of approvers. Pass `lockoutOwners` an array of real owner ids, or remove both lockout options for no lockout. Pass `createHarness()` a signer with a secret key, such as `hmacSigner()`, and keep the Ed25519 one for leases. See [permissions](/harness/permissions/).
 
 ## `invalid_lock_options`
 

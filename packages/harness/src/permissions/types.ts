@@ -1,5 +1,5 @@
 /** The types of `@buildanagent/harness/permissions`. */
-import type { ApprovalSigner, SignedCapabilityLease } from "@buildanagent/agent-safety";
+import type { SignatureVerifier, SignedCapabilityLease } from "@buildanagent/agent-safety";
 import type { PermissionDecisionEntry, PermissionMode, SessionEntry, ShadowCallEntry } from "@buildanagent/protocol";
 import type { Interceptors, ToolCallEvent, ToolDefinition } from "@buildanagent/sdk";
 import type { RegisteredTool } from "../tools/types.js";
@@ -220,8 +220,11 @@ export interface LeaseFailure {
 export interface LeaseConfig {
   /** The signed leases, as stored. Each is verified again for every call. */
   readonly signed: readonly SignedCapabilityLease[];
-  /** A signer that holds the keys the leases were signed with. */
-  readonly signer: ApprovalSigner;
+  /**
+   * What checks the leases' signatures: a signer that holds their keys, or the check-only half from
+   * `ed25519Verifier()`. The pipeline never signs with it, so public keys alone are enough.
+   */
+  readonly signer: SignatureVerifier;
   /** Where daily counts and revocations are kept. */
   readonly store: LeaseStore;
   /**

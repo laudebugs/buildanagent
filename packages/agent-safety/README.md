@@ -255,6 +255,8 @@ const signer = hmacSigner(parseKeyRing(env.APPROVAL_KEYS));
 
 `hmacSigner()` signs with the `current` key and verifies with any key in the ring. To rotate, add a new key and make it current, then remove the old one once no unanswered pause names it. Your platform's secret tooling does the rotation; the signer only reads the ring. `signerFromKeyStore()` builds the same signer from any `KeyStore`, an object whose `load()` returns the ring.
 
+Approvals need a secret key like these. A request can sign private data of the caller, and anyone who holds a public key could test guesses of that data. So approvals refuse `ed25519Signer()`, which [signs leases](#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one).
+
 The signers compare signatures in constant time, copy the keys you pass, and keep them inside Web Crypto. No error message, log line or signer property holds a key's bytes. For tests, `testSigner()` signs with a fixed, published key, so its signatures are the same in every process. Anyone can forge them, so it lives in its own subpath, `@buildanagent/agent-safety/testing`, which only test code should import.
 
 ## Keep pending requests where the resume can find them
@@ -322,6 +324,39 @@ const check = await verifyLease(lease, { signer });
 - **Give each key an id of its own.** If you put new bytes under an old key id, every lease signed with the old bytes reads as changed.
 
 `verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, counts its daily operations and checks its revocation.
+
+### Ed25519 keys let a program check a lease without being able to sign one
+
+With `hmacSigner()`, every program that can check a lease can also forge one, because both take the same secret. An Ed25519 key has two halves: the private one signs, and the public one only checks. Keep the private key where the owner signs, and give the agent's process the public key alone. This function makes a pair:
+
+```ts
+/** What Web Crypto makes for Ed25519. Its own type also allows a single key. */
+type KeyPair = { readonly publicKey: CryptoKey; readonly privateKey: CryptoKey };
+
+/** Makes a key pair, in the forms that `ed25519Signer()` and `ed25519Verifier()` read. */
+export async function newLeaseKeys(keyId: string): Promise<Ed25519KeyRing> {
+  const pair = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as KeyPair;
+  const privateKey = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  return { publicKeys: { [keyId]: publicKey }, current: keyId, privateKey };
+}
+```
+
+Build one half for each program:
+
+```ts
+const ownerSigner = await ed25519Signer(ring);                  // where the owner signs
+const leaseVerifier = await ed25519Verifier(ring.publicKeys);   // where the agent runs
+```
+
+Pass `ownerSigner` to `signLease()`. Pass `leaseVerifier` as the `signer` of `verifyLease()`, or of the harness's `leases` setting. That setting is called `signer` because it takes either half.
+
+- **Key forms.** The private key is in PKCS#8 form and each public key is 32 raw bytes. Node 22 and Cloudflare's runtime both refuse a private key given as raw bytes.
+- **Bad keys fail when the signer is made.** Both functions read every key at once and reject with `invalid_key_ring`. `ed25519Signer()` also checks that the private key belongs to the public key `current` names. A public key that anyone can sign for, such as one of all zeros, is refused.
+- **Rotation.** Add the new public key and make it `current` with its private key. Keep the old public key until every lease it signed has ended.
+- **Approvals refuse these keys.** `signPending()` and `signPlan()` throw, `verifyResolution()` returns `signature_invalid` and `verifyPlanBeforeStep()` returns `tampered`. The SDK's `run()` and `continueRun()` and the harness's `createHarness()` throw at startup.
+- **Your own signer.** The signer is recognised by its `algorithm`, which is `"Ed25519"`. An `ApprovalSigner` of your own without an `algorithm` is accepted for approvals, so set it if yours signs with Ed25519.
+- **Sign older leases again after a switch.** A verifier that holds only Ed25519 keys doesn't know the key of a lease that `hmacSigner()` signed. `verifyLease()` returns `unknown_key` for it, and the harness ignores the lease, its `denyTools` included.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 

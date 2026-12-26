@@ -12,7 +12,7 @@
 import { constantTimeEqual } from "./bytes.js";
 import { SafetyError } from "./errors.js";
 import { canonicalInputHash, canonicalJson, canonicalTextHash } from "./hash.js";
-import type { ApprovalSigner } from "./signer.js";
+import { type ApprovalSigner, isEd25519 } from "./signer.js";
 
 /**
  * How a step behaves if the plan fails. `compensable`: a later step's failure can undo it. `pivot`: the point of no
@@ -335,14 +335,19 @@ function expiryOf(now: Date, expiresInMs: unknown): string {
  * the signer's current key, and returns the record to store. The inputs and state values themselves aren't stored.
  *
  * Throws a `SafetyError`, code `invalid_plan`, for a blank or malformed field, steps out of order, a read listed
- * twice or an `expiresInMs` that isn't a finite number of at least 1, and code `invalid_input` for an input or state value with no
- * canonical JSON form.
+ * twice, an `expiresInMs` that isn't a finite number of at least 1, or an Ed25519 signer, and code `invalid_input` for
+ * an input or state value with no canonical JSON form.
  */
 export async function signPlan(
   fields: PlanFields,
   signer: ApprovalSigner,
   options: SignPlanOptions = {},
 ): Promise<PlanApproval> {
+  if (isEd25519(signer)) {
+    throw invalidPlan(
+      "a plan can't be signed with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
+    );
+  }
   const planId = (options.generateId ?? (() => crypto.randomUUID()))();
   if (!isText(planId)) throw invalidPlan("a plan's id must be a non-empty, well-formed string");
   const { steps, state, expiresInMs } = isRecord(fields) ? fields : ({} as Record<string, unknown>);
@@ -445,6 +450,7 @@ async function checkFreshness(approval: PlanApproval, options: VerifyPlanStepOpt
 }
 
 async function signatureHolds(signer: ApprovalSigner, record: PlanApproval): Promise<boolean> {
+  if (isEd25519(signer)) return false;
   try {
     return (await signer.verify(record.keyId, planPayload(record), record.signature)) === true;
   } catch {
@@ -481,8 +487,9 @@ export async function checkedPlanApproval(
  * `"stale_approval"` or `"expired"` before the ledger can answer `"replayed"`. Track which steps ran yourself, run the
  * next step only after the last one succeeded, and never compensate once the pivot has run.
  *
- * It returns the first failure it finds. It never throws for a bad record or call, and a signer that throws counts as
- * `"tampered"`. It rejects only when `readState` or the ledger rejects, and then the step must not run either.
+ * It returns the first failure it finds. It never throws for a bad record or call. An Ed25519 signer, or one that
+ * throws, counts as `"tampered"`. It rejects only when `readState` or the ledger rejects, and then the step must not
+ * run either.
  */
 export async function verifyPlanBeforeStep(
   approval: unknown,

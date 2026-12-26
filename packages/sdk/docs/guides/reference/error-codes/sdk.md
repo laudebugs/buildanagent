@@ -35,6 +35,7 @@ Every code that @buildanagent/sdk sets on a SdkError: what happened, why and how
 - The model is not from `createModel()`.
 - `maxSteps`, `turnRetries`, `turnRetryDelayMs`, `budgetUsd`, `depth` or `maxDepth` is out of range.
 - `signer`, `sleep`, an observer or an interceptor is not what it must be.
+- `signer` uses Ed25519. Approvals need a secret key, so pass one such as `hmacSigner()`.
 - `app` has no canonical JSON form.
 - A steering message is empty.
 - `continueRun()` got a context it cannot resume, such as two pending requests with one id.

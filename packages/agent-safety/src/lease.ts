@@ -6,6 +6,7 @@
  * This file says whether a lease is authentic and unexpired. What a lease covers is decided where calls are decided,
  * in the harness's permission pipeline.
  */
+import type { SignatureVerifier } from "./ed25519-signer.js";
 import { SafetyError } from "./errors.js";
 import { canonicalJson } from "./hash.js";
 import type { ApprovalSigner } from "./signer.js";
@@ -74,8 +75,8 @@ export interface SignLeaseOptions {
 
 /** The options of `verifyLease()`. */
 export interface VerifyLeaseOptions {
-  /** A signer that holds the key the lease names. */
-  readonly signer: ApprovalSigner;
+  /** What holds the key the lease names: a signer, or `ed25519Verifier()`'s check-only half, which is enough here. */
+  readonly signer: SignatureVerifier;
   /** Returns the current time. Defaults to `new Date()`. */
   readonly now?: () => Date;
 }

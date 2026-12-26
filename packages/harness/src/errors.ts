@@ -94,7 +94,8 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * `invalid_tool_options`: the built-in tools were given a workspace root or a policy root that is not an absolute path.
  * `invalid_permission_config`: an allow rule makes the host callback unreachable, a rule's web condition can't be read,
  * or a lease folder can't be used or holds a damaged record (`PermissionConfigError`). `createApprovals()` also throws it
- * for lockout settings it can't use, such as an empty owner id or a limit without owners.
+ * for lockout settings it can't use, such as an empty owner id or a limit without owners, and `createHarness()` for a
+ * `signer` that uses Ed25519.
  * `invalid_lock_options`: a file lock or a Durable Object lock was given a lease, renewal interval or host name it
  * can't use. `session_locked`: another writer holds the session. `session_read_only`: a session opened without a lock was asked to write.
  * `entry_not_found`: an entry id is in no file of the session. `unsupported_format`: a session file's format can't be

@@ -26,6 +26,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Sign and verify a pause without an SDK](README.md#sign-and-verify-a-pause-without-an-sdk)
 - [An approval card shows checked facts and no model text](README.md#an-approval-card-shows-checked-facts-and-no-model-text)
 - [A signed lease lets an owner allow some calls in advance](README.md#a-signed-lease-lets-an-owner-allow-some-calls-in-advance)
+  - [Ed25519 keys let a program check a lease without being able to sign one](README.md#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one)
 - [One signed approval covers a whole plan whose pivot can't be undone](README.md#one-signed-approval-covers-a-whole-plan-whose-pivot-cant-be-undone)
 - [Classify every step as compensable, the pivot, or retryable](README.md#classify-every-step-as-compensable-the-pivot-or-retryable)
 - [List in `state` every value the plan's inputs were computed from](README.md#list-in-state-every-value-the-plans-inputs-were-computed-from)
@@ -74,6 +75,9 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `CREDENTIAL_HEADERS`: Headers that carry a credential for some model provider or gateway.
 - `type CredentialHeader`: The header that carries a provider's key: `x-api-key` for Anthropic, `authorization` for OpenAI.
 - `DEFAULT_RETRY`: The retry rule each kind gets when the tool sets none: a rejected write may run again with the same key, an undone one only as a new operation, a partial one goes to a person, and an unknown one is checked first.
+- `interface Ed25519KeyRing`: The keys of `ed25519Signer()`: one private key that signs, and every public key it may verify with.
+- `ed25519Signer()`: A signer over an Ed25519 key ring, for leases: it signs with `privateKey` and verifies with any key in `publicKeys`.
+- `ed25519Verifier()`: A verifier over public keys alone, for a program that checks leases and must not be able to sign one.
 - `type EffectClaim`: What `begin()` and `takeOver()` return: `"started"` if the caller now holds the record, or the record that won.
 - `effectKey()`: Returns the effect key of a write, as 64 lowercase hex digits.
 - `interface EffectRecord`: One write's entry in the effects ledger.
@@ -147,6 +151,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface RunPlanOptions`: The options of `runPlan()`.
 - `class SafetyError`: Thrown for a mistake in how the safety package is called, and, as its subclass `BudgetExceeded`, for a model call refused under a USD cap.
 - `type SafetyErrorCode`: Why a `SafetyError` was thrown.
+- `type SignatureVerifier`: Checks signatures and can't make one.
 - `interface SignedCapabilityLease`: A lease with its signature.
 - `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
 - `signerFromKeyStore()`: Loads the ring from `store` and returns `hmacSigner()` over it.

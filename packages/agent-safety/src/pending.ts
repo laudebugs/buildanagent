@@ -9,7 +9,7 @@ import { constantTimeEqual } from "./bytes.js";
 import { approvalCardHash, type CanonicalApprovalCard } from "./card-hygiene.js";
 import { SafetyError } from "./errors.js";
 import { canonicalInputHash, canonicalJson } from "./hash.js";
-import type { ApprovalSigner } from "./signer.js";
+import { type ApprovalSigner, isEd25519 } from "./signer.js";
 
 /**
  * A pause waiting for a person: an approval of one tool call, or a question about it. `signature` signs `id`, `kind`,
@@ -99,9 +99,9 @@ export interface PendingCall {
 
 /**
  * Why `verifyResolution()` refused. `malformed`: the stored request isn't a well-formed pending request.
- * `unknown_request`: the resolution names another request. `signature_invalid`: the signature is wrong, or its key id
- * isn't in the ring. `call_mismatch`: the call id or tool differs from the call about to run. `input_changed`: the
- * input differs from the one that was signed. `app_mismatch`: the request is bound to app data, and the host passed
+ * `unknown_request`: the resolution names another request. `signature_invalid`: the signature is wrong, its key id
+ * isn't in the ring, or the signer uses Ed25519, which approvals refuse. `call_mismatch`: the call id or tool differs
+ * from the call about to run. `input_changed`: the input differs from the one that was signed. `app_mismatch`: the request is bound to app data, and the host passed
  * none or other data. `card_mismatch`: the request is bound to an approval card and the host passed none or one that
  * differs, or the host passed a card and the request is bound to none. `resolution_mismatch`: the resolution doesn't
  * fit the request's kind.
@@ -221,14 +221,21 @@ export function appPayload(app: unknown): Uint8Array {
  * Signs a pending request for a tool call. It hashes the input with `canonicalInputHash()`, signs the fields
  * `pendingPayload()` lists with the signer's current key, and returns the request to store. The input itself isn't stored.
  *
- * Throws a `SafetyError`, code `invalid_pending`, for a blank or malformed field, code `invalid_input` for an input
- * with no canonical JSON form, and the codes of `buildCanonicalApprovalCard()` for a card it would not have built.
+ * Throws a `SafetyError`, code `invalid_pending`, for a blank or malformed field or an Ed25519 signer, code
+ * `invalid_input` for an input with no canonical JSON form, and the codes of `buildCanonicalApprovalCard()` for a card
+ * it would not have built.
  */
 export async function signPending(
   fields: PendingFields,
   signer: ApprovalSigner,
   options: SignPendingOptions = {},
 ): Promise<SignedPendingRequest> {
+  if (isEd25519(signer)) {
+    throw new SafetyError(
+      "invalid_pending",
+      "a pending request can't be signed with an Ed25519 key; use a signer with a secret key, such as hmacSigner()",
+    );
+  }
   const id = (options.generateId ?? (() => crypto.randomUUID()))();
   checkFields(fields, id);
   const inputHash = await canonicalInputHash(fields.input);
@@ -317,12 +324,13 @@ export async function verifyResolution(
     return { ok: false, cause: "unknown_request" };
   }
   // The signature comes first: until it verifies, no other field of the stored request is trusted.
-  if (!(await options.signer.verify(pending.keyId, pendingPayload(pending), pending.signature))) {
+  const { signer } = options;
+  if (isEd25519(signer) || !(await signer.verify(pending.keyId, pendingPayload(pending), pending.signature))) {
     return { ok: false, cause: "signature_invalid" };
   }
   // Once the signature holds, the bound app is trusted, so it is checked before the call and the input: a request
   // refused for any other reason would otherwise be asked again, and signed for whoever resumed it.
-  if (!(await appMatches(pending, options.app, options.signer))) return { ok: false, cause: "app_mismatch" };
+  if (!(await appMatches(pending, options.app, signer))) return { ok: false, cause: "app_mismatch" };
   const { call } = options;
   if (call.callId !== pending.callId || call.tool !== pending.tool) return { ok: false, cause: "call_mismatch" };
   if (!(await inputMatches(pending, call.input))) return { ok: false, cause: "input_changed" };

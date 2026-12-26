@@ -49,10 +49,20 @@ function ablatedComponents<H>(options: HarnessOptions<H>) {
   };
 }
 
-/** Creates a harness. `H` types the host context of each turn, so `runTurn()` checks it. */
+/**
+ * Creates a harness. `H` types the host context of each turn, so `runTurn()` checks it. Throws a `HarnessError`, code
+ * `invalid_permission_config`, for a `signer` that uses Ed25519, because approvals need a secret key.
+ */
 export function createHarness<H = unknown>(options: HarnessOptions<H>): Harness<H> {
   const ablation = options.ablation;
   if (ablation !== undefined) validateAblation(ablation);
+  // A run would refuse it too, but a harness may be made long before its first turn.
+  if (options.signer?.algorithm === "Ed25519") {
+    throw new HarnessError(
+      "invalid_permission_config",
+      "signer uses Ed25519, which approvals refuse; pass a signer with a secret key, such as hmacSigner()",
+    );
+  }
   const sandbox = resolveSandboxTier(options as HarnessOptions<unknown>);
   const {
     extensionRecords: _origRecords,

@@ -448,6 +448,7 @@ interface ApprovalSigner {
   sign(payload: Uint8Array): Promise<string>;
   verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
   hasKey?(keyId: string): boolean;   // added 2026-12-24 (ADR 0063): tells a wrong signature from a rotated-out key
+  readonly algorithm?: string;         // revision (security plan SB6): the signature algorithm; approvals refuse "Ed25519"
 }
 declare function ephemeralSigner(): ApprovalSigner;
 declare function hmacSigner(options: { keys: Record<string, Uint8Array>; current: string }): ApprovalSigner;

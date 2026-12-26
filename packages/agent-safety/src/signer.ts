@@ -1,10 +1,10 @@
 /**
  * The approval signers. Every signature names the key that made it, so a verifier can hold a ring of keys and rotate
- * the current one without stranding stored pauses (D5, ADR 0005). Each signer is HMAC-SHA-256 through Web Crypto, and
- * a key's bytes stay inside a non-extractable `CryptoKey` once imported: no signer exposes, logs or serializes a key.
+ * the current one without stranding stored pauses (D5, ADR 0005). The signers here are HMAC-SHA-256 through Web Crypto;
+ * the Ed25519 one is in ed25519-signer.ts. A key's bytes stay inside a non-extractable `CryptoKey` once imported: no signer exposes, logs or serializes a key.
  * Web Crypto is the bare `crypto` global, as in hash.ts, so the file type-checks against the Workers types too.
  */
-import { constantTimeEqual, fromBase64Url, toBase64Url } from "./bytes.js";
+import { constantTimeEqual, copyBytes, fromBase64Url, toBase64Url } from "./bytes.js";
 import { SafetyError } from "./errors.js";
 
 /**
@@ -24,7 +24,20 @@ export interface ApprovalSigner {
    * that has left the ring. It is optional: a signer without it can't tell the two apart.
    */
   hasKey?(keyId: string): boolean;
+  /**
+   * The signature algorithm, by its Web Crypto name. Approvals refuse a signer marked `"Ed25519"`, as
+   * `ed25519Signer()` in `@buildanagent/agent-safety` marks its own, because approvals need a secret key: anyone with a
+   * public key could test guesses of the private data that an approval signs. A signer without a mark is accepted, so
+   * mark one of your own that uses Ed25519.
+   */
+  readonly algorithm?: string;
 }
+
+/** The Web Crypto name of the public-key algorithm, and the mark of a signer that uses it. */
+export const ED25519 = "Ed25519";
+
+/** Whether a signer carries the mark that approvals refuse. */
+export const isEd25519 = ({ algorithm }: Pick<ApprovalSigner, "algorithm">): boolean => algorithm === ED25519;
 
 /** The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with. */
 export interface HmacSignerOptions {
@@ -41,11 +54,13 @@ export const MIN_KEY_BYTES = 32;
 // Key ids are written into stored records and may appear in logs, so they are short and plain.
 const KEY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
-function invalidRing(message: string): SafetyError {
+/** The error for keys that no signer can use. `message` must never hold a key's bytes. */
+export function invalidRing(message: string): SafetyError {
   return new SafetyError("invalid_key_ring", message);
 }
 
-function checkKeyId(keyId: unknown, what: string): string {
+/** Returns `keyId` when it is a well-formed key id, and throws `invalid_key_ring` when it isn't. */
+export function checkKeyId(keyId: unknown, what: string): string {
   if (typeof keyId !== "string" || !KEY_ID.test(keyId)) {
     throw invalidRing(`${what} must be 1 to 64 letters, digits, '.', '_', ':' or '-', starting with a letter or digit`);
   }
@@ -58,12 +73,8 @@ function macSigner(
   keyFor: (id: string) => Promise<CryptoKey> | undefined,
   hasKey: (id: string) => boolean,
 ): ApprovalSigner {
-  // A copy of the view's own bytes: `new Uint8Array(view)` would read a DataView as empty and convert a wider typed
-  // array element by element, so two different payloads could share a MAC.
-  const bytesOf = (payload: ArrayBufferView) =>
-    new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice();
   const mac = async (key: Promise<CryptoKey>, payload: ArrayBufferView) =>
-    new Uint8Array(await crypto.subtle.sign("HMAC", await key, bytesOf(payload)));
+    new Uint8Array(await crypto.subtle.sign("HMAC", await key, copyBytes(payload)));
   return Object.freeze({
     keyId,
     hasKey,
@@ -132,7 +143,8 @@ export function hmacSigner(options: HmacSignerOptions): ApprovalSigner {
 
 let ephemeral: ApprovalSigner | undefined;
 
-function hex(bytes: Uint8Array): string {
+/** The bytes as lowercase hex. */
+export function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

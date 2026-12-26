@@ -3,10 +3,11 @@
  * model can read; the canonical input hash that approvals sign and effect records store; the signers and signed pending
  * requests that make an approval fail closed; the approval card, a closed set of checked facts that a request can sign;
  * the signed plan approval, which lets a person approve a whole plan once and expires when the state it was computed
- * from changes; the signed capability lease, which lets an owner pre-approve some calls within limits;
- * `guardedWrite()` and the effect records that keep a crash or a regenerated turn from repeating a write; and the egress
- * guard and route check that keep every model call on the user's own key. This entry imports no third-party SDK; the
- * adapters for `ai` and Cloudflare `agents` live in the `./ai`, `./byok` and `./agents` subpaths.
+ * from changes; the signed capability lease, which lets an owner pre-approve some calls within limits, and
+ * the Ed25519 keys whose public half checks a lease and can't sign one; `guardedWrite()` and the effect records that
+ * keep a crash or a regenerated turn from repeating a write; and the egress guard and route check that keep every model
+ * call on the user's own key. This entry imports no third-party SDK; the adapters for `ai` and Cloudflare `agents` live
+ * in the `./ai`, `./byok` and `./agents` subpaths.
  * Start with the [quick start](https://docs.buildanagent.fyi/agent-safety/quick-start/).
  *
  * @module @buildanagent/agent-safety
@@ -18,6 +19,12 @@ export {
   buildCanonicalApprovalCard,
   type CanonicalApprovalCard,
 } from "./card-hygiene.js";
+export {
+  type Ed25519KeyRing,
+  ed25519Signer,
+  ed25519Verifier,
+  type SignatureVerifier,
+} from "./ed25519-signer.js";
 export { type EffectScope, effectKey } from "./effect-key.js";
 export { type EffectClaim, type EffectRecord, type EffectStore, memoryEffectStore } from "./effect-store.js";
 export {

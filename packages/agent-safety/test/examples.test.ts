@@ -1,15 +1,24 @@
 // Runs the examples in examples/: the quick start's refund tool, the signed approval check, the outcome tool, the refund
-// that a regenerated turn can't repeat, the refund plan a person signs once, the run that stops at its USD cap, and the
+// that a regenerated turn can't repeat, the key pair for leases, the refund plan a person signs once, the run that stops at its USD cap, and the
 // call on the user's own key under a cap. The model is a MockLanguageModelV4 or a stub transport and the payment API a
 // stub, so nothing leaves the process.
 import assert from "node:assert/strict";
-import { hmacSigner, lintPlan, memoryEffectStore, planCard, signPlan } from "@buildanagent/agent-safety";
+import {
+  ed25519Signer,
+  ed25519Verifier,
+  hmacSigner,
+  lintPlan,
+  memoryEffectStore,
+  planCard,
+  signPlan,
+} from "@buildanagent/agent-safety";
 import { testSigner } from "@buildanagent/agent-safety/testing";
 import { customProvider } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { test } from "vitest";
 import { pauseForApproval, refusalBeforeRun } from "../examples/approval-check.js";
 import { cappedAnswer } from "../examples/capped-answer.js";
+import { newLeaseKeys } from "../examples/lease-keys.js";
 import { declinedRefund, refund } from "../examples/outcome-tool.js";
 import { answererForKey } from "../examples/own-key-capped.js";
 import { type RefundApi, RefundDeclined, refundTool, refundTwice } from "../examples/quick-start.js";
@@ -43,6 +52,14 @@ test("a regenerated turn's second refund of one order returns the first outcome 
   assert.equal(first.kind, "applied");
   assert.deepEqual(second, first);
   assert.deepEqual(payments.created, ["re_1"]);
+});
+
+test("the new lease keys sign with the private half and check with the public half alone", async () => {
+  const ring = await newLeaseKeys("2026-12");
+  const payload = new TextEncoder().encode("a lease");
+  const signature = await (await ed25519Signer(ring)).sign(payload);
+  const verifier = await ed25519Verifier(ring.publicKeys);
+  assert.equal(await verifier.verify("2026-12", payload, signature), true);
 });
 
 test("the refund plan lints, has the refund as its pivot and signs", async () => {

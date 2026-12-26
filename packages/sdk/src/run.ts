@@ -31,7 +31,7 @@ import { preparedSchemaOf } from "./tools/define.js";
 import type { AnyTool } from "./tools/pipeline.js";
 import type { ToolContext, ToolDefinition } from "./tools/types.js";
 import type { Recheck, Resolution } from "./vendor/agent-safety/pending.js";
-import { type ApprovalSigner, ephemeralSigner } from "./vendor/agent-safety/signer.js";
+import { type ApprovalSigner, ephemeralSigner, isEd25519 } from "./vendor/agent-safety/signer.js";
 import { SDK_VERSION } from "./version.js";
 
 /** The longest delay `setTimeout` accepts; a larger one fires at once on Node and workerd alike. */
@@ -198,7 +198,8 @@ export interface RunOptions<S = unknown, A = unknown> {
    * Signs the pending request a run writes when a `beforeToolCall` gate returns `ask`. The default,
    * `ephemeralSigner()`, holds a random key that lives only in this process, so only this process can verify its
    * pauses: on a serverless host, or anywhere a pause may resume in another process, pass `hmacSigner()` over a key
-   * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead.
+   * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead. A signer marked
+   * `"Ed25519"` throws an `SdkError` with code `invalid_run_options`.
    */
   readonly signer?: ApprovalSigner;
   /**
@@ -593,6 +594,25 @@ function includeRawOf(options: RunOptions<unknown>): boolean {
   return includeRaw;
 }
 
+/** The run's signer, or the process's own by default. */
+function signerOf(options: Pick<RunOptions<unknown>, "signer">): ApprovalSigner {
+  const signer = options.signer ?? ephemeralSigner();
+  if (!isSigner(signer)) {
+    throw new SdkError(
+      "invalid_run_options",
+      "signer must be an ApprovalSigner, such as hmacSigner() or ephemeralSigner()",
+    );
+  }
+  // Signing would refuse it too, but only once a call asks, and that call would then be blocked with nobody asked.
+  if (isEd25519(signer)) {
+    throw new SdkError(
+      "invalid_run_options",
+      "signer uses Ed25519, which approvals refuse; pass a signer with a secret key, such as hmacSigner()",
+    );
+  }
+  return signer;
+}
+
 function setupOf(
   options: RunOptions<unknown>,
   context: Context,
@@ -608,13 +628,7 @@ function setupOf(
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
     throw new SdkError("invalid_run_options", `maxSteps must be a positive integer, got ${maxSteps}`);
   }
-  const signer = options.signer ?? ephemeralSigner();
-  if (!isSigner(signer)) {
-    throw new SdkError(
-      "invalid_run_options",
-      "signer must be an ApprovalSigner, such as hmacSigner() or ephemeralSigner()",
-    );
-  }
+  const signer = signerOf(options);
   const retries = turnRetriesOf(options);
   const includeRaw = includeRawOf(options);
   const budgetUsd = checkBudgetOption(options.budgetUsd);

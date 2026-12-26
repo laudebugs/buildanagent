@@ -31,7 +31,7 @@ A host that runs calls for more than one caller can bind a request to the caller
 
 - `malformed`: the stored request is not a well-formed pending request.
 - `unknown_request`: the answer names another request.
-- `signature_invalid`: the signature is wrong, or its key id is not in the signer's ring.
+- `signature_invalid`: the signature is wrong, its key id is not in the signer's ring, or the signer uses Ed25519.
 - `app_mismatch`: the request is bound to the caller's data, and the host passed none or other data.
 - `call_mismatch`: the call id or tool differs from the call about to run.
 - `input_changed`: the call's input differs from the input that was signed.
@@ -51,6 +51,8 @@ A passing check says the stored request is authentic and that the call matches i
 The ring decides which process can check a signature. `ephemeralSigner()` makes a random key that lives only in the current process, so no other process can verify what it signs. On Cloudflare, AWS Lambda or Vercel, the process that paused may be gone before the person answers, and an ephemeral pending request then fails closed.
 
 On those hosts, keep a key ring in the platform's secret store and read it with `parseKeyRing()`, which takes JSON text such as `{"current":"2026-11","keys":{"2026-11":"<key>"}}` with each key as unpadded base64url. Pass the result to `hmacSigner()`. To rotate, add a new key and make it current, and remove the old one once no unanswered pending request names it.
+
+Approvals need a secret key. `ed25519Signer()`, whose public keys can be shared, is for [leases](/harness/permissions/#a-lease-allows-some-calls-in-advance). Approvals refuse it, because anyone with a public key could test guesses of the private data that a request signs.
 
 For tests, `testSigner()` from `@buildanagent/agent-safety/testing` signs with a fixed, published key, so anyone can forge its signatures. Never use it outside tests.
 

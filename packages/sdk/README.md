@@ -380,6 +380,8 @@ const signer = hmacSigner({ keys: { "2026-11": key2611, "2026-12": key2612 }, cu
 
 `hmacSigner()` signs with the key `current` names and verifies with any key in `keys`, each 32 bytes or more. To rotate, add a new key and make it current, and keep the old key in the ring until no stored pause names it. A request whose `keyId` isn't in the ring fails verification. Keys stay inside non-extractable Web Crypto keys: no error, event, result or span holds a key's bytes.
 
+Approvals need a secret key. A signer whose `algorithm` is `"Ed25519"` makes `run()` and `continueRun()` throw `invalid_run_options`, because anyone with its public key could test guesses of the private data a request signs.
+
 A pause that can't be signed is never written unsigned. If the signer throws, the call is blocked with an error result, and a `hook_error` with `hook: "signer"` names the cause without the signer's own message. A request id from `idGenerator` that repeats the run's id or an earlier request's is replaced by a random UUID, so a generator that always returns one id still pauses every call.
 
 ### Sign a pause outside a run with `createPendingRequest()`

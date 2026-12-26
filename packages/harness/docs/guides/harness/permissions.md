@@ -150,6 +150,23 @@ Set `onError` in `leases` to hear when the store, your `unitPrice` or your `chec
 
 A lease that was changed after it was signed is different: the pipeline denies the tools it names, on the hosts it names. Taking out a limit or the signature is such a change, and so is putting in any value, even one that JSON can't store. This refusal needs a signer with `hasKey()`: with any other signer, a changed lease is ignored.
 
+With `hmacSigner()`, the process that checks a lease could also sign one. To prevent that, sign leases with `ed25519Signer()` from `@buildanagent/agent-safety`, and give the pipeline `ed25519Verifier()`, which holds public keys alone. It goes in the same `signer` setting, which takes either one. This function makes the keys:
+
+```ts title="lease-keys.ts"
+/** What Web Crypto makes for Ed25519. Its own type also allows a single key. */
+type KeyPair = { readonly publicKey: CryptoKey; readonly privateKey: CryptoKey };
+
+/** Makes a key pair, in the forms that `ed25519Signer()` and `ed25519Verifier()` read. */
+export async function newLeaseKeys(keyId: string): Promise<Ed25519KeyRing> {
+  const pair = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as KeyPair;
+  const privateKey = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  return { publicKeys: { [keyId]: publicKey }, current: keyId, privateKey };
+}
+```
+
+After you switch, sign your older leases again: the pipeline ignores a lease whose key it doesn't hold, its `denyTools` included. Approvals still need `hmacSigner()`, and `createHarness()` throws for an Ed25519 signer.
+
 The price comes from your `unitPrice` function. Read it from the shop or your own records, never from the call's input, because the model writes that input. The cap is for one unit and the daily limit counts calls, so a lease caps neither the quantity nor the total spent.
 
 A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from the next call. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
