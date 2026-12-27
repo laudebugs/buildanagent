@@ -78,21 +78,43 @@ export function isInterruptedResult({ content, details }: Pick<ToolResultEntry, 
   return outcome?.reason === WRITE_REASON;
 }
 
+type OutcomeKind = NonNullable<ToolResultEntry["outcome"]>;
+
+/** What the runs of one call did. A call runs again when its question can't be checked and a person allows it anew. */
+export interface CallRuns {
+  /** The outcome of the latest run, or `undefined` when it gave none. */
+  readonly latest: OutcomeKind | undefined;
+  /** Whether a run before the current turn reported `applied`. */
+  readonly appliedEarlier: boolean;
+}
+
 /**
- * What each call that asked the person a question had done by then, by call id, for the calls with no result yet. A call
- * whose person let it run again before a crash is left out, because that run may have done something else.
+ * The outcome of a call for its `tool_result`: that of its latest run. When an earlier run applied, a later one that
+ * did nothing or undid its own work, such as a duplicate the shop refused, doesn't show what became of the first, so
+ * the outcome is `unknown`.
  */
-export function askedOutcomes(path: readonly SessionEntry[]): Map<string, NonNullable<ToolResultEntry["outcome"]>> {
+export function outcomeOfRuns({ latest, appliedEarlier }: CallRuns): OutcomeKind | undefined {
+  const saysNotDone = latest === "not_applied" || latest === "compensated";
+  return appliedEarlier && saysNotDone ? "unknown" : latest;
+}
+
+/**
+ * What the runs of each call that asked the person a question did, by call id, for the calls with no result yet. A call
+ * whose person let it run again before a crash has no latest outcome, because that run may have done something else.
+ */
+export function askedCallRuns(path: readonly SessionEntry[]): Map<string, CallRuns> {
   const crashed = crashedResumes(path);
-  const outcomes = new Map<string, NonNullable<ToolResultEntry["outcome"]>>();
+  const runs = new Map<string, CallRuns>();
   for (const entry of path) {
-    if (entry.type === "tool_result") outcomes.delete(entry.callId);
+    if (entry.type === "tool_result") runs.delete(entry.callId);
     if (entry.type !== "approval_requested") continue;
     const { request, outcome } = entry;
-    if (outcome === undefined || crashed.has(request.id)) outcomes.delete(request.callId);
-    else outcomes.set(request.callId, outcome);
+    runs.set(request.callId, {
+      latest: crashed.has(request.id) ? undefined : outcome,
+      appliedEarlier: outcome === "applied" || runs.get(request.callId)?.appliedEarlier === true,
+    });
   }
-  return outcomes;
+  return runs;
 }
 
 /** Ends each assistant message that has blocks and no end, so its calls are part of the context. */
@@ -169,10 +191,11 @@ export async function settleOpenCalls<H>(
 ): Promise<boolean> {
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
-  const asked = askedOutcomes(path);
+  const asked = askedCallRuns(path);
   const dangling = await endDanglingMessages(path, harness, write);
   for (const call of calls) {
-    const outcome = asked.get(call.callId);
+    const runs = asked.get(call.callId);
+    const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,

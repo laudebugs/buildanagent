@@ -274,15 +274,21 @@ describe("a tool that returns an outcome and also asks a question", () => {
     readonly execute?: () => ToolResult;
     readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
     readonly signer?: ApprovalSigner;
+    readonly interceptors?: HarnessOptions["interceptors"];
   }
 
   /** A harness of its own, as each process has. By default its tool must not run, and its model ends the turn. */
-  function harnessFor({ execute = failure, steps = [say("Done.")], signer = hmacSigner(FIXTURE_KEYS) }: Asking = {}) {
+  function harnessFor({
+    execute = failure,
+    steps = [say("Done.")],
+    signer = hmacSigner(FIXTURE_KEYS),
+    interceptors = {},
+  }: Asking = {}) {
     const registry = createToolRegistry();
     registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
     const adapter = new ScriptedModel(steps);
     const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
-    return createHarness({ registry, model, system: "s", signer });
+    return createHarness({ registry, model, system: "s", signer, interceptors });
   }
 
   /** Runs the turn whose calls each run `execute` once. */
@@ -354,7 +360,8 @@ describe("a tool that returns an outcome and also asks a question", () => {
   });
 
   test("asks nothing after any other outcome, which reaches the result with the tool's own text", async () => {
-    // The SDK asks only for a call that succeeded, and every kind except `applied` makes the result an error.
+    // The SDK asks only for a call that succeeded, and every kind except `applied` makes the result an error. An
+    // `afterToolCall` hook that clears `isError` lets such a kind stand next to a question after all.
     const backend = await askingTurn(() => askAfter("partial"));
     assert.deepEqual(await requestsIn(backend), []);
     assert.equal((await resultOf(backend)).outcome, "partial");
@@ -440,6 +447,100 @@ describe("a tool that returns an outcome and also asks a question", () => {
     await answerLatest(backend, "Yes", { signer: otherSigner });
     await answerLatest(backend, "allow", { signer: otherSigner, execute: () => text("OK") });
     assert.ok(!("outcome" in (await resultOf(backend))));
+  });
+
+  /** Allows the call anew after its question, or its last request, no longer verifies, so the call runs once more. */
+  async function runAgain(backend: Backend, execute: () => ToolResult, asking: Asking = {}): Promise<void> {
+    await answerLatest(backend, "Yes", { signer: otherSigner });
+    await answerLatest(backend, "allow", { signer: otherSigner, execute, ...asking });
+  }
+  const returning = (kind: OutcomeKind) => (): ToolResult => ({ ...text("ok"), outcome: outcomeOf(kind) });
+  /** An `afterToolCall` hook that turns an error result into a success, so the SDK asks the tool's question. */
+  const clearError: Asking["interceptors"] = { afterToolCall: () => ({ isError: false }) };
+
+  test.each(["not_applied", "compensated"] as const)(
+    "is unknown when an earlier run applied and the last one says %s, and the questions keep applied",
+    async (kind) => {
+      const backend = await askingTurn(() => askAfter("applied"));
+      await runAgain(backend, returning(kind));
+      assert.equal((await resultOf(backend)).outcome, "unknown");
+      assert.deepEqual(
+        (await requestsIn(backend)).map((entry) => entry.outcome),
+        ["applied", "applied"],
+      );
+    },
+  );
+
+  test.each(["applied", "partial", "unknown"] as const)("is %s when the last run says so", async (kind) => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    await runAgain(backend, returning(kind));
+    assert.equal((await resultOf(backend)).outcome, kind);
+  });
+
+  test("is not_applied when the last run says so and no earlier run applied", async () => {
+    const backend = await askingTurn(() => askOnly());
+    await runAgain(backend, returning("not_applied"));
+    assert.equal((await resultOf(backend)).outcome, "not_applied");
+  });
+
+  test("is unknown when a failing hook withholds the last run's not_applied", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    await runAgain(backend, returning("not_applied"), failingHook as Asking);
+    const entry = await resultOf(backend);
+    assert.match(JSON.stringify(entry.details), /the hook failed/);
+    assert.equal(entry.outcome, "unknown");
+  });
+
+  test("is unknown when the first of three runs applied, the second asked again and the third did nothing", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    await runAgain(backend, () => askOnly("Send a card?"));
+    // The key changes back, so the second question can't be checked either, and the call runs a third time.
+    await answerLatest(backend, "Yes");
+    await answerLatest(backend, "allow", { execute: returning("not_applied") });
+    assert.deepEqual(
+      (await requestsIn(backend)).map((entry) => entry.outcome),
+      ["applied", "applied", undefined, undefined],
+    );
+    assert.equal((await resultOf(backend)).outcome, "unknown");
+  });
+
+  test("is unknown after a second question that not_applied stands next to, also when a crash follows it", async () => {
+    const answered = await askingTurn(() => askAfter("applied"));
+    await runAgain(answered, () => askAfter("not_applied", "Try later?"), { interceptors: clearError });
+    const asked = await requestsIn(answered);
+    assert.deepEqual(
+      asked.map((entry) => entry.outcome),
+      ["applied", "applied", "not_applied"],
+    );
+    const crashed = await crashedAfter(answered, "approval_requested", 3);
+    for (const waiting of [answered, crashed]) {
+      await answerLatest(waiting, "Yes", { signer: otherSigner });
+      assert.equal((await resultOf(waiting)).outcome, "unknown");
+    }
+  });
+
+  test("an applied run doesn't count for a later call with the same id", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    // The turn that resumes c1 calls it again, and so does the later turn that resumes c2.
+    const callAgain: Asking = {
+      execute: returning("not_applied"),
+      steps: [{ content: [orderCall("c1")] }, say("Done.")],
+    };
+    await answerLatest(backend, "Yes", callAgain);
+    const session = await open(backend);
+    const other = harnessFor({ execute: () => askOnly(), steps: [{ content: [orderCall("c2")] }] });
+    await runTurn(session, other, { input: "Order another." });
+    await session.close();
+    await answerLatest(backend, "Yes", callAgain);
+    assert.deepEqual(
+      (await resultsOf(backend)).map((entry) => [entry.callId, entry.outcome]),
+      [
+        ["c1", "applied"],
+        ["c1", "not_applied"],
+        ["c2", undefined],
+        ["c1", "not_applied"],
+      ],
+    );
   });
 
   test("leaves no trace on a later call with the same id, once the question is answered", async () => {

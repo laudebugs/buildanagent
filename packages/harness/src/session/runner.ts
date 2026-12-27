@@ -46,7 +46,14 @@ import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
 import { contextOf } from "./rebuild.js";
-import { askedOutcomes, mayHaveWritten, settleOpenCalls, unansweredCalls } from "./resume.js";
+import {
+  askedCallRuns,
+  type CallRuns,
+  mayHaveWritten,
+  outcomeOfRuns,
+  settleOpenCalls,
+  unansweredCalls,
+} from "./resume.js";
 import type { Session } from "./session.js";
 import { findSticky, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
@@ -206,12 +213,17 @@ class EntryWriter {
 const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000${ref.id}`;
 
 /**
- * What each call did, by call id, until its result or its question is queued for the log: the outcome its tool returned,
- * or `unknown` for a write that gave no result, because it threw or its client could not say. The run's events can't
- * tell: the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
+ * What each call's runs did, by call id, until its result is queued for the log: the outcome its tool returned, or
+ * `unknown` for a write that gave no result, because it threw or its client could not say. The run's events can't tell:
+ * the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
  * withheld, and a question to the person takes the place of the result that asked it.
  */
-type CallOutcomes = Map<string, NonNullable<ToolResultEntry["outcome"]>>;
+type CallOutcomes = Map<string, CallRuns>;
+
+/** Notes what the call's current run did, and keeps whether an earlier run applied. */
+function noteRun(outcomes: CallOutcomes, callId: string, latest: CallRuns["latest"]): void {
+  outcomes.set(callId, { latest, appliedEarlier: outcomes.get(callId)?.appliedEarlier ?? false });
+}
 
 /** The results `withUnknownOutcome()` marked. A mark outside the object changes nothing the model or a host reads. */
 const unknownOutcomes = new WeakSet<ToolResult>();
@@ -242,7 +254,7 @@ function wrapperOf<H>(
       ...tool.definition,
       async execute(input, { callId, signal }) {
         const result = await clientTool({ callId, tool: tool.canonicalName, input, signal });
-        if (unknownOutcomes.has(result) && mayHaveWritten(tool)) outcomes.set(callId, "unknown");
+        if (unknownOutcomes.has(result) && mayHaveWritten(tool)) noteRun(outcomes, callId, "unknown");
         return result;
       },
     };
@@ -252,7 +264,7 @@ function wrapperOf<H>(
 
 /**
  * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of
- * its own starts afresh, so only its latest run counts.
+ * its own notes its latest run only.
  */
 function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutcomes): ToolWrapper<H> {
   return (tool, hostContext) => {
@@ -260,15 +272,15 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
     return {
       ...definition,
       async execute(input, ctx) {
-        outcomes.delete(ctx.callId);
+        noteRun(outcomes, ctx.callId, undefined);
         try {
           const result = await definition.execute(input, ctx);
           // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
           const kind = result?.outcome?.kind;
-          if (kind !== undefined) outcomes.set(ctx.callId, kind);
+          if (kind !== undefined) noteRun(outcomes, ctx.callId, kind);
           return result;
         } catch (error) {
-          if (mayHaveWritten(tool)) outcomes.set(ctx.callId, "unknown");
+          if (mayHaveWritten(tool)) noteRun(outcomes, ctx.callId, "unknown");
           throw error;
         }
       },
@@ -518,7 +530,7 @@ class EventRecorder {
         return;
       case "approval_request": {
         // The tool that asks a question ran first, and the question outlasts this process, so its outcome goes with it.
-        const outcome = this.#outcomes.get(event.request.callId);
+        const outcome = this.#outcomes.get(event.request.callId)?.latest;
         // The request is in the log before any client hears of it: the harness's own observers wait for the writes.
         this.#queue("harness", {
           type: "approval_requested",
@@ -571,7 +583,10 @@ class EventRecorder {
   #takeOutcome({ callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>): ToolResultEntry["outcome"] {
     const noted = this.#outcomes.get(callId);
     this.#outcomes.delete(callId);
-    return result.outcome?.kind ?? noted;
+    return outcomeOfRuns({
+      latest: result.outcome?.kind ?? noted?.latest,
+      appliedEarlier: noted?.appliedEarlier ?? false,
+    });
   }
 
   #toolResult(event: Extract<AgentEvent, { type: "tool_call_end" }>): void {
@@ -1112,7 +1127,7 @@ export async function resumeTurn<H = unknown>(
     ...(options.clientTool === undefined ? {} : { clientTool: options.clientTool }),
   };
   const tools = toolsOf(harness, toolOptions, outcomes);
-  for (const [callId, outcome] of askedOutcomes(path)) outcomes.set(callId, outcome);
+  for (const [callId, runs] of askedCallRuns(path)) outcomes.set(callId, runs);
   const records = options.records ?? options.resolutions.map((resolution) => ({ resolution }));
   for (const record of records) await writer.write("user", { type: "approval_resolved", ...record });
   const model = options.model ?? harness.model;
