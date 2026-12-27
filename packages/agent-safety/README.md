@@ -337,7 +337,7 @@ const pending = await signPending({ kind: "handoff", ...call, handoff }, hmacSig
 - **`site`** is an `https` address with its scheme and no path, such as `https://bank.example`. Signing refuses plain `http`, a path, a user name and a wildcard.
 - **`obstacle`** names what is in the way, such as `login` or `captcha`: 1 to 64 lower-case letters, digits and underscores.
 - **`partition`** is the browser profile that shows the site: `public`, with no sign-ins, or `auth`, with the user's.
-- **`externalUrl`**, optional, is an `https` address to open in the person's own browser. It takes at most 2,048 characters and no user name or password, and may lead to another site than `site`.
+- **`externalUrl`**, optional, is an `https` address to open in the person's own browser. It takes at most 2,048 characters, and no user name, password or wildcard in the host name. It may lead to another site than `site`.
 
 The signature covers all four, so nobody can point the person at another site while the request waits. Both addresses are stored in their coded form: a host name whose first letter is a Cyrillic а is stored, and must be shown, as `xn--…`. A handoff has no room for the agent's own words. Signing refuses a `question`, a `reason` and a `card`, and a stored handoff that holds any of them is `malformed`.
 

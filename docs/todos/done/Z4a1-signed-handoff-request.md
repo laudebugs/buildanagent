@@ -122,13 +122,13 @@ Older versions open a log with the new kind and show an ordinary approval, as th
 
 A host can now sign a request that hands the browser to a person. It says where the person takes over and what is in the way, and nobody can change that while the request waits. Nothing pauses with one yet.
 
-**Owner decisions, 2026-12-26:**
+**Owner decisions.** The first three are from 2026-12-26, and the others from 2026-12-27.
 
 1. The signature covers the site, the obstacle, the partition and the address to open outside, besides the call.
 2. The names are the kind `handoff`, the stop reason `awaiting_handoff`, the client message `handoff/request` and the capability `interactive_handoff_v1`. This todo uses only the first.
 3. The address to open outside must be `https`.
 4. The four details stand in one group, `handoff: { site, obstacle, partition, externalUrl? }`, with the public type `HandoffDetails`.
-5. The site is `https` only and is written with its scheme, such as `https://bank.example`. Signing refuses plain `http`, a path and a wildcard.
+5. The site is `https` only and is written with its scheme, such as `https://bank.example`.
 6. For a lookalike name, only the coded form is stored and shown, for the site and for the outside address.
 7. The obstacle is a short name of lower-case letters, digits and `_`, up to 64 characters, until `Z4b1` fixes the list.
 8. A handoff has no free text. Signing refuses `question` and `reason`, and a stored handoff may not hold them.
@@ -138,13 +138,16 @@ A host can now sign a request that hands the browser to a person. It says where 
 
 **What was built:**
 
-- `handoff-details.ts` checks the details and returns them with both addresses coded. A stored handoff must hold exactly that form, or it is `malformed`.
+- `handoff-details.ts` checks the details and returns them with both addresses coded. A stored handoff must hold exactly that form, or it is `malformed`. Signing therefore refuses an address whose coded form the parser wouldn't read back unchanged, such as `https://xn-é`, and codes a caret in a path, which Node 22 keeps and Node 24.19 codes.
 - A handoff signs the payload tag `buildanagent.pending.v4`, which has a fixed place for the app MAC and for each detail. A test pins four signatures that the release before this change made.
 - Both schemas, the SDK's copies and the harness's copy of the protocol schema know the kind and its answer.
 - `session-format.md` now says that a new value in an existing field leaves the version at 1, and what an older version does with an unknown `kind`.
 
 **Choices by the builder, which the owner was not asked about:**
 
+- A site with a path or a wildcard is refused, and so is `https://bank.example/` with only a slash.
+- A dot at the end of a site's host name is dropped.
+- `externalUrl` may hold a query and a fragment, but no wildcard in its host name.
 - Until `Z4a2`, `continueRun()` throws `invalid_run_options` for a context that holds a handoff, answered or not. It treats every kind except a clarification as an approval, so it could have run the call. Refusing only the answer would ask again, and that could start the call too.
 - `signedToolApproval()` denies a call whose stored request is a handoff, with `resolution_mismatch`. The check already did so, and a test now holds it.
 - An answer to a handoff that also carries any other field, such as `decision`, `answer` or `reason`, is refused. Answers to approvals and clarifications are checked as before.
@@ -152,17 +155,19 @@ A host can now sign a request that hands the browser to a person. It says where 
 - Signing also refuses a `card` on a handoff, a user name or password in either address, hidden characters, and an outside address over 2,048 characters. An outside address may lead to another site than `site`.
 - A bad detail throws `invalid_pending`, and the message never repeats an address.
 
-**Changed from the target files:** the details have a file of their own, so the SDK now carries 13 copied files. `packages/sdk/src/resume.ts` refuses a handoff. The CLI's session view shows `finished` or `cancelled`, because the wider type no longer compiled there.
+**Changed from the target files:** the details have a file of their own, so the SDK now carries 13 copied files. `packages/sdk/src/resume.ts` and the reference loop refuse a handoff. The CLI's session view shows `finished` or `cancelled`, because the wider type no longer compiled there.
 
 **Correction:** this todo guessed that older versions would refuse a log with the new kind. A test showed that they open it. An answer then runs nothing, but the call comes back as an ordinary approval.
 
-**Tests:** 16 cases in `handoff-request.test.ts`, which also run in workerd, one each for `continueRun()`, `signedToolApproval()` and the CLI's line, and one more answer in the `blockingApprovals()` test. Undoing each of 33 checks made a test fail.
+**Tests:** 17 cases in `handoff-request.test.ts`, which also run in workerd, one each for `continueRun()`, the reference loop, `signedToolApproval()` and the CLI's line, and one more answer in the `blockingApprovals()` test. Undoing each of 39 checks made a test fail. Requests signed on Node 22.18 and on 24.19 verified on the other.
 
 **Limits:**
 
 - `finished` is only what the person says. `Z4b3` verifies a login.
 - A handoff never expires, and `createdAt` isn't signed, so the app must drop old ones.
 - The harness's server still sends any kind but a clarification as `approval/request`, and the CLI's session view says that a handoff waited for approval. No package writes a handoff before `Z4a3` changes both.
+- `approvals.resolve()` in the harness writes an answer to a handoff to the log before the SDK refuses it, and a `deny` then counts towards the denial lockout. `Z4a3` covers both.
+- The harness's telemetry labels a report as `answer`. `Z4a3` asks the owner which value it should have.
 
 ## Definition of done
 

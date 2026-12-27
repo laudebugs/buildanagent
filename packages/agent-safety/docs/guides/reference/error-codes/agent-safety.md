@@ -53,7 +53,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - `id`, `callId` and `tool` must each be a non-empty, well-formed string, and an optional field such as `policyVersion` must not be blank.
 - `kind` must be `approval`, `clarification` or `handoff`.
 - A handoff needs `handoff`, and takes no `question`, `reason` or `card`. No other kind takes `handoff`.
-- A handoff's `site` and `externalUrl` must be `https` addresses, and `site` takes no path or wildcard.
+- A handoff's `site` and `externalUrl` must be `https` addresses without a wildcard in the host name, and `site` takes no path.
 - A handoff's `obstacle` must be a short name such as `login`, and its `partition` must be `public` or `auth`.
 - The signer must not use Ed25519, which `signedToolApproval()` refuses too. Every signer also refuses to sign something that is not bytes.
 
