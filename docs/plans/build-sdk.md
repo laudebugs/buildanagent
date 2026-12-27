@@ -434,15 +434,18 @@ interface RunError {
 // ApprovalSigner, ephemeralSigner, hmacSigner and canonicalInputHash are defined in @buildanagent/agent-safety
 // (E1, E3) and re-exported here unchanged, as is SignatureVerifier, the part of a signer that checks (Z7a); createPendingRequest and blockingApprovals stay in the SDK.
 interface SignedPendingRequest {
-  id: string; kind: "approval" | "clarification"; callId: string; tool: string;
+  id: string; kind: "approval" | "clarification" | "handoff"; callId: string; tool: string;   // revision (Z4a1): "handoff"
   inputHash: string; policyVersion?: string; question?: string; reason?: string;
   appHash?: string;                    // revision (B23 follow-up): the signer's MAC of RunOptions.app's canonical JSON, signed; binds the call to the caller
   cardHash?: string;                   // revision (security plan SB5): the SHA-256 of the approval card, signed under a third payload tag; binds the call to the card
+  handoff?: HandoffDetails;            // revision (Z4a1): where a person takes over the browser, signed under a fourth payload tag; on a handoff only
   keyId: string; signature: string; createdAt: string;
 }
+interface HandoffDetails { readonly site: string; readonly obstacle: string; readonly partition: "public" | "auth"; readonly externalUrl?: string }
 type Resolution =
   | { requestId: string; decision: "allow" | "deny"; reason?: string; by?: string }
-  | { requestId: string; answer: string; by?: string };
+  | { requestId: string; answer: string; by?: string }
+  | { requestId: string; report: "finished" | "cancelled"; by?: string };   // revision (Z4a1): the answer to a handoff
 interface ApprovalSigner {
   readonly keyId: string;
   sign(payload: Uint8Array): Promise<string>;
@@ -584,7 +587,7 @@ declare function replayPairs(pairs: RecordedPair[]): ScriptedModel;   // rejects
 - `RunOptions` gains `signer` (default `ephemeralSigner()`). Request ids come from `idGenerator`; a request whose id repeats, or whose signing throws, blocks its call with a `hook_error` whose `hook` is `signer` and whose text holds only the safety package's error code.
 - `createPendingRequest(fields, signer, options?)` takes an optional third argument, the safety package's `SignPendingOptions`, so a caller can fix the id and time. Its fields add an unsigned `reason`. The SDK also re-exports `SafetyError`, `isSafetyError()`, `HmacSignerOptions` and `SignPendingOptions`, because the re-exported signers throw `SafetyError`.
 - The SDK vendors the safety package's `bytes.ts`, `signer.ts` and `pending.ts` beside B10's copies. Until B15b, `continueRun()` throws `invalid_run_options` for a context with pending requests.
-- The owner decided on 2026-11-19 to keep D5's request kinds, `"approval" | "clarification"`, with no `"plan"` kind ([SG5](close-sdk-gaps.md#sg5-a-plan-approval-keeps-its-own-signature-separate-from-d5s-signed-request-kinds-accepted)).
+- The owner decided on 2026-11-19 to keep D5's request kinds, `"approval" | "clarification"`, with no `"plan"` kind ([SG5](close-sdk-gaps.md#sg5-a-plan-approval-keeps-its-own-signature-separate-from-d5s-signed-request-kinds-accepted)). On 2026-12-26 the owner added a third kind, `"handoff"`, for a step in the browser that only a person can do ([Z4a1](../todos/done/Z4a1-signed-handoff-request.md)).
 
 **Revision (B15b, 2026-11-19).** B15b resumes signed pauses with these choices, each recorded in its outcome (`B15b`):
 - `continueRun(context, options)` takes `ContinueOptions`, which add `resolutions` and `recheck` (the safety package's `Recheck`) to `RunOptions`. Before the first model call it verifies each waiting call's stored request against the transcript's call and the input in `context.pendingInputs`. A verified `allow` runs the call once with the signed input and without `beforeToolCall`, after `recheck` allows it. A `deny` or an `answer` becomes a tool result, and an unnamed request still waits. A request or resolution that fails a check runs nothing and emits the new `resolution_rejected` event. The call then asks again with a new request, through the gate but never running. Settling requests is not a step.

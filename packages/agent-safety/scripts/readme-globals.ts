@@ -12,6 +12,7 @@ declare global {
   type Ed25519KeyRing = safety.Ed25519KeyRing;
   type EffectScope = safety.EffectScope;
   type EffectStore = safety.EffectStore;
+  type HandoffDetails = safety.HandoffDetails;
   type GuardableProvider = cost.GuardableProvider;
   // The types the examples that the README shows a function of declare beside it.
   type Order = { id: string; customerEmail: string; refundableCents: number; refundedCents: number };

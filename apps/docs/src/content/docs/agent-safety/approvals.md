@@ -38,6 +38,8 @@ A host that runs calls for more than one caller can bind a request to the caller
 - `card_mismatch`: the request is bound to an approval card and the host passed none or one that differs, or the host passed a card for a request signed without one.
 - `resolution_mismatch`: the answer does not fit the request's kind.
 
+A request can also ask a person to take over the browser, for example to log in at a bank. Its kind is `handoff`, its signature covers the site and what is in the way, and the only answers that fit are finished and cancelled. No run pauses with one yet, and an older version of the packages would show it as an ordinary approval, so update every package together.
+
 A host can also bind the request to the card the person saw. `buildCanonicalApprovalCard()` builds it from a closed set of fields, with no room for text the model wrote, and refuses hidden characters and extra spaces. Pass it as `card` to `signPending()`, and pass the card you build again right before the call to `verifyResolution()`.
 
 A card can also show up to 10 warnings from the seller, such as "Final Sale". Before you show the card, call `assertCardMatchesSource()` with the card and the shop's own amount, currency and warnings. It throws when the card lacks a warning or shows another price, and you then show that card to nobody. A client from an older version doesn't show the warnings, so update every buildanagent package together.

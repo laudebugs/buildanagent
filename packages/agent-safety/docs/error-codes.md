@@ -39,9 +39,15 @@
 
 **What happened.** A pending request could not be signed.
 
-**Why.** A field of the request is blank or malformed: `id`, `callId` or `tool` is not a non-empty, well-formed string, `kind` is neither `approval` nor `clarification`, or an optional field such as `policyVersion` is set to a blank. A signer also throws it when asked to sign something that is not bytes. `signPending()` and `signedToolApproval()` throw it for an Ed25519 signer.
+**Why.** `signPending()` refuses a request that breaks one of these rules:
+- `id`, `callId` and `tool` must each be a non-empty, well-formed string, and an optional field such as `policyVersion` must not be blank.
+- `kind` must be `approval`, `clarification` or `handoff`.
+- A handoff needs `handoff`, and takes no `question`, `reason` or `card`. No other kind takes `handoff`.
+- A handoff's `site` and `externalUrl` must be `https` addresses, and `site` takes no path or wildcard.
+- A handoff's `obstacle` must be a short name such as `login`, and its `partition` must be `public` or `auth`.
+- The signer must not use Ed25519, which `signedToolApproval()` refuses too. Every signer also refuses to sign something that is not bytes.
 
-**Fix.** Give each field the value its type needs. The message names the field. Sign with a signer that holds a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
+**Fix.** Give each field the value its type needs. The message names the field, and never repeats an address. Sign with a signer that holds a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
 
 ## `invalid_card`
 
