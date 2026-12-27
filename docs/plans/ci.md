@@ -294,6 +294,21 @@ The owner asked whether the repository supports Bun. It didn't: `package.json`'s
 2. If Bun support is wanted later, it needs real investigation, not a quick fix. The owner approved splitting it into one todo per gap, chasing each on its own rather than as one large effort: `X7` (Miniflare/workerd), `X8` (`module.registerHooks`), `X9` (`pi-schema` resolution), `X10` (the `tsx` loader), `X11` (the allowlisted-`PATH` gap in `protocol`, done), `X12` (`sdk-updates`'s real assertion bug), `X13` (the `fact-check-log.test.mjs` fixture rewrite), `X14` (`harness`'s remaining ~26 failures), and `X15` (`live-run.test.mjs`'s Bun failures, root-caused: X15 fixed a timeout, and `X19` owns the six tests that need X8's approach applied to the test's own spawns).
 3. A Bun CI job is not realistic until most of the above lands; as measured, it would fail across all six published packages.
 
+## 3i. The check runner is tested in a real Electron app (added 2026-12-27)
+
+The owner decided on 2026-12-27 that every pull request tests [checks](../../packages/harness/README.md) in real Electron, in a CI job of its own, and that Electron becomes a development dependency for it. Until then a stand-in played the part of Electron in the tests, so a change in Electron could have opened a hole without a failing test.
+
+- **What the job runs.** `ci.yml`'s `electron` job runs `pnpm test:electron`, which downloads Electron, builds the harness and starts real apps. One app runs from a folder. The packaged ones have a copy of Electron each, with the app's code in `app.asar`.
+- **What it shows.** `createCheckRunner()` works from the main process of both kinds of app. Every escape attempt in the fixtures is refused, `.asar` archives and `process._linkedBinding` included, and each one that can work gets through when the wall is gone. An endless check ends when its app is killed. An app with its `RunAsNode` fuse off gets the clear error and starts no process.
+- **No tool beyond Electron.** The tests write the archive and switch the fuse themselves, in a few lines each, so they need neither `@electron/asar` nor `@electron/fuses`.
+- **Only this job downloads Electron.** The `electron` package has no install script, so `pnpm install` leaves the 124 MB program out everywhere else. `install-electron`, which comes with the package, fetches it from GitHub and compares it with the checksum in the package. Every install does get the package itself and seven small dependencies, 13 MB unpacked together.
+- **The pin.** Electron is 45.8.2, published on 2026-12-18, in the root's `devDependencies`. No published package names it. Nothing raises the pin by itself: Dependabot proposes only security fixes, and the weekly SDK updates cover `verify/` only.
+- **It fails without Electron.** The tests have a Vitest config of their own, and they throw when the program is missing. `pnpm test` leaves them out.
+- **On Linux.** The app opens no window, so it runs with `--ozone-platform=headless` and needs no display. A second copy of the app would have no display either and would end at once. The test therefore counts the processes that the app starts.
+- **Measured on 2026-12-27.** The job took 30 seconds on GitHub's runner: 9 for the install, and 10 for the download, the build and the tests. On a Mac the tests take about 10 seconds.
+- **No new action and no cache.** The job uses the three actions that `ci.yml` already locks, so `actions.lock` is unchanged. Like the `changesets` job, it installs a part of the store and saves no pnpm cache.
+- **Not a required check yet.** `main` requires the `checks`, changeset and lockfile statuses. The owner decides whether this job joins them.
+
 ## 4. Todos
 
 | ID | Title | Depends on |

@@ -1,5 +1,5 @@
 /**
- * How the runner starts Node from an Electron app. No Electron runs here: a stand-in for its `process` says what an app
+ * How the runner starts Node from an Electron app. No Electron runs here, as it does in `electron/`: a stand-in for its `process` says what an app
  * would, and the programs that an app passes on as text run in this Node.
  */
 import assert from "node:assert/strict";

@@ -718,7 +718,7 @@ The runner only reports what the check says. No permission rule reads the result
 - **The `RunAsNode` fuse.** Electron has it on by default. With it off, a check would open a second copy of your app. `createCheckRunner()` therefore throws when the fuse is off, or when Electron doesn't say.
 - **A real folder for the check.** Keep it outside the `app.asar` archive, for example in `app.asar.unpacked`, because no process can start inside an archive.
 
-This was tested by hand with Electron 45 on macOS.
+Every pull request is tested in a real Electron 45 app on Linux, both from a folder and packaged. The same tests pass on macOS, where we run them by hand.
 
 ## A session belongs to a user, and every store call names both
 
