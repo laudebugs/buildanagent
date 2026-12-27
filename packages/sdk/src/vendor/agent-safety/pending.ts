@@ -224,8 +224,11 @@ export function pendingPayload(
   if (handoff !== undefined) {
     const { site, obstacle, partition, externalUrl } = handoff;
     payload = [HANDOFF_PAYLOAD_TAG, ...head, appHash ?? null, site, obstacle, partition, externalUrl ?? null];
-  } else if (cardHash !== undefined) payload = [CARD_PAYLOAD_TAG, ...head, appHash ?? null, cardHash];
-  else if (appHash !== undefined) payload = [APP_PAYLOAD_TAG, ...head, appHash];
+  } else if (cardHash !== undefined) {
+    payload = [CARD_PAYLOAD_TAG, ...head, appHash ?? null, cardHash];
+  } else if (appHash !== undefined) {
+    payload = [APP_PAYLOAD_TAG, ...head, appHash];
+  }
   return ENCODER.encode(JSON.stringify(payload));
 }
 
