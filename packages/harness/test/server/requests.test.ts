@@ -367,6 +367,11 @@ describe("tool/call for client tools", () => {
         reads: "the client's answer to the call to order is not a tool result",
       },
       {
+        how: "content that is not text or an image",
+        answer: (client, call) => client.respond(call, { content: [{ type: "sound" }], isError: false } as never),
+        reads: "the client's answer to the call to order is not a tool result",
+      },
+      {
         how: "an error result",
         answer: (client, call) => client.respond(call, { content: text("the shop timed out"), isError: true }),
         reads: "the shop timed out",

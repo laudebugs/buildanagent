@@ -232,7 +232,8 @@ async function decide<H>(
   return { decision, policyVersion: policyVersion === "" ? undefined : policyVersion };
 }
 
-const isContentList = (content: unknown): content is ToolResult["content"] =>
+/** Whether `content` is a list of text and image blocks, the only content a tool result may hold. */
+export const isContentList = (content: unknown): content is ToolResult["content"] =>
   Array.isArray(content) &&
   content.every(
     (block: Partial<ContentBlock> | null) =>
