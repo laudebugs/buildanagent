@@ -43,6 +43,8 @@ The owner settled these choices for the core on 2026-12-26:
 - **Sites.** The broker has its own list for both partitions, and the permission rules must allow the call as well.
 - **Uploads.** A file must match the fingerprint on the approved card, and the broker uploads the private copy it checked.
 
+On 2026-12-27 the owner decided to publish `@buildanagent/browser-boundary` to npm right away, and not to keep it private until `Z6`.
+
 ### SB4. Deterministic semantic verification and fail-closed abstention (Accepted, ADR 0065)
 
 Every proposed Tier 3–4 action can run `check.ts` verifiers in a restricted Node process (`--permission --allow-fs-read`, network and database modules switched off, 5s timeout) via a `PermissionHook`. The wall stops accidents and not hostile code, so an app runs only checks it trusts. The app lists the checks and supplies their evidence. `NO` or a broken check denies the call; `CANNOT_ASSESS` asks a person for an approval that names the check and the reason, even under a lease; `YES` lets the other rules decide (owner, 2026-12-26).

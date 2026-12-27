@@ -29,11 +29,15 @@ Create `@buildanagent/browser-boundary`, the package that will stand between the
 
 - The shell names the obstacle on a page, such as `captcha` or `login`. A plain 403 stops the agent on that page.
 
+**What the owner decided on 2026-12-27:**
+
+- The package is published to npm right away. This overrules the proposed default, which kept it private until `Z6` passed.
+
 ## Scope
 
 **In scope:**
 
-- Add the workspace package, private, with a portable `.` entry and a `./testing` entry.
+- Add the workspace package, published to npm like the others, with a portable `.` entry and a `./testing` entry.
 - Define the adapter contract: navigation, the drawer, the pushed address, snapshots, blind text, uploads, the login signal and `openExternal()`. `Z4b3` adds the method that shows a handoff.
 - Give the result of `navigate()` an optional `obstacle`: its kind and an optional address to open outside. The kinds are `Z4`'s list, `login`, `mfa`, `payment`, `captcha` and `oauth`. `edge_block` is gone, because a plain 403 names no obstacle.
 - Add a fake shell that a test can script, and a conformance suite that takes an adapter factory.
@@ -61,7 +65,7 @@ Create `@buildanagent/browser-boundary`, the package that will stand between the
 - [ ] Add the package with the layout of the existing ones, and the `source` export condition of ADR 0050. The workspace and the dependency rules already cover every folder in `packages/`.
 - [ ] Write the adapter contract, then the fake shell.
 - [ ] Write the conformance suite as a function that takes an adapter factory.
-- [ ] Add tests, TSDoc and the README. The package is private, so it needs no changeset.
+- [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`), because the package is published.
 
 ## Edge cases (must be covered)
 
@@ -78,7 +82,7 @@ Create `@buildanagent/browser-boundary`, the package that will stand between the
 
 - [ ] The contract imports no Node module, browser global or shell library.
 - [ ] The fake shell passes the suite, and each broken fake fails it.
-- [ ] The package is marked private and stays out of the release.
+- [ ] The package is published to npm, and a release of the other packages can't fail because npm isn't set up for this one.
 
 ## Tests
 
@@ -107,13 +111,9 @@ pnpm test
 
 No question for the owner is open.
 
-**Proposed defaults, which the owner has not decided:**
-
-- The package stays private until `Z6` passes. This was `Z4`'s default.
-
 Names that neither a question nor a source above covers are proposals.
 
-`Z5` and `Z6` may need the contract to change. The package is private until then, so a change breaks no user.
+`Z5` and `Z6` may need the contract to change. The package is public from the start, so such a change can break a user.
 
 ## Definition of done
 

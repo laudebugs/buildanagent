@@ -59,7 +59,7 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 - [ ] Get the owner's answers to the questions marked **before the start** below.
 - [ ] Write the broker against the fake shell.
 - [ ] Write the scrubber.
-- [ ] Add tests, TSDoc and the README. A change to the harness needs a changeset (`pnpm changeset`).
+- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 

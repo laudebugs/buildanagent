@@ -54,6 +54,7 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 - [ ] Implement `ChromeSidePanelAdapter` mapping every `BrowserShellAdapter` method over Native Messaging RPC while stripping cookie values and refusing `chrome://` or `file://` navigation.
 - [ ] Implement `native-manifest.ts` requiring explicit `allowed_origins` (`chrome-extension://<id>/`) and refusing wildcard or empty origin lists.
 - [ ] Run the full `BrowserBroker` conformance tests against `ChromeSidePanelAdapter` using a scripted in-memory Native Messaging peer.
+- [ ] Add a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 

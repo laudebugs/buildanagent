@@ -62,7 +62,7 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 - [ ] Write the store and the fill, with the copycat test first.
 - [ ] Connect the obstacle to the pause and lock the page while it waits.
 - [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
-- [ ] Add tests, TSDoc and the README.
+- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
