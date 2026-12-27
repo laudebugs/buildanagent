@@ -113,7 +113,10 @@ function checkContext(context: unknown): asserts context is Context {
   }
 }
 
-/** The stored requests by call id, after checking that each one is an object with a string `id` and `callId`. */
+/**
+ * The stored requests by call id, after checking that each one is an object with a string `id` and `callId`, and that
+ * none is a handoff.
+ */
 function requestsByCall(pending: readonly unknown[]): Map<string, SignedPendingRequest> {
   const byCall = new Map<string, SignedPendingRequest>();
   const ids = new Set<string>();
@@ -123,6 +126,11 @@ function requestsByCall(pending: readonly unknown[]): Map<string, SignedPendingR
     }
     if (ids.has(request.id)) invalid(`got two pending requests with the id ${JSON.stringify(request.id)}`);
     if (byCall.has(request.callId)) invalid(`got two pending requests for the call ${JSON.stringify(request.callId)}`);
+    // The code after this treats every kind but a clarification as an approval. Refusing the resume, and not only the
+    // answer, matters too: a refused answer asks again, and that could start the call the person already took over.
+    if (request.kind === "handoff") {
+      invalid(`can't resume a handoff, and the pending request ${JSON.stringify(request.id)} is one`);
+    }
     ids.add(request.id);
     byCall.set(request.callId, request as unknown as SignedPendingRequest);
   }
@@ -180,7 +188,7 @@ function matchOpenCalls(calls: readonly ToolCall[], byCall: ReadonlyMap<string, 
  * Checks a context and its resolutions before a run starts, and returns what the run needs to resume its waiting
  * calls, or `undefined` when no call waits. Throws an `SdkError` with code `invalid_run_options` for a context it
  * can't read, for a call of the last assistant message that has no result and no stored request, for a stored
- * request whose call doesn't wait in the context, and for malformed resolutions or `recheck`.
+ * request whose call doesn't wait in the context, for a stored handoff, and for malformed resolutions or `recheck`.
  */
 export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: unknown): ResumeSetup | undefined {
   checkContext(context);

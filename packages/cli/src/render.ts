@@ -47,6 +47,14 @@ export function liveRenderer(io: CliIo): (event: AgentEvent | HarnessEvent) => v
   };
 }
 
+type Resolution = Extract<SessionEntry, { type: "approval_resolved" }>["resolution"];
+
+/** What a person answered: the reply to a question, `allow` or `deny`, or how a handoff ended. */
+function resolutionText(resolution: Resolution): string {
+  if ("answer" in resolution) return `answered ${visible(JSON.stringify(resolution.answer))}`;
+  return "report" in resolution ? resolution.report : resolution.decision;
+}
+
 /** One entry as a line of the conversation, or `undefined` for an entry a reader doesn't need. */
 export function entryLine(entry: SessionEntry): string | undefined {
   switch (entry.type) {
@@ -62,9 +70,7 @@ export function entryLine(entry: SessionEntry): string | undefined {
       return `? ${visible(entry.request.tool)} waited for ${entry.request.kind === "clarification" ? "an answer" : "approval"}`;
     case "approval_resolved": {
       const { resolution } = entry;
-      const answer =
-        "answer" in resolution ? `answered ${visible(JSON.stringify(resolution.answer))}` : resolution.decision;
-      return `  ${answer}${resolution.by === undefined ? "" : ` by ${visible(resolution.by)}`}`;
+      return `  ${resolutionText(resolution)}${resolution.by === undefined ? "" : ` by ${visible(resolution.by)}`}`;
     }
     case "compaction":
       return `[earlier turns summarised: ${entry.tokensBefore} → ${entry.tokensAfter} tokens]`;

@@ -13,13 +13,19 @@ import { test } from "vitest";
 // `pnpm typecheck` if a field is added, dropped, renamed, made optional or retyped on either side.
 interface SpecSignedPendingRequest {
   id: string;
-  kind: "approval" | "clarification";
+  kind: "approval" | "clarification" | "handoff";
   callId: string;
   tool: string;
   inputHash: string;
   policyVersion?: string;
   appHash?: string;
   cardHash?: string;
+  handoff?: {
+    readonly site: string;
+    readonly obstacle: string;
+    readonly partition: "public" | "auth";
+    readonly externalUrl?: string;
+  };
   question?: string;
   reason?: string;
   keyId: string;
@@ -28,7 +34,8 @@ interface SpecSignedPendingRequest {
 }
 type SpecResolution =
   | { requestId: string; decision: "allow" | "deny"; reason?: string; by?: string }
-  | { requestId: string; answer: string; by?: string };
+  | { requestId: string; answer: string; by?: string }
+  | { requestId: string; report: "finished" | "cancelled"; by?: string };
 interface SpecApprovalSigner {
   readonly keyId: string;
   sign(payload: Uint8Array): Promise<string>;

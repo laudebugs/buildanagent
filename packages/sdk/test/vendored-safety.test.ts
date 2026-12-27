@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
-// The SDK carries a copy of the safety package's outcome, hash, signer, card, pending-record and test-signer files until that
+// The SDK carries a copy of the safety package's outcome, hash, signer, card, handoff, pending-record and test-signer files until that
 // package is published. A copy that drifts would show the model different outcome text, or sign a payload the package's own
 // verifier rejects.
 const vendored = new URL("../src/vendor/agent-safety/", import.meta.url);
@@ -20,6 +20,7 @@ test("each vendored safety file is identical to its source in the safety package
     "card-joiners.ts",
     "emoji-sequences.ts",
     "errors.ts",
+    "handoff-details.ts",
     "hash.ts",
     "outcome.ts",
     "pending.ts",
