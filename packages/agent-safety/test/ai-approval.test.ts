@@ -7,6 +7,7 @@ import {
   type PendingStore,
   type Recheck,
   type SignedPendingRequest,
+  signPending,
 } from "@buildanagent/agent-safety";
 import { type ApprovalRejection, settleDeniedApprovals, signedToolApproval } from "@buildanagent/agent-safety/ai";
 import { testSigner } from "@buildanagent/agent-safety/testing";
@@ -266,6 +267,31 @@ test("an approval for a request the store doesn't hold runs nothing, and a repla
   assert.deepEqual(
     agent.rejections.map((r) => r.cause),
     ["unknown_request"],
+  );
+});
+
+test("an approval of a call whose stored request is a handoff runs nothing", async () => {
+  const agent = refundAgent();
+  const { model, requests } = scripted([{ call: "call_1" }, "It did not run."]);
+  const history = await pause(agent, model);
+  await agent.store.take("call_1");
+  const handoff = await signPending(
+    {
+      kind: "handoff",
+      callId: "call_1",
+      tool: "refund",
+      input: REFUND,
+      handoff: { site: "https://bank.example", obstacle: "login", partition: "auth" },
+    },
+    testSigner(),
+  );
+  await agent.store.put(handoff);
+  await resume(agent, model, history);
+  assert.equal(agent.executed.length, 0);
+  assert.equal(deniedOutcome(requests, 1).reason, "APPROVAL_NOT_VERIFIED");
+  assert.deepEqual(
+    agent.rejections.map((rejection) => rejection.cause),
+    ["resolution_mismatch"],
   );
 });
 

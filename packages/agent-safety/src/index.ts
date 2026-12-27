@@ -38,6 +38,7 @@ export {
 } from "./egress.js";
 export { isSafetyError, SafetyError, type SafetyErrorCode } from "./errors.js";
 export { type GuardedWriteOptions, guardedWrite, type WriteDedupe } from "./guarded-write.js";
+export type { HandoffDetails } from "./handoff-details.js";
 export { canonicalInputHash } from "./hash.js";
 export { type KeyRing, type KeyStore, parseKeyRing, signerFromKeyStore } from "./key-store.js";
 export {

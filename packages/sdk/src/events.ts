@@ -125,7 +125,8 @@ export type AgentEventBody =
    */
   | { readonly type: "steer_applied"; readonly receipt: DeliveryReceipt }
   /**
-   * The run signed a pending request for a call that waits for a person; `request.kind` tells the two kinds apart.
+   * The run signed a pending request for a call that waits for a person: an approval or a clarification, as
+   * `request.kind` says. A run never signs a `handoff`.
    * An `approval`: a gate returned `ask`. `input` is the input the request signs and the call would run with once
    * approved: the model's input after coercion, `repair` and any gate's replacement, so show the approver this, not
    * the model's raw arguments. It comes once every call of the step has been gated, after the call's

@@ -13,7 +13,7 @@ import { AGENT_EVENT_TYPES } from "@buildanagent/sdk";
 import { Validator } from "@cfworker/json-schema";
 import { test } from "vitest";
 import { AGENT_EVENT_TYPE_NAMES, buildProtocolSchema } from "../scripts/protocol-schema.js";
-import { COMMANDS, MESSAGES, NOTIFICATIONS, PENDING, SERVER_REQUESTS } from "./protocol-fixtures.js";
+import { COMMANDS, HANDOFF_ANSWER, MESSAGES, NOTIFICATIONS, PENDING, SERVER_REQUESTS } from "./protocol-fixtures.js";
 
 const committed = readFileSync(new URL("../schema/protocol.schema.json", import.meta.url), "utf8");
 const validator = new Validator(JSON.parse(committed), "2020-12");
@@ -145,7 +145,7 @@ function usedKeys(value: unknown, found = new Set<string>(), skip = false): Set<
 
 test("every property the schema lists, optional ones included, is used by a fixture, and no fixture uses one it lacks", () => {
   const listed = schemaProperties(JSON.parse(committed));
-  const used = usedKeys(MESSAGES);
+  const used = usedKeys([MESSAGES, HANDOFF_ANSWER]);
   // Outside the schema by design: the SDK's event fields beyond its base fields, which the loose mirror lets through, and
   // the contents of a tool's free-form input.
   const sdkEventFields = new Set(["index", "delta", "path"]);

@@ -76,6 +76,8 @@ The server rollback report proposes four failure outcomes, `not_applied`, `compe
 
 **Note (2026-11-19, B15).** When B15 started, the owner answered the revisit: keep the signed-request kinds as D5 defines them, `"approval"` and `"clarification"`, with no `"plan"` kind. Plan approvals stay on E4a's own signature.
 
+**Note (2026-12-26, Z4a1).** The owner added a third signed-request kind, `"handoff"`, for a step in the browser that only a person can do (`Z4a1`). The choice about plans stands: no `"plan"` kind, and plan approvals keep E4a's signature.
+
 ## 3. Each gap, the todos that cover it, and what changes
 
 | # | Gap | Already covered by | What this plan adds |
