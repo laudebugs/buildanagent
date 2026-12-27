@@ -30,6 +30,11 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 - A named obstacle hands the browser over. A plain 403 doesn't.
 - The person says finished or cancelled. The broker verifies a login itself, and a payment stays unknown until the shop confirms it.
 
+**What the owner decided on 2026-12-27:**
+
+- The broker sends the shell the password with its expected site, and the shell types nothing if the page's site has changed.
+- The shell returns cookie names only. The app says which name means signed in.
+
 ## Scope
 
 **In scope:**
@@ -112,6 +117,7 @@ pnpm test
 The owner decides each question below.
 
 - **Before the start: what is "the exact site" of a password?** A: scheme, host and port together, only `https`, with no wildcard. A shop that signs in on a second host gets a second entry. B: the host alone, which would also fill on another port of that host. C: a host with its subdomains, which is less work and trusts every subdomain. Recommendation: A.
+- **Before the start: may a password go into a field inside a frame from another site?** The contract compares the site of the whole page. A page of `shop.example` can hold a frame from `evil.test` with a password field, and the check would pass. A: the frame's site must match as well. B: no fill inside any frame from another site, even one the password belongs to, which breaks sign-ins that a shop embeds from its login provider. Recommendation: A. `Z4c2` needs the same rule for uploads.
 
 Names that neither a question nor a source above covers are proposals.
 

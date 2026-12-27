@@ -29,6 +29,11 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 - The broker has its own list of sites for both partitions, in `Z1`'s host syntax. The permission rules must also allow the call.
 - A plain 403 stops the agent on that page.
 
+**What the owner decided on 2026-12-27:**
+
+- An address change names its profile, so the broker knows which list applies.
+- The contract calls a snapshot `PageSnapshot`: a list of elements, with nothing removed yet.
+
 ## Scope
 
 **In scope:**
