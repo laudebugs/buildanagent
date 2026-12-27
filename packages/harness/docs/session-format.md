@@ -91,9 +91,17 @@ What a tool call returned to the model.
 | `spill` | object, optional | `{ path, bytes }`: where the full output went when it was too large to keep in the entry. |
 | `trust` | `"trusted"` or `"untrusted"` | Whether the output may carry instructions an attacker wrote. |
 
-Read `outcome` to learn whether a tool's action was done. `applied` means done, and `not_applied` and `compensated` mean not done, because a compensated action was undone. Treat `partial` and `unknown` as unknown. Without the field, the log can't tell: the tool returned no outcome, the call never ran, or it was a sandbox escalation's rerun, which records none.
+Read `outcome` to learn whether a tool's action was done. `applied` means done, and `not_applied` and `compensated` mean not done, because a compensated action was undone. Treat `partial` and `unknown` as unknown. An entry without the field can't tell you, and it lacks the field for one of these reasons:
 
-The harness fills the field in and never reads it from text, so a web page can't set it. The value is the kind of the write outcome the tool returned. A call whose tool threw, or that a crash cut off, gets `unknown` when the tool declares a write or the registry no longer has it. A denied call has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it.
+- The call never ran, for example because it was denied or its input was invalid.
+- A read-only call threw or was cut off.
+- An older version of the harness wrote the entry.
+- The tool returned no outcome. A command that a sandbox escalation ran again returns only text, so it has none either.
+- The tool returned an outcome and also asked the person a question. The entry then holds only the answer.
+
+The harness fills the field in and never reads it from text, so a web page can't set it. The value is the kind of the write outcome the tool returned. A call that started and got no result from its tool gets `unknown` when the tool declares a write or the registry no longer has it. That happens when the tool threw, when a crash cut the call off, or when the client that runs the tool closed after `tool/call` was sent. A sandbox escalation's rerun follows the same rule, for the tool its command ran for.
+
+A denied call has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it. One case is an exception. When a crash comes before the result of a model's call is written, the repair can't tell whether the call started. A write then gets `unknown`, even if the log holds its denial.
 
 ### `code_call`
 

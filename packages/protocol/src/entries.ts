@@ -108,10 +108,10 @@ export interface ToolResultEntry {
   content: ModelContent[];
   isError: boolean;
   /**
-   * What the call did. The harness sets it from the write outcome the tool returned, and to `unknown` when a write threw
-   * or was cut off by a crash, and never from text. To learn whether the action was done, read `applied` as done,
-   * `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. Without the field, the log
-   * can't tell.
+   * What the call did. The harness sets it from the write outcome the tool returned, and never from text. It is
+   * `unknown` for a write that threw, that a crash cut off, or whose client closed before it answered. To learn whether
+   * the action was done, read `applied` as done, `not_applied` and `compensated` as not done, and `partial` and
+   * `unknown` as unknown. Without the field, the log can't tell.
    */
   outcome?: WriteOutcome["kind"];
   details?: unknown;

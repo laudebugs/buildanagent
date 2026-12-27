@@ -31,6 +31,11 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 - The logged `tool_result` has an optional outcome: done, not done or unknown.
 - No outcome means "can't tell".
 - The log holds the five existing kinds: `applied`, `not_applied`, `compensated`, `partial` and `unknown`. Readers treat `compensated` as not done and `partial` as unknown.
+- On 2026-12-27 the owner added four rules:
+  - A client's write whose connection drops after the call was sent records `unknown`, and the model's text stays the same.
+  - A sandbox escalation's rerun follows the same rule as every other call.
+  - When a tool returns an outcome and also asks a question, the log keeps the outcome.
+  - A refused call whose result a crash lost keeps `unknown`, and the docs say so.
 - The log keeps `formatVersion` 1, because a release that adds an optional field leaves the version alone. `packages/harness/docs/session-format.md` holds that rule.
 
 ## Scope
@@ -75,6 +80,9 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 | A read-only tool throws | No outcome |
 | The process dies during a write | The repaired entry says unknown |
 | A denied call | No outcome; the log holds the denial in `permission_decision`, or in `approval_resolved` when a person denied it |
+| A crash before the result of a model's denied write is written | The repaired entry says unknown |
+| A client closes after it was sent a write | The outcome is unknown |
+| A sandbox escalation's rerun of a write throws, or a crash cuts it off | The outcome is unknown |
 | A log written before this change | It still loads |
 | The result is purged | The outcome stays, because it holds no content |
 
@@ -106,7 +114,9 @@ pnpm test
 
 ## Risks and open questions
 
-The owner answered the only question on 2026-12-26: the log holds the five existing kinds, with the kind alone and none of its text. No question is open.
+The owner answered the first question on 2026-12-26: the log holds the five existing kinds, with the kind alone and none of its text.
+
+One question is open: which new field holds the outcome of a tool that also asks the person a question, while the call waits for the answer.
 
 Names that neither a question nor a source above covers are proposals.
 
@@ -122,13 +132,16 @@ A program can now read from the log whether a tool's action was done, because th
 - A turn records the kind of the outcome the tool returned, and `unknown` for a write that threw. The turn notes the throw where the tool runs, because the write cap can replace the `details` that say so, and a failing hook can have the whole result withheld. An extra `afterToolCall` hook would have moved the log's timestamps, so there is none.
 - A code call records the same. What `invokeTool()` returns to the app is unchanged.
 - A repaired call says `unknown` for a write, and for a tool the registry no longer has, as its text already did.
+- A client's write says `unknown` when the client closed after `tool/call` was sent. The dispatcher marks the stand-in result in a `WeakSet`, so neither the model's text nor a public type changed. A call that found no client to ask has no outcome.
+- A sandbox escalation's rerun says `unknown` when it threw or a crash cut it off, if its command ran for a write or for a tool the registry no longer has. A rerun that ended has no outcome, because a command returns only text.
 
 **What the entry leaves out:**
 
-- A sandbox escalation's rerun records no outcome, because the todo names only turns, code calls and the repair of a call. `session-format.md` says so.
+- A tool that returns an outcome and also asks the person a question still loses the outcome. The call's only `tool_result` holds the answer, and nothing the log or the signed request stores at the pause holds the outcome. To keep it across a restart, the log needs a new field, which the owner has yet to choose. `session-format.md` names the gap.
 - An MCP tool that throws records `unknown` even when the harness refused it before it reached the server, because every MCP tool declares a write.
+- A denied call has no outcome, with one exception. When a crash comes before the result of a model's call is written, the repair can't tell whether the call started, so a write gets `unknown` even if the log holds its denial.
 
-**Tests:** 25 cases in `packages/harness/test/session/outcomes.test.ts`. With any one of the safeguards taken out of the code, at least one of them fails.
+**Tests:** 29 cases in `packages/harness/test/session/outcomes.test.ts`, 6 in `test/sandbox/escalation.test.ts` and 1 in `test/server/requests.test.ts`. Taking out any one of 15 safeguards in the runner, the dispatcher, the repair and the escalation makes at least one test fail.
 
 ## Definition of done
 

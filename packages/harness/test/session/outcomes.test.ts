@@ -271,6 +271,26 @@ describe("a call that a crash cut off", () => {
   });
 });
 
+test("a denied write whose result a crash lost is repaired with unknown, although the log holds the denial", async () => {
+  const cancel = { content: [{ type: "tool_call" as const, callId: "c1", name: "cancel", input: INPUT }] };
+  const denied = memoryBackend();
+  const session = await open(denied);
+  const first = await codeCallHarness({ steps: [cancel, say("It was refused.")] });
+  await runTurn(session, first.harness, { input: "Cancel it." });
+  await session.close();
+  assert.ok(!("outcome" in (await resultOf(denied))));
+
+  const crashed = await crashedLog(denied);
+  assert.ok(
+    (await entriesOf(crashed)).some((entry) => entry.type === "permission_decision" && entry.decision === "deny"),
+  );
+  const reopened = await open(crashed);
+  const second = await codeCallHarness({ steps: [say("Checking.")] });
+  await runTurn(reopened, second.harness, { input: "Go on." });
+  await reopened.close();
+  assert.equal((await resultOf(crashed)).outcome, "unknown");
+});
+
 describe("a code call's result", () => {
   /** The result entry of one code call to a tool of the fixture. */
   async function codeCall(tool: string, input: unknown = INPUT, backend = memoryBackend()): Promise<ResultEntry> {
