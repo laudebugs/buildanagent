@@ -14,10 +14,10 @@ import {
   type SessionEntry,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, type ToolResult } from "@buildanagent/sdk";
+import { defineTool, hmacSigner, type ToolResult } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
-import { codeCallHarness } from "../permissions/code-call-fixture.js";
+import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
 import { type Backend, KEY, memoryBackend, say } from "./session-helpers.js";
 
 type ResultEntry = Extract<SessionEntry, { type: "tool_result" }>;
@@ -174,6 +174,32 @@ describe("a result in a model's turn", () => {
     assert.equal(entry.isError, true);
     assert.ok(!("outcome" in entry));
   });
+});
+
+test("a write that throws after a person approved it records unknown", async () => {
+  const backend = memoryBackend();
+  const registry = createToolRegistry();
+  registry.register({ name: "order", source: "builtin", definition: orderTool({ execute: failure }) as never });
+  const adapter = new ScriptedModel([
+    { content: [{ type: "tool_call", callId: "c1", name: "order", input: INPUT }] },
+    say("Done."),
+  ]);
+  const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
+  const harness = createHarness({
+    registry,
+    model,
+    system: "s",
+    signer: hmacSigner(FIXTURE_KEYS),
+    interceptors: { beforeToolCall: () => ({ decision: "ask", reason: "a purchase" }) },
+  });
+  const session = await open(backend);
+  const paused = await runTurn(session, harness, { input: "Order it." });
+  assert.ok(paused.stopReason === "awaiting_approval");
+  const [request] = paused.pending;
+  assert.ok(request);
+  await createApprovals(harness).resolve(session, [{ requestId: request.id, decision: "allow", by: "ada" }]);
+  await session.close();
+  assert.equal((await resultOf(backend)).outcome, "unknown");
 });
 
 describe("a call that a crash cut off", () => {

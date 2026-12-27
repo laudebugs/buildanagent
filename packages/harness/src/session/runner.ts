@@ -25,7 +25,6 @@ import {
   SDK_VERSION,
   type ToolCallEvent,
   type ToolDefinition,
-  type ToolFailure,
   type ToolResult,
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
@@ -223,6 +222,30 @@ function wrapperOf<H>(harness: Harness<H>, clientTool: ClientToolRunner | undefi
   };
 }
 
+/**
+ * The ids of the calls whose tool threw and whose result is not in the log yet. The run's events can't tell: the write
+ * cap or a hook may replace the `details` that say a tool threw, and a hook that fails has the whole result withheld.
+ */
+type ThrownCalls = Set<string>;
+
+/** `wrap` with each tool's `execute` adding the id of a call that throws to `thrown`. */
+function notingThrows<H>(wrap: ToolWrapper<H> | undefined, thrown: ThrownCalls): ToolWrapper<H> {
+  return (tool, hostContext) => {
+    const definition = wrap === undefined ? tool.definition : wrap(tool, hostContext);
+    return {
+      ...definition,
+      async execute(input, ctx) {
+        try {
+          return await definition.execute(input, ctx);
+        } catch (error) {
+          thrown.add(ctx.callId);
+          throw error;
+        }
+      },
+    };
+  };
+}
+
 /** Whether a registered tool is active under `harness.ablation`. */
 function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
   const ablation = harness.ablation;
@@ -235,13 +258,17 @@ function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
   return true;
 }
 
-/** The turn's tools: the registry's definitions for this host context, cut to ablation switches and the allowlist. */
+/**
+ * The turn's tools: the registry's definitions for this host context, cut to ablation switches and the allowlist. A
+ * tool that throws adds its call's id to `thrown`.
+ */
 function toolsOf<H>(
   harness: Harness<H>,
   options: Pick<TurnOptions<H>, "tools" | "hostContext" | "clientTool">,
+  thrown: ThrownCalls,
 ): ToolDefinition<unknown, unknown, unknown>[] {
   const all = harness.registry
-    .definitions(wrapperOf(harness, options.clientTool), options.hostContext as H)
+    .definitions(notingThrows(wrapperOf(harness, options.clientTool), thrown), options.hostContext as H)
     .filter((definition) => isToolEnabled(harness, definition.name));
   if (options.tools === undefined) return all;
   const allowed = new Set<string>();
@@ -362,6 +389,13 @@ async function crossBoundaries<H>(harness: Harness<H>, signal: AbortSignal): Pro
 
 type ModelMessage = Extract<AgentEvent, { type: "model_call_end" }>["message"];
 
+/** How the run started, the calls whose tool threw, and where its context policy put the full text of a result. */
+interface RecorderOptions {
+  readonly mode: "run" | "continue";
+  readonly thrown: ThrownCalls;
+  readonly spillOf: TurnContext["spillOf"] | undefined;
+}
+
 /** Turns the run's events into entries. It keeps the last model message back until the next event shows it was kept. */
 class EventRecorder {
   readonly #writer: EntryWriter;
@@ -370,22 +404,21 @@ class EventRecorder {
   readonly #newId: () => string;
   readonly #tools = new Map<string, string>();
   readonly #inputs = new Map<string, unknown>();
-  /** The ids of the calls whose tool threw and whose result is not recorded yet. */
-  readonly #threw = new Set<string>();
+  readonly #thrown: ThrownCalls;
   #pending: ModelMessage | undefined;
 
-  readonly #mode: "run" | "continue";
-  readonly #spillOf: TurnContext["spillOf"] | undefined;
+  readonly #mode: RecorderOptions["mode"];
+  readonly #spillOf: RecorderOptions["spillOf"];
 
   constructor(
     writer: EntryWriter,
     harness: Harness<unknown>,
     system: string,
     newId: () => string,
-    mode: "run" | "continue" = "run",
-    spillOf?: TurnContext["spillOf"],
+    { mode, thrown, spillOf }: RecorderOptions,
   ) {
     this.#spillOf = spillOf;
+    this.#thrown = thrown;
     this.#mode = mode;
     this.#writer = writer;
     this.#harness = harness;
@@ -500,22 +533,12 @@ class EventRecorder {
     }
   }
 
-  /**
-   * The hook that notes a call whose tool threw. It must run before every other `afterToolCall`: a later hook may
-   * replace the `details` that say so, or fail and have the whole result withheld.
-   */
-  readonly noteThrow: NonNullable<Interceptors["afterToolCall"]> = (event) => {
-    const details = event.result.details as { failure?: Partial<ToolFailure> } | null | undefined;
-    if (details?.failure?.kind === "execution_error") this.#threw.add(event.callId);
-    return undefined;
-  };
-
   /** What the call did: the outcome its tool returned, or `unknown` for a write that threw. Otherwise `undefined`. */
   #outcomeOf(
     tool: RegisteredTool | undefined,
     { callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>,
   ): ToolResultEntry["outcome"] {
-    const threw = this.#threw.delete(callId);
+    const threw = this.#thrown.delete(callId);
     if (result.outcome !== undefined) return result.outcome.kind;
     return threw && mayHaveWritten(tool) ? "unknown" : undefined;
   }
@@ -605,14 +628,8 @@ function interceptorsOf<H>(
     pipelineGate === undefined
       ? undefined
       : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
-  // After the recorder, the context policy runs first, so it reads and indexes the run's own transcript, and the
-  // harness's hooks see its view.
-  const composed = composeInterceptors(
-    { afterToolCall: recorder.noteThrow },
-    turnContext?.interceptors ?? {},
-    harness.interceptors ?? {},
-    gate ?? {},
-  );
+  // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
+  const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
   const inner = composed.beforeModelCall;
   return {
     ...composed,
@@ -800,7 +817,7 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
   };
 }
 
-/** What every turn and every resume needs: a writer whose failure aborts the run, the run's signal and its id source. */
+/** What every turn and every resume needs: a writer whose failure aborts the run, the run's signal, its id source and its thrown calls. */
 function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?: Clock; newId?: () => string }) {
   const stop = new AbortController();
   const signal = options.signal === undefined ? stop.signal : AbortSignal.any([options.signal, stop.signal]);
@@ -811,7 +828,8 @@ function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?:
     options.clock === undefined ? () => new Date() : () => new Date((options.clock as Clock).now()),
     () => stop.abort(),
   );
-  return { signal, newId, writer };
+  const thrown: ThrownCalls = new Set();
+  return { signal, newId, writer, thrown };
 }
 
 /**
@@ -876,11 +894,11 @@ async function runTurnOnce<H = unknown>(
 ): Promise<TurnResult> {
   const model = options.model ?? harness.model;
   const system = options.system ?? harness.system;
-  const { signal, newId, writer } = turnPlumbing(session, options);
+  const { signal, newId, writer, thrown } = turnPlumbing(session, options);
   // Tools change only here, between turns: a boundary registers what arrived since the last turn before the tools
   // are built, so nothing it does lands inside the run.
   const notices = await crossBoundaries(harness, signal);
-  const tools = toolsOf(harness, options);
+  const tools = toolsOf(harness, options, thrown);
   // What a crash left open is settled first, so the log reads as a whole and the context has no call without a result.
   let path = await session.path();
   const wrote = await settleOpenCalls(
@@ -913,7 +931,11 @@ async function runTurnOnce<H = unknown>(
   await writer.settled();
   if (writer.failure() === undefined) for (const boundary of harness.turnBoundaries ?? []) boundary.commitNotices?.();
   const input = withNotices(options.input, notices);
-  const recorder = new EventRecorder(writer, harness as Harness<unknown>, system, newId, "run", turnContext?.spillOf);
+  const recorder = new EventRecorder(writer, harness as Harness<unknown>, system, newId, {
+    mode: "run",
+    thrown,
+    spillOf: turnContext?.spillOf,
+  });
   turnContext?.attach(attachment(writer, recorder));
   const observer: Observer = (event) => recorder.handle(event);
   const handle = run({
@@ -1034,7 +1056,7 @@ export async function resumeTurn<H = unknown>(
     throw new HarnessError("approval_unavailable", "the harness has no signer, so no approval can be checked");
   }
   refuseEd25519Signer(harness.signer);
-  const { signal, newId, writer } = turnPlumbing(session, options);
+  const { signal, newId, writer, thrown } = turnPlumbing(session, options);
   const path = await session.path();
   const context = contextOf(path);
   const waiting = new Set((context.pending ?? []).map((request) => request.id));
@@ -1050,24 +1072,22 @@ export async function resumeTurn<H = unknown>(
   }
   // The paused turn's tools: the latest `loadout` names them, and one the registry has lost stops the resume.
   const names = path.findLast((entry) => entry.type === "loadout");
-  const tools = toolsOf(harness, {
+  const turnTools = {
     ...(names?.type === "loadout" ? { tools: names.tools } : {}),
     ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
     ...(options.clientTool === undefined ? {} : { clientTool: options.clientTool }),
-  });
+  };
+  const tools = toolsOf(harness, turnTools, thrown);
   const records = options.records ?? options.resolutions.map((resolution) => ({ resolution }));
   for (const record of records) await writer.write("user", { type: "approval_resolved", ...record });
   const model = options.model ?? harness.model;
   await recordLoadout(harness, writer, model, tools, path);
   const turnContext = contextFor(harness, session, model, options);
-  const recorder = new EventRecorder(
-    writer,
-    harness as Harness<unknown>,
-    context.system,
-    newId,
-    "continue",
-    turnContext?.spillOf,
-  );
+  const recorder = new EventRecorder(writer, harness as Harness<unknown>, context.system, newId, {
+    mode: "continue",
+    thrown,
+    spillOf: turnContext?.spillOf,
+  });
   turnContext?.attach(attachment(writer, recorder));
   const handle = continueRun(context, {
     model,
@@ -1113,7 +1133,7 @@ async function retryAfterOverflow<H>(
   // The retry has what the first attempt left of `maxSteps`; with none left there is nothing to retry into.
   const stepsLeft = options.maxSteps === undefined ? undefined : options.maxSteps - first.steps;
   if (stepsLeft !== undefined && stepsLeft < 1) return first;
-  const { signal, newId, writer } = turnPlumbing(session, options);
+  const { signal, newId, writer, thrown } = turnPlumbing(session, options);
   // The first run has ended: a steer sent now waits for the retry's run.
   options.onOverflowRetry?.();
   let compacted: boolean;
@@ -1132,18 +1152,15 @@ async function retryAfterOverflow<H>(
   // A summary call that was made and rejected wrote its usage entry, so the log ends later than the first result says.
   if (!compacted) return { ...first, lastEntryId: session.head() as string };
   const context = contextOf(await session.path());
-  const recorder = new EventRecorder(
-    writer,
-    harness as Harness<unknown>,
-    context.system,
-    newId,
-    "continue",
-    turnContext.spillOf,
-  );
+  const recorder = new EventRecorder(writer, harness as Harness<unknown>, context.system, newId, {
+    mode: "continue",
+    thrown,
+    spillOf: turnContext.spillOf,
+  });
   turnContext.attach(attachment(writer, recorder));
   const handle = continueRun(context, {
     model,
-    tools: toolsOf(harness, options),
+    tools: toolsOf(harness, options, thrown),
     resolutions: [],
     signal,
     interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),
