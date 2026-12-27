@@ -9,7 +9,6 @@ import { addCost, addUsage, type ContentBlock, type Message, type Model, type Mo
 import { FORMAT_VERSION, type Origin, type SessionEntry, type ToolResultEntry } from "@buildanagent/protocol";
 import {
   type AgentEvent,
-  CAPABILITIES,
   type CallOptions,
   composeInterceptors,
   continueRun,
@@ -45,7 +44,7 @@ import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
-import { withoutHandoff } from "./handoffs.js";
+import { patchWithoutHandoff, SESSION_CAPABILITIES, withoutHandoff } from "./handoffs.js";
 import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
@@ -344,7 +343,7 @@ export async function recordSessionStart<H>(
       harnessVersion: harness.harnessVersion,
       sdkVersion: SDK_VERSION,
       defaultsHash: DEFAULTS_HASH,
-      capabilities: [...CAPABILITIES],
+      capabilities: [...SESSION_CAPABILITIES],
       ablationHash: harness.ablationHash,
     });
   }
@@ -678,8 +677,12 @@ function interceptorsOf<H>(
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
   const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
   const inner = composed.beforeModelCall;
+  const { afterToolCall } = composed;
   return {
     ...composed,
+    ...(afterToolCall === undefined
+      ? {}
+      : { afterToolCall: async (event) => patchWithoutHandoff(event, (await afterToolCall(event)) ?? undefined) }),
     async beforeModelCall(event) {
       const patch = await inner?.(event);
       if (

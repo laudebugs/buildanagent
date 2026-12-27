@@ -485,6 +485,11 @@ function openCalls(messages: readonly Message[]): Call[] {
   return last.content.filter((block): block is Call => block.type === "tool_call" && !answered.has(block.callId));
 }
 
+/** Whether a stored request is a handoff, or was one before somebody changed its kind. */
+function isOrWasHandoff({ kind, handoff, outcome }: SignedPendingRequest): boolean {
+  return kind === "handoff" || handoff !== undefined || outcome !== undefined;
+}
+
 /**
  * Settles the calls a paused context waits on, in model order. A verified approval runs with the input its request
  * signs, a verified denial reaches the model as an error, a call with no answer keeps waiting, and a call whose
@@ -496,7 +501,7 @@ async function settle(s: State, resume: Resume): Promise<Outcome | undefined> {
   const found = openCalls(s.messages).map((call) => {
     const request = context.pending?.find((candidate) => candidate.callId === call.callId);
     // A handoff is no approval: settling one as if it were could run the call its person took over.
-    if (request === undefined || request.kind === "handoff" || request.handoff !== undefined) {
+    if (request === undefined || isOrWasHandoff(request)) {
       const problem = request === undefined ? "with no pending request" : "waiting on a handoff, which it can't resume";
       throw new SdkError("invalid_run_options", `continueRun() found the call "${call.callId}" ${problem}`);
     }

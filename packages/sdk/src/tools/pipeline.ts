@@ -211,6 +211,13 @@ async function checkInput(tool: AnyTool, call: ToolCall): Promise<Checked> {
   return { ok: false, result: failed(failure, tool, { repaired, repairedIssues: second.issues }) };
 }
 
+/** True for no pause and for one of a kind the run knows. A pause of another kind would wait for an answer to nothing. */
+export function isOptionalPause(pause: unknown): boolean {
+  if (pause === undefined) return true;
+  const kind = (pause as { kind?: unknown } | null)?.kind;
+  return kind === "clarification" || kind === "handoff";
+}
+
 function checkResult(tool: string, result: unknown): ToolResult {
   const content = (result as { content?: unknown } | null)?.content;
   if (typeof result !== "object" || result === null || !isContentList(content)) {
@@ -218,6 +225,9 @@ function checkResult(tool: string, result: unknown): ToolResult {
       "invalid_tool_result",
       `tool "${tool}" must return an object whose content is a list of text and image blocks`,
     );
+  }
+  if (!isOptionalPause((result as { pause?: unknown }).pause)) {
+    throw new SdkError("invalid_tool_result", `tool "${tool}" returned a pause of an unknown kind`);
   }
   return result as ToolResult;
 }

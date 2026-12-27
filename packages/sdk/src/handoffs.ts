@@ -6,9 +6,10 @@
 import type { ApprovalCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { frozenCopy } from "./freeze.js";
-import { ABORTED, textOf, unlessAborted } from "./hook-runner.js";
+import { ABORTED, messageOf, textOf, unlessAborted } from "./hook-runner.js";
 import type { ToolResult } from "./tools/types.js";
 import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
+import type { OutcomeKind } from "./vendor/agent-safety/outcome.js";
 import type { Resolution, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** What a `checkHandoff` function receives besides the request. */
@@ -46,10 +47,19 @@ export interface HandoffContext extends ApprovalCheck {
  * handoff must never be asked again as an approval, because allowing that would repeat what the person already did.
  */
 export function isOrWasHandoff(request: SignedPendingRequest): boolean {
-  return request.kind === "handoff" || request.handoff !== undefined;
+  return request.kind === "handoff" || request.handoff !== undefined || request.outcome !== undefined;
 }
 
-/** The result the model reads for a verified handoff and its verified report. `input` is the call's own. */
+/** `text` after the sentence for the outcome that `tool` reported before its call paused, if it reported one. */
+export function withReported(outcome: OutcomeKind | undefined, tool: string, text: string): string {
+  if (outcome === undefined) return text;
+  return `${fillTemplate(SDK_DEFAULTS.reportedOutcomes[outcome], { tool })} ${text}`;
+}
+
+/**
+ * The result the model reads for a verified handoff and its verified report. `input` is the call's own. The result has no
+ * `outcome`, because a handoff proves none; its details hold the kind that the tool reported.
+ */
 export async function handoffResult(
   request: SignedPendingRequest,
   { report, by }: Extract<Resolution, { report: unknown }>,
@@ -60,14 +70,16 @@ export async function handoffResult(
   const ending = check ?? "cancelled";
   const { obstacle, site } = request.handoff as HandoffDetails;
   const text = fillTemplate(SDK_DEFAULTS.handoffs[ending], { obstacle, site, tool: request.tool });
+  const { outcome } = request;
   const person = textOf(by);
   return {
-    content: [{ type: "text", text }],
+    content: [{ type: "text", text: withReported(outcome, request.tool, text) }],
     ...(ending === "confirmed" ? {} : { isError: true }),
     details: {
       requestId: request.id,
       report,
       ...(check === undefined ? {} : { check }),
+      ...(outcome === undefined ? {} : { outcome }),
       ...(person === undefined ? {} : { by: person }),
     },
   };
@@ -85,7 +97,7 @@ async function checkedEnding(
     const details = Object.freeze({ input: frozenCopy(input), app, signal });
     answer = await unlessAborted(Promise.resolve(checkHandoff(frozenCopy(request), details)), signal);
   } catch (error) {
-    send({ type: "hook_error", hook: "checkHandoff", error: error instanceof Error ? error.message : String(error) });
+    send({ type: "hook_error", hook: "checkHandoff", error: messageOf(error) });
     return "unknown";
   }
   if (answer === "confirmed" || answer === "not_done" || answer === "unknown") return answer;

@@ -1583,7 +1583,7 @@
     },
     "shape-44136fa355": {},
     "SignedPendingRequest": {
-      "$ref": "#/$defs/shape-84567c6e4e"
+      "$ref": "#/$defs/shape-f87adcd91f"
     },
     "shape-31a3488527": {
       "type": "string",
@@ -1620,7 +1620,20 @@
       ],
       "additionalProperties": false
     },
-    "shape-84567c6e4e": {
+    "shape-7dfb2b7c04": {
+      "$ref": "#/$defs/shape-554a2f05b7"
+    },
+    "shape-554a2f05b7": {
+      "type": "string",
+      "enum": [
+        "applied",
+        "not_applied",
+        "compensated",
+        "partial",
+        "unknown"
+      ]
+    },
+    "shape-f87adcd91f": {
       "type": "object",
       "properties": {
         "id": {
@@ -1649,6 +1662,9 @@
         },
         "handoff": {
           "$ref": "#/$defs/shape-b1860b6d0b"
+        },
+        "outcome": {
+          "$ref": "#/$defs/shape-7dfb2b7c04"
         },
         "question": {
           "$ref": "#/$defs/shape-00404e6864"
@@ -1778,7 +1794,7 @@
           "$ref": "#/$defs/shape-16c3a65781"
         },
         {
-          "$ref": "#/$defs/shape-83cc461952"
+          "$ref": "#/$defs/shape-0dd6a0665f"
         },
         {
           "$ref": "#/$defs/shape-e9a66d3658"
@@ -2245,16 +2261,6 @@
         "trust"
       ],
       "additionalProperties": false
-    },
-    "shape-554a2f05b7": {
-      "type": "string",
-      "enum": [
-        "applied",
-        "not_applied",
-        "compensated",
-        "partial",
-        "unknown"
-      ]
     },
     "shape-577dea7485": {
       "type": "object",
@@ -3029,7 +3035,7 @@
       ],
       "additionalProperties": false
     },
-    "shape-83cc461952": {
+    "shape-0dd6a0665f": {
       "type": "object",
       "properties": {
         "id": {
@@ -3052,7 +3058,7 @@
           "const": "approval_requested"
         },
         "request": {
-          "$ref": "#/$defs/shape-84567c6e4e"
+          "$ref": "#/$defs/shape-f87adcd91f"
         },
         "input": {},
         "outcome": {

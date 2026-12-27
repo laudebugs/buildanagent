@@ -6,7 +6,7 @@ import { createModel, type Model } from "@buildanagent/gateway";
 import { createHarness } from "@buildanagent/harness/server";
 import { createApprovals, openSession, runTurn, type SessionEntry } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, hmacSigner, type ToolResult } from "@buildanagent/sdk";
+import { defineTool, hmacSigner, type Interceptors, type ToolResult } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { test } from "vitest";
 import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
@@ -69,6 +69,37 @@ test("a handoff in a turn gives the model an error, and the session doesn't paus
   const end = entries.find((entry) => entry.type === "turn_end");
   assert.equal(end?.stopReason, "done");
   assert.match(JSON.stringify(adapter.calls[1]?.context.messages), ERROR, "the model reads the error");
+});
+
+test("a handoff that an afterToolCall hook adds gives the model an error too", async () => {
+  const backend = memoryBackend();
+  const registry = createToolRegistry();
+  const look = defineTool({
+    name: "look",
+    description: "Looks at the page.",
+    inputSchema: { type: "object", properties: {} },
+    execute: async (): Promise<ToolResult> => ({ content: [{ type: "text", text: "a login page" }] }),
+  });
+  registry.register({ name: "look", source: "builtin", definition: look as never });
+  const adapter = new ScriptedModel([
+    { content: [{ type: "tool_call", callId: "c1", name: "look", input: {} }] },
+    say("I could not go on."),
+  ]);
+  const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
+  const handoff = { site: "https://bank.example", obstacle: "login", partition: "auth" } as const;
+  const interceptors: Interceptors = {
+    afterToolCall: () => ({ details: { seen: true }, pause: { kind: "handoff", handoff } }),
+  };
+  const session = await open(backend);
+  const harness = createHarness({ registry, model, system: "s", signer: hmacSigner(FIXTURE_KEYS), interceptors });
+  await runTurn(session, harness, { input: "Look." });
+  await session.close();
+  const entries = await entriesOf(backend);
+  const result = entries.find((entry) => entry.type === "tool_result");
+  assert.equal(result?.isError, true);
+  assert.match(JSON.stringify(result?.content), ERROR);
+  assert.deepEqual(result?.details, { seen: true }, "the rest of the hook's patch still counts");
+  assert.equal(entries.find((entry) => entry.type === "turn_end")?.stopReason, "done");
 });
 
 test("a handoff in a code call gives the host an error result", async () => {

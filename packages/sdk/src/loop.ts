@@ -31,7 +31,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
-import type { HandoffCheck } from "./handoffs.js";
+import { type HandoffCheck, withReported } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
@@ -543,9 +543,13 @@ function pendingFields({ pending, pendingInputs, pendingCards }: Extract<Outcome
   };
 }
 
-/** True for a result that asks a question or hands off, which pauses its call instead of reaching the model. */
-function needsPerson(result: ToolResult): boolean {
-  return result.pause !== undefined && result.isError !== true;
+/**
+ * True for a result that pauses its call instead of reaching the model. A handoff always does, because a tool that stops
+ * at a login rightly reports that nothing was applied. A question on an error result is dropped.
+ */
+function needsPerson({ pause, isError }: ToolResult): boolean {
+  if (pause?.kind === "handoff") return true;
+  return pause !== undefined && isError !== true;
 }
 
 /** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
@@ -570,6 +574,18 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
 }
 
 /**
+ * The result of a call whose question or handoff couldn't be signed. The tool already ran, so the outcome it reported
+ * stays on the result, and the model reads it first.
+ */
+function withOutcomeOf({ call, result }: ToolCallResult, blocked: ToolResult): ToolResult {
+  const { outcome } = result;
+  if (outcome === undefined) return blocked;
+  const [first, ...rest] = blocked.content;
+  const text = withReported(outcome.kind, call.name, first?.type === "text" ? first.text : "");
+  return { ...blocked, content: [{ type: "text", text }, ...rest], outcome };
+}
+
+/**
  * Signs a request for each call whose tool asked the user a question or handed off, in model order. The call then waits
  * like a paused one, with no result; a request that can't be signed reaches the model as an error result. Returns the
  * batch's results with those error results in place.
@@ -581,15 +597,15 @@ async function askPerson(
 ): Promise<ToolCallResult[]> {
   const replaced = new Map<ToolCallResult, ToolCallResult>();
   for (const entry of asks) {
-    const { pause } = entry.result;
+    const { pause, outcome: reported } = entry.result;
     const outcome =
       pause?.kind === "handoff"
-        ? await state.hooks.handOff(entry.call, entry.ranWith, pause.handoff)
+        ? await state.hooks.handOff(entry.call, entry.ranWith, pause.handoff, reported?.kind)
         : await state.hooks.clarify(entry.call, entry.ranWith, pause?.question as string);
     if ("paused" in outcome) {
       holdPause(state, { request: outcome.paused, input: outcome.input });
     } else if ("blocked" in outcome) {
-      const blocked = { call: entry.call, result: outcome.blocked };
+      const blocked = { call: entry.call, result: withOutcomeOf(entry, outcome.blocked) };
       recordResult(state, blocked);
       replaced.set(entry, blocked);
     }

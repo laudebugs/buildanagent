@@ -116,6 +116,20 @@ export const SDK_DEFAULTS = deepFreeze({
       'Tool "{tool}" asked a person to take over, but its request could not be signed, so nobody was asked. Check ' +
       "what the call already did before you try again.",
   },
+  /**
+   * What the model reads first about a call that paused after its tool reported an outcome, by the outcome's kind. The
+   * request keeps only the kind, so these texts stand in for the outcome's own.
+   */
+  reportedOutcomes: {
+    applied: 'The "{tool}" call reported that it took effect. Do not run it again for the same request.',
+    not_applied: 'The "{tool}" call reported that it did not take effect, and nothing changed.',
+    compensated: 'The "{tool}" call reported that it took effect and was then undone.',
+    partial:
+      'The "{tool}" call reported that it only partly took effect, and the rest could not be undone. Do not present ' +
+      "it as a success.",
+    unknown:
+      'The "{tool}" call reported that nobody knows whether it took effect. Check its current status before any retry.',
+  },
   /** The built-in tools' descriptions and results. */
   tools: {
     output: {
@@ -144,7 +158,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "d23176c349c961c048971bdc116cb6a55899ae9a283cdb6eb000a82f7633fefc";
+export const DEFAULTS_HASH = "b9b3a5f35dce124207776db4024a47652e5b071df62ab9fbf07216732463d0e5";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

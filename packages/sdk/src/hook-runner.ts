@@ -48,12 +48,14 @@ import {
   type BeforeRun,
   type GateOutcome,
   isContentList,
+  isOptionalPause,
   type PipelineContext,
 } from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import { isSafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
 import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
+import type { OutcomeKind } from "./vendor/agent-safety/outcome.js";
 import {
   type PendingFields,
   type Resolution,
@@ -75,8 +77,13 @@ export class HookFailure extends SdkError {
   }
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** The text of anything that app code threw. Some values, such as `Object.create(null)`, throw when turned into one. */
+export function messageOf(error: unknown): string {
+  try {
+    return String(error instanceof Error ? error.message : error);
+  } catch {
+    return "it threw a value that has no text form";
+  }
 }
 
 /** How a guarded hook call ended: it returned, it failed and the run skips it, or it failed and a result stands in. */
@@ -94,6 +101,9 @@ function mergeResult(tool: string, result: ToolResult, patch: Record<string, unk
       "invalid_hook_result",
       `afterToolCall for "${tool}" returned content that is not a list of text and image blocks`,
     );
+  }
+  if (!isOptionalPause(merged.pause)) {
+    throw new SdkError("invalid_hook_result", `afterToolCall for "${tool}" returned a pause of an unknown kind`);
   }
   return merged;
 }
@@ -261,10 +271,17 @@ export class HookRunner {
 
   /**
    * Signs the handoff request of a call whose tool asked a person to take over, over the input the tool ran with. A
-   * handoff that can't be signed, such as one for an `http` site, gives the call an error result instead.
+   * handoff that can't be signed, such as one for an `http` site, gives the call an error result instead. `outcome` is
+   * the kind of outcome that the tool reported, if any.
    */
-  handOff(call: ToolCall, input: unknown, handoff: HandoffDetails): Promise<GateOutcome> {
-    return this.#sign(call.name, { kind: "handoff", callId: call.callId, tool: call.name, input, handoff }, input);
+  handOff(
+    call: ToolCall,
+    input: unknown,
+    handoff: HandoffDetails,
+    outcome: OutcomeKind | undefined,
+  ): Promise<GateOutcome> {
+    const fields = { kind: "handoff", callId: call.callId, tool: call.name, input, handoff } as const;
+    return this.#sign(call.name, outcome === undefined ? fields : { ...fields, outcome }, input);
   }
 
   /** The gate and the after-hook, for the tool pipeline. */

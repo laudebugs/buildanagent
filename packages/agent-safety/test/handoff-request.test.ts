@@ -5,6 +5,7 @@ import {
   buildCanonicalApprovalCard,
   type HandoffDetails,
   isSafetyError,
+  OUTCOME_KINDS,
   type PendingFields,
   pendingPayload,
   type Resolution,
@@ -114,6 +115,37 @@ test("each signed detail that changes, appears or goes away while the request wa
   const bare = await signHandoff(withoutUrl);
   const added = await verifyAnswer({ ...bare, handoff: BANK }, FINISHED);
   assert.deepEqual(added, { ok: false, cause: "signature_invalid" });
+});
+
+test("a handoff signs the kind of the outcome its tool reported, and no outcome differs from every kind", async () => {
+  const without = await signHandoff(BANK);
+  assert.ok(!("outcome" in without));
+  assert.ok(!("outcome" in (await signHandoff(BANK, { outcome: undefined } as never))));
+  const signed = await Promise.all(OUTCOME_KINDS.map((outcome) => signHandoff(BANK, { outcome })));
+  const all = [without, ...signed];
+  assert.equal(new Set(all.map((request) => request.signature)).size, all.length);
+  for (const [index, request] of all.entries()) {
+    assert.equal(request.outcome, [undefined, ...OUTCOME_KINDS][index]);
+    assert.equal((await verifyAnswer(JSON.parse(JSON.stringify(request)), FINISHED)).ok, true);
+    const { outcome: _outcome, ...bare } = request;
+    for (const other of all.filter((candidate) => candidate !== request)) {
+      const changed = other.outcome === undefined ? bare : { ...bare, outcome: other.outcome };
+      assert.deepEqual(await verifyAnswer(changed, FINISHED), { ok: false, cause: "signature_invalid" });
+    }
+  }
+});
+
+test("only a handoff holds an outcome, and only one of the five kinds", async () => {
+  const request = await signHandoff(BANK);
+  for (const outcome of ["done", "", null, { kind: "applied" }]) {
+    await assertRefused(signHandoff(BANK, { outcome } as never), /outcome/, JSON.stringify(outcome));
+    assert.deepEqual(await verifyAnswer({ ...request, outcome }, FINISHED), { ok: false, cause: "malformed" });
+  }
+  for (const kind of ["approval", "clarification"] as const) {
+    await assertRefused(signPending({ kind, ...CALL, outcome: "applied" }, testSigner(), FIXED), /outcome/, kind);
+    const other = await signPending({ kind, ...CALL }, testSigner(), FIXED);
+    assert.deepEqual(await verifyAnswer({ ...other, outcome: "applied" }, FINISHED), { ok: false, cause: "malformed" });
+  }
 });
 
 test("a handoff keeps the checks on the call, its input and its app data", async () => {
@@ -296,15 +328,15 @@ test("a stored handoff that holds free text, a card hash or an unknown detail is
   }
 });
 
-test("a handoff signs its own tag, then the call, the app hash and each detail in a fixed place", async () => {
+test("a handoff signs its own tag, then the call, the app hash, each detail and the outcome in a fixed place", async () => {
   const { externalUrl: _externalUrl, ...withoutUrl } = BANK;
   const signedValues = (request: SignedPendingRequest) =>
     JSON.parse(new TextDecoder().decode(pendingPayload(request))) as unknown[];
   const bare = await signHandoff(withoutUrl);
   const head = ["buildanagent.pending.v4", "req_1", "handoff", "call_1", "checkout", bare.inputHash];
-  assert.deepEqual(signedValues(bare), [...head, null, null, "https://bank.example", "login", "auth", null]);
-  const full = await signHandoff(BANK, { app: APP, policyVersion: "p1" });
-  const details = ["https://bank.example", "login", "auth", BANK.externalUrl];
+  assert.deepEqual(signedValues(bare), [...head, null, null, "https://bank.example", "login", "auth", null, null]);
+  const full = await signHandoff(BANK, { app: APP, policyVersion: "p1", outcome: "applied" });
+  const details = ["https://bank.example", "login", "auth", BANK.externalUrl, "applied"];
   assert.deepEqual(signedValues(full), [...head, "p1", full.appHash, ...details]);
 });
 

@@ -41,6 +41,7 @@ export const SignedPendingRequest = z.strictObject({
   appHash: z.string().optional(),
   cardHash: z.string().optional(),
   handoff: HandoffDetails.optional(),
+  outcome: OutcomeKind.optional(),
   question: z.string().optional(),
   reason: z.string().optional(),
   keyId: z.string(),

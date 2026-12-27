@@ -340,7 +340,12 @@ test("the reference loop refuses a waiting handoff, answered or not, and its cal
   );
   const finished: Resolution = { requestId: "r1", report: "finished" };
   const allowed: Resolution = { requestId: "r1", decision: "allow" };
-  for (const request of [handoff, { ...handoff, kind: "approval" as const }]) {
+  const { handoff: _handoff, ...rest } = handoff;
+  const turned = [
+    { ...handoff, kind: "approval" as const },
+    { ...rest, kind: "approval" as const, outcome: "applied" as const },
+  ];
+  for (const request of [handoff, ...turned]) {
     const context = pausedContext([call("escalate", input, "c1")], [request], { r1: input });
     for (const resolutions of [[], [finished], [allowed]]) {
       await assert.rejects(referenceContinue(context, { ...withoutApp(options), resolutions }).result, {

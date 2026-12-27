@@ -27,7 +27,6 @@ import {
 } from "@buildanagent/protocol";
 import {
   type AgentEvent,
-  CAPABILITIES,
   type Observer,
   type Resolution,
   type Run,
@@ -40,6 +39,7 @@ import type { CodeCallResult, Harness } from "../harness.js";
 import { type Approvals, createApprovals, type ResolveResult } from "../session/approvals.js";
 import { codeCallRequestIds } from "../session/code-call-log.js";
 import { type LockedAnswer, POLICY_APPROVER } from "../session/denial-lockout.js";
+import { SESSION_CAPABILITIES } from "../session/handoffs.js";
 import type { SessionLock } from "../session/lock.js";
 import type { SessionIndex } from "../session/pointer.js";
 import { type PendingApproval, pendingApprovals, pendingOf } from "../session/rebuild.js";
@@ -507,7 +507,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
         sdkVersion: SDK_VERSION,
         specVersion: "v1",
       },
-      capabilities: [...CAPABILITIES, ...(this.#options.capabilities ?? [])],
+      capabilities: [...SESSION_CAPABILITIES, ...(this.#options.capabilities ?? [])],
       experimental: [...EXPERIMENTAL_METHODS],
       pending,
     };

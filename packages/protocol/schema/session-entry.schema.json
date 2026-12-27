@@ -1768,6 +1768,16 @@
               ],
               "additionalProperties": false
             },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "applied",
+                "not_applied",
+                "compensated",
+                "partial",
+                "unknown"
+              ]
+            },
             "question": {
               "type": "string"
             },

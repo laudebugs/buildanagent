@@ -1,6 +1,7 @@
 // The handoff pause: a tool asks a person to take over the browser, the run ends with a signed request, and
 // continueRun() gives the model what the app's checkHandoff function found. The person's word alone never confirms it.
 import assert from "node:assert/strict";
+import { type OutcomeKind, writeOutcome } from "@buildanagent/agent-safety";
 import {
   type AgentEvent,
   blockingApprovals,
@@ -17,6 +18,7 @@ import {
   type Resolution,
   run,
   type SignedPendingRequest,
+  type ToolResult,
 } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import {
@@ -45,8 +47,27 @@ const CANCELLED =
   'The person cancelled the step "login" at https://bank.example. What they did before that is not known. Do not ' +
   "assume that nothing happened.";
 
+/** The sentence the model reads first, for each kind of outcome that the checkout reported before it handed off. */
+const REPORTED: Readonly<Record<OutcomeKind, string>> = {
+  applied: 'The "checkout" call reported that it took effect. Do not run it again for the same request.',
+  not_applied: 'The "checkout" call reported that it did not take effect, and nothing changed.',
+  compensated: 'The "checkout" call reported that it took effect and was then undone.',
+  partial:
+    'The "checkout" call reported that it only partly took effect, and the rest could not be undone. Do not present ' +
+    "it as a success.",
+  unknown:
+    'The "checkout" call reported that nobody knows whether it took effect. Check its current status before any retry.',
+};
+const KINDS = Object.keys(REPORTED) as OutcomeKind[];
+
+/** What a checkout returns besides its pause, such as the outcome of an order it placed first. */
+type Reported = Pick<ToolResult, "outcome" | "isError">;
+const reporting = (kind: OutcomeKind): Reported => ({
+  outcome: writeOutcome({ kind, operation: "SECRET order 1234", next: "Tell the user." }),
+});
+
 /** A checkout that stops at the given step each time it runs, and counts its runs. */
-function checkoutTool(handoff: unknown = BANK) {
+function checkoutTool(handoff: unknown = BANK, reported: Reported = {}) {
   const inputs: unknown[] = [];
   const tool = defineTool({
     name: "checkout",
@@ -56,6 +77,7 @@ function checkoutTool(handoff: unknown = BANK) {
       inputs.push(input);
       return {
         content: [{ type: "text", text: "waiting for the person" }],
+        ...reported,
         pause: { kind: "handoff", handoff: handoff as HandoffDetails },
       };
     },
@@ -69,13 +91,14 @@ const CHECKOUT: Entry = ["checkout", { cart: 7 }, "c1"];
 interface Start {
   readonly entries?: Entry[];
   readonly handoff?: unknown;
+  readonly reported?: Reported;
   readonly app?: unknown;
   readonly interceptors?: Interceptors;
 }
 
 /** Runs one step whose calls are `entries`, with every tool the tests use. */
-async function start({ entries = [CHECKOUT], handoff, app, interceptors }: Start = {}) {
-  const checkout = checkoutTool(handoff);
+async function start({ entries = [CHECKOUT], handoff, reported, app, interceptors }: Start = {}) {
+  const checkout = checkoutTool(handoff, reported);
   const refund = recordingTool("refund");
   const tools = [checkout.tool, refund.tool, clarificationTool()];
   const { model, adapter } = scripted([calls(...entries), text("I could not check out.")]);
@@ -257,11 +280,15 @@ describe("resuming with the person's report", () => {
   const throws: HandoffCheck = () => {
     throw new Error("the shop is down");
   };
+  const throwsUnprintable: HandoffCheck = () => {
+    throw Object.create(null);
+  };
   test.each<[string, HandoffCheck | undefined, string[]]>([
     ["no function", undefined, []],
     ["a function that answers unknown", async () => "unknown", []],
     ["a function that throws", throws, ["checkHandoff"]],
     ["a function that rejects", async (...args) => throws(...args), ["checkHandoff"]],
+    ["a function that throws a value without a string form", throwsUnprintable, ["checkHandoff"]],
     ["a function that returns nothing", (() => undefined) as never, ["checkHandoff"]],
     ["a function that returns true", (() => true) as never, ["checkHandoff"]],
     ["a function that returns an outcome kind", (() => "applied") as never, ["checkHandoff"]],
@@ -288,9 +315,9 @@ describe("resuming with the person's report", () => {
   test("a run stopped while the function hangs records unknown and ends aborted", async () => {
     const paused = await start();
     const stop = new AbortController();
-    const checkHandoff: HandoffCheck = (_request, { signal }) => {
+    const checkHandoff: HandoffCheck = () => {
       queueMicrotask(() => stop.abort());
-      return new Promise(() => signal.addEventListener("abort", () => undefined));
+      return new Promise(() => {});
     };
     const next = await resume(paused, [report(pendingOf(paused.result)[0], "finished")], {
       checkHandoff,
@@ -341,6 +368,110 @@ describe("resuming with the person's report", () => {
     assert.equal(pendingOf(next.result)[0]?.kind, "handoff");
     assert.equal(paused.checkout.inputs.length, 1);
   });
+});
+
+describe("what the tool reported before it handed off", () => {
+  test.each(KINDS)("a tool that reports %s still hands off, and the request signs the kind alone", async (kind) => {
+    const { result } = await start({ reported: reporting(kind) });
+    assert.equal(result.stopReason, "awaiting_handoff");
+    const [request] = pendingOf(result);
+    assert.equal(request?.outcome, kind);
+    assert.doesNotMatch(JSON.stringify(result.context.pending), /SECRET|Tell the user/);
+  });
+
+  test("a tool that reports a plain error still hands off, and the request holds no outcome", async () => {
+    const { result } = await start({ reported: { isError: true } });
+    assert.equal(result.stopReason, "awaiting_handoff");
+    assert.ok(!("outcome" in (pendingOf(result)[0] ?? {})));
+  });
+
+  const endings: [string, "finished" | "cancelled", HandoffCheck | undefined, string][] = [
+    ["confirmed", "finished", async () => "confirmed", CONFIRMED],
+    ["not done", "finished", async () => "not_done", NOT_DONE],
+    ["unknown", "finished", undefined, UNKNOWN],
+    ["cancelled", "cancelled", undefined, CANCELLED],
+  ];
+  const cases = KINDS.flatMap((kind) => endings.map((ending) => [kind, ...ending] as const));
+  test.each(cases)("the model reads %s first, then the text for %s", async (kind, name, value, check, expected) => {
+    const paused = await start({ reported: reporting(kind) });
+    const next = await resume(paused, [report(pendingOf(paused.result)[0], value)], {
+      ...(check === undefined ? {} : { checkHandoff: check }),
+    });
+    const read = resultFor(next.events);
+    assert.deepEqual(read, { text: `${REPORTED[kind]} ${expected}`, isError: name !== "confirmed" });
+    const end = next.events.find((event) => event.type === "tool_call_end");
+    assert.ok(end?.type === "tool_call_end");
+    assert.ok(!("outcome" in end.result), "the kind alone is no whole outcome, and the handoff proves none");
+    assert.equal((end.result.details as { outcome?: unknown }).outcome, kind);
+  });
+
+  test("a request whose reported outcome changed, went away or appeared stops the run", async () => {
+    const applied = await start({ reported: reporting("applied") });
+    const [request] = pendingOf(applied.result) as [SignedPendingRequest];
+    const { outcome: _outcome, ...without } = request;
+    const silent = await start();
+    const [bare] = pendingOf(silent.result) as [SignedPendingRequest];
+    const altered: [Paused, object][] = [
+      [applied, { ...request, outcome: "not_applied" }],
+      [applied, { ...request, outcome: "done" }],
+      [applied, without],
+      [silent, { ...bare, outcome: "applied" }],
+      [applied, (({ handoff: _handoff, ...rest }) => ({ ...rest, kind: "approval" }))(request)],
+    ];
+    for (const [paused, changed] of altered) {
+      const context = { ...paused.result.context, pending: [changed as SignedPendingRequest] };
+      const next = await resume(paused, [report(request, "finished")], { context });
+      assert.ok(next.result.stopReason === "error");
+      assert.equal(next.result.error.kind, "request_unverified");
+    }
+  });
+
+  test("a handoff that can't be signed keeps the outcome, and the model reads it first", async () => {
+    const reported = reporting("applied");
+    const { events } = await start({ reported, handoff: { ...BANK, site: "http://bank.example" } });
+    const end = events.find((event) => event.type === "tool_call_end");
+    assert.ok(end?.type === "tool_call_end");
+    assert.deepEqual(end.result.outcome, reported.outcome);
+    assert.ok(resultFor(events).text?.startsWith(`${REPORTED.applied} Tool "checkout" asked a person`));
+  });
+});
+
+/** Runs one call of a tool that returns `result`, and lets the caller judge how the run ended. */
+function runReturning(result: ToolResult, options: Partial<Parameters<typeof run>[0]> = {}) {
+  const tool = defineTool({
+    name: "checkout",
+    description: "Pay for the cart.",
+    inputSchema: { type: "object", properties: {} },
+    execute: async () => result,
+  });
+  const { model } = scripted([calls(["checkout", {}, "c1"]), text("Done.")]);
+  const setup = { model, system: SYSTEM, input: "Buy.", tools: [tool], signer: processSigner(), ...determinism() };
+  return run({ ...setup, ...options });
+}
+
+test("a question that can't be signed keeps the outcome that came with it", async () => {
+  const { outcome } = reporting("applied") as Required<Reported>;
+  const question = { content: [], outcome, pause: { kind: "clarification", question: "Gift wrap?" } } as const;
+  // Without a gate, an app that can't be bound is found only when the question is signed.
+  const { events } = await drive(runReturning(question, { app: new Date(0) }));
+  const end = events.find((event) => event.type === "tool_call_end");
+  assert.ok(end?.type === "tool_call_end");
+  assert.equal(end.result.isError, true);
+  assert.deepEqual(end.result.outcome, outcome);
+});
+
+test("a question still waits only on a result that isn't an error", async () => {
+  const pause = { kind: "clarification", question: "Which size?" } as const;
+  const { result } = await drive(runReturning({ content: [], isError: true, pause }));
+  assert.equal(result.stopReason, "done");
+});
+
+test.each(["hand_off", undefined, null])("a pause of the unknown kind %s is a programmer error", async (kind) => {
+  const pause = { kind, handoff: BANK } as never;
+  const invalid = (code: string) => (error: unknown) => isSdkError(error) && error.code === code;
+  await assert.rejects(runReturning({ content: [], pause }).result, invalid("invalid_tool_result"));
+  const interceptors: Interceptors = { afterToolCall: () => ({ pause }) };
+  await assert.rejects(runReturning({ content: [] }, { interceptors }).result, invalid("invalid_hook_result"));
 });
 
 describe("an answer that doesn't fit leaves the same handoff waiting", () => {
