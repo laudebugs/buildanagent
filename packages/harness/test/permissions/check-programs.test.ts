@@ -41,8 +41,11 @@ const IN_ELECTRON = programsFromText(ELECTRON, {
 });
 const CHECK_FOLDER = fileURLToPath(new URL("./fixtures/checks/electron/", import.meta.url));
 
-/** Starts the guard and the entry program from their texts, in a Node that says it is Electron. */
-async function reportFromText(args: readonly string[]): Promise<string> {
+/**
+ * Starts the guard and the entry program from their texts, in a Node that says it is Electron. Give `input` only to a
+ * program that reads it: on Linux, a process that ends with unread input resets the pipe.
+ */
+async function reportFromText(args: readonly string[], input = ""): Promise<string> {
   const versions = '{ ...process.versions, electron: "45.8.2" }';
   const standIn = `data:text/javascript,Object.defineProperty(process, "versions", { value: ${versions} })`;
   const flags = ["--permission", `--allow-fs-read=${CHECK_FOLDER}`, `--import=${standIn}`];
@@ -51,10 +54,10 @@ async function reportFromText(args: readonly string[]): Promise<string> {
     env: IN_ELECTRON.env,
     stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
   });
-  const [, , stderr, input, report] = child.stdio as unknown as [null, null, Readable, Writable, Readable];
+  const [, , stderr, inputPipe, report] = child.stdio as unknown as [null, null, Readable, Writable, Readable];
   const closed = once(child, "close");
   stderr.resume();
-  input.end("{}");
+  inputPipe.end(input);
   const reported = await text(report);
   assert.deepEqual(await closed, [0, null]);
   return reported;
@@ -79,7 +82,7 @@ describe("in an Electron app", () => {
   });
 
   test("a check can't open the archives of apps, and its environment doesn't show how it started", async () => {
-    const report = await reportFromText([pathToFileURL(join(CHECK_FOLDER, "check.mjs")).href]);
+    const report = await reportFromText([pathToFileURL(join(CHECK_FOLDER, "check.mjs")).href], "{}");
     const [kind, answer = ""] = report.split("\n");
     assert.equal(kind, "answer");
     assert.deepEqual(JSON.parse(JSON.parse(answer).reason), {

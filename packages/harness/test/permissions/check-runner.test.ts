@@ -3,7 +3,8 @@
  * Node process, so one check tries every escape in a single run, and one runner serves the cases that need no other.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import {
   chmodSync,
@@ -591,6 +592,45 @@ test("an app that runs out of file descriptors gets a result and never a raw err
     "fine",
   ]);
   assert.equal(processesLeft(), "");
+});
+
+describe("a pipe to a process that fails", () => {
+  const RESET = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+  const CHECK = "--unhandled-rejections=strict";
+  const WATCHER = "check-watcher";
+
+  /** Runs a check, and breaks one pipe of the check or its watcher as soon as `moment` comes. */
+  async function runWithBrokenPipe(program: string, pipe: number, moment: "spawn" | "close"): Promise<CheckResult> {
+    const runner = await createCheckRunner({ file: checkFile("misbehaves"), timeoutMs: PATIENT_MS });
+    let broken = 0;
+    const breakPipe = (message: unknown) => {
+      const { process: child } = message as { readonly process: ChildProcess };
+      child.once(moment, () => {
+        if (!child.spawnargs.some((argument) => argument.includes(program))) return;
+        broken += 1;
+        // Linux gives this error when a process ends with unread data in a pipe. macOS never does.
+        child.stdio[pipe]?.emit("error", RESET);
+      });
+    };
+    // Node announces each new process here before the runner gets it.
+    subscribe("child_process", breakPipe);
+    try {
+      return await runner.run({ call: { tool: "finishesLater", input: {} }, evidence: null });
+    } finally {
+      unsubscribe("child_process", breakPipe);
+      assert.equal(broken, 1);
+    }
+  }
+
+  test.each([
+    ["the check's standard error", CHECK, 2],
+    ["the check's input", CHECK, 3],
+    ["the check's report", CHECK, 4],
+    ["the watcher's standard input", WATCHER, 0],
+  ])("never throws into the app: %s", async (_name, program, pipe) => {
+    assert.equal((await runWithBrokenPipe(program, pipe, "spawn")).reason, "fine");
+    assert.equal((await runWithBrokenPipe(program, pipe, "close")).reason, "fine");
+  });
 });
 
 test("the portable permissions entry imports none of the runner's files", () => {

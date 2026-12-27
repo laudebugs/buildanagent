@@ -136,13 +136,24 @@ interface ProcessSpec {
   readonly stop: AbortSignal;
 }
 
+/**
+ * Keeps an error on a pipe to `child` from being thrown into the app. On Linux a pipe gives one when its process ends
+ * with unread data in it. The runner needs none of them, because the report and the exit code tell how a run ended.
+ */
+function ignorePipeErrors(child: ChildProcess): ChildProcess {
+  // Node sets no pipes when it has no file descriptors left for them, although its types don't say so.
+  const pipes = (child.stdio as ChildProcess["stdio"] | undefined) ?? [];
+  for (const pipe of pipes) pipe?.on("error", () => {});
+  return child;
+}
+
 /** Starts Node behind the wall. */
 function spawnCheck({ folder, programs, args }: ProcessSpec): ChildProcess {
   // The separator at the end marks a folder, so another whose name begins with this one's stays outside.
   const wall = ["--permission", `--allow-fs-read=${folder}${sep}`];
   // Makes a rejection that nobody caught an uncaught error, even when the check listens for such rejections.
   const flags = [...wall, "--unhandled-rejections=strict"];
-  return spawn(process.execPath, [...flags, ...programs.checkArgs, ...args], {
+  const check = spawn(process.execPath, [...flags, ...programs.checkArgs, ...args], {
     cwd: folder,
     env: { ...CHECK_ENV, ...programs.env },
     // Standard error is a pipe because the guard needs one to reach the class behind it. What a check prints is
@@ -150,16 +161,18 @@ function spawnCheck({ folder, programs, args }: ProcessSpec): ChildProcess {
     stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
     windowsHide: true,
   });
+  return ignorePipeErrors(check);
 }
 
 /** Starts the process that kills the check when the app is gone. It learns that from the end of its standard input. */
 function spawnWatcher(checkPid: number, programs: CheckPrograms): ChildProcess {
-  return spawn(process.execPath, ["--permission", ...programs.watcherArgs, String(checkPid)], {
+  const watcher = spawn(process.execPath, ["--permission", ...programs.watcherArgs, String(checkPid)], {
     cwd: programs.watcherFolder,
     env: { ...CHECK_ENV, ...programs.env },
     stdio: ["pipe", "ignore", "ignore"],
     windowsHide: true,
   });
+  return ignorePipeErrors(watcher);
 }
 
 /** Kills a process and waits until it is gone. */
@@ -205,8 +218,6 @@ function finish(check: ChildProcess, { input, stop }: ProcessSpec): Promise<Proc
     // A signal that aborted while the process was starting fires no event here.
     if (stop.aborted) kill();
     stderr.resume();
-    // The process can end before it has read its input. The missing report then says so.
-    inputPipe.on("error", () => {});
     inputPipe.end(input);
     reportPipe.on("data", (chunk: Buffer) => {
       size += chunk.length;

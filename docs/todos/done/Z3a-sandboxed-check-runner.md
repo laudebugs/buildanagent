@@ -158,8 +158,7 @@ A check can change between the fingerprint and the start of the process, so the 
 19. The runner supports Electron's main process.
 20. Electron becomes a dev dependency with a CI job of its own, in a separate pull request after this one.
 21. An Electron app whose `RunAsNode` fuse is off keeps being refused, with no option for another Node program.
-
-**Open question for the owner:** should the runner wait for work that doesn't keep Node running? A timer that doesn't keep Node running, such as one from `AbortSignal.timeout()` or after `unref()`, isn't waited for, so await every step. The README and the TSDoc say so.
+22. The runner doesn't wait for work that doesn't keep Node running, such as a timer from `AbortSignal.timeout()` or after `unref()`. The README and the TSDoc say so, and that a check must await every step.
 
 **What was built:**
 
@@ -183,13 +182,14 @@ A check can change between the fingerprint and the start of the process, so the 
 - An unreadable or huge file made `createCheckRunner()` throw a raw error. Files are now hashed piece by piece, and an error is wrapped with its cause.
 - A new empty folder went unnoticed.
 - A check's own `unhandledRejection` listener turned a late failure into `YES`. The check now runs with `--unhandled-rejections=strict`.
+- An error on a pipe to the check or its watcher could be thrown into the app, because only the input pipe had a listener, and only once the watcher had started. Every pipe now has one from its start. Linux gives such an error when a process ends with unread data.
 - A check's own `uncaughtException` listener hid a failure after the answer. The process now ends with an error.
 - `v8.setHeapSnapshotNearHeapLimit()` wrote a file despite the flags, so the guard switches it off.
 - A folder without read permission gave `folder_changed`. It now makes the check broken.
 - The watcher stopped at the check's `close` and not at its `exit`, when the process id is already free.
 - A `*` in the harness's own path opened files outside the check's folder, so it is refused.
 
-**Tested:** 54 cases in `check-runner.test.ts` and 8 in `check-programs.test.ts`. The earlier 45 also ran on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
+**Tested:** 58 cases in `check-runner.test.ts` and 8 in `check-programs.test.ts`. The earlier 45 also ran on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
 
 ## Definition of done
 
