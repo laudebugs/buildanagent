@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z7c1` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-3-live-say-do-truthfulness-and-tamper-evident-receipts) |
 | Depends on | Z2 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -30,6 +30,8 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 - The logged `tool_result` has an optional outcome: done, not done or unknown.
 - No outcome means "can't tell".
+- The log holds the five existing kinds: `applied`, `not_applied`, `compensated`, `partial` and `unknown`. Readers treat `compensated` as not done and `partial` as unknown.
+- The log keeps `formatVersion` 1, because a release that adds an optional field leaves the version alone. `packages/harness/docs/session-format.md` holds that rule.
 
 ## Scope
 
@@ -55,7 +57,7 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [x] Get the owner's answers to the questions marked **before the start** below.
 - [ ] Add the field and regenerate the schemas.
 - [ ] Fill it in the three places.
 - [ ] In a model's turn, record `unknown` when a tool with a write effect ends in `execution_error`, and nothing when it never ran (`invalid_input`, `not_run`, a denial).
@@ -104,15 +106,13 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below.
-
-- **Before the start: which values does the log hold?** The owner's answer names done, not done and unknown. A: the log holds the five existing kinds, which keep those three meanings. Readers treat `applied` as done, `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. B: the three words alone, which lose that a write was undone. Recommendation: A, with the kind alone and none of its text.
+The owner answered the only question on 2026-12-26: the log holds the five existing kinds, with the kind alone and none of its text. No question is open.
 
 Names that neither a question nor a source above covers are proposals.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7c1`)
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7c1`)
 - [ ] Follows the applicable guidelines
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
