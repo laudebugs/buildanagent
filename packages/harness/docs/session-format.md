@@ -86,9 +86,28 @@ What a tool call returned to the model.
 | `tool` | string | The tool's name. |
 | `content` | array | Text blocks and image blocks, in the shapes of `message_block`. |
 | `isError` | boolean | Whether the call failed. |
+| `outcome` | string, optional | What the call did: `applied`, `not_applied`, `compensated`, `partial` or `unknown`. |
 | `details` | any, optional | Data for the host, not sent to the model. |
 | `spill` | object, optional | `{ path, bytes }`: where the full output went when it was too large to keep in the entry. |
 | `trust` | `"trusted"` or `"untrusted"` | Whether the output may carry instructions an attacker wrote. |
+
+Read `outcome` to learn whether a tool's action was done. `applied` means done, and `not_applied` and `compensated` mean not done, because a compensated action was undone. Treat `partial` and `unknown` as unknown. An entry without the field can't tell you, and it lacks the field for one of these reasons:
+
+- The call never ran, for example because it was denied or its input was invalid.
+- A read-only call threw or was cut off.
+- An older version of the harness wrote the entry.
+- The tool returned no outcome. A command that a sandbox escalation ran again returns only text, so it has none. A client that runs a tool can't report an outcome either, so a call that succeeded on a client has none.
+
+The harness fills the field in and never reads it from text, so a web page can't set it. The value is the kind of the write outcome the tool returned. A call that started and got no result from its tool gets `unknown` when the tool declares a write or the registry no longer has it. That happens when the tool threw or a crash cut the call off. A client's write also gets `unknown` when the client, once it was sent `tool/call`, closed, answered with an error, or sent something that isn't a tool result. A sandbox escalation's rerun follows the same rule, for the tool its command ran for.
+
+A tool can report `applied` and also ask the person a question. The outcome then stands in the question's `approval_requested` entry, so it stays on record if nobody answers. After the answer, or after a crash that the next turn repairs, the call's `tool_result` holds it too, unless the call ran again. A question that can't be signed is never asked, and the outcome goes on the error result.
+
+A call runs again when its question can no longer be checked, for example because the signing key is gone, and a person then allows it anew. The `tool_result` holds the outcome of the last run, with one exception. If an earlier run reported `applied` and the last one reports `not_applied` or `compensated`, the `tool_result` says `unknown`. The shop may have refused the second order as a duplicate of the first, for example. The earlier `applied` stays in the `approval_requested` entry.
+
+A call that is denied before it ever ran has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it. Two cases differ:
+
+- **The call had run and asked a question.** If the harness has to ask for it again and a person denies that, the call keeps the outcome of its last run, such as `applied`.
+- **A crash came before the result of a model's call was written.** The repair can't tell whether the call started, so a write gets `unknown`, even if the log holds its denial.
 
 ### `code_call`
 
@@ -232,6 +251,7 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 | --- | --- | --- |
 | `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. No turn writes one yet. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
+| `outcome` | string, optional | What the call had done when it asked: the kind of the outcome its tool returned with a question to the person, with the values of [`tool_result`](#tool_result)'s `outcome`. A call that waits for an approval before its first run has none. |
 | `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint?, warnings? }`. Present when the harness has an `approvalCard` function. |
 
 ### `approval_resolved`
@@ -313,7 +333,7 @@ Nothing in a session file changes when a memory record is deleted. The memory ex
 
 `purgeSession({ store, index, key, lock, marks })` from `@buildanagent/harness/session` removes the marked content, much as a migration rewrites a file:
 
-- **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
+- **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. The `outcome` of a `tool_result` or an `approval_requested` entry stays, because it holds no content. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
 - **In what order.** Each new file is read back and checked before the pointer moves to the new current file, and the session's old files are deleted only after that. A crash leaves the session readable from the old files or the new. When the session's first file was rewritten, its purged copy is then written under the session's id again, replacing the copy an earlier purge wrote there, because a listing finds a session by its first file. A crash just before that write leaves a session that opens but is missing from the listing until its next purge.
 - **Which files are the session's.** A session's own files run from its current file to its first file, or to that file's `~o` copy, and then through the `~q` copies above it. Every file past those belongs to the session it was forked from. A purge deletes only the session's own files, and the retention purge gives each session the same files, so a purged fork never takes its parent's current file.
 - **Forks.** A fork that continues one of the old files must be purged first, or the purge throws `session_conflict` before it writes anything. A fork's purge copies the part of the parent it continues into its own new files and leaves the parent's file for the parent's own purge.

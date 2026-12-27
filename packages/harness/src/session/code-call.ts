@@ -25,9 +25,9 @@ import type { Decision, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
 import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
-import { writeCodeCallResult } from "./code-call-result.js";
+import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
-import { interruptedResult } from "./resume.js";
+import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
 import { findSticky, stickyDecision } from "./sticky.js";
@@ -232,7 +232,8 @@ async function decide<H>(
   return { decision, policyVersion: policyVersion === "" ? undefined : policyVersion };
 }
 
-const isContentList = (content: unknown): content is ToolResult["content"] =>
+/** Whether `content` is a list of text and image blocks, the only content a tool result may hold. */
+export const isContentList = (content: unknown): content is ToolResult["content"] =>
   Array.isArray(content) &&
   content.every(
     (block: Partial<ContentBlock> | null) =>
@@ -259,7 +260,7 @@ function withOutcome(result: ToolResult<unknown>): ToolResult<unknown> {
 /** The result of a tool that threw or returned something unusable: a write's outcome is unknown, since it may have run. */
 function thrownResult(tool: RegisteredTool, error: unknown): ToolResult<unknown> {
   const text = tool.definition.redactErrors === true ? "The tool failed." : `The tool failed: ${describe(error)}`;
-  if (tool.definition.effect?.kind !== "write") return { content: [{ type: "text", text }], isError: true };
+  if (!mayHaveWritten(tool)) return { content: [{ type: "text", text }], isError: true };
   const rendered = renderOutcome(
     writeOutcome({
       kind: "unknown",
@@ -302,13 +303,14 @@ async function runTool<H>(
     app: options.hostContext,
     update: () => undefined,
   };
-  let result: ToolResult<unknown>;
+  let ran: ToolRun;
   // A wrapper that throws is recorded like a tool that throws, so the call that was let run still gets a result.
   try {
     const definition = harness.wrap === undefined ? tool.definition : harness.wrap(tool, options.hostContext as H);
-    result = withOutcome(await definition.execute(call.input, ctx));
+    const result = withOutcome(await definition.execute(call.input, ctx));
+    ran = { result, outcome: result.outcome?.kind };
   } catch (error) {
-    result = thrownResult(tool, error);
+    ran = { result: thrownResult(tool, error), outcome: mayHaveWritten(tool) ? "unknown" : undefined };
   }
   const writer = {
     session: io.session,
@@ -316,8 +318,8 @@ async function runTool<H>(
     signal: ctx.signal,
     write: (body: Body) => io.write("tool", body),
   };
-  const entry = await writeCodeCallResult(harness, writer, tool, call, result);
-  return { status: "done", callId: call.callId, result, entryId: entry.id, effectKey: options.effectKey };
+  const entry = await writeCodeCallResult(harness, writer, tool, call, ran);
+  return { status: "done", callId: call.callId, result: ran.result, entryId: entry.id, effectKey: options.effectKey };
 }
 
 /** The card of a code call as it stands now, or `undefined` when the harness builds none for it. */

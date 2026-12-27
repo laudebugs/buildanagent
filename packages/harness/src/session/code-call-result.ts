@@ -20,6 +20,15 @@ interface Stored {
   readonly spill?: { readonly path: string; readonly bytes: number };
 }
 
+/**
+ * What came of running the tool: the result the host gets, and the outcome the entry records. A write that threw has
+ * one here and none on the result.
+ */
+export interface ToolRun {
+  readonly result: ToolResult<unknown>;
+  readonly outcome: ToolResultEntry["outcome"];
+}
+
 /** What writing the result needs: the session, the clock's time, the signal and the writer of one entry. */
 export interface ResultWriter {
   readonly session: Session;
@@ -84,7 +93,7 @@ async function cut(stored: Stored, call: CodeCallEntry, cap: number): Promise<St
 }
 
 /**
- * Writes the call's `tool_result` from what the tool returned. A result over the store's bound is cut to fit and
+ * Writes the call's `tool_result` from what came of running the tool. A result over the store's bound is cut to fit and
  * written again, once at the bound and once at a quarter of it, so the call keeps its result and its outcome. Any other
  * failure of the store is thrown: the call then has no result, and the next code call settles it as one that may have
  * taken effect.
@@ -94,7 +103,7 @@ export async function writeCodeCallResult<H>(
   writer: ResultWriter,
   tool: RegisteredTool,
   call: CodeCallEntry,
-  result: ToolResult<unknown>,
+  { result, outcome }: ToolRun,
 ): Promise<SessionEntry> {
   const entry = (stored: Stored) =>
     writer.write({
@@ -103,6 +112,7 @@ export async function writeCodeCallResult<H>(
       tool: call.tool,
       content: [...stored.content],
       isError: result.isError === true,
+      ...(outcome === undefined ? {} : { outcome }),
       ...(stored.details === undefined ? {} : { details: stored.details }),
       ...(stored.spill === undefined ? {} : { spill: stored.spill }),
       trust: tool.outputTrust,

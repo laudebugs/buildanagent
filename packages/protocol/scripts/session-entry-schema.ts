@@ -19,6 +19,9 @@ export const ContentBlock = z.discriminatedUnion("type", [
 ]);
 export const ModelContent = z.discriminatedUnion("type", [TextBlock, ImageBlock]);
 
+/** The kind of a tool's write outcome, which `tool_result` and `approval_requested` store. */
+const OutcomeKind = z.enum(["applied", "not_applied", "compensated", "partial", "unknown"]);
+
 /** Where a person takes over the browser. As elsewhere, only `verifyResolution()` checks what the text may say. */
 const HandoffDetails = z.strictObject({
   site: z.string(),
@@ -146,6 +149,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     tool: z.string(),
     content: z.array(ModelContent),
     isError: z.boolean(),
+    outcome: OutcomeKind.optional(),
     details: z.unknown().optional(),
     spill: z.strictObject({ path: z.string(), bytes: z.number().int().min(0) }).optional(),
     trust: z.enum(["trusted", "untrusted"]),
@@ -233,7 +237,12 @@ export const SessionEntry = z.discriminatedUnion("type", [
     spawningCallId: z.string().optional(),
     stepId: z.string().optional(),
   }),
-  entry("approval_requested", { request: SignedPendingRequest, input: z.unknown(), card: ApprovalCard.optional() }),
+  entry("approval_requested", {
+    request: SignedPendingRequest,
+    input: z.unknown(),
+    outcome: OutcomeKind.optional(),
+    card: ApprovalCard.optional(),
+  }),
   entry("approval_resolved", {
     resolution: Resolution,
     sticky: z.enum(["run", "session"]).optional(),

@@ -5,7 +5,13 @@
  * with a migration that writes a new file. The JSON Schema of the union is `schema/session-entry.schema.json`.
  */
 import type { AssistantMessage, ContentBlock, Cost, ModelContent, ModelRef, Usage } from "@buildanagent/gateway";
-import type { CanonicalApprovalCard, Resolution, RunResult, SignedPendingRequest } from "@buildanagent/sdk";
+import type {
+  CanonicalApprovalCard,
+  Resolution,
+  RunResult,
+  SignedPendingRequest,
+  WriteOutcome,
+} from "@buildanagent/sdk";
 import { ProtocolError } from "./errors.js";
 
 /** The format version of every entry this package writes and reads. A session file's header carries it. */
@@ -101,6 +107,13 @@ export interface ToolResultEntry {
   tool: string;
   content: ModelContent[];
   isError: boolean;
+  /**
+   * What the call did. The harness sets it from the write outcome the tool returned, and never from text. It is
+   * `unknown` for a write that threw, that a crash cut off, or whose client closed, answered with an error or sent
+   * something that is not a tool result. To learn whether the action was done, read `applied` as done, `not_applied`
+   * and `compensated` as not done, and `partial` and `unknown` as unknown. Without the field, the log can't tell.
+   */
+  outcome?: WriteOutcome["kind"];
   details?: unknown;
   /** Where the full output went when it was too large to keep in the entry. */
   spill?: { path: string; bytes: number };
@@ -283,6 +296,13 @@ export interface ApprovalRequestedEntry {
   type: "approval_requested";
   request: SignedPendingRequest;
   input: unknown;
+  /**
+   * What the call had done when it asked: the kind of the outcome its tool returned with a question to the person. The
+   * call's `tool_result` holds it too, unless the call runs again. Then the last run's outcome counts, but
+   * `not_applied` or `compensated` after an earlier `applied` gives `unknown`. An approval of a call that has not run
+   * has none.
+   */
+  outcome?: WriteOutcome["kind"];
   /** The card the request is bound to, which the approver is shown. Present when the harness builds cards. */
   card?: CanonicalApprovalCard;
 }
