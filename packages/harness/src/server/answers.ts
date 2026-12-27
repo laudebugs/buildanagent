@@ -4,6 +4,7 @@
  * any other request it names must get the same answer, and a tool result must have the shape the SDK takes.
  */
 import type { Resolution, SignedPendingRequest, ToolResult } from "@buildanagent/sdk";
+import { isContentList } from "../session/code-call.js";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,11 +65,13 @@ export function toolError(text: string): ToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
 
-/** The tool result a client's answer to `tool/call` gives, or an error result when the answer is not one. */
+/**
+ * The tool result a client's answer to `tool/call` gives, or an error result when the answer is not one. Only the
+ * content and `isError` count: the protocol gives a client no field to report a write outcome in.
+ */
 export function toolResultOf(result: unknown, tool: string): ToolResult {
-  if (!isObject(result) || !Array.isArray(result.content) || typeof result.isError !== "boolean") {
+  if (!isObject(result) || !isContentList(result.content) || typeof result.isError !== "boolean") {
     return toolError(`the client's answer to the call to ${tool} is not a tool result`);
   }
-  // The SDK checks each block, so a block of the wrong kind becomes an error result there.
-  return { content: result.content as ToolResult["content"], isError: result.isError };
+  return { content: result.content, isError: result.isError };
 }

@@ -1434,7 +1434,7 @@
           "$ref": "#/$defs/shape-70f604c7e1"
         },
         {
-          "$ref": "#/$defs/shape-ee4fe95261"
+          "$ref": "#/$defs/shape-2afee12206"
         },
         {
           "$ref": "#/$defs/shape-577dea7485"
@@ -1473,7 +1473,7 @@
           "$ref": "#/$defs/shape-16c3a65781"
         },
         {
-          "$ref": "#/$defs/shape-6b5a5efddf"
+          "$ref": "#/$defs/shape-83cc461952"
         },
         {
           "$ref": "#/$defs/shape-e9a66d3658"
@@ -1780,7 +1780,7 @@
       "required": ["api", "provider", "id"],
       "additionalProperties": false
     },
-    "shape-ee4fe95261": {
+    "shape-2afee12206": {
       "type": "object",
       "properties": {
         "id": {
@@ -1817,6 +1817,9 @@
         "isError": {
           "type": "boolean"
         },
+        "outcome": {
+          "$ref": "#/$defs/shape-554a2f05b7"
+        },
         "details": {},
         "spill": {
           "type": "object",
@@ -1852,6 +1855,10 @@
         "trust"
       ],
       "additionalProperties": false
+    },
+    "shape-554a2f05b7": {
+      "type": "string",
+      "enum": ["applied", "not_applied", "compensated", "partial", "unknown"]
     },
     "shape-577dea7485": {
       "type": "object",
@@ -2473,7 +2480,7 @@
       "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "childSession"],
       "additionalProperties": false
     },
-    "shape-6b5a5efddf": {
+    "shape-83cc461952": {
       "type": "object",
       "properties": {
         "id": {
@@ -2499,6 +2506,9 @@
           "$ref": "#/$defs/shape-84567c6e4e"
         },
         "input": {},
+        "outcome": {
+          "$ref": "#/$defs/shape-554a2f05b7"
+        },
         "card": {
           "$ref": "#/$defs/shape-3708d0346e"
         }
