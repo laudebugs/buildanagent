@@ -151,8 +151,11 @@ A check can change between the fingerprint and the start of the process, so the 
 12. A small watcher process ends a check when its app is gone, however the app ended.
 13. `timeoutMs` covers the whole run, the reading of the folder included. When the time runs out there, the result is `CANNOT_ASSESS`.
 14. A file named exactly `.DS_Store` is left out of the fingerprint, at any depth.
-15. A folder that the computer can't read (`EMFILE`, `ENFILE`, `ENOMEM` or `EIO`) makes the check broken, not changed.
+15. A folder that the computer can't read makes the check broken, not changed. Only a missing or replaced entry, or one that the runner refuses, counts as a change.
 16. A `span` matches when both texts are the same after NFC normalisation.
+17. An answer counts only when nothing in the check is still running. A forgotten step that fails, however late, makes the check broken, and a timer or a server left running leads to `CANNOT_ASSESS`.
+18. A crash reason passes on any code of capitals, digits and underscores, the check's own included. The docs warn check authors about private data in one.
+19. The runner supports Electron's main process.
 
 **What was built:**
 
@@ -160,17 +163,27 @@ A check can change between the fingerprint and the start of the process, so the 
 - The self-test tries to load `node:net` and opens no connection.
 - A run is killed on an abort and on a timeout. `check-watcher.ts` kills it when the app is gone, which it learns from the end of a pipe. It adds about 5 ms to a run, and about 13 ms to each of 20 runs at once.
 - A guard's refusal has the code `ERR_ACCESS_DENIED`, as Node's own has.
+- `check-programs.ts` says how to start Node. In Electron it sets `ELECTRON_RUN_AS_NODE`, which the guard removes again, and passes the programs as text, because a restricted process can't load them from `app.asar`.
+
+**Electron, measured with 45.8.2 (Node 24.24.0) on macOS:**
+
+- Without the variable, `process.execPath` starts a second copy of the app. With the `RunAsNode` fuse off, the variable is ignored and the same happens, so the runner asks Electron's inner module `electron_common_features` first. It throws when the fuse is off or the module doesn't say.
+- Electron's `fs` read any app's `.asar` archive despite `--permission`, and `process._linkedBinding` led to the network and to `shell.openExternal`. The guard switches both off, and the self-test reads one harness file, which lies in the archive of a packaged app.
+- All 93 escape attempts were refused, in an unpacked app and in a packaged one. An endless check ended after its app was killed.
+- `utilityProcess` is no substitute when the fuse is off: it ignored `--permission` and `--import` in `execArgv`.
 
 **Found in review and fixed:**
 
-- An error in work that a check didn't wait for was lost, so a crashing check could give `YES`. The answer now waits for the next turn of the event loop.
+- An error in work that a check didn't wait for was lost, so a crashing check could give `YES`. The answer now waits until nothing in the process is still running.
 - With no file descriptor left, `run()` rejected with a raw error. It now gives a result.
 - An unreadable or huge file made `createCheckRunner()` throw a raw error. Files are now hashed piece by piece, and an error is wrapped with its cause.
 - A new empty folder went unnoticed.
 - `v8.setHeapSnapshotNearHeapLimit()` wrote a file despite the flags, so the guard switches it off.
+- A folder without read permission gave `folder_changed`. It now makes the check broken.
+- The watcher stopped at the check's `close` and not at its `exit`, when the process id is already free.
 - A `*` in the harness's own path opened files outside the check's folder, so it is refused.
 
-**Tested:** 45 cases in `check-runner.test.ts`, on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
+**Tested:** 52 cases in `check-runner.test.ts` and 8 in `check-programs.test.ts`. The earlier 45 also ran on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
 
 ## Definition of done
 

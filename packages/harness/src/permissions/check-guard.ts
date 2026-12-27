@@ -85,10 +85,15 @@ switchOff(net.Socket.prototype, "socket", ["connect"]);
 const pipe = (process.stderr as unknown as { readonly _handle: object })._handle;
 switchOff(Object.getPrototypeOf(pipe), "pipe", ["bind", "connect", "listen"]);
 
-switchOff(process, "process", ["binding", "kill", "_kill", "_debugProcess"]);
+switchOff(process, "process", ["binding", "_linkedBinding", "kill", "_kill", "_debugProcess"]);
 switchOff(os, "os", ["setPriority"]);
 // It writes a file when the memory runs out, although the flags refuse every write.
 switchOff(v8, "v8", ["setHeapSnapshotNearHeapLimit"]);
+
+// Electron's `fs` reads the archives of every app on the computer, although the flags refuse the same files to Node.
+if (process.versions.electron !== undefined) lock(process, "noAsar", true);
+// In an Electron app this variable starts the process as Node. A check sees the same environment everywhere.
+Reflect.deleteProperty(process.env, "ELECTRON_RUN_AS_NODE");
 
 // Passes the replaced members on to code that imports them by name, as in `import { kill } from "node:process"`.
 syncBuiltinESMExports();

@@ -692,11 +692,13 @@ The runner only reports what the check says. No permission rule reads the result
 - **The verdict.** It is `YES`, `NO` or `CANNOT_ASSESS`, with a `reason` that isn't blank. A check may add a `span`, a quotation that supports its verdict. The quotation must be word for word in one of the evidence's texts, or the check is `broken`. Two spellings of the same accented letter count as the same.
 - **What a quotation can't do.** Any part of a text passes, even one letter, so show a quotation beside its source. A number or a field's name can't be quoted. Put a price in the evidence as text, such as `"89.90"`.
 - **Time limit.** A run may take 5 seconds, the reading of the check's folder included. Change that with `timeoutMs`, up to 60,000. A run that takes longer is stopped, and the verdict is `CANNOT_ASSESS`.
+- **Work left running.** An answer counts only when nothing in the check is still running. A step that the check forgot to wait for can still fail, however late, and the check is then `broken`. A check that leaves a timer or a server running reaches the time limit, so close both before the answer.
 - **Abort.** Pass `run()` a `signal` to stop a run. It then rejects with the signal's reason, and it rejects in no other case.
-- **A broken check.** A check is `broken` when it throws, ends early, or returns anything other than a verdict with a reason. So is one whose file doesn't load, or whose folder the computer can't read, such as when too many files are open. The `reason` names an error by its code or its built-in kind, such as `TypeError`. It never holds the error's message, which could be private.
+- **A broken check.** A check is `broken` when it throws, ends early, fails after its answer, or returns anything other than a verdict with a reason. So is one whose file doesn't load, or whose folder the computer can't read, such as when too many files are open. The `reason` names an error by its code or its built-in kind, such as `TypeError`. It never holds the error's message, which could be private.
+- **Codes of your own.** Any code of capitals, digits and underscores is passed on in the `reason`. A check chooses the codes of the errors it makes, so never put private data in one.
 - **Size.** A check gets at most 1 MiB of JSON and returns at most 64 KiB. Beyond either, the result is `broken`.
 - **What a check sees.** It receives the tool's name, the call's input and your evidence, and no user or session id. Its environment holds only `TZ=UTC` and `LANG=en_US.UTF-8`, so it gives the same answer on every computer. Put a shop's time zone in the evidence. What a check prints is dropped, and no setting brings it back.
-- **A folder of its own.** A check can read every file in its folder and nothing outside it. The runner fingerprints those files when you make it and again before each run. After any change the result is `folder_changed`, and the check doesn't start. A new empty folder counts as a change. A file named exactly `.DS_Store` doesn't, because macOS adds one to a folder that you open. When the folder is as it was, the check runs again. A folder that holds a symbolic link, or has a `*` in its path, is refused when you make the runner.
+- **A folder of its own.** A check can read every file in its folder. Outside it, a check can read only the two harness files that start it. The runner fingerprints those files when you make it and again before each run. After any change the result is `folder_changed`, and the check doesn't start. A new empty folder counts as a change. A file named exactly `.DS_Store` doesn't, because macOS adds one to a folder that you open. When the folder is as it was, the check runs again. A folder that holds a symbolic link, or has a `*` in its path, is refused when you make the runner.
 - **Languages.** Write a check in JavaScript, or in TypeScript whose types Node can strip. Node strips none inside `node_modules`, so ship JavaScript there.
 
 **The wall stops accidents and not hostile code, so run only checks you trust.** It consists of Node's `--permission` flags and a guard that loads before the check. A check has no network, no database modules, no other programs and no way to signal your app. These ways stay open:
@@ -708,6 +710,14 @@ The runner only reports what the check says. No permission rule reads the result
 **A check ends soon after your app does**, however the app ends. A second small process watches for that beside each check. It gets the check's process id and none of its data, and it adds about 5 milliseconds to a run.
 
 **Node 22.19 or later is required.** Some runtimes ignore the flags without an error, as Bun does. `createCheckRunner()` therefore starts a self-test first. The self-test tries to load the network module, to open a file outside the folder and to call `process.kill`, and it opens no connection. If any attempt works, `createCheckRunner()` throws a `PermissionConfigError`. An app that is bundled into one file must keep the harness outside the bundle, because the processes load three of its files by path. The wall is tested on macOS and Linux, and Windows is untested.
+
+**In an Electron app, make the runner in the main process.** The app then starts itself as plain Node for each check, and the wall is the same. A packaged app may keep the harness in its `app.asar` archive. Three things are needed:
+
+- **A recent Electron.** It must carry Node 22.19 or later.
+- **The `RunAsNode` fuse.** Electron has it on by default. With it off, a check would open a second copy of your app, so `createCheckRunner()` throws instead.
+- **A real folder for the check.** Keep it outside the `app.asar` archive, for example in `app.asar.unpacked`, because no process can start inside an archive.
+
+This was tested by hand with Electron 45 on macOS.
 
 ## A session belongs to a user, and every store call names both
 

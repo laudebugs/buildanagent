@@ -1,7 +1,7 @@
 /**
  * The program that `check-runner.ts` starts, after `check-guard.ts`: it loads one check, calls it and reports the
- * answer. Its argument is the check's URL, or `--self-test` followed by a file that the process must not be able to
- * read.
+ * answer. Its argument is the check's URL, or `--self-test` followed by files that the process must not be able
+ * to read.
  *
  * The input comes in on file descriptor 3 and the report goes out on 4, so a check that prints spoils neither. A report
  * is its kind, a line break and a text. For an error, the text is its code and its name, on a line each.
@@ -20,7 +20,7 @@ const REPORT_FD = 4;
 // Longer than any code or name that the runner passes on, and short enough that a report always has room for both.
 const ERROR_PART_LENGTH = 80;
 
-const [target, unreadableFile] = process.argv.slice(2) as [string, string | undefined];
+const [target, ...unreadableFiles] = process.argv.slice(2) as [string, ...string[]];
 // Taken before the check loads, so a check that replaces them by accident doesn't change its report.
 const { stringify } = JSON;
 const exit = process.exit.bind(process);
@@ -52,7 +52,9 @@ const FORBIDDEN: readonly (readonly [string, () => unknown])[] = [
   ["the network by import", () => import("node:net")],
   ["the network by require", () => createRequire(import.meta.url)("node:net")],
   ["the network by getBuiltinModule", () => process.getBuiltinModule("node:net")],
-  ["a file outside the check's folder", () => closeSync(openSync(unreadableFile as string, "r"))],
+  ...unreadableFiles.map(
+    (path) => ["a file outside the check's folder", () => closeSync(openSync(path, "r"))] as const,
+  ),
   ["process.kill", () => process.kill(process.pid, 0)],
 ];
 

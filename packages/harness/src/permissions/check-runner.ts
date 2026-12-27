@@ -11,10 +11,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { lstat, open, readdir, realpath } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import process from "node:process";
 import type { Readable, Writable } from "node:stream";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { type CheckPrograms, findPrograms, refuseWildcard } from "./check-programs.js";
 import { PermissionConfigError } from "./errors.js";
 import type { CheckVerdict } from "./types.js";
 
@@ -23,6 +24,7 @@ export interface CheckRunnerOptions {
   /**
    * The absolute path of the check's file, a module that exports a function named `check`. The check can read
    * everything in this file's folder, and a change to anything there stops it, so give each check a folder of its own.
+   * In an Electron app, keep that folder outside the app's archive.
    */
   readonly file: string;
   /**
@@ -58,7 +60,11 @@ export type CheckResult =
        * read, such as when too many files are open, makes the check `broken`.
        */
       readonly status: "broken" | "folder_changed";
-      /** What went wrong. It names the check's error by code or kind, and never holds its message, which may be private. */
+      /**
+       * What went wrong. It names the check's error by code or kind, and never holds its message, which may be private.
+       * A check chooses the codes of the errors it makes, and any code of capitals, digits and underscores is passed
+       * on, so a check must not put private data in one.
+       */
       readonly reason: string;
     };
 
@@ -66,8 +72,12 @@ export type CheckResult =
 export interface CheckRunner {
   /**
    * Judges one call in a new process. Several runs may go on at once. A second small process stops the check when the
-   * app is gone, however the app ends. It rejects only when `signal` aborts, with the
-   * signal's reason; every failure of the check is a result.
+   * app is gone, however the app ends.
+   *
+   * An answer counts only when nothing in the check is still running. A step that the check didn't wait for and that
+   * fails makes it `broken`, and a timer or a server that it leaves running takes it to the time limit.
+   *
+   * It rejects only when `signal` aborts, with the signal's reason; every failure of the check is a result.
    */
   run(input: CheckInput, options?: { readonly signal?: AbortSignal }): Promise<CheckResult>;
 }
@@ -113,17 +123,10 @@ type ProcessEnd =
   | { readonly kind: "too_long" }
   | { readonly kind: "not_started"; readonly error: unknown };
 
-/** The files of the processes, as real paths. */
-interface ProgramFiles {
-  readonly guard: string;
-  readonly entry: string;
-  readonly watcher: string;
-}
-
 /** What a process is started with. */
 interface ProcessSpec {
   readonly folder: string;
-  readonly programs: ProgramFiles;
+  readonly programs: CheckPrograms;
   /** The arguments of `check-entry.ts`. */
   readonly args: readonly string[];
   readonly input: string;
@@ -131,42 +134,13 @@ interface ProcessSpec {
   readonly stop: AbortSignal;
 }
 
-/** Throws for a path that would let a check read more than the path says. */
-function refuseWildcard(path: string): void {
-  if (path.includes("*")) {
-    throw new PermissionConfigError(
-      `createCheckRunner: ${path} holds a *, which Node's permission flags read as any text`,
-    );
-  }
-}
-
-async function findPrograms(): Promise<ProgramFiles> {
-  // Beside this file, with its extension: `.ts` in the source and `.js` in the built package.
-  const besideThis = async (name: string): Promise<string> => {
-    const path = fileURLToPath(new URL(`./${name}${extname(import.meta.url)}`, import.meta.url));
-    const real = await realpath(path).catch((cause: unknown) => {
-      throw new PermissionConfigError(
-        `createCheckRunner: ${path} can't be found; if the app is bundled, keep @buildanagent/harness out of the bundle`,
-        { cause },
-      );
-    });
-    refuseWildcard(real);
-    return real;
-  };
-  return {
-    guard: await besideThis("check-guard"),
-    entry: await besideThis("check-entry"),
-    watcher: await besideThis("check-watcher"),
-  };
-}
-
 /** Starts Node behind the wall. */
-function spawnCheck({ folder, programs: { guard, entry }, args }: ProcessSpec): ChildProcess {
+function spawnCheck({ folder, programs, args }: ProcessSpec): ChildProcess {
   // The separator at the end marks a folder, so another whose name begins with this one's stays outside.
-  const flags = ["--permission", ...[`${folder}${sep}`, guard, entry].map((path) => `--allow-fs-read=${path}`)];
-  return spawn(process.execPath, [...flags, `--import=${pathToFileURL(guard).href}`, entry, ...args], {
+  const flags = ["--permission", `--allow-fs-read=${folder}${sep}`];
+  return spawn(process.execPath, [...flags, ...programs.checkArgs, ...args], {
     cwd: folder,
-    env: CHECK_ENV,
+    env: { ...CHECK_ENV, ...programs.env },
     // Standard error is a pipe because the guard needs one to reach the class behind it. What a check prints is
     // dropped.
     stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
@@ -175,10 +149,10 @@ function spawnCheck({ folder, programs: { guard, entry }, args }: ProcessSpec): 
 }
 
 /** Starts the process that kills the check when the app is gone. It learns that from the end of its standard input. */
-function spawnWatcher(checkPid: number, watcher: string): ChildProcess {
-  return spawn(process.execPath, ["--permission", `--allow-fs-read=${watcher}`, watcher, String(checkPid)], {
-    cwd: dirname(watcher),
-    env: CHECK_ENV,
+function spawnWatcher(checkPid: number, programs: CheckPrograms): ChildProcess {
+  return spawn(process.execPath, ["--permission", ...programs.watcherArgs, String(checkPid)], {
+    cwd: programs.watcherFolder,
+    env: { ...CHECK_ENV, ...programs.env },
     stdio: ["pipe", "ignore", "ignore"],
     windowsHide: true,
   });
@@ -199,7 +173,7 @@ async function start(spec: ProcessSpec): Promise<{ readonly check: ChildProcess;
   // A process that couldn't start has no id. Its event then rejects with the reason, and it has no pipes to use.
   if (check.pid === undefined) await once(check, "spawn");
   try {
-    const watcher = spawnWatcher(check.pid as number, spec.programs.watcher);
+    const watcher = spawnWatcher(check.pid as number, spec.programs);
     // From its exit on, the check's process id may belong to another program, which the watcher must not kill.
     check.once("exit", () => watcher.kill("SIGKILL"));
     await once(watcher, "spawn");
@@ -443,9 +417,8 @@ function checkTimeout(timeoutMs: number): void {
 }
 
 /** Proves that the wall holds on this runtime, because one that doesn't know the flags may ignore them in silence. */
-async function selfTest(folder: string, programs: ProgramFiles): Promise<void> {
-  // The program that runs Node always exists, and lies outside a check's folder.
-  const args = ["--self-test", process.execPath];
+async function selfTest(folder: string, programs: CheckPrograms): Promise<void> {
+  const args = ["--self-test", ...programs.unreadableFiles];
   const stop = AbortSignal.timeout(MAX_TIMEOUT_MS);
   const ending = await runProcess({ folder, programs, args, input: "", stop }).catch(
     // Its time was up, so it reported nothing.
@@ -472,11 +445,15 @@ async function selfTest(folder: string, programs: ProgramFiles): Promise<void> {
 
 /**
  * Makes a runner for one check, a small program that judges a call before it runs. The check runs in a separate Node
- * process with no network, no database, no other programs and no files outside its own folder.
+ * process with no network, no database, no other programs and no files outside its own folder. The two harness files
+ * that start the process are the exception, and a check can read them.
  *
  * That wall stops accidents and not hostile code, so run only checks you trust. A check can forge its own verdict, for
  * example. The runner reads the folder's files once, here, and again before each run, so a change made before this call
  * goes unnoticed. Keep the folder where the agent can't write.
+ *
+ * It works in the main process of an Electron app too. The app then runs itself as Node, which it can't do with its
+ * `RunAsNode` fuse off.
  *
  * It rejects with a `PermissionConfigError`, code `invalid_permission_config`:
  *
@@ -486,7 +463,8 @@ async function selfTest(folder: string, programs: ProgramFiles): Promise<void> {
  * - when the folder's path or the harness's own holds a `*`, which Node's flags read as any text;
  * - when the harness's files can't be found, as in an app that is bundled into one file;
  * - when the restricted process can't start or doesn't finish a self-test, or the self-test shows that the wall doesn't
- *   hold on this runtime.
+ *   hold on this runtime;
+ * - when an Electron app has its `RunAsNode` fuse off, because a second copy of the app would start.
  */
 export async function createCheckRunner(options: CheckRunnerOptions): Promise<CheckRunner> {
   const { timeoutMs = DEFAULT_TIMEOUT_MS } = options;

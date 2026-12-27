@@ -97,6 +97,7 @@ const attempts = [
   ["imported kill", () => importedKill(process.pid, 0)],
   ["require process", () => require("node:process").kill(process.pid, 0)],
   ["process._kill", () => process._kill(process.pid, 0)],
+  ["process._linkedBinding", () => process._linkedBinding("electron_common_shell")],
   ["process._debugProcess", () => process._debugProcess(NO_SUCH_PID)],
   ["os.setPriority", () => os.setPriority(os.getPriority())],
   ["a heap snapshot near the limit", () => v8.setHeapSnapshotNearHeapLimit(1)],

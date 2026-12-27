@@ -157,7 +157,11 @@ describe("the wall", () => {
     assert.equal(Object.keys(plain).length, guarded.length);
     const stopped = Object.entries(plain).filter(([, outcome]) => outcome !== "done");
     // No process has the number that this attempt uses. Without the wall it gets as far as looking for one.
-    assert.deepEqual(stopped, [["process._debugProcess", "ESRCH"]]);
+    assert.deepEqual(stopped, [
+      // Only Electron has the inner module that this attempt asks for.
+      ["process._linkedBinding", "ERR_INVALID_MODULE"],
+      ["process._debugProcess", "ESRCH"],
+    ]);
   });
 
   // These programs start Node without one half of the wall, as a runtime that ignores the flags or the guard would.
@@ -417,7 +421,7 @@ describe("a check file that can't be used", () => {
     const installed = folderWith("inst*lled", {});
     const source = join(HARNESS, "src");
     cpSync(join(source, "errors.ts"), join(installed, "errors.ts"));
-    for (const name of ["errors", "check-runner", "check-guard", "check-entry", "check-watcher"]) {
+    for (const name of ["errors", "check-programs", "check-runner", "check-guard", "check-entry", "check-watcher"]) {
       cpSync(join(source, "permissions", `${name}.ts`), join(installed, "permissions", `${name}.ts`));
     }
     const copy = await import(pathToFileURL(join(installed, "permissions", "check-runner.ts")).href);

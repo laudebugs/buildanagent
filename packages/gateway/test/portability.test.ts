@@ -47,6 +47,7 @@ const nodeOnlyFiles = new Set([
   // The check runner starts Node processes, and the other three files run inside them, so they are Node-only too. The
   // runner has the same entry as the lease store.
   "permissions/check-runner.ts",
+  "permissions/check-programs.ts",
   "permissions/check-guard.ts",
   "permissions/check-entry.ts",
   "permissions/check-watcher.ts",
