@@ -100,9 +100,14 @@ Read `outcome` to learn whether a tool's action was done. `applied` means done, 
 
 The harness fills the field in and never reads it from text, so a web page can't set it. The value is the kind of the write outcome the tool returned. A call that started and got no result from its tool gets `unknown` when the tool declares a write or the registry no longer has it. That happens when the tool threw or a crash cut the call off. A client's write also gets `unknown` when the client, once it was sent `tool/call`, closed, answered with an error, or sent something that isn't a tool result. A sandbox escalation's rerun follows the same rule, for the tool its command ran for.
 
-A tool can report `applied` and also ask the person a question. The outcome then stands in the question's `approval_requested` entry, so it stays on record if nobody answers. After the answer, or after a crash that the next turn repairs, the call's `tool_result` holds it too. A question that can't be signed is never asked, and the outcome goes on the error result.
+A tool can report `applied` and also ask the person a question. The outcome then stands in the question's `approval_requested` entry, so it stays on record if nobody answers. After the answer, or after a crash that the next turn repairs, the call's `tool_result` holds it too, unless the call ran again. A question that can't be signed is never asked, and the outcome goes on the error result.
 
-A denied call has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it. One case is an exception. When a crash comes before the result of a model's call is written, the repair can't tell whether the call started. A write then gets `unknown`, even if the log holds its denial.
+A call runs again when its question can no longer be checked, for example because the signing key is gone, and a person then allows it anew. The `tool_result` holds the outcome of the last run, with one exception. If an earlier run reported `applied` and the last one reports `not_applied` or `compensated`, the `tool_result` says `unknown`. The shop may have refused the second order as a duplicate of the first, for example. The earlier `applied` stays in the `approval_requested` entry.
+
+A call that is denied before it ever ran has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it. Two cases differ:
+
+- **The call had run and asked a question.** If the harness has to ask for it again and a person denies that, the call keeps the outcome of its last run, such as `applied`.
+- **A crash came before the result of a model's call was written.** The repair can't tell whether the call started, so a write gets `unknown`, even if the log holds its denial.
 
 ### `code_call`
 

@@ -31,14 +31,18 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 - The logged `tool_result` has an optional outcome: done, not done or unknown.
 - No outcome means "can't tell".
 - The log holds the five existing kinds: `applied`, `not_applied`, `compensated`, `partial` and `unknown`. Readers treat `compensated` as not done and `partial` as unknown.
-- On 2026-12-27 the owner added five rules:
+- On 2026-12-27 the owner added these rules:
   - A client's write whose connection drops after the call was sent records `unknown`, and the model's text stays the same.
   - A sandbox escalation's rerun follows the same rule as every other call.
   - When a tool returns an outcome and also asks a question, the log keeps the outcome.
     - The log entry that records the question holds it, next to the question, while the call waits.
+    - After a crash that follows the question, the log keeps `applied`.
+    - When the call runs again after its question, the last run's outcome counts, with one exception. If an earlier run reported `applied` and a later one reports `not_applied` or `compensated`, the result says `unknown`. The earlier `applied` stays next to the question.
   - A client that answers a write with an error, or with something that isn't a tool result, leaves `unknown`.
   - A refused call whose result a crash lost keeps `unknown`, and the docs say so.
-- The log keeps `formatVersion` 1, because a release that adds an optional field leaves the version alone. `packages/harness/docs/session-format.md` holds that rule.
+  - Clients that report an outcome of their own are a todo of their own (`Z7c5`).
+
+**What the format's own rule settles:** the log keeps `formatVersion` 1, because a release that adds an optional field leaves the version alone. `packages/harness/docs/session-format.md` holds that rule.
 
 ## Scope
 
@@ -52,6 +56,7 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 - Comparing a reply with the log (`Z7c2`).
 - Changing what the model reads.
+- A way for a client to report an outcome (`Z7c5`).
 
 ## Target files
 
@@ -81,12 +86,15 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 | A write that never started, for example with invalid input | No outcome |
 | A read-only tool throws | No outcome |
 | The process dies during a write | The repaired entry says unknown |
-| A denied call | No outcome; the log holds the denial in `permission_decision`, or in `approval_resolved` when a person denied it |
+| A call denied before it ever ran | No outcome; the log holds the denial in `permission_decision`, or in `approval_resolved` when a person denied it |
 | A crash before the result of a model's denied write is written | The repaired entry says unknown |
 | A client that was sent a write closes, answers with an error or sends no tool result | The outcome is unknown |
 | A tool returns an outcome and also asks a question | The question's entry holds it, and the result after the answer |
 | The question can't be signed | The error result holds the outcome |
-| A crash comes between the answer and the result | The outcome stays |
+| A crash comes after the question, or between the answer and the result | The outcome stays |
+| A call reported `applied` and asked, was asked for again and was then denied | The result keeps `applied` |
+| A call runs again after its question | The last run's outcome |
+| The last of two or three runs reports `not_applied` or `compensated`, and an earlier one `applied` | The result says unknown; `applied` stays next to the question |
 | A sandbox escalation's rerun of a write throws, or a crash cuts it off | The outcome is unknown |
 | A log written before this change | It still loads |
 | The result is purged | The outcome stays, because it holds no content |
@@ -127,7 +135,7 @@ Names that neither a question nor a source above covers are proposals.
 
 A program can now read from the log whether a tool's action was done, because the logged `tool_result` has an optional `outcome`.
 
-**Owner decision, 2026-12-26:** the log holds the five existing kinds and none of their text. Readers treat `compensated` as not done and `partial` as unknown. The log keeps `formatVersion` 1.
+**Owner decision, 2026-12-26:** the log holds the five existing kinds and none of their text. Readers treat `compensated` as not done and `partial` as unknown.
 
 **What was built:**
 
@@ -138,18 +146,20 @@ A program can now read from the log whether a tool's action was done, because th
 - A client's write says `unknown` when the client was sent `tool/call` and then closed, answered with an error or sent no tool result. The dispatcher marks the error result in a `WeakSet`, so neither the model's text nor a public type changed. A call that found no client to ask has no outcome.
 - A sandbox escalation's rerun says `unknown` when it threw or a crash cut it off, if its command ran for a write or for a tool the registry no longer has. A rerun that ended has no outcome, because a command returns only text.
 
-- `approval_requested` has the same optional `outcome`, for a tool that returned one and also asked a question. The runner notes the outcome where the tool runs, writes it with the question, and reads it back from the log when the question is answered. The next turn's repair reads it too. If the question can't be signed, the error result holds the outcome. The signed request and the SDK did not change.
-- A call may run again after its question, when the request no longer verifies and a person allows it anew. Its latest run then decides the outcome.
+- `approval_requested` has the same optional `outcome`, for a tool that returned one and also asked a question. The runner notes the outcome where the tool runs, writes it with the question, and reads it back from the log when the question is answered. The next turn's repair after a crash reads it too. If the question can't be signed, the error result holds the outcome. The signed request and the SDK did not change.
+- A call may run again after its question, when the request no longer verifies and a person allows it anew. Its last run then decides the outcome, except that `not_applied` or `compensated` after an earlier `applied` gives `unknown`. The resume reads from the log's questions whether an earlier run applied.
 - A client's answer with a content block of the wrong kind now gives an error result. Before, it ended the turn, although the README said otherwise.
 
 **What the entry leaves out:**
 
 - A client that runs a tool can't report an outcome, because `tool/call`'s result has no field for one. A call that succeeded on a client therefore has none.
-- Only `applied` ever stands next to a question. The SDK asks a tool's question only when the result is no error, and every other kind makes it one.
+- Without a hook, only `applied` ever stands next to a question. The SDK asks a tool's question only when the result is no error, and every other kind makes it one. An `afterToolCall` hook that clears `isError` is the exception: the question is then asked, and the other kind stands next to it.
 - An MCP tool that throws records `unknown` even when the harness refused it before it reached the server, because every MCP tool declares a write.
-- A denied call has no outcome, with one exception. When a crash comes before the result of a model's call is written, the repair can't tell whether the call started, so a write gets `unknown` even if the log holds its denial.
+- A denied call has no outcome, with two exceptions:
+  - A call that had run and asked a question keeps the outcome of its last run, such as `applied`, when it is asked for again and denied.
+  - When a crash comes before the result of a model's call is written, the repair can't tell whether the call started. A write then gets `unknown`, even if the log holds its denial.
 
-**Tests:** 45 cases in `packages/harness/test/session/outcomes.test.ts`, 6 in `test/sandbox/escalation.test.ts` and 3 in `test/server/requests.test.ts`. Taking out any one of 26 safeguards in the runner, the dispatcher, the repair and the escalation makes at least one test fail.
+**Tests:** 55 cases in `packages/harness/test/session/outcomes.test.ts`, 6 in `test/sandbox/escalation.test.ts` and 3 in `test/server/requests.test.ts`. Taking out any one of 26 safeguards in the runner, the dispatcher, the repair and the escalation makes at least one test fail. So does taking out any one of 11 in the code that weighs a call's runs.
 
 ## Definition of done
 
@@ -158,5 +168,5 @@ A program can now read from the log whether a tool's action was done, because th
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [x] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7c1`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
