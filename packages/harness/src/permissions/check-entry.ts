@@ -6,6 +6,9 @@
  * The input comes in on file descriptor 3 and the report goes out on 4, so a check that prints spoils neither. A report
  * is its kind, a line break and a text. For an error, the text is its code and its name, on a line each.
  *
+ * An answer is reported only once nothing in the process is still running, so a step that the check forgot to wait for
+ * can still fail. The process then ends by itself, and the runner trusts the answer only if it ended without an error.
+ *
  * Node runs this file as it is, so it uses nothing but Node's modules, and only TypeScript that Node can strip.
  */
 import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,17 +24,25 @@ const [target, unreadableFile] = process.argv.slice(2) as [string, string | unde
 // Taken before the check loads, so a check that replaces them by accident doesn't change its report.
 const { stringify } = JSON;
 const exit = process.exit.bind(process);
-const runNextTurn = setImmediate;
+const onceIdle = process.once.bind(process, "beforeExit");
 
-function report(kind: string, text: string): never {
+let isReported = false;
+
+function report(kind: string, text: string): void {
+  isReported = true;
   writeFileSync(REPORT_FD, `${kind}\n${text}`);
   closeSync(REPORT_FD);
+}
+
+/** Reports and ends the process, whatever is still running. */
+function reportAndExit(kind: string, text: string): never {
+  report(kind, text);
   return exit(0);
 }
 
 function reportError(kind: string, error: unknown): never {
   const { code, name } = (error ?? {}) as { readonly code?: unknown; readonly name?: unknown };
-  return report(kind, `${code}`.slice(0, ERROR_PART_LENGTH) + `\n${name}`.slice(0, ERROR_PART_LENGTH));
+  return reportAndExit(kind, `${code}`.slice(0, ERROR_PART_LENGTH) + `\n${name}`.slice(0, ERROR_PART_LENGTH));
 }
 
 const isRefused = (error: unknown): boolean => (error as { readonly code?: unknown })?.code === "ERR_ACCESS_DENIED";
@@ -59,7 +70,12 @@ async function reachable(): Promise<readonly string[]> {
   return found;
 }
 
-async function runCheck(url: string): Promise<never> {
+async function runCheck(url: string): Promise<void> {
+  // Reports the failure of a step that nobody waited for. After the answer it is too late to report, and the error
+  // that Node ends with tells the runner.
+  process.on("uncaughtExceptionMonitor", (error) => {
+    if (!isReported) reportError("threw", error);
+  });
   const input: unknown = JSON.parse(readFileSync(INPUT_FD, "utf8"));
   let loaded: { readonly check?: unknown };
   try {
@@ -68,17 +84,14 @@ async function runCheck(url: string): Promise<never> {
     return reportError("load_failed", error);
   }
   const { check } = loaded;
-  if (typeof check !== "function") return report("no_check", "");
-  let answer: string | undefined;
+  if (typeof check !== "function") return reportAndExit("no_check", "");
   try {
-    answer = stringify(await check(input));
-    // An error in work that the check didn't wait for ends the process in this turn, before it reports the answer.
-    await new Promise((resolve) => runNextTurn(resolve));
+    const answer = stringify(await check(input)) ?? "null";
+    onceIdle(() => report("answer", answer));
   } catch (error) {
     return reportError("threw", error);
   }
-  return report("answer", answer ?? "null");
 }
 
-if (target === "--self-test") report("self_test", (await reachable()).join(", "));
+if (target === "--self-test") reportAndExit("self_test", (await reachable()).join(", "));
 else await runCheck(target);

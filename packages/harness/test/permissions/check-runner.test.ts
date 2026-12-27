@@ -13,6 +13,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
@@ -269,11 +270,35 @@ describe("a check that misbehaves", () => {
     assert.deepEqual(await run("throwsAnOddKind"), broken("The check threw an error."));
   });
 
-  test("a timer that a check leaves behind doesn't hold up its answer", async () => {
-    assert.deepEqual(await run("leavesATimer"), fine);
+  test("an answer counts once every step of the check has ended", async () => {
+    assert.deepEqual(await run("finishesLater"), fine);
+    assert.deepEqual(await run("changesItsAnswerLater"), fine);
   });
 
-  test.each(["rejectsUnwatched", "throwsInNextTick", "exits", "closesItsChannel", "rejectsLater", "neverSettles"])(
+  test.each([
+    ["rejectsUnwatched", "."],
+    ["throwsInNextTick", "."],
+    ["rejectsLater", "."],
+    ["failsMuchLater", " (ERR_LATE)."],
+    ["failsAfterReading", " (TypeError)."],
+    ["swallowsItsLateError", " (ERR_LATE)."],
+  ])("a check is broken when a step that it didn't wait for fails: %s", async (tool, suffix) => {
+    assert.deepEqual(await run(tool), broken(`The check threw an error${suffix}`));
+  });
+
+  test("a second answer makes the check broken", async () => {
+    assert.deepEqual(await run("answersTwice"), broken("The check failed after its answer."));
+    assert.deepEqual(await run("writesAnAnswerItself"), broken("The check ended without an answer."));
+  });
+
+  test.each(["setsAnExitCode", "killsItselfAfterItsAnswer", "failsAfterItsAnswer"])(
+    "a check is broken when its process fails after the answer: %s",
+    async (tool) => {
+      assert.deepEqual(await run(tool), broken("The check failed after its answer."));
+    },
+  );
+
+  test.each(["exits", "exitsBeforeItsStepEnds", "closesItsChannel", "neverSettles"])(
     "a check that ends without an answer is broken: %s",
     async (tool) => {
       assert.deepEqual(await run(tool), broken("The check ended without an answer."));
@@ -284,12 +309,9 @@ describe("a check that misbehaves", () => {
     const hasty = await createCheckRunner({ file: checkFile("misbehaves"), timeoutMs: 1000 });
     const runOf = (tool: string) => hasty.run({ call: { tool, input: {} }, evidence: null });
     const tooSlow = { status: "verdict", verdict: "CANNOT_ASSESS", reason: "The check didn't finish within 1000 ms." };
-    assert.deepEqual(await Promise.all([runOf("loops"), runOf("waits")]), [tooSlow, tooSlow]);
-    assert.equal(processesLeft(), "");
-  });
-
-  test("a check that hangs after its answer still counts", async () => {
-    assert.deepEqual(await run("hangsOnExit"), fine);
+    // The last three have answered, and something in them is still running.
+    const tools = ["loops", "waits", "leavesATimer", "leavesAServer", "hangsOnExit"];
+    assert.deepEqual(await Promise.all(tools.map(runOf)), Array(tools.length).fill(tooSlow));
     assert.equal(processesLeft(), "");
   });
 
@@ -497,6 +519,20 @@ test("a folder that changed after the runner was made is reported, and its check
   assert.deepEqual(await run(), changed);
   rmSync(added);
   assert.equal((await run()).status, "verdict", "the folder is as it was, so the check runs again");
+
+  // A folder that can't be read may be unchanged, so the check is broken and not changed.
+  for (const unreadable of [data, folder]) {
+    const mode = statSync(unreadable).mode;
+    chmodSync(unreadable, 0);
+    try {
+      assert.deepEqual(await run(), {
+        status: "broken",
+        reason: "The check's folder couldn't be read (EACCES).",
+      });
+    } finally {
+      chmodSync(unreadable, mode);
+    }
+  }
   rmSync(folder, { recursive: true });
   assert.deepEqual(await run(), changed);
 });

@@ -93,8 +93,8 @@ const ERROR_KINDS: ReadonlySet<string> = new Set([
   "TypeError",
   "URIError",
 ]);
-// The computer is out of something, which says nothing about whether the folder changed.
-const UNREADABLE_CODES: ReadonlySet<unknown> = new Set(["EIO", "EMFILE", "ENFILE", "ENOMEM"]);
+// Something in the folder is gone or has become something else. Any other error says nothing about a change.
+const CHANGED_CODES: ReadonlySet<unknown> = new Set(["EISDIR", "ELOOP", "ENOENT", "ENOTDIR"]);
 // Finder adds this file to a folder that someone only looks at.
 const FINDER_FILE = ".DS_Store";
 const READ_BYTES = 1024 * 1024;
@@ -108,7 +108,8 @@ const broken = (reason: string): CheckResult => ({ status: "broken", reason });
 
 /** How one process ended. */
 type ProcessEnd =
-  | { readonly kind: "report"; readonly report: Buffer }
+  /** The process ended by itself. `hasFailed` says that it ended with an error or by a signal. */
+  | { readonly kind: "report"; readonly report: Buffer; readonly hasFailed: boolean }
   | { readonly kind: "too_long" }
   | { readonly kind: "not_started"; readonly error: unknown };
 
@@ -199,6 +200,8 @@ async function start(spec: ProcessSpec): Promise<{ readonly check: ChildProcess;
   if (check.pid === undefined) await once(check, "spawn");
   try {
     const watcher = spawnWatcher(check.pid as number, spec.programs.watcher);
+    // From its exit on, the check's process id may belong to another program, which the watcher must not kill.
+    check.once("exit", () => watcher.kill("SIGKILL"));
     await once(watcher, "spawn");
     return { check, watcher };
   } catch (error) {
@@ -207,34 +210,18 @@ async function start(spec: ProcessSpec): Promise<{ readonly check: ChildProcess;
   }
 }
 
-/** Collects the report until it ends, or until it is longer than any valid one, and calls `done` once. */
-function readReport(stream: Readable, done: (ending: ProcessEnd) => void): void {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  const onEnd = () => done({ kind: "report", report: Buffer.concat(chunks) });
-  stream.on("end", onEnd);
-  stream.on("data", (chunk: Buffer) => {
-    size += chunk.length;
-    if (size <= MAX_REPORT_BYTES) {
-      chunks.push(chunk);
-      return;
-    }
-    stream.off("end", onEnd);
-    stream.removeAllListeners("data").resume();
-    done({ kind: "too_long" });
-  });
-}
-
 /** Gives a started check its input, and resolves with its report once it is gone. It rejects when `stop` aborts. */
 function finish(check: ChildProcess, { input, stop }: ProcessSpec): Promise<ProcessEnd> {
   const [, , stderr, inputPipe, reportPipe] = check.stdio as unknown as [null, null, Readable, Writable, Readable];
   return new Promise((resolve, reject) => {
-    let reached: ProcessEnd = { kind: "report", report: Buffer.alloc(0) };
+    const chunks: Buffer[] = [];
+    let size = 0;
     const kill = () => check.kill("SIGKILL");
-    check.once("close", () => {
+    check.once("close", (exitCode) => {
       stop.removeEventListener("abort", kill);
       if (stop.aborted) reject(stop.reason);
-      else resolve(reached);
+      else if (size > MAX_REPORT_BYTES) resolve({ kind: "too_long" });
+      else resolve({ kind: "report", report: Buffer.concat(chunks), hasFailed: exitCode !== 0 });
     });
     stop.addEventListener("abort", kill, { once: true });
     // A signal that aborted while the process was starting fires no event here.
@@ -243,9 +230,10 @@ function finish(check: ChildProcess, { input, stop }: ProcessSpec): Promise<Proc
     // The process can end before it has read its input. The missing report then says so.
     inputPipe.on("error", () => {});
     inputPipe.end(input);
-    readReport(reportPipe, (ending) => {
-      reached = ending;
-      kill();
+    reportPipe.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= MAX_REPORT_BYTES) chunks.push(chunk);
+      else kill();
     });
   });
 }
@@ -314,10 +302,11 @@ function reportedErrorSuffix(text: string): string {
   return codeSuffix(code) || (ERROR_KINDS.has(name) ? ` (${name})` : "");
 }
 
-function resultOfReport(report: Buffer, inputJson: string): CheckResult {
+function resultOfReport(report: Buffer, hasFailed: boolean, inputJson: string): CheckResult {
   const { kind, text } = parseReport(report);
   switch (kind) {
     case "answer":
+      if (hasFailed) return broken("The check failed after its answer.");
       try {
         return resultOfAnswer(text, inputJson);
       } catch {
@@ -428,8 +417,8 @@ async function folderProblem(folder: string, expected: string, stop: AbortSignal
     return current === expected ? undefined : changed;
   } catch (error) {
     stop.throwIfAborted();
-    const isUnreadable = UNREADABLE_CODES.has(codeOf(error));
-    return isUnreadable ? broken(`The check's folder couldn't be read${codeSuffix(codeOf(error))}.`) : changed;
+    const isChange = error instanceof PermissionConfigError || CHANGED_CODES.has(codeOf(error));
+    return isChange ? changed : broken(`The check's folder couldn't be read${codeSuffix(codeOf(error))}.`);
   }
 }
 
@@ -460,7 +449,7 @@ async function selfTest(folder: string, programs: ProgramFiles): Promise<void> {
   const stop = AbortSignal.timeout(MAX_TIMEOUT_MS);
   const ending = await runProcess({ folder, programs, args, input: "", stop }).catch(
     // Its time was up, so it reported nothing.
-    (): ProcessEnd => ({ kind: "report", report: Buffer.alloc(0) }),
+    (): ProcessEnd => ({ kind: "report", report: Buffer.alloc(0), hasFailed: true }),
   );
   if (ending.kind === "not_started") {
     throw new PermissionConfigError(
@@ -514,7 +503,7 @@ export async function createCheckRunner(options: CheckRunnerOptions): Promise<Ch
     const ending = await runProcess({ folder, programs, args, input: inputJson, stop });
     switch (ending.kind) {
       case "report":
-        return resultOfReport(ending.report, inputJson);
+        return resultOfReport(ending.report, ending.hasFailed, inputJson);
       case "too_long":
         return broken("The check's answer is over 64 KiB.");
       case "not_started":
