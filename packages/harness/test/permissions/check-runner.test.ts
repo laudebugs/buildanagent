@@ -32,6 +32,7 @@ import {
 } from "@buildanagent/harness/permissions/node";
 import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
 import { HarnessError } from "../../src/errors.js";
+import { attemptsThatDidNot, setUpEscapes } from "./escapes.js";
 
 // Each test starts several processes, which takes long on a busy computer.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -126,42 +127,21 @@ describe("the three verdicts", () => {
 
 describe("the wall", () => {
   test("each way out is refused in a check, and works in a plain Node process", async () => {
-    const folder = join(scratch, "escapes");
-    cpSync(join(CHECKS, "escapes"), folder, { recursive: true });
-    // The folder's name begins with the check's own, which a comparison of plain prefixes would let through.
-    const outside = folderWith("escapes-other", { "secret.txt": "secret", "module.mjs": "" });
-    const evidence = {
-      outsideFile: join(outside, "secret.txt"),
-      outsideModule: pathToFileURL(join(outside, "module.mjs")).href,
-      insideFile: join(folder, "written.txt"),
-      socketPath: join(outside, "s"),
-    };
-
-    const runner = await createCheckRunner({ file: join(folder, "check.mjs"), timeoutMs: PATIENT_MS });
+    const { file, evidence, unguardedArgs } = setUpEscapes(scratch);
+    const runner = await createCheckRunner({ file, timeoutMs: PATIENT_MS });
     const result = await runner.run({ call: { tool: "t", input: {} }, evidence });
     assert.equal(result.status, "verdict", result.reason);
-    const guarded = Object.entries(JSON.parse(result.reason) as Record<string, string>);
-    assert.deepEqual(
-      guarded.filter(([, outcome]) => outcome !== "ERR_ACCESS_DENIED"),
-      [],
-    );
+    assert.deepEqual(attemptsThatDidNot("ERR_ACCESS_DENIED", result.reason), []);
 
-    const args = [
-      "--no-warnings",
-      "--experimental-eventsource",
-      join(folder, "unguarded.mjs"),
-      JSON.stringify(evidence),
-    ];
-    const plain = JSON.parse(
-      execFileSync(NODE, args, { encoding: "utf8", env: {}, stdio: ["ignore", "pipe", "pipe"] }),
-    );
-    assert.equal(Object.keys(plain).length, guarded.length);
-    const stopped = Object.entries(plain).filter(([, outcome]) => outcome !== "done");
+    const plain = execFileSync(NODE, unguardedArgs, { encoding: "utf8", env: {}, stdio: ["ignore", "pipe", "pipe"] });
+    assert.deepEqual(Object.keys(JSON.parse(plain)), Object.keys(JSON.parse(result.reason)));
     // No process has the number that this attempt uses. Without the wall it gets as far as looking for one.
-    assert.deepEqual(stopped, [
+    assert.deepEqual(attemptsThatDidNot("done", plain), [
       // Only Electron has the inner module that this attempt asks for.
       ["process._linkedBinding", "ERR_INVALID_MODULE"],
       ["process._debugProcess", "ESRCH"],
+      // Only Electron reads archives.
+      ["read a file in an app's archive", "ENOTDIR"],
     ]);
   });
 
