@@ -9,7 +9,7 @@ import type {
   ServerRequest,
   ServerResultMap,
 } from "@buildanagent/protocol";
-import type { AgentEvent, SignedPendingRequest } from "@buildanagent/sdk";
+import type { AgentEvent, Resolution, SignedPendingRequest } from "@buildanagent/sdk";
 import { FIXTURES as ENTRIES } from "./fixtures.js";
 
 export const PENDING = {
@@ -26,6 +26,26 @@ export const PENDING = {
   signature: "c2lnbmF0dXJl",
   createdAt: "2026-11-22T03:00:00.000Z",
 } satisfies SignedPendingRequest;
+
+const HANDOFF = {
+  id: "req-4",
+  kind: "handoff",
+  callId: "call-4",
+  tool: "checkout",
+  inputHash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  handoff: {
+    site: "https://bank.example",
+    obstacle: "login",
+    partition: "auth",
+    externalUrl: "https://id.example/sign-in",
+  },
+  keyId: "k1",
+  signature: "c2lnbmF0dXJl",
+  createdAt: "2026-11-22T03:00:00.000Z",
+} satisfies SignedPendingRequest;
+
+/** The answer to `HANDOFF`. No server request asks for one yet, so no message fixture holds it. */
+export const HANDOFF_ANSWER = { requestId: HANDOFF.id, report: "finished", by: "ada" } satisfies Resolution;
 
 const CARD = {
   action: "refund",
@@ -111,7 +131,7 @@ export const RESULTS = {
   "turn/steer": { accepted: false, reason: "busy" },
   "turn/followUp": { accepted: false, reason: "locked" },
   "turn/interrupt": { interrupted: true },
-  "approval/list": { pending: [PENDING], pendingCards: { [PENDING.id]: CARD } },
+  "approval/list": { pending: [PENDING, HANDOFF], pendingCards: { [PENDING.id]: CARD } },
   "approval/unlock": { unlocked: "refund" },
   "session/checkout": { session: "s1", head: "e3" },
   "session/fork": { session: "s2", head: "e3" },

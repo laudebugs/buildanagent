@@ -91,6 +91,7 @@ test("an answer for another request, an answer of the wrong kind or a throwing h
   const answers: ApprovalHandler[] = [
     () => ({ requestId: "other", decision: "allow" }),
     (request) => ({ requestId: request.id, answer: "yes" }),
+    (request) => ({ requestId: request.id, report: "finished" }),
     () => {
       throw new Error("approver offline");
     },

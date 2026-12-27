@@ -495,11 +495,10 @@ async function settle(s: State, resume: Resume): Promise<Outcome | undefined> {
   for (const request of context.pending ?? []) s.usedIds.add(request.id);
   const found = openCalls(s.messages).map((call) => {
     const request = context.pending?.find((candidate) => candidate.callId === call.callId);
-    if (request === undefined) {
-      throw new SdkError(
-        "invalid_run_options",
-        `continueRun() found the call "${call.callId}" with no pending request`,
-      );
+    // A handoff is no approval: settling one as if it were could run the call its person took over.
+    if (request === undefined || request.kind === "handoff") {
+      const problem = request === undefined ? "with no pending request" : "waiting on a handoff, which it can't resume";
+      throw new SdkError("invalid_run_options", `continueRun() found the call "${call.callId}" ${problem}`);
     }
     // A stored context is plain JSON, so an own-property check keeps an id like `__proto__` from finding an inherited value.
     const input = Object.hasOwn(context.pendingInputs ?? {}, request.id)

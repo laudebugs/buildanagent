@@ -1718,7 +1718,8 @@
               "type": "string",
               "enum": [
                 "approval",
-                "clarification"
+                "clarification",
+                "handoff"
               ]
             },
             "callId": {
@@ -1738,6 +1739,33 @@
             },
             "cardHash": {
               "type": "string"
+            },
+            "handoff": {
+              "type": "object",
+              "properties": {
+                "site": {
+                  "type": "string"
+                },
+                "obstacle": {
+                  "type": "string"
+                },
+                "partition": {
+                  "type": "string",
+                  "enum": [
+                    "public",
+                    "auth"
+                  ]
+                },
+                "externalUrl": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "site",
+                "obstacle",
+                "partition"
+              ],
+              "additionalProperties": false
             },
             "question": {
               "type": "string"
@@ -1911,6 +1939,29 @@
               "required": [
                 "requestId",
                 "answer"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "requestId": {
+                  "type": "string"
+                },
+                "report": {
+                  "type": "string",
+                  "enum": [
+                    "finished",
+                    "cancelled"
+                  ]
+                },
+                "by": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "requestId",
+                "report"
               ],
               "additionalProperties": false
             }

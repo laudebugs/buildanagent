@@ -324,6 +324,27 @@ Call it in the `approvalCard` function that you give the SDK's `run()` or the ha
 - **What it throws.** `card_source_mismatch` names the missing warnings and gives both prices when they differ. `invalid_card` means that the source lacks a value, or holds one in another form or a blank warning, which your app may have failed to read.
 - **What a card can't hold.** A warning over 200 characters, one with a hidden character that a card refuses or an eleventh different warning can't be on any card, so the call is refused.
 
+## A handoff asks a person to take over the browser
+
+Some steps only a person can do, such as a login at a bank, a payment or a "prove you're human" page. A handoff is the signed request for such a step. Sign it with the kind `handoff`, and say in `handoff` where the person takes over:
+
+```ts
+const handoff: HandoffDetails = { site: "https://bank.example", obstacle: "login", partition: "auth" };
+const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
+const pending = await signPending({ kind: "handoff", ...call, handoff }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
+```
+
+- **`site`** is an `https` address with its scheme and no path, such as `https://bank.example`. An IP address or `localhost` may stand there too. Signing refuses plain `http`, a path, a user name and a wildcard.
+- **`obstacle`** names what is in the way, such as `login` or `captcha`: 1 to 64 lower-case letters, digits and underscores.
+- **`partition`** is the browser profile that shows the site: `public`, with no sign-ins, or `auth`, with the user's.
+- **`externalUrl`**, optional, is an `https` address to open in the person's own browser. It takes at most 2,048 characters, and no user name, password or wildcard in the host name. It may lead to another site than `site`.
+
+The signature covers all four, so nobody can point the person at another site while the request waits. Both addresses are stored in their coded form: a host name whose first letter is a Cyrillic а is stored, and must be shown, as `xn--…`. A handoff has no room for the agent's own words. Signing refuses a `question`, a `reason` and a `card`, and a stored handoff that holds any of them is `malformed`.
+
+The person answers `{ requestId, report: "finished" }` or `{ requestId, report: "cancelled" }`, with an optional `by`. `verifyResolution()` refuses anything else with `resolution_mismatch`, and refuses a report as the answer to an approval. `finished` is only what the person says, so check the site before you rely on it. A handoff never expires, and `createdAt` isn't signed, so drop the ones that wait too long.
+
+No run pauses with a handoff yet. Until the SDK can resume one, `continueRun()` refuses a context that holds one, and `signedToolApproval()` denies the call. Update every buildanagent package together: an older version shows a handoff as an ordinary approval, and allowing it could start the call again.
+
 ## A signed lease lets an owner allow some calls in advance
 
 An approval covers one call, and asking about each cheap, routine write wears an owner out. With a capability lease, an owner signs one record that names the tools, the hosts and the limits under which an agent may act without asking. A lease always has an end, and the owner can revoke it sooner. `signLease()` signs it:

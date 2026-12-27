@@ -22,16 +22,25 @@ export const ModelContent = z.discriminatedUnion("type", [TextBlock, ImageBlock]
 /** The kind of a tool's write outcome, which `tool_result` and `approval_requested` store. */
 const OutcomeKind = z.enum(["applied", "not_applied", "compensated", "partial", "unknown"]);
 
+/** Where a person takes over the browser. As elsewhere, only `verifyResolution()` checks what the text may say. */
+const HandoffDetails = z.strictObject({
+  site: z.string(),
+  obstacle: z.string(),
+  partition: z.enum(["public", "auth"]),
+  externalUrl: z.string().optional(),
+});
+
 /** The SDK's signed pending request, which `approval_requested` stores and the protocol's messages carry. */
 export const SignedPendingRequest = z.strictObject({
   id: z.string(),
-  kind: z.enum(["approval", "clarification"]),
+  kind: z.enum(["approval", "clarification", "handoff"]),
   callId: z.string(),
   tool: z.string(),
   inputHash: z.string(),
   policyVersion: z.string().optional(),
   appHash: z.string().optional(),
   cardHash: z.string().optional(),
+  handoff: HandoffDetails.optional(),
   question: z.string().optional(),
   reason: z.string().optional(),
   keyId: z.string(),
@@ -63,6 +72,11 @@ export const Resolution = z.union([
     by: z.string().optional(),
   }),
   z.strictObject({ requestId: z.string(), answer: z.string(), by: z.string().optional() }),
+  z.strictObject({
+    requestId: z.string(),
+    report: z.enum(["finished", "cancelled"]),
+    by: z.string().optional(),
+  }),
 ]);
 
 const ModelRef = z.strictObject({ api: z.string(), provider: z.string(), id: z.string() });

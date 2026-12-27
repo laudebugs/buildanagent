@@ -143,3 +143,8 @@ test("progress lines and the streamed answer escape control characters, keeping 
   const text = { type: "message_block", role: "assistant", block: { type: "text", text: "hi\r\u001b[2K" } };
   assert.equal(entryLine(text as unknown as SessionEntry), "assistant: hi\\r\\x1b[2K");
 });
+
+test("a resolved handoff shows how it ended and who said so", () => {
+  const entry = { type: "approval_resolved", resolution: { requestId: "r1", report: "cancelled", by: "ada" } };
+  assert.equal(entryLine(entry as unknown as SessionEntry), "  cancelled by ada");
+});

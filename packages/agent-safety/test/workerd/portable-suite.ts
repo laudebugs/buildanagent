@@ -12,6 +12,7 @@ import "../ed25519-signer.test.js";
 import "../effects.test.js";
 import "../examples.test.js";
 import "../gateway-token.test.js";
+import "../handoff-request.test.js";
 import "../hash.test.js";
 import "../lease.test.js";
 import "../outcome-types.test.js";
