@@ -14,7 +14,7 @@ const uint32 = (value: number): Buffer => {
 
 /**
  * Writes `folder` as an archive at `archive`. An archive is a header and then the content of every file. The header is
- * JSON, padded to a multiple of 4 bytes, behind the four numbers that Chromium's `Pickle` format puts before a text.
+ * JSON, padded to a multiple of 4 bytes, and four numbers come before it.
  */
 export function packAsar(folder: string, archive: string): void {
   const contents: Buffer[] = [];
@@ -38,6 +38,10 @@ export function packAsar(folder: string, archive: string): void {
   const json = Buffer.from(JSON.stringify(entryOf(folder)));
   const padding = Buffer.alloc((4 - (json.length % 4)) % 4);
   const paddedLength = json.length + padding.length;
-  const sizes = [4, paddedLength + 8, paddedLength + 4, json.length].map(uint32);
+  // Chromium's `Pickle` format puts the length of its content first. An archive holds two: one for the number that says
+  // how long the second is, and the second for the header.
+  const headerPickle = [paddedLength + 4, json.length];
+  const sizePickle = [4, paddedLength + 8];
+  const sizes = [...sizePickle, ...headerPickle].map(uint32);
   writeFileSync(archive, Buffer.concat([...sizes, json, padding, ...contents]));
 }

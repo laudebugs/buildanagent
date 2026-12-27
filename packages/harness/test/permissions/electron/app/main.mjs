@@ -30,7 +30,7 @@ async function runTask({ options, input }) {
 async function main() {
   await app.whenReady();
   if (process.env.CHECK_TASK === undefined) {
-    // The test started the app's program as Node, and it opened the app instead.
+    // The last test started the app's program as Node. This file tells it that the app itself opened.
     writeFileSync("second-copy.txt", "");
   } else {
     await runTask(JSON.parse(process.env.CHECK_TASK));

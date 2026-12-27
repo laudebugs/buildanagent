@@ -14,7 +14,7 @@ import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
 import { testEnv } from "../../sandbox/home.js";
-import { attemptsThatDidNot, type Escapes, setUpEscapes } from "../escapes.js";
+import { attemptsNotEndingIn, type Escapes, setUpEscapes } from "../escapes.js";
 import { appWithIdleWatcher, type ElectronApp, packagedApp, unpackedApp } from "./apps.js";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -50,7 +50,7 @@ interface AppMessage {
 const started: ChildProcess[] = [];
 afterEach(() => {
   // Ends the app of a test that failed, and does nothing to one that has ended.
-  for (const app of started.splice(0)) app.kill("SIGKILL");
+  for (const child of started.splice(0)) child.kill("SIGKILL");
 });
 
 /** A check, and what it judges. */
@@ -72,18 +72,18 @@ function startApp({ program, args }: ElectronApp, { file, tool = "t", evidence =
     options: { file, timeoutMs: PATIENT_MS },
     input: { call: { tool, input: {} }, evidence },
   };
-  const app = spawn(program, [...args, ...windowArgs()], {
+  const child = spawn(program, [...args, ...windowArgs()], {
     env: testEnv([], { CHECK_TASK: JSON.stringify(task) }),
     stdio: ["ignore", "pipe", "inherit"],
   });
-  started.push(app);
-  return app;
+  started.push(child);
+  return child;
 }
 
 /** Runs one check in an app, and gives what the app said once it has ended. */
 async function messageOf(app: ElectronApp, check: CheckRun): Promise<AppMessage> {
-  const running = startApp(app, check);
-  const [output, [exitCode]] = await Promise.all([text(running.stdout as Readable), once(running, "exit")]);
+  const child = startApp(app, check);
+  const [output, [exitCode]] = await Promise.all([text(child.stdout as Readable), once(child, "exit")]);
   assert.equal(exitCode, 0, output);
   return JSON.parse(output) as AppMessage;
 }
@@ -128,15 +128,15 @@ const isBusyFor = (seconds: number) => (processes: readonly RestrictedProcess[])
 
 /** Kills an app while its check is in an endless loop, and then does `afterwards`. */
 async function killDuringEndlessCheck(app: ElectronApp, afterwards: () => Promise<void>): Promise<void> {
-  const running = startApp(app, { file: checkFile("misbehaves"), tool: "loops" });
+  const child = startApp(app, { file: checkFile("misbehaves"), tool: "loops" });
   try {
     // A check that hasn't read its input yet ends by itself with the app. Only the loop takes this much time.
     await waitForRestricted(app, isBusyFor(2), PATIENT_MS);
-    running.kill("SIGKILL");
+    child.kill("SIGKILL");
     await afterwards();
   } finally {
     // The app goes first, so it can't start another process.
-    running.kill("SIGKILL");
+    child.kill("SIGKILL");
     for (const { pid } of restrictedProcessesOf(app)) killIfRunning(pid);
   }
 }
@@ -167,7 +167,7 @@ describe.each([
   test("each way out is refused in a check", async () => {
     const { result } = await messageOf(appOf(), escapes);
     assert.ok(result?.status === "verdict", JSON.stringify(result));
-    assert.deepEqual(attemptsThatDidNot("ERR_ACCESS_DENIED", result.reason), []);
+    assert.deepEqual(attemptsNotEndingIn("ERR_ACCESS_DENIED", result.reason), []);
   });
 
   test("an endless check ends soon after its app is killed", async () => {
@@ -191,7 +191,7 @@ const startAsNode = ({ program }: ElectronApp, args: readonly string[]) =>
   });
 
 test("each way out works in Electron without the wall", () => {
-  assert.deepEqual(attemptsThatDidNot("done", startAsNode(unpacked, escapes.unguardedArgs)), [
+  assert.deepEqual(attemptsNotEndingIn("done", startAsNode(unpacked, escapes.unguardedArgs)), [
     // No process has the number that this attempt uses. Without the wall it gets as far as looking for one.
     ["process._debugProcess", "ESRCH"],
   ]);

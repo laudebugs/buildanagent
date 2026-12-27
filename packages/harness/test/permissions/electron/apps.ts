@@ -78,11 +78,11 @@ function blowRunAsNodeFuse(folder: string): void {
   const file = join(folder, FUSED_FILE);
   const bytes = readFileSync(file);
   const start = bytes.indexOf(marker);
-  const fuse = start + marker.length + 2;
-  if (start === -1 || bytes.indexOf(marker, fuse) !== -1 || bytes[fuse] !== Buffer.from("1")[0]) {
+  const runAsNodeAt = start + marker.length + 2;
+  if (start === -1 || bytes.indexOf(marker, runAsNodeAt) !== -1 || bytes[runAsNodeAt] !== Buffer.from("1")[0]) {
     throw new Error("Electron's RunAsNode fuse is not where this test looks for it, or is off already");
   }
-  bytes.write("0", fuse);
+  bytes.write("0", runAsNodeAt);
   writeFileSync(file, bytes);
   // macOS starts no program whose signature doesn't match its bytes. "-" signs without an identity.
   if (isMac)
@@ -94,6 +94,8 @@ export function packagedApp(scratch: string, { runAsNodeFuse }: { runAsNodeFuse:
   const folder = join(scratch, `packaged-${runAsNodeFuse}`);
   const code = join(scratch, `packaged-${runAsNodeFuse}-code`);
   writeAppCode(code);
+  // Electron is about 260 MB, so where the file system can, the copy shares its data until a file changes. On macOS
+  // Electron's frameworks hold relative links, which must keep leading into the copy.
   const mode = constants.COPYFILE_FICLONE;
   cpSync(electronFolder(), folder, { recursive: true, verbatimSymlinks: true, mode });
   packAsar(code, join(folder, RESOURCES, "app.asar"));

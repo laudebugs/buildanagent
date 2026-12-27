@@ -44,7 +44,8 @@ export function setUpEscapes(scratch: string): Escapes {
   };
 }
 
-/** The attempts that did not end as `expected`, each with how it ended. */
-export function attemptsThatDidNot(expected: string, outcomes: string): [string, unknown][] {
-  return Object.entries(JSON.parse(outcomes) as Record<string, string>).filter(([, outcome]) => outcome !== expected);
+/** The attempts that ended in anything but `expected`, each with how it ended. */
+export function attemptsNotEndingIn(expected: string, outcomesJson: string): [string, string][] {
+  const outcomes = JSON.parse(outcomesJson) as Record<string, string>;
+  return Object.entries(outcomes).filter(([, outcome]) => outcome !== expected);
 }

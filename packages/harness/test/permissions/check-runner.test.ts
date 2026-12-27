@@ -32,7 +32,7 @@ import {
 } from "@buildanagent/harness/permissions/node";
 import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
 import { HarnessError } from "../../src/errors.js";
-import { attemptsThatDidNot, setUpEscapes } from "./escapes.js";
+import { attemptsNotEndingIn, setUpEscapes } from "./escapes.js";
 
 // Each test starts several processes, which takes long on a busy computer.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -131,14 +131,18 @@ describe("the wall", () => {
     const runner = await createCheckRunner({ file, timeoutMs: PATIENT_MS });
     const result = await runner.run({ call: { tool: "t", input: {} }, evidence });
     assert.equal(result.status, "verdict", result.reason);
-    assert.deepEqual(attemptsThatDidNot("ERR_ACCESS_DENIED", result.reason), []);
+    assert.deepEqual(attemptsNotEndingIn("ERR_ACCESS_DENIED", result.reason), []);
 
-    const plain = execFileSync(NODE, unguardedArgs, { encoding: "utf8", env: {}, stdio: ["ignore", "pipe", "pipe"] });
-    assert.deepEqual(Object.keys(JSON.parse(plain)), Object.keys(JSON.parse(result.reason)));
-    // No process has the number that this attempt uses. Without the wall it gets as far as looking for one.
-    assert.deepEqual(attemptsThatDidNot("done", plain), [
+    const plainJson = execFileSync(NODE, unguardedArgs, {
+      encoding: "utf8",
+      env: {},
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    assert.deepEqual(Object.keys(JSON.parse(plainJson)), Object.keys(JSON.parse(result.reason)));
+    assert.deepEqual(attemptsNotEndingIn("done", plainJson), [
       // Only Electron has the inner module that this attempt asks for.
       ["process._linkedBinding", "ERR_INVALID_MODULE"],
+      // No process has the number that this attempt uses. Without the wall it gets as far as looking for one.
       ["process._debugProcess", "ESRCH"],
       // Only Electron reads archives.
       ["read a file in an app's archive", "ENOTDIR"],
