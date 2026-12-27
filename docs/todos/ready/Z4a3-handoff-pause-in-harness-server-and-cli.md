@@ -16,7 +16,7 @@
 
 ## Goal
 
-Let a session wait for a handoff, survive a restart and go on when the person is done. A remote client receives its own message for it, so it can open a browser and not a text box. The CLI shows the site and the reason, and asks whether the person finished or cancelled.
+Let a session wait for a handoff, survive a restart and go on when the person is done. A remote client receives its own message for it, so it can open a browser and not a text box. The CLI shows the site and what is in the way, and asks whether the person finished or cancelled.
 
 ## Context
 
@@ -37,7 +37,7 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 - Store, list and resume a waiting handoff in a session, across a restart.
 - Add the app's handoff function to the harness's settings, as `approvalCard` is, and pass it to every turn and resume.
 - Add the server's request, its answer and the withdrawal when another client answered.
-- Show the site and the reason in the CLI, and ask finished or cancelled.
+- Show the site and what is in the way in the CLI, and ask finished or cancelled.
 - Leave sticky allowances and the denial lockout as they are: neither covers a handoff.
 
 **Out of scope** (name the todo that covers it):
@@ -52,6 +52,7 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 | `packages/harness/src/harness.ts`, `session/runner.ts` | The app's function, passed to turns and resumes; the interim error goes |
 | `packages/harness/src/session/resume.ts`, `session/approvals.ts`, `session/code-call.ts`, `sandbox/escalation.ts` | Wait for and resume a handoff, or refuse it |
 | `packages/harness/src/server/answers.ts`, `dispatcher.ts`, `protocol.schema.json` | The request and its answer |
+| `packages/harness/src/telemetry/plan.ts` | The value a report has on the wait's span, which is `answer` today |
 | `packages/protocol/src/jsonrpc.ts`, `src/messages.ts`, `scripts/protocol-schema.ts`, `schema/protocol.schema.json` | The message types |
 | `packages/cli/src/ask.ts`, `watch.ts`, `render.ts`, `commands/chat.ts` | Show it and ask |
 | `packages/harness/test/session/handoff.test.ts`, `packages/harness/test/server/handoff.test.ts`, `packages/cli/test/handoff.test.ts` | (new) Tests |
@@ -72,6 +73,8 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 | Two clients answer the same handoff | The first answer counts, and the other request is withdrawn |
 | A client that doesn't know the message | The handoff keeps waiting, and the server reports the error as for other requests |
 | The person cancels three handoffs in a row | The denial lockout doesn't count them |
+| Someone answers a handoff with `deny` | It is refused before anything is written, and the denial lockout doesn't count it |
+| An answer to a handoff is refused | The log holds no entry for it |
 | The CLI runs with nobody at the terminal | The session stays paused and the output says why |
 | A step waits for an approval and a handoff | The session resumes only when both are answered |
 
@@ -104,11 +107,13 @@ pnpm test
 
 ## Risks and open questions
 
-No question for the owner is open.
+The owner decides the question below.
+
+- **Before the start: which value does telemetry record for a report?** The span of each wait says how it ended: `allow`, `deny`, or `answer` for a clarification. A: the report itself, `finished` or `cancelled`, so a dashboard can tell the two apart. B: one word for both, such as `report`. Recommendation: A, because allow and deny are recorded the same way.
 
 Names that neither a question nor a source above covers are proposals.
 
-`Z4a1` asks the owner for the names, the message's included.
+The owner chose the names, the message's included, as `Z4a1` records.
 
 ## Definition of done
 

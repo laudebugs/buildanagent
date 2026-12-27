@@ -119,6 +119,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ErrorResult`: A run that ended because a model call failed, or because an interceptor failed while the run fails closed.
 - `interface EventBase`: The fields every event carries.
 - `type GateDecision`: What `beforeToolCall` decides.
+- `interface HandoffDetails`: Where a person takes over, and what they do there.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
 - `interface HookEventBase`: The fields every hook event carries.
@@ -145,7 +146,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `projectCallCost`: re-exported from `@buildanagent/gateway`.
 - `type Recheck`: Runs current policy for an approved call just before it runs, after its pending request has verified.
 - `type RejectionCause`: Why `verifyResolution()` refused.
-- `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification.
+- `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification, and a report for a handoff.
 - `type ResolutionCheck`: What `verifyResolution()` returns: the resolution, once every check passed, or why it refused.
 - `type ResolutionRejectionCause`: Why `continueRun()` refused a resolution or a stored request: one of `verifyResolution()`'s causes, `replayed` when two resolutions name one request, or `error` when the check itself threw, such as a signer whose `verify()` threw.
 - `interface ResultBase`: The fields every run result carries.
@@ -165,7 +166,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `class SdkError`: Thrown for a mistake in how the SDK is called.
 - `type SdkErrorCode`: Why an `SdkError` was thrown.
 - `interface SignatureVerifier`: The part of a signer that checks signatures.
-- `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
+- `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a person can do.
 - `interface SignPendingOptions`: Where `signPending()` takes its request id and time from.
 - `interface StepEvent`: What `shouldStop` receives, after a step's tool calls have their results.
 - `type StopDecision`: What `shouldStop` decides.
