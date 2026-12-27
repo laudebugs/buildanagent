@@ -301,13 +301,13 @@ The owner decided on 2026-12-27 that every pull request tests [checks](../../pac
 - **What the job runs.** `ci.yml`'s `electron` job runs `pnpm test:electron`, which downloads Electron, builds the harness and starts real apps. One app runs from a folder. The packaged ones have a copy of Electron each, with the app's code in `app.asar`.
 - **What it shows.** `createCheckRunner()` works from the main process of both kinds of app. Every escape attempt in the fixtures is refused, `.asar` archives and `process._linkedBinding` included, and each one that can work gets through when the wall is gone. An endless check ends when its app is killed, and goes on when the watcher is replaced by one that does nothing. An app with its `RunAsNode` fuse off gets the clear error and starts no process.
 - **No tool beyond Electron.** The tests write the archive and switch the fuse themselves, in a few lines each, so they need neither `@electron/asar` nor `@electron/fuses`.
-- **Only this job downloads Electron.** The `electron` package has no install script, so `pnpm install` leaves the 124 MB program out everywhere else. `install-electron`, which comes with the package, fetches it from GitHub and compares it with the checksum in the package. Every install does get the package itself and seven small dependencies, 13 MB unpacked together.
-- **The pin.** Electron is 45.8.2, published on 2026-12-18, in the root's `devDependencies`. No published package names it. Nothing raises the pin by itself: Dependabot proposes only security fixes, and the weekly SDK updates cover `verify/` only.
+- **Only this job downloads Electron.** The `electron` package has no install script, so `pnpm install` leaves the program, a 124 MB download, out everywhere else. `install-electron`, which comes with the package, fetches it from GitHub and compares it with the checksum in the package. Every install does get the package itself and seven dependencies, 13 MB unpacked together.
+- **The pin.** Electron is 45.8.2, published on 2026-12-18, in the root's `devDependencies`. No published package names it. Nothing raises the pin by itself: Dependabot proposes only security fixes, and the weekly SDK updates cover `verify/` only. `X23` adds Electron to the weekly job.
 - **It fails without Electron.** The tests have a Vitest config of their own, and they throw when the program is missing. `pnpm test` leaves them out.
 - **On Linux.** The app opens no window, so it runs with `--ozone-platform=headless` and needs no display. A second copy of the app would have no display either and would end at once. The test therefore counts the processes that the app starts.
-- **Measured on 2026-12-27.** The job took 30 seconds on GitHub's runner: 9 for the install, and 10 for the download, the build and the tests. The endless-check tests have since become stricter, which adds about 10 seconds on a Mac, where all the tests now take 20 to 25.
+- **Measured on 2026-12-27.** The job takes about 40 seconds on GitHub's runner: 9 for the install, and 18 for the download, the build and the tests. On a Mac the tests take 20 to 25 seconds.
 - **No new action and no cache.** The job uses the three actions that `ci.yml` already locks, so `actions.lock` is unchanged. Like the `changesets` job, it installs a part of the store and saves no pnpm cache.
-- **Not a required check yet.** `main` requires the `checks`, changeset and lockfile statuses. The owner decides whether this job joins them.
+- **Not a required check yet.** `main` requires the `checks`, changeset and lockfile statuses. The owner decided on 2026-12-27 that this job joins them after a few green runs, and sets that in GitHub.
 
 ## 4. Todos
 
@@ -335,6 +335,7 @@ The owner decided on 2026-12-27 that every pull request tests [checks](../../pac
 | `X20` | Re-mirror the Pi docs at v1.7.0 and re-verify them (Pi reference) | None |
 | `X21` | Find why `harness`'s refused-push test sometimes loses its 403 under Bun (§3h, H3; done) | X14 |
 | `X22` | Find what keeps `live-run.test.mjs` from exiting under Node (§3h gap 9; done) | X15 |
+| `X23` | Add Electron to the weekly update job (§3c, §3i) | None |
 
 ## 5. Risks
 

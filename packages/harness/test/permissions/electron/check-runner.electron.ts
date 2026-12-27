@@ -1,6 +1,6 @@
 /**
  * `createCheckRunner()` in a real Electron app. `pnpm test:electron` at the root runs this file, and `pnpm test` leaves
- * it out, because it needs the Electron program, a large download, and the built packages.
+ * it out, because it needs the built packages and the Electron program, which is a large download.
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
