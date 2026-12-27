@@ -7,7 +7,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
 import type { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -43,6 +43,8 @@ interface AppMessage {
   readonly isRunning?: true;
   readonly result?: { readonly status: string; readonly verdict?: string; readonly reason: string };
   readonly refusal?: { readonly code: string; readonly message: string };
+  /** How many processes the app had started by the end. */
+  readonly startedProcesses?: number;
 }
 
 const { ELECTRON_RUN_AS_NODE: _, ...ENVIRONMENT } = process.env;
@@ -105,13 +107,14 @@ describe.each([
   ["a packaged app", () => packaged],
 ])("in %s", (_name, appOf) => {
   test("a check that the main process starts gives its verdict, and sees no trace of Electron's variable", async () => {
-    const { result } = await lastMessageOf(appOf(), { file: checkFile("electron") });
+    const { result, startedProcesses } = await lastMessageOf(appOf(), { file: checkFile("electron") });
     assert.ok(result?.verdict === "YES", JSON.stringify(result));
     assert.deepEqual(JSON.parse(result.reason), {
       noAsar: true,
       afterTurningItBack: "TypeError",
       startsAsNode: false,
     });
+    assert.equal(startedProcesses, 4, "a check and a watcher each for the self-test and the run");
   });
 
   test("each way out is refused in a check", async () => {
@@ -149,14 +152,14 @@ test("each way out works in Electron without the wall", () => {
 
 describe("in an app with its RunAsNode fuse off", () => {
   test("the runner is refused with a clear error, and no second copy of the app starts", async () => {
-    const { refusal } = await lastMessageOf(withFuseOff, escapes);
+    const { refusal, startedProcesses } = await lastMessageOf(withFuseOff, escapes);
     assert.equal(refusal?.code, "invalid_permission_config");
     assert.match(refusal.message, /this Electron app has its RunAsNode fuse off/);
-    assert.equal(existsSync(join(dirname(escapes.file), "second-copy.txt")), false);
+    assert.equal(startedProcesses, 0);
   });
 
-  test("a start as Node does open a second copy, which the test above would notice", () => {
-    startAsNode(withFuseOff, ["--eval", ""]);
+  test("its program can't start as Node, and opens a second copy instead", () => {
+    startAsNode(withFuseOff, DISPLAY_ARGS);
     assert.equal(existsSync(join(scratch, "second-copy.txt")), true);
   });
 });
