@@ -123,6 +123,8 @@ describe.each([
   test("an endless check ends soon after its app is killed", async () => {
     const app = appOf();
     const running = startApp(app, { file: checkFile("misbehaves"), tool: "loops" });
+    // The runner's self-test starts two processes as well. They are gone when the app says that the run has begun.
+    await once(running.stdout as Readable, "data");
     await waitForRestricted(app, 2);
     running.kill("SIGKILL");
     await waitForRestricted(app, 0);
