@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z7c1` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-3-live-say-do-truthfulness-and-tamper-evident-receipts) |
 | Depends on | Z2 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -58,10 +58,10 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 ## Steps
 
 - [x] Get the owner's answers to the questions marked **before the start** below.
-- [ ] Add the field and regenerate the schemas.
-- [ ] Fill it in the three places.
-- [ ] In a model's turn, record `unknown` when a tool with a write effect ends in `execution_error`, and nothing when it never ran (`invalid_input`, `not_run`, a denial).
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Add the field and regenerate the schemas.
+- [x] Fill it in the three places.
+- [x] In a model's turn, record `unknown` when a tool with a write effect ends in `execution_error`, and nothing when it never ran (`invalid_input`, `not_run`, a denial).
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -80,8 +80,8 @@ Let a program read from the log whether a tool's action was done. Today a tool m
 
 ## Acceptance criteria
 
-- [ ] Only the harness writes the field, and never from text.
-- [ ] Logs from before this change load unchanged.
+- [x] Only the harness writes the field, and never from text.
+- [x] Logs from before this change load unchanged.
 
 ## Tests
 
@@ -110,12 +110,32 @@ The owner answered the only question on 2026-12-26: the log holds the five exist
 
 Names that neither a question nor a source above covers are proposals.
 
+## Implementation Record
+
+A program can now read from the log whether a tool's action was done, because the logged `tool_result` has an optional `outcome`.
+
+**Owner decision, 2026-12-26:** the log holds the five existing kinds and none of their text. Readers treat `compensated` as not done and `partial` as unknown. The log keeps `formatVersion` 1.
+
+**What was built:**
+
+- `outcome` on `ToolResultEntry`, in both JSON Schemas and in the harness's copy.
+- A turn records the kind of the outcome the tool returned, and `unknown` for a write that threw. The turn notes the throw where the tool runs, because the write cap can replace the `details` that say so, and a failing hook can have the whole result withheld. An extra `afterToolCall` hook would have moved the log's timestamps, so there is none.
+- A code call records the same. What `invokeTool()` returns to the app is unchanged.
+- A repaired call says `unknown` for a write, and for a tool the registry no longer has, as its text already did.
+
+**What the entry leaves out:**
+
+- A sandbox escalation's rerun records no outcome, because the todo names only turns, code calls and the repair of a call. `session-format.md` says so.
+- An MCP tool that throws records `unknown` even when the harness refused it before it reached the server, because every MCP tool declares a write.
+
+**Tests:** 25 cases in `packages/harness/test/session/outcomes.test.ts`. With any one of the safeguards taken out of the code, at least one of them fails.
+
 ## Definition of done
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7c1`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7c1`) in the last work commit and added an **Implementation Record**
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7c1`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
