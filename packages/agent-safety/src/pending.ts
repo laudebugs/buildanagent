@@ -232,6 +232,10 @@ export function pendingPayload(
   return ENCODER.encode(JSON.stringify(payload));
 }
 
+/**
+ * Checks each field that signing takes as it is, and that the request holds only fields of its kind.
+ * `codedHandoffDetails()` then checks that a handoff has details, and what they say.
+ */
 function checkFields(fields: PendingFields, id: unknown): void {
   const bad = (what: string) => new SafetyError("invalid_pending", `a pending request's ${what}`);
   if (!isText(id)) throw bad("id must be a non-empty, well-formed string");

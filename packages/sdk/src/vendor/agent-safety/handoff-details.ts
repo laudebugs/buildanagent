@@ -104,13 +104,13 @@ export function codedHandoffDetails(details: unknown): HandoffDetails {
   const isKnown = (name: string) => (DETAIL_NAMES as readonly string[]).includes(name);
   if (!Object.keys(details).every(isKnown)) throw invalid(`details take only ${DETAIL_NAMES.join(", ")}`);
   const { site, obstacle, partition, externalUrl } = details as Record<string, unknown>;
-  const coded = codedSite(site);
+  const codedOrigin = codedSite(site);
   if (typeof obstacle !== "string" || !OBSTACLE.test(obstacle)) {
     throw invalid("obstacle must be 1 to 64 lower-case letters, digits or underscores");
   }
   if (!PARTITIONS.includes(partition)) throw invalid('partition must be "public" or "auth"');
   return {
-    site: coded,
+    site: codedOrigin,
     obstacle,
     partition: partition as HandoffDetails["partition"],
     ...(externalUrl === undefined ? {} : { externalUrl: codedExternalUrl(externalUrl) }),

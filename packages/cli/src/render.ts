@@ -5,7 +5,7 @@
  * `visibleBlock()`, so an escape sequence or a `\r` in it can't move the cursor or overwrite what was printed.
  */
 import type { HarnessEvent, SessionEntry } from "@buildanagent/protocol";
-import type { AgentEvent } from "@buildanagent/sdk";
+import type { AgentEvent, Resolution } from "@buildanagent/sdk";
 import { chainedCommands, commandOf } from "./command-lines.js";
 import type { CliIo } from "./io.js";
 import { visible, visibleBlock } from "./visible.js";
@@ -46,8 +46,6 @@ export function liveRenderer(io: CliIo): (event: AgentEvent | HarnessEvent) => v
     }
   };
 }
-
-type Resolution = Extract<SessionEntry, { type: "approval_resolved" }>["resolution"];
 
 /** What a person answered: the reply to a question, `allow` or `deny`, or how a handoff ended. */
 function resolutionText(resolution: Resolution): string {
