@@ -29,7 +29,7 @@ Let an app that runs a tool itself say what the tool did. Today a client answers
 **What the owner decided on 2026-12-27:**
 
 - Apps get a way to report the outcome, as a todo of its own.
-- A client that closes, answers a write with an error or sends something that isn't a tool result leaves `unknown`. When its error result holds a valid outcome of its own, such as `not_applied`, that one is kept.
+- A client that closes, answers a write with an error or sends something that isn't a tool result leaves `unknown`. Clients couldn't report an outcome then, so an error result that holds one is an open question below.
 
 ## Scope
 
@@ -63,7 +63,7 @@ Let an app that runs a tool itself say what the tool did. Today a client answers
 | Input | Expected |
 | --- | --- |
 | A client's write succeeds and reports `applied` | As the owner settles below |
-| A client's error result reports `not_applied` | The entry holds `not_applied` |
+| A client's error result reports `not_applied` | As the owner settles below |
 | A client's error result reports no outcome | `unknown` for a write, as today |
 | The reported outcome is not one of the five kinds | As the owner settles below |
 | The content's text imitates an outcome | It sets nothing |
@@ -100,6 +100,7 @@ pnpm test
 The owner decides each question below.
 
 - **Before the start: how far is a client's outcome trusted?** The harness did not see the tool run, so a faulty or hostile client can report `applied` for an order that was never placed. The answer also settles what an invalid outcome gives, and whether the log shows that the outcome came from a client.
+- **Before the start: what does the log record when a client's error result holds a valid outcome, such as `not_applied`?** A: the client's outcome. B: `unknown`, as for any other error.
 - **Before the start: how do older clients behave?** They don't send the field, and an older server drops it. The answer settles whether a client says that it supports the field, and what the log records when it doesn't.
 
 Names that neither a question nor a source above covers are proposals.

@@ -153,7 +153,7 @@ A program can now read from the log whether a tool's action was done, because th
 **What the entry leaves out:**
 
 - A client that runs a tool can't report an outcome, because `tool/call`'s result has no field for one. A call that succeeded on a client therefore has none.
-- Without a hook, only `applied` ever stands next to a question. The SDK asks a tool's question only when the result is no error, and every other kind makes it one. An `afterToolCall` hook that clears `isError` is the exception: the question is then asked, and the other kind stands next to it.
+- Without a hook, only `applied` ever stands next to a question. The SDK asks a tool's question only when the result is no error, and every other kind makes it one. An `afterToolCall` hook that clears `isError` is the exception: the question is then asked, and the other kind stands next to it. That entry keeps the tool's own word, also when an earlier run applied and the result therefore says `unknown`. This was the builder's choice, because the owner's rule covers only the result.
 - An MCP tool that throws records `unknown` even when the harness refused it before it reached the server, because every MCP tool declares a write.
 - A denied call has no outcome, with two exceptions:
   - A call that had run and asked a question keeps the outcome of its last run, such as `applied`, when it is asked for again and denied.
