@@ -35,11 +35,14 @@ async function entriesOf(backend: Backend): Promise<SessionEntry[]> {
   return found;
 }
 
+const resultsOf = async (backend: Backend): Promise<ResultEntry[]> =>
+  (await entriesOf(backend)).filter((entry) => entry.type === "tool_result");
+
 /** The log's only tool result. */
 async function resultOf(backend: Backend): Promise<ResultEntry> {
-  const results = (await entriesOf(backend)).filter((entry) => entry.type === "tool_result");
-  assert.equal(results.length, 1);
-  return results[0] as ResultEntry;
+  const [only, ...others] = await resultsOf(backend);
+  assert.ok(only !== undefined && others.length === 0);
+  return only;
 }
 
 interface Tool {
@@ -86,10 +89,10 @@ async function crashedLog(source: Backend): Promise<Backend> {
   return crashed;
 }
 
-/** Runs the turn that settles the open call of a crashed log. */
-async function settle(crashed: Backend, tool: Tool): Promise<void> {
+/** Runs the turn that settles the open call of a crashed log, on a registry without the `order` tool if none is given. */
+async function settle(crashed: Backend, tool?: Tool): Promise<void> {
   const registry = createToolRegistry();
-  registry.register({ name: "order", source: "builtin", definition: orderTool(tool) as never });
+  if (tool !== undefined) registry.register({ name: "order", source: "builtin", definition: orderTool(tool) as never });
   const model = createModel({ adapter: new ScriptedModel([say("Checking.")]), id: "m", retries: 0 }) as Model;
   const session = await open(crashed);
   await runTurn(session, createHarness({ registry, model, system: "s" }), { input: "Go on." });
@@ -176,6 +179,50 @@ describe("a result in a model's turn", () => {
   });
 });
 
+test("a write that threw leaves no trace on a later call with the same id", async () => {
+  const registry = createToolRegistry();
+  const answers = [failure, () => text("OK")];
+  const execute = () => (answers.shift() ?? failure)();
+  registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
+  const call = { content: [{ type: "tool_call" as const, callId: "c1", name: "order", input: INPUT }] };
+  const model = createModel({ adapter: new ScriptedModel([call, call, say("Done.")]), id: "m", retries: 0 }) as Model;
+  const backend = memoryBackend();
+  const session = await open(backend);
+  await runTurn(session, createHarness({ registry, model, system: "s" }), { input: "Order it." });
+  await session.close();
+  const [threw, returned, ...others] = await resultsOf(backend);
+  assert.ok(threw !== undefined && returned !== undefined && others.length === 0);
+  assert.equal(threw.outcome, "unknown");
+  assert.ok(!("outcome" in returned));
+});
+
+test("a write that throws in the retry after an overflow records unknown", async () => {
+  const registry = createToolRegistry();
+  registry.register({ name: "order", source: "builtin", definition: orderTool({ execute: failure }) as never });
+  const scripted = (steps: ConstructorParameters<typeof ScriptedModel>[0]) =>
+    createModel({ adapter: new ScriptedModel(steps), id: "m", retries: 0 }) as Model;
+  const model = scripted([
+    say("Hello."),
+    { content: [], error: { kind: "overflow", message: "prompt is too long" } },
+    { content: [{ type: "tool_call", callId: "c1", name: "order", input: INPUT }] },
+    say("Done."),
+  ]);
+  const context = createContextPolicy({
+    layers: { mask: false, write_cap: false },
+    budgetTokens: 1_000_000,
+    summarize: { tailTokens: 15, model: scripted([say("## Goal\nOrder o1")]) },
+  });
+  const harness = createHarness({ registry, model, system: "s", context });
+  const backend = memoryBackend();
+  const session = await open(backend);
+  await runTurn(session, harness, { input: "Background detail. ".repeat(60) });
+  const result = await runTurn(session, harness, { input: "Order it." });
+  await session.close();
+  assert.equal(result.stopReason, "done");
+  assert.ok((await entriesOf(backend)).some((entry) => entry.type === "compaction"));
+  assert.equal((await resultOf(backend)).outcome, "unknown");
+});
+
 test("a write that throws after a person approved it records unknown", async () => {
   const backend = memoryBackend();
   const registry = createToolRegistry();
@@ -215,6 +262,12 @@ describe("a call that a crash cut off", () => {
     const crashed = await crashedLog(await turnWith(tool));
     await settle(crashed, tool);
     assert.ok(!("outcome" in (await resultOf(crashed))));
+  });
+
+  test("is repaired with unknown for a tool the registry no longer has, because it may have been a write", async () => {
+    const crashed = await crashedLog(await turnWith({ effect: "none", execute: () => text("OK") }));
+    await settle(crashed);
+    assert.equal((await resultOf(crashed)).outcome, "unknown");
   });
 });
 
