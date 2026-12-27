@@ -3,7 +3,8 @@
  * Node process, so one check tries every escape in a single run, and one runner serves the cases that need no other.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
   cpSync,
@@ -13,6 +14,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +22,7 @@ import { basename, dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  type CheckInput,
   type CheckResult,
   type CheckRunner,
   type CheckRunnerOptions,
@@ -34,6 +37,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 const PATIENT_MS = 30_000;
 
 const CHECKS = fileURLToPath(new URL("./fixtures/checks", import.meta.url));
+const HARNESS = fileURLToPath(new URL("../../", import.meta.url));
 const NODE = process.execPath;
 const checkFile = (name: string) => join(CHECKS, name, "check.mjs");
 
@@ -61,13 +65,22 @@ const refusedSetup = (message: RegExp) => (error: unknown) =>
 
 const ANSWERS_YES = 'export const check = () => ({ verdict: "YES", reason: "fine" });\n';
 
-/** The processes that still run a check of this test run. */
-function checksRunning(): string {
+/** The checks of this test run and their watchers that still run. */
+function processesLeft(): string {
   const processes = execFileSync("ps", ["-A", "-ww", "-o", "command="], { encoding: "utf8" });
   return processes
     .split("\n")
-    .filter((line) => line.includes("--permission") && (line.includes(CHECKS) || line.includes(scratch)))
+    .filter((line) => line.includes("--permission") && line.includes(HARNESS))
     .join("\n");
+}
+
+/** Waits until `reached` holds, and fails after ten seconds. */
+async function waitUntil(reached: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!reached()) {
+    assert.ok(Date.now() < deadline, what);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 describe("the three verdicts", () => {
@@ -219,7 +232,7 @@ describe("a check that misbehaves", () => {
 
   test("a span must be word for word in one text of the evidence", async () => {
     // The check joins its span from parts of the evidence, because a whole span there would always be found.
-    const page = [{ text: "Final sale, no returns" }];
+    const page = [{ text: "Final sale, no returns" }, "caf\u00e9"];
     const missing = broken("The check's span is not word for word in the evidence.");
     const spanRunner = await createCheckRunner({
       file: join(
@@ -238,6 +251,8 @@ describe("a check that misbehaves", () => {
       reason: "r",
       span: "no returns",
     });
+    // The page writes é as one character and the span as two, which look the same.
+    assert.equal((await spanOf("cafe", "\u0301")).status, "verdict");
     assert.deepEqual(await spanOf("Final ", "Sale"), missing);
     assert.deepEqual(await spanOf("input ", "only"), missing);
     assert.deepEqual(await spanOf(""), missing);
@@ -249,7 +264,16 @@ describe("a check that misbehaves", () => {
     assert.deepEqual(await run("rejectsWithNothing"), broken("The check threw an error."));
   });
 
-  test.each(["exits", "closesItsChannel", "rejectsLater", "neverSettles"])(
+  test("a check that throws one of JavaScript's own kinds of error is broken, and the reason names the kind", async () => {
+    assert.deepEqual(await run("throwsAKind"), broken("The check threw an error (TypeError)."));
+    assert.deepEqual(await run("throwsAnOddKind"), broken("The check threw an error."));
+  });
+
+  test("a timer that a check leaves behind doesn't hold up its answer", async () => {
+    assert.deepEqual(await run("leavesATimer"), fine);
+  });
+
+  test.each(["rejectsUnwatched", "throwsInNextTick", "exits", "closesItsChannel", "rejectsLater", "neverSettles"])(
     "a check that ends without an answer is broken: %s",
     async (tool) => {
       assert.deepEqual(await run(tool), broken("The check ended without an answer."));
@@ -261,12 +285,12 @@ describe("a check that misbehaves", () => {
     const runOf = (tool: string) => hasty.run({ call: { tool, input: {} }, evidence: null });
     const tooSlow = { status: "verdict", verdict: "CANNOT_ASSESS", reason: "The check didn't finish within 1000 ms." };
     assert.deepEqual(await Promise.all([runOf("loops"), runOf("waits")]), [tooSlow, tooSlow]);
-    assert.equal(checksRunning(), "");
+    assert.equal(processesLeft(), "");
   });
 
   test("a check that hangs after its answer still counts", async () => {
     assert.deepEqual(await run("hangsOnExit"), fine);
-    assert.equal(checksRunning(), "");
+    assert.equal(processesLeft(), "");
   });
 
   test("an abort stops the check and rejects with the signal's reason", async () => {
@@ -275,7 +299,7 @@ describe("a check that misbehaves", () => {
     const reason = new Error("stopped");
     setTimeout(() => controller.abort(reason), 200);
     await assert.rejects(running, (error) => error === reason);
-    assert.equal(checksRunning(), "");
+    assert.equal(processesLeft(), "");
     await assert.rejects(
       runner.run({ call: { tool: "prints", input: {} }, evidence: null }, { signal: controller.signal }),
       (error) => error === reason,
@@ -298,7 +322,9 @@ describe("a check that misbehaves", () => {
     const longest = `${"é".repeat(Math.floor(rest / 2))}${"x".repeat(rest % 2)}`;
     assert.deepEqual(await run("prints", longest), fine);
     assert.deepEqual(await run("prints", `${longest}x`), broken("The check's input is over 1 MiB."));
-    assert.deepEqual(await run("prints", 1n), broken("The check's input can't be written as JSON."));
+    const notJson = broken("The check's input can't be written as JSON.");
+    assert.deepEqual(await run("prints", 1n), notJson);
+    assert.deepEqual(await runner.run(null as unknown as CheckInput), notJson);
   });
 });
 
@@ -355,12 +381,94 @@ describe("a check file that can't be used", () => {
     await assert.rejects(createCheckRunner({ file: join(direct, "check.mjs") }), refusedSetup(/symbolic link/));
   });
 
+  test("a file that can't be read is refused, with the cause", async () => {
+    const folder = folderWith("unreadable", { "check.mjs": ANSWERS_YES, secret: "" });
+    chmodSync(join(folder, "secret"), 0);
+    await assert.rejects(createCheckRunner({ file: join(folder, "check.mjs") }), (error: Error) => {
+      assert.ok(refusedSetup(/couldn't be read \(EACCES\)/)(error), error.message);
+      return (error.cause as NodeJS.ErrnoException).code === "EACCES";
+    });
+  });
+
+  test("a harness installed under a path with a * is refused", async () => {
+    const installed = folderWith("inst*lled", {});
+    const source = join(HARNESS, "src");
+    cpSync(join(source, "errors.ts"), join(installed, "errors.ts"));
+    for (const name of ["errors", "check-runner", "check-guard", "check-entry", "check-watcher"]) {
+      cpSync(join(source, "permissions", `${name}.ts`), join(installed, "permissions", `${name}.ts`));
+    }
+    const copy = await import(pathToFileURL(join(installed, "permissions", "check-runner.ts")).href);
+    await assert.rejects(copy.createCheckRunner({ file: checkFile("no-export") }), /inst\*lled/);
+  });
+
   test("a folder reached through a symbolic link works", async () => {
     const folder = folderWith("real", { "check.mjs": ANSWERS_YES });
     symlinkSync(folder, join(scratch, "alias"));
     const runner = await createCheckRunner({ file: join(scratch, "alias", "check.mjs") });
     assert.equal((await runner.run({ call: { tool: "t", input: {} }, evidence: null })).status, "verdict");
   });
+});
+
+describe("a folder that takes long to read", () => {
+  // Over the 2 GiB that Node can read in one piece. It holds no data on the disk, and takes about a second to hash.
+  const HUGE_BYTES = 2 ** 31 + 1;
+  let runner: CheckRunner;
+  let wholeReadMs: number;
+  beforeAll(async () => {
+    const folder = folderWith("huge", { "check.mjs": ANSWERS_YES, data: "" });
+    truncateSync(join(folder, "data"), HUGE_BYTES);
+    const startedAt = performance.now();
+    runner = await createCheckRunner({ file: join(folder, "check.mjs"), timeoutMs: 100 });
+    wholeReadMs = performance.now() - startedAt;
+  });
+  /** Fails when `work` takes so long that the whole folder may have been read. */
+  const endsEarly = async (work: () => Promise<void>) => {
+    const startedAt = performance.now();
+    await work();
+    const tookMs = performance.now() - startedAt;
+    assert.ok(tookMs < wholeReadMs / 2, `took ${tookMs} ms, and reading everything takes ${wholeReadMs} ms`);
+  };
+  const input = { call: { tool: "t", input: {} }, evidence: null };
+
+  test("the time limit covers the reading", async () => {
+    await endsEarly(async () => {
+      assert.deepEqual(await runner.run(input), {
+        status: "verdict",
+        verdict: "CANNOT_ASSESS",
+        reason: "The check didn't finish within 100 ms.",
+      });
+    });
+  });
+
+  test("an abort ends the reading", async () => {
+    const reason = new Error("stopped");
+    await assert.rejects(runner.run(input, { signal: AbortSignal.abort(reason) }), (error) => error === reason);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(reason), 10);
+    await endsEarly(() =>
+      assert.rejects(runner.run(input, { signal: controller.signal }), (error) => error === reason),
+    );
+  });
+});
+
+test("a .DS_Store file is ignored at any depth, and nothing else is", async () => {
+  const folder = folderWith("finder", { "check.mjs": ANSWERS_YES });
+  mkdirSync(join(folder, "data"));
+  const runner = await createCheckRunner({ file: join(folder, "check.mjs") });
+  const statusWith = async (add: () => void, path: string) => {
+    add();
+    const { status } = await runner.run({ call: { tool: "t", input: {} }, evidence: null });
+    rmSync(path, { recursive: true });
+    return status;
+  };
+  const withFile = (name: string) => statusWith(() => writeFileSync(join(folder, name), "x"), join(folder, name));
+  const withFolder = (name: string) => statusWith(() => mkdirSync(join(folder, name)), join(folder, name));
+  assert.equal(await withFile(".DS_Store"), "verdict");
+  assert.equal(await withFile("data/.DS_Store"), "verdict");
+  assert.equal(await withFile(".ds_store"), "folder_changed");
+  assert.equal(await withFile("x.DS_Store"), "folder_changed");
+  assert.equal(await withFolder(".DS_Store"), "folder_changed");
+  assert.equal(await withFolder("empty"), "folder_changed");
 });
 
 test("a folder that changed after the runner was made is reported, and its check doesn't start", async () => {
@@ -391,12 +499,54 @@ test("a folder that changed after the runner was made is reported, and its check
   assert.deepEqual(await run(), changed);
 });
 
-test("a running check ends when its app exits", () => {
-  const app = fileURLToPath(new URL("./check-runner-app.ts", import.meta.url));
-  const sourceCondition = new URL("./source-condition.mjs", import.meta.url).href;
-  const args = ["--conditions=source", "--import", sourceCondition, "--import", "tsx", app, checkFile("misbehaves")];
-  assert.equal(execFileSync(NODE, args, { encoding: "utf8", cwd: dirname(CHECKS), env: {} }), "exiting");
-  assert.equal(checksRunning(), "");
+/** The arguments that run one of this folder's apps from the package's source. */
+const appArgs = (name: string, ...args: string[]) => [
+  "--conditions=source",
+  "--import",
+  new URL("./source-condition.mjs", import.meta.url).href,
+  "--import",
+  "tsx",
+  fileURLToPath(new URL(`./${name}`, import.meta.url)),
+  ...args,
+];
+
+test("an endless check ends soon after its app, however the app ends", async () => {
+  const endings = ["exit", "crash", "SIGKILL", "SIGTERM", "SIGINT"] as const;
+  const apps = endings.map((ending) => {
+    const args = appArgs("check-runner-app.ts", checkFile("misbehaves"), ending);
+    return { ending, app: spawn(NODE, args, { cwd: HARNESS, stdio: ["pipe", "pipe", "ignore"] }) };
+  });
+  try {
+    await Promise.all(apps.map(({ app }) => once(app.stdout, "data")));
+    // Without this wait, a check that never started would pass for one that was stopped.
+    const checksOf = () =>
+      processesLeft()
+        .split("\n")
+        .filter((line) => line.endsWith("misbehaves/check.mjs"));
+    await waitUntil(() => checksOf().length === endings.length, "every app has its check running");
+
+    for (const { ending, app } of apps) {
+      if (ending === "exit" || ending === "crash") app.stdin.end();
+      else app.kill(ending);
+    }
+    await waitUntil(() => processesLeft() === "", "no check and no watcher is left");
+  } finally {
+    // Ends the apps when the test fails, and does nothing to one that has ended.
+    for (const { app } of apps) app.kill("SIGKILL");
+  }
+});
+
+test("an app that runs out of file descriptors gets a result and never a raw error", () => {
+  const args = appArgs("check-runner-files-app.ts", checkFile("misbehaves"));
+  const limited = ["-c", 'ulimit -n 128; exec "$0" "$@"', NODE, ...args];
+  const endings = JSON.parse(execFileSync("/bin/sh", limited, { cwd: HARNESS, encoding: "utf8" })) as string[];
+  assert.deepEqual(endings, [
+    "PermissionConfigError because of EMFILE",
+    "The check couldn't be started (EMFILE).",
+    "The check's folder couldn't be read (EMFILE).",
+    "fine",
+  ]);
+  assert.equal(processesLeft(), "");
 });
 
 test("the portable permissions entry imports none of the runner's files", () => {

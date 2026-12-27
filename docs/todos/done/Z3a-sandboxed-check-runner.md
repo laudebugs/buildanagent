@@ -56,8 +56,9 @@ Run a check, a small program that judges one call, in a separate Node process wi
 | `packages/harness/src/permissions/check-runner.ts` | (new) Node-only runner, folder fingerprint and timeout |
 | `packages/harness/src/permissions/check-guard.ts` | (new) The guard loaded before the check |
 | `packages/harness/src/permissions/check-entry.ts` | (new) The program that loads the check and reports its answer |
+| `packages/harness/src/permissions/check-watcher.ts` | (new) The process that ends a check when its app is gone |
 | `packages/harness/src/permissions/node.ts` | Re-export the runner |
-| `packages/gateway/test/portability.test.ts` | List the new files `permissions/check-runner.ts`, `permissions/check-guard.ts` and `permissions/check-entry.ts` in `nodeOnlyFiles` |
+| `packages/gateway/test/portability.test.ts` | List the new files `permissions/check-runner.ts`, `permissions/check-guard.ts`, `permissions/check-entry.ts` and `permissions/check-watcher.ts` in `nodeOnlyFiles` |
 | `packages/harness/test/permissions/check-runner.test.ts` | (new) Verdicts, failures and escapes |
 | `packages/harness/test/permissions/fixtures/checks/` | (new) `no-fake-sale-30d`, `cart-budget-cap`, `resume-fact-citations-required` and one check for each escape |
 
@@ -142,16 +143,34 @@ A check can change between the fingerprint and the start of the process, so the 
 4. A self-test when the runner is made tries the network, a file outside the folder and `process.kill`, and throws if any of them works.
 5. The guard also switches off `module.registerHooks()`, the socket and the pipe behind `process.stderr`, `process._kill`, `process._debugProcess`, `os.setPriority()`, `node:trace_events` and Node's older names for the network modules.
 6. A `span` must be word for word in one of the evidence's texts, or the check is broken.
-7. The reason for a crash is a fixed sentence with the error's code, never the check's message.
+7. The reason for a crash is a fixed sentence with the error's code, never the check's message. Without a code, it names JavaScript's built-in kind of error, such as `TypeError`.
+8. What a check prints is dropped, and there is no setting for it.
+9. An empty reason or `span` makes the check broken.
+10. A folder put back as it was may run again. Links in it, or a `*` in its path, are refused at startup.
+11. `run()` rejects only when the app aborts it.
+12. A small watcher process ends a check when its app is gone, however the app ended.
+13. `timeoutMs` covers the whole run, the reading of the folder included. When the time runs out there, the result is `CANNOT_ASSESS`.
+14. A file named exactly `.DS_Store` is left out of the fingerprint, at any depth.
+15. A folder that the computer can't read (`EMFILE`, `ENFILE`, `ENOMEM` or `EIO`) makes the check broken, not changed.
+16. A `span` matches when both texts are the same after NFC normalisation.
 
 **What was built:**
 
 - `check-runner.ts` starts the process, `check-guard.ts` loads first in it, and `check-entry.ts` calls the check. Input and report each have a pipe of their own.
 - The self-test tries to load `node:net` and opens no connection.
-- A run is killed on an abort, on a timeout and when the app exits. If the app is killed instead, a waiting check ends one second after its limit. A check in an endless loop then runs on, because nothing in Node can stop it.
+- A run is killed on an abort and on a timeout. `check-watcher.ts` kills it when the app is gone, which it learns from the end of a pipe. It adds about 5 ms to a run, and about 13 ms to each of 20 runs at once.
 - A guard's refusal has the code `ERR_ACCESS_DENIED`, as Node's own has.
 
-**Tested:** 35 cases in `check-runner.test.ts`, on Node 22.19.0, 24.19.0 and 25.2.1 on macOS. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand on Node 22.19.0 and 24.19.0, and Bun 1.4.4 was refused at startup. Linux runs in CI only, and Windows is untested.
+**Found in review and fixed:**
+
+- An error in work that a check didn't wait for was lost, so a crashing check could give `YES`. The answer now waits for the next turn of the event loop.
+- With no file descriptor left, `run()` rejected with a raw error. It now gives a result.
+- An unreadable or huge file made `createCheckRunner()` throw a raw error. Files are now hashed piece by piece, and an error is wrapped with its cause.
+- A new empty folder went unnoticed.
+- `v8.setHeapSnapshotNearHeapLimit()` wrote a file despite the flags, so the guard switches it off.
+- A `*` in the harness's own path opened files outside the check's folder, so it is refused.
+
+**Tested:** 45 cases in `check-runner.test.ts`, on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
 
 ## Definition of done
 

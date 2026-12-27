@@ -1,13 +1,15 @@
 /**
  * `createCheckRunner()`: runs a check, a small program that judges one call, in a Node process of its own. Node's
- * `--permission` flags and `check-guard.ts` form a wall around it, and `check-entry.ts` calls it and reports back.
+ * `--permission` flags and `check-guard.ts` form a wall around it, and `check-entry.ts` calls it and reports back. A
+ * second process, `check-watcher.ts`, ends the check when the app is gone.
  *
  * Every failure of a check has its own status or gives `CANNOT_ASSESS`, so none can be read as a `YES`.
  */
 import { Buffer } from "node:buffer";
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, readdir, readFile, realpath } from "node:fs/promises";
+import { once } from "node:events";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import process from "node:process";
 import type { Readable, Writable } from "node:stream";
@@ -22,7 +24,10 @@ export interface CheckRunnerOptions {
    * everything in this file's folder, and a change to anything there stops it, so give each check a folder of its own.
    */
   readonly file: string;
-  /** The longest that one run may take, in milliseconds: a whole number from 1 to 60,000. Default 5,000. */
+  /**
+   * The longest that one run may take, in milliseconds: a whole number from 1 to 60,000. Default 5,000. It covers the
+   * reading of the check's folder too.
+   */
   readonly timeoutMs?: number;
 }
 
@@ -48,17 +53,19 @@ export type CheckResult =
   | {
       /**
        * `broken` when the check crashed or gave no usable answer, and `folder_changed` when its folder is no longer as
-       * it was when the runner was made. The check doesn't start in a changed folder.
+       * it was when the runner was made. The check doesn't start in a changed folder. A folder that the computer can't
+       * read, such as when too many files are open, makes the check `broken`.
        */
       readonly status: "broken" | "folder_changed";
-      /** What went wrong. It holds the code of the check's error and never its message, which may be private. */
+      /** What went wrong. It names the check's error by code or kind, and never holds its message, which may be private. */
       readonly reason: string;
     };
 
 /** Runs one check. Make it with `createCheckRunner()`. */
 export interface CheckRunner {
   /**
-   * Judges one call in a new process. Several runs may go on at once. It rejects only when `signal` aborts, with the
+   * Judges one call in a new process. Several runs may go on at once. A second small process stops the check when the
+   * app is gone, however the app ends. It rejects only when `signal` aborts, with the
    * signal's reason; every failure of the check is a result.
    */
   run(input: CheckInput, options?: { readonly signal?: AbortSignal }): Promise<CheckResult>;
@@ -75,6 +82,22 @@ const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 // Fixed, so a check gives the same answer on every computer. Nothing of the app's environment is passed on.
 const CHECK_ENV = { TZ: "UTC", LANG: "en_US.UTF-8" };
 
+// The kinds of error that JavaScript itself throws. A check can give an error any name, so no other is passed on.
+const ERROR_KINDS: ReadonlySet<string> = new Set([
+  "AggregateError",
+  "EvalError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+]);
+// The computer is out of something, which says nothing about whether the folder changed.
+const UNREADABLE_CODES: ReadonlySet<unknown> = new Set(["EIO", "EMFILE", "ENFILE", "ENOMEM"]);
+// Finder adds this file to a folder that someone only looks at.
+const FINDER_FILE = ".DS_Store";
+const READ_BYTES = 1024 * 1024;
+
 const errorCode = (error: unknown): string => {
   const code = (error as NodeJS.ErrnoException | null)?.code;
   return typeof code === "string" && ERROR_CODE.test(code) ? ` (${code})` : "";
@@ -86,111 +109,170 @@ const broken = (reason: string): CheckResult => ({ status: "broken", reason });
 type ProcessEnd =
   | { readonly kind: "report"; readonly report: Buffer }
   | { readonly kind: "too_long" }
-  | { readonly kind: "timeout" }
   | { readonly kind: "not_started"; readonly error: unknown };
+
+/** The files of the processes, as real paths. */
+interface ProgramFiles {
+  readonly guard: string;
+  readonly entry: string;
+  readonly watcher: string;
+}
 
 /** What a process is started with. */
 interface CheckProcess {
   readonly folder: string;
+  readonly programs: ProgramFiles;
   /** The arguments of `check-entry.ts`. */
   readonly args: readonly string[];
   readonly input: string;
-  readonly timeoutMs: number;
-  readonly signal?: AbortSignal;
+  /** Ends the process when it aborts. */
+  readonly stop: AbortSignal;
 }
 
-const running = new Set<ChildProcess>();
-
-function killAll(): void {
-  for (const child of running) child.kill("SIGKILL");
+/** Throws for a path that would let a check read more than the path says. */
+function refuseWildcard(path: string): void {
+  if (path.includes("*")) {
+    throw new PermissionConfigError(
+      `createCheckRunner: ${path} holds a *, which Node's permission flags read as any text`,
+    );
+  }
 }
 
-/** Starts Node behind the wall. The process is killed when the app exits. */
-async function start({ folder, args }: CheckProcess): Promise<ChildProcess> {
+async function findPrograms(): Promise<ProgramFiles> {
   // Beside this file, with its extension: `.ts` in the source and `.js` in the built package.
-  const besideThis = async (name: string) =>
-    await realpath(fileURLToPath(new URL(`./${name}${extname(import.meta.url)}`, import.meta.url)));
-  const guard = await besideThis("check-guard");
-  const entry = await besideThis("check-entry");
+  const besideThis = async (name: string): Promise<string> => {
+    const path = fileURLToPath(new URL(`./${name}${extname(import.meta.url)}`, import.meta.url));
+    const real = await realpath(path).catch((cause: unknown) => {
+      throw new PermissionConfigError(
+        `createCheckRunner: ${path} can't be found; if the app is bundled, keep @buildanagent/harness out of the bundle`,
+        { cause },
+      );
+    });
+    refuseWildcard(real);
+    return real;
+  };
+  return {
+    guard: await besideThis("check-guard"),
+    entry: await besideThis("check-entry"),
+    watcher: await besideThis("check-watcher"),
+  };
+}
+
+/** Starts Node behind the wall. */
+function spawnCheck({ folder, programs: { guard, entry }, args }: CheckProcess): ChildProcess {
   // The separator at the end marks a folder, so another whose name begins with this one's stays outside.
   const flags = ["--permission", ...[`${folder}${sep}`, guard, entry].map((path) => `--allow-fs-read=${path}`)];
-  const child = spawn(process.execPath, [...flags, `--import=${pathToFileURL(guard).href}`, entry, ...args], {
+  return spawn(process.execPath, [...flags, `--import=${pathToFileURL(guard).href}`, entry, ...args], {
     cwd: folder,
     env: CHECK_ENV,
     // Standard error is a pipe because the guard needs one to reach the class behind it. What a check prints is dropped.
     stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
     windowsHide: true,
   });
-  if (running.size === 0) process.on("exit", killAll);
-  running.add(child);
-  const forget = () => {
-    running.delete(child);
-    if (running.size === 0) process.off("exit", killAll);
-  };
-  child.once("close", forget);
-  child.once("error", forget);
-  return child;
 }
 
-/** Collects the report until it ends, or until it is longer than any valid one. */
-function readReport(stream: Readable, done: (end: ProcessEnd) => void): void {
+/** Starts the process that kills the check when the app is gone. It learns that from the end of its standard input. */
+function spawnWatcher(checkPid: number, watcher: string): ChildProcess {
+  return spawn(process.execPath, ["--permission", `--allow-fs-read=${watcher}`, watcher, String(checkPid)], {
+    cwd: dirname(watcher),
+    env: CHECK_ENV,
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true,
+  });
+}
+
+/** Kills a process and waits until it is gone. */
+async function end(child: ChildProcess): Promise<void> {
+  const isRunning = child.pid !== undefined && child.exitCode === null && child.signalCode === null;
+  if (!isRunning) return;
+  const exited = once(child, "exit");
+  child.kill("SIGKILL");
+  await exited;
+}
+
+/** Starts a check and its watcher. When either can't start, it ends the other and rejects with the reason. */
+async function start(spec: CheckProcess): Promise<{ readonly check: ChildProcess; readonly watcher: ChildProcess }> {
+  const check = spawnCheck(spec);
+  // A process that couldn't start has no id. Its event then rejects with the reason, and it has no pipes to use.
+  if (check.pid === undefined) await once(check, "spawn");
+  try {
+    const watcher = spawnWatcher(check.pid as number, spec.programs.watcher);
+    await once(watcher, "spawn");
+    return { check, watcher };
+  } catch (error) {
+    await end(check);
+    throw error;
+  }
+}
+
+/** Collects the report until it ends, or until it is longer than any valid one, and calls `done` once. */
+function readReport(stream: Readable, done: (ending: ProcessEnd) => void): void {
   const chunks: Buffer[] = [];
   let size = 0;
+  const onEnd = () => done({ kind: "report", report: Buffer.concat(chunks) });
+  stream.on("end", onEnd);
   stream.on("data", (chunk: Buffer) => {
     size += chunk.length;
-    if (size > MAX_REPORT_BYTES) done({ kind: "too_long" });
-    else chunks.push(chunk);
+    if (size <= MAX_REPORT_BYTES) {
+      chunks.push(chunk);
+      return;
+    }
+    stream.off("end", onEnd);
+    stream.removeAllListeners("data").resume();
+    done({ kind: "too_long" });
   });
-  stream.on("end", () => done({ kind: "report", report: Buffer.concat(chunks) }));
 }
 
-/** Runs one process until its report ends, its time is up or the signal aborts, and resolves once it is gone. */
+/** Gives a started check its input, and resolves with its report once it is gone. It rejects when `stop` aborts. */
+function finish(check: ChildProcess, { input, stop }: CheckProcess): Promise<ProcessEnd> {
+  const [, , stderr, inputPipe, reportPipe] = check.stdio as unknown as [null, null, Readable, Writable, Readable];
+  return new Promise((resolve, reject) => {
+    let reached: ProcessEnd = { kind: "report", report: Buffer.alloc(0) };
+    const kill = () => check.kill("SIGKILL");
+    check.once("close", () => {
+      stop.removeEventListener("abort", kill);
+      if (stop.aborted) reject(stop.reason);
+      else resolve(reached);
+    });
+    stop.addEventListener("abort", kill, { once: true });
+    // A signal that aborted while the process was starting fires no event here.
+    if (stop.aborted) kill();
+    stderr.resume();
+    // The process can end before it has read its input. The missing report then says so.
+    inputPipe.on("error", () => {});
+    inputPipe.end(input);
+    readReport(reportPipe, (ending) => {
+      reached = ending;
+      kill();
+    });
+  });
+}
+
+/** Runs one process and its watcher, and settles once both are gone. It rejects only when `stop` aborts. */
 async function runProcess(spec: CheckProcess): Promise<ProcessEnd> {
-  const { signal } = spec;
-  signal?.throwIfAborted();
-  let child: ChildProcess;
+  let started: Awaited<ReturnType<typeof start>>;
   try {
-    child = await start(spec);
+    started = await start(spec);
   } catch (error) {
     return { kind: "not_started", error };
   }
-  const [, , stderr, input, report] = child.stdio as unknown as [null, null, Readable, Writable, Readable];
-  return await new Promise((resolve, reject) => {
-    let end: ProcessEnd | undefined;
-    const stopWith = (reached: ProcessEnd) => {
-      end ??= reached;
-      child.kill("SIGKILL");
-    };
-    const onAbort = () => child.kill("SIGKILL");
-    const timer = setTimeout(() => stopWith({ kind: "timeout" }), spec.timeoutMs);
-    const finish = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      if (signal?.aborted) reject(signal.reason);
-      else resolve(end ?? { kind: "report", report: Buffer.alloc(0) });
-    };
-    child.once("close", finish);
-    child.once("error", (error) => {
-      end = { kind: "not_started", error };
-      finish();
-    });
-    signal?.addEventListener("abort", onAbort, { once: true });
-    // A signal that aborted while the process was starting fires no event here.
-    if (signal?.aborted) onAbort();
-    stderr.resume();
-    // The process can end before it has read its input. The missing report then says so.
-    input.on("error", () => {});
-    input.end(spec.input);
-    readReport(report, stopWith);
-  });
+  try {
+    return await finish(started.check, spec);
+  } finally {
+    await end(started.watcher);
+  }
 }
 
-/** Whether `text` is part of a string somewhere in `value`. The names of its fields don't count. */
+/**
+ * Whether `text` is part of a string somewhere in `value`. The names of its fields don't count. Two spellings of one
+ * accented letter, which look the same, count as the same.
+ */
 function holdsText(value: unknown, text: string): boolean {
+  const wanted = text.normalize("NFC");
   const left = [value];
   while (left.length > 0) {
     const next = left.pop();
-    if (typeof next === "string" && next.includes(text)) return true;
+    if (typeof next === "string" && next.normalize("NFC").includes(wanted)) return true;
     if (typeof next === "object" && next !== null) {
       for (const inner of Object.values(next)) left.push(inner);
     }
@@ -224,6 +306,13 @@ function parseReport(report: Buffer): { readonly kind: string; readonly text: st
   return { kind, text: lines.join("\n") };
 }
 
+/** The code of a reported error, or else its kind, as the end of a message. The check's own words are left out. */
+function errorOf(text: string): string {
+  const [code = "", name = ""] = text.split("\n");
+  if (ERROR_CODE.test(code)) return ` (${code})`;
+  return ERROR_KINDS.has(name) ? ` (${name})` : "";
+}
+
 function resultOfReport(report: Buffer, inputJson: string): CheckResult {
   const { kind, text } = parseReport(report);
   switch (kind) {
@@ -235,9 +324,9 @@ function resultOfReport(report: Buffer, inputJson: string): CheckResult {
         return broken("The check ended without an answer.");
       }
     case "threw":
-      return broken(`The check threw an error${errorCode({ code: text })}.`);
+      return broken(`The check threw an error${errorOf(text)}.`);
     case "load_failed":
-      return broken(`The check's file couldn't be loaded${errorCode({ code: text })}.`);
+      return broken(`The check's file couldn't be loaded${errorOf(text)}.`);
     case "no_check":
       return broken("The check's file exports no function named check.");
     default:
@@ -246,9 +335,10 @@ function resultOfReport(report: Buffer, inputJson: string): CheckResult {
 }
 
 /** The JSON that a check receives, or the reason that it can't have any. Only the documented fields are passed on. */
-function inputJsonOf({ call, evidence }: CheckInput): { readonly json: string } | { readonly problem: string } {
+function inputJsonOf(input: CheckInput): { readonly json: string } | { readonly problem: string } {
   let json: string;
   try {
+    const { call, evidence } = input;
     json = JSON.stringify({ call: { tool: call.tool, input: call.input }, evidence });
   } catch {
     return { problem: "The check's input can't be written as JSON." };
@@ -257,32 +347,86 @@ function inputJsonOf({ call, evidence }: CheckInput): { readonly json: string } 
   return { json };
 }
 
+/** A hash of one file, read piece by piece because Node can't read a file over 2 GiB at once. */
+async function hashOf(path: string, buffer: Buffer, stop?: AbortSignal): Promise<string> {
+  const hash = createHash("sha256");
+  const file = await open(path);
+  try {
+    for (;;) {
+      stop?.throwIfAborted();
+      const { bytesRead } = await file.read(buffer);
+      if (bytesRead === 0) return hash.digest("hex");
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
+  }
+}
+
 /**
- * A hash of the path and content of every file in `folder`, at any depth. It throws a `PermissionConfigError` for a
- * symbolic link, which would lead a check out of its folder, and for anything else that is neither a file nor a folder.
+ * A hash of the path of every folder and the path and content of every file in `folder`, at any depth. It leaves out
+ * files named `.DS_Store`. It throws a `PermissionConfigError` for a symbolic link, which would lead a check out of its
+ * folder, and for anything else that is neither a file nor a folder.
  */
-async function fingerprintOf(folder: string): Promise<string> {
+async function fingerprintOf(folder: string, stop?: AbortSignal): Promise<string> {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
-  const files: [string, string][] = [];
+  const buffer = Buffer.allocUnsafe(READ_BYTES);
+  const contents: [string, string][] = [];
   for (const entry of entries) {
-    if (entry.isDirectory()) continue;
     const path = join(entry.parentPath, entry.name);
     const name = relative(folder, path);
     if (entry.isSymbolicLink()) {
       throw new PermissionConfigError(`createCheckRunner: ${name} in the check's folder is a symbolic link`);
     }
+    if (entry.isDirectory()) {
+      contents.push([name, "folder"]);
+      continue;
+    }
     if (!entry.isFile()) {
       throw new PermissionConfigError(`createCheckRunner: ${name} in the check's folder is not a file or a folder`);
     }
-    files.push([
-      name,
-      createHash("sha256")
-        .update(await readFile(path))
-        .digest("hex"),
-    ]);
+    if (entry.name !== FINDER_FILE) contents.push([name, await hashOf(path, buffer, stop)]);
   }
-  files.sort(([a], [b]) => (a < b ? -1 : 1));
-  return createHash("sha256").update(JSON.stringify(files)).digest("hex");
+  contents.sort(([a], [b]) => (a < b ? -1 : 1));
+  return createHash("sha256").update(JSON.stringify(contents)).digest("hex");
+}
+
+/** The fingerprint that later ones are compared with. */
+async function firstFingerprintOf(folder: string): Promise<string> {
+  try {
+    return await fingerprintOf(folder);
+  } catch (error) {
+    if (error instanceof PermissionConfigError) throw error;
+    throw new PermissionConfigError(`createCheckRunner: the check's folder couldn't be read${errorCode(error)}`, {
+      cause: error,
+    });
+  }
+}
+
+/** Settles as `work` does, or rejects as soon as `stop` aborts. A read from a lost network disk may never end. */
+function unlessStopped<T>(work: Promise<T>, stop: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(stop.reason);
+    stop.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => stop.removeEventListener("abort", onAbort));
+    if (stop.aborted) onAbort();
+  });
+}
+
+/** Why the check can't start in its folder, or `undefined` when the folder is as it was. */
+async function folderProblem(folder: string, expected: string, stop: AbortSignal): Promise<CheckResult | undefined> {
+  const changed: CheckResult = {
+    status: "folder_changed",
+    reason: "The check's folder has changed since the runner was made.",
+  };
+  try {
+    const current = await unlessStopped(fingerprintOf(folder, stop), stop);
+    return current === expected ? undefined : changed;
+  } catch (error) {
+    stop.throwIfAborted();
+    const isUnreadable = UNREADABLE_CODES.has((error as NodeJS.ErrnoException).code);
+    return isUnreadable ? broken(`The check's folder couldn't be read${errorCode(error)}.`) : changed;
+  }
 }
 
 /** The check's folder and file with every link above them resolved, because Node compares real paths. */
@@ -295,11 +439,7 @@ async function resolveFile(file: string): Promise<{ readonly folder: string; rea
   if (folder === undefined || found === undefined || found.isDirectory()) {
     throw new PermissionConfigError(`createCheckRunner: there is no file at ${file}`);
   }
-  if (folder.includes("*")) {
-    throw new PermissionConfigError(
-      `createCheckRunner: ${folder} holds a *, which Node's permission flags read as any text`,
-    );
-  }
+  refuseWildcard(folder);
   return { folder, file: join(folder, basename(file)) };
 }
 
@@ -310,16 +450,21 @@ function checkTimeout(timeoutMs: number): void {
 }
 
 /** Proves that the wall holds on this runtime, because one that doesn't know the flags may ignore them in silence. */
-async function selfTest(folder: string): Promise<void> {
+async function selfTest(folder: string, programs: ProgramFiles): Promise<void> {
   // The program that runs Node always exists, and lies outside a check's folder.
-  const args = [String(MAX_TIMEOUT_MS), "--self-test", process.execPath];
-  const end = await runProcess({ folder, args, input: "", timeoutMs: MAX_TIMEOUT_MS });
-  if (end.kind === "not_started") {
+  const args = ["--self-test", process.execPath];
+  const stop = AbortSignal.timeout(MAX_TIMEOUT_MS);
+  const ending = await runProcess({ folder, programs, args, input: "", stop }).catch(
+    // Its time was up, so it reported nothing.
+    (): ProcessEnd => ({ kind: "report", report: Buffer.alloc(0) }),
+  );
+  if (ending.kind === "not_started") {
     throw new PermissionConfigError(
-      `createCheckRunner: the restricted process couldn't be started${errorCode(end.error)}; if the app is bundled, keep @buildanagent/harness out of the bundle`,
+      `createCheckRunner: the restricted process couldn't be started${errorCode(ending.error)}`,
+      { cause: ending.error },
     );
   }
-  const { kind, text } = end.kind === "report" ? parseReport(end.report) : { kind: "", text: "" };
+  const { kind, text } = ending.kind === "report" ? parseReport(ending.report) : { kind: "", text: "" };
   if (kind !== "self_test") {
     throw new PermissionConfigError(
       "createCheckRunner: the restricted process didn't finish its self-test; checks need Node 22.19 or later",
@@ -348,33 +493,41 @@ export async function createCheckRunner(options: CheckRunnerOptions): Promise<Ch
   const { timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   checkTimeout(timeoutMs);
   const { folder, file } = await resolveFile(options.file);
-  const fingerprint = await fingerprintOf(folder);
-  await selfTest(folder);
+  const programs = await findPrograms();
+  const fingerprint = await firstFingerprintOf(folder);
+  await selfTest(folder, programs);
+
+  const judge = async (inputJson: string, stop: AbortSignal): Promise<CheckResult> => {
+    const problem = await folderProblem(folder, fingerprint, stop);
+    if (problem !== undefined) return problem;
+    const args = [pathToFileURL(file).href];
+    const ending = await runProcess({ folder, programs, args, input: inputJson, stop });
+    switch (ending.kind) {
+      case "report":
+        return resultOfReport(ending.report, inputJson);
+      case "too_long":
+        return broken("The check's answer is over 64 KiB.");
+      case "not_started":
+        return broken(`The check couldn't be started${errorCode(ending.error)}.`);
+    }
+  };
 
   return {
     async run(input, { signal } = {}) {
       signal?.throwIfAborted();
       const checked = inputJsonOf(input);
       if ("problem" in checked) return broken(checked.problem);
-      const current = await fingerprintOf(folder).catch(() => undefined);
-      if (current !== fingerprint) {
-        return { status: "folder_changed", reason: "The check's folder has changed since the runner was made." };
-      }
-      const args = [String(timeoutMs), pathToFileURL(file).href];
-      const end = await runProcess({ folder, args, input: checked.json, timeoutMs, ...(signal && { signal }) });
-      switch (end.kind) {
-        case "report":
-          return resultOfReport(end.report, checked.json);
-        case "too_long":
-          return broken("The check's answer is over 64 KiB.");
-        case "timeout":
-          return {
-            status: "verdict",
-            verdict: "CANNOT_ASSESS",
-            reason: `The check didn't finish within ${timeoutMs} ms.`,
-          };
-        case "not_started":
-          return broken(`The check couldn't be started${errorCode(end.error)}.`);
+      const limit = new AbortController();
+      const timer = setTimeout(() => limit.abort(), timeoutMs);
+      try {
+        return await judge(checked.json, signal ? AbortSignal.any([signal, limit.signal]) : limit.signal);
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!limit.signal.aborted) throw error;
+        const reason = `The check didn't finish within ${timeoutMs} ms.`;
+        return { status: "verdict", verdict: "CANNOT_ASSESS", reason };
+      } finally {
+        clearTimeout(timer);
       }
     },
   };

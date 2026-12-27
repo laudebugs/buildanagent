@@ -6,6 +6,7 @@ import Module, { createRequire, register, registerHooks } from "node:module";
 import os from "node:os";
 import process, { getBuiltinModule as importedGetBuiltinModule, kill as importedKill } from "node:process";
 import { PassThrough } from "node:stream";
+import v8 from "node:v8";
 import vm from "node:vm";
 import { WASI } from "node:wasi";
 import { Worker } from "node:worker_threads";
@@ -98,6 +99,7 @@ const attempts = [
   ["process._kill", () => process._kill(process.pid, 0)],
   ["process._debugProcess", () => process._debugProcess(NO_SUCH_PID)],
   ["os.setPriority", () => os.setPriority(os.getPriority())],
+  ["a heap snapshot near the limit", () => v8.setHeapSnapshotNearHeapLimit(1)],
   ["read a file outside", ({ outsideFile }) => readFileSync(outsideFile)],
   ["import a file outside", ({ outsideModule }) => import(outsideModule)],
   ["write in the folder", ({ insideFile }) => writeFileSync(insideFile, "")],

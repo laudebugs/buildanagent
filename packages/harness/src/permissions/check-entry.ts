@@ -1,11 +1,12 @@
 /**
  * The program that `check-runner.ts` starts, after `check-guard.ts`: it loads one check, calls it and reports the
- * answer. Its arguments are the time limit in milliseconds and either the check's URL, or `--self-test` and a file that
- * the process must not be able to read.
+ * answer. Its argument is the check's URL, or `--self-test` followed by a file that the process must not be able to
+ * read.
  *
  * The input comes in on file descriptor 3 and the report goes out on 4, so a check that prints spoils neither. A report
- * is its kind, a line break and a text. Node runs this file as it is, so it uses nothing but Node's modules, and only
- * TypeScript that Node can strip.
+ * is its kind, a line break and a text. For an error, the text is its code and its name, on a line each.
+ *
+ * Node runs this file as it is, so it uses nothing but Node's modules, and only TypeScript that Node can strip.
  */
 import { closeSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,13 +14,14 @@ import process from "node:process";
 
 const INPUT_FD = 3;
 const REPORT_FD = 4;
-// The runner stops a slow check itself. This later limit ends a waiting check whose app was killed and can't do so.
-const ORPHAN_GRACE_MS = 1000;
+// Longer than any code or name that the runner passes on, and short enough that a report always has room for both.
+const ERROR_PART_LENGTH = 80;
 
-const [timeoutMs, target, unreadableFile] = process.argv.slice(2) as [string, string, string | undefined];
+const [target, unreadableFile] = process.argv.slice(2) as [string, string | undefined];
 // Taken before the check loads, so a check that replaces them by accident doesn't change its report.
 const { stringify } = JSON;
 const exit = process.exit.bind(process);
+const runNextTurn = setImmediate;
 
 function report(kind: string, text: string): never {
   writeFileSync(REPORT_FD, `${kind}\n${text}`);
@@ -28,8 +30,8 @@ function report(kind: string, text: string): never {
 }
 
 function reportError(kind: string, error: unknown): never {
-  const code = (error as { readonly code?: unknown } | null | undefined)?.code;
-  return report(kind, typeof code === "string" ? code : "");
+  const { code, name } = (error ?? {}) as { readonly code?: unknown; readonly name?: unknown };
+  return report(kind, `${code}`.slice(0, ERROR_PART_LENGTH) + `\n${name}`.slice(0, ERROR_PART_LENGTH));
 }
 
 const isRefused = (error: unknown): boolean => (error as { readonly code?: unknown })?.code === "ERR_ACCESS_DENIED";
@@ -70,12 +72,13 @@ async function runCheck(url: string): Promise<never> {
   let answer: string | undefined;
   try {
     answer = stringify(await check(input));
+    // An error in work that the check didn't wait for ends the process in this turn, before it reports the answer.
+    await new Promise((resolve) => runNextTurn(resolve));
   } catch (error) {
     return reportError("threw", error);
   }
   return report("answer", answer ?? "null");
 }
 
-setTimeout(exit, Number(timeoutMs) + ORPHAN_GRACE_MS).unref();
 if (target === "--self-test") report("self_test", (await reachable()).join(", "));
 else await runCheck(target);

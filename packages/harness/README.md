@@ -689,12 +689,14 @@ const result = await runner.run({ call, evidence: { items: ["socks"] } });
 The runner only reports what the check says. No permission rule reads the result yet, so your app decides what to do with it, for example in a hook.
 
 - **What a result says.** `status` is `verdict`, `broken` or `folder_changed`. Only a `verdict` says anything about the call, so refuse the call on the other two.
-- **The verdict.** It is `YES`, `NO` or `CANNOT_ASSESS`, with a `reason` that isn't blank. A check may add a `span`, a quotation that supports its verdict. The quotation must be word for word in one of the evidence's texts, or the check is `broken`.
-- **Time limit.** A run may take 5 seconds. Change that with `timeoutMs`, up to 60,000. A check that takes longer is stopped, and the verdict is `CANNOT_ASSESS`.
-- **A broken check.** A check is `broken` when it throws, ends early, or returns anything other than a verdict with a reason. So is one whose file doesn't load. The `reason` holds the code of an error and never its message, which could hold private text.
+- **The verdict.** It is `YES`, `NO` or `CANNOT_ASSESS`, with a `reason` that isn't blank. A check may add a `span`, a quotation that supports its verdict. The quotation must be word for word in one of the evidence's texts, or the check is `broken`. Two spellings of the same accented letter count as the same.
+- **What a quotation can't do.** Any part of a text passes, even one letter, so show a quotation beside its source. A number or a field's name can't be quoted. Put a price in the evidence as text, such as `"89.90"`.
+- **Time limit.** A run may take 5 seconds, the reading of the check's folder included. Change that with `timeoutMs`, up to 60,000. A run that takes longer is stopped, and the verdict is `CANNOT_ASSESS`.
+- **Abort.** Pass `run()` a `signal` to stop a run. It then rejects with the signal's reason, and it rejects in no other case.
+- **A broken check.** A check is `broken` when it throws, ends early, or returns anything other than a verdict with a reason. So is one whose file doesn't load, or whose folder the computer can't read, such as when too many files are open. The `reason` names an error by its code or its built-in kind, such as `TypeError`. It never holds the error's message, which could be private.
 - **Size.** A check gets at most 1 MiB of JSON and returns at most 64 KiB. Beyond either, the result is `broken`.
-- **What a check sees.** It receives the tool's name, the call's input and your evidence, and no user or session id. Its environment holds only `TZ=UTC` and `LANG=en_US.UTF-8`, so it gives the same answer on every computer. Put a shop's time zone in the evidence. What a check prints is dropped.
-- **A folder of its own.** A check can read every file in its folder and nothing outside it. The runner fingerprints those files when you make it and again before each run. After any change the result is `folder_changed`, and the check doesn't start. A folder that holds a symbolic link is refused.
+- **What a check sees.** It receives the tool's name, the call's input and your evidence, and no user or session id. Its environment holds only `TZ=UTC` and `LANG=en_US.UTF-8`, so it gives the same answer on every computer. Put a shop's time zone in the evidence. What a check prints is dropped, and no setting brings it back.
+- **A folder of its own.** A check can read every file in its folder and nothing outside it. The runner fingerprints those files when you make it and again before each run. After any change the result is `folder_changed`, and the check doesn't start. A new empty folder counts as a change. A file named exactly `.DS_Store` doesn't, because macOS adds one to a folder that you open. When the folder is as it was, the check runs again. A folder that holds a symbolic link, or has a `*` in its path, is refused when you make the runner.
 - **Languages.** Write a check in JavaScript, or in TypeScript whose types Node can strip. Node strips none inside `node_modules`, so ship JavaScript there.
 
 **The wall stops accidents and not hostile code, so run only checks you trust.** It consists of Node's `--permission` flags and a guard that loads before the check. A check has no network, no database modules, no other programs and no way to signal your app. These ways stay open:
@@ -702,9 +704,10 @@ The runner only reports what the check says. No permission rule reads the result
 - A hostile check can forge its own verdict, because it shares a process with the code that reports it.
 - A change made before you make the runner goes unnoticed. So does one made between the comparison and the start of the process. Keep the folder where the agent can't write.
 - A check can read the computer's name, the user's name and the network addresses, and can use a lot of memory until its time is up.
-- A check ends when your app exits. If your app is killed, a check that waits ends at its time limit, but one stuck in an endless loop runs on until you stop it.
 
-**Node 22.19 or later is required.** Some runtimes ignore the flags without an error, as Bun does. `createCheckRunner()` therefore starts a self-test first. The self-test tries to load the network module, to open a file outside the folder and to call `process.kill`, and it opens no connection. If any attempt works, `createCheckRunner()` throws a `PermissionConfigError`. An app that is bundled into one file must keep the harness outside the bundle, because the process loads two of its files by path. So far the wall was tested on macOS only, and Windows is untested.
+**A check ends soon after your app does**, however the app ends. A second small process watches for that beside each check. It gets the check's process id and none of its data, and it adds about 5 milliseconds to a run.
+
+**Node 22.19 or later is required.** Some runtimes ignore the flags without an error, as Bun does. `createCheckRunner()` therefore starts a self-test first. The self-test tries to load the network module, to open a file outside the folder and to call `process.kill`, and it opens no connection. If any attempt works, `createCheckRunner()` throws a `PermissionConfigError`. An app that is bundled into one file must keep the harness outside the bundle, because the processes load three of its files by path. The wall is tested on macOS and Linux, and Windows is untested.
 
 ## A session belongs to a user, and every store call names both
 

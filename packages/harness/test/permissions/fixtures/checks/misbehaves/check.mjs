@@ -30,6 +30,27 @@ const behaviours = {
     throw Object.assign(new Error("private: 4111 1111"), { code: evidence.code });
   },
   rejectsWithNothing: () => Promise.reject(null),
+  throwsAKind: () => null.field,
+  throwsAnOddKind() {
+    throw Object.assign(new Error("private"), { name: "card 4111" });
+  },
+  rejectsUnwatched() {
+    const verify = async () => {
+      throw new Error("private");
+    };
+    verify();
+    return YES;
+  },
+  throwsInNextTick() {
+    process.nextTick(() => {
+      throw new Error("private");
+    });
+    return YES;
+  },
+  leavesATimer() {
+    setInterval(() => {}, 10);
+    return YES;
+  },
   exits: () => process.exit(0),
   closesItsChannel: () => closeSync(4),
   rejectsLater: () => new Promise(() => setTimeout(() => Promise.reject(new Error("private")), 1)),

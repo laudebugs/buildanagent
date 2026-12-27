@@ -10,6 +10,7 @@ import Module, { registerHooks, syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import process from "node:process";
+import v8 from "node:v8";
 
 const REFUSED_MODULES: ReadonlySet<string> = new Set([
   "dgram",
@@ -86,6 +87,8 @@ switchOff(Object.getPrototypeOf(pipe), "pipe", ["bind", "connect", "listen"]);
 
 switchOff(process, "process", ["binding", "kill", "_kill", "_debugProcess"]);
 switchOff(os, "os", ["setPriority"]);
+// It writes a file when the memory runs out, although the flags refuse every write.
+switchOff(v8, "v8", ["setHeapSnapshotNearHeapLimit"]);
 
 // Passes the replaced members on to code that imports them by name, as in `import { kill } from "node:process"`.
 syncBuiltinESMExports();
