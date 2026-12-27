@@ -109,8 +109,8 @@ export interface ToolResultEntry {
   isError: boolean;
   /**
    * What the call did. The harness sets it from the write outcome the tool returned, and never from text. It is
-   * `unknown` for a write that threw, that a crash cut off, or whose client closed before it answered. To learn whether
-   * the action was done, read `applied` as done, `not_applied` and `compensated` as not done, and `partial` and
+   * `unknown` for a write that threw, that a crash cut off, or whose client closed or answered with an error. To learn
+   * whether the action was done, read `applied` as done, `not_applied` and `compensated` as not done, and `partial` and
    * `unknown` as unknown. Without the field, the log can't tell.
    */
   outcome?: WriteOutcome["kind"];
@@ -296,6 +296,11 @@ export interface ApprovalRequestedEntry {
   type: "approval_requested";
   request: SignedPendingRequest;
   input: unknown;
+  /**
+   * What the call had done when it asked: the kind of the outcome its tool returned with a question to the person. The
+   * call's `tool_result` holds it too once it is written. An approval of a call that has not run has none.
+   */
+  outcome?: WriteOutcome["kind"];
   /** The card the request is bound to, which the approver is shown. Present when the harness builds cards. */
   card?: CanonicalApprovalCard;
 }

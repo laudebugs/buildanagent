@@ -78,6 +78,23 @@ export function isInterruptedResult({ content, details }: Pick<ToolResultEntry, 
   return outcome?.reason === WRITE_REASON;
 }
 
+/**
+ * What each call that asked the person a question had done by then, by call id, for the calls with no result yet. A call
+ * whose person let it run again before a crash is left out, because that run may have done something else.
+ */
+export function askedOutcomes(path: readonly SessionEntry[]): Map<string, NonNullable<ToolResultEntry["outcome"]>> {
+  const crashed = crashedResumes(path);
+  const outcomes = new Map<string, NonNullable<ToolResultEntry["outcome"]>>();
+  for (const entry of path) {
+    if (entry.type === "tool_result") outcomes.delete(entry.callId);
+    if (entry.type !== "approval_requested") continue;
+    const { request, outcome } = entry;
+    if (outcome === undefined || crashed.has(request.id)) outcomes.delete(request.callId);
+    else outcomes.set(request.callId, outcome);
+  }
+  return outcomes;
+}
+
 /** Ends each assistant message that has blocks and no end, so its calls are part of the context. */
 async function endDanglingMessages<H>(
   path: readonly SessionEntry[],
@@ -152,13 +169,16 @@ export async function settleOpenCalls<H>(
 ): Promise<boolean> {
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
+  const asked = askedOutcomes(path);
   const dangling = await endDanglingMessages(path, harness, write);
   for (const call of calls) {
+    const outcome = asked.get(call.callId);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,
       tool: call.name,
       ...interruptedResult(harness, call.name),
+      ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }
   const closed = closeTurns ? await closeTurn(path, write, dangling) : false;

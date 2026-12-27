@@ -14,7 +14,7 @@ import {
   type SessionEntry,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, hmacSigner, type ToolResult } from "@buildanagent/sdk";
+import { type ApprovalSigner, defineTool, hmacSigner, type ToolResult } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
@@ -179,13 +179,19 @@ describe("a result in a model's turn", () => {
   });
 });
 
-test("a write that threw leaves no trace on a later call with the same id", async () => {
+test.each([
+  ["runs", INPUT],
+  ["never runs, because its input is invalid", { orderId: 1 }],
+])("a write that threw leaves no trace on a later call with the same id that %s", async (_how, input) => {
   const registry = createToolRegistry();
   const answers = [failure, () => text("OK")];
   const execute = () => (answers.shift() ?? failure)();
   registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
-  const call = { content: [{ type: "tool_call" as const, callId: "c1", name: "order", input: INPUT }] };
-  const model = createModel({ adapter: new ScriptedModel([call, call, say("Done.")]), id: "m", retries: 0 }) as Model;
+  const callWith = (given: unknown) => ({
+    content: [{ type: "tool_call" as const, callId: "c1", name: "order", input: given }],
+  });
+  const steps = [callWith(INPUT), callWith(input), say("Done.")];
+  const model = createModel({ adapter: new ScriptedModel(steps), id: "m", retries: 0 }) as Model;
   const backend = memoryBackend();
   const session = await open(backend);
   await runTurn(session, createHarness({ registry, model, system: "s" }), { input: "Order it." });
@@ -247,6 +253,252 @@ test("a write that throws after a person approved it records unknown", async () 
   await createApprovals(harness).resolve(session, [{ requestId: request.id, decision: "allow", by: "ada" }]);
   await session.close();
   assert.equal((await resultOf(backend)).outcome, "unknown");
+});
+
+describe("a tool that returns an outcome and also asks a question", () => {
+  type RequestEntry = Extract<SessionEntry, { type: "approval_requested" }>;
+
+  const orderCall = (callId = "c1") => ({ type: "tool_call" as const, callId, name: "order", input: INPUT });
+  const askOnly = (question = "Gift wrap?"): ToolResult => ({
+    ...text("ok"),
+    pause: { kind: "clarification", question },
+  });
+  const askAfter = (kind: OutcomeKind, question?: string): ToolResult => ({
+    ...askOnly(question),
+    outcome: outcomeOf(kind),
+  });
+  /** The signer after its host replaced the key ring, so it can't check a request that the first one signed. */
+  const otherSigner = hmacSigner({ keys: { k2: FIXTURE_KEYS.keys.k1 }, current: "k2" });
+
+  interface Asking {
+    readonly execute?: () => ToolResult;
+    readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
+    readonly signer?: ApprovalSigner;
+  }
+
+  /** A harness of its own, as each process has. By default its tool must not run, and its model ends the turn. */
+  function harnessFor({ execute = failure, steps = [say("Done.")], signer = hmacSigner(FIXTURE_KEYS) }: Asking = {}) {
+    const registry = createToolRegistry();
+    registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
+    const adapter = new ScriptedModel(steps);
+    const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
+    return createHarness({ registry, model, system: "s", signer });
+  }
+
+  /** Runs the turn whose calls each run `execute` once. */
+  async function askingTurn(execute: () => ToolResult, callIds = ["c1"], signer?: ApprovalSigner): Promise<Backend> {
+    const backend = memoryBackend();
+    const session = await open(backend);
+    const steps = [{ content: callIds.map(orderCall) }, say("Done.")];
+    const harness = harnessFor({ execute, steps, ...(signer === undefined ? {} : { signer }) });
+    await runTurn(session, harness, { input: "Order it." });
+    await session.close();
+    return backend;
+  }
+
+  const requestsIn = async (backend: Backend): Promise<RequestEntry[]> =>
+    (await entriesOf(backend)).filter((entry) => entry.type === "approval_requested");
+
+  /** Answers the log's latest question, or request, as another process would: on a session and a harness of its own. */
+  async function answerLatest(backend: Backend, answer: "Yes" | "allow" | "deny", asking?: Asking): Promise<void> {
+    const requestId = (await requestsIn(backend)).at(-1)?.request.id;
+    assert.ok(requestId !== undefined);
+    const session = await open(backend);
+    const by = "ada";
+    const resolution = answer === "Yes" ? { requestId, answer, by } : { requestId, decision: answer, by };
+    await createApprovals(harnessFor(asking)).resolve(session, [resolution]);
+    await session.close();
+  }
+
+  /** The log up to its first entry of `type`, that entry included, as a crash right after it leaves it. */
+  async function crashedAfter(source: Backend, type: SessionEntry["type"], count = 1): Promise<Backend> {
+    const all = await entriesOf(source);
+    const ends = all.flatMap((entry, index) => (entry.type === type ? [index] : []));
+    const crashed = memoryBackend();
+    const kept = all.slice(0, (ends[count - 1] as number) + 1);
+    await crashed.store.append(
+      KEY,
+      kept.map(({ seq: _seq, ...entry }) => entry as EntryInput),
+    );
+    return crashed;
+  }
+
+  test("has the outcome beside the question, also when nobody answers", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    const [asked, ...others] = await requestsIn(backend);
+    assert.ok(asked !== undefined && others.length === 0);
+    assert.equal(asked.outcome, "applied");
+    assert.deepEqual(await resultsOf(backend), []);
+  });
+
+  test("keeps the outcome on the result once another process answers, and the model reads only the answer", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    await answerLatest(backend, "Yes");
+    const entry = await resultOf(backend);
+    assert.equal(entry.outcome, "applied");
+    assert.deepEqual(entry.content, [{ type: "text", text: "Yes" }]);
+    assert.equal(entry.isError, false);
+  });
+
+  test("puts the outcome on the error result when the question can't be signed", async () => {
+    const failing: ApprovalSigner = {
+      ...hmacSigner(FIXTURE_KEYS),
+      sign: () => Promise.reject(new Error("the key store is down")),
+    };
+    const backend = await askingTurn(() => askAfter("applied"), ["c1"], failing);
+    assert.deepEqual(await requestsIn(backend), []);
+    const entry = await resultOf(backend);
+    assert.equal(entry.isError, true);
+    assert.equal(entry.outcome, "applied");
+    assert.ok(!JSON.stringify(entry.content).includes("applied"), "the model's text does not change");
+  });
+
+  test("asks nothing after any other outcome, which reaches the result with the tool's own text", async () => {
+    // The SDK asks only for a call that succeeded, and every kind except `applied` makes the result an error.
+    const backend = await askingTurn(() => askAfter("partial"));
+    assert.deepEqual(await requestsIn(backend), []);
+    assert.equal((await resultOf(backend)).outcome, "partial");
+  });
+
+  test("keeps each call's outcome apart when one of two questions is answered first", async () => {
+    const results = [askAfter("applied"), askOnly()];
+    const backend = await askingTurn(() => results.shift() as ToolResult, ["c1", "c2"]);
+    const [first, second] = await requestsIn(backend);
+    assert.equal(first?.outcome, "applied");
+    assert.ok(second !== undefined && !("outcome" in second));
+    await answerLatest(backend, "Yes");
+    assert.ok(!("outcome" in (await resultOf(backend))));
+    const session = await open(backend);
+    const answer = { requestId: first?.request.id as string, answer: "Yes", by: "ada" };
+    await createApprovals(harnessFor()).resolve(session, [answer]);
+    await session.close();
+    assert.equal((await resultsOf(backend)).find((entry) => entry.callId === "c1")?.outcome, "applied");
+  });
+
+  test("keeps the outcome when a crash comes between the answer and the result", async () => {
+    const answered = await askingTurn(() => askAfter("applied"));
+    await answerLatest(answered, "Yes");
+    const beforeResume = await crashedAfter(answered, "approval_resolved");
+    const inResume = await crashedAfter(answered, "turn_start", 2);
+    for (const crashed of [beforeResume, inResume]) {
+      assert.deepEqual(await resultsOf(crashed), []);
+      await answerLatest(crashed, "Yes");
+      assert.equal((await resultOf(crashed)).outcome, "applied");
+    }
+  });
+
+  test("keeps the outcome when a crash comes right after the question and the next turn repairs the call", async () => {
+    const crashed = await crashedAfter(await askingTurn(() => askAfter("applied")), "approval_requested");
+    await settle(crashed, { execute: failure });
+    const entry = await resultOf(crashed);
+    assert.equal(entry.outcome, "applied");
+    assert.match(JSON.stringify(entry.content), /may have taken effect/);
+  });
+
+  test("carries the outcome to the request that asks again, and to the result when a person refuses it", async () => {
+    // The key that signed the question is gone, so the resume asks again with a request of its own.
+    const backend = await askingTurn(() => askAfter("applied"));
+    await answerLatest(backend, "Yes", { signer: otherSigner });
+    assert.deepEqual(await resultsOf(backend), []);
+    assert.deepEqual(
+      (await requestsIn(backend)).map((entry) => [entry.request.kind, entry.outcome]),
+      [
+        ["clarification", "applied"],
+        ["approval", "applied"],
+      ],
+    );
+    await answerLatest(backend, "deny", { signer: otherSigner });
+    assert.equal((await resultOf(backend)).outcome, "applied");
+  });
+
+  test("records what the second run did when the same call runs again and asks a second question", async () => {
+    const backend = await askingTurn(() => askOnly());
+    await answerLatest(backend, "Yes", { signer: otherSigner });
+    await answerLatest(backend, "allow", { signer: otherSigner, execute: () => askAfter("applied", "Send a card?") });
+    const asked = await requestsIn(backend);
+    assert.deepEqual(
+      asked.map((entry) => entry.outcome),
+      [undefined, undefined, "applied"],
+    );
+    assert.equal(asked.at(-1)?.request.question, "Send a card?");
+    await answerLatest(backend, "Yes", { signer: otherSigner });
+    assert.equal((await resultOf(backend)).outcome, "applied");
+  });
+
+  test("is unknown when a crash cuts off the second run, whatever the first one did", async () => {
+    const source = await askingTurn(() => askAfter("applied"));
+    await answerLatest(source, "Yes", { signer: otherSigner });
+    await answerLatest(source, "allow", { signer: otherSigner, execute: () => text("OK") });
+    // The third turn is the one that ran the call again.
+    const crashed = await crashedAfter(source, "turn_start", 3);
+    await settle(crashed, { execute: failure });
+    assert.equal((await resultOf(crashed)).outcome, "unknown");
+  });
+
+  test("leaves no trace on the call's next run when that run returns only text", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    await answerLatest(backend, "Yes", { signer: otherSigner });
+    await answerLatest(backend, "allow", { signer: otherSigner, execute: () => text("OK") });
+    assert.ok(!("outcome" in (await resultOf(backend))));
+  });
+
+  test("leaves no trace on a later call with the same id, once the question is answered", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    await answerLatest(backend, "Yes");
+    const session = await open(backend);
+    const again = harnessFor({ execute: () => askOnly(), steps: [{ content: [orderCall("c2")] }] });
+    await runTurn(session, again, { input: "Order another." });
+    await session.close();
+    // The turn that resumes c2 calls c1 again with input that is invalid, so nothing runs.
+    const invalid = { ...orderCall("c1"), input: { orderId: 1 } };
+    await answerLatest(backend, "Yes", { steps: [{ content: [invalid] }, say("Done.")] });
+    const outcomes = (await resultsOf(backend)).map((entry) => [entry.callId, entry.outcome]);
+    assert.deepEqual(outcomes, [
+      ["c1", "applied"],
+      ["c2", undefined],
+      ["c1", undefined],
+    ]);
+  });
+
+  test("has no outcome on an answer when the tool returned none", async () => {
+    const backend = await askingTurn(() => askOnly());
+    await answerLatest(backend, "Yes");
+    assert.ok((await requestsIn(backend)).every((entry) => !("outcome" in entry)));
+    assert.ok(!("outcome" in (await resultOf(backend))));
+  });
+
+  test("has no outcome on an answer to a question from a log written before the field existed", async () => {
+    const older = memoryBackend();
+    await older.store.append(
+      KEY,
+      (await entriesOf(await askingTurn(() => askAfter("applied")))).map(({ seq: _seq, ...entry }) => {
+        const { outcome: _outcome, ...rest } = entry as RequestEntry;
+        return rest as EntryInput;
+      }),
+    );
+    await answerLatest(older, "Yes");
+    assert.ok(!("outcome" in (await resultOf(older))));
+  });
+});
+
+test("a code call has no outcome on its approval request, and keeps the tool's outcome when the tool asks", async () => {
+  const backend = memoryBackend();
+  const { harness } = await codeCallHarness();
+  // The fixture's pipeline has no rule for `order`, so it asks a person before the tool runs.
+  const execute = (): ToolResult => ({
+    ...text("ok"),
+    outcome: outcomeOf("applied"),
+    pause: { kind: "clarification", question: "Gift wrap?" },
+  });
+  harness.registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
+  const session = await open(backend);
+  const asked = await harness.invokeTool(session, { tool: "order", input: INPUT });
+  assert.ok(asked.status === "awaiting_approval");
+  const request = (await entriesOf(backend)).find((entry) => entry.type === "approval_requested");
+  assert.ok(request !== undefined && !("outcome" in request));
+  await createApprovals(harness).resolve(session, [{ requestId: asked.pending.id, decision: "allow", by: "ada" }]);
+  await session.close();
+  assert.equal((await resultOf(backend)).outcome, "applied");
 });
 
 describe("a call that a crash cut off", () => {

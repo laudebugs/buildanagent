@@ -48,7 +48,7 @@ import {
   runTurn,
   type TurnOptions,
   type TurnResult,
-  unansweredCall,
+  withUnknownOutcome,
 } from "../session/runner.js";
 import { listSessions, openSession, type Session } from "../session/session.js";
 import { allows } from "../session/sticky.js";
@@ -1154,7 +1154,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
         call.signal.addEventListener("abort", onAbort, { once: true });
         const settle = (result: ReturnType<typeof toolError>) => {
           call.signal.removeEventListener("abort", onAbort);
-          resolve(result);
+          // The client was sent the call, so an error can't say whether a write took effect.
+          resolve(result.isError === true ? withUnknownOutcome(result) : result);
         };
         owner.ask(
           {
@@ -1171,8 +1172,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
                   ? toolError(`the client could not run ${call.tool}: ${answer.error.message}`)
                   : toolResultOf(answer.result, call.tool),
               ),
-            lost: () =>
-              settle(unansweredCall(toolError(`the client closed before it answered the call to ${call.tool}`))),
+            lost: () => settle(toolError(`the client closed before it answered the call to ${call.tool}`)),
           },
         );
       });

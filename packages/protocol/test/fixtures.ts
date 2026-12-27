@@ -201,6 +201,7 @@ export const FIXTURES = [
       createdAt: "2026-11-22T03:00:00.000Z",
     },
     input: { ticket: 4471 },
+    outcome: "applied",
     card: {
       action: "escalate",
       merchantOrTarget: "ticket 4471",

@@ -352,6 +352,60 @@ describe("tool/call for client tools", () => {
     assert.ok(unasked !== undefined && !("outcome" in unasked));
   });
 
+  test("a write that its client answers with an error, or with no tool result, is unknown, and the model's text is unchanged", async () => {
+    type Client = InProcessClient;
+    type ToolCallRequest = Extract<ServerRequest, { method: "tool/call" }>;
+    const answers: { how: string; answer: (client: Client, call: ToolCallRequest) => void; reads: string }[] = [
+      {
+        how: "an error response",
+        answer: (client, call) => client.fail(call, { code: -32000, message: "the shop timed out" }),
+        reads: "the client could not run order: the shop timed out",
+      },
+      {
+        how: "no tool result",
+        answer: (client, call) => client.respond(call, { content: "oops" } as never),
+        reads: "the client's answer to the call to order is not a tool result",
+      },
+      {
+        how: "an error result",
+        answer: (client, call) => client.respond(call, { content: text("the shop timed out"), isError: true }),
+        reads: "the shop timed out",
+      },
+    ];
+    for (const { how, answer, reads } of answers) {
+      const steps = [{ content: [callTool("c9", "order", { id: "o1" })] }, reply("Not sure.")];
+      const { client, seen } = recorded(approvalSetup(steps, [clientOrder]).dispatcher);
+      await init(client);
+      const { session } = await client.request("session/create", { cwd: "/work" });
+      await client.request("turn/start", { session, input: text("Order o1") });
+      await until(() => requestsOf(seen, "tool/call").length === 1, "the tool call");
+      const [call] = requestsOf(seen, "tool/call");
+      assert.ok(call?.method === "tool/call");
+      answer(client, call);
+      await until(() => settledCount(seen) === 1, `the turn after ${how}`);
+      const result = toolResultEntry(seen, "c9");
+      assert.equal(result?.outcome, "unknown", how);
+      assert.equal(result?.isError, true, how);
+      assert.deepEqual(result?.content, text(reads), how);
+    }
+  });
+
+  test("a write that its client reports as done has no outcome, because a client can't report one", async () => {
+    const steps = [{ content: [callTool("c9", "order", { id: "o1" })] }, reply("Ordered.")];
+    const { client, seen } = recorded(approvalSetup(steps, [clientOrder]).dispatcher);
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Order o1") });
+    await until(() => requestsOf(seen, "tool/call").length === 1, "the tool call");
+    const [call] = requestsOf(seen, "tool/call");
+    assert.ok(call?.method === "tool/call");
+    client.respond(call, { content: text("ordered"), isError: false, outcome: { kind: "applied" } } as never);
+    await until(() => settledCount(seen) === 1, "the turn");
+    const result = toolResultEntry(seen, "c9");
+    assert.deepEqual(result?.content, text("ordered"));
+    assert.ok(result !== undefined && !("outcome" in result));
+  });
+
   test("an abort withdraws a pending tool/call, the turn settles aborted, and a late answer is ignored", async () => {
     const setup = approvalSetup(LOOKUP, [lookup]);
     const { client, seen } = recorded(setup.dispatcher);

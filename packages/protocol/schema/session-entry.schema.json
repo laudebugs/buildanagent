@@ -1768,6 +1768,16 @@
           "additionalProperties": false
         },
         "input": {},
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "not_applied",
+            "compensated",
+            "partial",
+            "unknown"
+          ]
+        },
         "card": {
           "type": "object",
           "properties": {

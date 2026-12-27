@@ -42,11 +42,11 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import type { PolicySession } from "../permissions/types.js";
-import type { RegisteredTool, ToolWrapper } from "../tools/types.js";
+import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
 import { contextOf } from "./rebuild.js";
-import { mayHaveWritten, settleOpenCalls, unansweredCalls } from "./resume.js";
+import { askedOutcomes, mayHaveWritten, settleOpenCalls, unansweredCalls } from "./resume.js";
 import type { Session } from "./session.js";
 import { findSticky, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
@@ -206,33 +206,33 @@ class EntryWriter {
 const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000${ref.id}`;
 
 /**
- * The ids of the calls that started and got no result from their tool, because it threw or its client closed, and whose
- * result is not queued for the log yet. The run's events can't tell: the write cap or a hook may replace the `details`
- * that say a tool threw, a hook that fails has the whole result withheld, and a closed client's result looks like any
- * error.
+ * What each call did, by call id, until its result or its question is queued for the log: the outcome its tool returned,
+ * or `unknown` for a write that gave no result, because it threw or its client could not say. The run's events can't
+ * tell: the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
+ * withheld, and a question to the person takes the place of the result that asked it.
  */
-type UnfinishedCalls = Set<string>;
+type CallOutcomes = Map<string, NonNullable<ToolResultEntry["outcome"]>>;
 
-/** The results that `unansweredCall()` marked. A mark outside the object changes nothing the model or a host reads. */
-const unanswered = new WeakSet<ToolResult>();
+/** The results `withUnknownOutcome()` marked. A mark outside the object changes nothing the model or a host reads. */
+const unknownOutcomes = new WeakSet<ToolResult>();
 
 /**
- * Marks `result` as standing in for the answer of a client that was sent a call and closed. The client may have run the
- * call, so a write's outcome is unknown.
+ * Marks `result` as one that leaves open what the call did, because the client that was sent the call gave an error, an
+ * answer that is no tool result, or none. A write's outcome is then `unknown` in the log.
  */
-export function unansweredCall(result: ToolResult): ToolResult {
-  unanswered.add(result);
+export function withUnknownOutcome(result: ToolResult): ToolResult {
+  unknownOutcomes.add(result);
   return result;
 }
 
 /**
  * The harness's wrapper, with a `client_request` tool's `execute` sent to `clientTool` first, so a write cap or shadow
- * mode still wraps the call the client runs. A call the client left unanswered adds its id to `unfinished`.
+ * mode still wraps the call the client runs. A write whose result `withUnknownOutcome()` marked is noted in `outcomes`.
  */
 function wrapperOf<H>(
   harness: Harness<H>,
   clientTool: ClientToolRunner | undefined,
-  unfinished: UnfinishedCalls,
+  outcomes: CallOutcomes,
 ): ToolWrapper<H> | undefined {
   if (clientTool === undefined) return harness.wrap;
   const inner: ToolWrapper<H> = harness.wrap ?? ((tool) => tool.definition);
@@ -242,7 +242,7 @@ function wrapperOf<H>(
       ...tool.definition,
       async execute(input, { callId, signal }) {
         const result = await clientTool({ callId, tool: tool.canonicalName, input, signal });
-        if (unanswered.has(result)) unfinished.add(callId);
+        if (unknownOutcomes.has(result) && mayHaveWritten(tool)) outcomes.set(callId, "unknown");
         return result;
       },
     };
@@ -250,17 +250,25 @@ function wrapperOf<H>(
   };
 }
 
-/** `wrap` with each tool's `execute` adding the id of a call that throws to `unfinished`. */
-function notingThrows<H>(wrap: ToolWrapper<H> | undefined, unfinished: UnfinishedCalls): ToolWrapper<H> {
+/**
+ * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of
+ * its own starts afresh, so only its latest run counts.
+ */
+function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutcomes): ToolWrapper<H> {
   return (tool, hostContext) => {
     const definition = wrap === undefined ? tool.definition : wrap(tool, hostContext);
     return {
       ...definition,
       async execute(input, ctx) {
+        outcomes.delete(ctx.callId);
         try {
-          return await definition.execute(input, ctx);
+          const result = await definition.execute(input, ctx);
+          // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
+          const kind = result?.outcome?.kind;
+          if (kind !== undefined) outcomes.set(ctx.callId, kind);
+          return result;
         } catch (error) {
-          unfinished.add(ctx.callId);
+          if (mayHaveWritten(tool)) outcomes.set(ctx.callId, "unknown");
           throw error;
         }
       },
@@ -282,15 +290,15 @@ function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
 
 /**
  * The turn's tools: the registry's definitions for this host context, cut to ablation switches and the allowlist. A
- * call that starts and gets no result from its tool adds its id to `unfinished`.
+ * call that runs notes in `outcomes` what it did.
  */
 function toolsOf<H>(
   harness: Harness<H>,
   options: Pick<TurnOptions<H>, "tools" | "hostContext" | "clientTool">,
-  unfinished: UnfinishedCalls,
+  outcomes: CallOutcomes,
 ): ToolDefinition<unknown, unknown, unknown>[] {
   const all = harness.registry
-    .definitions(notingThrows(wrapperOf(harness, options.clientTool, unfinished), unfinished), options.hostContext as H)
+    .definitions(notingOutcomes(wrapperOf(harness, options.clientTool, outcomes), outcomes), options.hostContext as H)
     .filter((definition) => isToolEnabled(harness, definition.name));
   if (options.tools === undefined) return all;
   const allowed = new Set<string>();
@@ -411,10 +419,10 @@ async function crossBoundaries<H>(harness: Harness<H>, signal: AbortSignal): Pro
 
 type ModelMessage = Extract<AgentEvent, { type: "model_call_end" }>["message"];
 
-/** How the run started, its unfinished calls, and where its context policy put the full text of a result. */
+/** How the run started, what its calls did, and where its context policy put the full text of a result. */
 interface RecorderOptions {
   readonly mode: "run" | "continue";
-  readonly unfinished: UnfinishedCalls;
+  readonly outcomes: CallOutcomes;
   readonly spillOf: TurnContext["spillOf"] | undefined;
 }
 
@@ -426,7 +434,7 @@ class EventRecorder {
   readonly #newId: () => string;
   readonly #tools = new Map<string, string>();
   readonly #inputs = new Map<string, unknown>();
-  readonly #unfinished: UnfinishedCalls;
+  readonly #outcomes: CallOutcomes;
   #pending: ModelMessage | undefined;
 
   readonly #mode: RecorderOptions["mode"];
@@ -437,10 +445,10 @@ class EventRecorder {
     harness: Harness<unknown>,
     system: string,
     newId: () => string,
-    { mode, unfinished, spillOf }: RecorderOptions,
+    { mode, outcomes, spillOf }: RecorderOptions,
   ) {
     this.#spillOf = spillOf;
-    this.#unfinished = unfinished;
+    this.#outcomes = outcomes;
     this.#mode = mode;
     this.#writer = writer;
     this.#harness = harness;
@@ -508,15 +516,19 @@ class EventRecorder {
           system: this.#system,
         });
         return;
-      case "approval_request":
+      case "approval_request": {
+        // The tool that asks a question ran first, and the question outlasts this process, so its outcome goes with it.
+        const outcome = this.#outcomes.get(event.request.callId);
         // The request is in the log before any client hears of it: the harness's own observers wait for the writes.
         this.#queue("harness", {
           type: "approval_requested",
           request: event.request,
           input: event.input,
+          ...(outcome === undefined ? {} : { outcome }),
           ...(event.card === undefined ? {} : { card: event.card }),
         });
         return;
+      }
       case "model_call_end":
         this.#pending = event.message;
         // A call the SDK refuses to start (unknown tool, bad input) gets no tool_call_start, so its name comes from here.
@@ -555,17 +567,11 @@ class EventRecorder {
     }
   }
 
-  /**
-   * What the call did: the outcome its tool returned, `unknown` for an unfinished write, or else `undefined`. It also
-   * takes the call out of the unfinished ones, so a later call with the same id starts afresh.
-   */
-  #takeOutcome(
-    tool: RegisteredTool | undefined,
-    { callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>,
-  ): ToolResultEntry["outcome"] {
-    const isUnfinished = this.#unfinished.delete(callId);
-    if (result.outcome !== undefined) return result.outcome.kind;
-    return isUnfinished && mayHaveWritten(tool) ? "unknown" : undefined;
+  /** What the call did, if anyone can tell. It also drops the note, so a later call with the same id starts afresh. */
+  #takeOutcome({ callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>): ToolResultEntry["outcome"] {
+    const noted = this.#outcomes.get(callId);
+    this.#outcomes.delete(callId);
+    return result.outcome?.kind ?? noted;
   }
 
   #toolResult(event: Extract<AgentEvent, { type: "tool_call_end" }>): void {
@@ -573,7 +579,7 @@ class EventRecorder {
     const registered = this.#harness.registry.get(tool);
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
-    const outcome = this.#takeOutcome(registered, event);
+    const outcome = this.#takeOutcome(event);
     const spill = this.#spillOf?.(event.callId);
     this.#queue("tool", {
       type: "tool_result",
@@ -844,7 +850,7 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
 
 /**
  * What every turn and every resume needs: a writer whose failure aborts the run, the run's signal, its id source and
- * its unfinished calls.
+ * what its calls did.
  */
 function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?: Clock; newId?: () => string }) {
   const stop = new AbortController();
@@ -856,8 +862,8 @@ function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?:
     options.clock === undefined ? () => new Date() : () => new Date((options.clock as Clock).now()),
     () => stop.abort(),
   );
-  const unfinished: UnfinishedCalls = new Set();
-  return { signal, newId, writer, unfinished };
+  const outcomes: CallOutcomes = new Map();
+  return { signal, newId, writer, outcomes };
 }
 
 /**
@@ -922,11 +928,11 @@ async function runTurnOnce<H = unknown>(
 ): Promise<TurnResult> {
   const model = options.model ?? harness.model;
   const system = options.system ?? harness.system;
-  const { signal, newId, writer, unfinished } = turnPlumbing(session, options);
+  const { signal, newId, writer, outcomes } = turnPlumbing(session, options);
   // Tools change only here, between turns: a boundary registers what arrived since the last turn before the tools
   // are built, so nothing it does lands inside the run.
   const notices = await crossBoundaries(harness, signal);
-  const tools = toolsOf(harness, options, unfinished);
+  const tools = toolsOf(harness, options, outcomes);
   // What a crash left open is settled first, so the log reads as a whole and the context has no call without a result.
   let path = await session.path();
   const wrote = await settleOpenCalls(
@@ -961,7 +967,7 @@ async function runTurnOnce<H = unknown>(
   const input = withNotices(options.input, notices);
   const recorder = new EventRecorder(writer, harness as Harness<unknown>, system, newId, {
     mode: "run",
-    unfinished,
+    outcomes,
     spillOf: turnContext?.spillOf,
   });
   turnContext?.attach(attachment(writer, recorder));
@@ -1084,7 +1090,7 @@ export async function resumeTurn<H = unknown>(
     throw new HarnessError("approval_unavailable", "the harness has no signer, so no approval can be checked");
   }
   refuseEd25519Signer(harness.signer);
-  const { signal, newId, writer, unfinished } = turnPlumbing(session, options);
+  const { signal, newId, writer, outcomes } = turnPlumbing(session, options);
   const path = await session.path();
   const context = contextOf(path);
   const waiting = new Set((context.pending ?? []).map((request) => request.id));
@@ -1105,7 +1111,8 @@ export async function resumeTurn<H = unknown>(
     ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
     ...(options.clientTool === undefined ? {} : { clientTool: options.clientTool }),
   };
-  const tools = toolsOf(harness, toolOptions, unfinished);
+  const tools = toolsOf(harness, toolOptions, outcomes);
+  for (const [callId, outcome] of askedOutcomes(path)) outcomes.set(callId, outcome);
   const records = options.records ?? options.resolutions.map((resolution) => ({ resolution }));
   for (const record of records) await writer.write("user", { type: "approval_resolved", ...record });
   const model = options.model ?? harness.model;
@@ -1113,7 +1120,7 @@ export async function resumeTurn<H = unknown>(
   const turnContext = contextFor(harness, session, model, options);
   const recorder = new EventRecorder(writer, harness as Harness<unknown>, context.system, newId, {
     mode: "continue",
-    unfinished,
+    outcomes,
     spillOf: turnContext?.spillOf,
   });
   turnContext?.attach(attachment(writer, recorder));
@@ -1161,7 +1168,7 @@ async function retryAfterOverflow<H>(
   // The retry has what the first attempt left of `maxSteps`; with none left there is nothing to retry into.
   const stepsLeft = options.maxSteps === undefined ? undefined : options.maxSteps - first.steps;
   if (stepsLeft !== undefined && stepsLeft < 1) return first;
-  const { signal, newId, writer, unfinished } = turnPlumbing(session, options);
+  const { signal, newId, writer, outcomes } = turnPlumbing(session, options);
   // The first run has ended: a steer sent now waits for the retry's run.
   options.onOverflowRetry?.();
   let compacted: boolean;
@@ -1182,13 +1189,13 @@ async function retryAfterOverflow<H>(
   const context = contextOf(await session.path());
   const recorder = new EventRecorder(writer, harness as Harness<unknown>, context.system, newId, {
     mode: "continue",
-    unfinished,
+    outcomes,
     spillOf: turnContext.spillOf,
   });
   turnContext.attach(attachment(writer, recorder));
   const handle = continueRun(context, {
     model,
-    tools: toolsOf(harness, options, unfinished),
+    tools: toolsOf(harness, options, outcomes),
     resolutions: [],
     signal,
     interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),

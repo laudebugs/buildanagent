@@ -47,6 +47,7 @@ test("a field the type lacks, a missing field and a value out of range fail vali
   const turnEnd = FIXTURES.find((entry) => entry.type === "turn_end");
   assert.ok(permission && turnEnd);
   const result = FIXTURES.find((entry) => entry.type === "tool_result");
+  const requested = FIXTURES.find((entry) => entry.type === "approval_requested");
   const { policyVersion: _removed, ...incomplete } = permission;
   const invalid: unknown[] = [
     { ...permission, extra: true },
@@ -55,6 +56,7 @@ test("a field the type lacks, a missing field and a value out of range fail vali
     { ...turnEnd, stopReason: "finished" },
     { ...turnEnd, seq: -1 },
     { ...result, outcome: "done" },
+    { ...requested, outcome: "done" },
     { ...FIXTURES[0], formatVersion: 2 },
   ];
   for (const input of invalid) assert.equal(validator.validate(input).valid, false, JSON.stringify(input));
