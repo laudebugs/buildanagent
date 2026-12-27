@@ -34,7 +34,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `completion_check`: the commands that checked a finished task, and whether they passed.
 - `skill_loaded` and `extension_loaded`: a skill or an extension entered the session.
 - `subagent_link`: a child session exists, and which call or step started it.
-- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with, its approval card, if any, and what the call had already done, when its tool asked a question), and the person's answer.
+- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer. A request that holds a tool's question also says what the call had done by then, when the tool reported it.
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `product_record`: a record the product owns, under a namespaced name.
