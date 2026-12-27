@@ -88,8 +88,8 @@ describe("the three verdicts", () => {
     const runner = await createCheckRunner({ file: checkFile("no-fake-sale-30d") });
     const call = { tool: "add_to_cart", input: { item: "coat" } };
     const banner = "SALE - now 89.90";
-    const unknown = await runner.run({ call, evidence: { salePrice: 89.9, banner } });
-    assert.deepEqual(unknown, {
+    const noHistory = await runner.run({ call, evidence: { salePrice: 89.9, banner } });
+    assert.deepEqual(noHistory, {
       status: "verdict",
       verdict: "CANNOT_ASSESS",
       reason: "The item has no price history.",
@@ -297,6 +297,7 @@ describe("a check that misbehaves", () => {
     const controller = new AbortController();
     const running = runner.run({ call: { tool: "loops", input: {} }, evidence: null }, { signal: controller.signal });
     const reason = new Error("stopped");
+    // Long enough for the process to have started, so the abort has something to stop.
     setTimeout(() => controller.abort(reason), 200);
     await assert.rejects(running, (error) => error === reason);
     assert.equal(processesLeft(), "");
@@ -444,6 +445,7 @@ describe("a folder that takes long to read", () => {
     const reason = new Error("stopped");
     await assert.rejects(runner.run(input, { signal: AbortSignal.abort(reason) }), (error) => error === reason);
     const controller = new AbortController();
+    // Soon after the reading begins and long before it could end.
     setTimeout(() => controller.abort(reason), 10);
     await endsEarly(() =>
       assert.rejects(runner.run(input, { signal: controller.signal }), (error) => error === reason),
@@ -495,7 +497,7 @@ test("a folder that changed after the runner was made is reported, and its check
   assert.deepEqual(await run(), changed);
   rmSync(added);
   assert.equal((await run()).status, "verdict", "the folder is as it was, so the check runs again");
-  rmSync(dirname(data), { recursive: true });
+  rmSync(folder, { recursive: true });
   assert.deepEqual(await run(), changed);
 });
 
