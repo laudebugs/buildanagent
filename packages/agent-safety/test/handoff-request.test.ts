@@ -222,19 +222,21 @@ test("both addresses are stored in their coded form, so a lookalike letter shows
   assert.deepEqual(await verifyAnswer(uncoded, FINISHED), { ok: false, cause: "malformed" });
 });
 
-test("a host whose coded form the parser can't read back is refused, so every signed handoff verifies", async () => {
-  // Node's parser codes this host as one it then refuses. The parser in workerd reads its own coded form back.
-  const strange = "https://xn-\u00e9";
-  const coded = "https://xn--xn--dma";
-  for (const details of [
-    { ...BANK, site: strange },
-    { ...BANK, externalUrl: `${strange}/` },
-  ]) {
-    if (URL.canParse(coded)) {
-      assert.equal((await verifyAnswer(await signHandoff(details), FINISHED)).ok, true);
-    } else {
-      await assertRefused(signHandoff(details), /site|externalUrl/);
-    }
+test("a host coded twice is refused on every runtime", async () => {
+  // Every parser codes the first host as the second, which some runtimes read back and others refuse. So a request
+  // signed on one could be malformed on another.
+  for (const host of ["xn-\u00e9", "xn--xn--dma", "shop.xn-\u00e9.example"]) {
+    await assertRefused(signHandoff({ ...BANK, site: `https://${host}` }), /site/, host);
+    await assertRefused(signHandoff({ ...BANK, externalUrl: `https://${host}/` }), /externalUrl/, host);
+  }
+});
+
+test("both addresses may name an IP address or localhost", async () => {
+  for (const origin of ["https://192.168.1.10", "https://[::1]:8443", "https://localhost", "https://localhost:3000"]) {
+    const request = await signHandoff({ ...BANK, site: origin, externalUrl: `${origin}/login` });
+    assert.equal(request.handoff?.site, origin);
+    assert.equal(request.handoff?.externalUrl, `${origin}/login`);
+    assert.equal((await verifyAnswer(request, FINISHED)).ok, true, origin);
   }
 });
 

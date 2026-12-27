@@ -54,6 +54,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - `kind` must be `approval`, `clarification` or `handoff`.
 - A handoff needs `handoff`, and takes no `question`, `reason` or `card`. No other kind takes `handoff`.
 - A handoff's `site` and `externalUrl` must be `https` addresses without a wildcard in the host name, and `site` takes no path.
+- A handoff's addresses take no user name, password, space or hidden character, `externalUrl` takes at most 2,048 characters in its coded form, and `handoff` takes no other field.
 - A handoff's `obstacle` must be a short name such as `login`, and its `partition` must be `public` or `auth`.
 - The signer must not use Ed25519, which `signedToolApproval()` refuses too. Every signer also refuses to sign something that is not bytes.
 

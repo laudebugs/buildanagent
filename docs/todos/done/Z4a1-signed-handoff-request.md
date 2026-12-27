@@ -135,10 +135,11 @@ A host can now sign a request that hands the browser to a person. It says where 
 9. The answer's field is `report`, either `finished` or `cancelled`, with an optional `by`.
 10. A person who cancels gives no reason.
 11. The session log keeps `formatVersion` 1. The docs say that an older version shows an ordinary approval, that allowing it could start the call again, and that all packages should be updated together.
+12. A site may be an IP address or `localhost`, with `https`.
 
 **What was built:**
 
-- `handoff-details.ts` checks the details and returns them with both addresses coded. A stored handoff must hold exactly that form, or it is `malformed`. Signing therefore refuses an address whose coded form the parser wouldn't read back unchanged, such as `https://xn-é`, and codes a caret in a path, which Node 22 keeps and Node 24.19 codes.
+- `handoff-details.ts` checks the details and returns them with both addresses coded. A stored handoff must hold exactly that form, or it is `malformed`. Signing therefore refuses an address whose coded form the parser wouldn't read back unchanged. It also refuses a host name coded twice, such as the `xn--xn--dma` that `https://xn-é` becomes, because Node 22.18 reads that name back and Node 24.19 refuses it. Signing codes a caret in a path, which Node 22 keeps and Node 24.19 codes.
 - A handoff signs the payload tag `buildanagent.pending.v4`, which has a fixed place for the app MAC and for each detail. A test pins four signatures that the release before this change made.
 - Both schemas, the SDK's copies and the harness's copy of the protocol schema know the kind and its answer.
 - `session-format.md` now says that a new value in an existing field leaves the version at 1, and what an older version does with an unknown `kind`.
@@ -159,7 +160,7 @@ A host can now sign a request that hands the browser to a person. It says where 
 
 **Correction:** this todo guessed that older versions would refuse a log with the new kind. A test showed that they open it. An answer then runs nothing, but the call comes back as an ordinary approval.
 
-**Tests:** 18 cases in `handoff-request.test.ts`, which also run in workerd, one each for `continueRun()`, the reference loop, `signedToolApproval()` and the CLI's line, and one more answer in the `blockingApprovals()` test. Undoing each of 39 checks made a test fail. Requests signed on Node 22.18 and on 24.19 verified on the other.
+**Tests:** 19 cases in `handoff-request.test.ts`, which also run in workerd, one each for `continueRun()`, the reference loop, `signedToolApproval()` and the CLI's line, and one more answer in the `blockingApprovals()` test. Undoing each of 41 checks made a test fail, the caret and the twice-coded name only on Node 22. No test holds one more, that the parser reads an address back as itself: no known address breaks it now that twice-coded names are refused. Requests signed on Node 22.18 and on 24.19 verified on the other.
 
 **Limits:**
 
@@ -177,5 +178,5 @@ A host can now sign a request that hands the browser to a person. It says where 
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a1`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

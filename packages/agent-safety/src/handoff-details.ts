@@ -10,7 +10,8 @@ import { SafetyError } from "./errors.js";
 export interface HandoffDetails {
   /**
    * The site, as an `https` origin such as `https://bank.example`, with a port only when it isn't 443. It has no path,
-   * and a host name outside ASCII stands in its coded form, such as `xn--pple-43d.example`.
+   * and a host name outside ASCII stands in its coded form, such as `xn--pple-43d.example`. An IP address and
+   * `localhost` are sites too.
    */
   readonly site: string;
   /** What is in the way, as a short name such as `login`: 1 to 64 lower-case letters, digits and underscores. */
@@ -30,6 +31,11 @@ const OBSTACLE = /^[a-z0-9_]{1,64}$/;
 /** An `https` scheme and a host with an optional port: no path, query, fragment, user name or wildcard. */
 const HTTPS_ORIGIN = /^https:\/\/[^\s/\\?#@*]+$/i;
 const HTTPS_PREFIX = /^https:\/\//i;
+/**
+ * A label that was coded twice, such as the `xn--xn--dma` that the parser makes of `xn-é`. Some runtimes read it back
+ * and others refuse it, so a request signed on one could be malformed on another.
+ */
+const TWICE_CODED_LABEL = /(?:^|\.)xn--xn--/;
 /** The longest host name that DNS can hold. */
 const MAX_HOST_LENGTH = 253;
 const MAX_URL_LENGTH = 2_048;
@@ -47,11 +53,11 @@ function parseVisible(written: string): URL | undefined {
   }
 }
 
-/**
- * Whether the parser reads a coded address as itself. Node's parser codes a few hosts, such as `xn-é`, as one it
- * refuses, and a request that held such an address could never verify there.
- */
-const parsesToItself = (coded: string): boolean => parseVisible(coded)?.href === coded;
+/** Whether the parser reads a coded address as itself, and its host has no label that only some runtimes read. */
+function canBeReadBack(coded: string): boolean {
+  const url = parseVisible(coded);
+  return url !== undefined && url.href === coded && !TWICE_CODED_LABEL.test(url.hostname);
+}
 
 /** The origin in its coded form: lower case, without the default port or the dot a full host name may end with. */
 function codedSite(site: unknown): string {
@@ -65,7 +71,7 @@ function codedSite(site: unknown): string {
   if (hasEmptyLabel || host.length > MAX_HOST_LENGTH) throw refusal();
   const coded = `https://${host}${url.port === "" ? "" : `:${url.port}`}`;
   // Coding can bring back what the written text hid, such as a wildcard written as %2A, so the result is checked too.
-  if (!HTTPS_ORIGIN.test(coded) || !parsesToItself(`${coded}/`)) throw refusal();
+  if (!HTTPS_ORIGIN.test(coded) || !canBeReadBack(`${coded}/`)) throw refusal();
   return coded;
 }
 
@@ -83,7 +89,7 @@ function codedExternalUrl(externalUrl: unknown): string {
     throw invalid("externalUrl must not hold a user name or password");
   }
   const coded = codedHref(url);
-  if (!HTTPS_ORIGIN.test(url.origin) || !parsesToItself(coded)) {
+  if (!HTTPS_ORIGIN.test(url.origin) || !canBeReadBack(coded)) {
     throw invalid("externalUrl must name a host that can be opened, with no wildcard");
   }
   if (coded.length > MAX_URL_LENGTH) {

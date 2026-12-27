@@ -334,7 +334,7 @@ const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
 const pending = await signPending({ kind: "handoff", ...call, handoff }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
 ```
 
-- **`site`** is an `https` address with its scheme and no path, such as `https://bank.example`. Signing refuses plain `http`, a path, a user name and a wildcard.
+- **`site`** is an `https` address with its scheme and no path, such as `https://bank.example`. An IP address or `localhost` may stand there too. Signing refuses plain `http`, a path, a user name and a wildcard.
 - **`obstacle`** names what is in the way, such as `login` or `captcha`: 1 to 64 lower-case letters, digits and underscores.
 - **`partition`** is the browser profile that shows the site: `public`, with no sign-ins, or `auth`, with the user's.
 - **`externalUrl`**, optional, is an `https` address to open in the person's own browser. It takes at most 2,048 characters, and no user name, password or wildcard in the host name. It may lead to another site than `site`.

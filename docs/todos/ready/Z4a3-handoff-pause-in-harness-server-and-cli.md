@@ -16,7 +16,7 @@
 
 ## Goal
 
-Let a session wait for a handoff, survive a restart and go on when the person is done. A remote client receives its own message for it, so it can open a browser and not a text box. The CLI shows the site and the reason, and asks whether the person finished or cancelled.
+Let a session wait for a handoff, survive a restart and go on when the person is done. A remote client receives its own message for it, so it can open a browser and not a text box. The CLI shows the site and what is in the way, and asks whether the person finished or cancelled.
 
 ## Context
 
@@ -37,7 +37,7 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 - Store, list and resume a waiting handoff in a session, across a restart.
 - Add the app's handoff function to the harness's settings, as `approvalCard` is, and pass it to every turn and resume.
 - Add the server's request, its answer and the withdrawal when another client answered.
-- Show the site and the reason in the CLI, and ask finished or cancelled.
+- Show the site and what is in the way in the CLI, and ask finished or cancelled.
 - Leave sticky allowances and the denial lockout as they are: neither covers a handoff.
 
 **Out of scope** (name the todo that covers it):
@@ -113,7 +113,7 @@ The owner decides the question below.
 
 Names that neither a question nor a source above covers are proposals.
 
-`Z4a1` asks the owner for the names, the message's included.
+The owner chose the names, the message's included, as `Z4a1` records.
 
 ## Definition of done
 
