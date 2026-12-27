@@ -23,6 +23,7 @@ export const CONFIG = {
     NO: "a check's verdict",
     CANNOT_ASSESS: "a check's verdict",
     RunAsNode: "an Electron fuse",
+    unref: "a method of a Node timer",
     revokeLease: "a LeaseStore method",
     hasKey: "an ApprovalSigner method",
     InternalError: "an error code the protocol package exports",
