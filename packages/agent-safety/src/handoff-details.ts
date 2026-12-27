@@ -27,8 +27,8 @@ export interface HandoffDetails {
 const DETAIL_NAMES = ["site", "obstacle", "partition", "externalUrl"] as const;
 const PARTITIONS: readonly unknown[] = ["public", "auth"];
 const OBSTACLE = /^[a-z0-9_]{1,64}$/;
-/** A scheme and a host with an optional port: no path, query, fragment, user name or wildcard. */
-const WRITTEN_ORIGIN = /^https:\/\/[^\s/\\?#@*]+$/i;
+/** An `https` scheme and a host with an optional port: no path, query, fragment, user name or wildcard. */
+const HTTPS_ORIGIN = /^https:\/\/[^\s/\\?#@*]+$/i;
 const HTTPS_PREFIX = /^https:\/\//i;
 /** The longest host name that DNS can hold. */
 const MAX_HOST_LENGTH = 253;
@@ -47,17 +47,31 @@ function parseVisible(written: string): URL | undefined {
   }
 }
 
+/**
+ * Whether the parser reads a coded address as itself. The parser codes a few hosts, such as `xn-é`, as one it refuses,
+ * and a request that held such an address could never verify.
+ */
+const parsesToItself = (coded: string): boolean => parseVisible(coded)?.href === coded;
+
 /** The origin in its coded form: lower case, without the default port or the dot a full host name may end with. */
 function codedSite(site: unknown): string {
   const refusal = () =>
     invalid('site must be an https address with no path or wildcard, such as "https://support.example"');
-  if (typeof site !== "string" || !WRITTEN_ORIGIN.test(site)) throw refusal();
+  if (typeof site !== "string" || !HTTPS_ORIGIN.test(site)) throw refusal();
   const url = parseVisible(site);
   if (url === undefined) throw refusal();
   const host = url.hostname.replace(/\.$/, "");
   const hasEmptyLabel = host.split(".").includes("");
   if (hasEmptyLabel || host.length > MAX_HOST_LENGTH) throw refusal();
-  return `https://${host}${url.port === "" ? "" : `:${url.port}`}`;
+  const coded = `https://${host}${url.port === "" ? "" : `:${url.port}`}`;
+  // Coding can bring back what the written text hid, such as a wildcard written as %2A, so the result is checked too.
+  if (!HTTPS_ORIGIN.test(coded) || !parsesToItself(`${coded}/`)) throw refusal();
+  return coded;
+}
+
+/** The address in the parser's coded form, with a caret in its path coded too, which only newer parsers do. */
+function codedHref(url: URL): string {
+  return url.href.replace(/^[^?#]*/, (beforeQuery) => beforeQuery.replaceAll("^", "%5E"));
 }
 
 function codedExternalUrl(externalUrl: unknown): string {
@@ -68,10 +82,14 @@ function codedExternalUrl(externalUrl: unknown): string {
   if (url.username !== "" || url.password !== "") {
     throw invalid("externalUrl must not hold a user name or password");
   }
-  if (url.href.length > MAX_URL_LENGTH) {
+  const coded = codedHref(url);
+  if (!HTTPS_ORIGIN.test(url.origin) || !parsesToItself(coded)) {
+    throw invalid("externalUrl must name a host that can be opened, with no wildcard");
+  }
+  if (coded.length > MAX_URL_LENGTH) {
     throw invalid(`externalUrl must have at most ${MAX_URL_LENGTH} characters in its coded form`);
   }
-  return url.href;
+  return coded;
 }
 
 /**

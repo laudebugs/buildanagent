@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { readFileSync } from "node:fs";
+import { signPending } from "@buildanagent/agent-safety";
 import { createModel } from "@buildanagent/gateway";
 import {
   type Context,
@@ -363,6 +364,34 @@ describe("the reference loop resumes as the real loop does", () => {
       const pending = (result as Extract<RunResult, { stopReason: "awaiting_approval" }>).pending;
       assert.equal(pending.length, 2);
       assert.notEqual(pending[0]?.id, pending[1]?.id);
+    });
+
+    test(`${loop.name}: a waiting handoff is refused, answered or not, and its call never runs`, async () => {
+      const { adapter, seen, options } = setup([], { signer: testSigner() });
+      const input = { reason: "r" };
+      const handoff = await signPending(
+        {
+          kind: "handoff",
+          callId: "c1",
+          tool: "escalate",
+          input,
+          handoff: { site: "https://bank.example", obstacle: "login", partition: "auth" },
+        },
+        testSigner(),
+        { generateId: () => "r1" },
+      );
+      const context = pausedContext([call("escalate", input, "c1")], [handoff], { r1: input });
+      const finished: Resolution = { requestId: "r1", report: "finished" };
+      const allowed: Resolution = { requestId: "r1", decision: "allow" };
+      for (const resolutions of [[], [finished], [allowed]]) {
+        // The real loop throws at once and the reference loop rejects its result; the function covers both.
+        await assert.rejects(async () => loop.continueRun(context, { ...withoutApp(options), resolutions }).result, {
+          code: "invalid_run_options",
+          message: /handoff/,
+        });
+      }
+      assert.deepEqual(seen.escalations, []);
+      assert.equal(adapter.calls.length, 0);
     });
 
     test(`${loop.name}: an approved call runs with exactly the input its request signs`, async () => {
