@@ -1,5 +1,41 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.61
+
+### Minor Changes
+
+- ec26ce6: New: a `tool_result` entry in the session log has an optional `outcome`, so a program can read what a call did without parsing text. It holds the kind of the write outcome the tool returned: `applied`, `not_applied`, `compensated`, `partial` or `unknown`. A write gets `unknown` when it threw, when a crash cut it off, or when the client that runs the tool closed, answered with an error, or sent something that is not a tool result. The rerun of a sandbox escalation follows the same rule. The harness fills the field in and never reads it from text. A client that runs a tool can't report an outcome yet.
+  
+  When a tool returns an outcome and also asks the person a question, the question's `approval_requested` entry has the same optional `outcome`. The call's `tool_result` gets it once the question is answered, unless the call has to run again. Then the last run's outcome counts, with one exception: `not_applied` or `compensated` after an earlier `applied` gives `unknown`.
+  
+  Read `applied` as done, `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. An entry without the field can't tell you: its tool returned no outcome, its call never ran, a read-only call failed, or an older version wrote it.
+  
+  The session log keeps `formatVersion` 1. Older versions of the packages load such a log and ignore the field. The JSON Schemas refuse fields they don't list, so validate a new log, or an `entry_appended` message, with the schema of this release.
+
+### Patch Changes
+
+- ec26ce6: Fixed: a client's answer to `tool/call` whose content holds something other than text and images ended the turn with an error. The model now gets an error result and the turn goes on, as for any other answer that is not a tool result.
+- Updated dependencies [ec26ce6]
+  - @buildanagent/protocol@0.1.0-alpha.61
+  - @buildanagent/agent-safety@0.1.0-alpha.61
+  - @buildanagent/gateway@0.1.0-alpha.61
+  - @buildanagent/sdk@0.1.0-alpha.61
+
+## 0.1.0-alpha.60
+
+### Minor Changes
+
+- dea9bce: New: `createCheckRunner()` in `@buildanagent/harness/permissions/node` runs a check, a small program of yours that judges one call, in a Node process of its own. The check has no network, no database modules, no other programs and no files outside its folder. It answers `YES`, `NO` or `CANNOT_ASSESS` with a reason, and the runner says when the check is broken or its folder has changed.
+  
+  The wall stops accidents and not hostile code, so run only checks you trust. It needs Node 22.19 or later, and `createCheckRunner()` throws where the wall doesn't hold. An answer counts only when nothing in the check is still running. A check that never ends is stopped at its time limit, or soon after your app ends. It also works in the main process of an Electron app that keeps the `RunAsNode` fuse on. The pipeline doesn't use checks yet.
+
+### Patch Changes
+
+- @buildanagent/agent-safety@0.1.0-alpha.60
+  - @buildanagent/gateway@0.1.0-alpha.60
+  - @buildanagent/protocol@0.1.0-alpha.60
+  - @buildanagent/sdk@0.1.0-alpha.60
+
 ## 0.1.0-alpha.59
 
 ### Minor Changes

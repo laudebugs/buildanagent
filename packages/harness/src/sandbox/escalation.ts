@@ -5,6 +5,7 @@
  * widened by exactly what the denial named. The widened policy is built here, on the host, from the signed record and
  * the verified answer; no tool input or model output reaches it, and it lasts for that one rerun.
  */
+import type { ToolResultEntry } from "@buildanagent/protocol";
 import {
   canonicalInputHash,
   createPendingRequest,
@@ -35,6 +36,7 @@ import {
   isEscalationRecord,
   waitingEscalations,
 } from "../session/escalation-log.js";
+import { mayHaveWritten } from "../session/resume.js";
 import { recordSessionStart } from "../session/runner.js";
 import type { Session } from "../session/session.js";
 import {
@@ -329,7 +331,13 @@ const ranResult = (exec: Extract<ExecResult, { exitCode: number }>, keep = (valu
 type ResultSource = "command" | "quoted" | "fixed";
 
 /** Writes the escalation's result, which ends it: the model never reads it, and the host gets it back. */
-async function writeResult(io: Io, id: string, result: ToolResult<unknown>, source: ResultSource): Promise<void> {
+async function writeResult(
+  io: Io,
+  id: string,
+  result: ToolResult<unknown>,
+  source: ResultSource,
+  outcome?: ToolResultEntry["outcome"],
+): Promise<void> {
   const first = result.content[0];
   // The streams were clipped one by one already; this bounds the whole text, the exit line included.
   const body = first?.type === "text" ? clip(first.text, 2 * STORED_CHARS + 256) : "";
@@ -339,6 +347,7 @@ async function writeResult(io: Io, id: string, result: ToolResult<unknown>, sour
     tool: ESCALATION_TOOL,
     content: [{ type: "text", text: body }],
     isError: result.isError === true,
+    ...(outcome === undefined ? {} : { outcome }),
     ...(result.details === undefined ? {} : { details: result.details }),
     // A command's output, a backend's message or a quoted reason can carry instructions an attacker wrote; only the
     // harness's fixed sentences can't.
@@ -349,12 +358,22 @@ async function writeResult(io: Io, id: string, result: ToolResult<unknown>, sour
 const INTERRUPTED = "The rerun stopped before its result was recorded, so it may have run. It is not run again.";
 const NEVER_RAN = "The escalation stopped after its answer was written and before its rerun started, so it never ran.";
 
+/**
+ * The outcome of a rerun that started and gave no result, because it threw or a crash cut it off: `unknown` when the
+ * tool its command ran for may have written. `record` comes from the log, so a malformed one counts as a write's.
+ */
+function unfinishedOutcome<H>(harness: Harness<H>, record: unknown): ToolResultEntry["outcome"] {
+  const tool = isEscalationRecord(record) ? harness.registry.get(record.tool) : undefined;
+  return mayHaveWritten(tool) ? "unknown" : undefined;
+}
+
 /** Settles each escalation a crash left open, by the crash rule: a started rerun is never run again. */
-async function settleOpen(path: readonly EscalationLogRecord[], io: Io): Promise<void> {
+async function settleOpen<H>(harness: Harness<H>, path: readonly EscalationLogRecord[], io: Io): Promise<void> {
   for (const record of path) {
     if (record.result !== undefined || !(record.answered || record.started)) continue;
     nextEscalationState(record.started ? "rerun" : "requested", "settled");
-    await writeResult(io, record.id, text(record.started ? INTERRUPTED : NEVER_RAN, true), "fixed");
+    const outcome = record.started ? unfinishedOutcome(harness, record.requested.input) : undefined;
+    await writeResult(io, record.id, text(record.started ? INTERRUPTED : NEVER_RAN, true), "fixed", outcome);
   }
 }
 
@@ -444,7 +463,7 @@ async function ask<H>(
   const io = ioOf(session, call);
   const id = io.newId();
   await recordSessionStart(harness, (origin, body) => io.write(origin, body), harness.model, await session.path());
-  await settleOpen([...escalationsOf(await session.path()).values()], io);
+  await settleOpen(harness, [...escalationsOf(await session.path()).values()], io);
   const reason = what(record.denial);
   const pending = await createPendingRequest(
     {
@@ -574,7 +593,7 @@ async function resolveQueued<H>(
 ): Promise<EscalationResult> {
   options.signal?.throwIfAborted();
   const io = ioOf(session, options);
-  await settleOpen([...escalationsOf(await session.path()).values()], io);
+  await settleOpen(machine.harness, [...escalationsOf(await session.path()).values()], io);
   const path = await session.path();
   const checked = await check(machine, [...escalationsOf(path).values()], resolution, options);
   const { found, record, widened } = checked;
@@ -609,11 +628,12 @@ async function resolveQueued<H>(
     return refuseRerun(io, checked, walk, `The permission policy now denies the call: ${decision.reason}`);
   }
   walk.step("started");
-  return rerun(io, checked, options, walk);
+  return rerun(machine.harness, io, checked, options, walk);
 }
 
 /** Runs the one rerun in a fresh sandbox under the widened policy, and writes its result. */
 async function rerun<H>(
+  harness: Harness<H>,
   io: Io,
   checked: Checked,
   options: EscalationResolveOptions<H>,
@@ -626,7 +646,7 @@ async function rerun<H>(
   } catch (error) {
     // The rerun started, so it gets a result and is never run again, and the caller still sees why it failed.
     const reason = `The rerun failed: ${error instanceof Error ? error.message : String(error)}`;
-    await writeResult(io, id, text(reason, true), "quoted");
+    await writeResult(io, id, text(reason, true), "quoted", unfinishedOutcome(harness, checked.record));
     throw error;
   }
   walk.step("ran");
