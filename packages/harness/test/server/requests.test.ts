@@ -257,6 +257,21 @@ const lookup = {
   }) as ToolDefinition<unknown, unknown, unknown>,
 };
 
+/** The client's tool as a write, which may have changed something once the client was asked to run it. */
+const clientOrder = {
+  ...lookup,
+  name: "order",
+  definition: defineTool({
+    name: "order",
+    description: "Places an order on the client.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    effect: { kind: "write" },
+    async execute() {
+      throw new Error("the client's tool ran in the server");
+    },
+  }) as ToolDefinition<unknown, unknown, unknown>,
+};
+
 const LOOKUP = [{ content: [callTool("c9", "lookup", { id: "o1" })] }, reply("Found it.")];
 
 function toolResultEntry(seen: readonly ServerMessage[], callId: string) {
@@ -306,8 +321,35 @@ describe("tool/call for client tools", () => {
       await until(() => settledCount(watcher.seen) === 1, `the turn after ${how}`);
       const result = toolResultEntry(watcher.seen, "c9");
       assert.equal(result?.isError, true, how);
+      assert.ok(result !== undefined && !("outcome" in result), `${how}: the tool declares no write`);
       assert.equal(settledMessages(watcher.seen)[0]?.result.stopReason, "done", how);
     }
+  });
+
+  test("a write is unknown when its client closes before it answers, and has no outcome when no client was asked", async () => {
+    const steps = [
+      { content: [callTool("c9", "order", { id: "o1" })] },
+      { content: [callTool("c10", "order", { id: "o2" })] },
+      reply("Not sure."),
+    ];
+    const setup = approvalSetup(steps, [clientOrder]);
+    const { client, seen } = recorded(setup.dispatcher);
+    const watcher = recorded(setup.dispatcher);
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await watcher.client.request("session/open", { session, cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Order o1") });
+    await until(() => requestsOf(seen, "tool/call").length === 1, "the tool call");
+    client.close();
+    await until(() => settledCount(watcher.seen) === 1, "the turn");
+    const asked = toolResultEntry(watcher.seen, "c9");
+    assert.equal(asked?.outcome, "unknown");
+    assert.equal(asked?.isError, true);
+    // The outcome is for the log alone, so the model reads the same sentence as before.
+    assert.deepEqual(asked?.content, text("the client closed before it answered the call to order"));
+    const unasked = toolResultEntry(watcher.seen, "c10");
+    assert.deepEqual(unasked?.content, text("no client is connected to run order"));
+    assert.ok(unasked !== undefined && !("outcome" in unasked));
   });
 
   test("an abort withdraws a pending tool/call, the turn settles aborted, and a late answer is ignored", async () => {
