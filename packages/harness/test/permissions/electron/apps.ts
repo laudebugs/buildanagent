@@ -55,10 +55,19 @@ function writeAppCode(folder: string): void {
 }
 
 /** An app that runs from a folder, as during development. */
-export function unpackedApp(scratch: string): ElectronApp {
-  const folder = join(scratch, "unpacked");
+export function unpackedApp(scratch: string, name = "unpacked"): ElectronApp {
+  const folder = join(scratch, name);
   writeAppCode(folder);
   return { program: join(electronFolder(), PROGRAM), args: [folder] };
+}
+
+/** An app that runs from a folder, whose harness has a watcher that ends with the app and kills nothing. */
+export function appWithIdleWatcher(scratch: string): ElectronApp {
+  const app = unpackedApp(scratch, "idle-watcher");
+  const watcher = join(scratch, "idle-watcher", "node_modules/@buildanagent/harness/dist/permissions/check-watcher.js");
+  if (!existsSync(watcher)) throw new Error(`The built watcher isn't at ${watcher}`);
+  writeFileSync(watcher, 'import process from "node:process";\nprocess.stdin.resume();\n');
+  return app;
 }
 
 /** Switches the `RunAsNode` fuse off in a copy of Electron. */

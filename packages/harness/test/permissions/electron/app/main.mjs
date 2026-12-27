@@ -1,15 +1,15 @@
 // The main process of the Electron app that `check-runner.electron.ts` starts. `CHECK_TASK` holds what to run, as JSON:
-// `{ options, input }`, for `createCheckRunner()` and `run()`. The app says on standard output how each step went, one
-// JSON value on a line.
+// `{ options, input }`, for `createCheckRunner()` and `run()`. The app says on standard output how it went, as JSON.
 import { subscribe } from "node:diagnostics_channel";
 import { writeFileSync, writeSync } from "node:fs";
 import process from "node:process";
 import { createCheckRunner } from "@buildanagent/harness/permissions/node";
 import { app } from "electron";
 
-const say = (message) => writeSync(1, `${JSON.stringify(message)}\n`);
+const say = (message) => writeSync(1, JSON.stringify(message));
 
-// Every process that the app starts, by any way of `node:child_process`.
+// The processes that the app starts with `spawn()` and the functions built on it, which are the only ones the runner
+// uses. Node publishes nothing here for `spawnSync()` and the other synchronous functions.
 let startedProcesses = 0;
 subscribe("child_process", () => {
   startedProcesses += 1;
@@ -23,9 +23,7 @@ async function runTask({ options, input }) {
     say({ refusal: { code: error.code, message: error.message }, startedProcesses });
     return;
   }
-  const running = runner.run(input);
-  say({ isRunning: true });
-  const result = await running;
+  const result = await runner.run(input);
   say({ result, startedProcesses });
 }
 

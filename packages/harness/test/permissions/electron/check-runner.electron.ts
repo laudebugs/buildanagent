@@ -13,8 +13,9 @@ import type { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, test, vi } from "vitest";
+import { testEnv } from "../../sandbox/home.js";
 import { attemptsThatDidNot, type Escapes, setUpEscapes } from "../escapes.js";
-import { type ElectronApp, packagedApp, unpackedApp } from "./apps.js";
+import { appWithIdleWatcher, type ElectronApp, packagedApp, unpackedApp } from "./apps.js";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 // Long enough for every check here that ends, so a busy computer never turns one into a timeout.
@@ -38,16 +39,13 @@ afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-/** What an app says, one message for each step. */
+/** What an app says before it ends. */
 interface AppMessage {
-  readonly isRunning?: true;
   readonly result?: { readonly status: string; readonly verdict?: string; readonly reason: string };
   readonly refusal?: { readonly code: string; readonly message: string };
   /** How many processes the app had started by the end. */
   readonly startedProcesses?: number;
 }
-
-const { ELECTRON_RUN_AS_NODE: _, ...ENVIRONMENT } = process.env;
 
 const started: ChildProcess[] = [];
 afterEach(() => {
@@ -65,40 +63,89 @@ interface CheckRun {
 // Linux has no display in CI, and the app opens no window.
 const DISPLAY_ARGS = process.platform === "linux" ? ["--ozone-platform=headless"] : [];
 
+/** The arguments of a start that opens the app. Its profile goes into the scratch folder, not the developer's own. */
+const windowArgs = () => [...DISPLAY_ARGS, `--user-data-dir=${join(scratch, "user-data")}`];
+
 /** Starts an app that runs one check. */
 function startApp({ program, args }: ElectronApp, { file, tool = "t", evidence = null }: CheckRun) {
   const task = {
     options: { file, timeoutMs: PATIENT_MS },
     input: { call: { tool, input: {} }, evidence },
   };
-  const app = spawn(program, [...args, ...DISPLAY_ARGS, `--user-data-dir=${join(scratch, "user-data")}`], {
-    env: { ...ENVIRONMENT, CHECK_TASK: JSON.stringify(task) },
+  const app = spawn(program, [...args, ...windowArgs()], {
+    env: testEnv([], { CHECK_TASK: JSON.stringify(task) }),
     stdio: ["ignore", "pipe", "inherit"],
   });
   started.push(app);
   return app;
 }
 
-/** Runs one check in an app, and gives the app's last message once it has ended. */
-async function lastMessageOf(app: ElectronApp, check: CheckRun): Promise<AppMessage> {
+/** Runs one check in an app, and gives what the app said once it has ended. */
+async function messageOf(app: ElectronApp, check: CheckRun): Promise<AppMessage> {
   const running = startApp(app, check);
   const [output, [exitCode]] = await Promise.all([text(running.stdout as Readable), once(running, "exit")]);
   assert.equal(exitCode, 0, output);
-  return JSON.parse(output.trim().split("\n").at(-1) as string) as AppMessage;
+  return JSON.parse(output) as AppMessage;
 }
 
-/** How many checks and watchers of an app still run. */
-function restrictedProcessesOf({ program }: ElectronApp): number {
-  const processes = execFileSync("ps", ["-A", "-ww", "-o", "command="], { encoding: "utf8", maxBuffer: 2 ** 26 });
-  return processes.split(`${program} --permission`).length - 1;
+/** A check or a watcher that runs. */
+interface RestrictedProcess {
+  readonly pid: number;
+  /** How long it has used a processor, in seconds. */
+  readonly busySeconds: number;
 }
 
-/** Waits until this many checks and watchers of an app run, and fails after ten seconds. */
-async function waitForRestricted(app: ElectronApp, count: number): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (restrictedProcessesOf(app) !== count) {
-    assert.ok(Date.now() < deadline, `${restrictedProcessesOf(app)} checks and watchers run, not ${count}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+/** The checks and watchers of an app that still run. */
+function restrictedProcessesOf({ program }: ElectronApp): RestrictedProcess[] {
+  const columns = ["-o", "pid=", "-o", "time=", "-o", "command="];
+  const processes = execFileSync("ps", ["-A", "-ww", ...columns], { encoding: "utf8", maxBuffer: 2 ** 26 });
+  return processes.split("\n").flatMap((line) => {
+    // Such as "  4711   0:02.13 /path/to/electron --permission ...". Linux writes the time as "00:00:02".
+    const [, pid, time, command] = /^ *(\d+) +([\d:.]+) (.*)$/.exec(line) ?? [];
+    if (time === undefined || !command?.startsWith(`${program} --permission`)) return [];
+    const busySeconds = time.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+    return [{ pid: Number(pid), busySeconds }];
+  });
+}
+
+/** Waits until the checks and watchers of an app are as `isReached` wants, and fails after `limitMs`. */
+async function waitForRestricted(
+  app: ElectronApp,
+  isReached: (processes: readonly RestrictedProcess[]) => boolean,
+  limitMs: number,
+): Promise<void> {
+  const deadline = Date.now() + limitMs;
+  for (;;) {
+    const processes = restrictedProcessesOf(app);
+    if (isReached(processes)) return;
+    assert.ok(Date.now() < deadline, `still waiting with ${JSON.stringify(processes)}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+const isBusyFor = (seconds: number) => (processes: readonly RestrictedProcess[]) =>
+  processes.some(({ busySeconds }) => busySeconds >= seconds);
+
+/** Kills an app while its check is in an endless loop, and then does `afterwards`. */
+async function killDuringEndlessCheck(app: ElectronApp, afterwards: () => Promise<void>): Promise<void> {
+  const running = startApp(app, { file: checkFile("misbehaves"), tool: "loops" });
+  try {
+    // A check that hasn't read its input yet ends by itself with the app. Only the loop takes this much time.
+    await waitForRestricted(app, isBusyFor(2), PATIENT_MS);
+    running.kill("SIGKILL");
+    await afterwards();
+  } finally {
+    // The app goes first, so it can't start another process.
+    running.kill("SIGKILL");
+    for (const { pid } of restrictedProcessesOf(app)) killIfRunning(pid);
+  }
+}
+
+function killIfRunning(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
 }
 
@@ -107,7 +154,7 @@ describe.each([
   ["a packaged app", () => packaged],
 ])("in %s", (_name, appOf) => {
   test("a check that the main process starts gives its verdict, and sees no trace of Electron's variable", async () => {
-    const { result, startedProcesses } = await lastMessageOf(appOf(), { file: checkFile("electron") });
+    const { result, startedProcesses } = await messageOf(appOf(), { file: checkFile("electron") });
     assert.ok(result?.verdict === "YES", JSON.stringify(result));
     assert.deepEqual(JSON.parse(result.reason), {
       noAsar: true,
@@ -118,27 +165,27 @@ describe.each([
   });
 
   test("each way out is refused in a check", async () => {
-    const { result } = await lastMessageOf(appOf(), escapes);
+    const { result } = await messageOf(appOf(), escapes);
     assert.ok(result?.status === "verdict", JSON.stringify(result));
     assert.deepEqual(attemptsThatDidNot("ERR_ACCESS_DENIED", result.reason), []);
   });
 
   test("an endless check ends soon after its app is killed", async () => {
     const app = appOf();
-    const running = startApp(app, { file: checkFile("misbehaves"), tool: "loops" });
-    // The runner's self-test starts two processes as well. They are gone when the app says that the run has begun.
-    await once(running.stdout as Readable, "data");
-    await waitForRestricted(app, 2);
-    running.kill("SIGKILL");
-    await waitForRestricted(app, 0);
+    await killDuringEndlessCheck(app, () => waitForRestricted(app, (processes) => processes.length === 0, 10_000));
   });
+});
+
+test("an endless check goes on after its app when the watcher does nothing", async () => {
+  const app = appWithIdleWatcher(scratch);
+  await killDuringEndlessCheck(app, () => waitForRestricted(app, isBusyFor(5), PATIENT_MS));
 });
 
 /** Starts an app's program the way the runner does, as Node. */
 const startAsNode = ({ program }: ElectronApp, args: readonly string[]) =>
   execFileSync(program, args, {
     cwd: scratch,
-    env: { ...ENVIRONMENT, ELECTRON_RUN_AS_NODE: "1" },
+    env: testEnv([], { ELECTRON_RUN_AS_NODE: "1" }),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -152,14 +199,14 @@ test("each way out works in Electron without the wall", () => {
 
 describe("in an app with its RunAsNode fuse off", () => {
   test("the runner is refused with a clear error, and no second copy of the app starts", async () => {
-    const { refusal, startedProcesses } = await lastMessageOf(withFuseOff, escapes);
+    const { refusal, startedProcesses } = await messageOf(withFuseOff, escapes);
     assert.equal(refusal?.code, "invalid_permission_config");
     assert.match(refusal.message, /this Electron app has its RunAsNode fuse off/);
     assert.equal(startedProcesses, 0);
   });
 
   test("its program can't start as Node, and opens a second copy instead", () => {
-    startAsNode(withFuseOff, DISPLAY_ARGS);
+    startAsNode(withFuseOff, windowArgs());
     assert.equal(existsSync(join(scratch, "second-copy.txt")), true);
   });
 });
