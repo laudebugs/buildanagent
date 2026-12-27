@@ -82,6 +82,7 @@ export const FIXTURES = [
     tool: "lookup_customer",
     content: [{ type: "text", text: "plan: pro" }],
     isError: false,
+    outcome: "applied",
     details: { rows: 1 },
     spill: { path: "spill/c1.txt", bytes: 70000 },
     trust: "trusted",

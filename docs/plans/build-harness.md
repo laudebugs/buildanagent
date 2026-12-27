@@ -327,6 +327,7 @@ type SessionEntry = EntryBase & (
   | { type: "message_end"; messageId: string; model: ModelRef; stopReason: AssistantMessage["stopReason"];
       error?: AssistantMessage["error"] }
   | { type: "tool_result"; callId: string; tool: string; content: ModelContent[]; isError: boolean;
+      outcome?: "applied" | "not_applied" | "compensated" | "partial" | "unknown"; // Revision (security Z7c1): set by the harness, never from text
       details?: unknown; spill?: { path: string; bytes: number };
       trust: "trusted" | "untrusted" }                                   // Revision: ModelContent[]; trust from RegisteredTool.outputTrust (agent AH10)
   | { type: "code_call"; callId: string; tool: string; input: unknown; inputHash: string;

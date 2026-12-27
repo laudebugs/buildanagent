@@ -588,6 +588,16 @@
         "isError": {
           "type": "boolean"
         },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "not_applied",
+            "compensated",
+            "partial",
+            "unknown"
+          ]
+        },
         "details": {},
         "spill": {
           "type": "object",

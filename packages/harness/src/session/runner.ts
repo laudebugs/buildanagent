@@ -6,7 +6,7 @@
  * the same parent.
  */
 import { addCost, addUsage, type ContentBlock, type Message, type Model, type ModelRef } from "@buildanagent/gateway";
-import { FORMAT_VERSION, type Origin, type SessionEntry } from "@buildanagent/protocol";
+import { FORMAT_VERSION, type Origin, type SessionEntry, type ToolResultEntry } from "@buildanagent/protocol";
 import {
   type AgentEvent,
   CAPABILITIES,
@@ -25,6 +25,7 @@ import {
   SDK_VERSION,
   type ToolCallEvent,
   type ToolDefinition,
+  type ToolFailure,
   type ToolResult,
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
@@ -42,11 +43,11 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import type { PolicySession } from "../permissions/types.js";
-import type { ToolWrapper } from "../tools/types.js";
+import type { RegisteredTool, ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
 import { contextOf } from "./rebuild.js";
-import { settleOpenCalls, unansweredCalls } from "./resume.js";
+import { mayHaveWritten, settleOpenCalls, unansweredCalls } from "./resume.js";
 import type { Session } from "./session.js";
 import { findSticky, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
@@ -369,6 +370,8 @@ class EventRecorder {
   readonly #newId: () => string;
   readonly #tools = new Map<string, string>();
   readonly #inputs = new Map<string, unknown>();
+  /** The ids of the calls whose tool threw and whose result is not recorded yet. */
+  readonly #threw = new Set<string>();
   #pending: ModelMessage | undefined;
 
   readonly #mode: "run" | "continue";
@@ -497,10 +500,32 @@ class EventRecorder {
     }
   }
 
+  /**
+   * The hook that notes a call whose tool threw. It must run before every other `afterToolCall`: a later hook may
+   * replace the `details` that say so, or fail and have the whole result withheld.
+   */
+  readonly noteThrow: NonNullable<Interceptors["afterToolCall"]> = (event) => {
+    const details = event.result.details as { failure?: Partial<ToolFailure> } | null | undefined;
+    if (details?.failure?.kind === "execution_error") this.#threw.add(event.callId);
+    return undefined;
+  };
+
+  /** What the call did: the outcome its tool returned, or `unknown` for a write that threw. Otherwise `undefined`. */
+  #outcomeOf(
+    tool: RegisteredTool | undefined,
+    { callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>,
+  ): ToolResultEntry["outcome"] {
+    const threw = this.#threw.delete(callId);
+    if (result.outcome !== undefined) return result.outcome.kind;
+    return threw && mayHaveWritten(tool) ? "unknown" : undefined;
+  }
+
   #toolResult(event: Extract<AgentEvent, { type: "tool_call_end" }>): void {
     const tool = this.#tools.get(event.callId) ?? "";
-    const trust = this.#harness.registry.get(tool)?.outputTrust ?? "untrusted";
+    const registered = this.#harness.registry.get(tool);
+    const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
+    const outcome = this.#outcomeOf(registered, event);
     const spill = this.#spillOf?.(event.callId);
     this.#queue("tool", {
       type: "tool_result",
@@ -508,6 +533,7 @@ class EventRecorder {
       tool,
       content: [...result.content],
       isError: result.isError === true,
+      ...(outcome === undefined ? {} : { outcome }),
       ...(result.details === undefined ? {} : { details: result.details }),
       ...(spill === undefined ? {} : { spill }),
       trust,
@@ -579,8 +605,14 @@ function interceptorsOf<H>(
     pipelineGate === undefined
       ? undefined
       : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
-  // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
-  const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
+  // After the recorder, the context policy runs first, so it reads and indexes the run's own transcript, and the
+  // harness's hooks see its view.
+  const composed = composeInterceptors(
+    { afterToolCall: recorder.noteThrow },
+    turnContext?.interceptors ?? {},
+    harness.interceptors ?? {},
+    gate ?? {},
+  );
   const inner = composed.beforeModelCall;
   return {
     ...composed,

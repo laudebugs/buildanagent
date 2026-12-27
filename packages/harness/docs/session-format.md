@@ -86,9 +86,14 @@ What a tool call returned to the model.
 | `tool` | string | The tool's name. |
 | `content` | array | Text blocks and image blocks, in the shapes of `message_block`. |
 | `isError` | boolean | Whether the call failed. |
+| `outcome` | string, optional | What the call did: `applied`, `not_applied`, `compensated`, `partial` or `unknown`. |
 | `details` | any, optional | Data for the host, not sent to the model. |
 | `spill` | object, optional | `{ path, bytes }`: where the full output went when it was too large to keep in the entry. |
 | `trust` | `"trusted"` or `"untrusted"` | Whether the output may carry instructions an attacker wrote. |
+
+Read `outcome` to learn whether a tool's action was done. `applied` means done, and `not_applied` and `compensated` mean not done, because a compensated action was undone. Treat `partial` and `unknown` as unknown. Without the field, the log can't tell: the tool returned no outcome, the call never ran, or it was a sandbox escalation's rerun, which records none.
+
+The harness fills the field in and never reads it from text, so a web page can't set it. The value is the kind of the write outcome the tool returned. A call whose tool threw, or that a crash cut off, gets `unknown` when the tool declares a write or the registry no longer has it. A denied call has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it.
 
 ### `code_call`
 
@@ -310,7 +315,7 @@ Nothing in a session file changes when a memory record is deleted. The memory ex
 
 `purgeSession({ store, index, key, lock, marks })` from `@buildanagent/harness/session` removes the marked content, much as a migration rewrites a file:
 
-- **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
+- **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. Its `outcome` stays, because it holds no content. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
 - **In what order.** Each new file is read back and checked before the pointer moves to the new current file, and the session's old files are deleted only after that. A crash leaves the session readable from the old files or the new. When the session's first file was rewritten, its purged copy is then written under the session's id again, replacing the copy an earlier purge wrote there, because a listing finds a session by its first file. A crash just before that write leaves a session that opens but is missing from the listing until its next purge.
 - **Which files are the session's.** A session's own files run from its current file to its first file, or to that file's `~o` copy, and then through the `~q` copies above it. Every file past those belongs to the session it was forked from. A purge deletes only the session's own files, and the retention purge gives each session the same files, so a purged fork never takes its parent's current file.
 - **Forks.** A fork that continues one of the old files must be purged first, or the purge throws `session_conflict` before it writes anything. A fork's purge copies the part of the parent it continues into its own new files and leaves the parent's file for the parent's own purge.

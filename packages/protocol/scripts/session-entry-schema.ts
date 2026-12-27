@@ -132,6 +132,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     tool: z.string(),
     content: z.array(ModelContent),
     isError: z.boolean(),
+    outcome: z.enum(["applied", "not_applied", "compensated", "partial", "unknown"]).optional(),
     details: z.unknown().optional(),
     spill: z.strictObject({ path: z.string(), bytes: z.number().int().min(0) }).optional(),
     trust: z.enum(["trusted", "untrusted"]),

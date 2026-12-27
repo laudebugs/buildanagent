@@ -23,7 +23,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `session_header`: the first entry of a file, with the format, harness and SDK versions, the defaults hash, the capabilities, the ablation hash and, optionally, the parent session and the product.
 - `turn_start`: a run began, with the frozen system prompt.
 - `message_block` and `message_end`: one content block of a message, and the close of the message with its model and stop reason.
-- `tool_result`: what a tool returned, with whether its output is trusted.
+- `tool_result`: what a tool returned, with whether its output is trusted and, when known, what the call did.
 - `code_call`: a tool call that the host's own code made with `invokeTool()`, with no model step, and the earlier code call it undoes, if any.
 - `permission_decision`: the permission pipeline's verdict on one call.
 - `usage`: the tokens and cost of a model call, a summary or a judge call.
@@ -739,7 +739,7 @@ The package sets no default period, and `days` must be a positive number or the 
 | `run_start` | `turn_start`, with the turn's exact system prompt |
 | `model_call_end` | one `message_block` per block, a `message_end` and a `usage` |
 | a turn-layer `retry` | a `usage` entry only |
-| `tool_call_end` | `tool_result` with its own `callId` and the tool's declared output trust |
+| `tool_call_end` | `tool_result` with its own `callId`, the tool's declared output trust, and the outcome the tool returned or `unknown` for a write that threw |
 | `steer_applied` | `message_block` with `delivery: "steer"` or `"followUp"` |
 | `run_end` | `turn_end` |
 

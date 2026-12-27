@@ -9,6 +9,7 @@
 import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
+import type { RegisteredTool } from "../tools/types.js";
 import { crashedResumes } from "./rebuild.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -22,7 +23,7 @@ const READ_ONLY_TEXT = "The tool call was interrupted before a result was record
 const WRITE_REASON = "WRITE_INTERRUPTED";
 
 /** The result of a call that may have taken effect: `unknown`, to be checked before any retry. */
-function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isError" | "details"> {
+function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isError" | "outcome" | "details"> {
   const rendered = renderOutcome(
     writeOutcome({
       kind: "unknown",
@@ -39,8 +40,17 @@ function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isEr
       { type: "text", text: JSON.stringify({ outcome: rendered.payload }) },
     ],
     isError: rendered.isError,
+    outcome: "unknown",
     details: { outcome: rendered.payload },
   };
+}
+
+/**
+ * Whether a call that started may have changed something: the tool is a write, or the registry no longer has it, so it
+ * may have been one.
+ */
+export function mayHaveWritten(tool: RegisteredTool | undefined): boolean {
+  return tool === undefined || tool.definition.effect?.kind === "write";
 }
 
 /**
@@ -50,12 +60,12 @@ function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isEr
 export function interruptedResult<H>(
   harness: Harness<H>,
   name: string,
-): Pick<ToolResultEntry, "content" | "isError" | "details" | "trust"> {
+): Pick<ToolResultEntry, "content" | "isError" | "outcome" | "details" | "trust"> {
   const tool = harness.registry.get(name);
-  // A tool the registry no longer has may have been a write, so its call is as uncertain as a write's.
-  const mayHaveWritten = tool === undefined || tool.definition.effect?.kind === "write";
   return {
-    ...(mayHaveWritten ? interruptedWrite(name) : { content: [{ type: "text", text: READ_ONLY_TEXT }], isError: true }),
+    ...(mayHaveWritten(tool)
+      ? interruptedWrite(name)
+      : { content: [{ type: "text", text: READ_ONLY_TEXT }], isError: true }),
     trust: tool?.outputTrust ?? "untrusted",
   };
 }

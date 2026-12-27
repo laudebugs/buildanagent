@@ -5,7 +5,13 @@
  * with a migration that writes a new file. The JSON Schema of the union is `schema/session-entry.schema.json`.
  */
 import type { AssistantMessage, ContentBlock, Cost, ModelContent, ModelRef, Usage } from "@buildanagent/gateway";
-import type { CanonicalApprovalCard, Resolution, RunResult, SignedPendingRequest } from "@buildanagent/sdk";
+import type {
+  CanonicalApprovalCard,
+  Resolution,
+  RunResult,
+  SignedPendingRequest,
+  WriteOutcome,
+} from "@buildanagent/sdk";
 import { ProtocolError } from "./errors.js";
 
 /** The format version of every entry this package writes and reads. A session file's header carries it. */
@@ -101,6 +107,13 @@ export interface ToolResultEntry {
   tool: string;
   content: ModelContent[];
   isError: boolean;
+  /**
+   * What the call did. The harness sets it from the write outcome the tool returned, and to `unknown` when a write threw
+   * or was cut off by a crash, and never from text. To learn whether the action was done, read `applied` as done,
+   * `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. Without the field, the log
+   * can't tell.
+   */
+  outcome?: WriteOutcome["kind"];
   details?: unknown;
   /** Where the full output went when it was too large to keep in the entry. */
   spill?: { path: string; bytes: number };

@@ -1681,7 +1681,7 @@
           "$ref": "#/$defs/shape-70f604c7e1"
         },
         {
-          "$ref": "#/$defs/shape-ee4fe95261"
+          "$ref": "#/$defs/shape-9b65af3f41"
         },
         {
           "$ref": "#/$defs/shape-577dea7485"
@@ -2106,7 +2106,7 @@
       ],
       "additionalProperties": false
     },
-    "shape-ee4fe95261": {
+    "shape-9b65af3f41": {
       "type": "object",
       "properties": {
         "id": {
@@ -2142,6 +2142,16 @@
         },
         "isError": {
           "type": "boolean"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "not_applied",
+            "compensated",
+            "partial",
+            "unknown"
+          ]
         },
         "details": {},
         "spill": {
