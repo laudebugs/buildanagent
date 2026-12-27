@@ -6,7 +6,8 @@
     "packages/protocol/src",
     "packages/harness/src",
     "packages/cli/src",
-    "packages/evals/src"
+    "packages/evals/src",
+    "packages/browser-boundary/src"
   ],
   "format": ["typescript"],
   "minLines": 10,
