@@ -43,7 +43,13 @@ import { type LockedAnswer, POLICY_APPROVER } from "../session/denial-lockout.js
 import type { SessionLock } from "../session/lock.js";
 import type { SessionIndex } from "../session/pointer.js";
 import { type PendingApproval, pendingApprovals, pendingOf } from "../session/rebuild.js";
-import { type ClientToolRunner, runTurn, type TurnOptions, type TurnResult } from "../session/runner.js";
+import {
+  type ClientToolRunner,
+  runTurn,
+  type TurnOptions,
+  type TurnResult,
+  withUnknownOutcome,
+} from "../session/runner.js";
 import { listSessions, openSession, type Session } from "../session/session.js";
 import { allows } from "../session/sticky.js";
 import type { SessionKey, SessionStore } from "../session/store.js";
@@ -1148,7 +1154,8 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
         call.signal.addEventListener("abort", onAbort, { once: true });
         const settle = (result: ReturnType<typeof toolError>) => {
           call.signal.removeEventListener("abort", onAbort);
-          resolve(result);
+          // The client was sent the call, so an error can't say whether a write took effect.
+          resolve(result.isError === true ? withUnknownOutcome(result) : result);
         };
         owner.ask(
           {

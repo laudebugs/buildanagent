@@ -41,6 +41,8 @@ export interface EscalationHarnessOptions {
   readonly hooks?: readonly PermissionHook[];
   /** What the scripted model answers, for a test that runs a turn. */
   readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
+  /** Declares the `run` tool a write, as the built-in `bash` is. */
+  readonly runWrites?: boolean;
   /** What the `run` tool does when the model calls it. Default: an error, because no test should reach it. */
   readonly onRun?: (input: { command: string[] }) => Promise<ToolResult<unknown>>;
 }
@@ -55,6 +57,7 @@ export async function escalationHarness(options: EscalationHarnessOptions = {}) 
       name: "run",
       description: "Runs a command in the sandbox.",
       inputSchema: RUN_SCHEMA,
+      ...(options.runWrites === true ? { effect: { kind: "write" as const } } : {}),
       async execute(input: { command: string[] }) {
         if (options.onRun === undefined) throw new Error("the run tool has no runner in this test");
         return options.onRun(input);

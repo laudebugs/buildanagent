@@ -23,7 +23,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `session_header`: the first entry of a file, with the format, harness and SDK versions, the defaults hash, the capabilities, the ablation hash and, optionally, the parent session and the product.
 - `turn_start`: a run began, with the frozen system prompt.
 - `message_block` and `message_end`: one content block of a message, and the close of the message with its model and stop reason.
-- `tool_result`: what a tool returned, with whether its output is trusted.
+- `tool_result`: what a tool returned, with whether its output is trusted and, when known, what the call did.
 - `code_call`: a tool call that the host's own code made with `invokeTool()`, with no model step, and the earlier code call it undoes, if any.
 - `permission_decision`: the permission pipeline's verdict on one call.
 - `usage`: the tokens and cost of a model call, a summary or a judge call.
@@ -34,7 +34,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `completion_check`: the commands that checked a finished task, and whether they passed.
 - `skill_loaded` and `extension_loaded`: a skill or an extension entered the session.
 - `subagent_link`: a child session exists, and which call or step started it.
-- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer.
+- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer. A request that holds a tool's question also says what the call had done by then, when the tool reported it.
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `product_record`: a record the product owns, under a namespaced name.
@@ -106,7 +106,7 @@ const rerun = await machine.resolve(session, { requestId, decision: "allow", by:
 
 Every move follows `ESCALATION_TRANSITIONS`, a table of the states `sandboxed`, `denied`, `requested`, `approved`, `rerun` and `done` and the events between them. A result's `status` and the state `denied` are different things: `status` is how the call ended, and `states` is the path it took. `nextEscalationState()` throws `invalid_escalation` for an edge the table does not list. Only a verified allow leads from `requested` to `approved`, and `rerun` leads only to `done`. Each result's `states` lists the states its call passed through.
 
-A rerun runs at most once, even across a crash. It *starts* once the log holds the pipeline's fresh decision after a final allow, the last entry before the rerun runs. To *settle* an escalation is to write the result it lacks. The next `resolve()`, or `run()` that asks, settles each escalation a crash left open. A rerun that started may have run, so it is settled as such and never run again. An answer whose rerun never started is settled as never run. The result is a `tool_result` with the tool `sandbox.escalation`. The rerun's output, and any sentence that quotes a backend's denial, an error's message or an approver's reason, is marked `untrusted`; only the harness's own fixed sentences, such as a crash's settlement, are marked `trusted`. The model never reads the result, because the rebuilt context leaves out each result whose call id is an escalation's; a result the model's own call got stays, even for a call to a tool it named `sandbox.escalation`. The host gets the command's output from `resolve()`. The log keeps at most 4,096 characters of each of the rerun's output streams, and `resolve()` returns all of it.
+A rerun runs at most once, even across a crash. It *starts* once the log holds the pipeline's fresh decision after a final allow, the last entry before the rerun runs. To *settle* an escalation is to write the result it lacks. The next `resolve()`, or `run()` that asks, settles each escalation a crash left open. A rerun that started may have run, so it is settled as such and never run again. An answer whose rerun never started is settled as never run. The result is a `tool_result` with the tool `sandbox.escalation`. Its `outcome` is `unknown` when the rerun threw or a crash cut it off, if the command ran for a tool that declares a write or that the registry doesn't have. The rerun's output, and any sentence that quotes a backend's denial, an error's message or an approver's reason, is marked `untrusted`; only the harness's own fixed sentences, such as a crash's settlement, are marked `trusted`. The model never reads the result, because the rebuilt context leaves out each result whose call id is an escalation's; a result the model's own call got stays, even for a call to a tool it named `sandbox.escalation`. The host gets the command's output from `resolve()`. The log keeps at most 4,096 characters of each of the rerun's output streams, and `resolve()` returns all of it.
 
 `approvals.pending()` and `approvals.resolve()` don't see an escalation: `machine.pending(session)` lists the ones that wait. It asks the quorum policy about each with the answers written so far and leaves out one the policy says has expired. Listing writes nothing, so an expired escalation stays in the log until it is answered, and `resolve()` then writes the policy's denial and runs nothing. A `granular` policy takes `granular`, a list of rules of the form `{ kind?, tool?, escalate }`. The first rule that matches the denial's kind and the tool decides, and a denial no rule matches goes back with no request. `escalation()` throws `invalid_escalation` for rules given with another policy, for a `granular` policy with none, and for approvals that `createApprovals()` did not make. A policy that can ask also needs a harness with a signer and a permission pipeline: without the signer it throws `approval_unavailable`, and without the pipeline `invalid_escalation`.
 
@@ -794,7 +794,7 @@ The package sets no default period, and `days` must be a positive number or the 
 | `run_start` | `turn_start`, with the turn's exact system prompt |
 | `model_call_end` | one `message_block` per block, a `message_end` and a `usage` |
 | a turn-layer `retry` | a `usage` entry only |
-| `tool_call_end` | `tool_result` with its own `callId` and the tool's declared output trust |
+| `tool_call_end` | `tool_result` with its own `callId`, the tool's declared output trust, and the outcome the tool returned or `unknown` for a write that started and got no result from its tool |
 | `steer_applied` | `message_block` with `delivery: "steer"` or `"followUp"` |
 | `run_end` | `turn_end` |
 
@@ -863,7 +863,7 @@ await stdioTransport(dispatcher, { input: process.stdin, output: process.stdout 
 
 ### A client tool's call goes to the client that started the turn
 
-A tool registered with `pattern: "client_request"` runs on the client. The dispatcher sends `tool/call` with the session, the call id, the tool's canonical name and the validated input, to the connection that started the turn; for a resume, to the connection whose answer started it. The client answers with `{ content, isError }`, which becomes the call's result. The call never waits on a client that is gone. With no such connection, when the connection closes before answering, and for an error response or an answer that is not a tool result, the model gets an error result and the turn goes on. An abort of the turn withdraws the call with `$/cancelRequest`, and an answer that arrives after that is ignored.
+A tool registered with `pattern: "client_request"` runs on the client. The dispatcher sends `tool/call` with the session, the call id, the tool's canonical name and the validated input, to the connection that started the turn; for a resume, to the connection whose answer started it. The client answers with `{ content, isError }`, which becomes the call's result. The call never waits on a client that is gone. With no such connection, when the connection closes before answering, and for an error response or an answer that is not a tool result, the model gets an error result and the turn goes on. If the client was sent the call, the log records a write that ended in an error as `unknown`. A client has no way to report an outcome of its own. An abort of the turn withdraws the call with `$/cancelRequest`, and an answer that arrives after that is ignored.
 
 ### Either side cancels its own request with `$/cancelRequest`
 

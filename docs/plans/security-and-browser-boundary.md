@@ -1,10 +1,10 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. `Z13` is done: a lease is checked again right before each call it covers. `Z3a` is done: a runner for check programs in a restricted Node process. `Z7a` is done: an Ed25519 signer for leases, which receipts will use too, and a half that can only check. `Z3c` is done: warnings on the approval card, and a check of the card against its source. `Z4a1` is done: a signed handoff request, which nothing pauses with yet. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the main choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`. The split todos list the choices that are still open.
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. `Z13` is done: a lease is checked again right before each call it covers. `Z3a` is done: a runner for check programs in a restricted Node process. `Z7a` is done: an Ed25519 signer for leases, which receipts will use too, and a half that can only check. `Z3c` is done: warnings on the approval card, and a check of the card against its source. `Z4a1` is done: a signed handoff request, which nothing pauses with yet. `Z7c1` is done: the logged `tool_result` holds what the call did, when that is known. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the main choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`. On 2026-12-27 the owner added `Z7c5`. The split todos list the choices that are still open.
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
 
 ## 1. Goal and non-goals
 
@@ -102,6 +102,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z7c2` | Compare typed claims and a narrow phrase list with the log, as a pure function | `Z7c1` | M |
 | `Z7c3` | Correction below a reply that doesn't match, with its event, log entry and CLI output | `Z7c2` | M |
 | `Z7c4` | Setting that holds a reply, allows one rewrite, then shows a fixed notice | `Z7c3` | M |
+| `Z7c5` | A way for a client that runs a tool to report its outcome | `Z7c1` | S |
 
 ### Phase 4: Adaptive Offense Board and read-only Taste Loop
 
@@ -125,6 +126,7 @@ Z4b3, Z4c2 ────► Z5, Z6
 Z6 ────────────► Z6b
 Z7a ───────────► Z7b1
 Z7c1 ──────────► Z7c2 ──► Z7c3 ──► Z7c4
+Z7c1 ──────────► Z7c5
 Z3b, Z7b1, Z7c1 ► Z7b2
 Z1, Z3b, Z7c3 ─► Z8
 ```
