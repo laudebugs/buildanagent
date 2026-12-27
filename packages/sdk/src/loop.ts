@@ -31,6 +31,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
+import type { HandoffCheck } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
@@ -101,6 +102,8 @@ export interface LoopSetup {
   readonly clock: Clock;
   /** Builds the card each approval request is bound to, or `undefined` for requests without one. */
   readonly approvalCard?: ApprovalCardBuilder;
+  /** Says what happened after a person reports a handoff finished, or `undefined` when the app has no such function. */
+  readonly checkHandoff?: HandoffCheck;
   /** Signs the pending request of each call a gate asks about (D5). */
   readonly signer: ApprovalSigner;
   /** Makes each pending request's id. */
@@ -133,7 +136,7 @@ type Outcome =
   | { readonly stopReason: "stopped"; readonly stoppedBy: string }
   | { readonly stopReason: "no_progress"; readonly reason: string }
   | {
-      readonly stopReason: "awaiting_approval" | "clarification_requested";
+      readonly stopReason: "awaiting_approval" | "awaiting_handoff" | "clarification_requested";
       readonly pending: readonly SignedPendingRequest[];
       readonly pendingInputs: Readonly<Record<string, unknown>>;
       readonly pendingCards: Readonly<Record<string, CanonicalApprovalCard>>;
@@ -540,12 +543,12 @@ function pendingFields({ pending, pendingInputs, pendingCards }: Extract<Outcome
   };
 }
 
-/** True for a result that asks the user a question, which pauses its call instead of reaching the model. */
-function asksUser(result: ToolResult): boolean {
+/** True for a result that asks a question or hands off, which pauses its call instead of reaching the model. */
+function needsPerson(result: ToolResult): boolean {
   return result.pause !== undefined && result.isError !== true;
 }
 
-/** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a question for `askUser()`. */
+/** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
 function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
   const { runId, signal, clock, depth, maxDepth, app } = state.setup;
   return {
@@ -560,26 +563,29 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
     onPause: (paused) => holdPause(state, paused),
     onResult: (entry) => {
-      if (asksUser(entry.result)) asks.push(entry);
+      if (needsPerson(entry.result)) asks.push(entry);
       else recordResult(state, entry);
     },
   };
 }
 
 /**
- * Signs a clarification request for each call whose tool asked the user a question, in model order. The call then
- * waits like a paused one, with no result; a question that can't be signed reaches the model as an error result.
- * Returns the batch's results with those error results in place.
+ * Signs a request for each call whose tool asked the user a question or handed off, in model order. The call then waits
+ * like a paused one, with no result; a request that can't be signed reaches the model as an error result. Returns the
+ * batch's results with those error results in place.
  */
-async function askUser(
+async function askPerson(
   state: LoopState,
   results: readonly ToolCallResult[],
   asks: readonly ToolCallResult[],
 ): Promise<ToolCallResult[]> {
   const replaced = new Map<ToolCallResult, ToolCallResult>();
   for (const entry of asks) {
-    const question = entry.result.pause?.question;
-    const outcome = await state.hooks.clarify(entry.call, entry.ranWith, question as string);
+    const { pause } = entry.result;
+    const outcome =
+      pause?.kind === "handoff"
+        ? await state.hooks.handOff(entry.call, entry.ranWith, pause.handoff)
+        : await state.hooks.clarify(entry.call, entry.ranWith, pause?.question as string);
     if ("paused" in outcome) {
       holdPause(state, { request: outcome.paused, input: outcome.input });
     } else if ("blocked" in outcome) {
@@ -598,19 +604,22 @@ async function runTools(state: LoopState, message: AssistantMessage): Promise<re
     ...pipelineOf(state, asks),
     ...state.hooks.pipelineHooks(),
   });
-  return asks.length === 0 ? results : askUser(state, results, asks);
+  return asks.length === 0 ? results : askPerson(state, results, asks);
 }
 
 /**
- * The outcome of a run whose calls wait for a person. Its requests are put in the model's order of their calls, and
- * it ends `awaiting_approval` when any waits for an approval, or `clarification_requested` when all wait for answers.
+ * The outcome of a run whose calls wait for a person. Its requests are put in the model's order of their calls, and it
+ * ends `awaiting_approval` when any waits for an approval, `awaiting_handoff` when none does and any is a handoff, or
+ * `clarification_requested` when all wait for answers.
  */
 function pausedOutcome(state: LoopState, message: AssistantMessage): Outcome {
   const order = callOrderOf(message);
   const pending = [...state.pending].sort((a, b) => order.indexOf(a.callId) - order.indexOf(b.callId));
-  const approval = pending.some((request) => request.kind === "approval");
+  const waitsFor = (kind: SignedPendingRequest["kind"]) => pending.some((request) => request.kind === kind);
+  // A person must take over before an answer to a question helps, so a handoff names the pause before a question does.
+  const withoutApproval = waitsFor("handoff") ? "awaiting_handoff" : "clarification_requested";
   return {
-    stopReason: approval ? "awaiting_approval" : "clarification_requested",
+    stopReason: waitsFor("approval") ? "awaiting_approval" : withoutApproval,
     pending,
     pendingInputs: { ...state.pendingInputs },
     pendingCards: { ...state.pendingCards },
@@ -630,7 +639,7 @@ function runErrorOf(message: AssistantMessage): RunError {
 }
 
 /**
- * The stop check after one step. A pause, including a question for the user, or a finished answer wins over an abort
+ * The stop check after one step. A pause, including a question or a handoff, or a finished answer wins over an abort
  * that came too late to change it; otherwise an abort stops the run before the step cap does. A pause wins over a
  * finished answer too, because its call is still waiting. A text answer cut off at the output limit also counts as
  * finished: its message keeps `stopReason: "length"`.
@@ -781,7 +790,7 @@ function closeAborted(state: LoopState): void {
 
 function resultOf(state: LoopState, outcome: Outcome): RunResult {
   const pending =
-    outcome.stopReason === "awaiting_approval" || outcome.stopReason === "clarification_requested"
+    "pending" in outcome
       ? pendingFields(outcome)
       : state.pending.length > 0 && outcome.stopReason === "error"
         ? pendingFields(state)
@@ -911,19 +920,20 @@ async function runApproved(
     approved.map((verdict) => verdict.call),
   );
   const results = await runToolCalls(batch, state.setup.tools, ctx);
-  return { ran: asks.length > 0 ? await askUser(state, results, asks) : results, held };
+  return { ran: asks.length > 0 ? await askPerson(state, results, asks) : results, held };
 }
 
 /**
- * Verified answers and denials reach the model as results; verified approvals run, without the gate, with the input
- * their requests sign; requests that still wait stay pending; and calls whose checks failed ask again, through the
- * gate but never running. An approved call's card is built again just before that call runs, and a call whose card has
- * changed asks again too, while the calls that ran keep their results.
+ * Verified answers, reports and denials reach the model as results; verified approvals run, without the gate, with the
+ * input their requests sign; requests that still wait stay pending; and calls whose checks failed ask again, through
+ * the gate but never running. An approved call's card is built again just before that call runs, and a call whose card
+ * has changed asks again too, while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
-  const { signer, app, approvalCard } = state.setup;
+  const { signer, app, approvalCard, checkHandoff, signal } = state.setup;
   state.hooks.reserveRequestIds(setup.open.map((entry) => entry.request.id));
-  const judged = await judgeOpenCalls(setup, { signer, app, approvalCard, send: (body) => state.send(body) });
+  const send = (body: AgentEventBody) => state.send(body);
+  const judged = await judgeOpenCalls(setup, { signer, app, approvalCard, checkHandoff, signal, send });
   // A refusal ends the run as an error result, so observers still see run_end, before any approved call runs.
   if ("refused" in judged) {
     keepRefused(state, setup);

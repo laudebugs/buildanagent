@@ -423,7 +423,7 @@ type RunResult<S> =
   | DoneResult<S>
   | (ResultBase & { stopReason: "max_steps" | "budget" | "no_progress" | "aborted" | "error"; error?: RunError })
   | (ResultBase & { stopReason: "stopped"; stoppedBy: string })          // a shouldStop hook ended the run; its reason
-  | (ResultBase & { stopReason: "awaiting_approval" | "clarification_requested"; pending: SignedPendingRequest[] });
+  | (ResultBase & { stopReason: "awaiting_approval" | "awaiting_handoff" | "clarification_requested"; pending: SignedPendingRequest[] });
 // Revision: every variant carries usage, cost and a resumable context; only "done" carries output.
 interface RunError {
   kind: "overflow" | "quota" | "retryable" | "fatal" | "unknown_price" | "hook" | "app_mismatch" | "app_unhashable" | "request_unverified";  // the first four copy AssistantMessage.error.kind; the last three are a refused resume (B23 follow-up), and RejectionCause gains "app_mismatch"

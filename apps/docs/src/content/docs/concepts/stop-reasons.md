@@ -5,11 +5,11 @@ description: Every run ends with a stop reason that says why, and a failed model
 
 A run never throws because a model call failed or a tool broke. It ends with a result whose stop reason says why. You need this to know which reasons your code must handle.
 
-## Nine reasons end a run
+## Ten reasons end a run
 
-The reasons fall into four groups. A run finishes with `done`. A limit or a hook stops it with `max_steps`, `budget`, `no_progress` or `stopped`. A failure or your abort ends it with `error` or `aborted`. It pauses for a person with `awaiting_approval` or `clarification_requested`, and a paused run resumes from its context.
+The reasons fall into four groups. A run finishes with `done`. A limit or a hook stops it with `max_steps`, `budget`, `no_progress` or `stopped`. A failure or your abort ends it with `error` or `aborted`. It pauses for a person with `awaiting_approval`, `awaiting_handoff` or `clarification_requested`, and a paused run resumes from its context.
 
-::figure[The nine stop reasons, in four groups]{id="stop-reasons" alt="Nine stop reasons fall into four groups. A run finishes, is stopped by a limit or a hook, fails or is aborted, or pauses for a person."}
+::figure[The ten stop reasons, in four groups]{id="stop-reasons" alt="Ten stop reasons fall into four groups. A run finishes, is stopped by a limit or a hook, fails or is aborted, or pauses for a person."}
 
 The reasons in detail:
 
@@ -21,6 +21,7 @@ The reasons in detail:
 - **`error`**: the run could not go on. The causes are a failed model call, a hook that threw, a budget that could not price a call, or a resume `continueRun()` refused because the app data or a stored request did not check out. The result's `error.kind` says which.
 - **`aborted`**: you aborted the run.
 - **`awaiting_approval`**: a gate asked a person to approve a tool call, and the call waits.
+- **`awaiting_handoff`**: a tool asked a person to take over the browser, for example to sign in.
 - **`clarification_requested`**: a tool asked the user a question.
 
 ## Check the reason before you read the output

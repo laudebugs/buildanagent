@@ -153,7 +153,7 @@ A run ended.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `runId` | string | The run that ended. |
-| `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval` or `clarification_requested`. |
+| `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval`, `awaiting_handoff` or `clarification_requested`. No turn ends `awaiting_handoff` yet. |
 | `steps` | integer | How many model steps the run took. |
 
 ### `checkout`

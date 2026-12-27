@@ -1016,6 +1016,7 @@
             "error",
             "stopped",
             "awaiting_approval",
+            "awaiting_handoff",
             "clarification_requested"
           ]
         },

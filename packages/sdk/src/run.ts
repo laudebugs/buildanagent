@@ -18,6 +18,7 @@ import { CAPABILITIES } from "./capabilities.js";
 import { DEFAULTS_HASH, SDK_DEFAULTS } from "./defaults.js";
 import { RunStoppedError, SdkError } from "./errors.js";
 import type { AgentEvent, AgentEventBody } from "./events.js";
+import type { HandoffCheck } from "./handoffs.js";
 import type { CallOptions, Interceptors, Observer } from "./hooks.js";
 import { type LoopSetup, runLoop } from "./loop.js";
 import { ObserverBus } from "./observers.js";
@@ -214,15 +215,24 @@ export interface RunOptions<S = unknown, A = unknown> {
    * card.
    */
   readonly approvalCard?: ApprovalCardBuilder;
+  /**
+   * Says what really happened when a person reports a handoff finished, because their word alone proves nothing.
+   * `continueRun()` calls it once for each such report, with the signed request and the call's input, one at a time in
+   * model order. Answer `"confirmed"`, `"not_done"` or `"unknown"`, and the model reads a fixed text for it. Without
+   * this option the result is `"unknown"`, and so it is when the function throws or answers anything else, which also
+   * emits `hook_error`. The tool never runs again to find out, and a cancelled handoff doesn't call the function. The
+   * run sets no time limit, so set your own and pass `signal` on. An aborted run records `"unknown"` without waiting.
+   */
+  readonly checkHandoff?: HandoffCheck;
 }
 
 /** What `continueRun()` takes besides the shared options: the answers to a paused context's requests. */
 export interface ContinueOptions<S = unknown, A = unknown> extends RunOptions<S, A> {
   /**
    * A person's answer to each pending request of the context: `{ requestId, decision: "allow" | "deny" }` for an
-   * approval, `{ requestId, answer }` for a question. Each is checked against its request and the input
-   * `context.pendingInputs` holds for it, with the run's `signer`, before anything runs. A request no resolution
-   * names still waits, and the run ends paused again without a model call.
+   * approval, `{ requestId, answer }` for a question, `{ requestId, report: "finished" | "cancelled" }` for a handoff.
+   * Each is checked against its request and the input `context.pendingInputs` holds for it, with the run's `signer`,
+   * before anything runs. A request no resolution names still waits, and the run ends paused again without a model call.
    */
   readonly resolutions?: readonly Resolution[];
   /**
@@ -530,6 +540,15 @@ function approvalCardOf({ approvalCard }: RunOptions<unknown>): { approvalCard?:
   return { approvalCard };
 }
 
+/** Checks `checkHandoff`. Returns it as a field to spread, or nothing when absent. */
+function checkHandoffOf({ checkHandoff }: RunOptions<unknown>): { checkHandoff?: HandoffCheck } {
+  if (checkHandoff === undefined) return {};
+  if (typeof checkHandoff !== "function") {
+    throw new SdkError("invalid_run_options", "checkHandoff must be a function that says what happened in a handoff");
+  }
+  return { checkHandoff };
+}
+
 /** Checks `parentRun`: both ids are non-empty strings. Returns it as a field to spread, or nothing when absent. */
 function parentRunOf(options: RunOptions<unknown>): { parentRun?: ParentRun } {
   const { parentRun } = options;
@@ -660,6 +679,7 @@ function setupOf(
     ...parentRunOf(options),
     ...appOf(options),
     ...approvalCardOf(options),
+    ...checkHandoffOf(options),
     modelOptions: options.modelOptions ?? {},
     includeRaw,
     interceptors: checkInterceptors(options.interceptors ?? {}),
@@ -715,10 +735,14 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
  *   `recheck` allows it and, with `approvalCard`, once its card is built again and matches the signed one;
  * - a verified `deny` gives the model an error result with the reason, and a verified `answer` reaches the model as
  *   the call's result;
+ * - a verified `cancelled` report, or what `checkHandoff` found after a `finished` one, reaches the model as the call's
+ *   result, and the call never runs again;
  * - a request no resolution names still waits;
- * - a request or resolution that fails its check runs nothing, emits `resolution_rejected`, and the call asks again
- *   with a new approval request: the gate is asked as for a new call, and the call pauses even when the gate allows
- *   it. A call to a tool the model isn't sent by default gets the unknown-tool error result instead.
+ * - a handoff whose answer doesn't fit still waits, and one that changed ends the run with the error
+ *   `request_unverified`, before any call runs;
+ * - any other request or resolution that fails its check runs nothing, emits `resolution_rejected`, and the call asks
+ *   again with a new approval request: the gate is asked as for a new call, and the call pauses even when the gate
+ *   allows it. A call to a tool the model isn't sent by default gets the unknown-tool error result instead.
  *
  * Settling the requests is not a step. When a call still waits, the run ends paused again without a model call, and
  * when none does and an approved call's result sets `terminate`, the run ends `done` without one.

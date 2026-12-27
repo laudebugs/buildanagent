@@ -45,6 +45,7 @@ import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
+import { withoutHandoff } from "./handoffs.js";
 import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
@@ -263,8 +264,8 @@ function wrapperOf<H>(
 }
 
 /**
- * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of
- * its own notes its latest run only.
+ * `wrap` with each tool's `execute` noting in `outcomes` what the call did, and with a handoff turned into an error. A
+ * call that runs again after a question of its own notes its latest run only.
  */
 function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutcomes): ToolWrapper<H> {
   return (tool, hostContext) => {
@@ -278,7 +279,7 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
           // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
           const kind = result?.outcome?.kind;
           if (kind !== undefined) noteRun(outcomes, ctx.callId, kind);
-          return result;
+          return withoutHandoff(tool.canonicalName, result);
         } catch (error) {
           if (mayHaveWritten(tool)) noteRun(outcomes, ctx.callId, "unknown");
           throw error;

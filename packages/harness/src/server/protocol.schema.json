@@ -1005,6 +1005,7 @@
                         "error",
                         "stopped",
                         "awaiting_approval",
+                        "awaiting_handoff",
                         "clarification_requested"
                       ]
                     },
@@ -1446,7 +1447,7 @@
           "$ref": "#/$defs/shape-d6df0f1a8e"
         },
         {
-          "$ref": "#/$defs/shape-4e9a9a0e7e"
+          "$ref": "#/$defs/shape-46b4d1e438"
         },
         {
           "$ref": "#/$defs/shape-ea982aa870"
@@ -2053,7 +2054,7 @@
       "required": ["uncachedInput", "cacheRead", "cacheWrite", "output", "reasoning", "raw"],
       "additionalProperties": false
     },
-    "shape-4e9a9a0e7e": {
+    "shape-46b4d1e438": {
       "type": "object",
       "properties": {
         "id": {
@@ -2089,6 +2090,7 @@
             "error",
             "stopped",
             "awaiting_approval",
+            "awaiting_handoff",
             "clarification_requested"
           ]
         },

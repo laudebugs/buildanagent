@@ -7,12 +7,12 @@
  * failed gate denies its call, a failed `afterToolCall` withholds the result, and any other failed hook throws a
  * `HookFailure`, which the loop turns into an `error` result. Under `continue` the failed hook is skipped.
  *
- * A gate's `ask` pauses its call (D5): the runner signs a pending request through the one signing path, over the
- * input the call would run with, and hands the request and that input to the pipeline, which reports the pause once
- * every call of the step has been gated. Under `blockingApprovals()` the runner instead emits the request, waits for
- * the handler's answer, checks it against the request, and allows or denies the call. A tool's clarification question
- * is signed through the same path. A pause that can't be signed never pauses unsigned: the call is blocked instead,
- * whatever `onFailure` says.
+ * A gate's `ask` pauses its call (D5): the runner signs a pending request through the one signing path, over the input
+ * the call would run with, and hands the request and that input to the pipeline, which reports the pause once every
+ * call of the step has been gated. Under `blockingApprovals()` the runner instead emits the request, waits for the
+ * handler's answer, checks it against the request, and allows or denies the call. A tool's clarification question or
+ * handoff is signed through the same path. A pause that can't be signed never pauses unsigned: the call is blocked
+ * instead, whatever `onFailure` says.
  */
 import type { AssistantMessage, Message, ModelContext, ModelRef, Usage } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
@@ -53,6 +53,7 @@ import {
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import { isSafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
+import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
 import {
   type PendingFields,
   type Resolution,
@@ -186,9 +187,11 @@ function reportedCause(error: unknown, other: "signer_failed" | "card_failed"): 
   return isSafetyError(error) && SAFETY_CODES.includes(error.code) ? error.code : other;
 }
 
+/** What `unlessAborted()` resolves to when the signal fires first. */
+export const ABORTED = Symbol("aborted");
+
 /** Resolves to `ABORTED` once `signal` fires, or to what `promise` resolves to if that comes first. */
-const ABORTED = Symbol("aborted");
-async function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | typeof ABORTED> {
+export async function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | typeof ABORTED> {
   let stop: (() => void) | undefined;
   const aborted = new Promise<typeof ABORTED>((resolve) => {
     stop = () => resolve(ABORTED);
@@ -254,6 +257,14 @@ export class HookRunner {
       { kind: "clarification", callId: call.callId, tool: call.name, input, question },
       input,
     );
+  }
+
+  /**
+   * Signs the handoff request of a call whose tool asked a person to take over, over the input the tool ran with. A
+   * handoff that can't be signed, such as one for an `http` site, gives the call an error result instead.
+   */
+  handOff(call: ToolCall, input: unknown, handoff: HandoffDetails): Promise<GateOutcome> {
+    return this.#sign(call.name, { kind: "handoff", callId: call.callId, tool: call.name, input, handoff }, input);
   }
 
   /** The gate and the after-hook, for the tool pipeline. */
@@ -394,7 +405,7 @@ export class HookRunner {
     let request: SignedPendingRequest;
     const { app } = this.#setup;
     // An app with no canonical JSON form can't be bound. The error is not passed on, because it can quote the app.
-    if (app !== undefined && !isHashable(app)) return this.#unsigned(tool, "app_unhashable");
+    if (app !== undefined && !isHashable(app)) return this.#unsigned(fields, "app_unhashable");
     let card: CanonicalApprovalCard | undefined;
     try {
       card = await this.#cardOf(fields);
@@ -408,10 +419,10 @@ export class HookRunner {
         now: () => new Date(clock.now()),
       });
     } catch (error) {
-      return this.#unsigned(tool, reportedCause(error, "signer_failed"));
+      return this.#unsigned(fields, reportedCause(error, "signer_failed"));
     }
     // A resolution names its request by id, so two pending requests of one run must never share one.
-    if (this.#requestIds.has(request.id)) return this.#unsigned(tool, "duplicate_request_id");
+    if (this.#requestIds.has(request.id)) return this.#unsigned(fields, "duplicate_request_id");
     this.#requestIds.add(request.id);
     return { paused: request, input, ...(card === undefined ? {} : { card }) };
   }
@@ -522,13 +533,14 @@ export class HookRunner {
   }
 
   /** Blocks a call whose pause could not be signed, and reports why without the signer's own message. */
-  #unsigned(tool: string, cause: string): GateOutcome {
+  #unsigned({ kind, tool }: PendingFields, cause: string): GateOutcome {
+    const isHandoff = kind === "handoff";
     this.#setup.send({
       type: "hook_error",
       hook: "signer",
-      error: `the approval request could not be signed (${cause})`,
+      error: `the ${isHandoff ? "handoff" : "approval"} request could not be signed (${cause})`,
     });
-    const text = fillTemplate(APPROVALS.unsigned, { tool });
+    const text = fillTemplate(isHandoff ? SDK_DEFAULTS.handoffs.unsigned : APPROVALS.unsigned, { tool });
     return { blocked: blocked(text, { decision: "ask", error: cause }) };
   }
 

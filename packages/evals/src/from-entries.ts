@@ -52,9 +52,9 @@ export type StopClass = EvalExit | "unfinished";
  * `submitted`. `max_steps`, `budget` and `no_progress` are the step, budget and progress limits. `aborted` is a
  * limit too: in an eval the runner aborts a trial only at its time limit. `stopped` is a limit as well. A host hook
  * that stops the run, such as a spend guard, ends it before the agent hands anything in, as a limit would. `error` is
- * an infra error: a failed model call or hook says nothing about the agent's choices. A run paused for an approval or
- * an answer has not finished. Throws an `EvalsError` with code `invalid_session` for a stop reason this package does
- * not know, such as one a newer SDK wrote.
+ * an infra error: a failed model call or hook says nothing about the agent's choices. A run paused for an approval,
+ * an answer or a handoff has not finished. Throws an `EvalsError` with code `invalid_session` for a stop reason this
+ * package does not know, such as one a newer SDK wrote.
  */
 export function classifyStop(stopReason: TurnEndEntry["stopReason"]): StopClass {
   switch (stopReason) {
@@ -69,6 +69,7 @@ export function classifyStop(stopReason: TurnEndEntry["stopReason"]): StopClass 
     case "error":
       return "infra_error";
     case "awaiting_approval":
+    case "awaiting_handoff":
     case "clarification_requested":
       return "unfinished";
     default: {

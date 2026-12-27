@@ -98,6 +98,24 @@ export const SDK_DEFAULTS = deepFreeze({
     cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
     resultWithheld: 'Tool call "{tool}" ran, but its result was withheld, because its result check failed.',
   },
+  /** The text the model reads for a call that handed the browser to a person, by what came of it. */
+  handoffs: {
+    confirmed:
+      'The person finished the step "{obstacle}" at {site}, and the app confirmed it. The "{tool}" call was not run ' +
+      "again.",
+    not_done:
+      'The person said that the step "{obstacle}" at {site} is finished, but the app found that it was not done.',
+    unknown:
+      'The person said that the step "{obstacle}" at {site} is finished, but nobody confirmed it. Do not say that it ' +
+      "succeeded or failed. Check before you try again.",
+    cancelled:
+      'The person cancelled the step "{obstacle}" at {site}. What they did before that is not known. Do not assume ' +
+      "that nothing happened.",
+    /** The tool ran before it handed off, so the text must not say that the call was not run. */
+    unsigned:
+      'Tool "{tool}" asked a person to take over, but its request could not be signed, so nobody was asked. Check ' +
+      "what the call already did before you try again.",
+  },
   /** The built-in tools' descriptions and results. */
   tools: {
     output: {
@@ -126,7 +144,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "aa999dbd4a141bbbdaa40e5da6e5eb730f800d01777ac60c55ff9770ce7401c4";
+export const DEFAULTS_HASH = "d23176c349c961c048971bdc116cb6a55899ae9a283cdb6eb000a82f7633fefc";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.
