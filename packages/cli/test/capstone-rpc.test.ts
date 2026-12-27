@@ -135,7 +135,9 @@ test("a second buildanagent rpc process resolves the capstone's pause, and the a
     initialize(client);
     const ready = await client.until(response(1), "initialize");
     const result = ready.result as { capabilities: string[]; pending: { session: string; request: { id: string } }[] };
-    assert.deepEqual(result.capabilities, [...CAPABILITIES], "the second server reports the SDK's capabilities");
+    // A session can't wait for a handoff yet, so the server leaves that one out.
+    const inSession = CAPABILITIES.filter((name) => name !== "interactive_handoff_v1");
+    assert.deepEqual(result.capabilities, inSession, "the second server reports what a session can do");
     assert.deepEqual(
       result.pending.map((waiting) => [waiting.session, waiting.request.id]),
       [["triage", paused.id]],

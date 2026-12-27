@@ -37,7 +37,7 @@ The first entry of every file, and the only one that may be first. It says what 
 | `harnessVersion` | string | The harness version that wrote the file. |
 | `sdkVersion` | string | The SDK version that ran the loop. |
 | `defaultsHash` | string | The SDK's `DEFAULTS_HASH` for the run. |
-| `capabilities` | string[] | The SDK's capability strings. |
+| `capabilities` | string[] | The SDK's capability strings that a session has too. `interactive_handoff_v1` is left out, because a session can't wait for a handoff yet. |
 | `ablationHash` | string | A hash of the ablation switches the session ran with. |
 | `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. |
 | `spawn` | object, optional | `{ spawningCallId }` or `{ stepId }`, never both: the tool call or workflow step that started a subagent's log. A spawned log does not continue its parent's. |

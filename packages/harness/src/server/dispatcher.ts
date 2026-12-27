@@ -82,7 +82,7 @@ export interface DispatcherOptions<H = unknown> {
   readonly lock: SessionLock;
   /** Whose sessions this dispatcher serves. Every store call names this user. */
   readonly userId: string;
-  /** What the harness adds to the SDK's capabilities in `initialize`. Default none. */
+  /** What the host adds, in `initialize`, to the SDK's capabilities that a session has too. Default none. */
   readonly capabilities?: readonly string[];
   /** The name `initialize` reports. Default `buildanagent-harness`. */
   readonly serverName?: string;

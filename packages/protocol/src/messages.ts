@@ -78,7 +78,7 @@ export type ClientCommand =
 /** The server's answer to `initialize`. */
 export interface InitializeResult {
   serverInfo: { name: string; version: string; sdkVersion: string; specVersion: "v1" };
-  /** The SDK's capabilities from `run_start`, plus the harness's own. */
+  /** The SDK's capabilities that a session has too, plus the harness's own. */
   capabilities: string[];
   /** The methods a client must opt into, by listing each method name in the `capabilities` of its `initialize`. */
   experimental: string[];
