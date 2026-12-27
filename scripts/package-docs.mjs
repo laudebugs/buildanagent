@@ -377,6 +377,14 @@ export function metadataProblems(packageDir) {
 /** The entries a published package's `files` must list for its docs folder, and nothing wider under `docs/`. */
 export const DOCS_FILES = ["docs/INDEX.md", "docs/agents-snippet.md", "docs/guides"];
 
+/**
+ * Whether the package ships a docs folder: every published package does, and one still marked `private` doesn't. The
+ * pack test (scripts/ci/packages-pack.test.mjs) checks the published packages by name, so `private` exempts none.
+ */
+export function shipsDocs(packageDir) {
+  return JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8")).private !== true;
+}
+
 /** The guides a package ships, `[{ file, title }]`, with `file` relative to the package's folder, sorted. */
 export function shippedGuides(packageDir) {
   const dir = path.join(packageDir, "docs", "guides");
@@ -453,7 +461,7 @@ function exportLine(item) {
 /**
  * Renders the package's llms.txt (llmstxt.org): its name, its description, an index of the README's sections, the
  * docs folder it ships (the version-stamped index, the AGENTS.md snippet and each guide), and every public export of
- * every entry point with the first sentence of its TSDoc. Links are relative to the package folder, where npm ships
+ * every entry point with the first sentence of its TSDoc. A private package has no docs folder to list. Links are relative to the package folder, where npm ships
  * README.md and docs/ beside llms.txt, so the file names no branch and no version.
  */
 export function renderLlmsTxt({ packageDir, readme, entries }) {
@@ -467,23 +475,30 @@ export function renderLlmsTxt({ packageDir, readme, entries }) {
     "",
     ...list.map(exportLine),
   ]);
-  return [
-    `# ${manifest.name}`,
-    "",
-    `> ${manifest.description}`,
-    "",
-    "The sections of README.md, the guides in docs/ and every public export, generated from this package's README, " +
-      "guides and declaration files in the same commit as its code.",
-    "",
-    "## Docs",
-    "",
-    ...sections,
+  const guides = [
     "",
     "## Guides",
     "",
     "- [The guides for this version, with the version they describe](docs/INDEX.md)",
     "- [An AGENTS.md snippet for your repository](docs/agents-snippet.md)",
     ...shippedGuides(packageDir).map(({ file, title }) => `- [${title.replace(/[[\]]/g, "\\$&")}](${file})`),
+  ];
+  const hasGuides = shipsDocs(packageDir);
+  return [
+    `# ${manifest.name}`,
+    "",
+    `> ${manifest.description}`,
+    "",
+    hasGuides
+      ? "The sections of README.md, the guides in docs/ and every public export, generated from this package's " +
+        "README, guides and declaration files in the same commit as its code."
+      : "The sections of README.md and every public export, generated from this package's README and declaration " +
+        "files in the same commit as its code.",
+    "",
+    "## Docs",
+    "",
+    ...sections,
+    ...(hasGuides ? guides : []),
     ...exports,
     "",
   ].join("\n");
@@ -509,8 +524,8 @@ export function checkPackage(packageDir, config) {
     }),
     ...experimentalViolations(own),
     ...metadataProblems(packageDir),
-    ...docsProblems(packageDir),
-    ...(existsSync(path.join(packageDir, "llms.txt"))
+    ...(shipsDocs(packageDir) ? docsProblems(packageDir) : []),
+    ...(shipsDocs(packageDir) && existsSync(path.join(packageDir, "llms.txt"))
       ? llmsDocsProblems(packageDir, readFileSync(path.join(packageDir, "llms.txt"), "utf8"))
       : []),
     ...readmeProblems(readme).map((problem) => `README ${problem}`),

@@ -16,6 +16,8 @@ import {
   llmsDocsProblems,
   metadataProblems,
   missingNames,
+  renderLlmsTxt,
+  shipsDocs,
   typecheckBlocks,
   // @ts-expect-error: the check script is plain JavaScript and ships no types.
 } from "../../../scripts/package-docs.mjs";
@@ -281,6 +283,20 @@ test("the docs check flags a package that doesn't ship its docs folder", () => {
       "docs/agents-snippet.md is missing",
       "docs/guides holds no guide: run the docs app's guides script",
     ]);
+  });
+});
+
+test("only a private package is excused from shipping a docs folder", () => {
+  withManifest({ private: true }, (dir) => {
+    assert.equal(shipsDocs(dir), false);
+    const llms = renderLlmsTxt({ packageDir: dir, readme: "## Use it\n", entries: [] });
+    assert.ok(llms.includes("(README.md#use-it)"));
+    assert.ok(!llms.includes("docs/"), "a private package's llms.txt links no guide");
+  });
+  withManifest({}, (dir) => {
+    assert.equal(shipsDocs(dir), true);
+    const llms = renderLlmsTxt({ packageDir: dir, readme: "## Use it\n", entries: [] });
+    assert.ok(llms.includes("(docs/INDEX.md)"));
   });
 });
 
