@@ -439,6 +439,7 @@ interface SignedPendingRequest {
   appHash?: string;                    // revision (B23 follow-up): the signer's MAC of RunOptions.app's canonical JSON, signed; binds the call to the caller
   cardHash?: string;                   // revision (security plan SB5): the SHA-256 of the approval card, signed under a third payload tag; binds the call to the card
   handoff?: HandoffDetails;            // revision (Z4a1): where a person takes over the browser, signed under a fourth payload tag; on a handoff only
+  outcome?: OutcomeKind;               // revision (Z4a2): the kind of outcome the tool reported before it handed off, signed; on a handoff only
   keyId: string; signature: string; createdAt: string;
 }
 interface HandoffDetails { readonly site: string; readonly obstacle: string; readonly partition: "public" | "auth"; readonly externalUrl?: string }

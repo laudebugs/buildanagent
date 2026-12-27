@@ -221,7 +221,8 @@ export interface RunOptions<S = unknown, A = unknown> {
    * model order. Answer `"confirmed"`, `"not_done"` or `"unknown"`, and the model reads a fixed text for it. Without
    * this option the result is `"unknown"`, and so it is when the function throws or answers anything else, which also
    * emits `hook_error`. The tool never runs again to find out, and a cancelled handoff doesn't call the function. The
-   * run sets no time limit, so set your own and pass `signal` on. An aborted run records `"unknown"` without waiting.
+   * run sets no time limit, so set your own and pass `signal` on. An aborted run records `"unknown"` without waiting,
+   * and that answers the handoff for good.
    */
   readonly checkHandoff?: HandoffCheck;
 }

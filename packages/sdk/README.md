@@ -173,8 +173,8 @@ The events come in two layers. The delta layer streams each content block by its
 - **`tool_call_start`**, **`tool_call_update`** and **`tool_call_end`** follow each tool call; `tool_call_end.result` is what the model reads. When a `beforeToolCall` gate replaced the model's input, `tool_call_end.input` holds the input the call got instead.
 - **`context_transformed`** reports the message counts before and after `transformContext` for one model call.
 - **`steer_applied`** reports a queued steer or follow-up that entered the transcript, with its receipt.
-- **`approval_request`** reports a call that waits for a person, with its signed `request` and the `input` that request signs: a call a gate paused, or a tool's question. That call gets no `tool_call_end`. In a resumed run, **`resolution_rejected`** reports a request or resolution that failed its check, with the cause.
-- **`hook_error`** reports an interceptor or an observer that threw, with the hook's name and the message. It also reports a pause that could not be signed, with `hook: "signer"`.
+- **`approval_request`** reports a call that waits for a person, with its signed `request` and the `input` that request signs: a call a gate paused, a tool's question or a handoff. That call gets no `tool_call_end`. In a resumed run, **`resolution_rejected`** reports a request or resolution that failed its check, with the cause.
+- **`hook_error`** reports an interceptor, an observer or a `checkHandoff` function that threw, with the hook's name and the message. It also reports a pause that could not be signed, with `hook: "signer"`.
 - **`retry`** reports a failed call that is being retried. Its `layer` is `gateway` for an HTTP request the model re-sends, or `turn` for a call the loop re-issues, as [the retry section](#three-layers-retry-a-failed-model-call-and-the-sdks-is-off-by-default) explains. **`warning`** reports a reached cap or a model warning.
 - **`raw`** carries one event of the provider's own stream, and only a run started with `includeRaw: true` emits it, as [the next section](#includeraw-adds-the-providers-own-events) explains.
 - **`error`** and **`abort`** report a failed call and an abort request.
@@ -374,6 +374,8 @@ const result: ToolResult = { content: [], pause: { kind: "handoff", handoff } };
 
 The run signs the request, emits `approval_request` and ends `awaiting_handoff` once the step's other calls have their results. When the step also asked a question, the run still stops once, with both requests in `pending`. When a call waits for an approval too, the run ends `awaiting_approval` instead. If the request can't be signed, for example because the site uses plain `http`, nobody is asked and the model reads an error.
 
+The handoff reaches the person whatever else the tool returned, a plain error included. When the tool also reported a write `outcome`, such as an order it placed before the login appeared, the request keeps the kind of that outcome in `outcome`. The kind is signed, so changing it makes the check fail, and the outcome's own texts stay out of the request.
+
 The person answers with the report `finished` or `cancelled`. Their word alone proves nothing, so pass `checkHandoff` to `continueRun()` and find out what really happened:
 
 ```ts
@@ -383,7 +385,7 @@ const answered = { resolutions: [{ requestId, report: "finished" as const }], ch
 const next = continueRun(await store.load(id), { model, tools, signer, ...answered });
 ```
 
-The function gets the signed request, the call's input, the run's `app` and a `signal`. It answers one word, and the model reads a fixed text for it, which names the obstacle and the site:
+The function gets the signed request, the call's input, the run's `app` and a `signal`. It answers one word, and the model reads a fixed text for it, which names the obstacle and the site. If the tool had reported an outcome, the model reads that first, for example `The "checkout" call reported that it took effect. Do not run it again for the same request.`:
 
 | The person's report | What the function answers | What the model reads |
 | --- | --- | --- |
@@ -394,15 +396,16 @@ The function gets the signed request, the call's input, the run's `app` and a `s
 
 - **Without a clear answer the result is unknown.** The same holds when you pass no function, and when it throws or returns anything else, which also emits a `hook_error` with `hook: "checkHandoff"`.
 - **The tool never runs again to find out.** A second checkout could pay twice.
-- **Set your own time limit.** The run waits for the function as long as it takes. An aborted run stops waiting, records the result as unknown and ends `aborted`.
-- **A confirmed step isn't a confirmed write.** Being signed in doesn't mean that an order was placed, so the result carries no write `outcome`.
+- **Set your own time limit.** The run waits for the function as long as it takes. An aborted run stops waiting, and the model reads that the result is unknown. That uses the handoff up, so nobody is asked about it again. The run ends `aborted`, or paused again when another call still waits.
+- **A confirmed step isn't a confirmed write.** Being signed in doesn't mean that an order was placed, so the result carries no write `outcome`, even when the tool had reported one. Its `details.outcome` holds the reported kind for your code.
 
 A handoff that fails its check on resume never asks again as an approval, because allowing that would run the tool a second time:
 
 - **An answer that doesn't fit**, such as `allow` or two reports for one request, leaves the same handoff waiting. The run emits `resolution_rejected`.
 - **A request that changed while it waited** ends the run with `error.kind` `request_unverified`. Nothing runs, and `result.context` keeps the stored request.
+- **Other `app` data** ends the run with `error.kind` `app_mismatch`, and the handoff keeps waiting for the right caller.
 
-One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details. That request fails its check and is asked again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
+One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details and its `outcome`. That request fails its check and is asked again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
 
 Update every buildanagent package together. An older version shows a handoff as an ordinary approval, and allowing it could start the call again.
 
@@ -553,7 +556,7 @@ Six rules keep the value trusted:
 - **A pause binds a keyed MAC of it.** The signed request carries `appHash`, the signer's signature over a tagged canonical JSON of `app`, under the key `keyId` names. An approved call therefore runs only for the caller who made the request. Store the original caller's `app`, or a reference to it, beside the stored `Context`, and pass that to `continueRun()`. Another `app`, or none, ends the run with `error.kind` `app_mismatch`, so the approver's session cannot run the call as the approver; name the approver in the resolution's `by`.
   - Two values are the same `app` when their RFC 8785 canonical JSON is the same, so key order does not matter.
   - The MAC is keyed, so reading a stored request or an `approval_request` event does not let anyone test a guess of a small value such as a customer id. Verifying uses the request's own key, so a rotated ring still resumes it while the old key stays in the ring, and a key outside the ring is refused.
-  - An `app` with no canonical form, such as one holding a `Date`, cannot be bound. A run with a `beforeToolCall` gate refuses it at once with `invalid_run_options`, naming `app`; a run without one blocks each pause it signs later, a clarification or a call a resume asks again, with a `hook_error` that names `app_unhashable`.
+  - An `app` with no canonical form, such as one holding a `Date`, cannot be bound. A run with a `beforeToolCall` gate refuses it at once with `invalid_run_options`, naming `app`; a run without one blocks each pause it signs later, with a `hook_error` that names `app_unhashable`. Such a pause is a clarification, a handoff or a call a resume asks again.
   - A request signed without app data binds none and accepts any `app`, which is how a pause from before this field still resumes.
 - **The SDK does not copy it.** Every call of a run, and a nested run you pass it to, gets the same object. Pass an immutable value, such as a frozen object, that no tool can change for the others.
 - **A nested run starts with none.** `nestedRunDepth(ctx)` does not carry it. A tool that starts another agent passes `app: ctx.app` itself, only when the child should act for the same user.

@@ -61,7 +61,7 @@ const row = toEvalRow(entries, {
 
 Cost and tokens sum the agent's model calls and context summaries. A judge's calls are left out, because the baseline's cost counts the agent's calls only. Steps add up every turn's steps, and prompts count approval requests. Wall time sums each turn's time from its `turn_start` to its `turn_end`, so the time a paused session waits for a person's approval is left out.
 
-The last turn's stop reason sets `exit`. `done` becomes `"submitted"`, and `error` becomes `"infra_error"`. `max_steps`, `budget` and `no_progress` become `"limit"`. So do `aborted`, because an eval runner aborts a trial only at its time limit, and `stopped`, because a host hook that stops a run ends it as a limit would. An `infra_error` row is ungraded whatever `passed` says. A session whose last turn never ended, or waits for a person's approval or answer, has no outcome, so `toEvalRow()` throws `unfinished_session`.
+The last turn's stop reason sets `exit`. `done` becomes `"submitted"`, and `error` becomes `"infra_error"`. `max_steps`, `budget` and `no_progress` become `"limit"`. So do `aborted`, because an eval runner aborts a trial only at its time limit, and `stopped`, because a host hook that stops a run ends it as a limit would. An `infra_error` row is ungraded whatever `passed` says. A session whose last turn never ended, or waits for a person's approval, answer or handoff, has no outcome, so `toEvalRow()` throws `unfinished_session`.
 
 ## A trajectory lets one script read our runs and the baseline's
 

@@ -134,13 +134,17 @@ A tool can now stop an SDK run so that a person takes over the browser. When the
 7. The app can't add a sentence of its own for now.
 8. The SDK sets no time limit. The function gets the run's stop signal, and a stopped run records unknown and ends.
 9. An answer that doesn't fit leaves the same handoff waiting, with a `resolution_rejected` event. A request that changed ends the run with `request_unverified`: nothing runs, and the stored request is kept.
+10. The outcome that a tool reported before a handoff is kept. The signed request carries its kind only, and the model reads it before each of the four texts.
+11. A handoff reaches the person whatever the tool reported with it, a plain error included. A question on an error result is still dropped.
+12. The harness's server and the session header leave `interactive_handoff_v1` out until `Z4a3`.
 
 **What was built:**
 
 - A tool result's `pause` has a second kind, `handoff`, and `RunResult` has `AwaitingHandoffResult`. Several handoffs in one step each get a request, and any that nobody answers keep waiting.
 - `packages/sdk/src/handoffs.ts` turns a report into the model's result. `resume.ts` no longer refuses a stored handoff.
 - Both schemas, the harness's copy and the evals switch know the stop reason. `CAPABILITIES` lists `interactive_handoff_v1`.
-- In the harness, a handoff in a turn or a code call becomes an error result. It keeps the write outcome that the tool reported.
+- In the harness, a handoff in a turn or a code call becomes an error result. It keeps the write outcome that the tool reported. A handoff that an `afterToolCall` hook adds is refused too.
+- A handoff request has the field `outcome`, signed last in the fourth payload, with `null` for none. `SDK_DEFAULTS.reportedOutcomes` holds a sentence for each of the five kinds.
 
 **Choices by the builder, which the owner was not asked about:**
 
@@ -150,16 +154,23 @@ A tool can now stop an SDK run so that a person takes over the browser. When the
 - When a handoff can't be signed, the model reads that nobody was asked and that it should check what the call already did. The text for approvals says that the call was not run, which would be false here.
 - A request that still holds `handoff` details counts as a handoff, even when somebody changed its `kind` to `approval`. The run then ends, and nobody is asked again.
 - The error text in the harness is ours.
+- The field's name `outcome` and the five sentences are proposals, reported to the owner.
+- After the resume, the result's `outcome` stays empty, because the request holds only the kind and a handoff proves none. `details.outcome` holds the kind.
+- A question or a handoff that can't be signed keeps the whole outcome on its error result, and the model reads the sentence for its kind first.
+- An aborted run records unknown and uses the handoff up, so nobody is asked about it again.
+- A handoff that is resumed with other app data ends the run with `app_mismatch`, as an approval does, and keeps waiting.
+- A pause of an unknown kind throws `invalid_tool_result`, or `invalid_hook_result` when a hook returned it.
+- A request that still holds `outcome` counts as a handoff too.
 
 **Changed from the target files:** `tools/define.ts` needed no change, because no ready-made tool lets the model choose the site. `handoffs.ts` is new in the SDK and in the harness, and `code-call.ts` follows the interim rule too. The reference loop still refuses a stored handoff, because only the SDK's internals can sign one.
 
-**Tests:** 44 cases in `packages/sdk/test/handoff.test.ts`, one for the reference loop and two in the harness. They replace two Z4a1 tests of the refusal. Undoing each of 23 checks made a test fail. The payload of a clarification is unchanged, and the tests that pin older signatures still pass.
+**Tests:** 78 cases in `packages/sdk/test/handoff.test.ts`, one for the reference loop and three in the harness. They replace two Z4a1 tests of the refusal. Undoing each of 45 checks made a test fail, 22 of them from the review. The payload of a clarification is unchanged, and the tests that pin older signatures still pass.
 
 **Limits:**
 
-- Someone who can edit the stored context can rewrite a handoff as an approval, without its details. Without app data, the run asks again, and the tool runs a second time if a person allows it. The README says so.
+- Someone who can edit the stored context can rewrite a handoff as an approval, without its details and its outcome. Without app data, the run asks again, and the tool runs a second time if a person allows it. The README says so.
 - `finished` is only what the person says. `Z4b3` checks a login.
-- The harness's server passes the SDK's capabilities on, so `initialize` and the session header list `interactive_handoff_v1` before `Z4a3` makes it work in a session.
+- A question that can't be signed still gives the model the text for approvals, which says that the call was not run. The tool did run. The sentence for its outcome now comes first, but the text itself is unchanged.
 
 ## Definition of done
 

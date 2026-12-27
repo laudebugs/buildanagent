@@ -249,7 +249,7 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. No turn writes one yet. |
+| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, outcome?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. Only a handoff may have `outcome`, the kind of the outcome its tool reported before it handed off. No turn writes one yet. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
 | `outcome` | string, optional | What the call had done when it asked: the kind of the outcome its tool returned with a question to the person, with the values of [`tool_result`](#tool_result)'s `outcome`. A call that waits for an approval before its first run has none. |
 | `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint?, warnings? }`. Present when the harness has an `approvalCard` function. |

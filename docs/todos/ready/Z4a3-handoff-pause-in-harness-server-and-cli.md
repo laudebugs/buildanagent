@@ -38,6 +38,8 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 - Add the app's handoff function to the harness's settings, as `approvalCard` is, and pass it to every turn and resume.
 - Add the server's request, its answer and the withdrawal when another client answered.
 - Show the site and what is in the way in the CLI, and ask finished or cancelled.
+- Let the server's `initialize` answer and the session header list `interactive_handoff_v1` again. `Z4a2` leaves it out of both, because a session can't wait for a handoff yet (the owner's decision, 2026-12-27).
+- Let a handoff that an `afterToolCall` hook adds pause the session too, and remove `session/handoffs.ts`.
 - Leave sticky allowances and the denial lockout as they are: neither covers a handoff.
 
 **Out of scope** (name the todo that covers it):
@@ -51,6 +53,7 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 | --- | --- |
 | `packages/harness/src/harness.ts`, `session/runner.ts` | The app's function, passed to turns and resumes; the interim error goes |
 | `packages/harness/src/session/resume.ts`, `session/approvals.ts`, `session/code-call.ts`, `sandbox/escalation.ts` | Wait for and resume a handoff, or refuse it |
+| `packages/harness/src/session/handoffs.ts` | Goes, with its shorter capability list |
 | `packages/harness/src/server/answers.ts`, `dispatcher.ts`, `protocol.schema.json` | The request and its answer |
 | `packages/harness/src/telemetry/plan.ts` | The value a report has on the wait's span, which is `answer` today |
 | `packages/protocol/src/jsonrpc.ts`, `src/messages.ts`, `scripts/protocol-schema.ts`, `schema/protocol.schema.json` | The message types |
@@ -82,6 +85,7 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 
 - [ ] A handoff survives a restart and resumes in another process.
 - [ ] The harness no longer turns a handoff into an error result.
+- [ ] `initialize` and the session header list `interactive_handoff_v1`.
 - [ ] A client can tell a handoff from a question without reading its text.
 
 ## Tests

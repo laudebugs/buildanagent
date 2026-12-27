@@ -70,7 +70,7 @@ The CLI's `rpc` command serves the protocol over its standard input and output. 
 
 ```console
 $ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"my-editor","version":"1.0.0"},"capabilities":[]}}' | ANTHROPIC_API_KEY=not-a-real-key buildanagent rpc --model anthropic:claude-sonnet-5-5
-{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"buildanagent","version":"<version>","sdkVersion":"<version>","specVersion":"v1"},"capabilities":["abort_v1","steering_v1","approval_pause_v1","clarification_pause_v1","continue_run_v1","blocking_approvals_v1","usd_budget_v1","progress_policy_v1","depth_cap_v1","parent_run_v1","output_tool_v1","write_outcomes_v1","turn_retries_v1","raw_events_v1","before_model_call_stop_v1","interactive_handoff_v1"],"experimental":["session/checkout","session/fork"],"pending":[]}}
+{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"buildanagent","version":"<version>","sdkVersion":"<version>","specVersion":"v1"},"capabilities":["abort_v1","steering_v1","approval_pause_v1","clarification_pause_v1","continue_run_v1","blocking_approvals_v1","usd_budget_v1","progress_policy_v1","depth_cap_v1","parent_run_v1","output_tool_v1","write_outcomes_v1","turn_retries_v1","raw_events_v1","before_model_call_stop_v1"],"experimental":["session/checkout","session/fork"],"pending":[]}}
 ```
 
 The answer names the server, its harness version and the SDK version it runs. The session shows both versions as `<version>` where your install prints its own. It lists the capabilities the server supports and the two experimental methods a client must opt into. `pending` is empty because no request waits for an answer.
