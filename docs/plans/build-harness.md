@@ -340,7 +340,9 @@ type SessionEntry = EntryBase & (
   | { type: "compaction"; layer: "summarize" | "mid_turn" | "overflow_retry"; summary: string;
       firstKeptEntryId: string; tokensBefore: number; tokensAfter: number; model: ModelRef;
       promptVersion: string; usageEntryId: string; focus?: string }
-  | { type: "approval_requested"; request: SignedPendingRequest; input: unknown } // Revision: the SDK record, unchanged, and the input the resume needs
+  | { type: "approval_requested"; request: SignedPendingRequest; input: unknown;
+      outcome?: "applied" | "not_applied" | "compensated" | "partial" | "unknown" } // Revision (security Z7c1): what the tool did before it asked its question
+    // Revision: the SDK record, unchanged, and the input the resume needs
   | { type: "approval_resolved"; resolution: Resolution; sticky?: "run" | "session"; groupId?: string;
       allowance?: { tool: string; inputHash?: string; commandPrefix?: string[] } }   // built in N14: what a sticky allowance matches
   | { type: "env_stamp"; cwd: string; permissionMode: PermissionMode; approvalPolicy: ApprovalPolicy;

@@ -34,7 +34,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `completion_check`: the commands that checked a finished task, and whether they passed.
 - `skill_loaded` and `extension_loaded`: a skill or an extension entered the session.
 - `subagent_link`: a child session exists, and which call or step started it.
-- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer.
+- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with, its approval card, if any, and what the call had already done, when its tool asked a question), and the person's answer.
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `product_record`: a record the product owns, under a namespaced name.
@@ -808,7 +808,7 @@ await stdioTransport(dispatcher, { input: process.stdin, output: process.stdout 
 
 ### A client tool's call goes to the client that started the turn
 
-A tool registered with `pattern: "client_request"` runs on the client. The dispatcher sends `tool/call` with the session, the call id, the tool's canonical name and the validated input, to the connection that started the turn; for a resume, to the connection whose answer started it. The client answers with `{ content, isError }`, which becomes the call's result. The call never waits on a client that is gone. With no such connection, when the connection closes before answering, and for an error response or an answer that is not a tool result, the model gets an error result and the turn goes on. An abort of the turn withdraws the call with `$/cancelRequest`, and an answer that arrives after that is ignored.
+A tool registered with `pattern: "client_request"` runs on the client. The dispatcher sends `tool/call` with the session, the call id, the tool's canonical name and the validated input, to the connection that started the turn; for a resume, to the connection whose answer started it. The client answers with `{ content, isError }`, which becomes the call's result. The call never waits on a client that is gone. With no such connection, when the connection closes before answering, and for an error response or an answer that is not a tool result, the model gets an error result and the turn goes on. If the client was sent the call, the log records a write that ended in an error as `unknown`. A client has no way to report an outcome of its own. An abort of the turn withdraws the call with `$/cancelRequest`, and an answer that arrives after that is ignored.
 
 ### Either side cancels its own request with `$/cancelRequest`
 
