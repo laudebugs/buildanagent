@@ -156,6 +156,10 @@ A check can change between the fingerprint and the start of the process, so the 
 17. An answer counts only when nothing in the check is still running. A forgotten step that fails, however late, makes the check broken, and a timer or a server left running leads to `CANNOT_ASSESS`.
 18. A crash reason passes on any code of capitals, digits and underscores, the check's own included. The docs warn check authors about private data in one.
 19. The runner supports Electron's main process.
+20. Electron becomes a dev dependency with a CI job of its own, in a separate pull request after this one.
+21. An Electron app whose `RunAsNode` fuse is off keeps being refused, with no option for another Node program.
+
+**Open question for the owner:** should the runner wait for work that doesn't keep Node running? A timer that doesn't keep Node running, such as one from `AbortSignal.timeout()` or after `unref()`, isn't waited for, so await every step. The README and the TSDoc say so.
 
 **What was built:**
 
@@ -168,7 +172,7 @@ A check can change between the fingerprint and the start of the process, so the 
 **Electron, measured with 45.8.2 (Node 24.24.0) on macOS:**
 
 - Without the variable, `process.execPath` starts a second copy of the app. With the `RunAsNode` fuse off, the variable is ignored and the same happens, so the runner asks Electron's inner module `electron_common_features` first. It throws when the fuse is off or the module doesn't say.
-- Electron's `fs` read any app's `.asar` archive despite `--permission`, and `process._linkedBinding` led to the network and to `shell.openExternal`. The guard switches both off, and the self-test reads one harness file, which lies in the archive of a packaged app.
+- Electron's `fs` read any app's `.asar` archive despite `--permission`, and `process._linkedBinding` led to the network and to `shell.openExternal`. The guard switches both off, and the self-test tries to read one harness file, which lies in the archive of a packaged app, and expects a refusal.
 - All 93 escape attempts were refused, in an unpacked app and in a packaged one. An endless check ended after its app was killed.
 - `utilityProcess` is no substitute when the fuse is off: it ignored `--permission` and `--import` in `execArgv`.
 
@@ -178,12 +182,14 @@ A check can change between the fingerprint and the start of the process, so the 
 - With no file descriptor left, `run()` rejected with a raw error. It now gives a result.
 - An unreadable or huge file made `createCheckRunner()` throw a raw error. Files are now hashed piece by piece, and an error is wrapped with its cause.
 - A new empty folder went unnoticed.
+- A check's own `unhandledRejection` listener turned a late failure into `YES`. The check now runs with `--unhandled-rejections=strict`.
+- A check's own `uncaughtException` listener hid a failure after the answer. The process now ends with an error.
 - `v8.setHeapSnapshotNearHeapLimit()` wrote a file despite the flags, so the guard switches it off.
 - A folder without read permission gave `folder_changed`. It now makes the check broken.
 - The watcher stopped at the check's `close` and not at its `exit`, when the process id is already free.
 - A `*` in the harness's own path opened files outside the check's folder, so it is refused.
 
-**Tested:** 52 cases in `check-runner.test.ts` and 8 in `check-programs.test.ts`. The earlier 45 also ran on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
+**Tested:** 54 cases in `check-runner.test.ts` and 8 in `check-programs.test.ts`. The earlier 45 also ran on Node 22.19.0, 24.19.0 and 25.2.1 on macOS, and on Linux in CI. One case runs every escape attempt behind the wall and again in plain Node, where they get through. The built package was tried by hand, and Bun 1.4.4 was refused at startup. Windows is untested.
 
 ## Definition of done
 
@@ -192,5 +198,5 @@ A check can change between the fingerprint and the start of the process, so the 
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3a`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

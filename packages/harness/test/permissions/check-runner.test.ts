@@ -277,6 +277,7 @@ describe("a check that misbehaves", () => {
   test("an answer counts once every step of the check has ended", async () => {
     assert.deepEqual(await run("finishesLater"), fine);
     assert.deepEqual(await run("changesItsAnswerLater"), fine);
+    assert.deepEqual(await run("catchesItsRejectionInTime"), fine);
   });
 
   test.each([
@@ -286,6 +287,7 @@ describe("a check that misbehaves", () => {
     ["failsMuchLater", " (ERR_LATE)."],
     ["failsAfterReading", " (TypeError)."],
     ["swallowsItsLateError", " (ERR_LATE)."],
+    ["swallowsItsLateRejection", " (TypeError)."],
   ])("a check is broken when a step that it didn't wait for fails: %s", async (tool, suffix) => {
     assert.deepEqual(await run(tool), broken(`The check threw an error${suffix}`));
   });
@@ -295,7 +297,7 @@ describe("a check that misbehaves", () => {
     assert.deepEqual(await run("writesAnAnswerItself"), broken("The check ended without an answer."));
   });
 
-  test.each(["setsAnExitCode", "killsItselfAfterItsAnswer", "failsAfterItsAnswer"])(
+  test.each(["setsAnExitCode", "killsItselfAfterItsAnswer", "failsAfterItsAnswer", "swallowsAFailureAfterItsAnswer"])(
     "a check is broken when its process fails after the answer: %s",
     async (tool) => {
       assert.deepEqual(await run(tool), broken("The check failed after its answer."));

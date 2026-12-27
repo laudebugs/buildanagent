@@ -80,6 +80,15 @@ const behaviours = {
     process.on("uncaughtException", () => {});
     return behaviours.failsMuchLater();
   },
+  swallowsItsLateRejection() {
+    process.on("unhandledRejection", () => {});
+    return behaviours.failsAfterReading();
+  },
+  async catchesItsRejectionInTime() {
+    const step = Promise.reject(new Error("private"));
+    await step.catch(() => {});
+    return YES;
+  },
   exitsBeforeItsStepEnds() {
     setTimeout(() => process.exit(0), 50);
     return YES;
@@ -99,6 +108,10 @@ const behaviours = {
       }, 20);
     });
     return YES;
+  },
+  swallowsAFailureAfterItsAnswer() {
+    process.on("uncaughtException", () => {});
+    return behaviours.failsAfterItsAnswer();
   },
   changesItsAnswerLater() {
     const answer = { ...YES };

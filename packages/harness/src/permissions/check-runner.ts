@@ -75,7 +75,9 @@ export interface CheckRunner {
    * app is gone, however the app ends.
    *
    * An answer counts only when nothing in the check is still running. A step that the check didn't wait for and that
-   * fails makes it `broken`, and a timer or a server that it leaves running takes it to the time limit.
+   * fails makes it `broken`, and a timer or a server that it leaves running takes it to the time limit. A timer that
+   * doesn't keep Node running, such as one from `AbortSignal.timeout()` or after `unref()`, isn't waited for, so a check
+   * must await every step.
    *
    * It rejects only when `signal` aborts, with the signal's reason; every failure of the check is a result.
    */
@@ -90,7 +92,7 @@ const MAX_ANSWER_BYTES = 64 * 1024;
 const MAX_REPORT_BYTES = MAX_ANSWER_BYTES + 64;
 // A check may set any text as its error's code, so only one that looks like a code is passed on.
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
-// Fixed, so a check gives the same answer on every computer. Nothing of the app's environment is passed on.
+// Fixed, so a check has the same time zone and language on every computer. Nothing of the app's environment is passed on.
 const CHECK_ENV = { TZ: "UTC", LANG: "en_US.UTF-8" };
 
 // The kinds of error that JavaScript itself throws. A check can give an error any name, so no other is passed on.
@@ -137,7 +139,9 @@ interface ProcessSpec {
 /** Starts Node behind the wall. */
 function spawnCheck({ folder, programs, args }: ProcessSpec): ChildProcess {
   // The separator at the end marks a folder, so another whose name begins with this one's stays outside.
-  const flags = ["--permission", `--allow-fs-read=${folder}${sep}`];
+  const wall = ["--permission", `--allow-fs-read=${folder}${sep}`];
+  // Makes a rejection that nobody caught an uncaught error, even when the check listens for such rejections.
+  const flags = [...wall, "--unhandled-rejections=strict"];
   return spawn(process.execPath, [...flags, ...programs.checkArgs, ...args], {
     cwd: folder,
     env: { ...CHECK_ENV, ...programs.env },
@@ -445,8 +449,8 @@ async function selfTest(folder: string, programs: CheckPrograms): Promise<void> 
 
 /**
  * Makes a runner for one check, a small program that judges a call before it runs. The check runs in a separate Node
- * process with no network, no database, no other programs and no files outside its own folder. The two harness files
- * that start the process are the exception, and a check can read them.
+ * process with no network, no database, no other programs and no files outside its own folder. Under Node it can also
+ * read the two harness files that start the process. An Electron app passes those on as text instead.
  *
  * That wall stops accidents and not hostile code, so run only checks you trust. A check can forge its own verdict, for
  * example. The runner reads the folder's files once, here, and again before each run, so a change made before this call
@@ -464,7 +468,8 @@ async function selfTest(folder: string, programs: CheckPrograms): Promise<void> 
  * - when the harness's files can't be found, as in an app that is bundled into one file;
  * - when the restricted process can't start or doesn't finish a self-test, or the self-test shows that the wall doesn't
  *   hold on this runtime;
- * - when an Electron app has its `RunAsNode` fuse off, because a second copy of the app would start.
+ * - when an Electron app has its `RunAsNode` fuse off, or doesn't say whether it is on, because a second copy of the
+ *   app could start.
  */
 export async function createCheckRunner(options: CheckRunnerOptions): Promise<CheckRunner> {
   const { timeoutMs = DEFAULT_TIMEOUT_MS } = options;

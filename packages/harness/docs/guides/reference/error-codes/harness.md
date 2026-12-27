@@ -182,8 +182,8 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 - A quorum's number of approvers is not a whole number of at least 1.
 - `createCheckRunner()` got a `file` that isn't the absolute path of a file, or a `timeoutMs` that isn't a whole number from 1 to 60,000. Or the check's folder can't be read, or holds a symbolic link or another entry that is neither a file nor a folder. Or its path or the harness's own has a `*` in it. Give a check a readable folder of its own, with only files and folders in it.
 - `createCheckRunner()` can't find the harness's own files, as in an app that is bundled into one file. Keep the harness out of the bundle.
-- `createCheckRunner()` found that this runtime doesn't restrict a check, as with Bun and Node 20. Or the restricted process couldn't start or finish its self-test. Checks need Node 22.19 or later, and a check's folder can't lie in an Electron archive.
-- `createCheckRunner()` runs in an Electron app whose `RunAsNode` fuse is off. Leave that fuse on, because without it a second copy of the app would start.
+- `createCheckRunner()` found that this runtime doesn't restrict a check, as with Bun. Or the restricted process couldn't start or finish its self-test, as with Node 20. Checks need Node 22.19 or later, and a check's folder can't lie in an Electron archive.
+- `createCheckRunner()` runs in an Electron app whose `RunAsNode` fuse is off, or that doesn't say whether it is on. Leave that fuse on, because without it a second copy of the app would start.
 - `createApprovals()` got a `lockoutOwners` that isn't an array, an id in it that isn't a non-empty string, a `maxConsecutiveDenials` set without owners, or a limit that isn't a whole number of at least 1.
 - The harness's `signer` uses Ed25519, and approvals need a secret key. `createHarness()` throws it, and so does a turn or an approval on a copied harness.
 

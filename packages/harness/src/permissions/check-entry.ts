@@ -73,10 +73,11 @@ async function reachable(): Promise<readonly string[]> {
 }
 
 async function runCheck(url: string): Promise<void> {
-  // Reports the failure of a step that nobody waited for. After the answer it is too late to report, and the error
-  // that Node ends with tells the runner.
+  // Hears the failure of a step that nobody waited for, before any listener of the check's own could hide it. After
+  // the answer it is too late to report, so the exit code tells the runner.
   process.on("uncaughtExceptionMonitor", (error) => {
-    if (!isReported) reportError("threw", error);
+    if (isReported) exit(1);
+    reportError("threw", error);
   });
   const input: unknown = JSON.parse(readFileSync(INPUT_FD, "utf8"));
   let loaded: { readonly check?: unknown };
