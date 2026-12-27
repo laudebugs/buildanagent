@@ -1,5 +1,11 @@
 # @buildanagent/sdk
 
+## 0.1.0-alpha.61
+
+### Patch Changes
+
+- @buildanagent/gateway@0.1.0-alpha.61
+
 ## 0.1.0-alpha.60
 
 ### Patch Changes
