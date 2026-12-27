@@ -206,13 +206,14 @@ class EntryWriter {
 const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000${ref.id}`;
 
 /**
- * The ids of the calls that started and got no result from their tool, and whose result is not in the log yet: the tool
- * threw, or its client closed. The run's events can't tell: the write cap or a hook may replace the `details` that say a
- * tool threw, a hook that fails has the whole result withheld, and a closed client's result looks like any error.
+ * The ids of the calls that started and got no result from their tool, because it threw or its client closed, and whose
+ * result is not queued for the log yet. The run's events can't tell: the write cap or a hook may replace the `details`
+ * that say a tool threw, a hook that fails has the whole result withheld, and a closed client's result looks like any
+ * error.
  */
 type UnfinishedCalls = Set<string>;
 
-/** The results that `unansweredCall()` marked. A mark on the object itself changes nothing the model or a host reads. */
+/** The results that `unansweredCall()` marked. A mark outside the object changes nothing the model or a host reads. */
 const unanswered = new WeakSet<ToolResult>();
 
 /**
@@ -554,8 +555,11 @@ class EventRecorder {
     }
   }
 
-  /** What the call did: the outcome its tool returned, or `unknown` for a write that gave none. Otherwise `undefined`. */
-  #outcomeOf(
+  /**
+   * What the call did: the outcome its tool returned, `unknown` for an unfinished write, or else `undefined`. It also
+   * takes the call out of the unfinished ones, so a later call with the same id starts afresh.
+   */
+  #takeOutcome(
     tool: RegisteredTool | undefined,
     { callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>,
   ): ToolResultEntry["outcome"] {
@@ -569,7 +573,7 @@ class EventRecorder {
     const registered = this.#harness.registry.get(tool);
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
-    const outcome = this.#outcomeOf(registered, event);
+    const outcome = this.#takeOutcome(registered, event);
     const spill = this.#spillOf?.(event.callId);
     this.#queue("tool", {
       type: "tool_result",
@@ -838,7 +842,10 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
   };
 }
 
-/** What every turn and every resume needs: a writer whose failure aborts the run, the run's signal, its id source and its unfinished calls. */
+/**
+ * What every turn and every resume needs: a writer whose failure aborts the run, the run's signal, its id source and
+ * its unfinished calls.
+ */
 function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?: Clock; newId?: () => string }) {
   const stop = new AbortController();
   const signal = options.signal === undefined ? stop.signal : AbortSignal.any([options.signal, stop.signal]);
@@ -1093,12 +1100,12 @@ export async function resumeTurn<H = unknown>(
   }
   // The paused turn's tools: the latest `loadout` names them, and one the registry has lost stops the resume.
   const names = path.findLast((entry) => entry.type === "loadout");
-  const turnTools = {
+  const toolOptions = {
     ...(names?.type === "loadout" ? { tools: names.tools } : {}),
     ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
     ...(options.clientTool === undefined ? {} : { clientTool: options.clientTool }),
   };
-  const tools = toolsOf(harness, turnTools, unfinished);
+  const tools = toolsOf(harness, toolOptions, unfinished);
   const records = options.records ?? options.resolutions.map((resolution) => ({ resolution }));
   for (const record of records) await writer.write("user", { type: "approval_resolved", ...record });
   const model = options.model ?? harness.model;

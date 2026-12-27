@@ -116,7 +116,7 @@ const failingHook: Partial<HarnessOptions> = {
 };
 
 describe("a result in a model's turn", () => {
-  test.each(OUTCOME_KINDS)("records the kind of a returned outcome, %s, and none of its text", async (kind) => {
+  test.each(OUTCOME_KINDS)("records the kind of a returned outcome, %s", async (kind) => {
     const entry = await resultOf(await turnWith({ execute: () => ({ ...text("ok"), outcome: outcomeOf(kind) }) }));
     assert.equal(entry.outcome, kind);
   });
@@ -273,8 +273,7 @@ describe("a call that a crash cut off", () => {
 
 describe("a code call's result", () => {
   /** The result entry of one code call to a tool of the fixture. */
-  async function codeCall(tool: string, input: unknown = INPUT): Promise<ResultEntry> {
-    const backend = memoryBackend();
+  async function codeCall(tool: string, input: unknown = INPUT, backend = memoryBackend()): Promise<ResultEntry> {
     const { harness } = await codeCallHarness();
     const session = await open(backend);
     await harness.invokeTool(session, { tool, input });
@@ -302,9 +301,12 @@ describe("a code call's result", () => {
   });
 
   test("records no outcome when a rule denied it, and the log holds the denial", async () => {
-    const entry = await codeCall("cancel");
+    const backend = memoryBackend();
+    const entry = await codeCall("cancel", INPUT, backend);
     assert.equal(entry.isError, true);
     assert.ok(!("outcome" in entry));
+    const decision = (await entriesOf(backend)).find((logged) => logged.type === "permission_decision");
+    assert.ok(decision?.type === "permission_decision" && decision.decision === "deny");
   });
 
   test("records no outcome when a person denied it, and the log holds the denial", async () => {

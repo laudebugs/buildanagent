@@ -20,7 +20,10 @@ interface Stored {
   readonly spill?: { readonly path: string; readonly bytes: number };
 }
 
-/** What came of running the tool: the result the host gets, and the outcome only the entry records. */
+/**
+ * What came of running the tool: the result the host gets, and the outcome the entry records. A write that threw has
+ * one here and none on the result.
+ */
 export interface ToolRun {
   readonly result: ToolResult<unknown>;
   readonly outcome: ToolResultEntry["outcome"];
