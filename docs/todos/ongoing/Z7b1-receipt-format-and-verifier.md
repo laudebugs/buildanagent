@@ -28,6 +28,12 @@ Define a receipt: a signed record of what an agent did and why, in seven steps f
 - A receipt holds the full text of each step, so it can be read alone.
 - Ed25519 signs it.
 
+**What the owner decided on 2026-12-27:**
+
+- One receipt covers one turn, with every outside action in it. It names the receipt before it by its hash.
+- A turn with a refusal gets a receipt even when nothing changed.
+- A step that didn't happen stays in the receipt and says "none".
+
 ## Scope
 
 **In scope:**
@@ -59,8 +65,6 @@ Define a receipt: a signed record of what an agent did and why, in seven steps f
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
-
-The rows assume the recommended answers below. Change them if the owner chooses otherwise.
 
 | Input | Expected |
 | --- | --- |
@@ -100,11 +104,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below.
-
-- **Before the start: what does one receipt cover, and does it name the one before it?** A: one receipt for each turn that changed something outside or may have, with every such action in it, and the hash of the receipt before, so a missing one in the middle shows. B: one for each action, which repeats the goal and the reply. Recommendation: A. A missing last receipt shows only to someone who kept a copy.
-- **Before the start: does an action that was refused or denied get a receipt?** ADR 0065 says that every refusal leaves one. A: yes, so a turn with a refusal gets a receipt even when nothing changed. B: no, the log alone records refusals, and the ADR's sentence changes. Recommendation: A, because it keeps the accepted decision.
-- **Before the start: what does a step hold that didn't happen, such as a check when no check ran?** A: the step stays and says "none". B: the step is left out, and a reader can't tell that from a removed one. Recommendation: A.
+The owner answered the first three questions on 2026-12-27; Context lists the answers. The builder found more choices about the fields, and the owner decides them before the code starts.
 
 Names that neither a question nor a source above covers are proposals.
 
