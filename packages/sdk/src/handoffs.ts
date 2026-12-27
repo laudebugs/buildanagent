@@ -1,7 +1,7 @@
 /**
- * What a run does with a person's report on a handoff. The report says only that the person finished or cancelled, so
- * the app's `checkHandoff` function says what really happened. Every path without its clear "confirmed" gives the model
- * an error result.
+ * What a run does with a person's report on a handoff. The report says only "finished" or "cancelled", so after a
+ * "finished" the app's `checkHandoff` function says what really happened. Every ending except its "confirmed" gives the
+ * model an error result.
  */
 import type { ApprovalCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
@@ -66,8 +66,7 @@ export async function handoffResult(
   input: unknown,
   ctx: HandoffContext,
 ): Promise<ToolResult> {
-  const check = report === "finished" ? await checkedEnding(request, input, ctx) : undefined;
-  const ending = check ?? "cancelled";
+  const ending = report === "finished" ? await checkedEnding(request, input, ctx) : "cancelled";
   const { obstacle, site } = request.handoff as HandoffDetails;
   const text = fillTemplate(SDK_DEFAULTS.handoffs[ending], { obstacle, site, tool: request.tool });
   const { outcome } = request;
@@ -78,7 +77,7 @@ export async function handoffResult(
     details: {
       requestId: request.id,
       report,
-      ...(check === undefined ? {} : { check }),
+      ...(ending === "cancelled" ? {} : { check: ending }),
       ...(outcome === undefined ? {} : { outcome }),
       ...(person === undefined ? {} : { by: person }),
     },

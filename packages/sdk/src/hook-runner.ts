@@ -444,7 +444,7 @@ export class HookRunner {
     return { paused: request, input, ...(card === undefined ? {} : { card }) };
   }
 
-  /** The card of an approval request, or `undefined` for a question and for a call or a run without cards. */
+  /** The card of an approval request, or `undefined` for a question or a handoff, and for a call or a run without cards. */
   async #cardOf({ kind, callId, tool, input }: PendingFields): Promise<CanonicalApprovalCard | undefined> {
     const { approvalCard, app } = this.#setup;
     if (approvalCard === undefined || kind !== "approval") return undefined;

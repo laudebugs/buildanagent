@@ -1,4 +1,4 @@
-/** The rule for a tool that hands the browser to a person. A session can't wait for such a pause yet. */
+/** Keeps handoffs out of a session, which can't wait for a person to take over the browser yet. */
 import { CAPABILITIES, type ToolResult, type ToolResultEvent, type ToolResultPatch } from "@buildanagent/sdk";
 
 /** The SDK's capabilities that a session has too, for its header and for a server's clients. */

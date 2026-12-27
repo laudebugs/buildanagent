@@ -633,9 +633,9 @@ function pausedOutcome(state: LoopState, message: AssistantMessage): Outcome {
   const pending = [...state.pending].sort((a, b) => order.indexOf(a.callId) - order.indexOf(b.callId));
   const waitsFor = (kind: SignedPendingRequest["kind"]) => pending.some((request) => request.kind === kind);
   // A person must take over before an answer to a question helps, so a handoff names the pause before a question does.
-  const withoutApproval = waitsFor("handoff") ? "awaiting_handoff" : "clarification_requested";
+  const stopReasonWithoutApproval = waitsFor("handoff") ? "awaiting_handoff" : "clarification_requested";
   return {
-    stopReason: waitsFor("approval") ? "awaiting_approval" : withoutApproval,
+    stopReason: waitsFor("approval") ? "awaiting_approval" : stopReasonWithoutApproval,
     pending,
     pendingInputs: { ...state.pendingInputs },
     pendingCards: { ...state.pendingCards },
@@ -941,8 +941,8 @@ async function runApproved(
 
 /**
  * Verified answers, reports and denials reach the model as results; verified approvals run, without the gate, with the
- * input their requests sign; requests that still wait stay pending; and calls whose checks failed ask again, through
- * the gate but never running. An approved call's card is built again just before that call runs, and a call whose card
+ * input their requests sign; requests that still wait stay pending; and approvals and questions whose checks failed ask
+ * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. An approved call's card is built again just before that call runs, and a call whose card
  * has changed asks again too, while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {

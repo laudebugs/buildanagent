@@ -266,7 +266,10 @@ function wrapperOf<H>(
  * `wrap` with each tool's `execute` noting in `outcomes` what the call did, and with a handoff turned into an error. A
  * call that runs again after a question of its own notes its latest run only.
  */
-function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutcomes): ToolWrapper<H> {
+function notingOutcomesAndRefusingHandoffs<H>(
+  wrap: ToolWrapper<H> | undefined,
+  outcomes: CallOutcomes,
+): ToolWrapper<H> {
   return (tool, hostContext) => {
     const definition = wrap === undefined ? tool.definition : wrap(tool, hostContext);
     return {
@@ -310,7 +313,10 @@ function toolsOf<H>(
   outcomes: CallOutcomes,
 ): ToolDefinition<unknown, unknown, unknown>[] {
   const all = harness.registry
-    .definitions(notingOutcomes(wrapperOf(harness, options.clientTool, outcomes), outcomes), options.hostContext as H)
+    .definitions(
+      notingOutcomesAndRefusingHandoffs(wrapperOf(harness, options.clientTool, outcomes), outcomes),
+      options.hostContext as H,
+    )
     .filter((definition) => isToolEnabled(harness, definition.name));
   if (options.tools === undefined) return all;
   const allowed = new Set<string>();
