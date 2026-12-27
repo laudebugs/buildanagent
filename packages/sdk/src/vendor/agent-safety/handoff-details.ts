@@ -48,8 +48,8 @@ function parseVisible(written: string): URL | undefined {
 }
 
 /**
- * Whether the parser reads a coded address as itself. The parser codes a few hosts, such as `xn-é`, as one it refuses,
- * and a request that held such an address could never verify.
+ * Whether the parser reads a coded address as itself. Node's parser codes a few hosts, such as `xn-é`, as one it
+ * refuses, and a request that held such an address could never verify there.
  */
 const parsesToItself = (coded: string): boolean => parseVisible(coded)?.href === coded;
 

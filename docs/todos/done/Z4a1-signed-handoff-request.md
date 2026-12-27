@@ -159,7 +159,7 @@ A host can now sign a request that hands the browser to a person. It says where 
 
 **Correction:** this todo guessed that older versions would refuse a log with the new kind. A test showed that they open it. An answer then runs nothing, but the call comes back as an ordinary approval.
 
-**Tests:** 17 cases in `handoff-request.test.ts`, which also run in workerd, one each for `continueRun()`, the reference loop, `signedToolApproval()` and the CLI's line, and one more answer in the `blockingApprovals()` test. Undoing each of 39 checks made a test fail. Requests signed on Node 22.18 and on 24.19 verified on the other.
+**Tests:** 18 cases in `handoff-request.test.ts`, which also run in workerd, one each for `continueRun()`, the reference loop, `signedToolApproval()` and the CLI's line, and one more answer in the `blockingApprovals()` test. Undoing each of 39 checks made a test fail. Requests signed on Node 22.18 and on 24.19 verified on the other.
 
 **Limits:**
 
@@ -167,6 +167,7 @@ A host can now sign a request that hands the browser to a person. It says where 
 - A handoff never expires, and `createdAt` isn't signed, so the app must drop old ones.
 - The harness's server still sends any kind but a clarification as `approval/request`, and the CLI's session view says that a handoff waited for approval. No package writes a handoff before `Z4a3` changes both.
 - `approvals.resolve()` in the harness writes an answer to a handoff to the log before the SDK refuses it, and a `deny` then counts towards the denial lockout. `Z4a3` covers both.
+- Runtimes disagree about a few malformed host names. The parser in workerd accepts a broken coded name, such as `xn--a`, which Node refuses. A handoff signed there for such a name is `malformed` in Node, so its answer is refused.
 - The harness's telemetry labels a report as `answer`. `Z4a3` asks the owner which value it should have.
 
 ## Definition of done

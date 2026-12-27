@@ -167,10 +167,9 @@ test("the site is an https origin with its scheme: signing refuses any other tex
     "https://.",
     "https://",
     `https://${"a.".repeat(130)}example`,
-    // Each is coded as an address that the site rule or the parser refuses on a second look.
+    // Both are coded as a wildcard.
     "https://%2A.bank.example",
     "https://\uff0a.bank.example",
-    "https://xn-\u00e9",
     "",
     undefined,
     7,
@@ -196,7 +195,6 @@ test("the address to open outside is an https address with no user name: signing
     "https://*.id.example/",
     "https://%2A.id.example/",
     "https://\uff0a.id.example/",
-    "https://xn-\u00e9/",
     "",
     null,
   ]) {
@@ -222,6 +220,22 @@ test("both addresses are stored in their coded form, so a lookalike letter shows
   );
   const uncoded = { ...request, handoff: { ...request.handoff, site: "https://\u0430pple.example" } };
   assert.deepEqual(await verifyAnswer(uncoded, FINISHED), { ok: false, cause: "malformed" });
+});
+
+test("a host whose coded form the parser can't read back is refused, so every signed handoff verifies", async () => {
+  // Node's parser codes this host as one it then refuses. The parser in workerd reads its own coded form back.
+  const strange = "https://xn-\u00e9";
+  const coded = "https://xn--xn--dma";
+  for (const details of [
+    { ...BANK, site: strange },
+    { ...BANK, externalUrl: `${strange}/` },
+  ]) {
+    if (URL.canParse(coded)) {
+      assert.equal((await verifyAnswer(await signHandoff(details), FINISHED)).ok, true);
+    } else {
+      await assertRefused(signHandoff(details), /site|externalUrl/);
+    }
+  }
 });
 
 test("a caret in the outside address is coded alike by every URL parser", async () => {
