@@ -7,7 +7,7 @@ name: ci
 on:
   # main only: wip/* branches hold mid-task snapshots that are not expected to pass
   push:
-    branches: [main]
+    branches: [main, ci/electron-check-runner] # TEMPORARY, to measure the job
   pull_request:
 
 permissions:
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   checks:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -94,6 +95,7 @@ jobs:
   # first release (L4b), because every changeset merged to main publishes a release. A change that only moves the
   # versions, as `pnpm changeset version` does, passes without one (scripts/ci/changeset-gate.mjs says how it tells).
   changesets:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     name: Changeset for package changes
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -115,6 +117,7 @@ jobs:
 
   # Runs on every pull request, docs-only ones included, because a workflow edit is the change it catches.
   lockfile:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     name: Workflow lockfile (gh actions-lock --verify)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
