@@ -274,8 +274,8 @@ export function appPayload(app: unknown): Uint8Array {
  * `pendingPayload()` lists with the signer's current key, and returns the request to store. The input itself isn't stored.
  *
  * Throws a `SafetyError`, code `invalid_pending`, for a blank or malformed field, a field that doesn't belong to the
- * request's kind or an Ed25519 signer, code `invalid_input` for an input with no canonical JSON form, and the codes of
- * `buildCanonicalApprovalCard()` for a card it would not have built.
+ * request's kind, an Ed25519 signer or a `now()` that returns no valid time, code `invalid_input` for an input with no
+ * canonical JSON form, and the codes of `buildCanonicalApprovalCard()` for a card it would not have built.
  */
 export async function signPending(
   fields: PendingFields,
@@ -285,6 +285,8 @@ export async function signPending(
   refuseEd25519(signer);
   const id = (options.generateId ?? (() => crypto.randomUUID()))();
   checkFields(fields, id);
+  const createdAt = (options.now ?? (() => new Date()))();
+  if (Number.isNaN(createdAt.getTime())) throw new SafetyError("invalid_pending", "now() must return a valid time");
   const handoff = fields.kind === "handoff" ? codedHandoffDetails(fields.handoff) : undefined;
   const inputHash = await canonicalInputHash(fields.input);
   const signed = { id, kind: fields.kind, callId: fields.callId, tool: fields.tool, inputHash };
@@ -301,7 +303,7 @@ export async function signPending(
     ...(fields.reason === undefined ? {} : { reason: fields.reason }),
     keyId: signer.keyId,
     signature,
-    createdAt: (options.now ?? (() => new Date()))().toISOString(),
+    createdAt: createdAt.toISOString(),
   };
 }
 
