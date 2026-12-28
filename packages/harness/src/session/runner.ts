@@ -40,6 +40,7 @@ import type { ContextFill, TurnContext } from "../context/types.js";
 import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
+import { markDecidedByPerson } from "../permissions/decided-by-person.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -654,7 +655,10 @@ function contextFor<H>(
   });
 }
 
-/** The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn. */
+/**
+ * The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn.
+ * `isResume` says that the run starts with the calls that waited for a person.
+ */
 function interceptorsOf<H>(
   harness: Harness<H>,
   session: Session,
@@ -663,18 +667,22 @@ function interceptorsOf<H>(
   hostContext: H | undefined,
   turnModel: Model,
   turnContext: TurnContext | undefined,
+  isResume = false,
 ): Interceptors {
+  // Before its first model call, a resumed run asks the gate only about calls that it then asks a person about again.
+  let isAskingAgain = isResume;
   const policySession: PolicySession = { append: (entry) => writer.write("harness", entry) };
-  const pipelineGate = harness.pipeline?.gate(async () => {
+  const pipelineGate = harness.pipeline?.gate(async (event) => {
     // The model's message and the earlier results are queued first, so the gate's entries follow them in the log.
     recorder.flush();
     await writer.settled();
-    return {
+    const input = {
       session: policySession,
       hostContext,
       entries: await session.path(),
       sessionScope: sessionScope(session, harness),
     };
+    return isAskingAgain ? markDecidedByPerson(event, input) : input;
   });
   const gate =
     pipelineGate === undefined
@@ -690,6 +698,7 @@ function interceptorsOf<H>(
       ? {}
       : { afterToolCall: async (event) => patchWithoutHandoff(event, (await afterToolCall(event)) ?? undefined) }),
     async beforeModelCall(event) {
+      isAskingAgain = false;
       const patch = await inner?.(event);
       if (
         patch !== undefined &&
@@ -1089,12 +1098,12 @@ function recheckThrough<H>(
     await writer.settled();
     const decision = await harness.pipeline?.decide(
       { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
-      {
+      markDecidedByPerson(pending, {
         session: { append: (entry) => writer.write("harness", entry) },
         hostContext,
         entries: await session.path(),
         sessionScope: sessionScope(session, harness),
-      },
+      }),
     );
     // A person approved the call, so a question the pipeline would ask again doesn't stop it; a deny does.
     return decision?.decision === "deny" ? { deny: decision.reason } : "allow";
@@ -1157,7 +1166,7 @@ export async function resumeTurn<H = unknown>(
     recheck: recheckThrough(session, harness, writer, recorder, options.hostContext),
     signer: harness.signer,
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),
+    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext, true),
     observers: [
       (event: AgentEvent) => recorder.handle(event),
       ...afterWrites(harness.observers, writer),

@@ -130,6 +130,7 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
     counted: (leaseId = "lease-1") =>
       [...holds].filter(([key, holders]) => key.startsWith(`${leaseId} `) && holders.size > 0).length,
     session,
+    harness,
     approvals,
     runs: () => runs,
     turn: async () => (await runTurn(session, harness, { input: "go on" })).stopReason,
@@ -176,7 +177,7 @@ test("a call a lease covers runs without a card, even when its card can't be bui
   await session.close();
 });
 
-test("a call that is approved, held for a changed card and approved again takes one count of a lease", async () => {
+test("a call that is approved, held for a changed card and approved again takes no count of a lease", async () => {
   const price = { amount: "49.90" };
   const approvalCard: ApprovalCardFunction = () => ({
     action: "buy",
@@ -194,8 +195,8 @@ test("a call that is approved, held for a changed card and approved again takes 
     },
   );
   assert.equal(await turn(), "awaiting_approval");
-  // The lease arrives while both calls wait, so it approves and counts each when the resume decides it again.
-  leases.push(await leaseOf({ scope: { maxDailyOps: 3 } }));
+  // The lease arrives while both calls wait, so it covers each when the resume decides it again.
+  leases.push(await leaseOf({ scope: { maxDailyOps: 1 } }));
   await answer("allow");
   assert.equal(runs(), 1, "the first call changed the second one's card, so the second is held");
   assert.deepEqual(
@@ -206,9 +207,8 @@ test("a call that is approved, held for a changed card and approved again takes 
   assert.equal(runs(), 2);
   const decisions = (await rulesFor("c2")).filter((rule) => rule === "lease:lease-1").length;
   assert.ok(decisions >= 2, "the lease decided the held call more than once");
-  assert.equal(countedKeys.length, decisions + 1);
-  assert.equal(new Set(countedKeys).size, 2);
-  assert.equal(await turn(), "done", "two of the three counts are taken, so the third call runs");
+  assert.deepEqual(countedKeys, [], "a person decided both calls");
+  assert.equal(await turn(), "done", "the lease's one count is free, so the third call runs");
   assert.equal(await turn(), "awaiting_approval", "no count is left for a fourth");
   await session.close();
 });
@@ -767,5 +767,159 @@ describe("a call that a person allowed under blockingApprovals() is decided agai
     assert.equal(runs(), 0);
     assert.deepEqual(await rulesFor("c1"), ["no_match"]);
     await session.close();
+  });
+});
+
+describe("a call that a person approved takes no count of the lease that covers it", () => {
+  const ONE_A_DAY = { scope: { maxDailyOps: 1 } } as const;
+
+  /** A shop whose hook asks about the first decision on `c1` alone, so that the lease covers the second one. */
+  async function doubtfulShop(options: Pick<ShopOptions, "interceptors" | "permissions"> = {}) {
+    let isInDoubt = true;
+    const steps = [buys(1, ZARA), say("Added."), buys(2, ZARA), say("Added."), buys(3, ZARA)];
+    const opened = await shop(steps, {
+      ...options,
+      permissions: {
+        ...options.permissions,
+        hooks: [
+          async () => {
+            if (!isInDoubt) return undefined;
+            isInDoubt = false;
+            return { decision: "ask", reason: "Is this right?" };
+          },
+        ],
+      },
+    });
+    opened.leases.push(await leaseOf(ONE_A_DAY));
+    return opened;
+  }
+  const saysYes = () => blockingApprovals(async (request) => ({ requestId: request.id, decision: "allow", by }));
+
+  test("under blockingApprovals()", async () => {
+    // The second question, about `c3`, gets a no.
+    const answers = ["allow", "deny"] as const;
+    const asked: string[] = [];
+    const interceptors = blockingApprovals(async (request) => {
+      asked.push(request.callId);
+      return { requestId: request.id, decision: answers[asked.length - 1] ?? "deny", by };
+    });
+    const { turn, runs, countedKeys, counted, rulesFor, session } = await doubtfulShop({ interceptors });
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c1"), ["hook[0]", "lease:lease-1"]);
+    assert.deepEqual(countedKeys, []);
+    assert.equal(await turn(), "done");
+    assert.deepEqual([runs(), counted()], [2, 1], "the lease's one count is there for the second call");
+    await turn().catch(() => undefined);
+    assert.deepEqual(asked, ["c1", "c3"], "no count is left for the third");
+    assert.equal(runs(), 2);
+    await session.close();
+  });
+
+  test("on a resumed turn", async () => {
+    const { turn, answer, runs, countedKeys, counted, rulesFor, session } = await doubtfulShop();
+    assert.equal(await turn(), "awaiting_approval");
+    await answer("allow");
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c1"), ["hook[0]", "lease:lease-1"]);
+    assert.deepEqual(countedKeys, []);
+    assert.equal(await turn(), "done");
+    assert.deepEqual([runs(), counted()], [2, 1]);
+    assert.equal(await turn(), "awaiting_approval", "no count is left for the third");
+    await session.close();
+  });
+
+  test("on a call of the app's own code", async () => {
+    const { harness, answer, runs, countedKeys, session } = await doubtfulShop();
+    const input = { web: { urls: [ZARA], method: "POST" } };
+    const waiting = await harness.invokeTool(session, { tool: "add_to_cart", input });
+    assert.equal(waiting.status, "awaiting_approval");
+    await answer("allow");
+    assert.equal(runs(), 1);
+    assert.deepEqual(countedKeys, []);
+    assert.equal((await harness.invokeTool(session, { tool: "add_to_cart", input })).status, "done");
+    assert.equal((await harness.invokeTool(session, { tool: "add_to_cart", input })).status, "awaiting_approval");
+    await session.close();
+  });
+
+  test("but a later call of the same resumed turn, which nobody approved, takes one", async () => {
+    const { leases, turn, answer, runs, counted, approvals, session } = await shop([
+      buys(1, OFF_LEASE),
+      buys(2, ZARA),
+      buys(3, ZARA),
+    ]);
+    leases.push(await leaseOf(ONE_A_DAY));
+    assert.equal(await turn(), "awaiting_approval");
+    await answer("allow");
+    assert.deepEqual([runs(), counted()], [2, 1]);
+    assert.deepEqual(
+      (await approvals.pending(session)).map(({ request }) => request.callId),
+      ["c3"],
+      "the limit holds",
+    );
+    await session.close();
+  });
+
+  test("but another call that a hook decides with the same context takes one", async () => {
+    const registry = createToolRegistry();
+    let other: string | undefined;
+    const pipeline = createPermissionPipeline(
+      {
+        ...base,
+        webAccess: { add_to_cart: webOf },
+        hooks: [
+          async (judged) => {
+            if (judged.callId !== "c1" || other !== undefined) return undefined;
+            return { decision: "ask", reason: "Is this right?" };
+          },
+          async (judged, ctx) => {
+            if (judged.callId === "c1") other = (await pipeline.decide({ ...judged, callId: "c2" }, ctx)).rule;
+            return undefined;
+          },
+        ],
+        ...leasing([await leaseOf(ONE_A_DAY)]),
+      },
+      registry,
+    );
+    const buy = { ...call("add_to_cart", { web: { urls: [ZARA], method: "POST" } }), callId: "c1" };
+    const context = { session: recorder(), hostContext: undefined, entries: [] };
+    const decision = await pipeline.gate(() => context).beforeToolCall?.(buy as never);
+    assert.ok(decision?.decision === "ask");
+    assert.equal(other, "lease:lease-1", "the other call took the one count");
+    assert.equal(await decision.recheck?.({} as never, buy.input), "allow");
+    assert.equal(other, "no_match", "and the approved call's context gives it no second one");
+  });
+
+  test("and a lease that is used up doesn't cover it", async () => {
+    const refuses = async () => ({ decision: "deny", reason: "The host refuses." }) as const;
+    const { store, turn, runs, resultOf, session } = await doubtfulShop({
+      interceptors: saysYes(),
+      permissions: { allow: [], hostCallback: refuses },
+    });
+    const { reserveOperation } = store;
+    const operation = { leaseId: "lease-1", expiresAt: END, day: START.slice(0, 10), limit: 1 };
+    assert.equal(await reserveOperation({ ...operation, callKey: "another", decisionId: "d1" }), "reserved");
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 0);
+    assert.match(await resultOf("c1"), /The host refuses\./);
+    await session.close();
+  });
+
+  test("while a count that the lease took by itself stays, when an app's own gate then asks", async () => {
+    const asks: Interceptors = { beforeToolCall: () => ({ decision: "ask", reason: "The app wants a person." }) };
+    for (const [interceptors, isBlocking] of [
+      [asks, false],
+      [composeInterceptors(asks, saysYes()), true],
+    ] as const) {
+      const { leases, turn, answer, runs, counted, session } = await shop([buys(1, ZARA), say("Added.")], {
+        interceptors,
+      });
+      leases.push(await leaseOf(ONE_A_DAY));
+      assert.equal(await turn(), isBlocking ? "done" : "awaiting_approval");
+      if (!isBlocking) await answer("allow");
+      assert.equal(runs(), 1);
+      assert.equal(counted(), 1);
+      await session.close();
+    }
   });
 });

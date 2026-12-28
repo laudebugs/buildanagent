@@ -82,6 +82,42 @@ test("processes that reserve at the same time never pass the limit between them"
   assert.equal(await fileLeaseStore({ dir }).reserveOperation(operation("d", 40)), "used_up");
 });
 
+/** Decides one covered call in a child process that is killed before the call could run, and returns the decisions. */
+async function decideInKilledChild(dir: string, mode: "alone" | "approved"): Promise<unknown> {
+  const flags = ["--conditions=source", "--import", testFile("./source-condition.mjs"), "--import", "tsx"];
+  const child = execFileAsync(process.execPath, [...flags, testFile("./lease-decider.ts"), dir, mode], {
+    cwd: testFile("../.."),
+    env: testEnv([]),
+  });
+  const killed = await child.catch((error: { signal: string; stdout: string }) => error);
+  assert.ok("signal" in killed && killed.signal === "SIGKILL", "the process died before the call");
+  return JSON.parse(killed.stdout);
+}
+
+test("a process that dies between a decision and its call leaves a count only when no person decided", {
+  timeout: 60_000,
+}, async () => {
+  const approved = freshDir();
+  assert.deepEqual(await decideInKilledChild(approved, "approved"), ["ask", "allow"]);
+  assert.equal((await reserveInChild(approved, 1, 3, "later")).reserved, 1, "the day's one count is free");
+  const alone = freshDir();
+  assert.deepEqual(await decideInKilledChild(alone, "alone"), ["allow", "allow"]);
+  assert.equal((await reserveInChild(alone, 1, 3, "later")).reserved, 0, "the count stays, so the limit is kept");
+});
+
+test("processes that decide approved calls never let another process pass the limit", { timeout: 60_000 }, async () => {
+  const dir = freshDir();
+  const [first, second] = await Promise.all([
+    ...["a", "b"].map((name) => reserveInChild(dir, 1, 20, name)),
+    ...[1, 2].map(() => decideInKilledChild(dir, "approved")),
+  ]);
+  const granted = [first, second].map((result) => (result as { reserved: number }).reserved);
+  assert.equal(
+    granted.reduce((sum, reserved) => sum + reserved, 0),
+    1,
+  );
+});
+
 test("processes that decide the same calls at the same time count each call once", { timeout: 60_000 }, async () => {
   const dir = freshDir();
   const results = await Promise.all([1, 2, 3].map(() => reserveInChild(dir, 20, 20, "same")));

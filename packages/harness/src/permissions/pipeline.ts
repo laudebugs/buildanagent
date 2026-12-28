@@ -5,6 +5,7 @@
  */
 import { type ConfirmDecision, canonicalInputHash, type Recheck, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
+import { markDecidedByPerson } from "./decided-by-person.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
@@ -195,7 +196,9 @@ class Pipeline implements PermissionPipeline {
   ): ConfirmDecision {
     if (answer.decision === "deny") return answer;
     const recheck: Recheck = async (_request, input) => {
-      const { answer: second } = await this.#decideForGate({ ...event, input }, context);
+      const { answer: second } = await this.#decideForGate({ ...event, input }, async (approved) =>
+        markDecidedByPerson(approved, await context(approved)),
+      );
       return second.decision === "deny" ? { deny: second.reason } : "allow";
     };
     return { ...answer, recheck };
