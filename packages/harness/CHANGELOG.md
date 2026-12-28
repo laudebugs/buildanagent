@@ -1,5 +1,18 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.64
+
+### Minor Changes
+
+- 23d171d: Add `createChecks()` to `@buildanagent/harness/permissions`. It lets your check programs judge a tool call before it runs: a `NO` refuses the call, and a check that can't decide asks a person, even when a lease covers the call. The question shows the text a check quotes, labelled as text from the page. The same list of checks answers a lease's `requireCheckPass`.
+
+### Patch Changes
+
+- @buildanagent/agent-safety@0.1.0-alpha.64
+  - @buildanagent/gateway@0.1.0-alpha.64
+  - @buildanagent/protocol@0.1.0-alpha.64
+  - @buildanagent/sdk@0.1.0-alpha.64
+
 ## 0.1.0-alpha.63
 
 ### Patch Changes
