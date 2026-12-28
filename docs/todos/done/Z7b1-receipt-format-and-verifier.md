@@ -116,18 +116,18 @@ A program can now sign what an agent did in one turn, and anyone with the public
 
 **Owner decisions, 2026-12-27 and 2026-12-28, before the build:**
 
-1. A receipt says whose session it was. `userId` is always there and says "none" when the app has no id for its user. It is personal data, and the app chooses which id it gives.
+1. A receipt says whose session it was. `userId` is always there and says "none" when the app has no id for its user.
 2. Each session has a series of its own. A helper agent's receipts name the session and the call or workflow step that started it, in `parent`.
 3. Each action of the app's own code gets a receipt. Its goal and reply say "none".
 4. The first receipt says `previousReceiptHash: null`.
 5. A step says `none` when it didn't happen, `lost` when a crash took its record, and, for an effect only, `not_reported` when the tool ran and didn't say what it did.
-6. The steps have fixed fields. `by` can name a person, which is personal data.
+6. The steps have fixed fields.
 7. The format has no size limit.
 8. A receipt holds a picture's type and SHA-256, and never the picture.
 9. A broken character is replaced by U+FFFD before signing.
 10. Private data is removed by deleting the whole receipt, which leaves a gap in the series.
 11. A receipt holds the time of signing, of each answer and of each effect. The times come from the app's clock, so they prove nothing.
-12. `version` is 1. Any new field raises it, and an older verifier answers `unsupported_version`.
+12. `version` is 1. An older verifier answers a later version with `unsupported_version`.
 13. Only a signer marked `Ed25519` may sign.
 14. `signReceipt()` signs, `verifyReceipt()` checks one receipt and names what is wrong, and `verifyReceiptSeries()` lists every problem in a series.
 
@@ -157,6 +157,8 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 
 - A receipt's own fields are `version`, `receiptId`, `sessionId`, `turnId`, `userId`, `createdAt`, `previousReceiptHash`, `lastStepHash`, `keyId` and `signature`. For a call by the app's own code, `turnId` is the call's id.
 - `receiptHash()` gives the hash that the next receipt names. The seven types `ReceiptFields`, `SignedReceipt`, `ReceiptStep`, `ReceiptCheck`, `ReceiptRejectionCause`, `ReceiptSeriesCheck` and `ReceiptSeriesProblem` came with the functions.
+- `userId` is personal data, and the app chooses which id it gives. `by` can name a person, which is personal data.
+- Any new field raises `version`.
 - The verifier checks only the form of a time.
 - `lastStepHash` is the hash of the reply. The signature covers it with the receipt's other own fields.
 - An answer can hold for the run as well as for the session, because the session log stores both.
@@ -180,7 +182,7 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 - The series check reads the list in any order. A receipt with an unknown key leaves no gap when the next one names its hash.
 - Five more type names are exported, because the seven above refer to them or they type the options: `ReceiptContent`, `ReceiptStepFields`, `SignReceiptOptions`, `VerifyReceiptOptions` and `VerifyReceiptSeriesOptions`.
 
-**Tests:** 47 cases in `receipt.test.ts` and five in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. One case adds an unknown field or entry at every level of a receipt. It was written after a review found that an entry without a name could stand after the seventh step. A pinned receipt holds the layout of version 1. The format gained `lastStepHash` before its first release, so the pinned values changed once. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
+**Tests:** 48 cases in `receipt.test.ts` and five in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. One case adds an unknown field or entry at every level of a receipt. It was written after a review found that an entry without a name could stand after the seventh step. A pinned receipt holds the layout of version 1. The format gained `lastStepHash` before its first release, so the pinned values changed once. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
 
 ## Definition of done
 

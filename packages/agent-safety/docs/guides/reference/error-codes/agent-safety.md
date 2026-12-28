@@ -24,7 +24,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 **Why.** Two things throw this code:
 
-- The input, or a value you pass to `signReceipt()`, has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance. An input with a lone surrogate has no such form either, but `signReceipt()` replaces the surrogate with U+FFFD.
+- The input, or a value you pass to `signReceipt()`, has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance. A tool input with a lone surrogate has no such form either. In a value that you pass to `signReceipt()`, U+FFFD replaces the surrogate instead.
 - A tool's context fails its `contextSchema` in the AI SDK adapter.
 
 **Fix.** For a value without a JSON form, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
