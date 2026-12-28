@@ -508,7 +508,8 @@ export function renderLlmsTxt({ packageDir, readme, entries }) {
 /**
  * Runs every check on one package and returns `{ problems, llms }`: the problems found, as lines, and the llms.txt the
  * package should have. `config` gives the README's globals file, the packages its prose may name, its
- * `notExports`, and `blocksFromExamples`, which requires every block of more than five lines to come from examples/.
+ * `notExports`, its `publicCodes` that look like internal ids, and `blocksFromExamples`, which requires every block of
+ * more than five lines to come from examples/.
  */
 export function checkPackage(packageDir, config) {
   const readme = readFileSync(path.join(packageDir, "README.md"), "utf8");
@@ -529,7 +530,7 @@ export function checkPackage(packageDir, config) {
     ...(shipsDocs(packageDir) && existsSync(path.join(packageDir, "llms.txt"))
       ? llmsDocsProblems(packageDir, readFileSync(path.join(packageDir, "llms.txt"), "utf8"))
       : []),
-    ...readmeProblems(readme).map((problem) => `README ${problem}`),
+    ...readmeProblems(readme, config.publicCodes).map((problem) => `README ${problem}`),
     ...(config.blocksFromExamples === true ? blocksNotFromExamples(packageDir, readmeBlocks) : []),
   ];
   return { problems, llms: renderLlmsTxt({ packageDir, readme, entries: own }), blocks: blocks.length };

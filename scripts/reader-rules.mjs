@@ -103,8 +103,9 @@ function scan(markdown) {
  * backticked `HD16` is as unreadable to a user as a bare one. Two rules of the docs pages are left out. Paragraph
  * length: a README is a reference that readers scan, and 170 of its paragraphs ran over 100 words. Repository paths
  * and CI: the READMEs keep sections for contributors, who run the live checks, and 11 lines name a path or CI.
+ * `publicCodes` are values of the package's own API that look like ids, such as `D1`. Each may stand alone in a code span.
  */
-export function readmeProblems(markdown) {
+export function readmeProblems(markdown, publicCodes = []) {
   const open = unclosedFence(markdown);
   const unclosed = open === undefined ? [] : [`line ${open}: a code fence is never closed, so the rest is unchecked`];
   const issues = blocksOf(markdown).flatMap(({ line, kind, text: raw }) => {
@@ -112,7 +113,8 @@ export function readmeProblems(markdown) {
     const text = raw.replace(/<?https?:\/\/[^\s)>\]]+>?/g, "");
     const outsideCode = text.replace(/(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, "");
     if (BANNED.test(outsideCode)) found.push(`line ${line}: banned word or mark "${BANNED.exec(outsideCode)[0]}"`);
-    if (IDS.test(text)) found.push(`line ${line}: internal id "${IDS.exec(text)[0]}"`);
+    const withoutCodes = publicCodes.reduce((rest, code) => rest.replaceAll(`\`${code}\``, ""), text);
+    if (IDS.test(withoutCodes)) found.push(`line ${line}: internal id "${IDS.exec(withoutCodes)[0]}"`);
     if (kind === "paragraph") {
       for (const sentence of sentencesOf(text).filter((s) => words(s).length > MAX_SENTENCE_WORDS)) {
         found.push(`line ${line}: a sentence of ${words(sentence).length} words: ${sentence.slice(0, 60)}…`);
