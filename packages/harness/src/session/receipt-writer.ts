@@ -348,6 +348,8 @@ export async function recordingReceipts<H, T>(
   options: RecordingOptions,
   task: () => Promise<T>,
 ): Promise<T> {
+  const { receipts: settings, registry } = harness;
+  if (settings === undefined) return task();
   return withReceiptState(session, async (state) => {
     // Receipts of this session that another turn's end writes come first, because two writers can't share the log.
     let queue: Promise<unknown> | undefined;
@@ -360,11 +362,8 @@ export async function recordingReceipts<H, T>(
       return await task();
     } finally {
       state.running -= 1;
-      const { receipts: settings, registry } = harness;
-      if (settings !== undefined) {
-        const wanted = { session, settings, registry, scope: ENDED, options };
-        await writeReceipts(wanted, { harness: harness as Harness<never> });
-      }
+      const wanted = { session, settings, registry, scope: ENDED, options };
+      await writeReceipts(wanted, { harness: harness as Harness<never> });
     }
   });
 }

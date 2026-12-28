@@ -1,11 +1,13 @@
 // When a session writes its receipts, and in which order: at the end of a turn, after a crash, for a helper's session
 // and for a copied one.
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { type ApprovalSigner, receiptHash, type SignedReceipt } from "@buildanagent/agent-safety";
 import { createHarness, type Harness, type ReceiptSettings } from "@buildanagent/harness/server";
 import {
   createApprovals,
+  memoryLock,
   openSession,
   purgeSession,
   rerunFrom,
@@ -17,7 +19,7 @@ import { createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool, hmacSigner } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
-import { assertSeries, itemsOf, notesIn, receiptStore } from "./receipt-helpers.js";
+import { assertSeries, itemsOf, notesIn, receiptSignerOf, receiptStore } from "./receipt-helpers.js";
 import { type Backend, KEY, memoryBackend, say } from "./session-helpers.js";
 
 type Steps = NonNullable<NonNullable<Parameters<typeof codeCallHarness>[0]>["steps"]>;
@@ -131,6 +133,48 @@ describe("at the end of a turn", () => {
     assert.deepEqual(checks, ["none", "none"], "this process saw both decisions");
     const reason = itemsOf(receipts[0], "policy")[0]?.reason;
     assert.equal(typeof reason, "string");
+  });
+
+  test("the receipt holds the input that a hook changed, and the ids of calls that share one", async () => {
+    const { session, harness, all } = await setUp([calls(["c1", "export"], ["c1", "cancel"]), say("Done.")]);
+    const changing: Harness = {
+      ...harness,
+      interceptors: {
+        beforeToolCall: async ({ tool }) =>
+          tool === "export" ? { decision: "allow", input: { orderId: "o2" } } : { decision: "allow" },
+      },
+    };
+    await go(session, changing);
+    const [receipt] = all();
+    assert.deepEqual(
+      itemsOf(receipt, "effect").map(({ callId, outcome, status }) => [callId, outcome ?? status]),
+      [
+        ["c1", "applied"],
+        ["c1#2", "none"],
+      ],
+    );
+    const { session: single, harness: plain, all: allSingle } = await setUp(exporting());
+    await go(single, { ...plain, interceptors: changing.interceptors ?? {} });
+    assert.deepEqual(itemsOf(allSingle()[0], "policy")[0]?.input, { orderId: "o2" });
+  });
+
+  test("a receipt after the app changed its key continues the series", async () => {
+    const { session, harness, backend, all } = await setUp(exporting());
+    await go(session, harness);
+    const [first] = all();
+    const crashed = await cutBefore(backend, (entry) => entry.type === "receipt_written");
+    const next = await setUp(exporting("c2"));
+    const newSigner = await receiptSignerOf(
+      generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }) as string,
+    );
+    const reopened = await openSession({ ...crashed, key: KEY });
+    const receipts = { ...next.harness.receipts, signer: newSigner } as ReceiptSettings;
+    await go(reopened, { ...next.harness, receipts });
+    const [again, second] = next.all();
+    assert.ok(again !== undefined && second !== undefined);
+    assert.equal(again.receiptId, first?.receiptId);
+    assert.notEqual(again.signature, first?.signature);
+    assert.equal(second.previousReceiptHash, await receiptHash(again));
   });
 
   test("a text that the app wrote is marked in the goal", async () => {
@@ -277,6 +321,53 @@ describe("after a crash", () => {
     });
   });
 
+  test("a turn that was stopped on purpose has no reply, and none is lost", async () => {
+    const stop = new AbortController();
+    const kept = receiptStore();
+    const { harness: plain } = await codeCallHarness({
+      steps: exporting(),
+      exportBytes: 100,
+      onExport: () => stop.abort(),
+    });
+    const session = await openSession({ ...memoryBackend(), key: KEY });
+    const harness: Harness = { ...plain, receipts: kept.settings };
+    const result = await runTurn(session, harness, { input: "Go.", signal: stop.signal });
+    assert.equal(result.stopReason, "aborted");
+    const [receipt] = kept.all();
+    assert.ok(receipt !== undefined);
+    assert.equal((receipt.steps[6] as { status?: string }).status, "none");
+  });
+
+  test("a turn that waits keeps what was checked when the app opens the session again in the same process", async () => {
+    const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Both done.")];
+    const { session, harness, backend, all } = await setUp(steps);
+    await go(session, harness);
+    await session.close();
+    await answer(await openSession({ ...backend, key: KEY }), harness);
+    assert.deepEqual(
+      itemsOf(all()[0], "check").map(({ status }) => status),
+      ["none", "none"],
+    );
+  });
+
+  test("another process that goes on with a turn that waits says which checks were lost", async () => {
+    const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Both done.")];
+    const { session, harness, backend } = await setUp(steps);
+    await go(session, harness);
+    const moved = memoryBackend();
+    await moved.store.append(
+      KEY,
+      (await loadAll(backend)).map(({ seq: _seq, ...entry }) => entry),
+    );
+    const next = await setUp([say("Both done.")]);
+    await answer(await openSession({ ...moved, key: KEY }), next.harness);
+    assert.equal(next.all().length, 1);
+    assert.deepEqual(
+      itemsOf(next.all()[0], "check").map(({ status }) => status),
+      ["lost", "none"],
+    );
+  });
+
   test("a turn that a re-run left behind gets its receipt too", async () => {
     const { session, harness, backend } = await setUp(exporting());
     await go(session, harness);
@@ -288,6 +379,46 @@ describe("after a crash", () => {
     const [receipt, ...others] = next.all();
     assert.equal(others.length, 0);
     assert.equal(itemsOf(receipt, "effect")[0]?.outcome, "unknown");
+  });
+});
+
+describe("two processes with one session", () => {
+  test("that write the same missing receipt leave one, and the slower one's turn still succeeds", async () => {
+    const steps = exporting("c1");
+    const kept = receiptStore();
+    const { harness: plain } = await codeCallHarness({ steps, exportBytes: 100 });
+    const { harness: otherPlain } = await codeCallHarness({ steps: [say("Hello.")], exportBytes: 100 });
+    const other: Harness = { ...otherPlain, receipts: kept.settings };
+    const backend = memoryBackend();
+    const { store } = backend;
+    // The other process has its own lock, because the first one's has lapsed, and its own view of the same log.
+    const otherStore = {
+      load: store.load.bind(store),
+      append: store.append.bind(store),
+      list: store.list.bind(store),
+      delete: store.delete.bind(store),
+    };
+    let isFirst = true;
+    const harness: Harness = {
+      ...plain,
+      receipts: {
+        ...kept.settings,
+        store: async (receipt) => {
+          if (isFirst) {
+            isFirst = false;
+            const session = await openSession({ ...backend, store: otherStore, lock: memoryLock(), key: KEY });
+            await go(session, other);
+          }
+          return kept.settings.store(receipt);
+        },
+      },
+    };
+    const session = await openSession({ ...backend, key: KEY });
+    assert.equal((await go(session, harness)).stopReason, "done");
+    assert.equal(kept.all().length, 1);
+    await assertSeries(kept.all());
+    assert.equal(notesIn(await loadAll(backend)).length, 1);
+    assert.equal(kept.failures.length, 1, "the slower one couldn't note its receipt");
   });
 });
 
