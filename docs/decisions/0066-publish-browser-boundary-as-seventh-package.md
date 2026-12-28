@@ -14,10 +14,11 @@ npm accepts a trusted publisher only for a package that exists, and a new publis
 ## Decision
 
 1. **Seventh member.** The package joins the `fixed` group of ADR 0058 and shares its version. `release-plan.mjs` requires one version for every package it publishes.
-2. **Two pull requests.** The first adds the finished package, still `private` and absent from every release list, so it can't affect a release. The second, `Z4b5`, publishes it once the owner has done the steps on npm. As in ADR 0058, `private` drops late.
+2. **Two pull requests.** The first adds the finished package, still `private` and absent from every release list, so no step publishes it. One link to a release remains: the `pack` job runs the tests of every folder in `packages/`, so a failing test of this package stops the release of the other six. The second, `Z4b5`, publishes it once the owner has done the steps on npm. As in ADR 0058, `private` drops late.
 3. **Last in the order.** The package depends on no other one, and none depends on it. The publish loop uploads it after the CLI, so a failed upload comes after the other six.
 4. **A warning in the README.** It says that the contract will change until real shells exist, and until the second pull request, that npm has no release to install.
-5. **The docs list it, and the landing page doesn't.** The landing page keeps its six packages, because nobody can use this one alone yet.
+5. **No `experimental_` in its names.** The names stay as they are, although the TypeScript guidelines ask for that prefix on a public name that may still change. The README's warning covers the whole package, and the guidelines name this exception.
+6. **The docs list it, and the landing page doesn't.** The landing page keeps its six packages, because nobody can use this one alone yet.
 
 ## Consequences
 

@@ -10,8 +10,10 @@ The sections of README.md and every public export, generated from this package's
   - [An obstacle is something that only a person can do](README.md#an-obstacle-is-something-that-only-a-person-can-do)
   - [A snapshot still holds the page's secrets](README.md#a-snapshot-still-holds-the-pages-secrets)
   - [A password goes only to the site it belongs to](README.md#a-password-goes-only-to-the-site-it-belongs-to)
+  - [A signal stops a call that hangs](README.md#a-signal-stops-a-call-that-hangs)
   - [Cookie names can show that the user is signed in](README.md#cookie-names-can-show-that-the-user-is-signed-in)
 - [Test your shell with the conformance suite](README.md#test-your-shell-with-the-conformance-suite)
+  - [Check yourself what the suite can't](README.md#check-yourself-what-the-suite-cant)
 - [Script pages with the fake shell](README.md#script-pages-with-the-fake-shell)
 
 ## Exports from `@buildanagent/browser-boundary`

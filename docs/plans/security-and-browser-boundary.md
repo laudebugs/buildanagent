@@ -46,7 +46,9 @@ The owner settled these choices for the core on 2026-12-26:
 On 2026-12-27 the owner settled the contract for shells:
 - **Publishing.** The package goes to npm right away, not only after `Z6`, and in two pull requests: `Z4b1` adds it as private, and `Z4b5` publishes it ([ADR 0066](../decisions/0066-publish-browser-boundary-as-seventh-package.md)).
 - **Obstacles.** A shell names `login`, `mfa`, `payment`, `captcha` or `oauth`, when it opens a page and with each snapshot.
-- **Fills and uploads.** The broker sends the password itself with its expected site, and the private copy's path with its site. If the page's site has changed, the shell types nothing.
+- **Fills and uploads.** The broker sends the password itself with its expected site, and the private copy's path with its site. If the page's site has changed, the shell types nothing. It also refuses a page or a site without https, and types a password only into a password field.
+- **Snapshots.** A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
+- **Stopping.** Every call that can hang takes a `signal`. After a stopped fill or upload, nobody knows whether it reached the page.
 - **Sign-in.** The shell returns cookie names, and the app says which name means signed in.
 - **Profiles.** Every shell offers both, and an address change says which one it came from.
 - **Clicks.** Clicking, scrolling and typing ordinary text are a todo of their own, `Z4b4`.
@@ -91,7 +93,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z4b1` | `@buildanagent/browser-boundary`: the `BrowserShellAdapter` contract, a fake shell and the conformance suite | `Z1` | M |
 | `Z4b2` | The broker with its list of sites, and the snapshot scrubber | `Z4b1` | M |
 | `Z4b3` | `SecretStore`, password fills bound to the exact site, login check, and the handoff at a named obstacle | `Z4a3`, `Z4b2` | M |
-| `Z4b4` | Clicking, scrolling and typing ordinary text, with an approval where the owner asks for one | `Z4b1`, `Z4b2` | M |
+| `Z4b4` | Clicking, scrolling and typing ordinary text, with an approval where the owner asks for one | `Z4b1`, `Z4b2`, `Z4b3` | M |
 | `Z4b5` | Publish `@buildanagent/browser-boundary` to npm as the seventh package | `Z4b1` | S |
 | `Z4c1` | Keychain store for site passwords (`@napi-rs/keyring`, optional) | `Z4b3` | S |
 | `Z4c2` | Uploads that match the approved card, from a private copy | `Z2`, `Z4b2` | M |
@@ -128,8 +130,7 @@ Z1, Z2 ────────► Z13
 Z1, Z2, Z3a, Z13 ► Z3b
 Z4a1 ──────────► Z4a2 ──► Z4a3
 Z4b1 ──────────► Z4b2, Z4b5
-Z4b1, Z4b2 ────► Z4b4
-Z4a3, Z4b2 ────► Z4b3 ──► Z4c1
+Z4a3, Z4b2 ────► Z4b3 ──► Z4b4, Z4c1
 Z2, Z4b2 ──────► Z4c2
 Z4b3, Z4c2 ────► Z5, Z6
 Z6 ────────────► Z6b

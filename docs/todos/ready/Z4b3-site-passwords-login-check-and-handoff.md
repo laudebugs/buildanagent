@@ -34,6 +34,10 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 
 - The broker sends the shell the password with its expected site, and the shell types nothing if the page's site has changed.
 - The shell returns cookie names only. The app says which name means signed in.
+- The shell itself refuses a page that isn't https, and an expected site that isn't an https origin.
+- A password goes only into a password field.
+- A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
+- A fill takes a `signal`. After a stopped fill, nobody knows whether the text reached the page.
 
 ## Scope
 
@@ -121,7 +125,7 @@ The owner decides each question below.
 
 Names that neither a question nor a source above covers are proposals.
 
-The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite tests that.
+The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite moves the page during a fill, but a shell that does the two steps apart can still pass by luck of timing. So each shell (`Z5`, `Z6`) must show in its own tests how it binds them.
 
 ## Definition of done
 

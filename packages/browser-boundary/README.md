@@ -23,11 +23,11 @@ The result names the obstacle `login`, so your app knows that a person must sign
 | --- | --- |
 | `navigate` | Opens a page in one profile, and returns its final address, its status and any obstacle |
 | `setDrawerState` | Shows or hides the drawer, the pane where the user sees a site in the `auth` profile |
-| `onVerifiedOriginChanged` | Reports each new address, with its host and its profile |
+| `onVerifiedOriginChanged` | Reports each new address, with its host and its profile, whoever changed it |
 | `snapshotAccessibility` | Returns a page as a list of elements |
-| `blindInsertText` | Types a text that the agent never sees, such as a password |
+| `blindInsertText` | Types a text that the agent never sees into a password field |
 | `blindUploadApprovedFile` | Gives a file that the user approved to a file field |
-| `readSessionReadySignal` | Returns the names of a host's cookies |
+| `readSessionReadySignal` | Returns the names of the cookies a host would get |
 | `openExternal` | Opens an address in the person's own browser |
 
 A shell also gives itself a short name in `kind`. The contract has no method yet to click, scroll or type ordinary text.
@@ -46,19 +46,33 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 
 ### A snapshot still holds the page's secrets
 
-`PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. Password fields carry `isPassword`, but the shell removes nothing. Remove secrets from the snapshot before a model reads it.
+`PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. Remove secrets from the snapshot before a model reads it.
 
 ### A password goes only to the site it belongs to
 
-A fill and an upload name the site they are meant for, such as `https://shop.example`. The shell compares that site with the page as it acts. If the page has moved to `https://shop.example.evil.test`, the shell types nothing and rejects. It also refuses to type or upload in the `public` profile.
+A fill and an upload name the site they are meant for, such as `https://shop.example`. The shell compares that site with the page at the moment it acts. If the page has moved to `https://shop.example.evil.test`, the shell types nothing and rejects. The scheme and the port must match too.
 
-Any rejection means that the call failed. Its text never holds the password.
+A shell also refuses these by itself:
+
+- a page or a site without `https`;
+- the `public` profile;
+- a password for any field that isn't a password field.
+
+Any rejection means that the call failed. No part of it holds the password.
+
+An upload carries no hash. Your app must check that the file is the approved one before it calls the shell.
 
 The contract compares the site of the whole page. It has no rule yet for a field inside a frame from another site, so don't fill one.
 
+### A signal stops a call that hangs
+
+Every method that returns a promise takes a `signal`, except `readSessionReadySignal`. A call whose signal has aborted before it starts does nothing and rejects.
+
+If you stop a fill or an upload while it runs, nobody knows whether the text or the file reached the page. Look at the page before you try again.
+
 ### Cookie names can show that the user is signed in
 
-`readSessionReadySignal` returns the names of a host's cookies and never a value. Many shops give a `session` cookie to every visitor, so your app must know which name means that the user is signed in.
+`readSessionReadySignal` returns names and never a value. A cookie that a parent domain set for its subdomains counts too. Many shops give a `session` cookie to every visitor, so your app must know which name means that the user is signed in.
 
 ## Test your shell with the conformance suite
 
@@ -71,18 +85,28 @@ const { failed } = await runShellConformance(makeShell);
 for (const { name, error } of failed) console.error(`${name}: ${error}`);
 ```
 
-You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do three things:
+You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do four things:
 
 1. Make a shell with nothing open.
 2. Serve the pages that a case asks for, without a request leaving the machine.
-3. Show what the pages received and what opened in the person's own browser.
+3. Show what the pages received and what opened in the person's own browser. These three views may return promises.
+4. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
 
-To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails after 10 seconds, so a method that never settles can't hold up the rest.
+To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it takes longer than 10 seconds with its shell, so a method that never settles can't hold up the rest.
 
-The suite can't see the drawer, so check yourself that `visible` and `showLocationBar` do what they say.
+### Check yourself what the suite can't
+
+A shell that passes can still break the contract in these ways:
+
+- **A page that moves during a fill.** One case moves the page while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page you checked.
+- **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
+- **Frames.** No case has a field in a frame from another site.
+- **A parent domain's cookies.** No case sets one.
+- **A call stopped midway.** The suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
+- **Late mistakes.** The suite waits 50 milliseconds before it concludes that nothing was typed, uploaded or opened.
 
 ## Script pages with the fake shell
 
-`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, set cookies, never finish loading, or grow an obstacle after it has opened; `FakePage` lists every field.
+`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, or grow an obstacle after it has opened. `FakePage` lists every field.
 
 After a test, read `typed`, `uploaded`, `openedExternally` and `drawer` to see what the shell was asked to do. Those records hold the typed texts, so use made-up passwords in tests.

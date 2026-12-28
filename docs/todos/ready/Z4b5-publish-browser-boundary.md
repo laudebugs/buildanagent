@@ -54,7 +54,7 @@ Publish `@buildanagent/browser-boundary` to npm as the seventh package of the fi
 | `scripts/ci/release-plan.mjs`, `packages-pack.test.mjs`, `release.test.mjs`, `changeset-gate.test.mjs`, `version-pr.test.mjs` | Seven packages, with this one last |
 | `docs/plans/reviews/` | (new) The whole `release.yml`, for the owner |
 | `apps/docs/` | The topic, the API reference, the changelog page and the versioning page |
-| `AGENTS.md`, `README.md`, `docs/plans/ci.md` | Seven published packages |
+| `AGENTS.md`, `README.md`, `docs/plans/ci.md`, `docs/plans/publish-and-docs.md` | Seven published packages |
 
 ## Steps
 

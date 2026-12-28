@@ -86,7 +86,7 @@ Create `@buildanagent/browser-boundary`, the package that will stand between the
 
 - [x] The contract imports no Node module, browser global or shell library.
 - [x] The fake shell passes the suite, and each broken fake fails it.
-- [x] A release of the other packages can't fail because of this one, whatever npm holds for it.
+- [x] No release step publishes this package or asks npm about it. Its tests can still stop a release, because the `pack` job runs the tests of every folder in `packages/`.
 
 ## Tests
 
@@ -121,7 +121,7 @@ Names that neither a question nor a source above covers are proposals.
 
 ## Implementation Record
 
-`@buildanagent/browser-boundary` holds the contract for browser shells, a fake shell for tests and a suite of 25 cases that every shell must pass. It depends on no other package, and it stays private until `Z4b5`.
+`@buildanagent/browser-boundary` holds the contract for browser shells, a fake shell for tests and a suite of 85 cases that every shell must pass. It depends on no other package, and it stays private until `Z4b5`.
 
 **What the owner decided on 2026-12-27:**
 
@@ -139,7 +139,17 @@ Names that neither a question nor a source above covers are proposals.
 12. A caller may pass a `signal`. Any rejection means failed, and its text never holds a typed secret. Error codes come later.
 13. The exported names, which follow the research draft and the harness's other suites.
 
-**Why this pull request can't break a release.** The package is `private` at version 0.0.0, so Changesets and the changeset gate skip it. `release.yml` and `release-plan.mjs` name their six packages one by one, and neither changed. One link remains: the release's `pack` job runs the tests of every folder in `packages/`, this one included, as it does for `evals`.
+After the first review, the owner also decided:
+
+14. A shell itself refuses to type a password into a page that isn't https, and refuses an expected site that isn't an https origin.
+15. A password goes only into a password field.
+16. The test tools grow now, although they are public. A scripted page can move by itself, also during a fill. `typed()`, `uploaded()` and `openedExternally()` may return promises, and `dispose` is optional.
+17. The names stay without `experimental_`. ADR 0066 and the TypeScript guidelines record the exception, because the README warns that the whole package will change.
+18. A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
+19. An upload carries the file and the expected site, and no hash, because our code has already checked the file.
+20. Everything that can hang can be stopped: the drawer, fills, uploads and `openExternal()` take a `signal` too. After a stopped fill or upload, nobody knows whether it reached the page.
+
+**What links this pull request to a release.** The package is `private` at version 0.0.0, so Changesets and the changeset gate skip it. `release.yml` and `release-plan.mjs` name their six packages one by one, and neither changed. One link remains: the release's `pack` job runs the tests of every folder in `packages/`, this one included, as it does for `evals`. A failing test of this package would stop the release of the other six.
 
 ### The owner's steps on npm
 
@@ -182,7 +192,13 @@ Names that neither a question nor a source above covers are proposals.
    | Allowed actions | `npm publish` ticked |
 
 4. **Merge the pull request of `Z4b5`.** Its changeset opens the "Version packages" pull request, which merges by itself once its checks pass. That merge publishes all seven packages, and it must happen within the 2 days.
-5. **Check the result.** The package's page on npmjs.com shows an alpha version with provenance. If the publisher expired, repeat step 3 and rerun the failed job.
+5. **Check the result.** Run this command:
+
+   ```sh
+   npm view @buildanagent/browser-boundary@alpha version dist.attestations
+   ```
+
+   It must show the new alpha version and a `provenance` entry. If the publisher expired, repeat step 3 and rerun the failed job.
 
 **Choices by the builder, which the owner was not asked about:**
 
@@ -191,11 +207,17 @@ Names that neither a question nor a source above covers are proposals.
 - `kind` has 1 to 64 characters, and nothing else limits it.
 - `cookieNames` includes `HttpOnly` cookies, because a sign-in cookie often is one.
 - The signal may hold no field besides `cookieNames`.
-- A `ref` is unique in its snapshot and holds until its profile opens another page.
+- A `ref` is unique in its snapshot and holds until its profile loads a page again, the same address included. Another snapshot leaves it valid.
 - The report of the suite has `passed` and `failed`, and no `skipped`, because a shell must do everything.
-- Each case fails after 10 seconds, so a method that never settles can't hold up the suite.
-- `ShellUnderTest` has `shell`, `uploadPath`, `servePage()`, `typed()`, `uploaded()` and `openedExternally()`.
-- The suite can't check the drawer's `visible` and `showLocationBar`. The README asks the shell's author to do so.
+- Each case fails 10 seconds after its shell is made, so a method that never settles can't hold up the suite. `dispose` gets 10 seconds of its own, and a `dispose` that rejects fails its case.
+- The suite waits up to 5 seconds for something that must arrive, and 50 ms before it concludes that nothing did.
+- An upload follows the same https rule as a fill. A shell refuses one for a heading, and the fake takes uploads only on an element with the role `button`, which browsers give a file field.
+- `site` is compared as an exact text, so `https://shop.example/` with a slash is refused.
+- A call whose `signal` has aborted before it starts does nothing and rejects. `readSessionReadySignal()` takes no `signal`.
+- `cookieNames` holds what the profile would send to the host, so a parent domain's cookie counts.
+- `FakePage` gained `movesTo`, `movesDuringFill` and `needsCookie`. The last one lets a case see that a sign-in stays out of `public`.
+- The fake refuses a `maxNodes` that is negative or no whole number.
+- The README lists what the suite can't check.
 - `FakeShell` throws plain errors, and rejects for an address that no page is scripted for.
 - The docs list the package on their "Packages and entry points" page only. Its API reference, guides and changelog page come with `Z4b5`, because each of them tells readers to install it.
 
@@ -206,7 +228,7 @@ Names that neither a question nor a source above covers are proposals.
 
 **Changed besides the target files:** `scripts/package-docs.mjs` no longer asks a private package for guides and a snippet. The pack test still checks the six published packages by name. `.jscpd.json` covers the new folder.
 
-**Tests:** The fake shell passes all 25 cases. Each broken shell in `conformance.test.ts` fails the case that must catch its mistake. Removing any of eight rules from the fake shell, such as the check of the site, makes the suite fail. Everything runs offline.
+**Tests:** The fake shell passes all 85 cases, and so does a second shell in `test/own-shell.ts`, built unlike the fake, in six correct variants. Each broken shell in `conformance.test.ts` fails the case that must catch its mistake, and all 24 of the first review's are among them. Removing a rule from the fake shell, such as the check of the site or of a `signal`, makes a test fail. Everything runs offline.
 
 ## Definition of done
 
