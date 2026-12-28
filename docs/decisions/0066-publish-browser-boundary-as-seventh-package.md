@@ -25,4 +25,4 @@ npm accepts a trusted publisher only for a package that exists, and a new publis
 - Between the two pull requests, Changesets skips the package, as it does `@buildanagent/evals`. Changes to it need no changeset until the second one.
 - `Z4b5` changes the release lists, the tests that name six packages, and `release.yml`, which only the owner commits.
 - Each change to any of the seven packages gives all seven a new version.
-- The contract breaks users more than once under 0.x. Each such change is a `minor` bump whose summary starts with "Breaking Changes".
+- The contract will probably break users more than once under 0.x. Each such change is a `minor` bump whose summary starts with "Breaking Changes".

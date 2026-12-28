@@ -34,7 +34,7 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 
 - The broker sends the shell the password with its expected site, and the shell types nothing if the page's site has changed.
 - The shell returns cookie names only. The app says which name means signed in.
-- The shell itself refuses a page that isn't https, and an expected site that isn't an https origin.
+- The shell itself refuses to type a password into a page that isn't https. The contract as built also refuses an expected site that isn't an https origin, which the owner was not asked about.
 - A password goes only into a password field.
 - A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
 - A fill takes a `signal`. After a stopped fill, nobody knows whether the text reached the page.

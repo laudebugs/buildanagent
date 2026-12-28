@@ -1,6 +1,7 @@
 // The docs checks for the browser-boundary package's README (../../scripts/package-docs.mjs): every TypeScript block in
 // README.md type-checks, every block of more than five lines comes from a file in examples/, every export name it
-// documents is in the declaration files, unstable names carry `experimental_`, and llms.txt is current.
+// documents is in the declaration files, `experimental_` names and `@experimental` tags agree, and
+// llms.txt is current.
 //
 //   node packages/browser-boundary/scripts/docs-check.mjs           fails on any problem, a stale llms.txt included
 //   node packages/browser-boundary/scripts/docs-check.mjs --write   rewrites llms.txt first

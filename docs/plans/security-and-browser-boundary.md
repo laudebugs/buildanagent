@@ -46,7 +46,7 @@ The owner settled these choices for the core on 2026-12-26:
 On 2026-12-27 the owner settled the contract for shells:
 - **Publishing.** The package goes to npm right away, not only after `Z6`, and in two pull requests: `Z4b1` adds it as private, and `Z4b5` publishes it ([ADR 0066](../decisions/0066-publish-browser-boundary-as-seventh-package.md)).
 - **Obstacles.** A shell names `login`, `mfa`, `payment`, `captcha` or `oauth`, when it opens a page and with each snapshot.
-- **Fills and uploads.** The broker sends the password itself with its expected site, and the private copy's path with its site. If the page's site has changed, the shell types nothing. It also refuses a page or a site without https, and types a password only into a password field.
+- **Fills and uploads.** The broker sends the password itself with its expected site, and the private copy's path with its site. If the page's site has changed, the shell types nothing. It also refuses to type a password into a page that isn't https, or into a field that isn't a password field.
 - **Snapshots.** A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
 - **Stopping.** Every call that can hang takes a `signal`. After a stopped fill or upload, nobody knows whether it reached the page.
 - **Sign-in.** The shell returns cookie names, and the app says which name means signed in.

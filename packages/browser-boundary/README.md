@@ -56,7 +56,8 @@ A shell also refuses these by itself:
 
 - a page or a site without `https`;
 - the `public` profile;
-- a password for any field that isn't a password field.
+- a password for any field that isn't a password field;
+- a file for anything that isn't a file field.
 
 Any rejection means that the call failed. No part of it holds the password.
 
@@ -93,7 +94,7 @@ You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each
 4. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
 5. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
 
-To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it takes longer than 10 seconds with its shell, so a method that never settles can't hold up the rest.
+To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it is still running 10 seconds after its shell is made, so a method that never settles can't hold up the rest.
 
 ### Check yourself what the suite can't
 
@@ -105,11 +106,11 @@ A shell that passes can still break the contract in these ways:
 - **The user.** No case has the user change the address.
 - **A field that changes.** No case changes a password field into another field before the fill.
 - **A parent domain's cookies.** No case sets one.
-- **A call stopped midway.** The suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
+- **A call stopped midway.** Except for a page load, the suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
 - **Late mistakes.** The suite waits 50 milliseconds before it concludes that nothing was typed, uploaded or opened.
 
 ## Script pages with the fake shell
 
 `fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, or grow an obstacle after it has opened. `FakePage` lists every field.
 
-After a test, read `typed`, `uploaded`, `openedExternally` and `drawer` to see what the shell was asked to do. Those records hold the typed texts, so use made-up passwords in tests.
+After a test, read `typed`, `uploaded`, `openedExternally` and `drawer` to see what the shell did. Those records hold the typed texts, so use made-up passwords in tests.

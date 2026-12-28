@@ -141,7 +141,7 @@ Names that neither a question nor a source above covers are proposals.
 
 After the first review, the owner also decided:
 
-14. A shell itself refuses to type a password into a page that isn't https, and refuses an expected site that isn't an https origin.
+14. A shell itself refuses to type a password into a page that isn't https.
 15. A password goes only into a password field.
 16. The test tools grow now, although they are public. A scripted page can move by itself, also during a fill. `typed()`, `uploaded()` and `openedExternally()` may return promises, and `dispose` is optional.
 17. The names stay without `experimental_`. ADR 0066 and the TypeScript guidelines record the exception, because the README warns that the whole package will change.
@@ -213,7 +213,7 @@ After the first review, the owner also decided:
 - Each case fails 10 seconds after its shell is made, so a method that never settles can't hold up the suite. `dispose` gets 10 seconds of its own, and a `dispose` that rejects fails its case.
 - The suite waits up to 5 seconds for something that must arrive, and 50 ms before it concludes that nothing did.
 - An upload follows the same https rule as a fill. A shell refuses one for a heading, or for a button that isn't a file field.
-- `site` is compared as an exact text, so `https://shop.example/` with a slash is refused.
+- A shell refuses an expected site that isn't an https origin. It compares `site` as an exact text, so `https://shop.example/` with a slash is refused.
 - A call whose `signal` has aborted before it starts does nothing and rejects.
 - `cookieNames` holds what the profile would send to the host, so a parent domain's cookie counts.
 - The mark for file fields is `FakePage.fileFields`, a list of accessible names. Only an element with the role `button` counts, which browsers give a file field.
@@ -232,7 +232,7 @@ After the first review, the owner also decided:
 
 **Changed besides the target files:** `scripts/package-docs.mjs` no longer asks a private package for guides and a snippet. The pack test still checks the six published packages by name. `.jscpd.json` covers the new folder.
 
-**Tests:** The fake shell passes all 90 cases, and so does a second shell in `test/own-shell.ts`, built unlike the fake, in six correct variants. Each broken shell in `conformance.test.ts` fails the case that must catch its mistake, and all 24 of the first review's are among them. Removing a rule from the fake shell, such as the check of the site or of a `signal`, makes a test fail. Everything runs offline.
+**Tests:** The fake shell passes all 90 cases, and so does a second shell in `test/own-shell.ts`, built unlike the fake, in six correct variants. Each broken shell in `conformance.test.ts` fails the case that must catch its mistake. Removing a rule from the fake shell, such as the check of the site or of a `signal`, makes a test fail. Everything runs offline.
 
 ## Definition of done
 
@@ -241,5 +241,5 @@ After the first review, the owner also decided:
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b1`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
