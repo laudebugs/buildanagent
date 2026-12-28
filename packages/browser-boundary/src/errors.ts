@@ -3,10 +3,11 @@
 /**
  * Why a `BrowserBoundaryError` was thrown. `egress_host_blocked`: an address isn't on the list of sites that applies,
  * or its scheme isn't allowed there. `page_refused`: a page answered 403 and named no obstacle. `snapshot_not_cleaned`:
- * the known secrets could not be removed from a snapshot, so nothing of the page is returned. `invalid_login_signal`:
- * the shell reported more about a sign-in than cookie names. `shell_failed`: the shell rejected a call, or its answer
- * breaks the contract. `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read.
- * `broker_closed`: the broker was closed, before the call or while it ran.
+ * the app's secrets can't be read, or the shell's snapshot breaks the contract, so nothing of the page is returned.
+ * `invalid_login_signal`: the shell's answer about a sign-in is anything but a list of cookie names. `shell_failed`:
+ * the shell rejected a call, or its answer to `navigate()` breaks the contract. `invalid_sites`: the lists of sites
+ * given to `createBrowserBroker()` can't be read. `broker_closed`: the broker was closed, before the call or while it
+ * ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"
@@ -23,8 +24,8 @@ const BROWSER_BOUNDARY_ERROR = Symbol.for("buildanagent.browser-boundary.Browser
 /**
  * Thrown when the broker refuses something, and when the shell or the app's own `secrets` function fails. The model may
  * read `message`, which holds no full address and no text from a page. It can name a blocked host, though, and a page
- * chooses its own host's name. The known secrets are removed from such a name, and the message says who chose it. `cause`
- * is for the app alone, because it can hold text from a page or a secret.
+ * chooses its own host's name. The known secrets are removed from such a name, and the message says who chose it.
+ * `cause` is for the app alone, because it can hold text from a page or a secret.
  */
 export class BrowserBoundaryError extends Error {
   override readonly name: string = "BrowserBoundaryError";

@@ -29,7 +29,7 @@ test("no source file names a user agent or a request header", () => {
   }
 });
 
-test("an install brings only the safety package", () => {
+test("the safety package is the only direct dependency", () => {
   assert.deepEqual(Object.keys(manifest.dependencies), ["@buildanagent/agent-safety"]);
   for (const field of ["peerDependencies", "optionalDependencies"]) {
     assert.equal(manifest[field], undefined, field);

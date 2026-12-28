@@ -93,7 +93,7 @@ export interface SnapshotNode {
 
 /**
  * A page as a list of its elements. The shell passes on what the page holds, secrets included, and marks password
- * fields. Remove the secrets before a model reads it.
+ * fields. The broker removes the secrets, so a model reads only the broker's copy.
  */
 export interface PageSnapshot {
   /** The address the profile shows. */

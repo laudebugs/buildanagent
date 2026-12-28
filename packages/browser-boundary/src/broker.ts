@@ -25,9 +25,9 @@ import {
   explainRefusal,
   isListed,
   judgeAddress,
+  type ParsedSites,
   parseAddress,
   parseSites,
-  type SiteLists,
 } from "./sites.js";
 
 /** What `createBrowserBroker()` needs. */
@@ -67,7 +67,10 @@ export interface BrowserBroker {
    * with `egress_host_blocked` while the profile shows a page off its list, and works again once a listed site is back.
    */
   readonly snapshotAccessibility: (options: SnapshotOptions) => Promise<PageSnapshot>;
-  /** Reads the names of the cookies that a site on the `auth` list would get. `host` is one such as `shop.example`. */
+  /**
+   * Reads the names of the cookies that a site on the `auth` list would get. `host` is a host such as `shop.example`,
+   * with its port when the list names one, as in `shop.example:8443`.
+   */
   readonly readSessionReadySignal: (host: string, options?: CallOptions) => Promise<SessionReadySignal>;
   /**
    * Opens an address in the person's own browser: an `https` page of a site on either list, or the exact `https`
@@ -91,8 +94,8 @@ interface ShownAddress {
 /** What the broker knows about one profile. */
 interface Profile {
   /**
-   * The address it shows, or `undefined` while nobody has named one. It stays until the shell names another, also while a
-   * page loads, because the old page is still on screen then.
+   * The address it shows, or `undefined` while nobody has named one. It stays until the shell names another, also while
+   * a page loads, because the old page is still on screen then.
    */
   showing: ShownAddress | undefined;
   /** The last address it showed that it may not show. */
@@ -124,7 +127,7 @@ async function callShell<T>(stop: AbortSignal, call: () => Promise<T>): Promise<
 
 class ListedSitesBroker implements BrowserBroker {
   readonly #shell: BrowserShellAdapter;
-  readonly #sites: SiteLists;
+  readonly #sites: ParsedSites;
   readonly #secrets: BrowserBrokerOptions["secrets"];
   readonly #profiles = { public: newProfile(), auth: newProfile() };
   readonly #stopListening: () => void;
@@ -286,8 +289,8 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Takes a report from the shell. It never throws, because that would fail inside the shell. A report that can't be read
-   * counts as a page off the list, in both profiles when it doesn't say which one changed.
+   * Takes a report from the shell. It never throws, because that would fail inside the shell. A report that can't be
+   * read counts as a page off the list, in both profiles when it doesn't say which one changed.
    */
   #noteReport(report: unknown): void {
     const { partition, url } = (report ?? {}) as Partial<VerifiedOrigin>;
@@ -321,7 +324,8 @@ class ListedSitesBroker implements BrowserBroker {
  * Puts a broker between an agent and a browser shell. Give the agent the broker, and never the shell. It throws
  * `invalid_sites` at once when a site isn't a host in the syntax of `BrowserSites`.
  *
- * The broker only checks which sites open. Your app's permission rules must allow the call as well.
+ * Of what the agent may do, the broker checks only which sites open. Your app's permission rules must allow each call
+ * as well.
  */
 export function createBrowserBroker(options: BrowserBrokerOptions): BrowserBroker {
   return new ListedSitesBroker(options);

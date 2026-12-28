@@ -15,7 +15,7 @@ export interface BrowserSites {
 }
 
 /** `BrowserSites` in the form that addresses are compared with. */
-export type SiteLists = Readonly<Record<BrowserPartition, readonly HostPattern[]>>;
+export type ParsedSites = Readonly<Record<BrowserPartition, readonly HostPattern[]>>;
 
 const DEFAULT_PORTS: Readonly<Record<string, number>> = { "http:": 80, "https:": 443 };
 
@@ -41,7 +41,7 @@ function parseList(sites: unknown, partition: BrowserPartition): readonly HostPa
 }
 
 /** Reads both lists, and throws `invalid_sites` for one that is missing or names something other than a host. */
-export function parseSites(sites: BrowserSites): SiteLists {
+export function parseSites(sites: BrowserSites): ParsedSites {
   // An app in plain JavaScript can leave the lists out.
   const { public: publicSites, auth } = (sites ?? {}) as Partial<BrowserSites>;
   return { public: parseList(publicSites, "public"), auth: parseList(auth, "auth") };
@@ -77,7 +77,7 @@ export interface BlockedAddress {
 export type AddressVerdict = { readonly url: URL; readonly blocked?: undefined } | { readonly blocked: BlockedAddress };
 
 /** Compares an address with a profile's schemes and sites. */
-export function judgeAddress(address: unknown, partition: BrowserPartition, sites: SiteLists): AddressVerdict {
+export function judgeAddress(address: unknown, partition: BrowserPartition, sites: ParsedSites): AddressVerdict {
   const url = parseAddress(address);
   // Only a web address has a host that a URL parser has checked.
   const host = url !== undefined && url.protocol in DEFAULT_PORTS ? url.host : undefined;

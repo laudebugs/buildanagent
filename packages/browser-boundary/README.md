@@ -37,7 +37,7 @@ The `auth` profile opens `https` only, and `public` opens `http` as well. Neithe
 Two more calls have rules of their own:
 
 - **`openExternal`** opens an `https` page of a site on either list. It also opens the exact `https` address of an obstacle that the page shows now. Each new page, snapshot or reported address replaces the earlier one. If the call is refused, take a snapshot and try the address it names.
-- **`readSessionReadySignal`** answers only for sites on the `auth` list. When the shell returns more than cookie names, the call fails with `invalid_login_signal`.
+- **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. When the shell returns anything but a list of cookie names, the call fails with `invalid_login_signal`.
 
 ### The broker cleans each snapshot
 
@@ -66,9 +66,9 @@ When the shell or your `secrets` function fails, the original error is in `cause
 | --- | --- |
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
-| `snapshot_not_cleaned` | The secrets couldn't be removed |
-| `invalid_login_signal` | The shell returned more than cookie names |
-| `shell_failed` | The shell failed, or `navigate` got a broken answer |
+| `snapshot_not_cleaned` | Your secrets can't be read, or the shell's snapshot is broken |
+| `invalid_login_signal` | The shell returned anything but a list of cookie names |
+| `shell_failed` | The shell rejected a call, or its answer to `navigate` is broken |
 | `invalid_sites` | A list of sites is missing or misspelled |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
