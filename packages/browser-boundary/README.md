@@ -89,7 +89,7 @@ You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each
 
 1. Make a shell with nothing open.
 2. Serve the pages that a case asks for, without a request leaving the machine.
-3. Show what the pages received and what opened in the person's own browser. These three views may return promises.
+3. Show what the pages received and what opened in the person's own browser. The functions for that may return promises.
 4. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
 
 To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it takes longer than 10 seconds with its shell, so a method that never settles can't hold up the rest.
