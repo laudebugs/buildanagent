@@ -147,7 +147,7 @@ An `ask` may carry `recheck`, and the run calls it right before a call that a pe
 - A lease may approve and count a call at the first look while an app's own gate asks about it. That count stays, as it did before, because the lease approved the call by itself.
 - The harness takes every allow for a person's, also one that an app gave through a classifier.
 - A sandbox rerun that a person approved is decided as before. This todo didn't change it.
-- An allow's `confirm` that never answers still holds a run, even after an abort. That was so before, and it needs a fix of its own.
+- A gate, an allow's `confirm` or the `recheck` of `continueRun()` that never answers still holds a run, even after an abort. That was so before, and it needs a fix of its own.
 
 **Tests:** 13 cases in `gate-recheck.test.ts`; 17 more in `leases-and-approvals.test.ts`; 2 with the real check runner in `checks-session.test.ts`; and 2 with killed and concurrent processes in `file-lease-store.test.ts`. For each of the last two decisions, the cases for `blockingApprovals()`, a resumed turn and a resumed code call failed before the fix.
 
