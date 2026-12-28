@@ -11,9 +11,10 @@
 # pull_request_target runs this file as main holds it, never the pull request's version. The job checks out main,
 # fetches the pull request's commits only to read them with git, and runs none of their code. Pull request fields
 # reach the scripts through env vars, never through `${{ }}` in a `run:`. If the check fails, auto-merge is turned off.
-# GitHub blocks pull_request_target in public repositories. An Actions policy in this repository's settings allows it for
-# this file alone, so a new name or another event here needs a change there too (docs/plans/ci.md §3f).
-# Turning auto-merge off needs write access to the repository, so a separate job holds `contents: write` and runs only gh.
+# Turning it off needs write access to the repository, so a separate job holds `contents: write` and runs only gh.
+#
+# GitHub blocks pull_request_target in public repositories by default. An Actions policy in this repository's settings
+# allows it for this file alone, so a new name or another event here needs a change there too (docs/plans/ci.md §3f).
 name: auto-merge-guard
 
 on:
