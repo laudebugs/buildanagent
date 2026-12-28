@@ -619,17 +619,20 @@ describe("a pipe to a process that fails", () => {
 
 test("the portable permissions entry imports none of the runner's files", () => {
   const permissions = fileURLToPath(new URL("../../src/permissions", import.meta.url));
+  const runnerFiles = ["runner", "programs", "guard", "entry", "watcher"].map((name) => `check-${name}.ts`);
   const reached = new Set([join(permissions, "index.ts")]);
   // A set also visits what is added while it is being walked.
   for (const file of reached) {
-    for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from "(\.[^"]+)\.js"/g)) {
+    // An `import type` is gone from the built file, so it loads nothing.
+    const loading = readFileSync(file, "utf8").replaceAll(/^import type [^;]+;/gm, "");
+    for (const [, specifier] of loading.matchAll(/from "(\.[^"]+)\.js"/g)) {
       reached.add(join(dirname(file), `${specifier}.ts`));
     }
   }
   const names = [...reached].filter((file) => dirname(file) === permissions).map((file) => basename(file));
-  assert.ok(names.includes("pipeline.ts"));
+  assert.ok(names.includes("pipeline.ts") && names.includes("checks.ts"));
   assert.deepEqual(
-    names.filter((name) => name.startsWith("check-")),
+    names.filter((name) => runnerFiles.includes(name)),
     [],
   );
 });
