@@ -10,7 +10,7 @@
 | Branch | `todo/Z7b1-receipt-format-and-verifier` |
 | PR title | `feat(agent-safety): add signed receipts and an offline verifier` |
 | Size | M (200-400) |
-| PR | — |
+| PR | [#621](https://github.com/laudebugs/buildanagent/pull/621) |
 
 **Dependency note:** `Z7a` supplies the signature. Building receipts from a session is `Z7b2`: the format can be reviewed and tested alone, and both together would pass 400 changed lines.
 
@@ -139,6 +139,8 @@ A program can now sign what an agent did in one turn, and anyone with the public
 18. An effect can mark that the tool returned an error, as the log's `isError` does.
 19. `turnId` is the id of the run that began the turn, also when the turn stopped for an answer and went on in another run.
 20. A forked session starts a new series. The receipt doesn't say that the session was forked; the session log does.
+21. The approval step can hold a lease and the person's later answers for the same call.
+22. An earlier answer that allowed a command prefix names it in `commandPrefix`. The person may not have seen the command that ran.
 
 The docs name two limits: a series check can't count the receipts that a gap hides, and spaces and key order aren't covered.
 
@@ -169,7 +171,7 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 - The series check reads the list in any order. A receipt with an unknown key leaves no gap when the next one names its hash.
 - Five type names beyond the seven that the owner approved are exported, because the approved ones refer to them or they type the options: `ReceiptContent`, `ReceiptStepFields`, `SignReceiptOptions`, `VerifyReceiptOptions` and `VerifyReceiptSeriesOptions`.
 
-**Tests:** 40 cases in `receipt.test.ts` and four in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. A pinned receipt holds the layout of version 1. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
+**Tests:** 45 cases in `receipt.test.ts` and five in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. One case adds an unknown field or entry at every level of a receipt. It was written after a review found that an entry without a name could stand after the seventh step. A pinned receipt holds the layout of version 1. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
 
 ## Definition of done
 

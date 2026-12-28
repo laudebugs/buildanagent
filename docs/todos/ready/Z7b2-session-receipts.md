@@ -42,6 +42,9 @@ Give the owner a record of what the agent did outside, which stays readable when
 
 - Call ids are unique within a receipt, and this todo makes them so. A repeat becomes, for example, `call_0#2`, and a blank id gets one. A new id must not be another call's.
 - The approval step can say that an earlier answer covered the call: who gave it, when, the card shown, and whether it held for the run or the session.
+- An earlier answer that allowed a command prefix names it in `commandPrefix`, as the allowance in the log holds it.
+- The approval step can hold a lease and the person's later answers for the same call.
+- When a call has several permission decisions, the receipt holds the last one.
 - An empty list of messages, checks or answers is refused. Write `none`.
 - An effect says `isError: true` when the log's `isError` is true.
 - `turnId` is the id of the run that began the turn.
@@ -51,7 +54,7 @@ Give the owner a record of what the agent did outside, which stays readable when
 
 - A permission decision with `by: "sticky"` names an `approval_resolved` entry in its rule, `sticky:<entry id>`. That entry holds the scope in `sticky`, the time and `by`. The card is on the `approval_requested` entry with the same request id (`packages/harness/src/session/sticky.ts`).
 - The format takes a time only as `toISOString()` writes it. Convert the log's times to that form.
-- One call can have several permission decisions, for example `ask` and then `allow` after the approval, and the format holds one. Which one it holds is a question for the owner, below.
+- One call can have several permission decisions, for example `ask` and then `allow` after the approval, and the format holds one. It holds the last (owner, 2026-12-28).
 - Signing replaces broken characters, and two broken call ids can then become the same. Make the ids unique after that replacement.
 
 The log holds no reason for a rule's decision, so this todo passes it on or leaves the field `reason` out.
@@ -103,6 +106,9 @@ The rows assume the recommended answers below and in `Z7b1`. Change them if the 
 | Two calls with the id `call_0`, and a third whose real id is `call_0#2` | Three different ids, and the third keeps its own |
 | A call with a blank id | It gets an id that no other call has |
 | A call that an earlier answer covered, for the run or the session | The approval step says who answered, when, and with which card |
+| A command that an allowed prefix covered | The approval step also holds `commandPrefix`, with the words from the allowance |
+| A purchase under a lease, and then the shop asks for a login | The approval step holds `leaseId` and the handoff in `answers` |
+| A call that a rule asked about and a person then approved | The policy step holds the last decision |
 | A log time in another form, such as one with an offset | The receipt holds it as `toISOString()` writes it |
 | A tool that returned an error | The effect says `isError: true` |
 | A known secret in a tool's result | Blanked out, and the receipt verifies |
@@ -142,7 +148,6 @@ pnpm test
 The owner decides each question below.
 
 - **Before the start: what if the app's store fails?** The action has already happened. A: the turn still succeeds, and the app hears of the error and receives the finished receipt, so it can store it later. B: the turn fails, which would hide a purchase that was made. Recommendation: A.
-- **Before the start: which permission decision does a receipt hold when a call has several?** For example, a rule says `ask`, the person approves, and the second decision says `allow`. A: the last, which the call ran or was refused under. B: the first, which shows why the person was asked. Recommendation: A, because the receipt holds the checks of the last decision too.
 
 **Proposed defaults, which the owner has not decided:**
 

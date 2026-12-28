@@ -20,14 +20,14 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 ## `invalid_input`
 
-**What happened.** The package could not hash a tool input, or a tool's context failed its schema.
+**What happened.** The package could not hash a tool input or write a receipt's value as JSON, or a tool's context failed its schema.
 
 **Why.** Two things throw this code:
 
-- The input has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance.
+- The input, or a value you pass to `signReceipt()`, has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance.
 - A tool's context fails its `contextSchema` in the AI SDK adapter.
 
-**Fix.** For a hashing failure, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
+**Fix.** For a value without a JSON form, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
 
 ## `invalid_key_ring`
 
