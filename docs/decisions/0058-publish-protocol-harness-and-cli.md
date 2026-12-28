@@ -3,6 +3,7 @@
 - **Status:** Accepted (owner, 2026-11-22; relayed by the manager session)
 - **Date:** 2026-11-22
 - **Amends:** [ADR 0047](0047-first-release-and-trusted-publishing.md), which covered only the gateway and SDK
+- **Amended by:** [ADR 0066](0066-publish-browser-boundary-as-seventh-package.md), which adds a seventh package
 - **Plan:** [publish-and-docs.md, PB4](../plans/publish-and-docs.md#pb4-publish-the-protocol-harness-and-cli-packages-after-the-gateway-and-sdk-accepted)
 
 ## Context

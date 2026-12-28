@@ -56,7 +56,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 - [ ] Check the version's age and licence again under the repository's rules for dependencies.
 - [ ] Write the store against a fake of the library, and run `Z4b3`'s store tests on it.
 - [ ] Try it once by hand on macOS with a made-up password, and delete that entry.
-- [ ] Add tests, TSDoc and the README.
+- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 

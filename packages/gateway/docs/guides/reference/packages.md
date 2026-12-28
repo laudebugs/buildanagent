@@ -38,9 +38,15 @@ Each entry in this list names the packages that package imports. The gateway imp
 
 The figure draws an arrow only where no chain of arrows already leads. The arrow from the CLI to the harness also stands for the CLI's imports of the protocol, the SDK and the gateway.
 
-## Every export has a reference page
+## The browser boundary is not on npm yet
 
-The docs generate a page for each export from its TSDoc, so every page matches the code it describes. Browse a package's API reference to see its entry points and exports:
+`@buildanagent/browser-boundary` will be the seventh package. It holds the contract between an agent and a browser window, with a fake shell and a conformance suite for tests. It imports none of the other six.
+
+Don't install it: npm has no release of it. No real shell exists so far, so the contract will change until one does. Its [README](https://github.com/laudebugs/buildanagent/blob/main/packages/browser-boundary/README.md) describes it.
+
+## Every published export has a reference page
+
+For the six published packages, the docs generate a page for each export from its TSDoc, so every page matches the code it describes. Browse a package's API reference to see its entry points and exports:
 
 - [Gateway API](https://docs.buildanagent.fyi/reference/gateway.md) (`@buildanagent/gateway`)
 - [SDK API](https://docs.buildanagent.fyi/reference/sdk.md) (`@buildanagent/sdk`)
