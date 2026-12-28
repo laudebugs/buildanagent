@@ -1,0 +1,18 @@
+/** The contract that every browser shell implements. */
+export {
+  type ApprovedUpload,
+  type BlindTextFill,
+  type BrowserPartition,
+  type BrowserShellAdapter,
+  type DrawerState,
+  type NavigateResult,
+  type NavigateTarget,
+  OBSTACLE_KINDS,
+  type Obstacle,
+  type ObstacleKind,
+  type PageSnapshot,
+  type SessionReadySignal,
+  type SnapshotNode,
+  type SnapshotOptions,
+  type VerifiedOrigin,
+} from "./adapter.js";
