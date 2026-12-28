@@ -1,5 +1,7 @@
 /** `SecretStore`, where the broker finds a password and the site it belongs to, and how the broker reads its answers. */
 
+import { isHttpsOrigin } from "./sites.js";
+
 /** A password with the one site that may get it. */
 export interface StoredPassword {
   /**
@@ -25,13 +27,6 @@ export interface SecretStore {
     handle: string,
     options?: { readonly signal?: AbortSignal },
   ) => Promise<StoredPassword | undefined>;
-}
-
-/** Whether a text is an `https` origin, written exactly as `URL.origin` writes it. A URL may hold `*`, a site may not. */
-export function isHttpsOrigin(site: unknown): site is string {
-  if (typeof site !== "string" || !URL.canParse(site)) return false;
-  const { protocol, origin } = new URL(site);
-  return protocol === "https:" && origin === site && !origin.includes("*");
 }
 
 /** The answer of `siteOf()`. A `TypeError` never repeats the answer. */

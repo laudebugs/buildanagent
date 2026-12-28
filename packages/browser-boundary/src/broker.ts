@@ -289,7 +289,7 @@ class ListedSitesBroker implements BrowserBroker {
   readonly #secretsTimeoutMs: number;
   readonly #passwords: SecretStore | undefined;
   readonly #passwordsTimeoutMs: number;
-  /** Every password that the store has returned, also when it was not typed. A page can show one at any time later. */
+  /** Every password that the store returned in time, also when it was not typed. A page can show one at any time later. */
   readonly #knownPasswords = new Set<string>();
   readonly #profiles = { public: newProfile(), auth: newProfile() };
   readonly #stopListening: () => void;
@@ -396,11 +396,11 @@ class ListedSitesBroker implements BrowserBroker {
         }
         await this.#afterEarlierFills(stop, async () => {
           const site = await this.#siteOfPassword(handle, stop);
-          await this.#sitesAroundForm(targetRef, site, stop);
-          const password = await this.#readPassword(handle, site, stop);
+          await this.#requireFormOf(targetRef, site, stop);
+          const password = await this.#readAndRememberPassword(handle, site, stop);
           // The store can take long, so the page can be another one by now. Nothing may wait from here until the shell
           // types.
-          const sitesAround = await this.#sitesAroundForm(targetRef, site, stop);
+          const sitesAround = await this.#requireFormOf(targetRef, site, stop);
           isTyping = true;
           const fill = { partition, targetRef, site, sitesAround, text: password, signal: stop };
           await this.#callShell(stop, () => this.#shell.blindInsertText(fill));
@@ -515,9 +515,9 @@ class ListedSitesBroker implements BrowserBroker {
    */
   async #afterEarlierFills(stop: AbortSignal, fill: () => Promise<void>): Promise<void> {
     const earlierFills = this.#earlierFills;
-    const isOver = Promise.withResolvers<void>();
-    const end = () => isOver.resolve();
-    this.#earlierFills = earlierFills.then(() => isOver.promise);
+    const ended = Promise.withResolvers<void>();
+    const end = () => ended.resolve();
+    this.#earlierFills = earlierFills.then(() => ended.promise);
     stop.addEventListener("abort", end, { once: true });
     try {
       await earlierFills;
@@ -553,7 +553,7 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /** The password behind a handle, if it still belongs to `site`. The broker removes it from every later answer. */
-  async #readPassword(handle: string, site: string, stop: AbortSignal): Promise<string> {
+  async #readAndRememberPassword(handle: string, site: string, stop: AbortSignal): Promise<string> {
     const ask = (store: SecretStore, signal: AbortSignal) => store.readPassword(handle, { signal });
     const stored = await this.#askStore(handle, stop, ask, readStoredPassword);
     this.#knownPasswords.add(stored.password);
@@ -562,10 +562,10 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Looks at the page, and gives the sites around the form that holds a password field: the page's own and those of the
-   * frames, outermost first. It throws unless the form belongs to `site` and the `auth` list names every site around it.
+   * Looks at the page, and throws unless the password field is there, its form belongs to `site`, and the `auth` list
+   * names every site around the form. Returns those sites, outermost first: the page's own and those of the frames.
    */
-  async #sitesAroundForm(targetRef: string, site: string, stop: AbortSignal): Promise<readonly string[]> {
+  async #requireFormOf(targetRef: string, site: string, stop: AbortSignal): Promise<readonly string[]> {
     this.#requireReadable(this.#profiles.auth.showing?.blocked, "auth", undefined);
     const { snapshot, blocked } = await this.#look({ partition: "auth" }, stop);
     this.#requireReadable(blocked, "auth", undefined);

@@ -8,12 +8,11 @@
  * `auth_partition_required`: a password was meant for the `public` profile. `password_field_not_found`: the page has no
  * password field with this `ref` now. `secret_not_found`: no password is stored under this handle, or the app gave the
  * broker no store. `secret_host_mismatch`: the form belongs to another site than the password. `secret_store_failed`:
- * the password store failed, took too long, or gave an answer that can't be used.
- * `invalid_login_signal`: the shell's answer about a sign-in is anything but a list of cookie names. `shell_failed`:
- * the shell rejected a call, or its answer to `navigate()` breaks the contract. `invalid_sites`: the lists of sites
- * given to `createBrowserBroker()` can't be read. `invalid_timeout`: `secretsTimeoutMs` or `passwordsTimeoutMs` is out
- * of its range.
- * `broker_closed`: the broker was closed, before the call or while it ran.
+ * the password store failed, took too long, or gave an answer that can't be used. `invalid_login_signal`: the shell's
+ * answer about a sign-in is anything but a list of cookie names. `shell_failed`: the shell rejected a call, or its
+ * answer to `navigate()` breaks the contract. `invalid_sites`: the lists of sites given to `createBrowserBroker()`
+ * can't be read. `invalid_timeout`: `secretsTimeoutMs` or `passwordsTimeoutMs` is out of its range. `broker_closed`:
+ * the broker was closed, before the call or while it ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"
@@ -35,10 +34,10 @@ export type BrowserBoundaryErrorCode =
 const BROWSER_BOUNDARY_ERROR = Symbol.for("buildanagent.browser-boundary.BrowserBoundaryError");
 
 /**
- * Thrown when the broker refuses something, and when the shell, the app's `secrets` function or its password store fails. The model may
- * read `message`, which holds no full address and no text from a page. It can name a blocked host, though, and a page
- * chooses its own host's name. The known secrets are removed from such a name, and the message says who chose it.
- * `cause` is for the app alone, because it can hold text from a page or a secret.
+ * Thrown when the broker refuses something, and when the shell, the app's `secrets` function or its password store
+ * fails. The model may read `message`, which holds no full address and no text from a page. It can name a blocked host,
+ * though, and a page chooses its own host's name. The known secrets are removed from such a name, and the message says
+ * who chose it. `cause` is for the app alone, because it can hold text from a page or a secret.
  */
 export class BrowserBoundaryError extends Error {
   override readonly name: string = "BrowserBoundaryError";

@@ -55,8 +55,8 @@ function cleanedTexts(snapshot: PageSnapshot, secrets: readonly string[]): Reado
 
 /**
  * A copy of a snapshot with every known secret replaced by `[REDACTED]`, in the address, in every text of every element
- * and in the obstacle's address. The sites of the frames around an element count as its texts. The value of a password field is left out whole, known or not. A `ref` that held a
- * secret names no element afterwards.
+ * and in the obstacle's address. The sites of the frames around an element count as its texts. The value of a password
+ * field is left out whole, known or not. A `ref` that held a secret names no element afterwards.
  */
 export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[]): PageSnapshot {
   const cleaned = cleanedTexts(snapshot, secrets);

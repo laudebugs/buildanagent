@@ -1,5 +1,6 @@
 /** A password store in memory, for tests. */
-import { isHttpsOrigin, type SecretStore, type StoredPassword } from "../secret-store.js";
+import type { SecretStore, StoredPassword } from "../secret-store.js";
+import { isHttpsOrigin } from "../sites.js";
 
 /**
  * Makes a `SecretStore` that holds `entries` by their handles, such as

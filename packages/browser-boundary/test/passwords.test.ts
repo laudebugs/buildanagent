@@ -267,6 +267,7 @@ describe("the page changes while the store is asked for the password", () => {
     ["to another site on the list", signInOf(MALL), "password_field_not_found"],
     ["to a page off the list", signInOf(COPYCAT), "egress_host_blocked"],
   ])("%s, and nothing is typed", async (_where, next, code) => {
+    let reachedShell = false;
     const { broker, shell, refOf } = await setUp({
       changeStore: (memory) => ({
         readPassword: async (handle) => {
@@ -282,7 +283,6 @@ describe("the page changes while the store is asked for the password", () => {
         },
       }),
     });
-    let reachedShell = false;
     const targetRef = await refOf("Password");
     await rejects(broker.fillPassword({ partition: "auth", targetRef, handle: "shop" }), code);
     // The broker's second look refuses this. The shell's own check is the last line, and not the only one.

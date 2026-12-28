@@ -17,7 +17,7 @@ import type {
   SnapshotOptions,
   VerifiedOrigin,
 } from "../adapter.js";
-import { isHttpsOrigin } from "../secret-store.js";
+import { isHttpsOrigin } from "../sites.js";
 
 /**
  * One page, by its address, as a test scripts it. `fakeShell()` serves it as written. If you write `servePage()` for a
