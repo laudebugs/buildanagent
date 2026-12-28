@@ -159,7 +159,7 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 
 - The names: `SecretStore` with `siteOf()` and `readPassword()`, `StoredPassword`, `PasswordFill`, `fillPassword()`, `passwords`, `passwordsTimeoutMs`, `handle`, `frames`, `sitesAround`, `memorySecretStore()`, and `isSandboxed` and `movesDuringFillTo` in `FakeFrame`.
 - The codes `password_field_not_found`, `secret_not_found` and `secret_store_failed`. The todo named `secret_host_mismatch` and `auth_partition_required`.
-- The limit of 60 seconds starts with the first question to the store. The wait for an earlier fill doesn't count, and neither does the typing.
+- The limit of 60 seconds starts with the first question to the store. The wait for an earlier fill doesn't count, and neither do the looks at the page or the typing.
 - The form's own site doesn't have to be on the `auth` list when the form is in a frame. The owner's rule names the page and the frames around the form.
 - The option for the shell's limit is `typingTimeoutMs`, and the error is `shell_failed`. The shell's signal aborts then. If the shell types later all the same, it still compares every site.
 - A host with a dot at the end is another site. The contract already compared origins exactly.
@@ -185,7 +185,7 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - The suite can't see a page that moves the focus after the check, a frame at `about:blank` or inside a sandboxed one, or a broken certificate.
 - No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 
-**Tests:** 89 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 128 cases now, and nine run behind the broker.
+**Tests:** 90 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 128 cases now, and nine run behind the broker.
 
 The whole repo's tests have not run together on this branch.
 

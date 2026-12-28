@@ -21,7 +21,7 @@ import type {
 } from "./adapter.js";
 import { BrowserBoundaryError, isBrowserBoundaryError } from "./errors.js";
 import { cleanedError, readSecrets, redactNavigateResult, redactSnapshot } from "./redactor.js";
-import { readSite, readStoredPassword, type SecretStore, type StoredPassword } from "./secret-store.js";
+import { readSite, readStoredPassword, type SecretStore } from "./secret-store.js";
 import { readLoginSignal, readNavigateResult, readSnapshot } from "./shell-answers.js";
 import {
   type BlockedAddress,
@@ -59,8 +59,8 @@ export interface BrowserBrokerOptions {
   /**
    * How long one fill may wait for the password store, both answers together, as a whole number of milliseconds from 1
    * to 2147483647. The default is 60000, so that a person has time for a fingerprint. The time starts with the first
-   * question, so a wait for an earlier fill doesn't count. Afterwards no password is typed, and an answer that still
-   * comes counts for nothing.
+   * question, so a wait for an earlier fill doesn't count, and neither does a look at the page. Afterwards no password
+   * is typed, and an answer that still comes counts for nothing.
    */
   readonly passwordsTimeoutMs?: number;
   /**
@@ -273,20 +273,36 @@ async function answerUntilAborted<T>(ask: (signal: AbortSignal) => T | Promise<T
   }
 }
 
-/** Runs `work` with a signal that aborts once `limitMs` have passed or `stop` has aborted, whichever comes first. */
-async function withTimeLimit<T>(
-  limitMs: number,
-  stop: AbortSignal,
-  work: (signal: AbortSignal) => Promise<T>,
-): Promise<T> {
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(new Error(`no answer within ${limitMs} ms`)), limitMs);
-  try {
-    return await work(AbortSignal.any([stop, limit.signal]));
-  } finally {
-    clearTimeout(timer);
+type Work<T> = (signal: AbortSignal) => Promise<T>;
+
+/** One time limit for several pieces of work, one after the other. The time between them doesn't count. */
+class SharedTimeLimit {
+  readonly #limitMs: number;
+  #leftMs: number;
+
+  constructor(limitMs: number) {
+    this.#limitMs = limitMs;
+    this.#leftMs = limitMs;
+  }
+
+  /** Runs `work` with a signal that aborts once no time is left or `stop` has aborted, whichever comes first. */
+  async run<T>(stop: AbortSignal, work: Work<T>): Promise<T> {
+    const limit = new AbortController();
+    const giveUp = () => limit.abort(new Error(`no answer within ${this.#limitMs} ms`));
+    const startedAt = performance.now();
+    const timer = setTimeout(giveUp, this.#leftMs);
+    try {
+      return await work(AbortSignal.any([stop, limit.signal]));
+    } finally {
+      clearTimeout(timer);
+      this.#leftMs -= performance.now() - startedAt;
+    }
   }
 }
+
+/** Runs one piece of work with a signal that aborts once `limitMs` have passed or `stop` has aborted. */
+const withTimeLimit = <T>(limitMs: number, stop: AbortSignal, work: Work<T>): Promise<T> =>
+  new SharedTimeLimit(limitMs).run(stop, work);
 
 const CLOSED = "This browser is closed to the agent.";
 const CLOSED_WHILE_TYPING = `${CLOSED} Nobody knows whether the password reached the page.`;
@@ -419,11 +435,12 @@ class ListedSitesBroker implements BrowserBroker {
           throw new BrowserBoundaryError("auth_partition_required", message);
         }
         await this.#afterEarlierFills(stop, async () => {
-          const { site, password } = await withTimeLimit(this.#passwordsTimeoutMs, stop, async (storeSignal) => {
-            const expectedSite = await this.#siteOfPassword(handle, storeSignal);
-            await this.#requireFormOf(targetRef, expectedSite, stop);
-            return this.#readAndRememberPassword(handle, expectedSite, storeSignal);
-          });
+          const storeLimit = new SharedTimeLimit(this.#passwordsTimeoutMs);
+          const site = await storeLimit.run(stop, (storeSignal) => this.#siteOfPassword(handle, storeSignal));
+          await this.#requireFormOf(targetRef, site, stop);
+          const password = await storeLimit.run(stop, (storeSignal) =>
+            this.#readAndRememberPassword(handle, site, storeSignal),
+          );
           // The store can take long, so the page can be another one by now. Nothing may wait from here until the shell
           // types.
           const sitesAround = await this.#requireFormOf(targetRef, site, stop);
@@ -602,12 +619,12 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /** The password behind a handle, if it still belongs to `site`. The broker removes it from every later answer. */
-  async #readAndRememberPassword(handle: string, site: string, storeSignal: AbortSignal): Promise<StoredPassword> {
+  async #readAndRememberPassword(handle: string, site: string, storeSignal: AbortSignal): Promise<string> {
     const ask = (store: SecretStore, signal: AbortSignal) => store.readPassword(handle, { signal });
     const stored = await this.#askStore(handle, storeSignal, ask, readStoredPassword);
     this.#knownPasswords.add(stored.password);
     if (stored.site !== site) throw otherSite();
-    return stored;
+    return stored.password;
   }
 
   /**

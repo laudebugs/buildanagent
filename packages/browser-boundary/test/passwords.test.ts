@@ -430,6 +430,25 @@ describe("passwordsTimeoutMs", () => {
     assert.equal(shell.typed.length, 2);
   });
 
+  test("counts only the two answers, and not the look at the page between them", async () => {
+    let looks = 0;
+    const { fill, shell } = await setUp({
+      changeStore: slowStore(20_000),
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (request) => {
+          looks += 1;
+          if (looks === 1) await new Promise((resolve) => setTimeout(resolve, 30_000));
+          return fake.snapshotAccessibility(request);
+        },
+      }),
+    });
+    vi.useFakeTimers();
+    const filled = fill();
+    await vi.advanceTimersByTimeAsync(70_000);
+    await filled;
+    assert.equal(shell.typed.length, 1);
+  });
+
   test("ends before the shell types, which has a limit of its own", async () => {
     const { fill, shell } = await setUp({
       options: { passwordsTimeoutMs: 10_000 },

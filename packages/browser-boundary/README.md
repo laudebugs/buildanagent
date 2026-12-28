@@ -94,7 +94,7 @@ You write the store. Its `siteOf` returns the site of a password, and its `readP
 - **A handle is only a name.** It can be any text that the model wrote, so never make it part of a path or a command.
 - **No error holds a password.** The broker cleans an error only of passwords that it has already read.
 
-Run `secretStoreConformanceCases()` on your store in its tests. For tests of your app, `memorySecretStore()` holds made-up passwords in memory.
+Run `secretStoreConformanceCases()` on your store in its tests. The cases can't see whether `siteOf` asks the person or reads the password, or what an error holds when the store itself fails, so check both yourself. For tests of your app, `memorySecretStore()` holds made-up passwords in memory.
 
 Each password belongs to one exact site, written as `https://shop.example` or `https://shop.example:8443`. Host and port must match in full, and there is no wildcard. If a shop signs in on a second host, store a second entry. A path, a slash at the end or `:443` makes the entry unusable, and the fill fails with `secret_store_failed`.
 
@@ -109,7 +109,7 @@ A form can sit in a frame from another site. Then these rules apply:
 
 Five more things to know:
 
-- **The store may take 60 seconds for each fill.** The limit covers both of its answers together, and gives a person time for a fingerprint. A wait for an earlier fill doesn't count. Change the limit with `passwordsTimeoutMs`. After that, nothing is typed, even if the answer still comes. The `signal` that your store gets aborts then.
+- **The store may take 60 seconds for each fill.** The limit covers both of its answers together, and gives a person time for a fingerprint. A wait for an earlier fill or a look at the page doesn't count. Change the limit with `passwordsTimeoutMs`. After that, nothing is typed, even if the answer still comes. The `signal` that your store gets aborts then.
 - **The shell may take 30 seconds to type.** Change that with `typingTimeoutMs`. After that, the fill fails with `shell_failed`, and nobody knows whether the password reached the page. A slow shell can still type it later. It then compares the sites at that moment, so the password can only land in a form of its own site.
 - **Fills run one after the other.** If you stop one, or its limit has passed, the next gets its turn at once.
 - **A password stays hidden after it was read.** The broker removes it from every later snapshot, address, cookie name and error, also when `secrets` doesn't name it. A new broker doesn't know it, so name your passwords in `secrets` too when they may show up after a restart.
@@ -130,7 +130,7 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's error is a cleaned copy with only the name and the message: for a step whose address held a known secret, and for every call once the broker has read a password.
+When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy with only the name and the message: for a step whose address held a known secret, and after every failure once the broker has read a password.
 
 | Code | What happened |
 | --- | --- |
@@ -196,7 +196,7 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 
 An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
 
-A whole page can lack a site too, when its server sends it with `Content-Security-Policy: sandbox`. Sites often do that with files from their users. Set `isWithoutSite` in the snapshot of such a page, and of one whose site you can't tell.
+A whole page can lack a site too, when its server sends it with `Content-Security-Policy: sandbox` without `allow-same-origin`. Sites often do that with files from their users. Set `isWithoutSite` in the snapshot of such a page, and of one whose site you can't tell.
 
 ### A password goes only to the site it belongs to
 

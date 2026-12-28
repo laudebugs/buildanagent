@@ -36,8 +36,8 @@ export interface FakePage {
    */
   readonly fileFields?: readonly string[];
   /**
-   * True for a page that its server has sandboxed, as `Content-Security-Policy: sandbox` does it. A browser gives it no
-   * site, whatever its address says.
+   * True for a page that its server sends with `Content-Security-Policy: sandbox` without `allow-same-origin`. A
+   * browser gives it no site, whatever its address says.
    */
   readonly isSandboxed?: boolean;
   /** The frames on the page, in order. The fake lists their elements after the page's own. */
