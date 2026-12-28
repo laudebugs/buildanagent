@@ -43,12 +43,12 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 Later that day, the owner also decided:
 
 1. The code that removes secrets has its own entry, `@buildanagent/agent-safety/secrets`.
-2. Apps create the broker with `createBrowserBroker()`, with one list of sites per profile. A misspelled site is an error at startup. The broker asks the app for its secrets before every snapshot.
+2. Apps create the broker with `createBrowserBroker()`, with one list of sites per profile. A malformed site is an error at startup. The broker asks the app for its secrets before every snapshot.
 3. Error codes are lower case, such as `egress_host_blocked`.
 4. After a page off the list, the agent may go on as soon as the profile shows a listed site again. Nothing of the other page reaches it.
 5. The agent may read the text of a page that answered 403. `navigate()` still fails, doesn't retry and calls no person.
 6. `http` opens only in `public`, and `auth` opens `https` only. `file:`, `data:` and similar addresses never open.
-7. `openExternal()` opens an `https` page of a listed site. It also opens an obstacle's exact address, only while the page that reported it is showing.
+7. `openExternal()` opens a page of a listed site. It also opens an obstacle's exact address, only while the page that reported it is showing.
 8. The login signal may be read only for sites on the `auth` list.
 9. When the shell fails, the agent reads a fixed sentence, and the app gets the original error in `cause`.
 10. The conformance suite gains cases that run behind the broker.
@@ -62,6 +62,12 @@ After the first review, the owner also decided:
 15. The missing spellings of a secret in a URL are added in agent-safety, so the session log gets them too.
 16. The error for a blocked page names the host, cleaned of known secrets, and says that the page chose the name.
 17. Ready-made browser tools for the agent get a todo of their own, `Z4b6`.
+
+After the last review, the owner also decided, against two of the builder's choices:
+
+18. When the app can't give the known secrets, `navigate()` still opens the page. The agent learns only that it opened, without the address, and can't read the page.
+19. Each step that a page asks for, such as a sign-in elsewhere, gets a short number. The agent names the step by that number to have its address opened in the person's own browser. Once the page has moved on, an old number opens nothing. A secret in the address stays hidden from the agent.
+20. `openExternal()` opens listed sites over `https` only, except listed addresses on the person's own computer, such as `http://localhost:3000`.
 
 ## Scope
 
@@ -89,9 +95,10 @@ After the first review, the owner also decided:
 | `packages/agent-safety/src/secrets.ts`, `test/`, `package.json`, `README.md` | The code that removes secrets from text, with its tests |
 | `packages/harness/src/credentials/scrub.ts` | `scrubSecrets()` stays, built on agent-safety |
 | `packages/harness/src/tools/builtins/fetch.ts`, `src/sandbox/cloudflare/handler.ts`, `redact-stream.ts`, `src/sandbox/vercel/handle.ts`, `index.ts` | Imports from agent-safety |
+| `packages/agent-safety/src/web-scope.ts`, `model-url.ts` | The rule for the person's own computer, shared |
 | `packages/browser-boundary/package.json` | The dependency on agent-safety |
-| `docs/decisions/0066-publish-browser-boundary-as-seventh-package.md` | It says that the package depends on no other one |
-| `.changeset/` | One changeset for agent-safety, and one for it and the harness |
+| `docs/decisions/0066-publish-browser-boundary-as-seventh-package.md` | Amended: the package now depends on agent-safety |
+| `.changeset/` | Two changesets for agent-safety, and one for it and the harness |
 | `packages/browser-boundary/src/testing/conformance.ts` | Cases for a shell behind the broker |
 | `packages/browser-boundary/test/broker.test.ts`, `redactor.test.ts` | (new) Tests |
 
@@ -163,13 +170,15 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 
 - The six names in `./secrets`: `REDACTED`, `scrubString`, `scrubCutString`, `secretForms`, `headerSecretParts` and `scrubValue`. The harness used the first five internally, and `scrubValue` cleans a whole plain value.
 - `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal` and `close`. After `close()`, every call fails.
-- `secrets` may return a promise. An empty text in its list is ignored. `navigate()` asks for the secrets before it opens a page, and opens nothing when they can't be read. The code is `snapshot_not_cleaned` there too.
+- `secrets` may return a promise. An empty text in its list is ignored. `navigate()` asks for them after the page has opened.
+- A `secrets` function that takes longer than 5 seconds counts as failed, for a snapshot too. The harness's checks have the same limit.
+- Without the secrets, `navigate()` returns a `WithheldPage`, whose only field is `isWithheld: true`. A plain 403 and a redirect off the list still fail, and then the error names no host. An obstacle's address from such a page doesn't open until a snapshot names it.
+- `isLoopbackHost()` in agent-safety tells which hosts are the person's own computer. The rule was already there for model URLs, and is public now.
 - The class `BrowserBoundaryError`, its guard `isBrowserBoundaryError()`, and the codes `page_refused`, `snapshot_not_cleaned`, `invalid_login_signal`, `shell_failed`, `invalid_sites` and `broker_closed`.
 - For `openExternal()`, a site on either list counts as listed.
 - Our own messages never hold a full address.
 - An address with a scheme that may not open, or a profile that doesn't exist, gives `egress_host_blocked` too.
 - After an aborted `signal`, a call rejects with the signal's own reason and no `BrowserBoundaryError`.
-- A cleaned obstacle's address no longer matches the real one, so the agent can't open an address that held a secret.
 - The error for an address the agent asked for names its host as the agent wrote it. Only the error for a page on screen cleans the name, also of a secret in lower case, because a URL writes hosts so.
 - The error for a 403 names no host.
 - A report that can't be read counts as a page off the list. When it doesn't say which profile changed, both are hidden.
@@ -190,9 +199,10 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - `setDrawerState()` returns no status, so a 403 in the drawer goes unnoticed. A redirect there off the list shows only with the next snapshot.
 - The broker checks the address of the whole page. A snapshot can hold text from a frame of another site.
 - A secret that nobody named, or that a page splits over two elements, stays in the snapshot. So does one in another case or Unicode form, in some JSON escapes, or without the line break at its end.
+- Decision 19 isn't built yet, so the agent can't open an obstacle's address that held a secret.
 - When a shell reports an address late, the broker can't know of a move until then.
 
-**Tests:** The broker and the scrubber have over 150 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
+**Tests:** The broker and the scrubber have over 170 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
 
 The whole repo's tests have not run together on this branch. The suites of agent-safety and the browser package pass, and so do the related ones of the docs, the SDK and the gateway. In the harness's credential, tool, sandbox and Cloudflare tests, two fail on macOS: one compares a temporary folder's path, and the other finds a variable that macOS adds.
 

@@ -67,7 +67,7 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 
 | Input | Expected |
 | --- | --- |
-| The file's fingerprint differs from the card's | `ARTIFACT_SHA256_MISMATCH`, and the shell is never called |
+| The file's fingerprint differs from the card's | `artifact_sha256_mismatch`, and the shell is never called |
 | The agent passes a fingerprint of its own | Ignored; only the card counts |
 | The call ran without an approved card, under a lease or an allow rule | `unapproved_upload_artifact` |
 | A sticky allowance covers a second upload with the same card | As the owner chooses below |

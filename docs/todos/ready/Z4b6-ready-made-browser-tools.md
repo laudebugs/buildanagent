@@ -27,6 +27,8 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 **What the owner decided on 2026-12-28:**
 
 - The agent gets ready-made browser tools, as a todo of their own, after `Z4b3` and `Z4b4`.
+- Each step that a page asks for, such as a sign-in elsewhere, has a short number from the broker. The agent names that number to have the address opened in the person's own browser, and never repeats the address.
+- When the app can't give the secrets, a page still opens. The agent learns only that it opened, and can't read it.
 
 ## Scope
 
@@ -66,6 +68,9 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 | A page whose text gives the model orders | The text arrives marked as untrusted |
 | A page with more elements than the limit | The model reads that the page was cut |
 | An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b3` |
+| A page that asks for a sign-in elsewhere | The model reads the step and its number, and opens the step by that number |
+| The model names a number from an earlier page | Nothing opens, and the model reads that it must look at the page again |
+| The app can't give its secrets | The model reads that the page opened and can't be shown |
 | The run is stopped during a call | The `signal` reaches the broker |
 
 ## Acceptance criteria
@@ -105,7 +110,7 @@ The owner decides each question below.
 - **Before the start: may the model choose the profile?** A: yes, with every call, and the lists of sites limit it. B: no, the app fixes one profile for each set of tools. Recommendation: B, because the model then can't reach the signed-in profile by itself.
 - **Before the start: how much of a page does the model read at once?** A page can hold thousands of elements, and each one costs tokens. A: a fixed limit that the app can change. B: no limit unless the app sets one. Recommendation: A. The owner also decides the number.
 - **Before the start: which risk does each tool declare?** Opening and looking change nothing on most sites, but an address alone can place an order on a careless one. The answer decides which calls ask for an approval by default.
-- **Before the start: may the agent open an address in the person's own browser by itself?** A: only after an approval. B: yes, within the broker's rules. Recommendation: A, because a window that opens by itself startles people.
+- **Before the start: may the agent open a step, or a listed address, in the person's own browser by itself?** A: only after an approval. B: yes, within the broker's rules. Recommendation: A, because a window that opens by itself startles people.
 
 Names that neither a question nor a source above covers are proposals.
 
