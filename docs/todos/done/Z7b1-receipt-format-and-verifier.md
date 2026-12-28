@@ -137,6 +137,8 @@ A program can now sign what an agent did in one turn, and anyone with the public
 16. The approval step can say that an earlier answer covered the call, with who gave it, when, the card shown, and whether it held for the run or the session.
 17. Empty lists of messages, checks and answers are refused, and so is an empty message. The error says to write `{ status: "none" }`.
 18. An effect can mark that the tool returned an error, as the log's `isError` does.
+19. `turnId` is the id of the run that began the turn, also when the turn stopped for an answer and went on in another run.
+20. A forked session starts a new series. The receipt doesn't say that the session was forked; the session log does.
 
 The docs name two limits: a series check can't count the receipts that a gap hides, and spaces and key order aren't covered.
 
@@ -149,7 +151,6 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 
 **Choices by the builder, which the owner was not asked about:**
 
-- `turnId` is the id of the run that began the turn. A forked session starts a new series. An earlier version of this record credited both to the owner, who was not asked about them directly.
 - An earlier answer is an answer of the kind `earlier_approval`, with `heldFor`. So a call can also hold what the person answered later, such as a handoff.
 - `isError` is `true` or left out, so there is one way to say that no error came back. An empty `result` stays allowed, because a tool can return nothing.
 - A receipt has a JSON writer of its own, `receipt-json.ts`, which writes the same text as `canonicalJson()` without calling itself. The shared writer stays as it was for leases and approvals. A check that runs out of stack or memory throws a `RangeError`, because that says nothing about the receipt.

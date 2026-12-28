@@ -44,12 +44,14 @@ Give the owner a record of what the agent did outside, which stays readable when
 - The approval step can say that an earlier answer covered the call: who gave it, when, the card shown, and whether it held for the run or the session.
 - An empty list of messages, checks or answers is refused. Write `none`.
 - An effect says `isError: true` when the log's `isError` is true.
+- `turnId` is the id of the run that began the turn.
+- A forked session starts a new series. The receipt doesn't say that the session was forked; the session log does.
 
 **Where the log and the format differ:**
 
 - A permission decision with `by: "sticky"` names an `approval_resolved` entry in its rule, `sticky:<entry id>`. That entry holds the scope in `sticky`, the time and `by`. The card is on the `approval_requested` entry with the same request id (`packages/harness/src/session/sticky.ts`).
 - The format takes a time only as `toISOString()` writes it. Convert the log's times to that form.
-- One call can have several permission decisions, for example `ask` and then `allow` after the approval, and the format holds one. Pick the last, whose checks the receipt holds too.
+- One call can have several permission decisions, for example `ask` and then `allow` after the approval, and the format holds one. Which one it holds is a question for the owner, below.
 - Signing replaces broken characters, and two broken call ids can then become the same. Make the ids unique after that replacement.
 
 The log holds no reason for a rule's decision, so this todo passes it on or leaves the field `reason` out.
@@ -140,6 +142,7 @@ pnpm test
 The owner decides each question below.
 
 - **Before the start: what if the app's store fails?** The action has already happened. A: the turn still succeeds, and the app hears of the error and receives the finished receipt, so it can store it later. B: the turn fails, which would hide a purchase that was made. Recommendation: A.
+- **Before the start: which permission decision does a receipt hold when a call has several?** For example, a rule says `ask`, the person approves, and the second decision says `allow`. A: the last, which the call ran or was refused under. B: the first, which shows why the person was asked. Recommendation: A, because the receipt holds the checks of the last decision too.
 
 **Proposed defaults, which the owner has not decided:**
 
