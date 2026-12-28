@@ -81,7 +81,8 @@ export interface SnapshotNode {
   /**
    * The shell's name for this element, which a fill or an upload passes back as `targetRef`. It is unique in its
    * snapshot and holds until the profile loads a page again, the same address included, and after that names nothing.
-   * Another snapshot leaves it valid. A `ref` from the `public` profile names nothing in `auth`.
+   * For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot leaves it
+   * valid. A `ref` from the `public` profile names nothing in `auth`.
    */
   readonly ref: string;
   /** The element's accessibility role, such as `button` or `textbox`. */
@@ -92,6 +93,13 @@ export interface SnapshotNode {
   readonly value?: string;
   /** True for a password field, so that the app can drop its `value`. Left out for every other element. */
   readonly isPassword?: boolean;
+  /**
+   * The sites of the frames that the element is in, outermost first, so the last is the site of its own frame. Left out
+   * for an element of the page itself. Each site is the origin that the browser itself uses for the frame, written as
+   * `https://shop.example`, whatever the frame's address says. The text `null` stands for a frame without a site, such
+   * as a sandboxed one, and for a frame whose site the shell can't tell.
+   */
+  readonly frames?: readonly string[];
 }
 
 /**
@@ -114,8 +122,16 @@ export interface BlindTextFill {
   readonly partition: "auth";
   /** The `ref` of a password field, from a snapshot of the page. */
   readonly targetRef: string;
-  /** The site the text belongs to, as an `https` origin such as `https://shop.example`. */
+  /**
+   * The site the text belongs to, as an `https` origin such as `https://shop.example`. For a field in a frame, it is the
+   * site of the field's own frame.
+   */
   readonly site: string;
+  /**
+   * For a field in a frame, the sites of the page and of every frame around the field's own, outermost first. Empty for
+   * a field of the page itself.
+   */
+  readonly sitesAround: readonly string[];
   /** The text itself. */
   readonly text: string;
   /** Stops the call when it aborts. Nobody then knows whether the text reached the page. */
@@ -127,8 +143,13 @@ export interface ApprovedUpload {
   readonly partition: "auth";
   /** The `ref` of the file field, from a snapshot of the page. */
   readonly targetRef: string;
-  /** The site the user approved, as an `https` origin such as `https://jobs.example`. */
+  /**
+   * The site the user approved, as an `https` origin such as `https://jobs.example`. For a field in a frame, it is the
+   * site of the field's own frame.
+   */
   readonly site: string;
+  /** The sites around the field's own frame, as in a `BlindTextFill`. */
+  readonly sitesAround: readonly string[];
   /** The path of the private copy to upload. The app has already compared its fingerprint with the approved one. */
   readonly artifactPath: string;
   /** Stops the call when it aborts. Nobody then knows whether the file reached the page. */
@@ -173,6 +194,8 @@ export interface BrowserShellAdapter {
    * of the address without a load. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
    * Returns a function that removes the listener.
    *
+   * A frame that loads inside a page is no load of the page, so the shell doesn't report it.
+   *
    * The report of a load or a change that a call caused comes before the call resolves or rejects. The broker relies on
    * that: a report that comes later makes it take the page for a new one.
    *
@@ -188,9 +211,11 @@ export interface BrowserShellAdapter {
    * Types a text into a password field of the page that the `auth` profile shows. The shell types nothing and rejects
    * unless all of these hold at the moment it types:
    *
-   * - `partition` is `auth`, and `site` is an `https` origin;
-   * - the page is `https`, and its origin is exactly `site`;
-   * - `targetRef` names a password field of that page.
+   * - `partition` is `auth`;
+   * - `site` and each of `sitesAround` are `https` origins;
+   * - `targetRef` names a password field that the page still holds;
+   * - the page and the frames that the field is in have exactly the sites that `sitesAround` and then `site` name, in
+   *   that order. A frame whose site the shell can't tell matches nothing.
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 

@@ -566,8 +566,31 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   comparesLastProfile: ["blindInsertText() types nothing when only the public profile shows the site"],
   acceptsHttp: ["blindInsertText() types nothing on an http page, even for its own site"],
   acceptsAnySiteText: ["blindInsertText() types nothing for a site that isn't an origin"],
-  typesAfterPause: ["blindInsertText() types nothing into another site when the page moves during the call"],
+  typesAfterPause: [
+    "blindInsertText() types nothing into another site when the page moves during the call",
+    "blindInsertText() types nothing into another site when a frame moves during the call",
+  ],
   typesAfterRefusal: ["blindInsertText() types nothing when the page's site has changed"],
+  namesNoFrames: [
+    "snapshotAccessibility() names the sites of the frames that an element is in",
+    "snapshotAccessibility() names a frame without a site as null",
+  ],
+  trustsFrameAddress: [
+    "snapshotAccessibility() names a frame without a site as null",
+    "blindInsertText() types nothing into a frame that has no site",
+    "blindUploadApprovedFile() uploads nothing into a frame that has no site",
+  ],
+  comparesOnlyPage: [
+    "blindInsertText() types nothing into another site's frame on the site's own page",
+    "blindUploadApprovedFile() uploads nothing into another site's frame on the site's own page",
+  ],
+  comparesOnlyOwnFrame: [
+    "blindInsertText() types nothing into the site's frame on another page than expected",
+    "blindInsertText() types nothing into the page itself when meant for a frame",
+  ],
+  skipsFramesBetween: ["blindInsertText() types nothing into the site's frame inside another frame than expected"],
+  acceptsHttpAround: ["blindInsertText() types nothing into a frame on an http page"],
+  acceptsNoSite: ["blindInsertText() types nothing into a frame that has no site"],
   takesPublicRef: [
     "blindInsertText() types nothing for a ref from the public profile",
     "blindUploadApprovedFile() uploads nothing for a ref from the public profile",
@@ -671,6 +694,18 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
       ],
       error: /the page did not move: servePage\(\) must honour movesDuringFill$/,
+    },
+    {
+      field: "movesDuringFillTo",
+      forget: ({ frames = [], ...page }) => ({
+        ...page,
+        frames: frames.map(({ movesDuringFillTo: _forgotten, ...frame }) => frame),
+      }),
+      cases: [
+        "blindInsertText() types nothing into another site when a frame moves during the call",
+        "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
+      ],
+      error: /the frame did not move: servePage\(\) must honour movesDuringFillTo$/,
     },
     {
       field: "neverLoads",

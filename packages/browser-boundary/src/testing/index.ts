@@ -7,4 +7,4 @@ export {
   type ShellUnderTest,
   shellConformanceCases,
 } from "./conformance.js";
-export { type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";
+export { type FakeFrame, type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";

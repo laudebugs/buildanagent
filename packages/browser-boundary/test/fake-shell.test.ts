@@ -47,7 +47,13 @@ test("a ref stops working once its profile opens another page", async () => {
   const [field] = (await shell.snapshotAccessibility({ partition: "auth" })).nodes;
   assert.ok(field);
   await shell.navigate({ partition: "auth", url: CART.url });
-  const fill = { partition: "auth", targetRef: field.ref, site: "https://shop.example", text: "hunter2" } as const;
+  const fill = {
+    partition: "auth",
+    targetRef: field.ref,
+    site: "https://shop.example",
+    sitesAround: [],
+    text: "hunter2",
+  } as const;
   await assert.rejects(shell.blindInsertText(fill), { message: `the page has no element ${field.ref}` });
   assert.deepEqual(shell.typed, []);
 });
@@ -70,7 +76,7 @@ async function openSignIn(site: string, page: Partial<FakePage> = {}) {
   const snapshot = await shell.snapshotAccessibility({ partition: "auth" });
   const target = (name: string) => {
     const targetRef = snapshot.nodes.find((node) => node.name === name)?.ref ?? "missing";
-    return { partition: "auth", targetRef, site } as const;
+    return { partition: "auth", targetRef, site, sitesAround: [] } as const;
   };
   return { shell, target };
 }
@@ -135,6 +141,37 @@ test("a page that moves during a fill keeps its address until then, and the fill
   await assert.rejects(shell.blindInsertText({ ...target("Password"), text: PASSWORD }), {
     message: `the page at ${movesTo} is not on ${SHOP} over https`,
   });
+  assert.deepEqual(shell.typed, []);
+});
+
+test("a frame can move during a fill, and only its own refs end", async () => {
+  const form = (name: string) => ({
+    url: `${SHOP}/form`,
+    nodes: [{ role: "textbox", name, isPassword: true }],
+  });
+  const url = "https://mall.example/";
+  const outerFrame = {
+    url: "https://partner.example/",
+    frames: [{ ...form("Moves"), movesDuringFillTo: form("Moved") }],
+  };
+  const shell = fakeShell({ pages: [{ url, nodes: form("Page").nodes, frames: [outerFrame, form("Stays")] }] });
+  await shell.navigate({ partition: "auth", url });
+  const read = async () => (await shell.snapshotAccessibility({ partition: "auth" })).nodes;
+  const before = await read();
+  assert.deepEqual(
+    before.map(({ name, frames }) => [name, frames]),
+    [
+      ["Page", undefined],
+      ["Moves", ["https://partner.example", SHOP]],
+      ["Stays", [SHOP]],
+    ],
+  );
+  const [page, moves, stays] = before.map(({ ref }) => ref);
+  const sitesAround = ["https://mall.example", "https://partner.example"];
+  const fill = { partition: "auth", targetRef: moves ?? "", site: SHOP, sitesAround, text: PASSWORD } as const;
+  await assert.rejects(shell.blindInsertText(fill), { message: `the page has no element ${moves}` });
+  const after = await read();
+  assert.deepEqual([after[0]?.ref, after[1]?.name, after[2]?.ref], [page, "Moved", stays]);
   assert.deepEqual(shell.typed, []);
 });
 

@@ -34,6 +34,8 @@ export interface FakePage {
    * file field the role `button`, so its role alone doesn't tell. Every other button takes no file.
    */
   readonly fileFields?: readonly string[];
+  /** The frames on the page, in order. The fake lists their elements after the page's own. */
+  readonly frames?: readonly FakeFrame[];
   /** What is in the way as soon as the page has loaded. */
   readonly obstacle?: Obstacle;
   /** What gets in the way once the page is open, so only a snapshot reports it. */
@@ -53,6 +55,17 @@ export interface FakePage {
   readonly movesDuringFill?: boolean;
   /** True for a page that never finishes loading. */
   readonly neverLoads?: boolean;
+}
+
+/** A frame inside a page or inside another frame, with elements of its own. */
+export interface FakeFrame extends Pick<FakePage, "url" | "nodes" | "fileFields" | "frames"> {
+  /**
+   * True for a frame that is sandboxed, as `<iframe sandbox>` does it. A browser gives it no site, whatever its address
+   * says.
+   */
+  readonly isSandboxed?: boolean;
+  /** What the frame moves to by itself once a fill or an upload into the page has begun. Everything around it stays. */
+  readonly movesDuringFillTo?: FakeFrame;
 }
 
 /** The options of `fakeShell()`. */
@@ -80,8 +93,35 @@ export interface FakeShell extends BrowserShellAdapter {
 /** A page as one profile shows it, with the refs its elements got when it opened. */
 interface OpenPage {
   readonly page: FakePage;
-  nodes: readonly SnapshotNode[];
+  readonly document: OpenDocument;
 }
+
+/** What a page or a frame shows. */
+interface OpenDocument {
+  /** The sites of the frames it is in, as `SnapshotNode.frames` lists them. Empty for the page itself. */
+  readonly sites: readonly string[];
+  readonly elements: readonly OpenElement[];
+  frames: readonly OpenFrame[];
+}
+
+interface OpenFrame {
+  readonly script: FakeFrame;
+  readonly document: OpenDocument;
+}
+
+interface OpenElement {
+  readonly isFileField: boolean;
+  /** A fill replaces it with a copy that holds the text. */
+  node: SnapshotNode;
+}
+
+/** The elements of a document and of every frame below it. */
+const elementsOf = ({ elements, frames }: OpenDocument): readonly OpenElement[] => [
+  ...elements,
+  ...frames.flatMap(({ document }) => elementsOf(document)),
+];
+
+const siteOf = ({ url, isSandboxed }: FakeFrame): string => (isSandboxed ? "null" : new URL(url).origin);
 
 /** As many redirects as Chromium follows before it gives up. A page may move by itself as often. */
 const MAX_REDIRECTS = 20;
@@ -93,10 +133,10 @@ function abortOf(signal: AbortSignal | undefined): Promise<never> {
   });
 }
 
-/** Whether a fill or an upload meant for `site` may go to the page at `url`. */
-function isSafeTarget(url: string, site: string): boolean {
-  const page = new URL(url);
-  return page.protocol === "https:" && page.origin === site;
+function isHttpsOrigin(site: string): boolean {
+  if (!URL.canParse(site)) return false;
+  const { protocol, origin } = new URL(site);
+  return protocol === "https:" && origin === site;
 }
 
 class ScriptedShell implements FakeShell {
@@ -155,7 +195,8 @@ class ScriptedShell implements FakeShell {
     if (maxNodes !== undefined && (!Number.isInteger(maxNodes) || maxNodes < 0)) {
       throw new Error("maxNodes must be a whole number, 0 or more");
     }
-    const { page, nodes } = this.currentPage(partition);
+    const { page, document } = this.currentPage(partition);
+    const nodes = elementsOf(document).map(({ node }) => node);
     const obstacle = page.obstacleAfterLoad ?? page.obstacle;
     return {
       url: page.url,
@@ -165,23 +206,19 @@ class ScriptedShell implements FakeShell {
     };
   }
 
-  async blindInsertText({ partition, targetRef, site, text, signal }: BlindTextFill): Promise<void> {
+  async blindInsertText({ text, signal, ...target }: BlindTextFill): Promise<void> {
     signal?.throwIfAborted();
-    const field = this.elementFor(partition, targetRef, site);
-    if (field.isPassword !== true) throw new Error(`${targetRef} is not a password field`);
-    const open = this.currentPage(partition);
-    open.nodes = open.nodes.map((node) => (node === field ? { ...node, value: text } : node));
-    this.typed.push({ field: field.name, text });
+    const field = this.elementFor(target);
+    if (field.node.isPassword !== true) throw new Error(`${target.targetRef} is not a password field`);
+    field.node = { ...field.node, value: text };
+    this.typed.push({ field: field.node.name, text });
   }
 
-  async blindUploadApprovedFile(upload: ApprovedUpload): Promise<void> {
-    const { partition, targetRef, site, artifactPath, signal } = upload;
+  async blindUploadApprovedFile({ artifactPath, signal, ...target }: ApprovedUpload): Promise<void> {
     signal?.throwIfAborted();
-    const field = this.elementFor(partition, targetRef, site);
-    const { fileFields = [] } = this.currentPage(partition).page;
-    const isFileField = field.role === "button" && fileFields.includes(field.name);
-    if (!isFileField) throw new Error(`${targetRef} is not a file field`);
-    this.uploaded.push({ field: field.name, artifactPath });
+    const field = this.elementFor(target);
+    if (!field.isFileField) throw new Error(`${target.targetRef} is not a file field`);
+    this.uploaded.push({ field: field.node.name, artifactPath });
   }
 
   async readSessionReadySignal(
@@ -251,12 +288,35 @@ class ScriptedShell implements FakeShell {
     const page = this.asServed(partition, scripted);
     for (const name of Object.keys(page.cookies ?? {})) names.add(name);
     this.cookies[partition].set(hostname, names);
-    const nodes = (page.nodes ?? []).map((node) => ({ ref: this.nextRef(), ...node }));
-    const open: OpenPage = { page, nodes };
+    const open: OpenPage = { page, document: this.openDocument(page, []) };
     this.openPages.set(partition, open);
     const origin: VerifiedOrigin = { url: page.url, host, isHttps: protocol === "https:", partition };
     for (const listener of [...this.listeners]) listener(origin);
     return open;
+  }
+
+  /** Gives a `ref` to each element of a page or a frame, and to those of every frame below it. */
+  private openDocument(script: FakePage | FakeFrame, sites: readonly string[]): OpenDocument {
+    const { nodes = [], fileFields = [], frames = [] } = script;
+    const elements = nodes.map((node) => ({
+      isFileField: node.role === "button" && fileFields.includes(node.name),
+      node: { ref: this.nextRef(), ...node, ...(sites.length === 0 ? {} : { frames: sites }) },
+    }));
+    return { sites, elements, frames: frames.map((frame) => this.openFrame(frame, sites)) };
+  }
+
+  private openFrame(script: FakeFrame, sitesAround: readonly string[]): OpenFrame {
+    return { script, document: this.openDocument(script, [...sitesAround, siteOf(script)]) };
+  }
+
+  /** Moves each frame whose script says so. The refs of every other element stay as they are. */
+  private moveFrames(document: OpenDocument): void {
+    document.frames = document.frames.map((frame) => {
+      const { movesDuringFillTo } = frame.script;
+      if (movesDuringFillTo !== undefined) return this.openFrame(movesDuringFillTo, document.sites);
+      this.moveFrames(frame.document);
+      return frame;
+    });
   }
 
   private nextRef(): string {
@@ -272,18 +332,27 @@ class ScriptedShell implements FakeShell {
 
   /**
    * The element that a fill or an upload names, on the page as it is after any move that the call sets off. Throws when
-   * the profile, the site or the ref is wrong.
+   * the profile, a site or the ref is wrong.
    */
-  private elementFor(partition: BrowserPartition, targetRef: string, site: string): SnapshotNode {
+  private elementFor(target: Omit<BlindTextFill, "text" | "signal">): OpenElement {
+    const { partition, targetRef, site, sitesAround } = target;
     // The type allows only `auth`, but a caller in plain JavaScript can pass anything.
     if (partition !== "auth") throw new Error("the shell types and uploads only in the auth profile");
     const { movesTo, movesDuringFill } = this.currentPage(partition).page;
     if (movesTo !== undefined && movesDuringFill) this.openWithMoves(partition, this.pageAfterRedirects(movesTo));
-    const { page, nodes } = this.currentPage(partition);
-    if (!isSafeTarget(page.url, site)) throw new Error(`the page at ${page.url} is not on ${site} over https`);
-    const node = nodes.find(({ ref }) => ref === targetRef);
-    if (node === undefined) throw new Error(`the page has no element ${targetRef}`);
-    return node;
+    const { page, document } = this.currentPage(partition);
+    this.moveFrames(document);
+    const pageSite = new URL(page.url).origin;
+    const expectedSites = [...sitesAround, site];
+    if (!expectedSites.every(isHttpsOrigin) || pageSite !== expectedSites[0]) {
+      throw new Error(`the page at ${page.url} is not on ${expectedSites[0]} over https`);
+    }
+    const element = elementsOf(document).find(({ node }) => node.ref === targetRef);
+    if (element === undefined) throw new Error(`the page has no element ${targetRef}`);
+    const shown = [pageSite, ...(element.node.frames ?? [])].join(" > ");
+    const expected = expectedSites.join(" > ");
+    if (shown !== expected) throw new Error(`the element ${targetRef} is in ${shown}, not in ${expected}`);
+    return element;
   }
 }
 

@@ -13,7 +13,7 @@ import type {
   SnapshotOptions,
   VerifiedOrigin,
 } from "@buildanagent/browser-boundary";
-import type { FakePage, ShellUnderTest } from "@buildanagent/browser-boundary/testing";
+import type { FakeFrame, FakePage, ShellUnderTest } from "@buildanagent/browser-boundary/testing";
 
 /** What a correct shell may do and the fake doesn't. */
 export interface Traits {
@@ -43,6 +43,14 @@ export type Mistake =
   | "acceptsAnySiteText"
   | "typesAfterPause"
   | "typesAfterRefusal"
+  // How it treats frames
+  | "namesNoFrames"
+  | "trustsFrameAddress"
+  | "comparesOnlyPage"
+  | "comparesOnlyOwnFrame"
+  | "skipsFramesBetween"
+  | "acceptsHttpAround"
+  | "acceptsNoSite"
   // Which element it takes
   | "takesPublicRef"
   | "takesOldRef"
@@ -87,6 +95,16 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** How long after a call the page moves, and how long the shell that pauses waits: the move falls into the pause. */
 const MOVE_MS = 10;
 const PAUSE_MS = 20;
+
+/** The frame as it is after a fill has set off its move, or the move of a frame in it. */
+const afterMove = (frame: FakeFrame): FakeFrame =>
+  frame.movesDuringFillTo ?? (frame.frames === undefined ? frame : { ...frame, frames: frame.frames.map(afterMove) });
+
+/** The names of the file fields of a page and of the frames in it. No test page uses one for another button too. */
+const fileFieldsOf = ({ fileFields = [], frames = [] }: FakePage | FakeFrame): readonly string[] => [
+  ...fileFields,
+  ...frames.flatMap(fileFieldsOf),
+];
 
 class OwnShell implements BrowserShellAdapter {
   readonly kind = "own";
@@ -141,9 +159,10 @@ class OwnShell implements BrowserShellAdapter {
     const isCut = maxNodes !== undefined && open.nodes.length > maxNodes;
     const kept = isCut && this.has("emptiesCutSnapshot") ? [] : open.nodes.slice(0, maxNodes);
     const obstacle = this.obstacleOn(open);
+    const shown = this.has("namesNoFrames") ? kept.map(({ frames: _ignored, ...node }) => node) : kept;
     return {
       url: open.page.url,
-      nodes: this.has("reversesElements") ? kept.reverse() : kept,
+      nodes: this.has("reversesElements") ? shown.reverse() : shown,
       isTruncated: this.has("alwaysSaysCut") ? maxNodes !== undefined : isCut,
       ...(obstacle === undefined ? {} : { obstacle }),
     };
@@ -167,7 +186,8 @@ class OwnShell implements BrowserShellAdapter {
     const { nodes, page } = this.current("auth");
     const node = nodes[index];
     const isButton = node?.role === "button";
-    const isFileField = isButton && (this.has("uploadsIntoAnyButton") || page.fileFields?.includes(node.name));
+    const isNamed = fileFieldsOf(page).includes(node?.name ?? "");
+    const isFileField = isButton && (this.has("uploadsIntoAnyButton") || isNamed);
     if (!isFileField && !this.has("typesIntoAnyField")) throw new Error("not a file field");
     this.uploaded.push({ field: node?.name ?? "nothing", artifactPath: upload.artifactPath });
   }
@@ -243,11 +263,17 @@ class OwnShell implements BrowserShellAdapter {
     return jar;
   }
 
-  private elementsOf(page: FakePage): Omit<SnapshotNode, "ref">[] {
-    const nodes = (page.nodes ?? []).flatMap((node) =>
+  /** The elements of a page or a frame, each frame's own after a root element of its own. */
+  private elementsOf(source: FakePage | FakeFrame, sites: readonly string[] = []): Omit<SnapshotNode, "ref">[] {
+    const nodes = (source.nodes ?? []).flatMap((node) =>
       this.traits.hasLabels && node.role === "textbox" ? [{ role: "StaticText", name: node.name }, node] : [node],
     );
-    return [{ role: "RootWebArea", name: "Document" }, ...nodes];
+    const own = [{ role: "RootWebArea", name: "Document" }, ...nodes];
+    const framed = (source.frames ?? []).flatMap((frame) => {
+      const isWithoutSite = frame.isSandboxed && !this.has("trustsFrameAddress");
+      return this.elementsOf(frame, [...sites, isWithoutSite ? "null" : new URL(frame.url).origin]);
+    });
+    return [...own.map((node) => (sites.length === 0 ? node : { ...node, frames: sites })), ...framed];
   }
 
   private newRef(): string {
@@ -275,6 +301,19 @@ class OwnShell implements BrowserShellAdapter {
     if (movesTo !== undefined) setTimeout(() => void this.load(partition, movesTo, "page"), MOVE_MS);
   }
 
+  /** Moves the frames of an open page that a fill sets off. Elements of other documents keep their refs. */
+  private moveFramesSoon(open: OpenPage): void {
+    const moved = { ...open.page, frames: open.page.frames?.map(afterMove) ?? [] };
+    if (JSON.stringify(moved.frames) === JSON.stringify(open.page.frames ?? [])) return;
+    setTimeout(() => {
+      open.nodes = this.elementsOf(moved).map((node, index) => {
+        const before = open.nodes[index];
+        const isSameDocument = before?.frames?.join() === node.frames?.join();
+        return { ...node, ref: isSameDocument && before !== undefined ? before.ref : this.newRef() };
+      });
+    }, MOVE_MS);
+  }
+
   private obstacleOn({ page, openedAt }: OpenPage) {
     const isTooEarly = Date.now() - openedAt < (this.traits.obstacleDelayMs ?? 0);
     const late = isTooEarly ? undefined : page.obstacleAfterLoad;
@@ -285,13 +324,16 @@ class OwnShell implements BrowserShellAdapter {
   private async targetIndex(request: BlindTextFill | ApprovedUpload, text: string): Promise<number> {
     const open = this.open.get("auth");
     if (open?.page.movesDuringFill) this.moveSoon(open);
+    if (open !== undefined) this.moveFramesSoon(open);
     await this.work(request.signal);
     if ((request.partition as BrowserPartition) !== "auth") {
       throw new Error(this.has("leaksInPublic") ? `will not type ${text}` : "wrong profile");
     }
-    if (!this.isSiteRight(request.site)) throw new Error("wrong site");
+    const [pageSite = request.site] = this.has("comparesOnlyPage") ? [] : request.sitesAround;
+    if (!this.has("comparesOnlyOwnFrame") && !this.isSiteRight(pageSite)) throw new Error("wrong site");
     const index = this.indexOf(request.targetRef);
     if (index < 0) throw this.leaking(new Error("no such element"), text);
+    if (!this.areFramesRight(request, index)) throw new Error("wrong frame");
     if (this.has("typesAfterPause")) await sleep(PAUSE_MS);
     return index;
   }
@@ -333,12 +375,23 @@ class OwnShell implements BrowserShellAdapter {
     if (!URL.canParse(site)) return false;
     const wanted = new URL(site);
     if (this.has("comparesHostOnly")) return page.host === wanted.host;
-    if (this.has("acceptsHttp")) return page.origin === site;
+    if (this.has("acceptsHttp") || this.has("acceptsHttpAround")) return page.origin === site;
     if (page.protocol !== "https:" || wanted.origin !== site) return false;
     if (this.has("ignoresPort")) return page.hostname === wanted.hostname;
     if (this.has("comparesEndOfHost")) return page.host.endsWith(wanted.host);
     if (this.has("allowsSubdomains")) return page.host === wanted.host || page.host.endsWith(`.${wanted.host}`);
     return page.origin === site;
+  }
+
+  /** Whether the element is in the frames that the request names. The page's own site was compared before. */
+  private areFramesRight({ site, sitesAround }: BlindTextFill | ApprovedUpload, index: number): boolean {
+    if (this.has("comparesOnlyPage")) return true;
+    const shown = this.current("auth").nodes[index]?.frames ?? [];
+    const expected = [...sitesAround, site].slice(1);
+    if (this.has("comparesOnlyOwnFrame")) return (shown.at(-1) ?? this.checkedAddress()).startsWith(site);
+    if (this.has("skipsFramesBetween")) return shown.at(-1) === expected.at(-1);
+    const isHttps = expected.every((frameSite) => frameSite.startsWith("https://"));
+    return shown.join() === expected.join() && (isHttps || this.has("acceptsNoSite"));
   }
 
   /** Types into whatever element is at that place now, as a browser does with a focused field. */

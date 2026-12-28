@@ -54,6 +54,7 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/browser-boundary/testing`
 
+- `interface FakeFrame`: A frame inside a page or inside another frame, with elements of its own.
 - `interface FakePage`: One page, by its address, as a test scripts it.
 - `fakeShell()`: Makes a shell that opens the pages a test scripts, and records each text it typed, each file it uploaded and each address it opened outside.
 - `interface FakeShell`: A `BrowserShellAdapter` that a test scripts and then reads back.
