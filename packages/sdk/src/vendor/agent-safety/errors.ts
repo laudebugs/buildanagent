@@ -18,7 +18,8 @@
  * another credential. `default_provider`: code resolved a string model id, or another default provider is set, so a
  * call could reach a gateway nobody configured. `invalid_plan`: a plan's steps, state reads or expiry can't be signed
  * or shown, such as a plan whose steps are out of order. `invalid_lease`: a capability lease's fields can't be signed,
- * such as a scope that names no host. `invalid_effect`: a guarded write's scope, business key or options break a rule.
+ * such as a scope that names no host. `invalid_receipt`: a receipt's fields can't be signed, or its signer isn't marked
+ * `"Ed25519"`. `invalid_effect`: a guarded write's scope, business key or options break a rule.
  * `invalid_budget`: a cost guard's cap is not a finite number of dollars, 0 or more. `budget_exceeded`: a model call
  * was refused before it was sent, because what the run or session has spent plus the call's projected cost would pass
  * its USD cap. `unknown_price`: a model call was refused before it was sent, because the model has no catalog price, an
@@ -35,6 +36,7 @@ export type SafetyErrorCode =
   | "card_source_mismatch"
   | "invalid_plan"
   | "invalid_lease"
+  | "invalid_receipt"
   | "invalid_byok_config"
   | "egress_refused"
   | "default_provider"

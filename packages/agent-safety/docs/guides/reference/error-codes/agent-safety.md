@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/agent-safety sets on a SafetyError: what happened, why and how to fix it.
 
-`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 17 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 18 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `invalid_outcome`
 
@@ -20,14 +20,14 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 
 ## `invalid_input`
 
-**What happened.** The package could not hash a tool input, or a tool's context failed its schema.
+**What happened.** The package could not hash a tool input or write a receipt's value as JSON, or a tool's context failed its schema.
 
 **Why.** Two things throw this code:
 
-- The input has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance.
+- The input, or a value you pass to `signReceipt()`, has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance. A tool input with a lone surrogate has no such form either. In a value that you pass to `signReceipt()`, U+FFFD replaces the surrogate instead.
 - A tool's context fails its `contextSchema` in the AI SDK adapter.
 
-**Fix.** For a hashing failure, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
+**Fix.** For a value without a JSON form, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
 
 ## `invalid_key_ring`
 
@@ -56,6 +56,7 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - A handoff's `site` and `externalUrl` must be `https` addresses without a wildcard in the host name, and `site` takes no path.
 - A handoff's addresses take no user name, password, space or hidden character, `externalUrl` takes at most 2,048 characters in its coded form, and `handoff` takes no other field.
 - A handoff's `obstacle` must be a short name such as `login`, and its `partition` must be `public` or `auth`.
+- The `now` option must return a valid time.
 - The signer must not use Ed25519, which `signedToolApproval()` refuses too. Every signer also refuses to sign something that is not bytes.
 
 **Fix.** Give each field the value its type needs. The message names the field, and never repeats an address. Sign with a signer that holds a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
@@ -137,6 +138,23 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - `policyVersion` is empty, or the id from `generateId` is not 1 to 64 letters, digits, `.`, `_`, `:` or `-`.
 
 **Fix.** Correct the field. Write `"unlimited"` for a limit you don't want. Name each tool in full, and write a host as `www.shop.example` or `*.shop.example`.
+
+## `invalid_receipt`
+
+**What happened.** A receipt could not be signed.
+
+**Why.** The message names the field. These are the causes:
+
+- A field is missing, has the wrong form, or is one that a receipt doesn't have. `userId` and `previousReceiptHash` must always be there.
+- The seven steps are not `goal`, `policy`, `evidence`, `check`, `approval`, `effect` and `reply`, once each and in this order.
+- The steps between `goal` and `reply` don't name the same calls in the same order, name one call twice, or name none.
+- A picture holds its data. A receipt takes its `mediaType` and `sha256` only.
+- A list of messages, checks or answers, or a `commandPrefix`, is empty.
+- An approval holds a `commandPrefix` without `heldFor`, or a refusal holds either.
+- A time is not a UTC timestamp such as `2026-12-27T10:00:00.000Z`, or the `now` option returns no valid time.
+- The signer's `algorithm` is not `"Ed25519"`, or its key id or signature is blank.
+
+**Fix.** Correct the field. Write `{ status: "none" }` for a step that didn't happen or a user you have no id for, and `null` for the hash before the first receipt. Sign with `ed25519Signer()`.
 
 ## `invalid_byok_config`
 

@@ -4,6 +4,10 @@
 const TESTED_IN_AGENT_SAFETY = "tested in the package's test/examples.test.ts; no page shows it yet";
 
 export const UNUSED_EXAMPLES: ReadonlyMap<string, string> = new Map([
+  [
+    "packages/agent-safety/examples/purchase-receipt.ts",
+    "the agent-safety README shows it; tested in the package's test/examples.test.ts",
+  ],
   ["packages/agent-safety/examples/refund-once.ts", TESTED_IN_AGENT_SAFETY],
   ["packages/agent-safety/examples/refund-plan.ts", TESTED_IN_AGENT_SAFETY],
   [
