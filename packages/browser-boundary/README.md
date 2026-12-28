@@ -40,7 +40,7 @@ Three more calls have rules of their own:
 
 - **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It opens no other address, and none with a user name or a password in it, such as `https://name:password@shop.example`.
 - **`openStep`** opens a step that a page asks for, such as a sign-in at another company. The next section explains it.
-- **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. When the shell returns anything but a list of cookie names, the call fails with `invalid_login_signal`.
+- **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. A site chooses the names of its cookies, so the broker removes your known secrets from them. If your secrets can't be read, the call fails with `snapshot_not_cleaned`. When the shell returns anything but a list of cookie names, it fails with `invalid_login_signal`.
 
 For the first two, the broker checks only the address it hands over. It can't see where the person's browser goes from there, such as after a redirect.
 
@@ -71,7 +71,7 @@ The broker can't remove these:
 
 - **A secret you didn't name.** Only password fields are cleaned without your help.
 - **A secret in another form.** The broker misses one in another Unicode form, and one that a page splits over two elements. It finds one in lower case only in the host of an address, because browsers write hosts so, and misses any other change of case. It also misses some JSON escapes, such as `\u00e4` for `ä` or `\/` for a slash.
-- **A secret that ends with a line break**, when the page holds it without one. Trim what you read from a file.
+- **A secret that ends with a line break**, when the page holds it without one. When you read it from a file, cut off the line break at the end.
 - **Text in a frame from another site.** The broker compares only the page's own address with your list. Each element in a frame names its frame's site in `frames`, so your app and the agent can tell where the text comes from.
 
 ### The agent can sign in without seeing the password
@@ -98,6 +98,8 @@ Run `secretStoreConformanceCases()` on your store in its tests. For tests of you
 
 Each password belongs to one exact site, written as `https://shop.example` or `https://shop.example:8443`. Host and port must match in full, and there is no wildcard. If a shop signs in on a second host, store a second entry. A path, a slash at the end or `:443` makes the entry unusable, and the fill fails with `secret_store_failed`.
 
+A password with a line break in it fails in the same way. A browser drops the line break, so the broker could not find the password on the page again. When you read it from a file, cut off the line break at the end.
+
 The broker compares the site of the form with the site of the password first. If they differ, the fill fails with `secret_host_mismatch`, and the store is never asked for the password. The broker looks at the page again right before the shell types.
 
 A form can sit in a frame from another site. Then these rules apply:
@@ -105,12 +107,20 @@ A form can sit in a frame from another site. Then these rules apply:
 - The site of the form's own frame must be the password's site. A copycat's form inside the shop's own page gets nothing.
 - The page and every frame around the form must be on the `auth` list. The form's own site doesn't have to be.
 
-Four more things to know:
+Five more things to know:
 
 - **The store may take 60 seconds for each fill.** The limit covers both of its answers together, and gives a person time for a fingerprint. A wait for an earlier fill doesn't count. Change the limit with `passwordsTimeoutMs`. After that, nothing is typed, even if the answer still comes. The `signal` that your store gets aborts then.
-- **Fills run one after the other.** If you stop one, the next gets its turn at once.
+- **The shell may take 30 seconds to type.** Change that with `typingTimeoutMs`. After that, the fill fails with `shell_failed`, and nobody knows whether the password reached the page. A slow shell can still type it later. It then compares the sites at that moment, so the password can only land in a form of its own site.
+- **Fills run one after the other.** If you stop one, or its limit has passed, the next gets its turn at once.
 - **A password stays hidden after it was read.** The broker removes it from every later snapshot, address, cookie name and error, also when `secrets` doesn't name it. A new broker doesn't know it, so name your passwords in `secrets` too when they may show up after a restart.
 - **Your app's rules still decide.** The broker asks nobody before it fills in a password.
+
+Let the person type a very short password, such as a PIN of four digits, and keep it out of the store. The broker fills it in, but two things can go wrong afterwards:
+
+- **The page can break for the agent.** The broker replaces the same digits everywhere, also in a `ref`. The next fill or click then finds no field.
+- **The agent can guess the password.** It can open addresses such as `?q=4711`, and see which one comes back with `[REDACTED]`.
+
+The same holds for a very short text in `secrets`.
 
 ### Treat the text of every page as untrusted
 
@@ -127,16 +137,16 @@ When the shell, your `secrets` function or your password store fails, the origin
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
 | `step_gone` | No page asks for a step with this number now, or no step ever had it |
-| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot or a step, or the shell's snapshot is broken |
+| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, a step or the names of cookies, or the shell's snapshot is broken |
 | `auth_partition_required` | A password was meant for the `public` profile |
 | `password_field_not_found` | The page has no password field with this `ref` now |
 | `secret_not_found` | The store knows no password under this handle, or the broker has no store |
 | `secret_host_mismatch` | The form belongs to another site than the password |
 | `secret_store_failed` | The password store failed, took too long or gave an answer that can't be used |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
-| `shell_failed` | The shell rejected a call, or its answer to `navigate` is broken |
+| `shell_failed` | The shell rejected a call, took too long to type a password, or its answer to `navigate` is broken |
 | `invalid_sites` | A list of sites is missing or malformed |
-| `invalid_timeout` | `secretsTimeoutMs` or `passwordsTimeoutMs` isn't a whole number from 1 to 2147483647 |
+| `invalid_timeout` | `secretsTimeoutMs`, `passwordsTimeoutMs` or `typingTimeoutMs` isn't a whole number from 1 to 2147483647 |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
 When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.

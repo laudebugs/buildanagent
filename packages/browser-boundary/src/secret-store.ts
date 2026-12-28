@@ -1,4 +1,6 @@
-/** `SecretStore`, where the broker finds a password and the site it belongs to, and how the broker reads its answers. */
+/**
+ * `SecretStore`, where the broker finds a password and the site it belongs to, and how the broker reads its answers.
+ */
 
 import { isHttpsOrigin } from "./sites.js";
 
@@ -9,6 +11,7 @@ export interface StoredPassword {
    * writes it. Host and port must match in full, so a sign-in on a second host needs an entry of its own.
    */
   readonly site: string;
+  /** The password as a person types it: not empty, and without a line break. */
   readonly password: string;
 }
 
@@ -40,12 +43,22 @@ export function readSite(value: unknown): string | undefined {
   throw new TypeError("the store's site is not an https origin such as https://shop.example");
 }
 
+/** Why no fill takes this password, as the end of a sentence that never repeats it, or `undefined` for a good one. */
+export function problemOf(password: string): string | undefined {
+  if (password === "") return "is empty";
+  // A browser drops it from the field, so the page would show a text that the broker doesn't know as a password.
+  if (/[\r\n]/.test(password)) return "holds a line break, which no password field keeps";
+  return undefined;
+}
+
 /** The answer of `readPassword()`. A `TypeError` never repeats the answer. */
 export function readStoredPassword(value: unknown): StoredPassword | undefined {
   if (value === undefined) return undefined;
   const { site, password } = (value ?? {}) as Partial<Record<keyof StoredPassword, unknown>>;
   const checkedSite = readSite(site);
   if (checkedSite === undefined) throw new TypeError("the store's entry names no site");
-  if (typeof password !== "string" || password === "") throw new TypeError("the store's entry holds no password");
+  if (typeof password !== "string") throw new TypeError("the store's entry holds no password");
+  const problem = problemOf(password);
+  if (problem !== undefined) throw new TypeError(`the store's password ${problem}`);
   return { site: checkedSite, password };
 }

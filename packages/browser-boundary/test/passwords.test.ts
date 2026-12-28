@@ -379,6 +379,8 @@ describe("the password store", () => {
     ["an entry that is gone", undefined, "secret_not_found"],
     ["an entry of another site by now", { site: MALL, password: PASSWORD }, "secret_host_mismatch"],
     ["an empty password", { site: SHOP, password: "" }, "secret_store_failed"],
+    ["a password that ends in a line break", { site: SHOP, password: `${PASSWORD}\n` }, "secret_store_failed"],
+    ["a password with a carriage return in it", { site: SHOP, password: `${PASSWORD}\rx` }, "secret_store_failed"],
     ["a password that is no text", { site: SHOP, password: 7 }, "secret_store_failed"],
     ["a bare text", PASSWORD, "secret_store_failed"],
   ])("answers with %s, and nothing is typed", async (_what, answer, code) => {
@@ -428,18 +430,19 @@ describe("passwordsTimeoutMs", () => {
     assert.equal(shell.typed.length, 2);
   });
 
-  test("ends before the shell types, however long that takes", async () => {
+  test("ends before the shell types, which has a limit of its own", async () => {
     const { fill, shell } = await setUp({
+      options: { passwordsTimeoutMs: 10_000 },
       changeShell: (fake) => ({
         blindInsertText: async (request) => {
-          await new Promise((resolve) => setTimeout(resolve, 70_000));
+          await new Promise((resolve) => setTimeout(resolve, 20_000));
           await fake.blindInsertText(request);
         },
       }),
     });
     vi.useFakeTimers();
     const filled = fill();
-    await vi.advanceTimersByTimeAsync(70_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await filled;
     assert.equal(shell.typed.length, 1);
   });
@@ -478,6 +481,60 @@ describe("passwordsTimeoutMs", () => {
       () => createBrowserBroker(options),
       (error) =>
         isBrowserBoundaryError(error) && error.code === "invalid_timeout" && /^passwordsTimeoutMs/.test(error.message),
+    );
+  });
+});
+
+describe("typingTimeoutMs", () => {
+  test.each([
+    ["30 seconds without the option", {}, 30_000],
+    ["the time that the app chose", { typingTimeoutMs: 45_000 }, 45_000],
+  ])("ends a fill whose shell never answers after %s, and the next one starts", async (_what, options, limitMs) => {
+    const begun: string[] = [];
+    let shellSignal: AbortSignal | undefined;
+    const { broker, shell, fill } = await setUp({
+      options,
+      changeShell: (fake) => ({
+        blindInsertText: async ({ signal, ...request }) => {
+          begun.push(request.targetRef);
+          if (begun.length > 1) return fake.blindInsertText(request);
+          shellSignal = signal;
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(new Error(`stopped at ${request.text}`)));
+          });
+        },
+      }),
+    });
+    vi.useFakeTimers();
+    const refused = rejects(fill("Password"), "shell_failed");
+    const second = fill("Repeat password");
+    await vi.advanceTimersByTimeAsync(limitMs - 1);
+    assert.deepEqual([begun.length, shellSignal?.aborted], [1, false]);
+    await vi.advanceTimersByTimeAsync(1);
+    const { message, cause } = await refused;
+    assert.match(message, /Nobody knows whether the password reached the page/);
+    assert.match(String(cause), new RegExp(`no answer within ${limitMs} ms`));
+    assert.equal(shellSignal?.aborted, true, "the shell never learns that it may stop");
+    await second;
+    assert.deepEqual(
+      shell.typed.map(({ field }) => field),
+      ["Repeat password"],
+    );
+    vi.useRealTimers();
+    // The shell may still type later, so the password stays known.
+    const echo = { url: `${SHOP}/welcome`, nodes: [{ role: "heading", name: PASSWORD }] };
+    shell.servePage(echo);
+    await broker.navigate({ partition: "auth", url: echo.url });
+    const { nodes } = await broker.snapshotAccessibility({ partition: "auth" });
+    assert.equal(nodes[0]?.name, "[REDACTED]");
+  });
+
+  test("can't be 0", () => {
+    const options = { shell: fakeShell(), sites: { public: [], auth: [] }, secrets: () => [], typingTimeoutMs: 0 };
+    assert.throws(
+      () => createBrowserBroker(options),
+      (error) =>
+        isBrowserBoundaryError(error) && error.code === "invalid_timeout" && /^typingTimeoutMs/.test(error.message),
     );
   });
 });
@@ -769,11 +826,11 @@ describe("memorySecretStore()", () => {
     await assert.rejects(store.readPassword("shop", { signal }), { name: "AbortError" });
   });
 
-  test("throws at once for an empty password, which no fill would take", () => {
-    assert.throws(() => memorySecretStore({ shop: { site: SHOP, password: "" } }), {
-      name: "TypeError",
-      message: 'the password of "shop" is empty',
-    });
+  test.each([
+    ["an empty password", "", 'the password of "shop" is empty'],
+    ["a line break", `${PASSWORD}\n`, 'the password of "shop" holds a line break, which no password field keeps'],
+  ])("throws at once for %s, which no fill would take", (_what, password, message) => {
+    assert.throws(() => memorySecretStore({ shop: { site: SHOP, password } }), { name: "TypeError", message });
   });
 
   test("throws at once for a site that isn't an https origin, without the password", () => {

@@ -7,6 +7,7 @@
 import { parseHostPattern } from "@buildanagent/agent-safety";
 import { scrubString } from "@buildanagent/agent-safety/secrets";
 import type {
+  BlindTextFill,
   BrowserPartition,
   BrowserShellAdapter,
   DrawerState,
@@ -18,7 +19,7 @@ import type {
   SnapshotOptions,
   VerifiedOrigin,
 } from "./adapter.js";
-import { BrowserBoundaryError } from "./errors.js";
+import { BrowserBoundaryError, isBrowserBoundaryError } from "./errors.js";
 import { cleanedError, readSecrets, redactNavigateResult, redactSnapshot } from "./redactor.js";
 import { readSite, readStoredPassword, type SecretStore, type StoredPassword } from "./secret-store.js";
 import { readLoginSignal, readNavigateResult, readSnapshot } from "./shell-answers.js";
@@ -42,9 +43,10 @@ export interface BrowserBrokerOptions {
   readonly sites: BrowserSites;
   /**
    * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot,
-   * before it opens a step and after `navigate()` has opened a page, so a new secret counts at once. An empty text is
-   * ignored. When the function throws, returns anything but a list of texts or takes longer than `secretsTimeoutMs`,
-   * the agent reads nothing of the page: a snapshot fails, no step opens, and `navigate()` returns a `WithheldPage`.
+   * before it opens a step or reads the names of cookies, and after `navigate()` has opened a page, so a new secret
+   * counts at once. An empty text is ignored. When the function throws, returns anything but a list of texts or takes
+   * longer than `secretsTimeoutMs`, the agent reads nothing of the page: a snapshot fails, no step opens, no cookie is
+   * named, and `navigate()` returns a `WithheldPage`.
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
   /**
@@ -61,6 +63,12 @@ export interface BrowserBrokerOptions {
    * comes counts for nothing.
    */
   readonly passwordsTimeoutMs?: number;
+  /**
+   * How long the shell may take to type a password, as a whole number of milliseconds from 1 to 2147483647. The default
+   * is 30000. After that, the fill fails with `shell_failed`, its signal tells the shell to stop, and the next fill
+   * starts. The password may have reached the page all the same, or may reach it later.
+   */
+  readonly typingTimeoutMs?: number;
 }
 
 /** The password to fill in, and the field for it. */
@@ -79,8 +87,8 @@ export interface PasswordFill {
 export interface AgentObstacle extends Obstacle {
   /**
    * The number to give `openStep()`, which opens `externalUrl` in the person's own browser. The step keeps it while the
-   * page stays. It is left out when there is nothing to open: no address, one that isn't `https`, one with a user name or
-   * a password in it, or a page that has moved on.
+   * page stays. It is left out when there is nothing to open: no address, one that isn't `https`, one with a user name
+   * or a password in it, or a page that has moved on.
    */
   readonly stepNumber?: number;
 }
@@ -134,13 +142,15 @@ export interface BrowserBroker {
    * frame, the site of that frame counts, and the page and every frame around the form must be on the `auth` list.
    *
    * The broker compares the sites again right before it types. Calls that come at once run one after the other, and one
-   * that is stopped holds up none of the others. From then on, the broker removes the password from everything the agent
-   * reads, for as long as this broker lives.
+   * that is stopped holds up none of the others. A shell that doesn't answer within `typingTimeoutMs` fails the call
+   * with `shell_failed`, and nobody knows then whether the password reached the page. Once the password was read, the
+   * broker removes it from everything the agent reads, for as long as this broker lives.
    */
   readonly fillPassword: (fill: PasswordFill) => Promise<void>;
   /**
    * Reads the names of the cookies that a site on the `auth` list would get. `host` is a host such as `shop.example`,
-   * with its port when the list names one, as in `shop.example:8443`.
+   * with its port when the list names one, as in `shop.example:8443`. The known secrets are removed from the names,
+   * because a site chooses them. When the app's secrets can't be read, the call fails as a snapshot does.
    */
   readonly readSessionReadySignal: (host: string, options?: CallOptions) => Promise<SessionReadySignal>;
   /**
@@ -232,10 +242,11 @@ const otherSite = () =>
 
 const DEFAULT_SECRETS_TIMEOUT_MS = 5_000;
 const DEFAULT_PASSWORDS_TIMEOUT_MS = 60_000;
+const DEFAULT_TYPING_TIMEOUT_MS = 30_000;
 /** `setTimeout()` can't wait longer than this. It would fire at once. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-function checkTimeout(option: "secretsTimeoutMs" | "passwordsTimeoutMs", timeoutMs: number): void {
+function checkTimeout(option: "secretsTimeoutMs" | "passwordsTimeoutMs" | "typingTimeoutMs", timeoutMs: number): void {
   if (Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS) return;
   const problem = `${option} must be a whole number from 1 to ${MAX_TIMEOUT_MS}`;
   throw new BrowserBoundaryError("invalid_timeout", problem);
@@ -296,7 +307,10 @@ class ListedSitesBroker implements BrowserBroker {
   readonly #secretsTimeoutMs: number;
   readonly #passwords: SecretStore | undefined;
   readonly #passwordsTimeoutMs: number;
-  /** Every password that the store returned in time, also when it was not typed. A page can show one at any time later. */
+  readonly #typingTimeoutMs: number;
+  /**
+   * Every password that the store returned in time, also when it was not typed. A page can show one at any time later.
+   */
   readonly #knownPasswords = new Set<string>();
   readonly #profiles = { public: newProfile(), auth: newProfile() };
   readonly #stopListening: () => void;
@@ -316,12 +330,15 @@ class ListedSitesBroker implements BrowserBroker {
     secretsTimeoutMs = DEFAULT_SECRETS_TIMEOUT_MS,
     passwords,
     passwordsTimeoutMs = DEFAULT_PASSWORDS_TIMEOUT_MS,
+    typingTimeoutMs = DEFAULT_TYPING_TIMEOUT_MS,
   }: BrowserBrokerOptions) {
     checkTimeout("secretsTimeoutMs", secretsTimeoutMs);
     checkTimeout("passwordsTimeoutMs", passwordsTimeoutMs);
+    checkTimeout("typingTimeoutMs", typingTimeoutMs);
     this.#secretsTimeoutMs = secretsTimeoutMs;
     this.#passwords = passwords;
     this.#passwordsTimeoutMs = passwordsTimeoutMs;
+    this.#typingTimeoutMs = typingTimeoutMs;
     this.#shell = shell;
     this.#sites = parseSites(sites);
     this.#secrets = secrets;
@@ -369,8 +386,8 @@ class ListedSitesBroker implements BrowserBroker {
         signal: stop,
       };
       await this.#callShell(stop, () => this.#shell.setDrawerState(state));
-      // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same, and
-      // what any look so far saw can be the old page.
+      // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same,
+      // and what any look so far saw can be the old page.
       const isUnreported = address !== undefined && auth.showing === showingBefore;
       if (isUnreported) this.#clearStep(auth, this.#beginLook());
     });
@@ -411,8 +428,7 @@ class ListedSitesBroker implements BrowserBroker {
           // types.
           const sitesAround = await this.#requireFormOf(targetRef, site, stop);
           isTyping = true;
-          const fill = { partition, targetRef, site, sitesAround, text: password, signal: stop };
-          await this.#callShell(stop, () => this.#shell.blindInsertText(fill));
+          await this.#type({ partition, targetRef, site, sitesAround, text: password }, stop);
         });
       },
       () => (isTyping ? CLOSED_WHILE_TYPING : CLOSED),
@@ -424,14 +440,16 @@ class ListedSitesBroker implements BrowserBroker {
       const site = parseHostPattern(host);
       if (site === undefined || site.withSubdomains) throw refused("This is not the name of one host.");
       const { port } = this.#requireListed(`https://${host}/`, "auth");
+      const secrets = await this.#readSecrets(stop);
       const canonicalHost = port === "" ? site.host : `${site.host}:${port}`;
       const answer: unknown = await this.#callShell(stop, () =>
         this.#shell.readSessionReadySignal(canonicalHost, { signal: stop }),
       );
       try {
         const { cookieNames } = readLoginSignal(answer);
-        // A site chooses the names of its cookies, so one can repeat a password that was typed there.
-        return { cookieNames: cookieNames.map((name) => scrubString(name, this.#withPasswords([]))) };
+        // A site chooses the names of its cookies, so one can repeat a password or another secret that it was given.
+        const known = this.#withPasswords(secrets);
+        return { cookieNames: cookieNames.map((name) => scrubString(name, known)) };
       } catch (cause) {
         const message = "The browser's answer is not a plain list of cookie names, so it is held back.";
         throw new BrowserBoundaryError("invalid_login_signal", message, { cause });
@@ -459,7 +477,8 @@ class ListedSitesBroker implements BrowserBroker {
         // The shell can put the address into its own error.
         const secretsInAddress = scrubString(url, secrets) === url ? [] : secrets;
         await this.#look({ partition, maxNodes: 0 }, stop, secretsInAddress);
-        // The look settled whether the page still asks for the step. Nothing may wait from here until the shell opens it.
+        // The look settled whether the page still asks for the step. Nothing may wait from here until the shell opens
+        // it.
         this.#stepOf(stepNumber);
         isOpening = true;
         const open = () => this.#shell.openExternal(new URL(url).href, { signal: stop });
@@ -563,6 +582,21 @@ class ListedSitesBroker implements BrowserBroker {
     return answer;
   }
 
+  /** Lets the shell type, and stops waiting once `typingTimeoutMs` have passed. */
+  async #type(fill: Omit<BlindTextFill, "signal">, stop: AbortSignal): Promise<void> {
+    const type = (signal: AbortSignal) =>
+      this.#callShell(signal, () => this.#shell.blindInsertText({ ...fill, signal }));
+    try {
+      await withTimeLimit(this.#typingTimeoutMs, stop, (signal) => answerUntilAborted(type, signal));
+    } catch (error) {
+      if (isBrowserBoundaryError(error)) throw error;
+      const message =
+        "The browser gave no answer in time. Nobody knows whether the password reached the page. " +
+        "Read the page before you go on.";
+      throw new BrowserBoundaryError("shell_failed", message, { cause: error });
+    }
+  }
+
   #siteOfPassword(handle: string, storeSignal: AbortSignal): Promise<string> {
     return this.#askStore(handle, storeSignal, (store, signal) => store.siteOf(handle, { signal }), readSite);
   }
@@ -646,7 +680,9 @@ class ListedSitesBroker implements BrowserBroker {
     return url;
   }
 
-  /** The step with this number, if a page asks for it now. A model's own words can reach this call, so any value can. */
+  /**
+   * The step with this number, if a page asks for it now. A model's own words can reach this call, so any value can.
+   */
   #stepOf(stepNumber: unknown): { readonly partition: BrowserPartition; readonly url: string } {
     for (const partition of ["public", "auth"] as const) {
       const { step } = this.#profiles[partition];
@@ -754,7 +790,9 @@ class ListedSitesBroker implements BrowserBroker {
         readSecrets(await answerUntilAborted(() => readAppSecrets(), signal)),
       );
     } catch (cause) {
-      throw notCleaned("The app's secrets can't be read, so nothing of a page is shown and no step opens.", cause);
+      const message =
+        "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.";
+      throw notCleaned(message, cause);
     }
   }
 
@@ -770,7 +808,7 @@ class ListedSitesBroker implements BrowserBroker {
 /**
  * Puts a broker between an agent and a browser shell. Give the agent the broker, and never the shell. It throws
  * `invalid_sites` at once when a site isn't a host in the syntax of `BrowserSites`, and `invalid_timeout` when
- * `secretsTimeoutMs` or `passwordsTimeoutMs` is out of its range.
+ * `secretsTimeoutMs`, `passwordsTimeoutMs` or `typingTimeoutMs` is out of its range.
  *
  * Of what the agent may do, the broker checks only which sites open. Your app's permission rules must allow each call
  * as well.
