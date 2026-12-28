@@ -18,6 +18,7 @@ import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { Harness } from "../harness.js";
+import { isClassifier, markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
 import {
   type Approvals,
   answersByRequest,
@@ -535,9 +536,9 @@ async function check<H>(
   if ("decision" in resolution && resolution.decision === "allow") {
     // `by` is not signed, so the guard holds only as far as the host sets it truthfully; an allow that names no one
     // is refused rather than read as a person's.
-    const by = typeof resolution.by === "string" ? resolution.by.trim().toLowerCase() : "";
+    const by = typeof resolution.by === "string" ? resolution.by.trim() : "";
     if (by === "") throw refuse("an allow that names no approver does not cover a sandbox rerun");
-    if (by.startsWith("classifier:")) throw refuse("a classifier's allow does not cover a sandbox rerun");
+    if (isClassifier(by)) throw refuse("a classifier's allow does not cover a sandbox rerun");
   }
   const verified = await verifyResolution(found.requested.request, resolution, {
     signer: harness.signer as NonNullable<Harness<H>["signer"]>,
@@ -561,12 +562,16 @@ async function decideAgain<H>(machine: Machine<H>, io: Io, id: string, record: E
   const pipeline = machine.harness.pipeline as NonNullable<Harness<H>["pipeline"]>;
   return pipeline.decide(
     { callId: id, tool: record.tool, input: record.input, initiator: record.initiator },
-    {
-      session: { append: (entry) => io.write("harness", entry) },
-      hostContext,
-      entries: await io.session.path(),
-      sessionScope: sessionScope(io.session, machine.harness),
-    },
+    // `check()` refused an allow that a classifier or nobody gave.
+    markNeedsPersonsYes(
+      { callId: id },
+      {
+        session: { append: (entry) => io.write("harness", entry) },
+        hostContext,
+        entries: await io.session.path(),
+        sessionScope: sessionScope(io.session, machine.harness),
+      },
+    ),
   );
 }
 
