@@ -5,7 +5,7 @@
  */
 import { type ConfirmDecision, canonicalInputHash, type Recheck, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
-import { markDecidedByPerson } from "./decided-by-person.js";
+import { isDecidedByPerson, markDecidedByPerson } from "./decided-by-person.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
@@ -291,7 +291,7 @@ class Pipeline implements PermissionPipeline {
       this.#byMode(target, ctx.mode) ??
       this.#byAllowRule(target) ??
       (await this.#byHostCallback(call, ctx)) ??
-      this.#noMatch()
+      this.#noMatch(call, ctx)
     );
   }
 
@@ -373,8 +373,9 @@ class Pipeline implements PermissionPipeline {
     }
   }
 
-  #noMatch(): Decision {
-    return this.#config.interactive
+  /** Asks when a person can answer, and also when one has: the yes they gave then covers the question. */
+  #noMatch(call: ToolCall, ctx: PolicyContext): Decision {
+    return this.#config.interactive || isDecidedByPerson(call, ctx)
       ? { decision: "ask", reason: "No rule covers this call, so a person decides.", rule: "no_match" }
       : deny("No rule covers this call and nobody can be asked, so it is refused.", "no_match");
   }

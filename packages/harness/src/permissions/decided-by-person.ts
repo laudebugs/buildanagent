@@ -1,7 +1,8 @@
 /**
  * Marks a decision about a call that runs only with a person's yes: one they have just given, or one that a resumed
  * turn is about to ask for again. The pipeline then only looks for a reason to refuse the call, so a lease that covers
- * it takes no count. The mark is internal, because a call that runs without that yes must be counted.
+ * it takes no count, and a call that no rule covers isn't refused for want of a person. The mark is internal, because a
+ * call that runs without that yes must be counted.
  */
 import type { PolicyInput, ToolCall } from "./types.js";
 

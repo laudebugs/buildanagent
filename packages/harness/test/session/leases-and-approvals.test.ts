@@ -923,3 +923,66 @@ describe("a call that a person approved takes no count of the lease that covers 
     }
   });
 });
+
+describe("with interactive: false, a person's yes counts when no rule covers the call at the second look", () => {
+  /** A shop where nobody is asked by the rules, but a hook asks about the first call it sees. */
+  async function backgroundShop(options: Pick<ShopOptions, "interceptors"> & { hostCallback?: true } = {}) {
+    let isInDoubt = true;
+    const { hostCallback, ...rest } = options;
+    return shop([buys(1, ZARA), say("Fine."), buys(2, ZARA), say("Fine.")], {
+      ...rest,
+      permissions: {
+        interactive: false,
+        allow: [],
+        ...(hostCallback ? { hostCallback: async () => ({ decision: "deny", reason: "The host refuses." }) } : {}),
+        hooks: [
+          async () => {
+            if (!isInDoubt) return undefined;
+            isInDoubt = false;
+            return { decision: "ask", reason: "Is this right?" };
+          },
+        ],
+      },
+    });
+  }
+  const saysYes = () => blockingApprovals(async (request) => ({ requestId: request.id, decision: "allow", by }));
+
+  test("under blockingApprovals()", async () => {
+    const { turn, runs, rulesFor, resultOf, session } = await backgroundShop({ interceptors: saysYes() });
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c1"), ["hook[0]", "no_match"]);
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.match(await resultOf("c2"), /nobody can be asked/, "a call that nobody approved is still refused");
+    await session.close();
+  });
+
+  test("on a resumed turn", async () => {
+    const { turn, answer, runs, resultOf, session } = await backgroundShop();
+    assert.equal(await turn(), "awaiting_approval");
+    await answer("allow");
+    assert.equal(runs(), 1);
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 1);
+    assert.match(await resultOf("c2"), /nobody can be asked/);
+    await session.close();
+  });
+
+  test("on a call of the app's own code", async () => {
+    const { harness, answer, runs, session } = await backgroundShop();
+    const buy = { tool: "add_to_cart", input: { web: { urls: [ZARA], method: "POST" } } };
+    assert.equal((await harness.invokeTool(session, buy)).status, "awaiting_approval");
+    await answer("allow");
+    assert.equal(runs(), 1);
+    assert.equal((await harness.invokeTool(session, buy)).status, "denied");
+    await session.close();
+  });
+
+  test("but a host callback that forbids the call still stops it", async () => {
+    const { turn, runs, session } = await backgroundShop({ interceptors: saysYes(), hostCallback: true });
+    assert.equal(await turn(), "done");
+    assert.equal(runs(), 0);
+    await session.close();
+  });
+});

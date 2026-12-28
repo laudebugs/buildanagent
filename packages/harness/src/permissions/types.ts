@@ -280,7 +280,10 @@ export interface PermissionConfig {
   readonly allow?: readonly Rule[];
   /** Decides, last, what no rule settled. */
   readonly hostCallback?: (call: ToolCall, ctx: PolicyContext) => Promise<Decision>;
-  /** Whether a person can answer. With no `hostCallback`, a call no rule settles asks when true and is denied when false. */
+  /**
+   * Whether a person can answer. With no `hostCallback`, a call no rule settles asks when true and is denied when false.
+   * A call that a hook or a rule asked about, and that a person then approved, isn't denied for this.
+   */
   readonly interactive: boolean;
   /** Carried on every ask, so a later change of policy shows when an approval is checked against it. */
   readonly policyVersion: string;
