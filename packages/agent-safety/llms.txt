@@ -83,8 +83,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type CredentialHeader`: The header that carries a provider's key: `x-api-key` for Anthropic, `authorization` for OpenAI.
 - `DEFAULT_RETRY`: The retry rule each kind gets when the tool sets none: a rejected write may run again with the same key, an undone one only as a new operation, a partial one goes to a person, and an unknown one is checked first.
 - `interface Ed25519KeyRing`: The keys of `ed25519Signer()`: one private key that signs, and every public key it may verify with.
-- `ed25519Signer()`: A signer over an Ed25519 key ring, for leases: it signs with `privateKey` and verifies with any key in `publicKeys`.
-- `ed25519Verifier()`: A verifier over public keys alone, for a program that checks leases and must not be able to sign one.
+- `ed25519Signer()`: A signer over an Ed25519 key ring, for leases and receipts: it signs with `privateKey` and verifies with any key in `publicKeys`.
+- `ed25519Verifier()`: A verifier over public keys alone, for a program that checks leases or receipts and must not be able to sign one.
 - `type EffectClaim`: What `begin()` and `takeOver()` return: `"started"` if the caller now holds the record, or the record that won.
 - `effectKey()`: Returns the effect key of a write, as 64 lowercase hex digits.
 - `interface EffectRecord`: One write's entry in the effects ledger.

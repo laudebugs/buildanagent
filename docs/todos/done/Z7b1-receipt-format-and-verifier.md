@@ -116,8 +116,8 @@ A program can now sign what an agent did in one turn, and anyone with the public
 
 **Owner decisions, 2026-12-27:**
 
-1. A receipt's own fields are `version`, `receiptId`, `sessionId`, `turnId`, `userId`, `createdAt`, `previousReceiptHash`, `keyId` and `signature`. `turnId` is the id of the run that began the turn. `userId` is always there and says "none" when the app has no id for its user. It is personal data, and the app chooses which id it gives.
-2. Each session has a series of its own. A helper agent's receipts name the session and the call or workflow step that started it, in `parent`. A forked session starts a new series.
+1. A receipt's own fields are `version`, `receiptId`, `sessionId`, `turnId`, `userId`, `createdAt`, `previousReceiptHash`, `keyId` and `signature`. `userId` is always there and says "none" when the app has no id for its user. It is personal data, and the app chooses which id it gives.
+2. Each session has a series of its own. A helper agent's receipts name the session and the call or workflow step that started it, in `parent`.
 3. Each action of the app's own code gets a receipt. Its goal and reply say "none", and its `turnId` is the call's id.
 4. The first receipt says `previousReceiptHash: null`.
 5. A step says `none` when it didn't happen, `lost` when a crash took its record, and, for an effect only, `not_reported` when the tool ran and didn't say what it did.
@@ -131,16 +131,31 @@ A program can now sign what an agent did in one turn, and anyone with the public
 13. Only a signer marked `Ed25519` may sign.
 14. The functions are `signReceipt()`, `receiptHash()`, `verifyReceipt()` and `verifyReceiptSeries()`, with the causes and types that the README lists.
 
+**Owner decisions, 2026-12-28, after two reviews:**
+
+15. Call ids are unique within a receipt, and whoever writes it makes them so: a repeat becomes, for example, `call_0#2`, and a blank id gets one.
+16. The approval step can say that an earlier answer covered the call, with who gave it, when, the card shown, and whether it held for the run or the session.
+17. Empty lists of messages, checks and answers are refused, and so is an empty message. The error says to write `{ status: "none" }`.
+18. An effect can mark that the tool returned an error, as the log's `isError` does.
+
 The docs name two limits: a series check can't count the receipts that a gap hides, and spaces and key order aren't covered.
 
 **What was built:**
 
-- `receipt-format.ts` holds the types and one set of rules for signing and checking, `receipt.ts` signs and checks one receipt, and `receipt-series.ts` checks a series. The todo planned one file.
+- `receipt-format.ts` holds the types and one set of rules for signing and checking, `receipt-json.ts` writes the text that is hashed, `receipt.ts` signs and checks one receipt, and `receipt-series.ts` checks a series. The todo planned one file.
 - `lease.ts` and the receipt share a few small checks, now in `record-checks.ts`.
 - The new error code `invalid_receipt` is in the SDK's copy of `errors.ts` too.
+- `signPending()` had the same fault with a `now()` that returns no valid time, and now throws `invalid_pending`. It has its own commit and changeset.
 
 **Choices by the builder, which the owner was not asked about:**
 
+- `turnId` is the id of the run that began the turn. A forked session starts a new series. An earlier version of this record credited both to the owner, who was not asked about them directly.
+- An earlier answer is an answer of the kind `earlier_approval`, with `heldFor`. So a call can also hold what the person answered later, such as a handoff.
+- `isError` is `true` or left out, so there is one way to say that no error came back. An empty `result` stays allowed, because a tool can return nothing.
+- A receipt has a JSON writer of its own, `receipt-json.ts`, which writes the same text as `canonicalJson()` without calling itself. The shared writer stays as it was for leases and approvals. A check that runs out of stack or memory throws a `RangeError`, because that says nothing about the receipt.
+- A property name with a broken character always gets a number, such as `#1`, and a name without one never changes.
+- The series check doesn't report two receipts with one `receiptId`. Only the key's holder can sign them, so the repeat hides nothing. Two that also name the same receipt before them are reported for that.
+- The option `lastReceiptHash` was first called `lastHash`. The owner approved the option, not its name.
 - `none`, `lost` and `not_reported` stand in a field `status`, in place of the step's content. `userId` uses the same form, `{ status: "none" }`, so a user whose id is the word "none" can't be mistaken for no user.
 - `userId` follows the harness's `SessionKey`. The CLI and the stores use the same name, and the Postgres column is `user_id`. The `tenant` beside them is not the user.
 - An effect can't say `lost`, because the outcome `unknown` already covers it.
@@ -153,7 +168,7 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 - The series check reads the list in any order. A receipt with an unknown key leaves no gap when the next one names its hash.
 - Five type names beyond the seven that the owner approved are exported, because the approved ones refer to them or they type the options: `ReceiptContent`, `ReceiptStepFields`, `SignReceiptOptions`, `VerifyReceiptOptions` and `VerifyReceiptSeriesOptions`.
 
-**Tests:** 28 cases in `receipt.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of 33 safeguards made a test fail. A pinned receipt holds the layout of version 1. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
+**Tests:** 40 cases in `receipt.test.ts` and four in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. A pinned receipt holds the layout of version 1. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
 
 ## Definition of done
 

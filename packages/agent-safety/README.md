@@ -437,12 +437,15 @@ if (!check.ok) console.log(check.cause);
 A receipt proves that the holder of the private key wrote it and that nobody changed it since. It can't prove that its texts were true, or that its times are right, because they come from your app's clock. If someone steals the private key, they can sign receipts with any date.
 
 - **What each step holds.** The five steps between `goal` and `reply` hold one item for each call, with the same call ids in the same order. The call's `tool` and `input` stand under `policy`, because a refused call has no effect to name them.
-- **Steps that say what is missing.** `{ status: "none" }` means that the step did not happen, such as a check that nobody set up. `"lost"` means that it did, and a crash took the record. `"not_reported"`, for an effect only, means that the tool ran and did not say what it did.
+- **Steps that say what is missing.** `{ status: "none" }` means that the step did not happen, such as a check that nobody set up. `"lost"` means that it did, and a crash took the record. `"not_reported"`, for an effect only, means that the tool ran and did not say what it did. An empty list of messages, checks or answers is refused, because it could mean any of these.
+- **Call ids.** Each call id must be unique within the receipt. Some providers use one twice in a turn, or send none, so your code gives a repeat a number, such as `call_0#2`, and gives a blank one an id.
+- **An earlier answer.** When a person allowed a call for the whole run or session, a later call can run without asking again. Its answer then has the kind `earlier_approval`, with who gave it, when, the card they saw, and `heldFor`, which is `"run"` or `"session"`.
+- **Errors.** `isError: true` in an effect means that the tool returned an error, and `result` holds its text.
 - **Whose receipt it is.** `userId` is the id that your app gives its user, and `{ status: "none" }` when it has none. For a helper agent with a session of its own, `parent` names the session and the call or workflow step that started it.
 - **An action by your own code.** Give a call that no turn asked for a receipt of its own. Its `turnId` is the call's id, and its `goal` and `reply` say `none`.
 - **Pictures.** A receipt holds a picture's type and the SHA-256 of its bytes, never the picture. Pictures inside a call's `input` or `evidence` are not recognised, so take them out first.
-- **What signing changes.** Half of a character pair, which a badly cut web page can hold, becomes the replacement character U+FFFD. Every other text stays as it is, so make hidden characters visible when you show a receipt. A receipt has no size limit.
-- **What signing refuses.** `signReceipt()` throws `invalid_receipt` for fields that don't fit, and for a signer without the `algorithm` `"Ed25519"`. With a secret key, only those who could forge a receipt could check it.
+- **What signing changes.** Half of a character pair, which a badly cut web page can hold, becomes the replacement character U+FFFD. A property name with such a half also gets a number, so that it can't replace another name. Every other text stays as it is, so make hidden characters visible when you show a receipt. A receipt has no size limit.
+- **What signing refuses.** `signReceipt()` throws `invalid_receipt` for fields that don't fit, for a signer with a blank key id or signature, and for one without the `algorithm` `"Ed25519"`. With a secret key, only those who could forge a receipt could check it.
 
 ### `verifyReceipt()` says what is wrong
 
@@ -453,9 +456,13 @@ A receipt proves that the holder of the private key wrote it and that nobody cha
 | `wrong_step` | `step` names a step, and `problem` says that it is `missing`, `misplaced` or `changed` |
 | `invalid_signature` | The reply or one of the receipt's own fields was changed, or the signature is forged |
 | `unknown_key` | The verifier doesn't hold the key that the receipt names |
-| `unsupported_version` | A later version of this package wrote the receipt |
+| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so update the package and check again |
 | `malformed` | The record isn't a receipt |
 | `signer_failed` | The verifier threw an error |
+
+**Show `check.receipt`, never the stored text.** A JSON text can hold one name twice, and programs differ on which of the two they show. Long numbers are compared as JavaScript reads them, which rounds them, so store a long id as text.
+
+Nobody checks whether the steps agree with each other. A receipt can say that a call was refused and also that it was done, and it still verifies.
 
 Receipts never expire. When you change the key, keep the old public key in the verifier for as long as you keep the receipts that it signed.
 
@@ -464,12 +471,12 @@ Receipts never expire. When you change the key, keep the old public key in the v
 Each receipt names the one before it in its session by `receiptHash()`, and the first says `null`. Keep the newest hash somewhere else, and this check tells you when a receipt is missing, the newest one included:
 
 ```ts
-const lastHash = await receiptHash(receipt);
-const series = await verifyReceiptSeries([receipt], { verifier: receiptVerifier, lastHash });
+const lastReceiptHash = await receiptHash(receipt);
+const series = await verifyReceiptSeries([receipt], { verifier: receiptVerifier, lastReceiptHash });
 if (!series.ok) console.log(series.problems);
 ```
 
-The list may be in any order, and `problems` holds everything the check found. It reports a receipt that fails, a gap, a repeated receipt, two receipts that name the same one before them, and one of another session. It can't tell how many receipts a gap hides, and without `lastHash` it can't see that the newest ones are missing.
+The list may be in any order, and `problems` holds everything the check found. It reports a receipt that fails, a gap, a repeated receipt, two receipts that name the same one before them, and one of another session. It doesn't report two receipts with the same `receiptId`, so tell receipts apart by their hash. It can't tell how many receipts a gap hides, and without `lastReceiptHash` it can't see that the newest ones are missing.
 
 **Receipts hold personal data.** They keep texts in full, so blank out secrets before you sign. `userId` and the name of the person who approved are personal data too. When you delete someone's data, delete each receipt that holds it. The series then has a gap there, so note why you deleted it.
 

@@ -46,6 +46,7 @@
 - A handoff's `site` and `externalUrl` must be `https` addresses without a wildcard in the host name, and `site` takes no path.
 - A handoff's addresses take no user name, password, space or hidden character, `externalUrl` takes at most 2,048 characters in its coded form, and `handoff` takes no other field.
 - A handoff's `obstacle` must be a short name such as `login`, and its `partition` must be `public` or `auth`.
+- The `now` option must return a valid time.
 - The signer must not use Ed25519, which `signedToolApproval()` refuses too. Every signer also refuses to sign something that is not bytes.
 
 **Fix.** Give each field the value its type needs. The message names the field, and never repeats an address. Sign with a signer that holds a secret key, such as `hmacSigner()`, because approvals refuse Ed25519 keys.
@@ -134,8 +135,9 @@
 - The seven steps are not `goal`, `policy`, `evidence`, `check`, `approval`, `effect` and `reply`, once each and in this order.
 - The steps between `goal` and `reply` don't name the same calls in the same order, name one call twice, or name none.
 - A picture holds its data. A receipt takes its `mediaType` and `sha256` only.
-- A time is not a UTC timestamp such as `2026-12-27T10:00:00.000Z`.
-- The signer's `algorithm` is not `"Ed25519"`.
+- A list of messages, checks or answers is empty.
+- A time is not a UTC timestamp such as `2026-12-27T10:00:00.000Z`, or the `now` option returns no valid time.
+- The signer's `algorithm` is not `"Ed25519"`, or its key id or signature is blank.
 
 **Fix.** Correct the field. Write `{ status: "none" }` for a step that didn't happen or a user you have no id for, and `null` for the hash before the first receipt. Sign with `ed25519Signer()`.
 

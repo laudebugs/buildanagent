@@ -38,6 +38,20 @@ Give the owner a record of what the agent did outside, which stays readable when
 - A step whose record a crash took says `lost`, and a tool that ran and didn't say what it did leaves `not_reported`.
 - A picture is kept as its type and SHA-256. This todo computes the hash.
 
+**What the owner decided on 2026-12-28, in `Z7b1`:**
+
+- Call ids are unique within a receipt, and this todo makes them so. A repeat becomes, for example, `call_0#2`, and a blank id gets one. A new id must not be another call's.
+- The approval step can say that an earlier answer covered the call: who gave it, when, the card shown, and whether it held for the run or the session.
+- An empty list of messages, checks or answers is refused. Write `none`.
+- An effect says `isError: true` when the log's `isError` is true.
+
+**Where the log and the format differ:**
+
+- A permission decision with `by: "sticky"` names an `approval_resolved` entry in its rule, `sticky:<entry id>`. That entry holds the scope in `sticky`, the time and `by`. The card is on the `approval_requested` entry with the same request id (`packages/harness/src/session/sticky.ts`).
+- The format takes a time only as `toISOString()` writes it. Convert the log's times to that form.
+- One call can have several permission decisions, for example `ask` and then `allow` after the approval, and the format holds one. Pick the last, whose checks the receipt holds too.
+- Signing replaces broken characters, and two broken call ids can then become the same. Make the ids unique after that replacement.
+
 The log holds no reason for a rule's decision, so this todo passes it on or leaves the field `reason` out.
 
 ## Scope
@@ -84,6 +98,11 @@ The rows assume the recommended answers below and in `Z7b1`. Change them if the 
 | A purchase under a lease | The approval step names the lease |
 | A purchase whose outcome is unknown | A receipt whose effect step says unknown |
 | A turn pauses for approval and resumes in another process | One receipt, with the checks of the last decision |
+| Two calls with the id `call_0`, and a third whose real id is `call_0#2` | Three different ids, and the third keeps its own |
+| A call with a blank id | It gets an id that no other call has |
+| A call that an earlier answer covered, for the run or the session | The approval step says who answered, when, and with which card |
+| A log time in another form, such as one with an offset | The receipt holds it as `toISOString()` writes it |
+| A tool that returned an error | The effect says `isError: true` |
 | A known secret in a tool's result | Blanked out, and the receipt verifies |
 | The session is purged | The receipt still verifies and still holds the text |
 | The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say `lost` |
