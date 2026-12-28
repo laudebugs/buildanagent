@@ -114,6 +114,44 @@ const STEPS: readonly ReceiptStepFields[] = [
   },
   { step: "reply", text: "I bought the coat." },
 ];
+/** An approval step with a lease, an earlier answer and every field that an answer can have. */
+const FULL_APPROVAL = {
+  step: "approval",
+  calls: [
+    {
+      callId: "c1",
+      leaseId: "lease-1",
+      answers: [
+        {
+          kind: "handoff",
+          handoff: {
+            site: "https://bank.example",
+            obstacle: "login",
+            partition: "auth",
+            externalUrl: "https://bank.example/login",
+          },
+          report: "finished",
+          by: "ada",
+          at: AT,
+        },
+      ],
+    },
+    {
+      callId: "c2",
+      answers: [
+        {
+          kind: "earlier_approval",
+          heldFor: "session",
+          commandPrefix: ["git", "status"],
+          by: "ada",
+          card: { action: "run", merchantOrTarget: "git", warnings: ["Final Sale"] },
+          at: AT,
+        },
+        { kind: "clarification", question: "Which one?", answer: "All", by: "ada", at: AT },
+      ],
+    },
+  ],
+} as const;
 const FIELDS: ReceiptFields = {
   sessionId: "s1",
   turnId: "run-1",
@@ -307,7 +345,8 @@ async function signedElsewhere(fields: Record<string, unknown>, firstHash: strin
   const linked: unknown[] = [];
   let previousHash = firstHash;
   for (const step of steps) {
-    const linkedStep = { ...step, previousHash };
+    // An entry that is no object can hold no hash, so it stays as it is.
+    const linkedStep = typeof step === "object" && step !== null ? { ...step, previousHash } : step;
     linked.push(linkedStep);
     previousHash = await digest(["buildanagent.receipt-step.v1", canonical(linkedStep)]);
   }
@@ -319,6 +358,58 @@ test("a receipt that was signed with a field this version doesn't know is malfor
   const fields = copyOf(await sign());
   assert.equal(await verdictOn(await signedElsewhere(fields, null)), "ok");
   assert.equal(await verdictOn(await signedElsewhere({ ...fields, note: "later" }, null)), "malformed");
+});
+
+test("anything after the seventh step is refused, in signing and in checking", async () => {
+  const fields = copyOf(await sign());
+  for (const extra of [{}, null, "more", 7, [], { note: "unchecked" }, { step: "more" }]) {
+    await refuses({ steps: [...STEPS, extra] }, /steps must be goal, policy/);
+    const steps = [...fields.steps, extra];
+    assert.equal(
+      await verdictOn(await signedElsewhere({ ...fields, steps }, null)),
+      "malformed",
+      JSON.stringify(extra),
+    );
+  }
+  await refuses({ steps: [...STEPS, STEPS[6]] }, /reply is misplaced/);
+  const steps = [...fields.steps, fields.steps[6]];
+  assert.equal(await verdictOn(await signedElsewhere({ ...fields, steps }, null)), "reply misplaced");
+});
+
+/** Every object and list in `value`, as the path to it, except in the free JSON of a call's input and evidence. */
+const holdersIn = (value: unknown, path: readonly string[] = []): (readonly string[])[] => {
+  if (typeof value !== "object" || value === null) return [];
+  const inner = Object.entries(value)
+    .filter(([key]) => key !== "input" && key !== "evidence")
+    .flatMap(([key, item]) => holdersIn(item, [...path, key]));
+  return [path, ...inner];
+};
+
+test("an unknown field or entry at any level is refused, in signing and in checking", async () => {
+  const full = await sign({ steps: withStep(FULL_APPROVAL) });
+  const { version: _v, receiptId: _r, createdAt: _c, keyId: _k, signature: _s, ...toSign } = copyOf(full);
+  for (const step of toSign.steps) delete step.previousHash;
+  const withExtra = (record: object, path: readonly string[]) => {
+    const copy = JSON.parse(JSON.stringify(record));
+    const holder = path.reduce((value, key) => value[key], copy);
+    if (Array.isArray(holder)) holder.push({ unexpected: 1 });
+    else holder.unexpected = 1;
+    return copy;
+  };
+  const signingPaths = holdersIn(toSign);
+  assert.ok(signingPaths.length > 40, `the sample holds only ${signingPaths.length} objects and lists`);
+  for (const path of signingPaths) {
+    await assert.rejects(
+      signReceipt(withExtra(toSign, path), signer),
+      (error: unknown) => isSafetyError(error) && error.code === "invalid_receipt",
+      `signed with an extra in ${path.join(".")}`,
+    );
+  }
+  assert.equal(await verdictOn(await signedElsewhere(copyOf(full), null)), "ok");
+  for (const path of holdersIn(full)) {
+    const forged = await signedElsewhere(withExtra(full, path), null);
+    assert.equal(await verdictOn(forged), "malformed", `an extra in ${path.join(".")}`);
+  }
 });
 
 test("a receipt whose first step names a step before it is malformed", async () => {
@@ -436,6 +527,31 @@ test("an approval step can say that an earlier answer covered the call", async (
   }
   await refuses({ steps: stepOf({ heldFor: "ever", at: AT }) }, /heldFor must be one of "run", "session"/);
   await refuses({ steps: stepOf({ heldFor: "run" }) }, /at must be a UTC timestamp/);
+});
+
+test("an approval step can hold a lease and what the person answered later", async () => {
+  const receipt = await sign({ steps: withStep(FULL_APPROVAL) });
+  const check = await verify(JSON.parse(JSON.stringify(receipt)));
+  assert.ok(check.ok);
+  assert.deepEqual((check.receipt.steps[4] as unknown as typeof FULL_APPROVAL).calls, FULL_APPROVAL.calls);
+  const [leased, other] = FULL_APPROVAL.calls;
+  const emptied = withStep({ step: "approval", calls: [{ ...leased, answers: [] }, other] });
+  await refuses({ steps: emptied }, /answers must not be empty; leave it out/);
+});
+
+test("an earlier approval names the beginning of the commands that it allowed", async () => {
+  const stepOf = (commandPrefix: unknown) =>
+    withStep({
+      step: "approval",
+      calls: [
+        { callId: "c1", answers: [{ kind: "earlier_approval", heldFor: "run", commandPrefix, at: AT }] },
+        { callId: "c2", ...NONE },
+      ],
+    });
+  assert.equal(await verdictOn(await sign({ steps: stepOf(["git", "status"]) })), "ok");
+  await refuses({ steps: stepOf([]) }, /commandPrefix must not be empty; leave it out/);
+  await refuses({ steps: stepOf(["git", ""]) }, /commandPrefix\[1\] must be a text that isn't empty/);
+  await refuses({ steps: stepOf("git status") }, /commandPrefix must be a list/);
 });
 
 test("an effect can say that the tool returned an error", async () => {
@@ -630,6 +746,15 @@ test("a whole series passes, in any order", async () => {
   assert.deepEqual(await checkSeries(receipts, lastReceiptHash), []);
   assert.deepEqual(await checkSeries(receipts.toReversed(), lastReceiptHash), []);
   assert.deepEqual(await checkSeries([]), []);
+});
+
+test("a hole in the list is a record that fails", async () => {
+  const [first, second] = await seriesOf(2);
+  const records: unknown[] = [first, second];
+  records.length = 3;
+  assert.deepEqual(await checkSeries(records), [
+    { problem: "invalid", position: 2, check: { ok: false, cause: "malformed" } },
+  ]);
 });
 
 test("a series is checked one receipt at a time", async () => {

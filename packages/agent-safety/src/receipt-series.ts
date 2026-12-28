@@ -91,11 +91,13 @@ export async function verifyReceiptSeries(
   options: VerifyReceiptSeriesOptions,
 ): Promise<ReceiptSeriesCheck> {
   const { verifier, lastReceiptHash } = options;
+  // A hole becomes `undefined`, which fails its check, where flatMap() would skip it.
+  const list = Array.from(records);
   const failures = new Map<number, ReceiptSeriesProblem>();
   const links = new Map<number, Link>();
   const hashes = new Set<string | undefined>();
   // One at a time, so that only one receipt's copy is in memory.
-  for (const [position, record] of records.entries()) {
+  for (const [position, record] of list.entries()) {
     const check = await verifyReceipt(record, { verifier });
     if (check.ok) {
       const { sessionId, previousReceiptHash } = check.receipt;
@@ -107,7 +109,7 @@ export async function verifyReceiptSeries(
     }
   }
   const walk = new SeriesWalk(hashes);
-  const problems = records.flatMap((_record, position): ReceiptSeriesProblem[] => {
+  const problems = list.flatMap((_record, position): ReceiptSeriesProblem[] => {
     const link = links.get(position);
     const problem = link === undefined ? failures.get(position) : walk.visit(position, link);
     return problem === undefined ? [] : [problem];

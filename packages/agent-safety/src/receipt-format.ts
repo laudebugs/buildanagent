@@ -42,7 +42,12 @@ type PersonsAnswer = {
       readonly kind: "earlier_approval";
       /** How long the earlier answer holds: for its run, or for the whole session. */
       readonly heldFor: "run" | "session";
-      /** The card that the person saw then. */
+      /**
+       * The words that the command begins with, when the person allowed every command with this beginning. They may not
+       * have seen this one.
+       */
+      readonly commandPrefix?: readonly string[];
+      /** The card that the person saw then. With a `commandPrefix`, it may show another command. */
       readonly card?: CanonicalApprovalCard;
     }
   | { readonly kind: "clarification"; readonly question?: string; readonly answer: string }
@@ -123,7 +128,15 @@ export type ReceiptStepFields =
       readonly step: "approval";
       /** People's answers, or the lease that allowed the call without asking. */
       readonly calls: readonly (OfCall &
-        ({ readonly answers: readonly PersonsAnswer[] } | { readonly leaseId: string } | NoneOrLost))[];
+        (
+          | { readonly answers: readonly PersonsAnswer[] }
+          | {
+              readonly leaseId: string;
+              /** What a person answered later about the same call, such as a handoff. */
+              readonly answers?: readonly PersonsAnswer[];
+            }
+          | NoneOrLost
+        ))[];
     }
   | {
       readonly step: "effect";
@@ -218,13 +231,17 @@ const listOf =
 
 type Rules = Readonly<Record<string, Rule>>;
 
-/** A list that says something. An empty one could mean that nothing happened or that the writer forgot it. */
+const INSTEAD_OF_CONTENT = 'write { status: "none" } for a step that did not happen';
+const INSTEAD_OF_OPTIONAL = "leave it out when there is nothing to list";
+
+/**
+ * A list that says something. An empty one could mean that nothing happened or that the writer forgot it. `instead`
+ * says what to write in its place.
+ */
 const filledListOf =
-  (item: Rule): Rule =>
+  (item: Rule, instead = INSTEAD_OF_CONTENT): Rule =>
   (value, path) =>
-    Array.isArray(value) && value.length === 0
-      ? `${path} must not be empty; write { status: "none" } for a step that did not happen`
-      : listOf(item)(value, path);
+    Array.isArray(value) && value.length === 0 ? `${path} must not be empty; ${instead}` : listOf(item)(value, path);
 
 /** An object with every field of `required`, any of `optional` and no other. */
 const objectOf =
@@ -261,6 +278,7 @@ const byWord =
   };
 
 const name = that(isText, "be a text that isn't blank");
+const word = that((value) => typeof value === "string" && value !== "", "be a text that isn't empty");
 const text = that((value) => typeof value === "string", "be text");
 const time = that(isTimestamp, "be a UTC timestamp such as 2026-12-31T00:00:00.000Z");
 const sha256 = that((value) => typeof value === "string" && SHA256.test(value), "be 64 lowercase hex digits");
@@ -297,7 +315,10 @@ const ANSWER = byWord("kind", {
     { kind: text, decision: oneOf(["allow", "deny"]), at: time },
     { by: text, reason: text, card: CARD },
   ),
-  earlier_approval: objectOf({ kind: text, heldFor: oneOf(["run", "session"]), at: time }, { by: text, card: CARD }),
+  earlier_approval: objectOf(
+    { kind: text, heldFor: oneOf(["run", "session"]), at: time },
+    { by: text, card: CARD, commandPrefix: filledListOf(word, INSTEAD_OF_OPTIONAL) },
+  ),
   clarification: objectOf({ kind: text, answer: text, at: time }, { by: text, question: text }),
   handoff: objectOf({ kind: text, handoff: HANDOFF, report: oneOf(["finished", "cancelled"]), at: time }, { by: text }),
 });
@@ -344,7 +365,10 @@ const STEP_RULES: Readonly<Record<StepName, Rule>> = {
   evidence: stepOfCalls(callOrMark({ evidence: anyValue })),
   check: stepOfCalls(callOrMark({ checks: filledListOf(JUDGED_CHECK) })),
   approval: stepOfCalls(
-    byField({ leaseId: objectOf({ callId: name, leaseId: name }) }, callOrMark({ answers: filledListOf(ANSWER) })),
+    byField(
+      { leaseId: objectOf({ callId: name, leaseId: name }, { answers: filledListOf(ANSWER, INSTEAD_OF_OPTIONAL) }) },
+      callOrMark({ answers: filledListOf(ANSWER) }),
+    ),
   ),
   effect: stepOfCalls(EFFECT),
   reply: stepOrMark(LATER_STEP, { text }),
@@ -375,11 +399,15 @@ export interface OrderProblem {
   readonly problem: "missing" | "misplaced";
 }
 
-/** Says which step is first out of place, `"malformed"` for a list that holds no such step, or `undefined`. */
+/**
+ * Says which step is first out of place, `"malformed"` for a list that holds something else than the seven steps, or
+ * `undefined`.
+ */
 export function orderProblem(steps: readonly unknown[]): OrderProblem | "malformed" | undefined {
   const names = steps.map((entry) => (isRecord(entry) ? entry.step : undefined));
   const missing = STEP_NAMES.find((expected) => !names.includes(expected));
-  const position = names.findIndex((found, index) => found !== STEP_NAMES[index]);
+  // An entry after the seventh is out of place whatever it is, also when it has no name to compare.
+  const position = names.findIndex((found, index) => index >= STEP_NAMES.length || found !== STEP_NAMES[index]);
   if (position === -1) return missing === undefined ? undefined : { step: missing, problem: "missing" };
   const expected = STEP_NAMES[position];
   if (expected !== undefined && !names.includes(expected)) return { step: expected, problem: "missing" };

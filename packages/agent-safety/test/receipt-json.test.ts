@@ -61,6 +61,16 @@ test("a value without a JSON form is refused with its path", () => {
   }
 });
 
+test("a list is read by its indexes, and no further than its first hole", () => {
+  const list = [1, 2];
+  list[Symbol.iterator] = () => [9][Symbol.iterator]();
+  assert.equal(receiptJson(list), "[1,2]");
+  assert.match(
+    refusal(() => receiptJson(new Array(4_000_000_000))),
+    /at \$\[0\] is undefined/,
+  );
+});
+
 test("a copy reads each property once and keeps a property named __proto__", () => {
   let reads = 0;
   const source = {

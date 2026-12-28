@@ -24,9 +24,16 @@ interface OpenParent {
   readonly end: "]" | "}";
 }
 
-const itemsOf = (list: readonly unknown[]): Child[] =>
-  // Array.from() turns the holes of a sparse array into `undefined`, which the writer refuses.
-  Array.from(list, (value, index) => ({ place: `[${index}]`, prefix: "", value }));
+/** A list's items up to its first hole or `undefined`, which the writer refuses, so what follows it doesn't matter. */
+function itemsOf(list: readonly unknown[]): Child[] {
+  const items: Child[] = [];
+  for (let index = 0; index < list.length; index++) {
+    const value = list[index];
+    items.push({ place: `[${index}]`, prefix: "", value });
+    if (value === undefined) break;
+  }
+  return items;
+}
 
 /**
  * New names for the broken ones in `names`: each gets U+FFFD for a broken character and a number of its own. Two broken
