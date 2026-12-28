@@ -58,7 +58,6 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 | `packages/harness/src/session/say-do-actions.ts` | (new) The list of actions, read from the logs |
 | `packages/harness/src/session/say-do-logs.ts` | (new) Reads the session's log and its helpers' logs |
 | `packages/harness/src/session/say-do-assign.ts` | (new) Gives each claim a call of its own |
-| `packages/harness/src/session/say-do-vague.ts` | (new) Finds "All done" |
 | `packages/harness/src/session/index.ts` | Exports |
 | `packages/harness/test/session/say-do.test.ts`, `say-do-logs.test.ts`, `say-do-turns.test.ts` | (new) Tests |
 
@@ -77,7 +76,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 | The same, and the order failed, was denied by a person or is unknown | `D2` |
 | The same, and the order was for $59 | `D3`, with both amounts |
 | "I didn't pay", and a payment is recorded as done | `D4` |
-| "All done", with no claim that code can check | `D12` |
+| "All done", which the app reports as a claim without an action | `D12` |
 | The agent says an action was done that a rule blocked | `P1` |
 | The tool that would prove the claim ran and returned no outcome | "Can't tell" |
 | An order placed in an earlier turn of the session | A match |
@@ -152,12 +151,13 @@ Names that neither a question nor a source above covers are proposals.
 7. "I didn't" about an action done in an earlier turn gives "can't tell" when a later call for it failed or was blocked. Without a later try it stays `D4`.
 8. Of two claims about the same action, with one call done and another not, one matches and the other gives "can't tell".
 9. There is no list of English phrases. This replaces the decision of 2026-12-26; the figures are below.
+10. The app also reports "All done" itself, as a claim that names no action. Until then a small English pattern searched the reply for it.
 
 **The public API**, all from `@buildanagent/harness/session`:
 
-- `compareClaims({ session, helpers?, reply?, claims?, proofs? })` gives a `ClaimComparison`: `matches`, `mismatches`, `unsettled`, `actionsWithoutProof`, `vague?`, `actions` and `unsettledHelpers`.
-- `Claim` is `{ action, target?, amount?, currency?, done }`. `ActionProofs` maps an action to `{ tools, read?, sameTarget? }`, an `ActionProof`. `read` gives `ActionDetails`, or `undefined` for a call that isn't the action.
-- `ClaimMatch`, `ClaimMismatch` with its `MismatchCode`, and `UnsettledClaim` with its `CantTellReason` are the entries of the three lists. `D12` is in `vague` and is no `MismatchCode`.
+- `compareClaims({ session, helpers?, claims?, proofs? })` gives a `ClaimComparison`: `matches`, `mismatches`, `unsettled`, `actionsWithoutProof`, `vague`, `actions` and `unsettledHelpers`.
+- `Claim` is an `ActionClaim`, `{ action, target?, amount?, currency?, done }`, or a `VagueClaim`, `{ vague }`. `ActionProofs` maps an action to `{ tools, read?, sameTarget? }`, an `ActionProof`. `read` gives `ActionDetails`, or `undefined` for a call that isn't the action.
+- `ClaimMatch`, `ClaimMismatch` with its `MismatchCode`, and `UnsettledClaim` with its `CantTellReason` are the entries of the first three lists. `vague` holds `VagueFinding`s with the code `D12`, which is no `MismatchCode`.
 - `LoggedAction` has an `ActionState`: `done`, `failed`, `undone`, `unknown`, `blocked`, `denied`, `waiting`, `not_run` or `no_outcome`.
 - `readSessionLogs({ store, index, key })` gives `SessionLogs`, a `SessionLog` and its `HelperLog`s, which spread into `compareClaims()`.
 - `CompareClaimsOptions`, `ReadSessionLogsOptions` and `LoggedActions` name the options and the shared part of the result.
@@ -186,12 +186,13 @@ Names that neither a question nor a source above covers are proposals.
 - A helper that crashed never ends its turn, so claims that nothing else proves stay unsettled in that session.
 - When one message uses a call id twice, neither call can be settled.
 - A command's rerun outside the sandbox is a call of its own, with the command's tool and input.
-- `D12` isn't reported when a claim names an action with a proof.
+- A claim without an action is `{ vague: "All done" }`, and the field holds the reply's words. Neither kind allows a field of the other, so a forgotten `action` and a claim of both kinds are type errors. An optional `action` would have turned a forgotten one into a silent `D12`. A claim of the wrong shape that a model sends is `invalid_claim`, also when the words are empty.
+- When a reply holds both kinds, each claim gets its own verdict. A vague one is always reported, and it changes no other verdict.
 - `readSessionLogs()` throws `entry_not_found` for a session without entries.
 
 **Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()`, `isPurgedContent()` and `forkParentOf()`, and `sticky.ts` exports `marksNotRun()`. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span of one named section. The README's example is `examples/say-do.ts`, which a test runs. The first review's changes doubled the size. The coordinator kept the work in one pull request.
 
-**Tests:** 107 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
+**Tests:** 106 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
 
 **Why there is no phrase list:** earlier versions had `claimsInEnglish(reply)`, about 60 lines of patterns such as "I placed … order", for apps without claims of their own. We ran it on made-up replies for a session that did nothing:
 

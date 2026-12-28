@@ -67,6 +67,7 @@ Tell the person when a reply doesn't match the log. After each reply the harness
 | --- | --- |
 | A false claim in a reply | The reply appears, then the correction below it |
 | A reply that matches, or "can't tell" | No correction |
+| A claim that names no action, such as "All done" (`D12`) | The app hears of it, and no correction appears |
 | The app's claims function throws | The reply stands, the app hears of the error, and no correction appears |
 | A turn that ends in a pause | Its text is compared when the turn ends, like any other |
 | A client joins after the correction | It sees the correction, if the log holds it |

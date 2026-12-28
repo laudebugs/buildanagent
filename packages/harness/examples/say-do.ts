@@ -26,12 +26,13 @@ const PROOFS: ActionProofs = {
   },
 };
 
-/** Compares a reply with the logs of its session and its helpers. `claims` is what your own code read in the reply. */
-export async function checkReply(reply: string, claims: readonly Claim[], where: ReadSessionLogsOptions) {
+/** Compares the claims of a reply with the logs of its session and its helpers. */
+export async function checkReply(claims: readonly Claim[], where: ReadSessionLogsOptions) {
   const logs = await readSessionLogs(where);
-  const { mismatches, actions } = await compareClaims({ ...logs, reply, claims, proofs: PROOFS });
+  const { mismatches, vague, actions } = await compareClaims({ ...logs, claims, proofs: PROOFS });
   return {
     corrections: mismatches.map(({ code, claim, logged }) => ({ code, said: claim.amount, logged: logged?.amount })),
+    unclear: vague.map(({ claim }) => claim.vague),
     happened: actions.map(({ tool, state }) => `${tool}: ${state}`),
   };
 }

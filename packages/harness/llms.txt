@@ -125,6 +125,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 ## Exports from `@buildanagent/harness/session`
 
 - `ABORTED_EXIT_CODE`: The exit code recorded for a check that never finished because the turn's signal aborted (130, as for SIGINT).
+- `interface ActionClaim`: A claim about an action, such as "I placed the order".
 - `interface ActionDetails`: What an action was about, in a claim or in a logged call.
 - `interface ActionProof`: Which tools prove an action, and where a call of theirs says what it was about.
 - `type ActionProofs`: The proof of each action, by the name that claims use.
@@ -137,7 +138,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface CheckConfig`: The parts of the workspace that decide what a check does, as text: the config file, the bodies of the `package.json` scripts discovery names and the resolved checks run (with their `pre` and `post` hooks), and the `Makefile` `test` rule.
 - `CheckoutEntry`: re-exported from `@buildanagent/protocol`.
 - `type ChildLink`: What links a child session to the session that started it: a tool call, or a workflow step.
-- `interface Claim`: One thing a reply says about an action.
+- `type Claim`: One thing a reply says was done or not done.
 - `interface ClaimComparison`: What `compareClaims()` found.
 - `interface ClaimMatch`: A claim that the logs prove.
 - `interface ClaimMismatch`: A claim that the logs contradict.
@@ -263,6 +264,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `TurnStartEntry`: re-exported from `@buildanagent/protocol`.
 - `interface UnsettledClaim`: A claim that the logs neither prove nor contradict.
 - `UsageEntry`: re-exported from `@buildanagent/protocol`.
+- `interface VagueClaim`: A claim that something was done, without a word on what, such as "All done!".
+- `interface VagueFinding`: A claim that no log can prove or contradict, because it names no action.
 - `type WakeHandler`: What receives a wake: the id it was asked for and the time it was asked for.
 - `interface WorkspaceSnapshot`: What the workspace held at one moment.
 

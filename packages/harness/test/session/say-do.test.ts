@@ -678,6 +678,7 @@ describe("the whole result", () => {
       matches: [],
       mismatches: [],
       unsettled: [],
+      vague: [],
     });
   });
 

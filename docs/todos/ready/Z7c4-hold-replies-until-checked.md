@@ -66,7 +66,7 @@ Give an app the stricter choice: no reply appears before it was compared with th
 | A reply that matches | It appears whole, once |
 | A mismatch, then a rewrite that matches | Only the rewrite appears |
 | Two mismatches | The notice with the recorded results |
-| "Can't tell" | The reply appears |
+| "Can't tell", or a claim that names no action, such as "All done" (`D12`) | The reply appears |
 | The rewrite wants to call a tool | No tool runs, and the notice appears |
 | The turn is aborted, or its budget ends, during the rewrite | The notice appears |
 | The setting is left out | Text streams as it does today |

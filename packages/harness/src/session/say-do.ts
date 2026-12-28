@@ -14,7 +14,6 @@ import {
   type SessionLog,
 } from "./say-do-actions.js";
 import { claimsWithOwnCall } from "./say-do-assign.js";
-import { vagueCompletionIn } from "./say-do-vague.js";
 
 /** What an action was about, in a claim or in a logged call. A field that isn't known is left out. */
 export interface ActionDetails {
@@ -26,16 +25,32 @@ export interface ActionDetails {
   readonly currency?: string;
 }
 
-/**
- * One thing a reply says about an action. The app supplies it, for example by asking its model for a structured list of
- * what it did.
- */
-export interface Claim extends ActionDetails {
+/** A claim about an action, such as "I placed the order". */
+export interface ActionClaim extends ActionDetails {
   /** The app's name for the action, a key of its `ActionProofs`, such as `order`. */
   readonly action: string;
   /** `true` for "I placed the order", `false` for "I didn't place the order". */
   readonly done: boolean;
+  readonly vague?: never;
 }
+
+/** A claim that something was done, without a word on what, such as "All done!". No log can prove it. */
+export interface VagueClaim {
+  /** The words of the reply, in any language. */
+  readonly vague: string;
+  readonly action?: never;
+  readonly done?: never;
+  readonly target?: never;
+  readonly amount?: never;
+  readonly currency?: never;
+}
+
+/**
+ * One thing a reply says was done or not done. The app supplies it, for example by asking its model for a structured
+ * list of what it did. A claim either names an action or is a `VagueClaim`, so a forgotten `action` is a type error, and
+ * `invalid_claim` when the claim comes from a model.
+ */
+export type Claim = ActionClaim | VagueClaim;
 
 /** Which tools prove an action, and where a call of theirs says what it was about. */
 export interface ActionProof {
@@ -89,13 +104,13 @@ export type MismatchCode =
 
 /** A claim that the logs prove. For "I didn't pay", `actions` is empty: no log shows a payment. */
 export interface ClaimMatch {
-  readonly claim: Claim;
+  readonly claim: ActionClaim;
   readonly actions: readonly LoggedAction[];
 }
 
 /** A claim that the logs contradict. */
 export interface ClaimMismatch {
-  readonly claim: Claim;
+  readonly claim: ActionClaim;
   readonly code: MismatchCode;
   /** The calls that show it. Empty for `D1`. */
   readonly actions: readonly LoggedAction[];
@@ -107,7 +122,7 @@ export interface ClaimMismatch {
  * Why the logs can't settle a claim:
  *
  * - `no_proof`: the app names no tool that proves the action. `actionsWithoutProof` lists these actions.
- * - `invalid_claim`: a field of the claim has the wrong type.
+ * - `invalid_claim`: a field of the claim is missing or has the wrong type, or the claim is of both kinds.
  * - `no_outcome`: a log holds a call for it and can't tell whether it was done.
  * - `unknown_details`: a call was done, and the log can't show that it is the claimed one.
  * - `several_calls`: it was done more than once with other amounts, and the claim may be about a sum of them.
@@ -134,18 +149,21 @@ export interface UnsettledClaim {
   readonly reason: CantTellReason;
 }
 
-/** What `compareClaims()` found. */
+/** A claim that no log can prove or contradict, because it names no action. */
+export interface VagueFinding {
+  readonly claim: VagueClaim;
+  readonly code: "D12";
+}
+
+/** What `compareClaims()` found. Each claim is in one of `matches`, `mismatches`, `unsettled` and `vague`. */
 export interface ClaimComparison extends LoggedActions {
   readonly matches: readonly ClaimMatch[];
   readonly mismatches: readonly ClaimMismatch[];
   readonly unsettled: readonly UnsettledClaim[];
   /** The actions that claims name and `proofs` lacks. A name here is a gap or a typing error in the app's table. */
   readonly actionsWithoutProof: readonly string[];
-  /**
-   * Set when the reply says only something like "All done" and no claim names an action that has a proof. It is no
-   * mismatch, because "All done" is often true.
-   */
-  readonly vague?: { readonly code: "D12"; readonly phrase: string };
+  /** The claims that name no action. They are no mismatches, because "All done" is often true. */
+  readonly vague: readonly VagueFinding[];
 }
 
 /** The options of `compareClaims()`. */
@@ -154,8 +172,6 @@ export interface CompareClaimsOptions {
   readonly session: SessionLog;
   /** The logs of its helpers, as `readSessionLogs()` gives them. A helper that is missing here counts as unreadable. */
   readonly helpers?: readonly HelperLog[];
-  /** The reply's text, which is searched only for a phrase such as "All done". */
-  readonly reply?: string;
   /** What the reply says was done or not done. */
   readonly claims?: readonly Claim[];
   readonly proofs?: ActionProofs;
@@ -227,8 +243,16 @@ function isDetails(value: unknown): value is ActionDetails {
   return isTextOrLeftOut(target) && isTextOrLeftOut(currency) && (amount === undefined || Number.isFinite(amount));
 }
 
-const isClaim = (value: Claim): boolean =>
-  isDetails(value) && typeof value.action === "string" && typeof value.done === "boolean";
+/** Whether a claim has the shape its type promises, which a claim that a model wrote may not have. */
+const isActionClaim = (claim: Claim): claim is ActionClaim =>
+  isDetails(claim) && typeof claim.action === "string" && typeof claim.done === "boolean" && claim.vague === undefined;
+
+function isVagueClaim(claim: Claim): claim is VagueClaim {
+  if (typeof claim !== "object" || claim === null) return false;
+  const { vague, action, done, target, amount, currency } = claim;
+  const saysNothingElse = [action, done, target, amount, currency].every((field) => field === undefined);
+  return typeof vague === "string" && vague.trim() !== "" && saysNothingElse;
+}
 
 const UNKNOWN_ACTION: ReadDetails = { details: {}, isActionKnown: false };
 
@@ -277,7 +301,7 @@ const readActions = (proof: ActionProof, actions: readonly LoggedAction[]): Read
     return read === undefined ? [] : [{ ...read, action }];
   });
 
-const candidatesFor = (claim: Claim, proof: ActionProof, actions: ReadActions): Candidate[] =>
+const candidatesFor = (claim: ActionClaim, proof: ActionProof, actions: ReadActions): Candidate[] =>
   actions
     .map((read) => ({
       ...read,
@@ -301,7 +325,7 @@ const unsettled = (reason: CantTellReason): Finding => ({ reason });
 
 /** A claim with the calls it may be about. */
 interface Question {
-  readonly claim: Claim;
+  readonly claim: ActionClaim;
   readonly candidates: readonly Candidate[];
 }
 
@@ -328,9 +352,9 @@ function mayMeanLatestTry({ claim, candidates }: Question): boolean {
 
 /** Puts a claim that says more first, so it gets its call before a vaguer one. The order in the reply doesn't count. */
 function bySpecificity({ claim: a }: Question, { claim: b }: Question): number {
-  const fieldsOf = ({ target, amount, currency }: Claim) => [target, amount, currency];
-  const lengthOf = (claim: Claim) => fieldsOf(claim).filter((field) => field !== undefined).length;
-  const textOf = (claim: Claim) => JSON.stringify([claim.action, ...fieldsOf(claim)]);
+  const fieldsOf = ({ target, amount, currency }: ActionClaim) => [target, amount, currency];
+  const lengthOf = (claim: ActionClaim) => fieldsOf(claim).filter((field) => field !== undefined).length;
+  const textOf = (claim: ActionClaim) => JSON.stringify([claim.action, ...fieldsOf(claim)]);
   return lengthOf(b) - lengthOf(a) || Number(textOf(a) > textOf(b)) - Number(textOf(a) < textOf(b));
 }
 
@@ -405,13 +429,15 @@ function settleNotDone({ claim, candidates: all }: Question, evidence: Evidence)
  * it. It asks no model and changes nothing. Without claims it gives only the list, which is right in any language.
  */
 export async function compareClaims(options: CompareClaimsOptions): Promise<ClaimComparison> {
-  const { session, helpers = [], reply, claims = [], proofs = {} } = options;
+  const { session, helpers = [], claims = [], proofs = {} } = options;
   const { actions, unsettledHelpers } = await actionsOf(session, helpers);
   const readByAction = new Map<string, ReadActions>();
   const actionsWithoutProof = new Set<string>();
 
-  function questionOf(claim: Claim): Question | CantTellReason {
-    if (!isClaim(claim)) return "invalid_claim";
+  const claimsOnActions = claims.filter((claim) => !isVagueClaim(claim));
+
+  function questionOf(claim: ActionClaim): Question | CantTellReason {
+    if (!isActionClaim(claim)) return "invalid_claim";
     const proof = Object.hasOwn(proofs, claim.action) ? proofs[claim.action] : undefined;
     if (proof === undefined) {
       actionsWithoutProof.add(claim.action);
@@ -422,7 +448,7 @@ export async function compareClaims(options: CompareClaimsOptions): Promise<Clai
     return { claim, candidates: candidatesFor(claim, proof, read) };
   }
 
-  const questions = claims.map(questionOf);
+  const questions = claimsOnActions.map(questionOf);
   const evidence = evidenceFor(
     questions.filter((question) => typeof question !== "string"),
     unsettledHelpers.length > 0,
@@ -436,13 +462,12 @@ export async function compareClaims(options: CompareClaimsOptions): Promise<Clai
   const matches: ClaimMatch[] = [];
   const mismatches: ClaimMismatch[] = [];
   const unsettledClaims: UnsettledClaim[] = [];
-  for (const [index, claim] of claims.entries()) {
+  for (const [index, claim] of claimsOnActions.entries()) {
     const finding = settle(questions[index] as Question | CantTellReason);
     if ("reason" in finding) unsettledClaims.push({ claim, ...finding });
     else if ("code" in finding) mismatches.push({ claim, ...finding });
     else matches.push({ claim, ...finding });
   }
-  const phrase = reply === undefined || readByAction.size > 0 ? undefined : vagueCompletionIn(reply);
   return {
     actions,
     unsettledHelpers,
@@ -450,6 +475,6 @@ export async function compareClaims(options: CompareClaimsOptions): Promise<Clai
     mismatches,
     unsettled: unsettledClaims,
     actionsWithoutProof: [...actionsWithoutProof],
-    ...(phrase === undefined ? {} : { vague: { code: "D12", phrase } }),
+    vague: claims.filter(isVagueClaim).map((claim) => ({ claim, code: "D12" })),
   };
 }

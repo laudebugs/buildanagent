@@ -831,20 +831,31 @@ const PROOFS: ActionProofs = {
   },
 };
 
-/** Compares a reply with the logs of its session and its helpers. `claims` is what your own code read in the reply. */
-export async function checkReply(reply: string, claims: readonly Claim[], where: ReadSessionLogsOptions) {
+/** Compares the claims of a reply with the logs of its session and its helpers. */
+export async function checkReply(claims: readonly Claim[], where: ReadSessionLogsOptions) {
   const logs = await readSessionLogs(where);
-  const { mismatches, actions } = await compareClaims({ ...logs, reply, claims, proofs: PROOFS });
+  const { mismatches, vague, actions } = await compareClaims({ ...logs, claims, proofs: PROOFS });
   return {
     corrections: mismatches.map(({ code, claim, logged }) => ({ code, said: claim.amount, logged: logged?.amount })),
+    unclear: vague.map(({ claim }) => claim.vague),
     happened: actions.map(({ tool, state }) => `${tool}: ${state}`),
   };
 }
 ```
 
-**Your app supplies the claims,** for example by asking its model for a structured list of what it did. That list is the model's own word, and the comparison checks that word against the log.
+**Your app supplies the claims,** for example by asking its model for a structured list of what it did. That list is the model's own word, and the comparison checks that word against the log. For the reply "I paid $95 for INV-7. All done." the list holds two claims:
 
-Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`. A mismatch has a code:
+```ts
+import type { Claim } from "@buildanagent/harness/session";
+const claims: Claim[] = [
+  { action: "payment", target: "INV-7", amount: 95, currency: "USD", done: true },
+  { vague: "All done." },
+];
+```
+
+A claim names an `action`, or it is `vague` and holds only the reply's words. Tell the model to use `vague` when the reply names no action. TypeScript refuses a claim that is neither or both. When a model sends one, it is `unsettled` with the reason `invalid_claim`.
+
+Each claim ends up in one of four lists: `matches`, `mismatches`, `unsettled` or `vague`. A mismatch has a code:
 
 | Code | The reply says | The log shows |
 | --- | --- | --- |
@@ -877,7 +888,7 @@ Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`
 
 **An action that your table lacks is in `actionsWithoutProof`.** Its claims are `unsettled` with the reason `no_proof`. Check that list while you build, because a typing error in a name ends up there too.
 
-**"All done" can't be checked.** For such a reply `vague` holds the code `D12` and the phrase, unless a claim names an action that has a proof. It is no mismatch, because "All done" is often true. Only a few English sentences are recognised.
+**"All done" can't be checked.** Such a claim is in `vague` with the code `D12`, in any language. It is no mismatch, because "All done" is often true. When a reply holds both kinds, each claim gets its own verdict, and a vague one changes none of the others.
 
 **`actions` lists what really happened.** Every tool call is in it, with its state, such as `done`, `failed`, `blocked` or `waiting`. The list needs no claims and no proofs, so it is right in any language. The log is not signed, so it is as trustworthy as the store that holds it.
 
