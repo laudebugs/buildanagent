@@ -126,7 +126,7 @@ export interface HarnessOptions<H = unknown> {
    */
   readonly approvalCard?: ApprovalCardFunction<H>;
   /**
-   * Writes a signed receipt for each turn that changed something outside or had a call refused, and for each such code
+   * Writes a signed receipt for each turn that may have changed something outside or had a call refused, and for each such code
    * call. A receipt is written when its turn ends. A turn that waits for a person has none until then, or until the
    * session goes on without the answer; the log has what already ran. Without this setting there are no receipts, and
    * turns that ran before it was set get none. `createHarness()` throws when its `signer` isn't marked `"Ed25519"` or

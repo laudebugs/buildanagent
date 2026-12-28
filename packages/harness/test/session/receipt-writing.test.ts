@@ -927,7 +927,7 @@ describe("a helper's session", () => {
       const start = performance.now();
       await go(set.session, { ...set.harness, receipts: hanging() });
       const waitedMs = performance.now() - start;
-      assert.ok(waitedMs > 900 && waitedMs < 1900, `${Object.keys(broken)} took ${waitedMs} ms`);
+      assert.ok(waitedMs > 900 && waitedMs < 2900, `${Object.keys(broken)} took ${waitedMs} ms`);
     }
   });
 

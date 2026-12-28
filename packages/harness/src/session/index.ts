@@ -9,6 +9,7 @@
 
 export type {
   ApprovalPolicy,
+  CallPurgedEntry,
   CheckoutEntry,
   CodeCallEntry,
   CompactionEntry,

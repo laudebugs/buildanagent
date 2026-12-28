@@ -392,7 +392,8 @@ export interface ReceiptWrittenEntry {
  * - `about: "checks"`: what only the process that wrote the entry `subjectId` knew about it. For a
  *   `permission_decision`: what its checks were given and found, and why the decision fell as it did. For a
  *   `tool_result`: whether the tool ran. For a `turn_end`: an empty object, which shows that no crash ended the turn. It
- *   is written before a turn waits for a person, and when a receipt can't be written.
+ *   is written before a turn waits for a person, when a receipt can't be written, and when a helper's run ends before
+ *   the turn that started it.
  * - `about: "input"`: the input that the call `subjectId` ran with, after the app's code changed the model's.
  * - `about: "receipt"`: the signed receipt with the id `subjectId`, which the app's store has yet to take.
  */
@@ -407,6 +408,21 @@ export interface ReceiptDataEntry {
   parts: number;
   /** This part of the text. When every part is empty, the content couldn't be saved or was purged. */
   json: string;
+}
+
+/**
+ * A purge deleted what the log held of one tool call, or would have, had there been anything. It says which call and
+ * nothing of its content, so that a process which still knows more of the call keeps that out of a later receipt. Only a
+ * session that had receipts switched on has such entries.
+ */
+export interface CallPurgedEntry {
+  /** The entry type name. @stable */
+  type: "call_purged";
+  /**
+   * The id of the entry that made the call: its `message_block` or `code_call`, or the first `approval_requested` of a
+   * rerun outside the sandbox. Unlike a call id, no other call has it.
+   */
+  callEntryId: string;
 }
 
 /** A record that the product owns. `name` is namespaced, such as `triage.record`. Outside the stable surface. */
@@ -444,6 +460,7 @@ export type SessionEntry = EntryBase &
     | ReceiptsSwitchedEntry
     | ReceiptWrittenEntry
     | ReceiptDataEntry
+    | CallPurgedEntry
     | ProductRecordEntry
   );
 
@@ -473,6 +490,7 @@ export const SESSION_ENTRY_TYPES = [
   "receipts_switched",
   "receipt_written",
   "receipt_data",
+  "call_purged",
   "product_record",
 ] as const satisfies readonly SessionEntry["type"][];
 

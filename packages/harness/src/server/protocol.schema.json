@@ -1535,6 +1535,9 @@
           "$ref": "#/$defs/shape-78ff68dfdc"
         },
         {
+          "$ref": "#/$defs/shape-56f274ccae"
+        },
+        {
           "$ref": "#/$defs/shape-e7970efd50"
         }
       ]
@@ -2836,6 +2839,35 @@
         "parts",
         "json"
       ],
+      "additionalProperties": false
+    },
+    "shape-56f274ccae": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/shape-f0ebe3aa93"
+        },
+        "parentId": {
+          "$ref": "#/$defs/shape-174e29b899"
+        },
+        "seq": {
+          "$ref": "#/$defs/shape-83f6485d0d"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/shape-4a251fc3b0"
+        },
+        "origin": {
+          "$ref": "#/$defs/shape-3a32340578"
+        },
+        "type": {
+          "type": "string",
+          "const": "call_purged"
+        },
+        "callEntryId": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "callEntryId"],
       "additionalProperties": false
     },
     "shape-e7970efd50": {

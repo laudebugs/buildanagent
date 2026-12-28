@@ -8,6 +8,7 @@ import type { Harness } from "../harness.js";
 import { type DecisionNote, decisionNoteOf, type Judgment, markAsNoted } from "../permissions/decision-notes.js";
 import type { PolicySession, RecordedEntry } from "../permissions/types.js";
 import type { ChangedInput, LoggedCall } from "./receipt-calls.js";
+import { newTurnWaits, type TurnWaits } from "./receipt-host.js";
 import type { CallMemory, CheckedCall, JudgedCheck } from "./receipts.js";
 import { mayHaveWritten } from "./resume.js";
 import { type Session, storageOf } from "./session.js";
@@ -47,6 +48,8 @@ export interface ReceiptState {
   queue: Promise<unknown>;
   /** How many turns and code calls run now. No one else may append to the log while one does. */
   running: number;
+  /** What the app's functions may still take while turns run. It starts anew with the first turn after a break. */
+  waits: TurnWaits;
   /** How many callers hold this state. It is dropped with the last one, unless it still has something to say. */
   holders: number;
   readonly notes: Map<string, EntryNote>;
@@ -79,6 +82,7 @@ export function receiptStateOf(session: Session): ReceiptState {
   const state: ReceiptState = states.get(stateKey(session.key)) ?? {
     queue: Promise.resolve(),
     running: 0,
+    waits: newTurnWaits(),
     holders: 0,
     notes: new Map(),
     unstored: new Map(),

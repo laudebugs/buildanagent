@@ -196,15 +196,15 @@ describe("the app's functions that don't answer", () => {
     assert.equal(failures.length, 3);
   });
 
-  test("a signer that hangs costs a turn one limit at each end, however many receipts are missing", async () => {
+  test("a signer that hangs costs a turn one limit, however many receipts are missing", async () => {
     const down = () => Promise.reject(new Error("no key"));
     const signer = { ...receiptSigner, algorithm: "Ed25519" as const, sign: down };
     const steps = [...turnsWith("c1", "c2", "c3"), say("Hello.")];
     const { session, harness } = await setUp(steps, { signer });
     for (const _turn of [1, 2, 3]) await go(session, harness);
     const hanging = receiptStore();
-    const receipts = { ...hanging.settings, signer: { ...signer, sign: never<string> }, timeoutMs: 600 };
-    assert.ok((await timed(go(session, { ...harness, receipts }))) < 2300);
+    const receipts = { ...hanging.settings, signer: { ...signer, sign: never<string> }, timeoutMs: 2000 };
+    assert.ok((await timed(go(session, { ...harness, receipts }))) < 3800);
     assert.deepEqual(
       hanging.failures.map(({ error }) => codeOf(error)),
       ["receipt_timeout", "receipt_timeout"],
@@ -230,6 +230,58 @@ describe("the app's functions that don't answer", () => {
     assert.ok(time > 900 && time < 3000, String(time));
     assert.equal(failures.length, 1);
     assert.equal(notesIn(await session.path())[0]?.stored, false);
+  });
+
+  /** A session that a crash left without its receipt, and a harness whose next turn needs a receipt too. */
+  async function crashedBeforeReceipt(receipts: Parameters<typeof setUp>[1]) {
+    const { session, harness, backend } = await setUp(turnsWith("c1"));
+    await go(session, harness);
+    const crashed = await cutBefore(backend, (entry) => entry.type === "receipt_written");
+    const next = await setUp(turnsWith("c2"), receipts);
+    return { ...next, session: await openSession({ ...crashed, key: KEY }) };
+  }
+
+  test("a store that hangs costs one limit when the turn writes what a crash left, and its own", async () => {
+    let asked = 0;
+    const store = () => {
+      asked += 1;
+      return never<SignedReceipt>();
+    };
+    const { session, harness, failures } = await crashedBeforeReceipt({ store, timeoutMs: 2000 });
+    const time = await timed(go(session, harness));
+    assert.ok(time > 1900 && time < 3800, String(time));
+    assert.equal(asked, 1);
+    assert.equal(failures.length, 2, "the app gets both receipts");
+    assert.ok(failures.every(({ receipt }) => receipt !== undefined));
+    assert.deepEqual(
+      notesIn(await session.path()).map(({ stored }) => stored),
+      [false, false],
+    );
+  });
+
+  test("a stop leaves one second in all, however often the turn writes receipts", async () => {
+    const down = { ...receiptSigner, algorithm: "Ed25519" as const, sign: () => Promise.reject(new Error("no key")) };
+    const { session, harness } = await setUp([...turnsWith("c1", "c2"), say("Hello.")], { signer: down });
+    await go(session, harness);
+    await go(session, harness);
+    const stop = new AbortController();
+    const asked: string[] = [];
+    const store = () => {
+      asked.push("store");
+      stop.abort();
+      return never<SignedReceipt>();
+    };
+    const sign: typeof receiptSigner.sign = (...given) => {
+      asked.push("signer");
+      return receiptSigner.sign(...given);
+    };
+    const signer = { ...receiptSigner, algorithm: "Ed25519" as const, sign };
+    const receipts = { ...receiptStore().settings, store, signer, timeoutMs: 60_000 };
+    const turn = runTurn(session, { ...harness, receipts }, { input: "Go.", signal: stop.signal });
+    const time = await timed(turn);
+    assert.ok(time > 900 && time < 3000, String(time));
+    // The turn's end tries again to write both, and has no time left for the second one.
+    assert.deepEqual(asked, ["signer", "store"]);
   });
 
   test("a receipt is stored when its store answers soon after the stop", async () => {

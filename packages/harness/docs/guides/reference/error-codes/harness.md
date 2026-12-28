@@ -626,9 +626,9 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 **What happened.** A function in your `receipts` setting gave no answer, and the turn went on without it. No turn throws this error; `receipts.onError` gets it. The message names the function: `store`, `secrets` or `signer`.
 
-**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped first.
+**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped and the second it leaves ran out.
 
-**Fix.** Nothing is lost: the session's next turn tries again. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.
+**Fix.** The session's next turn tries again. If `secrets` gave no answer, the process can end before then, and the receipt then lacks a changed input or reads `lost` for the checks. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.
 
 ## `receipt_purged`
 

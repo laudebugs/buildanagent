@@ -40,7 +40,7 @@ export const DERIVED = "~";
 export const isDerivedFile = (file: string): boolean => file.startsWith(DERIVED);
 
 /** The HEAD a log leaves: each entry moves it to itself, and a `checkout` moves it to the entry it names. */
-function headOf(entries: readonly SessionEntry[]): string | null {
+export function headOf(entries: readonly SessionEntry[]): string | null {
   let head: string | null = null;
   for (const entry of entries) head = entry.type === "checkout" ? entry.headId : entry.id;
   return head;

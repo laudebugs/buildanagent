@@ -23,7 +23,7 @@ export interface ReceiptFailure {
 }
 
 /**
- * How a harness writes receipts. A receipt is one signed record of a turn that changed something outside or had a call
+ * How a harness writes receipts. A receipt is one signed record of a turn that may have changed something outside or had a call
  * refused, or of one such call that the host's own code made. `@buildanagent/agent-safety` documents its content.
  */
 export interface ReceiptSettings {
@@ -38,7 +38,7 @@ export interface ReceiptSettings {
   /**
    * The known secrets to blank out. The harness reads them again each time it writes receipts, before a turn waits for a
    * person, and before a tool runs with an input that your code changed. When it throws or gives something else than a
-   * list of texts, nothing is signed, stored or saved.
+   * list of texts, no new receipt is signed or stored, and no text is saved.
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
   /**

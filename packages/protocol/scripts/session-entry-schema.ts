@@ -277,6 +277,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     parts: z.number().int().min(1),
     json: z.string(),
   }),
+  entry("call_purged", { callEntryId: z.string() }),
   entry("product_record", { name: z.string(), data: z.unknown() }),
 ]);
 

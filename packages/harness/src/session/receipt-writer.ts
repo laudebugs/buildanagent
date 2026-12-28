@@ -8,8 +8,8 @@
  */
 import type { Harness } from "../harness.js";
 import { type OwnLog, ownLogOf } from "./own-log.js";
-import { withReceiptHost } from "./receipt-host.js";
-import { waitingHelper, withReceiptState } from "./receipt-memory.js";
+import { newTurnWaits, withReceiptHost } from "./receipt-host.js";
+import { receiptStateOf, waitingHelper, withReceiptState } from "./receipt-memory.js";
 import { helperStartOf, isParentTurnOpen } from "./receipt-parent.js";
 import { forgetPurged } from "./receipt-purged.js";
 import { type RecordingOptions, type Scope, Series, type SeriesContext } from "./receipt-series.js";
@@ -153,6 +153,7 @@ export async function recordingReceipts<H, T>(
       queue = state.queue;
       await queue;
     }
+    if (state.running === 0) state.waits = newTurnWaits();
     state.running += 1;
     try {
       // The turn can save its notes to the log before its end writes a receipt.
@@ -160,7 +161,7 @@ export async function recordingReceipts<H, T>(
       return await task();
     } finally {
       state.running -= 1;
-      await withReceiptHost(settings, options.signal, (host) => {
+      await withReceiptHost(settings, options.signal, state.waits, (host) => {
         const wanted = { session, host, registry, scope: ENDED, options, withRetries: true };
         return writeReceipts(wanted, { harness: harness as Harness<never> });
       });
@@ -175,7 +176,7 @@ export async function writeLeftBehind<H>(
   options: RecordingOptions,
 ): Promise<void> {
   if (settings === undefined) return;
-  await withReceiptHost(settings, options.signal, (host) => {
+  await withReceiptHost(settings, options.signal, receiptStateOf(session).waits, (host) => {
     const wanted = { session, host, registry, scope: LEFT_BEHIND, options, withRetries: false };
     return writeReceipts(wanted, { isInsideTurn: true });
   });

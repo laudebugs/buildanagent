@@ -9,7 +9,7 @@ import type { SessionEntry } from "@buildanagent/protocol";
 import { HarnessError } from "../errors.js";
 import type { SessionLock } from "./lock.js";
 import type { SessionIndex } from "./pointer.js";
-import { DERIVED, isDerivedFile } from "./session.js";
+import { DERIVED, headOf, isDerivedFile } from "./session.js";
 import type { EntryInput, SessionKey, SessionStore } from "./store.js";
 
 /**
@@ -95,6 +95,8 @@ interface CallSeen {
 interface Matched {
   readonly positions: readonly Set<number>[];
   readonly found: readonly PurgeMark[][];
+  /** The first entry of each call that a mark names, which is the one that made the call. */
+  readonly calls: readonly SessionEntry[];
 }
 
 /** Records one more entry of `call`, written in the run `open` or in none. */
@@ -187,6 +189,7 @@ function callsIn(files: readonly (readonly SessionEntry[])[], wanted: ReadonlySe
 function matchMarks(files: readonly (readonly SessionEntry[])[], marks: readonly PurgeMark[]): Matched {
   const positions = files.map(() => new Set<number>());
   const found = files.map(() => new Set<PurgeMark>());
+  const calls: SessionEntry[] = [];
   const wanted = new Map<string, PurgeMark[]>();
   for (const mark of marks) {
     const key = keyOf(mark.callId, mark.tool);
@@ -194,12 +197,15 @@ function matchMarks(files: readonly (readonly SessionEntry[])[], marks: readonly
   }
   for (const call of callsIn(files, new Set(wanted.keys()))) {
     const hits = (wanted.get(call.key) ?? []).filter((mark) => call.unknownRun || call.runs.has(mark.runId));
-    for (const [file, position] of hits.length === 0 ? [] : call.at) {
+    if (hits.length === 0) continue;
+    const [firstFile, firstPosition] = call.at[0] as (typeof call.at)[number];
+    calls.push(files[firstFile]?.[firstPosition] as SessionEntry);
+    for (const [file, position] of call.at) {
       positions[file]?.add(position);
       for (const mark of hits) found[file]?.add(mark);
     }
   }
-  return { positions, found: found.map((held) => [...held]) };
+  return { positions, found: found.map((held) => [...held]), calls };
 }
 
 /** The marks whose call has an entry among `entries`, one file read whole. */
@@ -235,8 +241,8 @@ function purgedEntry(entry: SessionEntry): SessionEntry {
   }
 }
 
-/** Whether an entry of a marked call, as read back, still holds content that `purgedEntry()` would remove. */
-export function keepsContent(entry: SessionEntry): boolean {
+/** Whether a marked entry, as read back, still holds content that `purgedEntry()` would remove. */
+function keepsContent(entry: SessionEntry): boolean {
   const empty = (value: unknown) => JSON.stringify(value) === "{}";
   switch (entry.type) {
     case "message_block":
@@ -440,6 +446,9 @@ async function writeChecked(
  * and no file under its id keeps a purged fact. A fork's parent file from another session is copied and left in place,
  * for that session's own purge, and a later purge of the fork deletes only the fork's own copies.
  *
+ * A session with receipts also gets a `call_purged` entry for each marked call, in the same new file. When the marked
+ * entries hold nothing to remove, it is appended to the current file, and the result still says `purged: false`.
+ *
  * A session with no marked entry is left alone. The purge throws a `HarnessError` with code `session_locked` when a
  * writer holds the lock, and with code `session_conflict`, before it writes anything, when another file of the user
  * continues one of the files it would delete: purge that fork first, which copies the shared part into the fork's own
@@ -464,6 +473,7 @@ export async function purgeSession(options: PurgeSessionOptions): Promise<PurgeS
 interface ChainMarks {
   readonly positions: ReadonlyMap<ChainFile, ReadonlySet<number>>;
   readonly found: ReadonlyMap<ChainFile, readonly PurgeMark[]>;
+  readonly calls: Matched["calls"];
 }
 
 function chainMarks(chain: readonly ChainFile[], marks: readonly PurgeMark[]): ChainMarks {
@@ -475,12 +485,33 @@ function chainMarks(chain: readonly ChainFile[], marks: readonly PurgeMark[]): C
   return {
     positions: new Map(oldest.map((file, at) => [file, matched.positions[at] ?? new Set<number>()])),
     found: new Map(oldest.map((file, at) => [file, matched.found[at] ?? []])),
+    calls: matched.calls,
   };
 }
 
 /**
- * Writes the purged copy of each file in `rewritten`, root first, each header naming the copy of the file above it,
- * and returns the new names, the root's purged entries when the root was among them, how many entries were purged and
+ * The `call_purged` entries that the current file still needs, one for each call of `calls` that has none. A session
+ * whose log never had receipts switched on gets none, because no process keeps anything of its calls.
+ */
+function missingPurgeEntries(chain: readonly ChainFile[], calls: readonly SessionEntry[]): SessionEntry[] {
+  const all = chain.flatMap(({ entries }) => entries);
+  if (!all.some((entry) => entry.type === "receipts_switched")) return [];
+  const purged = new Set(all.flatMap((entry) => (entry.type === "call_purged" ? [entry.callEntryId] : [])));
+  let parentId = headOf(chain[0]?.entries ?? []);
+  const timestamp = new Date().toISOString();
+  return calls
+    .filter(({ id }) => !purged.has(id))
+    .map(({ id: callEntryId }) => {
+      const id = globalThis.crypto.randomUUID();
+      const base = { id, parentId, timestamp, origin: "harness" as const };
+      parentId = id;
+      return { ...base, type: "call_purged", callEntryId } as SessionEntry;
+    });
+}
+
+/**
+ * Writes the purged copy of each file in `rewritten`, root first, each header naming the copy of the file above it, with
+ * `purgeEntries` at the end of the current one, so that no log shows an emptied call without them. It returns the new names, the root's purged entries when the root was among them, how many entries were purged and
  * the spill files of the purged results.
  */
 async function writeCopies(
@@ -489,6 +520,7 @@ async function writeCopies(
   root: number,
   rewritten: readonly ChainFile[],
   marked: ChainMarks["positions"],
+  purgeEntries: readonly SessionEntry[],
 ) {
   const newId = options.newId ?? (() => globalThis.crypto.randomUUID());
   const renamed = new Map<string, string>();
@@ -507,6 +539,7 @@ async function writeCopies(
       if (entry.type === "tool_result" && entry.spill !== undefined) spills.add(entry.spill.path);
       return purgedEntry(entry);
     });
+    if (at === 0) entries.push(...purgeEntries);
     await writeChecked(options.store, { userId: options.key.userId, sessionId: name }, entries, positions);
     renamed.set(file.id, name);
     if (at === root) rootEntries = entries;
@@ -532,6 +565,18 @@ function residualOf(chain: readonly ChainFile[], marked: ChainMarks["positions"]
   return { compactions, assistantBlocks };
 }
 
+/** Notes the purge of calls whose entries held nothing to empty. A process can still know more of them than the log. */
+async function appendPurgeEntries(
+  { store, key }: PurgeSessionOptions,
+  current: ChainFile | undefined,
+  purgeEntries: readonly SessionEntry[],
+): Promise<void> {
+  if (current === undefined || purgeEntries.length === 0) return;
+  await store.append({ userId: key.userId, sessionId: current.id }, purgeEntries as readonly EntryInput[], {
+    expectedLastId: current.entries.at(-1)?.id ?? null,
+  });
+}
+
 async function purgeLocked(options: PurgeSessionOptions): Promise<PurgeSessionResult> {
   const { store, index, key } = options;
   const { files: chain, root, listing } = await chainOf(store, index, key);
@@ -543,12 +588,23 @@ async function purgeLocked(options: PurgeSessionOptions): Promise<PurgeSessionRe
     listing?.some((entry, at) => listed?.positions[0]?.has(at) === true && keepsContent(entry)) === true;
   // The listing's copy of the first file holds what the first file's purged copy holds, so either brings in the root.
   const furthest = Math.max(chain.findLastIndex(holds), listingHolds ? root : -1);
-  if (furthest < 0) return { purged: false };
+  const purgeEntries = missingPurgeEntries(chain, marked.calls);
+  if (furthest < 0) {
+    await appendPurgeEntries(options, chain[0], purgeEntries);
+    return { purged: false };
+  }
   const rewritten = chain.slice(0, furthest + 1).reverse();
   const deleting = new Set(rewritten.filter((file) => file.own).map((file) => file.id));
   if (root >= 0 && furthest >= root && listing !== undefined) deleting.add(key.sessionId);
   await refuseDependents(store, key, deleting, new Set([...chain.map((file) => file.id), key.sessionId]));
-  const { renamed, rootEntries, count, spills } = await writeCopies(options, chain, root, rewritten, marked.positions);
+  const { renamed, rootEntries, count, spills } = await writeCopies(
+    options,
+    chain,
+    root,
+    rewritten,
+    marked.positions,
+    purgeEntries,
+  );
   const files = rewritten.map((file) => renamed.get(file.id) as string);
   await index.set(key, files.at(-1) as string);
   for (const id of deleting) await store.delete({ userId: key.userId, sessionId: id });

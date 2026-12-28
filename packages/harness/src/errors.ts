@@ -141,9 +141,9 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * use. `aws_write_incomplete`: DynamoDB left part of the DynamoDB store's batch write unprocessed after every retry, so
  * its append committed nothing. `invalid_wake_event`: `deliverWake()` or `parseWakeEvent()` was given an event that is
  * not a wake, or a wake that arrived far earlier than any schedule fires. `receipt_timeout`: a function in the
- * harness's `receipts` setting gave no answer before `timeoutMs` ran out or the turn was stopped. `receipt_purged`: a purge
- * emptied the session log's copy of a receipt that `receipts.store` had yet to take. No turn throws these two; they go
- * to `receipts.onError`.
+ * harness's `receipts` setting gave no answer before `timeoutMs` ran out, or in the second that a stopped turn leaves.
+ * `receipt_purged`: a purge emptied the session log's copy of a receipt that `receipts.store` had yet to take. No turn
+ * throws these two; they go to `receipts.onError`.
  */
 export class HarnessError extends Error {
   override readonly name: string = "HarnessError";

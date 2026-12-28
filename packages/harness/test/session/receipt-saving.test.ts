@@ -12,13 +12,11 @@ import {
   runTurn,
   type SessionEntry,
 } from "@buildanagent/harness/session";
-import { blockingApprovals, canonicalInputHash } from "@buildanagent/sdk";
+import { createToolRegistry } from "@buildanagent/harness/tools";
+import { blockingApprovals, defineTool } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
-import { ESCALATION_TOOL } from "../../src/session/escalation-log.js";
-import type { CallEvent, LoggedCall } from "../../src/session/receipt-calls.js";
 import { appendReceiptData } from "../../src/session/receipt-data.js";
 import { receiptStateOf } from "../../src/session/receipt-memory.js";
-import { isPurged } from "../../src/session/receipt-purged.js";
 import { DEFAULT_MAX_ENTRY_BYTES } from "../../src/session/store.js";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
 import type { Backend } from "./memory-backend.js";
@@ -418,7 +416,11 @@ describe("a purge in the process that still knows what was checked", () => {
   const PRIVATE: CheckResult = { status: "verdict", verdict: "YES", reason: "A private reason." };
 
   /** Runs `steps` while the secrets can't be read, purges the call c1, and opens the session again. */
-  async function purgedWhileLocked(steps: Parameters<typeof setUp>[0], tools: string[], isPurged = true) {
+  async function purgedWhileLocked(
+    steps: Parameters<typeof setUp>[0],
+    tools: string[],
+    { isPurged = true, adapt = (harness: Harness) => harness } = {},
+  ) {
     let isLocked = true;
     const secrets = () => {
       if (isLocked) throw new Error("the vault is locked");
@@ -430,13 +432,13 @@ describe("a purge in the process that still knows what was checked", () => {
       page += 1;
       return `private page ${page}`;
     };
-    const harness = await withChecks(set.harness, tools, [PRIVATE, PRIVATE], evidence);
+    const harness = await withChecks(adapt(set.harness), tools, [PRIVATE, PRIVATE], evidence);
     await go(set.session, harness);
     const start = (await set.session.path()).find((entry) => entry.type === "turn_start");
     const runId = start?.type === "turn_start" ? start.runId : "";
     await set.session.close();
     const marks = tools.map((tool) => ({ runId, callId: "c1", tool }));
-    if (isPurged) assert.ok((await purgeSession({ ...set.backend, key: KEY, marks })).purged);
+    if (isPurged) await purgeSession({ ...set.backend, key: KEY, marks });
     isLocked = false;
     return { ...set, harness, session: await openSession({ ...set.backend, key: KEY }) };
   }
@@ -489,28 +491,114 @@ describe("a purge in the process that still knows what was checked", () => {
 
   test("lets a waiting call keep its checks when nothing was deleted", async () => {
     const steps = [calls(["c1", "refund"]), say("Done.")];
-    const { session, harness, all } = await purgedWhileLocked(steps, ["refund"], false);
+    const { session, harness, all } = await purgedWhileLocked(steps, ["refund"], { isPurged: false });
     await answer(session, harness, "deny");
     assert.match(String(itemsOf(all()[0], "evidence")[0]?.evidence), /private page/);
   });
 
-  test("tells a purged call by its entries, and never one that had no input", async () => {
-    const madeAt = "2026-12-28T00:00:00.000Z";
-    const base = { entryId: "e1", callId: "c1", tool: "refund", input: {}, madeAt, shadowed: false };
-    const decision = async (about: unknown) =>
-      ({ type: "permission_decision", inputHash: await canonicalInputHash(about) }) as CallEvent;
-    const result = (text: string) =>
-      ({ type: "tool_result", content: [{ type: "text", text }] }) as NonNullable<LoggedCall["result"]>;
-    const isGone = (call: Partial<LoggedCall>) => isPurged({ ...base, events: [], ...call } as LoggedCall);
-    assert.equal(await isGone({ events: [await decision({})] }), false);
-    assert.equal(await isGone({ events: [await decision(input)] }), true);
-    assert.equal(await isGone({ events: [await decision(input)], result: result("Refunded.") }), false);
-    assert.equal(await isGone({ events: [await decision(input)], input }), false);
-    assert.equal(await isGone({ result: result(PURGED_TEXT) }), true);
-    assert.equal(await isGone({ changedInput: { json: "", entryId: "e2" } }), true);
-    const asked = { type: "approval_requested", input, request: {} } as CallEvent;
-    assert.equal(await isGone({ changedInput: { json: "", entryId: "e2" }, events: [asked] }), false);
-    assert.equal(await isGone({ changedInput: { json: "{}", entryId: "e2" } }), false);
-    assert.equal(await isGone({ tool: ESCALATION_TOOL }), true);
+  /** A tool whose calls have no input, such as a refund of the last order. Its result is `text`. */
+  function withoutInput(harness: Harness, name: "export" | "refund", text = "Done."): Harness {
+    const registry = createToolRegistry();
+    const definition = defineTool({
+      name,
+      description: "Takes no input.",
+      inputSchema: { type: "object" },
+      effect: { kind: "write" },
+      execute: async () => ({ content: [{ type: "text", text }] }),
+    });
+    registry.register({ name, source: "builtin", definition: definition as never });
+    return { ...harness, registry };
+  }
+  const bareCall = (name: string) => ({ content: [{ type: "tool_call" as const, callId: "c1", name, input: {} }] });
+
+  test("finds a waiting call that had no input, though the purge had nothing to empty", async () => {
+    const set = await purgedWhileLocked([bareCall("refund"), say("Done.")], ["refund"], {
+      adapt: (harness) => withoutInput(harness, "refund"),
+    });
+    await answer(set.session, set.harness, "deny");
+    assert.deepEqual(itemsOf(set.all()[0], "evidence"), [{ callId: "c1", status: "lost" }]);
+    assert.ok(!JSON.stringify([set.all(), await set.session.path()]).includes("private"));
+  });
+
+  test("isn't seen in a result that only reads like a purged one", async () => {
+    const set = await purgedWhileLocked([bareCall("export"), say("Done."), say("Hello.")], ["export"], {
+      isPurged: false,
+      adapt: (harness) => withoutInput(harness, "export", PURGED_TEXT),
+    });
+    await go(set.session, set.harness);
+    assert.deepEqual(itemsOf(set.all()[0], "evidence"), [{ callId: "c1", evidence: "private page 1" }]);
+  });
+});
+
+describe("the mark that a purge leaves", () => {
+  /** A finished turn whose call c1 a purge can mark, in a session that is closed. */
+  async function finished(hasReceipts: boolean) {
+    const { session, harness, plain, backend } = await setUp([...exporting(), say("Hello.")]);
+    await go(session, hasReceipts ? harness : plain);
+    const path = await session.path();
+    const start = path.find((entry) => entry.type === "turn_start");
+    const made = path.find((entry) => entry.type === "message_block" && entry.block.type === "tool_call");
+    await session.close();
+    const marks = [{ runId: start?.type === "turn_start" ? start.runId : "", callId: "c1", tool: "export" }];
+    const purge = (over: Partial<typeof backend> = {}) => purgeSession({ ...backend, ...over, key: KEY, marks });
+    const reopened = async () => {
+      const opened = await openSession({ ...backend, key: KEY });
+      const path = await opened.path();
+      await opened.close();
+      return path;
+    };
+    return { backend, harness, made, purge, reopened };
+  }
+  const marksOf = (path: readonly SessionEntry[]) => path.filter((entry) => entry.type === "call_purged");
+
+  test("names the entry that made the call and holds nothing of it", async () => {
+    const { made, purge, reopened, harness, backend } = await finished(true);
+    await purge();
+    const session = await openSession({ ...backend, key: KEY });
+    const [mark, ...others] = marksOf(await session.path());
+    assert.equal(others.length, 0);
+    const { id, parentId, seq, timestamp, ...rest } = mark as SessionEntry;
+    assert.ok([id, parentId, seq, timestamp].every((value) => value !== undefined));
+    assert.deepEqual(rest, { type: "call_purged", origin: "harness", callEntryId: made?.id });
+    await go(session, harness);
+    await session.close();
+    assert.deepEqual(await purge(), { purged: false }, "the call is marked already");
+    assert.equal(marksOf(await reopened()).length, 1);
+  });
+
+  test("is written for each of several calls, on the session's current branch", async () => {
+    const { session, harness, backend } = await setUp([calls(["c1", "export"], ["c2", "export"]), say("Done.")]);
+    const { lastEntryId } = await go(session, harness);
+    const start = (await session.path()).find((entry) => entry.type === "turn_start");
+    const runId = start?.type === "turn_start" ? start.runId : "";
+    await session.close();
+    const marks = ["c1", "c2"].map((callId) => ({ runId, callId, tool: "export" }));
+    await purgeSession({ ...backend, key: KEY, marks });
+    const path = await (await openSession({ ...backend, key: KEY })).path();
+    assert.equal(marksOf(path).length, 2);
+    assert.ok(path.some(({ id }) => id === lastEntryId));
+  });
+
+  test("isn't written in a session without receipts", async () => {
+    const { purge, reopened } = await finished(false);
+    assert.equal((await purge()).purged, true);
+    assert.deepEqual(marksOf(await reopened()), []);
+  });
+
+  test("is written together with the emptied entries, so a purge that fails leaves neither", async () => {
+    const { backend, purge, reopened } = await finished(true);
+    const before = await reopened();
+    const failing = { ...backend.index, set: () => Promise.reject(new Error("the disk is full")) };
+    await assert.rejects(purge({ index: failing as typeof backend.index }), /disk is full/);
+    assert.deepEqual(await reopened(), before);
+    const appends: SessionEntry["type"][][] = [];
+    const store: typeof backend.store = Object.create(backend.store);
+    store.append = (key, entries, options) => {
+      appends.push(entries.map(({ type }) => type));
+      return backend.store.append(key, entries, options);
+    };
+    await purge({ store });
+    assert.ok(appends.length > 0);
+    assert.ok(appends.every((types) => types.at(-1) === "call_purged" && types.includes("tool_result")));
   });
 });

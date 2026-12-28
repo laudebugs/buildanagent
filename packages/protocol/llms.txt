@@ -30,6 +30,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ApprovalList`: The answer to `approval/list`.
 - `type ApprovalPolicy`: When a sandboxed call may ask a person: on request, by granular rule, or never.
 - `interface BranchResult`: The answer to `session/checkout` and `session/fork`: the session now in use and its HEAD.
+- `interface CallPurgedEntry`: A purge deleted what the log held of one tool call, or would have, had there been anything.
 - `interface CheckoutEntry`: HEAD moved to another entry.
 - `CLIENT_METHODS`: The methods a client may call.
 - `type ClientCommand`: What a client sends.

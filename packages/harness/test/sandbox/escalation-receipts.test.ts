@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { escalation } from "@buildanagent/harness/sandbox";
 import type { Harness } from "@buildanagent/harness/server";
-import { createApprovals, openSession } from "@buildanagent/harness/session";
+import { createApprovals, openSession, purgeSession } from "@buildanagent/harness/session";
 import { test } from "vitest";
+import { escalationIn } from "../../src/session/receipt-calls.js";
 import { assertSeries, itemsOf, receiptStore } from "../session/receipt-helpers.js";
 import { KEY, memoryBackend } from "../session/session-helpers.js";
 import { BASE_POLICY, escalationHarness, ROOT } from "./escalation-fixture.js";
@@ -55,4 +56,24 @@ test("a rerun that a person refused gets a receipt with no effect", async () => 
   const receipt = await answered("deny");
   assert.equal(itemsOf(receipt, "effect")[0]?.status, "none");
   assert.equal(itemsOf(receipt, "policy")[0]?.status, "none", "the policy never decided the rerun");
+});
+
+test("a purge names the first question about a rerun, which is how its receipt finds the call", async () => {
+  const { harness: plain, client } = await escalationHarness();
+  const harness: Harness = { ...plain, receipts: receiptStore().settings };
+  const machine = escalation({ approvalPolicy: "on-request", approvals: createApprovals(harness) });
+  const backend = memoryBackend();
+  const session = await openSession({ ...backend, key: KEY });
+  const signal = new AbortController().signal;
+  const where = { client, manifest: { root: ROOT }, env: { PATH: "/usr/bin" }, signal };
+  const call = { tool: "run", input: { command: COMMAND }, command: COMMAND, policy: BASE_POLICY };
+  const asked = await machine.run(session, { ...where, ...call });
+  assert.ok(asked.status === "awaiting_approval");
+  await session.close();
+  const marks = [{ runId: asked.escalationId, callId: asked.escalationId, tool: "sandbox.escalation" }];
+  await purgeSession({ ...backend, key: KEY, marks });
+  const path = await (await openSession({ ...backend, key: KEY })).path();
+  const [mark] = path.flatMap((entry) => (entry.type === "call_purged" ? [entry.callEntryId] : []));
+  assert.equal(mark, escalationIn(path, asked.escalationId)?.entryId);
+  assert.notEqual(mark, undefined);
 });
