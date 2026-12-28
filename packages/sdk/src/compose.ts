@@ -111,8 +111,9 @@ const gate =
     // An ask carries the input the later gates saw, so the pause is signed over the input the call would run with.
     if (asked !== undefined)
       return { ...asked, ...replaced, ...recheckAll(decisions.flatMap((decision) => recheckOf(decision) ?? [])) };
-    const confirms = decisions.flatMap((decision) => ("confirm" in decision ? (decision.confirm ?? []) : []));
-    return { decision: "allow", ...replaced, ...confirmAll(confirms) };
+    const allows = decisions as Allow[];
+    const rechecks = allows.flatMap((allow) => recheckOf(allow) ?? []);
+    return { decision: "allow", ...replaced, ...confirmAll(allows), ...recheckAll(rechecks) };
   };
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -120,22 +121,22 @@ type Ask = Extract<GateDecision, { decision: "ask" }>;
 type Confirm = NonNullable<Allow["confirm"]>;
 
 /**
- * One `confirm` that asks each of `confirms` in turn, by the rule the gates follow: the first deny ends the check, and
- * an ask is held until the rest have answered, so that a person is never asked about a call that a later one refuses.
- * After that person's yes, every gate looks again.
+ * One `confirm` that asks the `confirm` of each allow in turn, by the rule the gates follow: the first deny ends the
+ * check, and an ask is held until the rest have answered, so that a person is never asked about a call that a later one
+ * refuses. After that person's yes, every gate looks again.
  */
-function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
-  if (confirms.length === 0) return {};
+function confirmAll(allows: readonly Allow[]): Pick<Allow, "confirm"> {
+  if (allows.every(({ confirm }) => confirm === undefined)) return {};
   return {
     async confirm() {
       let asked: ConfirmAsk | undefined;
       const rechecks: Recheck[] = [];
-      for (const confirm of confirms) {
-        const decision = checkConfirmDecision(await confirm());
+      for (const allow of allows) {
+        const decision = checkConfirmDecision(await allow.confirm?.());
         if (decision?.decision === "deny") return decision;
         asked ??= decision;
-        // A gate that asks without a `recheck` has nothing to look at after the answer.
-        const recheck = decision === undefined ? recheckFromConfirm(confirm) : decision.recheck;
+        // A gate that asked can't be asked by its `confirm` again: the person has answered its question.
+        const recheck = decision === undefined ? recheckOf(allow) : (decision.recheck ?? allow.recheck);
         if (recheck !== undefined) rechecks.push(recheck);
       }
       return asked === undefined ? undefined : { ...asked, ...recheckAll(rechecks) };
@@ -143,9 +144,9 @@ function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   };
 }
 
-/** How one gate looks again after a person's yes, if it does: an ask's `recheck`, or an allow's `confirm`. */
+/** How one gate looks again after a person's yes, if it does: its `recheck`, or else an allow's `confirm`. */
 function recheckOf(decision: Allow | Ask): Recheck | undefined {
-  if (decision.decision === "ask") return decision.recheck;
+  if (decision.decision === "ask" || decision.recheck !== undefined) return decision.recheck;
   return decision.confirm === undefined ? undefined : recheckFromConfirm(decision.confirm);
 }
 
@@ -158,7 +159,7 @@ const recheckFromConfirm =
   };
 
 /** One `recheck` that asks each of `rechecks` in turn, until one doesn't allow the call. */
-function recheckAll(rechecks: readonly Recheck[]): Pick<Ask, "recheck"> {
+function recheckAll(rechecks: readonly Recheck[]): { readonly recheck?: Recheck } {
   if (rechecks.length === 0) return {};
   return {
     async recheck(request, input) {

@@ -147,13 +147,17 @@ export interface ModelCallStop {
  * says. The person isn't asked again. When the run ends to wait for the answer, the `recheck` of `continueRun()` takes
  * its place, and one function can serve both. An `ask` without a `recheck` runs once the person allows it.
  *
+ * An `allow` may carry `recheck` too, for a gate whose rules can change while a person answers the question of another
+ * gate. The run calls it only after that person's yes, in place of the allow's `confirm`. When nobody is asked about the
+ * call, it is never called.
+ *
  * An `allow` may carry `confirm`, for a gate that vouches for something an earlier call of the same step can change, such
  * as a price. The run calls it right before the call runs, after the step's earlier calls. Returning nothing lets the
  * call run. Returning an `ask` pauses it as an `ask` of the gate would, over the input it was about to run with, and no
  * gate is asked again. Returning a `deny` blocks it, and the model reads the `reason`. A `confirm` that throws denies
  * the call, whatever `onFailure` says. A step in which a call has a `confirm`, or a `recheck` to come, runs one call at
  * a time. In a gate that `composeInterceptors()` joined, a `confirm` runs even when an earlier gate's has asked, and a
- * `deny` beats an `ask`. After a person's yes, every joined gate looks again, through its `recheck` or its `confirm`.
+ * `deny` beats an `ask`. After a person's yes, every joined gate looks again, through its `recheck` or else its `confirm`.
  */
 export type GateDecision =
   | {
@@ -162,6 +166,8 @@ export type GateDecision =
       readonly reason?: string;
       /** Asked right before the call runs. An `ask` holds the call back for a person, and a `deny` blocks it. */
       readonly confirm?: () => MaybePromise<OrNothing<ConfirmDecision>>;
+      /** Asked right before the call runs, once a person has allowed it under `blockingApprovals()`. */
+      readonly recheck?: Recheck;
     }
   | { readonly decision: "deny"; readonly reason: string }
   | {

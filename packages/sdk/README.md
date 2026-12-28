@@ -431,7 +431,8 @@ const gate = async () => ({ decision: "ask" as const, reason: "Over 50 euros.", 
 - **Its answer.** `"allow"` runs the call. `{ deny: reason }` blocks it, and the model reads the reason. A `recheck` that throws or returns anything else blocks the call too, even under `onFailure: "continue"`. It can't ask, because the person has already said yes.
 - **What it gets.** Copies of the signed request and of the input that the person approved, also when another gate replaced the model's.
 - **One function for both ways of waiting.** `continueRun()` takes a `recheck` of the same type. When the run ends to wait for the answer, that one is asked and the one on the `ask` isn't.
-- **Joined gates.** After the yes, each gate of `composeInterceptors()` looks again: one that asked through its `recheck`, and one that allowed through its `confirm`. A deny from any of them blocks the call.
+- **An allow can carry one too.** Your gate may allow a call that another gate asks about, and its rules can change while the person decides. The `recheck` of an `allow` runs only after that person's yes, in place of its `confirm`.
+- **Joined gates.** After the yes, each gate of `composeInterceptors()` looks again through its `recheck`. A gate that allowed the call without one looks through its `confirm`. A deny from any of them blocks the call.
 - **Without a `recheck`**, a call that the person allowed runs, unless its card changed.
 
 A `recheck` has no time limit, so set one of your own. Aborting the run ends the wait. A step with such a call runs its calls one at a time.

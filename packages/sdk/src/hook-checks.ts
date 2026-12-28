@@ -123,10 +123,10 @@ function checkConfirm(decision: GateDecision["decision"], confirm: unknown): voi
   if (typeof confirm !== "function") invalid("beforeToolCall", "returned a confirm that is not a function");
 }
 
-/** Only an ask is answered by a person, after whom a `recheck` looks at the call. */
+/** A `recheck` looks at a call after a person's yes, and nobody is asked about a call that a gate denied. */
 function checkRecheck(decision: GateDecision["decision"], recheck: unknown): void {
   if (recheck === undefined) return;
-  if (decision !== "ask") invalid("beforeToolCall", `returned ${decision} with a recheck; only an ask takes one`);
+  if (decision === "deny") invalid("beforeToolCall", "returned deny with a recheck; only an ask or an allow takes one");
   if (typeof recheck !== "function") invalid("beforeToolCall", "returned a recheck that is not a function");
 }
 

@@ -123,6 +123,7 @@ export interface HookRunnerSetup {
 }
 
 /** The decision of a gate that asks for a person. */
+type AllowDecision = Extract<GateDecision, { decision: "allow" }>;
 type AskDecision = Extract<GateDecision, { decision: "ask" }>;
 
 /** A call whose signed request waits for the handler of `blockingApprovals()`. */
@@ -364,19 +365,19 @@ export class HookRunner {
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
     const outcome = gateOutcome(tool.name, decision);
     if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
-    const { confirm, input: replacement } = decision;
-    return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, replacement }) };
+    const { confirm } = decision;
+    return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, allow: decision }) };
   }
 
   /**
    * Asks an allow's `confirm` whether the call may still run, right before it does. An ask pauses the call over the input
-   * it was about to run with: `replacement`, or `seen`, the input the gate saw, when the gate replaced none. A deny
+   * it was about to run with: the allow's own, or `seen`, the input the gate saw, when the gate replaced none. A deny
    * blocks it as a gate's does. A `confirm` that throws denies the call even under `onFailure: "continue"`, because the
    * allow it belongs to rests on it.
    */
   async #confirm(
     confirm: () => unknown,
-    { call, tool, seen, replacement }: { call: ToolCall; tool: AnyTool; seen: unknown; replacement: unknown },
+    { call, tool, seen, allow }: { call: ToolCall; tool: AnyTool; seen: unknown; allow: AllowDecision },
   ): ReturnType<BeforeRun> {
     let stop: ConfirmDecision | undefined;
     try {
@@ -388,7 +389,12 @@ export class HookRunner {
     }
     if (stop === undefined) return undefined;
     if (stop.decision === "deny") return refusedByGate(tool.name, stop.reason);
-    const decision = replacement === undefined ? stop : { ...stop, input: replacement };
+    const recheck = stop.recheck ?? allow.recheck;
+    const decision = {
+      ...stop,
+      ...(allow.input === undefined ? {} : { input: allow.input }),
+      ...(recheck === undefined ? {} : { recheck }),
+    };
     const outcome = await this.#pause(call, tool, seen, decision, true);
     if (outcome === undefined || "blocked" in outcome || "paused" in outcome) return outcome;
     // The handler of `blockingApprovals()` allowed the call, and things may have changed while it decided.

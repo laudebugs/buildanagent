@@ -139,10 +139,10 @@ describe("an ask's recheck", () => {
     assert.equal(refund.inputs.length, 2);
   });
 
-  test("must be a function, on an ask alone", async () => {
+  test("must be a function, on an ask or an allow", async () => {
     for (const decision of [
       { decision: "ask", recheck: "yes" },
-      { decision: "allow", recheck: allows },
+      { decision: "allow", recheck: "yes" },
       { decision: "deny", reason: "No.", recheck: allows },
       { decision: "allow", confirm: () => ({ decision: "deny", reason: "No.", recheck: allows }) },
       { decision: "allow", confirm: () => ({ decision: "ask", recheck: 1 }) },
@@ -204,6 +204,64 @@ describe("an ask's recheck", () => {
       const interceptors = composeInterceptors(gate, answers);
       await drive(run({ model, system: "s", input: "Go.", tools: [tool], interceptors, signer: processSigner() }));
       assert.deepEqual(seen, [{ amount: 10 }, { amount: 10 }, { amount: 10 }]);
+    }
+  });
+});
+
+describe("an allow's recheck", () => {
+  const allowing = (recheck: Recheck, confirm?: () => unknown) =>
+    refundGate({ decision: "allow", recheck, ...(confirm === undefined ? {} : { confirm }) });
+  const never: Recheck = async () => assert.fail("nobody was asked");
+
+  test("isn't called when nobody is asked about the call", async () => {
+    for (const interceptors of [allowing(never), composeInterceptors(allowing(never), allowing(never))]) {
+      const { refund } = await setPriceThenRefund(interceptors);
+      assert.equal(refund.inputs.length, 2);
+    }
+  });
+
+  test("looks again when another gate asked and the person said yes, before the asking gate and after it", async () => {
+    for (const gates of [
+      [allowing(denies), asks()],
+      [asks(allows), allowing(denies)],
+      [composeInterceptors(allowing(denies), {}), asks(allows)],
+      [allowing(denies), refundGate({ decision: "allow", confirm: () => ({ decision: "ask" }) })],
+    ]) {
+      const { asked, answers } = person();
+      const { refund, texts } = await setPriceThenRefund(composeInterceptors(...gates, answers));
+      assert.deepEqual(asked, ["c2", "c3"]);
+      assert.deepEqual(refund.inputs, []);
+      assert.equal(texts.c2, DENIED);
+    }
+  });
+
+  test("gets the input that the person approved, also when a later gate replaced it", async () => {
+    const seen: unknown[] = [];
+    const recheck: Recheck = async (_request, input) => {
+      seen.push(input);
+      return "allow";
+    };
+    const { answers } = person();
+    await setPriceThenRefund(composeInterceptors(allowing(recheck), asks(undefined, { order: 7 }), answers));
+    assert.deepEqual(seen, [{ order: 7 }, { order: 7 }]);
+  });
+
+  test("takes the place of the allow's confirm after the yes, and of a recheck that its own ask leaves out", async () => {
+    let confirmed = 0;
+    const passes = () => {
+      confirmed += 1;
+    };
+    for (const [gates, confirms] of [
+      [[allowing(denies, passes), asks()], 0],
+      [[allowing(denies, passes), refundGate({ decision: "allow", confirm: () => ({ decision: "ask" }) })], 2],
+      [[allowing(denies, () => ({ decision: "ask" }))], 0],
+      [[allowing(denies, () => ({ decision: "ask" })), {}], 0],
+    ] as const) {
+      confirmed = 0;
+      const { refund, texts } = await setPriceThenRefund(composeInterceptors(...gates, person().answers));
+      assert.deepEqual(refund.inputs, []);
+      assert.equal(texts.c2, DENIED);
+      assert.equal(confirmed, confirms);
     }
   });
 });
