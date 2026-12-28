@@ -153,7 +153,7 @@ The plan first left the realtime and voice agents out of scope (S3). The [voice 
 | S8b | GitHub Copilot SDK: guide and fact-check, written and reviewed (done) | S8a |
 | S9a | Strands Agents: mirror, verification harness, behavioral examples and TS parity check (from 2026-11-20) | S8b, U10 |
 | S9b | Strands Agents: guide and fact-check, written and reviewed | S9a |
-| [S10](../todos/ready/S10-voice-reference-sections.md) | Voice and realtime sections in the OpenAI, Cloudflare and ADK references (added 2026-11-19) | U20 |
+| `S10` | Voice and realtime sections in the OpenAI, Cloudflare and ADK references (added 2026-11-19) | U20 |
 
 ## 6. Risks
 

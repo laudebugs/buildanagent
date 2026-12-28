@@ -1,25 +1,52 @@
 /**
  * The approval signers. Every signature names the key that made it, so a verifier can hold a ring of keys and rotate
- * the current one without stranding stored pauses (D5, ADR 0005). Each signer is HMAC-SHA-256 through Web Crypto, and
- * a key's bytes stay inside a non-extractable `CryptoKey` once imported: no signer exposes, logs or serializes a key.
+ * the current one without stranding stored pauses (D5, ADR 0005). The signers here are HMAC-SHA-256 through Web Crypto;
+ * the Ed25519 one is in ed25519-signer.ts. A key's bytes stay inside a non-extractable `CryptoKey` once imported: no
+ * signer exposes, logs or serializes a key.
  * Web Crypto is the bare `crypto` global, as in hash.ts, so the file type-checks against the Workers types too.
  */
-import { constantTimeEqual, fromBase64Url, toBase64Url } from "./bytes.js";
+import { constantTimeEqual, copyBytes, fromBase64Url, toBase64Url } from "./bytes.js";
 import { SafetyError } from "./errors.js";
+
+/**
+ * The part of a signer that checks signatures. Code that takes one can't sign through it, so it accepts a whole signer
+ * or an object that holds public keys alone, such as the one `ed25519Verifier()` in `@buildanagent/agent-safety` makes.
+ */
+export interface SignatureVerifier {
+  /** True only when `signature` is the signature of `payload` under the key named `keyId`. */
+  verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
+  /**
+   * True when it holds the key named `keyId`, so a caller can tell a wrong signature from one made with a key that has
+   * left the ring. It is optional: without it, nobody can tell the two apart.
+   */
+  hasKey?(keyId: string): boolean;
+}
 
 /**
  * Signs and verifies the payload of a pending request. `keyId` names the key `sign()` uses now; `verify()` accepts a
  * signature from any key the signer holds. `verify()` resolves to `false` for an unknown key id or a malformed or
  * wrong signature, and never throws for bad input.
  */
-export interface ApprovalSigner {
+export interface ApprovalSigner extends SignatureVerifier {
   /** The id of the key that `sign()` uses. */
   readonly keyId: string;
   /** Signs `payload` with the current key. */
   sign(payload: Uint8Array): Promise<string>;
-  /** True only when `signature` is the signature of `payload` under the key named `keyId`. */
-  verify(keyId: string, payload: Uint8Array, signature: string): Promise<boolean>;
+  /**
+   * The signature algorithm, by its Web Crypto name. Approvals refuse a signer marked `"Ed25519"`, as
+   * `ed25519Signer()` in `@buildanagent/agent-safety` marks its own, because approvals need a secret key: anyone with a
+   * public key could test guesses of the private data that an approval signs. A signer without a mark is accepted, so
+   * mark one of your own that uses Ed25519.
+   */
+  readonly algorithm?: string;
 }
+
+/** The Web Crypto name of the public-key algorithm, and the mark of a signer that uses it. */
+export const ED25519 = "Ed25519";
+
+/** Whether a signer carries the mark that approvals refuse. A missing signer carries none. */
+export const isEd25519 = (signer: Pick<ApprovalSigner, "algorithm"> | undefined): boolean =>
+  signer?.algorithm === ED25519;
 
 /** The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with. */
 export interface HmacSignerOptions {
@@ -36,27 +63,30 @@ export const MIN_KEY_BYTES = 32;
 // Key ids are written into stored records and may appear in logs, so they are short and plain.
 const KEY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
-function invalidRing(message: string): SafetyError {
+/** The error for keys that no signer can use. `message` must never hold a key's bytes. */
+export function invalidRing(message: string): SafetyError {
   return new SafetyError("invalid_key_ring", message);
 }
 
-function checkKeyId(keyId: unknown, what: string): string {
+/** Returns `keyId` when it is a well-formed key id, and throws `invalid_key_ring` when it isn't. */
+export function checkKeyId(keyId: unknown, what: string): string {
   if (typeof keyId !== "string" || !KEY_ID.test(keyId)) {
     throw invalidRing(`${what} must be 1 to 64 letters, digits, '.', '_', ':' or '-', starting with a letter or digit`);
   }
   return keyId;
 }
 
-/** A signer over `keyFor`, which returns the key for an id it holds and `undefined` for any other. */
-function macSigner(keyId: string, keyFor: (id: string) => Promise<CryptoKey> | undefined): ApprovalSigner {
-  // A copy of the view's own bytes: `new Uint8Array(view)` would read a DataView as empty and convert a wider typed
-  // array element by element, so two different payloads could share a MAC.
-  const bytesOf = (payload: ArrayBufferView) =>
-    new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice();
+/** A signer over `keyFor`, which returns the key for an id it holds and `undefined` for any other, as `hasKey` says. */
+function macSigner(
+  keyId: string,
+  keyFor: (id: string) => Promise<CryptoKey> | undefined,
+  hasKey: (id: string) => boolean,
+): ApprovalSigner {
   const mac = async (key: Promise<CryptoKey>, payload: ArrayBufferView) =>
-    new Uint8Array(await crypto.subtle.sign("HMAC", await key, bytesOf(payload)));
+    new Uint8Array(await crypto.subtle.sign("HMAC", await key, copyBytes(payload)));
   return Object.freeze({
     keyId,
+    hasKey,
     async sign(payload: Uint8Array): Promise<string> {
       if (!ArrayBuffer.isView(payload)) throw new SafetyError("invalid_pending", "a signed payload must be bytes");
       // keyFor() holds the current key by construction, so it is present.
@@ -105,7 +135,7 @@ export function hmacSigner(options: HmacSignerOptions): ApprovalSigner {
   const current = checkKeyId(options.current, "current");
   if (!ring.has(current)) throw invalidRing(`current names the key ${JSON.stringify(current)}, which keys lacks`);
   const imported = new Map<string, Promise<CryptoKey>>();
-  return macSigner(current, (id) => {
+  const keyFor = (id: string): Promise<CryptoKey> | undefined => {
     const cached = imported.get(id);
     if (cached !== undefined) return cached;
     const bytes = ring.get(id);
@@ -116,12 +146,14 @@ export function hmacSigner(options: HmacSignerOptions): ApprovalSigner {
     bytes.fill(0);
     ring.delete(id);
     return key;
-  });
+  };
+  return macSigner(current, keyFor, (id) => imported.has(id) || ring.has(id));
 }
 
 let ephemeral: ApprovalSigner | undefined;
 
-function hex(bytes: Uint8Array): string {
+/** The bytes as lowercase hex. */
+export function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -138,13 +170,15 @@ export function ephemeralSigner(): ApprovalSigner {
   if (ephemeral === undefined) {
     const keyId = `ephemeral-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
     let key: Promise<CryptoKey> | undefined;
-    ephemeral = macSigner(keyId, (id) => {
-      if (id !== keyId) return undefined;
+    const hasKey = (id: string) => id === keyId;
+    const keyFor = (id: string) => {
+      if (!hasKey(id)) return undefined;
       // Generated on first use and never extractable, so the key's bytes never exist outside Web Crypto. An HMAC key
       // is one secret key, never a pair, which the Workers types' wider return type doesn't express.
       key ??= crypto.subtle.generateKey({ ...HMAC, length: 256 }, false, ["sign"]) as Promise<CryptoKey>;
       return key;
-    });
+    };
+    ephemeral = macSigner(keyId, keyFor, hasKey);
   }
   return ephemeral;
 }

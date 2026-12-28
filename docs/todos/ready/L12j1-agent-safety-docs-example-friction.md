@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (found while writing the L12j agent-safety pages) |
 | Round / milestone | Round L (publish and docs, added 2026-11-26) |
-| Depends on | [L12j](../done/L12j-docs-agent-safety-pages.md) |
+| Depends on | L12j |
 | Size | S (one sitting) |
 
 ## Goal

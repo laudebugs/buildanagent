@@ -7,20 +7,22 @@
  * failed gate denies its call, a failed `afterToolCall` withholds the result, and any other failed hook throws a
  * `HookFailure`, which the loop turns into an `error` result. Under `continue` the failed hook is skipped.
  *
- * A gate's `ask` pauses its call (D5): the runner signs a pending request through the one signing path, over the
- * input the call would run with, and hands the request and that input to the pipeline, which reports the pause once
- * every call of the step has been gated. Under `blockingApprovals()` the runner instead emits the request, waits for
- * the handler's answer, checks it against the request, and allows or denies the call. A tool's clarification question
- * is signed through the same path. A pause that can't be signed never pauses unsigned: the call is blocked instead,
- * whatever `onFailure` says.
+ * A gate's `ask` pauses its call (D5): the runner signs a pending request through the one signing path, over the input
+ * the call would run with, and hands the request and that input to the pipeline, which reports the pause once every
+ * call of the step has been gated. Under `blockingApprovals()` the runner instead emits the request, waits for the
+ * handler's answer, checks it against the request, and allows or denies the call. A tool's clarification question or
+ * handoff is signed through the same path. A pause that can't be signed never pauses unsigned: the call is blocked
+ * instead, whatever `onFailure` says.
  */
 import type { AssistantMessage, Message, ModelContext, ModelRef, Usage } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
+import { type ApprovalCardBuilder, cardFor, needsCardCheck, rebuiltCardRejection } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
-import { isSdkError, SdkError } from "./errors.js";
+import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
 import {
+  checkConfirmDecision,
   checkDecision,
   checkMessages,
   checkModelPatch,
@@ -29,13 +31,31 @@ import {
   checkStopDecision,
   type StopVerdict,
 } from "./hook-checks.js";
-import type { CallOptions, GateDecision, HookEventBase, Interceptors, ModelCallPatch, ModelCallStop } from "./hooks.js";
+import type {
+  CallOptions,
+  ConfirmDecision,
+  GateDecision,
+  HookEventBase,
+  Interceptors,
+  ModelCallPatch,
+  ModelCallStop,
+} from "./hooks.js";
 import { type ApprovalHandler, blockingHandlerOf, signPause } from "./pauses.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
-import { type AnyTool, type GateOutcome, isContentList, type PipelineContext } from "./tools/pipeline.js";
+import {
+  type AnyTool,
+  type BeforeRun,
+  type GateOutcome,
+  isContentList,
+  isOptionalPause,
+  type PipelineContext,
+} from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
+import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import { isSafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
+import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
+import type { OutcomeKind } from "./vendor/agent-safety/outcome.js";
 import {
   type PendingFields,
   type Resolution,
@@ -57,10 +77,6 @@ export class HookFailure extends SdkError {
   }
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** How a guarded hook call ended: it returned, it failed and the run skips it, or it failed and a result stands in. */
 type Guarded<T, R> =
   | { readonly status: "ok"; readonly value: T }
@@ -76,6 +92,9 @@ function mergeResult(tool: string, result: ToolResult, patch: Record<string, unk
       "invalid_hook_result",
       `afterToolCall for "${tool}" returned content that is not a list of text and image blocks`,
     );
+  }
+  if (!isOptionalPause(merged.pause)) {
+    throw new SdkError("invalid_hook_result", `afterToolCall for "${tool}" returned a pause of an unknown kind`);
   }
   return merged;
 }
@@ -93,6 +112,8 @@ export interface HookRunnerSetup {
   readonly signer: ApprovalSigner;
   /** The run's app data, which each pending request binds with a MAC; `undefined` without app data. */
   readonly app?: unknown;
+  /** Builds the card each approval request is bound to; without it, requests have none. */
+  readonly approvalCard?: ApprovalCardBuilder | undefined;
   /** Makes each pending request's id. */
   readonly nextId: () => string;
 }
@@ -126,13 +147,24 @@ export function denied(
   return blocked(text, { decision: "deny", requestId, ...(by === undefined ? {} : { by }) });
 }
 
+/** The error result of a call whose gate, or whose gate's `confirm`, threw. */
+function gateFailed(tool: string, error: unknown): { readonly blocked: ToolResult } {
+  const text = fillTemplate(APPROVALS.gateFailed, { tool });
+  return { blocked: blocked(text, { hook: "beforeToolCall", error: messageOf(error) }) };
+}
+
 /** The pipeline hooks that the interceptors fill, left out when no interceptor needs them. */
 export type PipelineHooks = Pick<PipelineContext, "gate" | "after">;
+
+/** The error result of a call that a gate, or a gate's `confirm`, denied. */
+function refusedByGate(tool: string, reason: string): { readonly blocked: ToolResult } {
+  return { blocked: blocked(fillTemplate(APPROVALS.denied, { tool, reason }), { decision: "deny" }) };
+}
 
 function gateOutcome(tool: string, decision: Exclude<GateDecision, AskDecision>): GateOutcome | undefined {
   if (decision.decision === "allow")
     return decision.input === undefined ? undefined : { input: thawedCopy(decision.input) };
-  return { blocked: blocked(fillTemplate(APPROVALS.denied, { tool, reason: decision.reason }), { decision: "deny" }) };
+  return refusedByGate(tool, decision.reason);
 }
 
 const SAFETY_CODES: readonly string[] = [
@@ -140,20 +172,27 @@ const SAFETY_CODES: readonly string[] = [
   "invalid_input",
   "invalid_key_ring",
   "invalid_pending",
+  "invalid_card",
+  "unsafe_card_text",
+  "unsafe_card_padding",
+  "card_source_mismatch",
 ] satisfies readonly SafetyErrorCode[];
 
 /**
- * Why a pause could not be signed, as reports may show it: one of the safety package's error codes, or a fixed word.
- * A custom signer's own text is never passed on, because nothing stops it from quoting key material, and that holds
- * for a `code` too: any object can carry the safety error's marker, so only a known code is trusted.
+ * Why a card could not be built or a pause could not be signed, as reports may show it: one of the safety package's
+ * error codes, or the fixed word `other`. A custom signer's own text is never passed on, because nothing stops it from
+ * quoting key material, and that holds for a `code` too: any object can carry the safety error's marker, so only a
+ * known code is trusted.
  */
-function unsignedCause(error: unknown): string {
-  return isSafetyError(error) && SAFETY_CODES.includes(error.code) ? error.code : "signer_failed";
+function reportedCause(error: unknown, other: "signer_failed" | "card_failed"): string {
+  return isSafetyError(error) && SAFETY_CODES.includes(error.code) ? error.code : other;
 }
 
+/** What `unlessAborted()` resolves to when the signal fires first. */
+export const ABORTED = Symbol("aborted");
+
 /** Resolves to `ABORTED` once `signal` fires, or to what `promise` resolves to if that comes first. */
-const ABORTED = Symbol("aborted");
-async function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | typeof ABORTED> {
+export async function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | typeof ABORTED> {
   let stop: (() => void) | undefined;
   const aborted = new Promise<typeof ABORTED>((resolve) => {
     stop = () => resolve(ABORTED);
@@ -200,7 +239,7 @@ export class HookRunner {
       // A call asked again never blocks on a handler: its new request is returned with the context.
       const outcome = this.#hooks.beforeToolCall === undefined ? undefined : await this.#gate(e, false);
       if (outcome !== undefined && ("blocked" in outcome || "paused" in outcome)) return outcome;
-      const input = outcome === undefined ? e.input : outcome.input;
+      const input = outcome !== undefined && "input" in outcome ? outcome.input : e.input;
       return this.#sign(
         e.tool.name,
         { kind: "approval", callId: e.call.callId, tool: e.tool.name, input, reason: APPROVALS.reissuedReason },
@@ -219,6 +258,21 @@ export class HookRunner {
       { kind: "clarification", callId: call.callId, tool: call.name, input, question },
       input,
     );
+  }
+
+  /**
+   * Signs the handoff request of a call whose tool asked a person to take over, over the input the tool ran with. A
+   * handoff that can't be signed, such as one for an `http` site, gives the call an error result instead. `outcome` is
+   * the kind of outcome that the tool reported, if any.
+   */
+  handOff(
+    call: ToolCall,
+    input: unknown,
+    handoff: HandoffDetails,
+    outcome: OutcomeKind | undefined,
+  ): Promise<GateOutcome> {
+    const fields = { kind: "handoff", callId: call.callId, tool: call.name, input, handoff } as const;
+    return this.#sign(call.name, outcome === undefined ? fields : { ...fields, outcome }, input);
   }
 
   /** The gate and the after-hook, for the tool pipeline. */
@@ -285,19 +339,43 @@ export class HookRunner {
     if (hook === undefined) return undefined;
     const { call, tool } = input;
     const event = this.#event({ callId: call.callId, tool: tool.name, input: input.input }, call.callId);
-    const failed = (error: unknown): GateOutcome => ({
-      blocked: blocked(fillTemplate(APPROVALS.gateFailed, { tool: tool.name }), {
-        hook: "beforeToolCall",
-        error: messageOf(error),
-      }),
-    });
+    const failed = (error: unknown): GateOutcome => gateFailed(tool.name, error);
     const guarded = await this.#guard("beforeToolCall", () => hook(event), failed);
     if (guarded.status === "skipped") return undefined;
     if (guarded.status === "closed") return guarded.value;
     const decision = checkDecision(guarded.value);
-    return decision.decision === "ask"
-      ? this.#pause(call, tool, input.input, decision, block)
-      : gateOutcome(tool.name, decision);
+    if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
+    const outcome = gateOutcome(tool.name, decision);
+    if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
+    const { confirm, input: replacement } = decision;
+    return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, replacement }) };
+  }
+
+  /**
+   * Asks an allow's `confirm` whether the call may still run, right before it does. An ask pauses the call over the input
+   * it was about to run with: `replacement`, or `seen`, the input the gate saw, when the gate replaced none. A deny
+   * blocks it as a gate's does. A `confirm` that throws denies the call even under `onFailure: "continue"`, because the
+   * allow it belongs to rests on it.
+   */
+  async #confirm(
+    confirm: () => unknown,
+    { call, tool, seen, replacement }: { call: ToolCall; tool: AnyTool; seen: unknown; replacement: unknown },
+  ): ReturnType<BeforeRun> {
+    let stop: ConfirmDecision | undefined;
+    try {
+      stop = checkConfirmDecision(await confirm());
+    } catch (error) {
+      if (isSdkError(error) && error.code === "invalid_hook_result") throw error;
+      this.#setup.send({ type: "hook_error", hook: "beforeToolCall", error: messageOf(error) });
+      return gateFailed(tool.name, error);
+    }
+    if (stop === undefined) return undefined;
+    if (stop.decision === "deny") return refusedByGate(tool.name, stop.reason);
+    const decision = replacement === undefined ? stop : { ...stop, input: replacement };
+    const outcome = await this.#pause(call, tool, seen, decision, true);
+    if (outcome === undefined || "blocked" in outcome || "paused" in outcome) return outcome;
+    // The handler of `blockingApprovals()` allowed the call, whose card may have changed while it decided.
+    return outcome.beforeRun?.();
   }
 
   /**
@@ -326,7 +404,7 @@ export class HookRunner {
     };
     const outcome = await this.#sign(tool.name, fields, input);
     if (!block || this.#blocking === undefined || !("paused" in outcome)) return outcome;
-    return this.#waitFor(this.#blocking, call, tool.name, outcome.paused, input, decision.input === undefined);
+    return this.#waitFor(this.#blocking, call, tool.name, outcome, decision.input === undefined);
   }
 
   /** Signs one pending request through the one signing path, or blocks the call when it can't be signed. */
@@ -335,19 +413,33 @@ export class HookRunner {
     let request: SignedPendingRequest;
     const { app } = this.#setup;
     // An app with no canonical JSON form can't be bound. The error is not passed on, because it can quote the app.
-    if (app !== undefined && !isHashable(app)) return this.#unsigned(tool, "app_unhashable");
+    if (app !== undefined && !isHashable(app)) return this.#unsigned(fields, "app_unhashable");
+    let card: CanonicalApprovalCard | undefined;
     try {
-      request = await signPause(app === undefined ? fields : { ...fields, app }, signer, {
+      card = await this.#cardOf(fields);
+    } catch (error) {
+      return this.#cardFailed(tool, error);
+    }
+    const bound = { ...fields, ...(app === undefined ? {} : { app }), ...(card === undefined ? {} : { card }) };
+    try {
+      request = await signPause(bound, signer, {
         generateId: () => this.#requestId(),
         now: () => new Date(clock.now()),
       });
     } catch (error) {
-      return this.#unsigned(tool, unsignedCause(error));
+      return this.#unsigned(fields, reportedCause(error, "signer_failed"));
     }
     // A resolution names its request by id, so two pending requests of one run must never share one.
-    if (this.#requestIds.has(request.id)) return this.#unsigned(tool, "duplicate_request_id");
+    if (this.#requestIds.has(request.id)) return this.#unsigned(fields, "duplicate_request_id");
     this.#requestIds.add(request.id);
-    return { paused: request, input };
+    return { paused: request, input, ...(card === undefined ? {} : { card }) };
+  }
+
+  /** The card of an approval request, or `undefined` for a question or a handoff, and for a call or a run without cards. */
+  async #cardOf({ kind, callId, tool, input }: PendingFields): Promise<CanonicalApprovalCard | undefined> {
+    const { approvalCard, app } = this.#setup;
+    if (approvalCard === undefined || kind !== "approval") return undefined;
+    return cardFor(approvalCard, { callId, tool, input, app });
   }
 
   /**
@@ -358,24 +450,20 @@ export class HookRunner {
     handler: ApprovalHandler,
     call: ToolCall,
     tool: string,
-    request: SignedPendingRequest,
-    input: unknown,
+    { paused: request, input, card }: Extract<GateOutcome, { paused: unknown }>,
     unchanged: boolean,
   ): Promise<GateOutcome | undefined> {
     const { signal, signer } = this.#setup;
-    this.#setup.send({ type: "approval_request", request, input });
-    const refuse = (why: string, error: string): GateOutcome => {
+    const shown = { input, ...(card === undefined ? {} : { card }) };
+    this.#setup.send({ type: "approval_request", request, ...shown });
+    const refuseWith = (text: string, error: string): { readonly blocked: ToolResult } => {
       this.#setup.send({ type: "hook_error", hook: "blockingApprovals", error });
-      return {
-        blocked: blocked(fillTemplate(APPROVALS.refused, { tool, why }), {
-          decision: "ask",
-          requestId: request.id,
-        }),
-      };
+      return { blocked: blocked(text, { decision: "ask", requestId: request.id }) };
     };
+    const refuse = (why: string, error: string) => refuseWith(fillTemplate(APPROVALS.refused, { tool, why }), error);
     let answer: unknown;
     try {
-      answer = await unlessAborted(Promise.resolve(handler(request, Object.freeze({ input, signal }))), signal);
+      answer = await unlessAborted(Promise.resolve(handler(request, Object.freeze({ ...shown, signal }))), signal);
     } catch (error) {
       return refuse(APPROVALS.handlerFailed, messageOf(error));
     }
@@ -383,13 +471,15 @@ export class HookRunner {
       const text = fillTemplate(APPROVALS.abortedWhileWaiting, { tool });
       return { blocked: blocked(text, { decision: "ask", requestId: request.id }) };
     }
+    const pendingCall = { callId: call.callId, tool, input };
     let check: Awaited<ReturnType<typeof verifyResolution>>;
     try {
       const { app } = this.#setup;
       check = await verifyResolution(request, answer as Resolution, {
         signer,
-        call: { callId: call.callId, tool, input },
+        call: pendingCall,
         ...(app === undefined ? {} : { app }),
+        ...(card === undefined ? {} : { card }),
       });
     } catch {
       // A custom signer whose verify() throws fails the check; its message may hold anything, so it isn't passed on.
@@ -398,7 +488,20 @@ export class HookRunner {
     if (!check.ok) return refuse(APPROVALS.unverified, `the approval was refused (${check.cause})`);
     const resolution = check.resolution;
     // An unchanged input is the checked one the gate saw, which the pipeline runs as it is; a replacement is passed on.
-    if ("decision" in resolution && resolution.decision === "allow") return unchanged ? undefined : { input };
+    if ("decision" in resolution && resolution.decision === "allow") {
+      const allowed = unchanged ? {} : { input };
+      if (!needsCardCheck(request, this.#setup)) return allowed;
+      // Every call of the step is answered before any runs, so the card is checked when this call's turn comes.
+      const beforeRun = async () => {
+        const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
+        if (rejection === undefined) return undefined;
+        const error = `the approval was refused (${rejection.cause})`;
+        return rejection.cardChanged
+          ? refuseWith(fillTemplate(APPROVALS.cardChanged, { tool }), error)
+          : refuse(APPROVALS.unverified, error);
+      };
+      return { ...allowed, beforeRun };
+    }
     const reason = "reason" in resolution ? textOf(resolution.reason) : undefined;
     return { blocked: denied(tool, reason, request.id, textOf(resolution.by)) };
   }
@@ -427,15 +530,29 @@ export class HookRunner {
     );
   }
 
+  /**
+   * Denies a call whose card could not be built, without asking anyone. The function's own error goes to observers
+   * only: it is the caller's text, and the model must not read it.
+   */
+  #cardFailed(tool: string, error: unknown): GateOutcome {
+    this.#setup.send({ type: "hook_error", hook: "approvalCard", error: messageOf(error) });
+    const text = fillTemplate(APPROVALS.cardFailed, { tool });
+    return { blocked: blocked(text, { decision: "deny", error: reportedCause(error, "card_failed") }) };
+  }
+
   /** Blocks a call whose pause could not be signed, and reports why without the signer's own message. */
-  #unsigned(tool: string, cause: string): GateOutcome {
+  #unsigned({ kind, tool }: PendingFields, cause: string): GateOutcome {
+    const texts = {
+      approval: APPROVALS.unsigned,
+      clarification: APPROVALS.unsignedQuestion,
+      handoff: SDK_DEFAULTS.handoffs.unsigned,
+    };
     this.#setup.send({
       type: "hook_error",
       hook: "signer",
-      error: `the approval request could not be signed (${cause})`,
+      error: `the ${kind === "handoff" ? "handoff" : "approval"} request could not be signed (${cause})`,
     });
-    const text = fillTemplate(APPROVALS.unsigned, { tool });
-    return { blocked: blocked(text, { decision: "ask", error: cause }) };
+    return { blocked: blocked(fillTemplate(texts[kind], { tool }), { decision: "ask", error: cause }) };
   }
 
   async #afterTool(input: { call: ToolCall; tool: AnyTool; input: unknown; result: ToolResult }): Promise<ToolResult> {
@@ -444,13 +561,14 @@ export class HookRunner {
     if (hook === undefined) return result;
     const event = this.#event({ callId: call.callId, tool: tool.name, input: input.input, result }, call.callId);
     // The tool already ran, so the stand-in says so and keeps the write outcome: a model told only "withheld" would
-    // retry a write that was applied.
+    // retry a write that was applied. A handoff still reaches the person, who sees only its signed details.
     const withheld = (error: unknown): ToolResult => ({
       ...blocked(fillTemplate(APPROVALS.resultWithheld, { tool: tool.name }), {
         hook: "afterToolCall",
         error: messageOf(error),
       }),
       ...(result.outcome === undefined ? {} : { outcome: result.outcome }),
+      ...(result.pause?.kind === "handoff" ? { pause: result.pause } : {}),
     });
     const guarded = await this.#guard("afterToolCall", () => hook(event), withheld);
     if (guarded.status === "skipped") return result;

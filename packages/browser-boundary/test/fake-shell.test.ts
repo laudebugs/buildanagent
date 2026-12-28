@@ -1,0 +1,206 @@
+// What a test that uses the fake shell relies on beyond the contract: its script, its records and its refusals.
+import assert from "node:assert/strict";
+import { OBSTACLE_KINDS } from "@buildanagent/browser-boundary";
+import { type FakePage, fakeShell } from "@buildanagent/browser-boundary/testing";
+import { test } from "vitest";
+
+const CART = {
+  url: "https://shop.example/cart",
+  nodes: [{ role: "textbox", name: "Password", isPassword: true }],
+};
+
+test("a page needs only an address, and loads with status 200 and no obstacle", async () => {
+  const shell = fakeShell({ pages: [{ url: "https://shop.example/" }] });
+  assert.equal(shell.kind, "fake");
+  assert.deepEqual(await shell.navigate({ partition: "public", url: "https://shop.example/" }), {
+    finalUrl: "https://shop.example/",
+    status: 200,
+  });
+});
+
+test("an address without a script rejects, and the profile keeps its page", async () => {
+  const shell = fakeShell({ pages: [CART] });
+  await shell.navigate({ partition: "auth", url: CART.url });
+  await assert.rejects(shell.navigate({ partition: "auth", url: "https://shop.example/other" }), {
+    message: "no page is scripted for https://shop.example/other",
+  });
+  assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, CART.url);
+});
+
+test("a redirect that never ends rejects", async () => {
+  const url = "https://shop.example/loop";
+  const shell = fakeShell({ pages: [{ url, redirectsTo: url }] });
+  await assert.rejects(shell.navigate({ partition: "auth", url }), {
+    message: "https://shop.example/loop redirects more than 20 times",
+  });
+});
+
+test("a snapshot of a profile that has opened nothing rejects", async () => {
+  await assert.rejects(fakeShell().snapshotAccessibility({ partition: "public" }), {
+    message: "the public profile shows no page yet",
+  });
+});
+
+test("a ref stops working once its profile opens another page", async () => {
+  const shell = fakeShell({ pages: [CART] });
+  await shell.navigate({ partition: "auth", url: CART.url });
+  const [field] = (await shell.snapshotAccessibility({ partition: "auth" })).nodes;
+  assert.ok(field);
+  await shell.navigate({ partition: "auth", url: CART.url });
+  const fill = { partition: "auth", targetRef: field.ref, site: "https://shop.example", text: "hunter2" } as const;
+  await assert.rejects(shell.blindInsertText(fill), { message: `the page has no element ${field.ref}` });
+  assert.deepEqual(shell.typed, []);
+});
+
+const SHOP = "https://shop.example";
+const PASSWORD = "made-up-password";
+
+/** A shell whose `auth` profile shows a sign-in page at `site`, and a fill or an upload for one of its elements. */
+async function openSignIn(site: string, page: Partial<FakePage> = {}) {
+  const url = `${site}/sign-in`;
+  const nodes = [
+    { role: "heading", name: "Sign in" },
+    { role: "textbox", name: "Email" },
+    { role: "textbox", name: "Password", isPassword: true },
+    { role: "button", name: "Resume" },
+    { role: "button", name: "Continue" },
+  ];
+  const shell = fakeShell({ pages: [{ url, nodes, fileFields: ["Resume"], ...page }] });
+  await shell.navigate({ partition: "auth", url });
+  const snapshot = await shell.snapshotAccessibility({ partition: "auth" });
+  const target = (name: string) => {
+    const targetRef = snapshot.nodes.find((node) => node.name === name)?.ref ?? "missing";
+    return { partition: "auth", targetRef, site } as const;
+  };
+  return { shell, target };
+}
+
+test("the next snapshot holds a typed password as the value of its marked field", async () => {
+  const { shell, target } = await openSignIn(SHOP);
+  await shell.blindInsertText({ ...target("Password"), text: PASSWORD });
+  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  const { targetRef: ref } = target("Password");
+  assert.deepEqual(
+    nodes.filter(({ value }) => value !== undefined),
+    [{ ref, role: "textbox", name: "Password", isPassword: true, value: PASSWORD }],
+  );
+});
+
+test("a password goes only into a password field, and a file only to a marked button", async () => {
+  const { shell, target } = await openSignIn(SHOP);
+  for (const name of ["Sign in", "Email", "Resume"]) {
+    await assert.rejects(shell.blindInsertText({ ...target(name), text: PASSWORD }), / is not a password field$/);
+  }
+  for (const name of ["Sign in", "Email", "Password", "Continue"]) {
+    const upload = { ...target(name), artifactPath: "/private/copies/resume.pdf" };
+    await assert.rejects(shell.blindUploadApprovedFile(upload), / is not a file field$/);
+  }
+  assert.deepEqual([shell.typed, shell.uploaded], [[], []]);
+  await shell.blindUploadApprovedFile({ ...target("Resume"), artifactPath: "/private/copies/resume.pdf" });
+  assert.deepEqual(shell.uploaded, [{ field: "Resume", artifactPath: "/private/copies/resume.pdf" }]);
+});
+
+test("the name of a file field marks no element of another role", async () => {
+  const { shell, target } = await openSignIn(SHOP, { fileFields: ["Sign in", "Password"] });
+  for (const name of ["Sign in", "Password", "Resume"]) {
+    const upload = { ...target(name), artifactPath: "/private/copies/resume.pdf" };
+    await assert.rejects(shell.blindUploadApprovedFile(upload), / is not a file field$/);
+  }
+});
+
+test.each(["http://shop.example", "file://", "data:text/html,"])("nothing is typed on %s", async (address) => {
+  const { shell, target } = await openSignIn(address);
+  for (const site of [address, new URL(address).origin]) {
+    await assert.rejects(shell.blindInsertText({ ...target("Password"), site, text: PASSWORD }), / over https$/);
+  }
+  assert.deepEqual(shell.typed, []);
+});
+
+test("a page that moves by itself reports each address and ends on the last", async () => {
+  const next = { url: `${SHOP}/next`, movesTo: `${SHOP}/last` };
+  const shell = fakeShell({ pages: [{ url: `${SHOP}/first`, movesTo: next.url }, next, { url: next.movesTo }] });
+  const urls: string[] = [];
+  shell.onVerifiedOriginChanged(({ url }) => urls.push(url));
+  const { finalUrl } = await shell.navigate({ partition: "auth", url: `${SHOP}/first` });
+  assert.equal(finalUrl, `${SHOP}/first`);
+  assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, next.movesTo);
+  assert.deepEqual(urls, [`${SHOP}/first`, next.url, next.movesTo]);
+});
+
+test("a page that moves during a fill keeps its address until then, and the fill is refused", async () => {
+  const movesTo = "https://shop.example.evil.test/sign-in";
+  const { shell, target } = await openSignIn(SHOP, { movesTo, movesDuringFill: true });
+  shell.servePage({ url: movesTo });
+  assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, `${SHOP}/sign-in`);
+  await assert.rejects(shell.blindInsertText({ ...target("Password"), text: PASSWORD }), {
+    message: `the page at ${movesTo} is not on ${SHOP} over https`,
+  });
+  assert.deepEqual(shell.typed, []);
+});
+
+test("pages that move for ever reject", async () => {
+  const url = `${SHOP}/loop`;
+  await assert.rejects(fakeShell({ pages: [{ url, movesTo: url }] }).navigate({ partition: "auth", url }), {
+    message: `${url} moves more than 20 times`,
+  });
+});
+
+test("a page that asks for a cookie loads with 401 and no elements without it", async () => {
+  const orders = { ...CART, url: `${SHOP}/orders`, needsCookie: "sid", obstacle: { kind: "payment" } as const };
+  const shell = fakeShell({ pages: [orders, { ...CART, cookies: { sid: "made-up" } }] });
+  const open = (url: string) => shell.navigate({ partition: "auth", url });
+  assert.deepEqual(await open(orders.url), { finalUrl: orders.url, status: 401 });
+  assert.deepEqual((await shell.snapshotAccessibility({ partition: "auth" })).nodes, []);
+  await open(CART.url);
+  assert.equal((await open(orders.url)).status, 200);
+});
+
+test("a page refused for a missing cookie does not move by itself", async () => {
+  const last = { url: `${SHOP}/last` };
+  const orders = { url: `${SHOP}/orders`, needsCookie: "sid", movesTo: last.url };
+  const start = { url: `${SHOP}/start`, movesTo: orders.url };
+  // Nothing scripts where this page would move to, which matters only if it moves.
+  const deadEnd = { url: `${SHOP}/dead-end`, needsCookie: "sid", movesTo: `${SHOP}/unscripted` };
+  const shell = fakeShell({ pages: [start, orders, last, deadEnd] });
+  for (const [opened, endsOn] of [
+    [orders, orders],
+    [start, orders],
+    [deadEnd, deadEnd],
+  ] as const) {
+    await shell.navigate({ partition: "auth", url: opened.url });
+    assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, endsOn.url);
+  }
+});
+
+test("a cookie holds for every port of its host, as in a browser", async () => {
+  const signIn = { ...CART, url: `${SHOP}:8443/sign-in`, cookies: { sid: "made-up" } };
+  const orders = { url: `${SHOP}/orders`, needsCookie: "sid" };
+  const shell = fakeShell({ pages: [signIn, orders] });
+  await shell.navigate({ partition: "auth", url: signIn.url });
+  assert.equal((await shell.navigate({ partition: "auth", url: orders.url })).status, 200);
+  for (const host of ["shop.example", "shop.example:8443", "shop.example:9000"]) {
+    assert.deepEqual(await shell.readSessionReadySignal(host), { cookieNames: ["sid"] });
+  }
+});
+
+test("maxNodes must be a whole number, and 0 returns no element", async () => {
+  const { shell } = await openSignIn(SHOP);
+  for (const maxNodes of [-1, 1.5, Number.NaN]) {
+    await assert.rejects(shell.snapshotAccessibility({ partition: "auth", maxNodes }), {
+      message: "maxNodes must be a whole number, 0 or more",
+    });
+  }
+  const { nodes, isTruncated } = await shell.snapshotAccessibility({ partition: "auth", maxNodes: 0 });
+  assert.deepEqual([nodes, isTruncated], [[], true]);
+});
+
+test("the drawer's last state can be read back", async () => {
+  const shell = fakeShell();
+  assert.equal(shell.drawer, undefined);
+  await shell.setDrawerState({ visible: true, showLocationBar: true });
+  assert.deepEqual(shell.drawer, { visible: true, showLocationBar: true });
+});
+
+test("the list of obstacles is login, mfa, payment, captcha and oauth", () => {
+  assert.deepEqual([...OBSTACLE_KINDS], ["login", "mfa", "payment", "captcha", "oauth"]);
+});

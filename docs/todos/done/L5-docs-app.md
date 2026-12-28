@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-11-19) |
-| Depends on | [B3](../done/B3-scripted-model.md) |
+| Depends on | B3 |
 | Size | M |
 
 ## Goal

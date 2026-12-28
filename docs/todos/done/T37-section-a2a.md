@@ -8,7 +8,7 @@
 | Status | `done` |
 | Plan | [Book plan §4.3, BK19](../../plans/build-book.md#43-four-topics-need-research-before-they-are-written) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [U19](U19-research-a2a.md), [T21](T21-chapter-tools-at-scale.md), [T45](T45-example-a2a-delegation.md) |
+| Depends on | U19, T21, T45 |
 | Size | S |
 
 ## Goal

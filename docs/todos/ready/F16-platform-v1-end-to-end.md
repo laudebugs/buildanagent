@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build agent platform §5.2](../../plans/build-agent-platform.md#52-stage-f-b-connects-the-engine-and-ships-m8) |
 | Round / milestone | Round F (build the agent platform), M8 |
-| Depends on | [F15](F15-security-review.md), [F7](F7-cloudflare-connection-and-deploy.md), [F8](F8-vercel-connection-and-deploy.md), [F2](F2-github-sign-in.md) |
+| Depends on | F15, F7, F8, F2 |
 | Size | M |
 
 ## Goal

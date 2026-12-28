@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan BK8](../../plans/build-book.md#bk8-code-from-verify-now-our-own-sdk-as-its-todos-land-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T15](../done/T15-chapter-memory-and-sessions.md), [N3](../done/N3-session-store.md), [N6](../done/N6-session-runner.md), [T50](../done/T50-chapter-call-workflow-loop-on-our-sdk.md) |
+| Depends on | T15, N3, N6, T50 |
 | Size | M |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan BK8](../../plans/build-book.md#bk8-code-from-verify-now-our-own-sdk-as-its-todos-land-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T23](../done/T23-chapter-side-effects-that-can-fail.md), [E1](../done/E1-safety-core-outcomes.md), [E2](../done/E2-effect-identity-crash-rule.md), [E3](../done/E3-signed-approvals-third-party.md), [E4a](../done/E4a-plan-approval-record.md), [E4b](../done/E4b-ordered-plan-execution.md), [T50](../done/T50-chapter-call-workflow-loop-on-our-sdk.md) |
+| Depends on | T23, E1, E2, E3, E4a, E4b, T50 |
 | Size | M |
 
 ## Goal

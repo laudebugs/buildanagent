@@ -21,6 +21,7 @@
       "!apps/docs/figures/*.svg",
       "!apps/site/figures/blog/*.svg",
       "!.agents/skills/anatomy",
+      "!.agents/skills/create-kanban",
       "!apps/manual/src/styles/anatomy.css",
       "!apps/manual/src/data/sources.json",
       "!apps/manual/src/data/glossary.json",
@@ -154,7 +155,7 @@
       }
     },
     {
-      "includes": ["**/vitest.config.ts"],
+      "includes": ["**/vitest.config.ts", "**/vitest.electron.config.ts"],
       "linter": {
         "rules": {
           "style": {

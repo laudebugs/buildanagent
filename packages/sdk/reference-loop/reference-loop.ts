@@ -1,8 +1,8 @@
 // A reference loop you can read in one sitting. It is the SDK's `run()` and `continueRun()` with the machinery taken
 // out: tools run in order, there are no observers, steering or OTel, and fewer events are sent. What it keeps is the
 // shape of a step (transform, before, stream, after, tools, stop), the six interceptors and signed pauses. It also
-// keeps every stop reason of the real loop but `clarification_requested`, which needs a signed question that only the
-// SDK's internals can write.
+// keeps every stop reason of the real loop but `clarification_requested` and `awaiting_handoff`, which need signed
+// requests that only the SDK's internals can write.
 //
 // It imports only the public exports of `@buildanagent/gateway` and `@buildanagent/sdk`. The capstone's conformance
 // suite runs against it as it runs against the real loop (test/reference-loop.test.ts), so a change to the real loop
@@ -485,6 +485,11 @@ function openCalls(messages: readonly Message[]): Call[] {
   return last.content.filter((block): block is Call => block.type === "tool_call" && !answered.has(block.callId));
 }
 
+/** Whether a stored request is a handoff, or was one before somebody changed its kind. */
+function isOrWasHandoff({ kind, handoff, outcome }: SignedPendingRequest): boolean {
+  return kind === "handoff" || handoff !== undefined || outcome !== undefined;
+}
+
 /**
  * Settles the calls a paused context waits on, in model order. A verified approval runs with the input its request
  * signs, a verified denial reaches the model as an error, a call with no answer keeps waiting, and a call whose
@@ -495,11 +500,10 @@ async function settle(s: State, resume: Resume): Promise<Outcome | undefined> {
   for (const request of context.pending ?? []) s.usedIds.add(request.id);
   const found = openCalls(s.messages).map((call) => {
     const request = context.pending?.find((candidate) => candidate.callId === call.callId);
-    if (request === undefined) {
-      throw new SdkError(
-        "invalid_run_options",
-        `continueRun() found the call "${call.callId}" with no pending request`,
-      );
+    // A handoff is no approval: settling one as if it were could run the call its person took over.
+    if (request === undefined || isOrWasHandoff(request)) {
+      const problem = request === undefined ? "with no pending request" : "waiting on a handoff, which it can't resume";
+      throw new SdkError("invalid_run_options", `continueRun() found the call "${call.callId}" ${problem}`);
     }
     // A stored context is plain JSON, so an own-property check keeps an id like `__proto__` from finding an inherited value.
     const input = Object.hasOwn(context.pendingInputs ?? {}, request.id)

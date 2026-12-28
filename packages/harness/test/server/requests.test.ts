@@ -126,6 +126,35 @@ describe("approval and clarification requests", () => {
     assert.deepEqual(result.content, [{ type: "text", text: "Order o7." }]);
   });
 
+  test("a client that answers a locked request by itself is asked again three times and no more", async () => {
+    const refund = (callId: string) => ({ content: [callTool(callId, "refund", { id: callId })] });
+    const setup = approvalSetup([refund("c1"), refund("c2"), refund("c3"), refund("c4")], [], {}, memoryBackend(), {
+      approvals: { lockoutOwners: ["olive"] },
+    });
+    const { client, seen } = recorded(setup.dispatcher);
+    client.onMessage((message) => {
+      if ("id" in message && "method" in message && message.method === "approval/request") {
+        const { id } = message.params.request;
+        client.respond(message, { resolutions: [{ requestId: id, decision: "deny" }] });
+      }
+    });
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Refund everything") });
+    // Three denials resume the turn three times; then the first answer to the locked request and its three repeats.
+    await until(() => setup.resolved.length === 7, "the last repeat");
+    await until(() => settledCount(seen) === 8, "the last resume to settle");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(setup.resolved.length, 7);
+    const { pending } = await client.request("approval/list", { session });
+    assert.deepEqual(
+      pending.map((request) => request.callId),
+      ["c4"],
+    );
+    const answers = (await logOf(setup, session)).filter((entry) => entry.type === "approval_resolved");
+    assert.equal(answers.length, 3);
+  });
+
   test("a second answer with the same id and an answer to an id never sent are both ignored", async () => {
     const setup = approvalSetup(REFUND);
     const { client, seen } = recorded(setup.dispatcher);
@@ -228,6 +257,21 @@ const lookup = {
   }) as ToolDefinition<unknown, unknown, unknown>,
 };
 
+/** The client's tool as a write, which may have changed something once the client was asked to run it. */
+const clientOrder = {
+  ...lookup,
+  name: "order",
+  definition: defineTool({
+    name: "order",
+    description: "Places an order on the client.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    effect: { kind: "write" },
+    async execute() {
+      throw new Error("the client's tool ran in the server");
+    },
+  }) as ToolDefinition<unknown, unknown, unknown>,
+};
+
 const LOOKUP = [{ content: [callTool("c9", "lookup", { id: "o1" })] }, reply("Found it.")];
 
 function toolResultEntry(seen: readonly ServerMessage[], callId: string) {
@@ -277,8 +321,94 @@ describe("tool/call for client tools", () => {
       await until(() => settledCount(watcher.seen) === 1, `the turn after ${how}`);
       const result = toolResultEntry(watcher.seen, "c9");
       assert.equal(result?.isError, true, how);
+      assert.ok(result !== undefined && !("outcome" in result), `${how}: the tool declares no write`);
       assert.equal(settledMessages(watcher.seen)[0]?.result.stopReason, "done", how);
     }
+  });
+
+  test("a write is unknown when its client closes before it answers, and has no outcome when no client was asked", async () => {
+    const steps = [
+      { content: [callTool("c9", "order", { id: "o1" })] },
+      { content: [callTool("c10", "order", { id: "o2" })] },
+      reply("Not sure."),
+    ];
+    const setup = approvalSetup(steps, [clientOrder]);
+    const { client, seen } = recorded(setup.dispatcher);
+    const watcher = recorded(setup.dispatcher);
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await watcher.client.request("session/open", { session, cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Order o1") });
+    await until(() => requestsOf(seen, "tool/call").length === 1, "the tool call");
+    client.close();
+    await until(() => settledCount(watcher.seen) === 1, "the turn");
+    const asked = toolResultEntry(watcher.seen, "c9");
+    assert.equal(asked?.outcome, "unknown");
+    assert.equal(asked?.isError, true);
+    // The outcome is for the log alone, so the model reads the same sentence as before.
+    assert.deepEqual(asked?.content, text("the client closed before it answered the call to order"));
+    const unasked = toolResultEntry(watcher.seen, "c10");
+    assert.deepEqual(unasked?.content, text("no client is connected to run order"));
+    assert.ok(unasked !== undefined && !("outcome" in unasked));
+  });
+
+  test("a write that its client answers with an error, or with no tool result, is unknown, and the model's text is unchanged", async () => {
+    type Client = InProcessClient;
+    type ToolCallRequest = Extract<ServerRequest, { method: "tool/call" }>;
+    const answers: { how: string; answer: (client: Client, call: ToolCallRequest) => void; reads: string }[] = [
+      {
+        how: "an error response",
+        answer: (client, call) => client.fail(call, { code: -32000, message: "the shop timed out" }),
+        reads: "the client could not run order: the shop timed out",
+      },
+      {
+        how: "no tool result",
+        answer: (client, call) => client.respond(call, { content: "oops" } as never),
+        reads: "the client's answer to the call to order is not a tool result",
+      },
+      {
+        how: "content that is not text or an image",
+        answer: (client, call) => client.respond(call, { content: [{ type: "sound" }], isError: false } as never),
+        reads: "the client's answer to the call to order is not a tool result",
+      },
+      {
+        how: "an error result",
+        answer: (client, call) => client.respond(call, { content: text("the shop timed out"), isError: true }),
+        reads: "the shop timed out",
+      },
+    ];
+    for (const { how, answer, reads } of answers) {
+      const steps = [{ content: [callTool("c9", "order", { id: "o1" })] }, reply("Not sure.")];
+      const { client, seen } = recorded(approvalSetup(steps, [clientOrder]).dispatcher);
+      await init(client);
+      const { session } = await client.request("session/create", { cwd: "/work" });
+      await client.request("turn/start", { session, input: text("Order o1") });
+      await until(() => requestsOf(seen, "tool/call").length === 1, "the tool call");
+      const [call] = requestsOf(seen, "tool/call");
+      assert.ok(call?.method === "tool/call");
+      answer(client, call);
+      await until(() => settledCount(seen) === 1, `the turn after ${how}`);
+      const result = toolResultEntry(seen, "c9");
+      assert.equal(result?.outcome, "unknown", how);
+      assert.equal(result?.isError, true, how);
+      assert.deepEqual(result?.content, text(reads), how);
+    }
+  });
+
+  test("a write that its client reports as done has no outcome, because a client can't report one", async () => {
+    const steps = [{ content: [callTool("c9", "order", { id: "o1" })] }, reply("Ordered.")];
+    const { client, seen } = recorded(approvalSetup(steps, [clientOrder]).dispatcher);
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Order o1") });
+    await until(() => requestsOf(seen, "tool/call").length === 1, "the tool call");
+    const [call] = requestsOf(seen, "tool/call");
+    assert.ok(call?.method === "tool/call");
+    client.respond(call, { content: text("ordered"), isError: false, outcome: { kind: "applied" } } as never);
+    await until(() => settledCount(seen) === 1, "the turn");
+    const result = toolResultEntry(seen, "c9");
+    assert.deepEqual(result?.content, text("ordered"));
+    assert.ok(result !== undefined && !("outcome" in result));
   });
 
   test("an abort withdraws a pending tool/call, the turn settles aborted, and a late answer is ignored", async () => {

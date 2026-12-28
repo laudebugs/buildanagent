@@ -6,8 +6,10 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, accepted 2026-12-01) |
-| Depends on | L12f (done, a part of [L12](../ongoing/L12-docs-redesign.md)) |
+| Depends on | L12f |
 | Size | M (a few hours) |
+
+**Dependency note:** The cell first read "L12f (done, a part of L12)".
 
 ## Goal
 

@@ -1,0 +1,6 @@
+{
+  "managerNotes": [
+    "Free text shown in a card on the Todo board tab, for example what to merge next."
+  ],
+  "ownerTodos": ["T4"]
+}

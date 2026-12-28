@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [SDK comparison §2](../../plans/sdk-comparison.md#2-the-feature-table-c1) |
 | Round / milestone | Round C (comparison), M2 |
-| Depends on | [S4b](../done/S4b-vercel-reference.md) |
+| Depends on | S4b |
 | Size | M |
 
 ## Goal

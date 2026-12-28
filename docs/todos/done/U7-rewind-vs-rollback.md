@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U7](../../plans/build-guides.md#u7-agent-rewind-versus-data-rollback-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U6](U6-agent-sagas.md) |
+| Depends on | U6 |
 | Size | M |
 
 ## Goal

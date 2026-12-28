@@ -151,6 +151,7 @@ describe("commands on a bound connection", () => {
       "turn/followUp": { session, input: text("hi") },
       "turn/interrupt": { session },
       "approval/list": { session },
+      "approval/unlock": { session, caseId: "refund" },
       "session/checkout": { session, entryId: "e1" },
       "session/fork": { session, entryId: "e1" },
     };

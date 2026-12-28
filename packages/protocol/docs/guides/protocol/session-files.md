@@ -38,6 +38,6 @@ export function summarizeSession(file: string): SessionSummary {
 
 ## Rely on the stable part of an entry
 
-The base fields, the entry type names and `formatVersion` are stable. Every other field may change with a `formatVersion` bump, which ships with a migration that writes a new file. `parseEntry()` checks only the base fields and the header's version. The [session entry schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/schema/session-entry.schema.json), a JSON Schema for one entry, checks each type's own fields.
+The base fields, the entry type names and `formatVersion` are stable. Every other field may change with a `formatVersion` bump, which ships with a migration that writes a new file. A release may add an entry type or an optional field without a bump. `parseEntry()` checks only the base fields and the header's version. The [session entry schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/schema/session-entry.schema.json), a JSON Schema for one entry, checks each type's own fields.
 
 Next, look up every code in the [protocol error codes](../reference/error-codes/protocol.md).

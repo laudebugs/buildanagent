@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U11](../../plans/build-guides.md#u11-portable-agents-and-cloud-coding-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U10](U10-strands-harness-sdk.md) |
+| Depends on | U10 |
 | Size | L |
 
 ## Goal

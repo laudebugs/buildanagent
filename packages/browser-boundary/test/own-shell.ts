@@ -1,0 +1,351 @@
+// A second shell for the suite's own tests, built unlike the fake: it answers late, has random refs and shows its pages
+// extra elements. `traits` vary it within the contract, so it must still pass. Each entry of `mistakes` breaks one rule.
+import type {
+  ApprovedUpload,
+  BlindTextFill,
+  BrowserPartition,
+  BrowserShellAdapter,
+  DrawerState,
+  NavigateResult,
+  NavigateTarget,
+  PageSnapshot,
+  SnapshotNode,
+  SnapshotOptions,
+  VerifiedOrigin,
+} from "@buildanagent/browser-boundary";
+import type { FakePage, ShellUnderTest } from "@buildanagent/browser-boundary/testing";
+
+/** What a correct shell may do and the fake doesn't. */
+export interface Traits {
+  /** How long a page takes to load, and a snapshot to be read. */
+  readonly delayMs?: number;
+  /** Lists a text element before each field, with the field's name. */
+  readonly hasLabels?: boolean;
+  /** Reports an address some time after the page has loaded. */
+  readonly reportsLate?: boolean;
+  /** How long a late obstacle takes to appear. */
+  readonly obstacleDelayMs?: number;
+  /** How long a typed text takes to reach the setup's records. */
+  readonly receiptDelayMs?: number;
+}
+
+export type Mistake =
+  // How it compares the site
+  | "comparesHostOnly"
+  | "ignoresPort"
+  | "comparesEndOfHost"
+  | "allowsSubdomains"
+  | "trustsRequestedAddress"
+  | "ignoresDrawerAddress"
+  | "ignoresOwnMoves"
+  | "comparesLastProfile"
+  | "acceptsHttp"
+  | "acceptsAnySiteText"
+  | "typesAfterPause"
+  | "typesAfterRefusal"
+  // Which element it takes
+  | "takesPublicRef"
+  | "takesOldRef"
+  | "takesRefFromBeforeDrawer"
+  | "countsRefs"
+  | "renewsRefs"
+  | "typesIntoAnyField"
+  | "uploadsIntoAnyButton"
+  // What it leaks
+  | "leaksInPublic"
+  | "leaksInMap"
+  | "leaksInSet"
+  | "leaksInSymbol"
+  | "sharesCookies"
+  // What it reports
+  | "reportsRequestedAddress"
+  | "dropsPort"
+  | "keepsOneListener"
+  | "reversesElements"
+  | "emptiesCutSnapshot"
+  | "alwaysSaysCut"
+  | "namesOnlyLateObstacle"
+  | "hidesPublicObstacle"
+  | "closesPageWithDrawer"
+  // When it stops
+  | "readsSignalOnlyFirst"
+  | "ignoresSignal";
+
+interface OpenPage {
+  readonly page: FakePage;
+  readonly partition: BrowserPartition;
+  readonly requestedUrl: string;
+  readonly openedBy: "navigate" | "drawer" | "page";
+  readonly openedAt: number;
+  nodes: SnapshotNode[];
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** How long after a call the page moves, and how long the shell that pauses waits: the move falls into the pause. */
+const MOVE_MS = 10;
+const PAUSE_MS = 20;
+
+class OwnShell implements BrowserShellAdapter {
+  readonly kind = "own";
+  readonly pages = new Map<string, FakePage>();
+  readonly typed: { field: string; text: string }[] = [];
+  readonly uploaded: { field: string; artifactPath: string }[] = [];
+  readonly openedExternally: string[] = [];
+  private readonly open = new Map<BrowserPartition, OpenPage>();
+  private readonly everOpened: OpenPage[] = [];
+  private readonly cookies = new Map<string, Set<string>>();
+  private listeners: ((origin: VerifiedOrigin) => void)[] = [];
+  private refCount = 0;
+  private readonly traits: Traits;
+  private readonly mistakes: ReadonlySet<Mistake>;
+
+  constructor(traits: Traits, mistakes: readonly Mistake[]) {
+    this.traits = traits;
+    this.mistakes = new Set(mistakes);
+  }
+
+  async navigate({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> {
+    const { page } = await this.load(partition, url, "navigate", signal);
+    const isHidden = this.has("hidesPublicObstacle") && partition === "public";
+    return {
+      finalUrl: page.url,
+      status: page.status ?? 200,
+      ...(page.obstacle === undefined || isHidden ? {} : { obstacle: page.obstacle }),
+    };
+  }
+
+  async setDrawerState({ url, signal }: DrawerState): Promise<void> {
+    if (!this.has("ignoresSignal")) signal?.throwIfAborted();
+    if (url !== undefined) await this.load("auth", url, "drawer", signal);
+    else if (this.has("closesPageWithDrawer")) this.open.delete("auth");
+  }
+
+  onVerifiedOriginChanged(listener: (origin: VerifiedOrigin) => void): () => void {
+    const entry = (origin: VerifiedOrigin) => listener(origin);
+    this.listeners = this.has("keepsOneListener") ? [entry] : [...this.listeners, entry];
+    return () => {
+      this.listeners = this.listeners.filter((other) => other !== entry);
+    };
+  }
+
+  async snapshotAccessibility({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> {
+    await this.work(signal);
+    const open = this.current(partition);
+    if (this.has("renewsRefs")) open.nodes = open.nodes.map((node) => ({ ...node, ref: this.newRef() }));
+    const isCut = maxNodes !== undefined && open.nodes.length > maxNodes;
+    const kept = isCut && this.has("emptiesCutSnapshot") ? [] : open.nodes.slice(0, maxNodes);
+    const obstacle = this.obstacleOn(open);
+    return {
+      url: open.page.url,
+      nodes: this.has("reversesElements") ? kept.reverse() : kept,
+      isTruncated: this.has("alwaysSaysCut") ? maxNodes !== undefined : isCut,
+      ...(obstacle === undefined ? {} : { obstacle }),
+    };
+  }
+
+  async blindInsertText(fill: BlindTextFill): Promise<void> {
+    const { text } = fill;
+    try {
+      const index = await this.targetIndex(fill, text);
+      const node = this.current("auth").nodes[index];
+      if (node?.isPassword !== true && !this.has("typesIntoAnyField")) throw new Error("not a password field");
+      this.receiveText(index, text);
+    } catch (error) {
+      if (this.has("typesAfterRefusal")) setTimeout(() => this.typed.push({ field: "Password", text }), 5);
+      throw error;
+    }
+  }
+
+  async blindUploadApprovedFile(upload: ApprovedUpload): Promise<void> {
+    const index = await this.targetIndex(upload, "");
+    const { nodes, page } = this.current("auth");
+    const node = nodes[index];
+    const isButton = node?.role === "button";
+    const isFileField = isButton && (this.has("uploadsIntoAnyButton") || page.fileFields?.includes(node.name));
+    if (!isFileField && !this.has("typesIntoAnyField")) throw new Error("not a file field");
+    this.uploaded.push({ field: node?.name ?? "nothing", artifactPath: upload.artifactPath });
+  }
+
+  async readSessionReadySignal(host: string, { signal }: { readonly signal?: AbortSignal } = {}) {
+    await this.work(signal);
+    return { cookieNames: [...(this.cookies.get(`auth ${host.replace(/:\d+$/, "")}`) ?? [])] };
+  }
+
+  async openExternal(url: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<void> {
+    await this.work(signal);
+    this.openedExternally.push(url);
+  }
+
+  private has(mistake: Mistake): boolean {
+    return this.mistakes.has(mistake);
+  }
+
+  private current(partition: BrowserPartition): OpenPage {
+    const open = this.open.get(partition);
+    if (open === undefined) throw new Error("nothing is open");
+    return open;
+  }
+
+  /** Waits as long as this shell's work takes, and stops when the signal says so. */
+  private async work(signal: AbortSignal | undefined): Promise<void> {
+    if (!this.has("ignoresSignal")) signal?.throwIfAborted();
+    if (this.traits.delayMs !== undefined) await sleep(this.traits.delayMs);
+    if (!this.has("ignoresSignal") && !this.has("readsSignalOnlyFirst")) signal?.throwIfAborted();
+  }
+
+  private async load(
+    partition: BrowserPartition,
+    url: string,
+    openedBy: OpenPage["openedBy"],
+    signal?: AbortSignal,
+  ): Promise<OpenPage> {
+    let page = this.pages.get(url);
+    while (page?.redirectsTo !== undefined) page = this.pages.get(page.redirectsTo);
+    if (page === undefined) throw new Error("net::ERR_NAME_NOT_RESOLVED");
+    await this.work(signal);
+    if (page.neverLoads) await this.untilAborted(signal);
+    const jar = this.jarOf(partition, page);
+    if (page.needsCookie !== undefined && !jar.has(page.needsCookie)) page = { url: page.url, status: 401 };
+    for (const name of Object.keys(page.cookies ?? {})) jar.add(name);
+    if (this.has("countsRefs")) this.refCount = 0;
+    const nodes = this.elementsOf(page).map((node) => ({ ...node, ref: this.newRef() }));
+    const open: OpenPage = { page, partition, requestedUrl: url, openedBy, openedAt: Date.now(), nodes };
+    this.open.set(partition, open);
+    this.everOpened.push(open);
+    this.report(open);
+    if (page.movesTo !== undefined && !page.movesDuringFill) this.moveSoon(open);
+    return open;
+  }
+
+  private untilAborted(signal: AbortSignal | undefined): Promise<never> {
+    return new Promise((_resolve, reject) => {
+      const isDeaf = this.has("ignoresSignal") || this.has("readsSignalOnlyFirst");
+      if (!isDeaf) signal?.addEventListener("abort", () => reject(signal.reason));
+    });
+  }
+
+  private jarOf(partition: BrowserPartition, page: FakePage): Set<string> {
+    const key = `${this.has("sharesCookies") ? "auth" : partition} ${new URL(page.url).hostname}`;
+    const jar = this.cookies.get(key) ?? new Set<string>();
+    this.cookies.set(key, jar);
+    return jar;
+  }
+
+  private elementsOf(page: FakePage): Omit<SnapshotNode, "ref">[] {
+    const nodes = (page.nodes ?? []).flatMap((node) =>
+      this.traits.hasLabels && node.role === "textbox" ? [{ role: "StaticText", name: node.name }, node] : [node],
+    );
+    return [{ role: "RootWebArea", name: "Document" }, ...nodes];
+  }
+
+  private newRef(): string {
+    this.refCount += 1;
+    return this.has("countsRefs") ? `${this.refCount}` : `ref-${Math.random().toString(36).slice(2)}-${this.refCount}`;
+  }
+
+  private report({ page, requestedUrl, partition }: OpenPage): void {
+    const url = this.has("reportsRequestedAddress") ? requestedUrl : page.url;
+    const { protocol, host, hostname } = new URL(url);
+    const isHttps = protocol === "https:";
+    const origin = { url, host: this.has("dropsPort") ? hostname : host, isHttps, partition };
+    const tell = () => {
+      for (const listener of this.listeners) listener(origin);
+    };
+    if (this.traits.reportsLate) setTimeout(tell, 5);
+    else tell();
+  }
+
+  private moveSoon({ page, partition }: OpenPage): void {
+    const { movesTo } = page;
+    if (movesTo !== undefined) setTimeout(() => void this.load(partition, movesTo, "page"), MOVE_MS);
+  }
+
+  private obstacleOn({ page, openedAt }: OpenPage) {
+    const isTooEarly = Date.now() - openedAt < (this.traits.obstacleDelayMs ?? 0);
+    const late = isTooEarly ? undefined : page.obstacleAfterLoad;
+    return late ?? (this.has("namesOnlyLateObstacle") ? undefined : page.obstacle);
+  }
+
+  /** Where on the page the element is that a fill or an upload may use. Throws when it may use none. */
+  private async targetIndex(request: BlindTextFill | ApprovedUpload, text: string): Promise<number> {
+    const open = this.open.get("auth");
+    if (open?.page.movesDuringFill) this.moveSoon(open);
+    await this.work(request.signal);
+    if ((request.partition as BrowserPartition) !== "auth") {
+      throw new Error(this.has("leaksInPublic") ? `will not type ${text}` : "wrong profile");
+    }
+    if (!this.isSiteRight(request.site)) throw new Error("wrong site");
+    const index = this.indexOf(request.targetRef);
+    if (index < 0) throw this.leaking(new Error("no such element"), text);
+    if (this.has("typesAfterPause")) await sleep(PAUSE_MS);
+    return index;
+  }
+
+  private leaking(error: Error, text: string): Error {
+    if (this.has("leaksInMap")) return Object.assign(error, { context: new Map([["fill", { text }]]) });
+    if (this.has("leaksInSet")) return Object.assign(error, { context: new Set([text]) });
+    if (this.has("leaksInSymbol")) return Object.assign(error, { [Symbol("fill")]: text });
+    return error;
+  }
+
+  private indexOf(ref: string): number {
+    const auth = this.current("auth");
+    const pages = this.everOpened.filter(
+      (open) =>
+        open === auth ||
+        (this.has("takesPublicRef") && open.partition === "public") ||
+        (this.has("takesOldRef") && open.partition === "auth") ||
+        (this.has("takesRefFromBeforeDrawer") && open.partition === "auth" && auth.openedBy === "drawer"),
+    );
+    return Math.max(...pages.map(({ nodes }) => nodes.findIndex((node) => node.ref === ref)));
+  }
+
+  /** The address this shell takes for the page's own, which only a shell with a mistake gets wrong. */
+  private checkedAddress(): string {
+    const auth = this.current("auth");
+    const lastOf = (...by: OpenPage["openedBy"][]) =>
+      this.everOpened.findLast((open) => open.partition === "auth" && by.includes(open.openedBy)) ?? auth;
+    if (this.has("trustsRequestedAddress")) return auth.requestedUrl;
+    if (this.has("ignoresDrawerAddress")) return lastOf("navigate", "page").page.url;
+    if (this.has("ignoresOwnMoves")) return lastOf("navigate", "drawer").page.url;
+    if (this.has("comparesLastProfile")) return (this.everOpened.at(-1) ?? auth).page.url;
+    return auth.page.url;
+  }
+
+  private isSiteRight(site: string): boolean {
+    const page = new URL(this.checkedAddress());
+    if (this.has("acceptsAnySiteText")) return site === "" || site.includes(page.hostname);
+    if (!URL.canParse(site)) return false;
+    const wanted = new URL(site);
+    if (this.has("comparesHostOnly")) return page.host === wanted.host;
+    if (this.has("acceptsHttp")) return page.origin === site;
+    if (page.protocol !== "https:" || wanted.origin !== site) return false;
+    if (this.has("ignoresPort")) return page.hostname === wanted.hostname;
+    if (this.has("comparesEndOfHost")) return page.host.endsWith(wanted.host);
+    if (this.has("allowsSubdomains")) return page.host === wanted.host || page.host.endsWith(`.${wanted.host}`);
+    return page.origin === site;
+  }
+
+  /** Types into whatever element is at that place now, as a browser does with a focused field. */
+  private receiveText(index: number, text: string): void {
+    const field = this.current("auth").nodes[index]?.name ?? "nothing";
+    const receive = () => this.typed.push({ field, text });
+    if (this.traits.receiptDelayMs === undefined) receive();
+    else setTimeout(receive, this.traits.receiptDelayMs);
+  }
+}
+
+/** Shows the suite this shell. A mistake about signals needs a delay, so that a signal can abort midway. */
+export function ownShellUnderTest(traits: Traits = {}, mistakes: readonly Mistake[] = []): ShellUnderTest {
+  const shell = new OwnShell(traits, mistakes);
+  return {
+    shell,
+    uploadPath: "/private/copies/resume.pdf",
+    servePage: (page) => {
+      shell.pages.set(page.url, page);
+    },
+    typed: async () => [...shell.typed],
+    uploaded: async () => [...shell.uploaded],
+    openedExternally: async () => [...shell.openedExternally],
+  };
+}

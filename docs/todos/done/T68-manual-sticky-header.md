@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan](../../plans/build-book.md) (Round T, the manual's reading experience) |
 | Round / milestone | Round T (the manual) |
-| Depends on | [T67b](../done/T67b-manual-save-for-offline.md) |
+| Depends on | T67b |
 | Size | M |
 
 ## Goal

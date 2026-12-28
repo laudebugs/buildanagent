@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build coding agent §5](../../plans/build-coding-agent.md#52-round-w-builds-the-coding-agent) |
 | Round / milestone | Round W (build the coding agent), M7 |
-| Depends on | [W3](W3-github-app-identity.md), [W5](W5-control-plane-ingress.md), [E2](../done/E2-effect-identity-crash-rule.md) |
+| Depends on | W3, W5, E2 |
 | Size | M |
 
 ## Goal

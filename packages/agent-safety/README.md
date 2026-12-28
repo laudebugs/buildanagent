@@ -1,6 +1,6 @@
 # @buildanagent/agent-safety
 
-When a tool changes the world, such as sending an email or issuing a refund, your agent must know exactly what happened, and a person must approve exactly what runs. This package gives every write one of five typed outcomes and an identity that a crash can't repeat. It hashes tool inputs the same way on every runtime and signs approvals, so a forged or stale one runs nothing. A person can approve a whole plan once, before a step that can't be undone. Every model call stays on the user's own key, and the package refuses a call before it is sent when the call could push a run past its USD cap.
+When a tool changes the world, such as sending an email or issuing a refund, your agent must know exactly what happened, and a person must approve exactly what runs. This package gives every write one of five typed outcomes and an identity that a crash can't repeat. It hashes tool inputs the same way on every runtime and signs approvals, so a forged or stale one runs nothing. A signed receipt shows later what an agent did and why. A person can approve a whole plan once, before a step that can't be undone. Every model call stays on the user's own key, and the package refuses a call before it is sent when the call could push a run past its USD cap.
 
 The package holds the write outcomes (`renderOutcome()`, `canonicalInputHash()`) and the approval signers. `guardedWrite()` keeps a crash or a regenerated turn from repeating a write, and `runPlan()` runs and compensates an approved plan. For model calls, its guards keep each call on the user's key, and `costGuard()` caps what AI SDK calls may spend. Adapters for the Vercel AI SDK hand all of this to an AI SDK agent, and they also serve Cloudflare's `AIChatAgent`.
 
@@ -255,6 +255,8 @@ const signer = hmacSigner(parseKeyRing(env.APPROVAL_KEYS));
 
 `hmacSigner()` signs with the `current` key and verifies with any key in the ring. To rotate, add a new key and make it current, then remove the old one once no unanswered pause names it. Your platform's secret tooling does the rotation; the signer only reads the ring. `signerFromKeyStore()` builds the same signer from any `KeyStore`, an object whose `load()` returns the ring.
 
+Approvals need a secret key like these. A request can sign private data of the caller, and anyone who holds a public key could test guesses of that data. So approvals refuse `ed25519Signer()`, which [signs leases](#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one).
+
 The signers compare signatures in constant time, copy the keys you pass, and keep them inside Web Crypto. No error message, log line or signer property holds a key's bytes. For tests, `testSigner()` signs with a fixed, published key, so its signatures are the same in every process. Anyone can forge them, so it lives in its own subpath, `@buildanagent/agent-safety/testing`, which only test code should import.
 
 ## Keep pending requests where the resume can find them
@@ -278,6 +280,209 @@ const messages = settleDeniedApprovals(agent.messages, deniedCallIds);
 ## Sign and verify a pause without an SDK
 
 The adapter rests on two functions in the root entry, which any host can call. `signPending()` hashes a call's input and signs the pending request, and `verifyResolution()` checks a person's answer against it before the call runs. `verifyResolution()` never throws for bad input; it returns `ok: false` with the first check that failed. A host that runs a call for a particular caller can bind the request to that caller. Pass `signPending()` the caller's data as `app`, which signs its canonical JSON with the signer and stores the MAC as `appHash`, and pass `verifyResolution()` the `app` it has now. A bound request is refused with `app_mismatch` when the app is missing or different. The check comes right after the signature, so a resume as another caller is told so whatever else is wrong. The MAC is keyed and verified under the request's own key, so it reveals nothing about a small value and survives a key rotation that keeps the old key in the ring. The MAC joins the signed fields under a second signature layout, so a request without one keeps the first layout and a reader that doesn't know the field refuses a bound request.
+
+## An approval card shows checked facts and no model text
+
+A person approves what the card says, so an agent that can write on the card can mislead them. `buildCanonicalApprovalCard()` takes eight fields and refuses any other key, which leaves a summary by the model nowhere to go. Your host fills them from the call it is about to run:
+
+```ts
+const card = buildCanonicalApprovalCard({ action: "purchase", merchantOrTarget: "Example Books", amount: "49.99", currency: "EUR" });
+const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
+const pending = await signPending({ kind: "approval", ...call, card }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
+```
+
+- **The fields.** `action`, `merchantOrTarget`, `amount`, `currency`, `targetUrl`, `artifactSha256` and `stateFingerprint` are each a non-empty string, and `warnings` is a list of them. Every card needs `action` and `merchantOrTarget`, and the others are optional.
+- **Length.** A field takes at most 200 characters, and `targetUrl` and its coded form 2,048, because a long name can push the amount off the screen. Characters are Unicode code points, so an emoji made of several counts as several. A longer field throws `invalid_card`.
+- **Warnings.** `warnings` lists what the seller warns about, such as `Final Sale`, in the seller's own words. A card holds at most 10, each checked like a field, and a repeat counts. An empty list is left out. The same warnings in another order are another card. A client or CLI from an older version asks without showing the warnings, and the person can still approve. Update every buildanagent package together.
+- **Amounts.** `amount` is plain decimal text, such as `49.99`, and comes together with a `currency` of three capital letters. A sign, an exponent, a separator or a leading zero is refused. The card keeps the amount as you wrote it, and its hash ignores trailing zeros, so `49.9` and `49.90` are one card.
+- **Lookalike addresses.** The builder adds `codedTargetUrl`, the address with its host name in ASCII. An address whose first letter is a Cyrillic а reads like the real one in `targetUrl` and starts with `xn--` in `codedTargetUrl`, so show both.
+- **Hidden characters.** `assertSafeCardText()` checks every field and throws `unsafe_card_text` for a bidi control, a control character or an invisible character. It also refuses characters that draw as blank space, such as U+FFFC and U+2800. It never strips one, because the card would then differ from what the call sends.
+- **Padding.** Spaces can push the real amount off the screen, so a space at either end of a field, or two in a row, throws `unsafe_card_padding`. The rule covers every Unicode space, such as the no-break space.
+- **Joiners in words.** Persian and several Indian scripts need U+200C and U+200D for correct spelling, so both pass where the [CONTEXTJ rules of RFC 5892](https://www.rfc-editor.org/rfc/rfc5892#appendix-A.1) allow them. The letter tables come from Unicode 13, so a joiner in a script encoded later is refused.
+- **Emoji.** The red heart, the flag of England and many other emoji are made with invisible characters: U+FE0F, U+200D or tag characters. A card accepts every sequence on Unicode 17's emoji lists and refuses the same characters anywhere else. The lists are a table in the package, so every runtime gives the same answer.
+
+`signPending()` signs the card's hash as `cardHash` and stores no card. Before the call runs, build the card again from what the call will do now and pass it to `verifyResolution()` as `card`. A bound request with no card, or with one that differs in any field, is refused with `card_mismatch`. So is a card passed for a request that was signed without one, because nobody saw that card.
+
+A request signed without a card signs the same bytes as before, so the pauses you have stored still verify. A card without warnings keeps the hash it had before cards could hold them.
+
+### `assertCardMatchesSource()` refuses a card that drops a warning or shows another price
+
+A card helps only if it says what the shop says. Read the price and the warnings from the shop itself, then compare them with the card before a person sees it:
+
+```ts
+const card = { action: "purchase", merchantOrTarget: "Example Books", amount: "89.99", currency: "USD", warnings: ["Final Sale"] };
+const source = { amount: "89.99", currency: "USD", warnings: ["FINAL SALE"] }; // read from the shop's page
+assertCardMatchesSource(card, source);
+```
+
+Call it in the `approvalCard` function that you give the SDK's `run()` or the harness, right before you return the card. An error there denies the call and nobody is asked.
+
+- **Warnings.** Each of the source's warnings must be on the card with the same words and punctuation, so `Fee: 1.5%` and `Fee: 15%` differ. Capitals, extra spaces and the order make no difference, and neither does storing `é` as one character or as two. The card may show more warnings than the source, and a warning that the source repeats needs to be there once.
+- **Turkish letters.** Capitals follow no language's own rules. The Turkish `ı` therefore counts as `i`, so two different words can match. `İ` does not count as `i`, so a mere capital can refuse the call.
+- **The price.** The amount must be the same number and the currency the same code. `89.90` equals `89.9`, and no other difference is accepted.
+- **All three values are required.** Give `amount` and `currency` as text in the card's own form, such as `"89.90"` and `"USD"`. Something free costs `"0"`. An empty `warnings` list says that you looked and found none. You can't use the function for a call without a price.
+- **What it throws.** `card_source_mismatch` names the missing warnings and gives both prices when they differ. `invalid_card` means that the source lacks a value, or holds one in another form or a blank warning, which your app may have failed to read.
+- **What a card can't hold.** A warning over 200 characters, one with a hidden character that a card refuses or an eleventh different warning can't be on any card, so the call is refused.
+
+## A handoff asks a person to take over the browser
+
+Some steps only a person can do, such as a login at a bank, a payment or a "prove you're human" page. A handoff is the signed request for such a step. Sign it with the kind `handoff`, and say in `handoff` where the person takes over:
+
+```ts
+const handoff: HandoffDetails = { site: "https://bank.example", obstacle: "login", partition: "auth" };
+const call = { callId: "call_1", tool: "checkout", input: { cart: "c-9" } };
+const pending = await signPending({ kind: "handoff", ...call, handoff }, hmacSigner(parseKeyRing(env.APPROVAL_KEYS)));
+```
+
+- **`site`** is an `https` address with its scheme and no path, such as `https://bank.example`. An IP address or `localhost` may stand there too. Signing refuses plain `http`, a path, a user name and a wildcard.
+- **`obstacle`** names what is in the way, such as `login` or `captcha`: 1 to 64 lower-case letters, digits and underscores.
+- **`partition`** is the browser profile that shows the site: `public`, with no sign-ins, or `auth`, with the user's.
+- **`externalUrl`**, optional, is an `https` address to open in the person's own browser. It takes at most 2,048 characters, and no user name, password or wildcard in the host name. It may lead to another site than `site`.
+
+The signature covers all four, so nobody can point the person at another site while the request waits. Both addresses are stored in their coded form: a host name whose first letter is a Cyrillic а is stored, and must be shown, as `xn--…`. A handoff has no room for the agent's own words. Signing refuses a `question`, a `reason` and a `card`, and a stored handoff that holds any of them is `malformed`. So is an approval or a question that holds `handoff` or `outcome`.
+
+A tool may have done something before it stopped, such as placing an order. Pass the kind of that [outcome](#a-failed-write-reports-one-of-five-outcomes) to `signPending()` as `outcome`, for example `"applied"`. The signature covers it too, and a request without it says that the tool reported nothing. The outcome's own texts have no place in the request.
+
+The person answers `{ requestId, report: "finished" }` or `{ requestId, report: "cancelled" }`, with an optional `by`. `verifyResolution()` refuses anything else with `resolution_mismatch`, and refuses a report as the answer to an approval. `finished` is only what the person says, so check the site before you rely on it. A handoff never expires, and `createdAt` isn't signed, so drop the ones that wait too long.
+
+A tool in an SDK run pauses with a handoff, and `continueRun()` asks your app's [`checkHandoff` function](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person) what really happened. A harness session can't wait for one yet, so its tool gets an error result. `signedToolApproval()` denies a call that waits for a handoff. Update every buildanagent package together: an older version shows a handoff as an ordinary approval, and allowing it could start the call again.
+
+## A signed lease lets an owner allow some calls in advance
+
+An approval covers one call, and asking about each cheap, routine write wears an owner out. With a capability lease, an owner signs one record that names the tools, the hosts and the limits under which an agent may act without asking. A lease always has an end, and the owner can revoke it sooner. `signLease()` signs it:
+
+```ts
+const limits = { allowedMethods: ["POST"], maxUnitPriceUsd: 50, maxDailyOps: 3 };
+const scope = { tools: ["add_to_cart"], allowedHosts: ["www.shop.example"], ...limits };
+const lease = await signLease({ scope, expiresAt: "2027-01-31T00:00:00.000Z", policyVersion: "shop-1" }, signer);
+const check = await verifyLease(lease, { signer });
+```
+
+`policyVersion` must equal the pipeline's, or the lease approves nothing. `scope` may also hold `denyTools`, tools refused on those hosts, and `requireCheckPass`, ids of checks that must each answer `YES`. A host covers `http` and `https` on their default ports, `*.shop.example` covers `shop.example` and every host below it, and another port is written out.
+
+- **What the signature covers.** It covers every field, under a tag that no other signed record uses, so a changed limit fails and an approval never passes as a lease. Field order doesn't matter, because the signature is over canonical JSON.
+- **What signing refuses.** `signLease()` throws `invalid_lease` for a scope that names no tool or no host, an unknown field, a limit left out, or an end that has passed. It also refuses a `*` in a tool name, and a host or method that no call can have, such as `shop.example:99999` or `PO ST`. A stored lease that holds one is `malformed`.
+- **Every limit is written down.** `allowedMethods`, `maxUnitPriceUsd` and `maxDailyOps` each hold a limit or the word `"unlimited"`. A limit left out by mistake is an error. The price is for one unit and the count is of calls, so a lease caps neither quantity nor total spend.
+- **Why a check refuses.** `verifyLease()` never throws for a bad record. It returns `malformed`, `unknown_key`, `invalid_signature`, `expired` or `signer_failed`.
+- **A changed lease and a rotated key are told apart.** `invalid_signature` means the signer holds the key and the record is not what was signed: a field was added, removed or altered, or the signature itself is missing, empty or not text. It also covers a value that JSON can't store, such as a `bigint` or `Infinity`, wherever it was put in. `claimed` then holds the tools and hosts the record names, `denyTools` included, so that you can refuse those calls. `unknown_key` means the key has left the ring. A signer reports which keys it holds through the optional `hasKey()`; without it, every failed signature is an `unknown_key`.
+- **Hosts and methods are read in one place.** `parseHostPattern()`, `canonicalHost()` and `parseHttpMethod()` read them for signing, for checking and for the harness's rules. Use them if you match a lease yourself.
+- **Give each key an id of its own.** If you put new bytes under an old key id, every lease signed with the old bytes reads as changed.
+
+`verifyLease()` says only that a lease is authentic and unexpired. The [harness's permission pipeline](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on) decides which calls a lease covers, and checks again right before each of them runs. It also counts the lease's daily operations and checks its revocation.
+
+### Ed25519 keys let a program check a lease without being able to sign one
+
+With `hmacSigner()`, every program that can check a lease can also forge one, because both take the same secret. An Ed25519 key has two halves: the private one signs, and the public one only checks. Keep the private key where the owner signs, and give the agent's process the public key alone. This function makes a pair:
+
+```ts
+/** What Web Crypto makes for Ed25519. Its own type also allows a single key. */
+type KeyPair = { readonly publicKey: CryptoKey; readonly privateKey: CryptoKey };
+
+/** Makes a key pair, in the forms that `ed25519Signer()` and `ed25519Verifier()` read. */
+export async function newLeaseKeys(keyId: string): Promise<Ed25519KeyRing> {
+  const pair = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as KeyPair;
+  const privateKey = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  return { publicKeys: { [keyId]: publicKey }, current: keyId, privateKey };
+}
+```
+
+Build one half for each program:
+
+```ts
+const ownerSigner = await ed25519Signer(ring);                  // where the owner signs
+const leaseVerifier = await ed25519Verifier(ring.publicKeys);   // where the agent runs
+```
+
+Pass `ownerSigner` to `signLease()`. Pass `leaseVerifier` as the `signer` of `verifyLease()`, or of the harness's `leases` setting. That setting is called `signer` because it takes either half.
+
+- **Key forms.** The private key is in PKCS#8 form and each public key is 32 raw bytes. Node 22 and Cloudflare's runtime both refuse a private key given as raw bytes.
+- **Bad keys fail when the signer is made.** Both functions read every key at once and reject with `invalid_key_ring`. `ed25519Signer()` also checks that the private key belongs to the public key `current` names. A public key that anyone can sign for, such as one of all zeros, is refused.
+- **Some damaged public keys can't be found.** Both functions refuse a public key that isn't a point on the curve. About half of all damaged keys still are one, and only the private key could show the damage. Such a key is accepted and then verifies no signature, so check a real lease once after you copy a key.
+- **Rotation.** Add the new public key and make it `current` with its private key. Keep the old public key until every lease it signed has ended, and as long as you keep a receipt that it signed.
+- **Approvals refuse these keys.** `runPlan()` and `signedToolApproval()` throw before they do anything, and so do the SDK's `run()` and `continueRun()` and the harness's `createHarness()`. `signPending()` and `signPlan()` throw too, `verifyResolution()` returns `signature_invalid` and `verifyPlanBeforeStep()` returns `tampered`.
+- **Your own signer.** Approvals recognise an Ed25519 signer by its `algorithm`, which is `"Ed25519"`. An `ApprovalSigner` of your own without an `algorithm` is accepted for approvals, so set it if yours signs with Ed25519.
+- **Sign older leases again after a switch.** Under a new id, a verifier that holds only Ed25519 keys doesn't know the key of a lease that `hmacSigner()` signed. `verifyLease()` then returns `unknown_key` for it, and the harness ignores the lease, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names, on the hosts it names.
+
+## A signed receipt shows what an agent did and why
+
+Your agent bought something last month, and now someone asks who allowed it. A receipt answers from one signed record: what the person asked for, what a rule or a check decided, who approved, what happened and what the agent replied. It reads without the session log, and anyone with your public key can check it.
+
+A receipt covers one turn and every action in it that reached outside. Its seven steps always stand in this order:
+
+```ts
+const callId = "call-1";
+const at = "2026-12-27T10:00:00.000Z";
+const none = { callId, status: "none" } as const;
+
+/** What one turn did, from the person's request to the agent's reply. */
+export const purchaseSteps: ReceiptStepFields[] = [
+  { step: "goal", messages: [[{ type: "text", text: "Buy the blue coat" }]] },
+  { step: "policy", calls: [{ callId, tool: "buy", input: { sku: "coat", usd: 95 }, decision: "ask" }] },
+  { step: "evidence", calls: [none] },
+  { step: "check", calls: [none] },
+  { step: "approval", calls: [{ callId, answers: [{ kind: "approval", decision: "allow", by: "ada", at }] }] },
+  { step: "effect", calls: [{ callId, outcome: "applied", result: [{ type: "text", text: "Order 4417" }], at }] },
+  { step: "reply", text: "I bought the blue coat for $95." },
+];
+```
+
+Sign the steps with an [`ed25519Signer()`](#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one), and check the receipt with its public key:
+
+```ts
+const turn = { sessionId: "s-1", turnId: "run-7", userId: "u-17", previousReceiptHash: null };
+const receipt = await signReceipt({ ...turn, steps: purchaseSteps }, receiptSigner);
+const check = await verifyReceipt(receipt, { verifier: receiptVerifier });
+if (!check.ok) console.log(check.cause);
+```
+
+A receipt proves that the holder of the private key wrote it and that nobody changed it since. It can't prove that its texts were true, or that its times are right, because they come from your app's clock. If someone steals the private key, they can sign receipts with any date.
+
+- **What each step holds.** The five steps between `goal` and `reply` hold one item for each call, with the same call ids in the same order. The call's `tool` and `input` stand under `policy`, because a refused call has no effect to name them.
+- **Steps that say what is missing.** `{ status: "none" }` means that the step did not happen, such as a check that nobody set up. `"lost"` means that it did, and a crash took the record. `"not_reported"`, for an effect only, means that the tool ran and did not say what it did. An empty list of messages, checks or answers is refused, because it could mean any of these.
+- **Call ids.** Each call id must be unique within the receipt. Some providers use one twice in a turn, or send none, so your code gives a repeat a number, such as `call_0#2`, and gives a blank one an id.
+- **An answer that holds for later calls.** A person can allow a call for the whole run or session. Their answer then says so in `heldFor`, which is `"run"` or `"session"`. If they allowed every command with one beginning, `commandPrefix` holds the words of that beginning.
+- **An earlier answer.** A later call that such an answer covers runs without asking again. Its item then holds an answer of the kind `earlier_approval`, with `heldFor`, the time of the earlier answer and, when there are any, who gave it, the card they saw and `commandPrefix`. With a `commandPrefix`, the person may not have seen this command.
+- **A lease and an answer.** When a lease allowed the call, its item holds `leaseId`. It can hold `answers` too, for example when the shop then asked the person to sign in.
+- **Errors.** `isError: true` in an effect means that the tool returned an error, and `result` holds its text.
+- **Whose receipt it is.** `userId` is the id that your app gives its user, and `{ status: "none" }` when it has none. For a helper agent with a session of its own, `parent` names the session and the call or workflow step that started it.
+- **An action by your own code.** A call that your own code makes outside a turn gets its own receipt. Its `turnId` is the call's id, and its `goal` and `reply` say `none`.
+- **Pictures.** A receipt holds a picture's type and the SHA-256 of its bytes, never the picture. Pictures inside a call's `input` or `evidence` are not recognised, so take them out first.
+- **What signing changes.** Half of a character pair, which a badly cut web page can hold, becomes the replacement character U+FFFD. A property name with such a half also gets a number, so that it can't replace another name. Every other text stays as it is, so make hidden characters visible when you show a receipt. A receipt has no size limit.
+- **What signing refuses.** `signReceipt()` throws `invalid_receipt` for fields that don't fit, for a signer with a blank key id or signature, and for one without the `algorithm` `"Ed25519"`. With a secret key, only those who could forge a receipt could check it.
+
+### `verifyReceipt()` says what is wrong
+
+`verifyReceipt()` never throws for a bad record. Any changed value makes it fail, while spaces and the order of an object's fields don't count. It returns the first cause it finds:
+
+| `cause` | What it means |
+| --- | --- |
+| `wrong_step` | `step` names a step, and `problem` says that it is `missing`, `misplaced` or `changed` |
+| `invalid_signature` | One of the receipt's own fields was changed, or the signature is forged |
+| `unknown_key` | The signature didn't verify, and the verifier doesn't hold the key that the receipt names, or has no `hasKey()` to say |
+| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so update the package and check again |
+| `malformed` | The record isn't a receipt |
+| `signer_failed` | The verifier threw an error |
+
+**Show `check.receipt`, never the stored text.** A JSON text can hold one name twice, and programs differ on which of the two they show. Long numbers are compared as JavaScript reads them, which rounds them, so store a long id as text.
+
+Nobody checks whether the steps agree with each other. A receipt can say that a call was refused and also that it was done, and it still verifies.
+
+Receipts never expire. When you change the key, keep the old public key in the verifier for as long as you keep the receipts that it signed.
+
+### `verifyReceiptSeries()` finds missing receipts
+
+Each receipt names the one before it in its session by `receiptHash()`, and the first says `null`. Keep the newest hash somewhere else, and this check tells you when a receipt is missing, the newest one included:
+
+```ts
+const lastReceiptHash = await receiptHash(receipt);
+const series = await verifyReceiptSeries([receipt], { verifier: receiptVerifier, lastReceiptHash });
+if (!series.ok) console.log(series.problems);
+```
+
+The list may be in any order, and `problems` holds everything the check found. It reports a receipt that fails, a gap, a repeated receipt, two receipts that name the same one before them, and one of another session. It doesn't report two receipts with the same `receiptId`, so tell receipts apart by their hash. It can't tell how many receipts a gap hides, and without `lastReceiptHash` it can't see that the newest ones are missing.
+
+**Receipts hold personal data.** They keep texts in full, so blank out secrets before you sign. `userId` and the name of the person who approved are personal data too. When you delete someone's data, delete each receipt that holds it. The series check then shows a gap there, or `last_missing` for the newest receipt if you pass `lastReceiptHash`, so note why you deleted it.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 
@@ -413,7 +618,7 @@ The mapping onto the five write outcomes is fixed, and `renderPlanOutcome()` ren
 
 A resume needs a durable `EffectStore` and a durable `PlanLedger`: with in-memory ones, a new process forgets the plan. A compensation that crashed before it settled is checked with `reconcileCompensation`, and without that hook it comes back `unknown` and goes to a person.
 
-`runPlan()` throws a `SafetyError` with the code `invalid_plan` when the steps are not the signed ones, a compensable step has no `compensate`, or a step that can't be undone has one.
+`runPlan()` throws a `SafetyError` with the code `invalid_plan` when the signer uses Ed25519, the steps are not the signed ones, a compensable step has no `compensate`, or a step that can't be undone has one.
 
 It can't catch a value you left out of `state`: if a step's arguments came from a value the plan never listed, the approval does not cover that value, and no check can find the gap. That is a known miss, and the rule in the `state` section above is the only guard against it. Keep a plan inside one process: one that outlives it needs plan state beyond what the effect store holds, which is out of scope here.
 

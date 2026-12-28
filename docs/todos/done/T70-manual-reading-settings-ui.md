@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan](../../plans/build-book.md) (Round T, the manual's reading experience) |
 | Round / milestone | Round T (the manual) |
-| Depends on | [T69](../done/T69-manual-reading-fonts-and-early-script.md), [T68](../done/T68-manual-sticky-header.md) |
+| Depends on | T69, T68 |
 | Size | L |
 
 ## Goal

@@ -161,10 +161,10 @@ export function marksIn(entries: readonly SessionEntry[], marks: readonly PurgeM
 }
 
 /**
- * The entry with its content replaced: a call's input becomes `{}`, a result's content becomes `PURGED_TEXT` and
- * loses its `details` and `spill`. The base fields, the call id and the tool name stay, so the rebuilt context still
- * pairs each call with its result. The spilled copy of a result is the spill store's file, which the purge can't reach,
- * so `purgeSession()` returns its path for the caller to delete.
+ * The entry with its content replaced: a call's input becomes `{}`, an approval request also loses its card, and a
+ * result's content becomes `PURGED_TEXT` and loses its `details` and `spill`. The base fields, the call id and the tool
+ * name stay, so the rebuilt context still pairs each call with its result. The spilled copy of a result is the spill
+ * store's file, which the purge can't reach, so `purgeSession()` returns its path for the caller to delete.
  */
 function purgedEntry(entry: SessionEntry): SessionEntry {
   switch (entry.type) {
@@ -175,8 +175,11 @@ function purgedEntry(entry: SessionEntry): SessionEntry {
       return { ...rest, content: [{ type: "text", text: PURGED_TEXT }] };
     }
     case "code_call":
-    case "approval_requested":
       return { ...entry, input: {} };
+    case "approval_requested": {
+      const { card: _card, ...rest } = entry;
+      return { ...rest, input: {} };
+    }
     default:
       return entry;
   }
@@ -195,8 +198,9 @@ function keepsContent(entry: SessionEntry): boolean {
         JSON.stringify(entry.content) !== JSON.stringify([{ type: "text", text: PURGED_TEXT }])
       );
     case "code_call":
-    case "approval_requested":
       return !empty(entry.input);
+    case "approval_requested":
+      return !empty(entry.input) || entry.card !== undefined;
     default:
       return false;
   }

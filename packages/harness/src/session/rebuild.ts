@@ -8,7 +8,7 @@
 
 import type { AssistantMessage, ContentBlock, Message } from "@buildanagent/gateway";
 import type { SessionEntry } from "@buildanagent/protocol";
-import type { Context, SignedPendingRequest } from "@buildanagent/sdk";
+import type { CanonicalApprovalCard, Context, SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import { ESCALATION_TOOL } from "./escalation-log.js";
 
@@ -114,6 +114,17 @@ const EMPTY_COST: AssistantMessage["cost"] = { total: null, basis: "unknown", cu
 export interface PendingApproval {
   readonly request: SignedPendingRequest;
   readonly input: unknown;
+  /** The card the request is bound to, when the harness has an `approvalCard` function. Show the approver this card. */
+  readonly card?: CanonicalApprovalCard;
+}
+
+/** The waiting request that an `approval_requested` entry records. */
+export function pendingOf({
+  request,
+  input,
+  card,
+}: Extract<SessionEntry, { type: "approval_requested" }>): PendingApproval {
+  return { request, input, ...(card === undefined ? {} : { card }) };
 }
 
 /**
@@ -129,8 +140,7 @@ export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval
   let lastCalls = new Set<string>();
   for (const entry of path) {
     if (entry.type === "tool_result") answered.add(entry.callId);
-    if (entry.type === "approval_requested")
-      latest.set(entry.request.callId, { request: entry.request, input: entry.input });
+    if (entry.type === "approval_requested") latest.set(entry.request.callId, pendingOf(entry));
     if (entry.type === "message_block" && entry.role === "assistant") {
       if (entry.messageId !== lastMessage) lastCalls = new Set();
       lastMessage = entry.messageId;
@@ -255,12 +265,14 @@ export function contextWithStarts(path: readonly SessionEntry[]): {
   const starts = summary === undefined ? builder.starts : [null, ...builder.starts];
   const waiting = pendingApprovals(path);
   if (waiting.length === 0) return { context: { system, messages }, starts };
+  const cards = waiting.flatMap(({ request, card }) => (card === undefined ? [] : [[request.id, card] as const]));
   return {
     context: {
       system,
       messages,
       pending: waiting.map((entry) => entry.request),
       pendingInputs: Object.fromEntries(waiting.map((entry) => [entry.request.id, entry.input])),
+      ...(cards.length === 0 ? {} : { pendingCards: Object.fromEntries(cards) }),
     },
     starts,
   };

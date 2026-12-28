@@ -96,6 +96,8 @@ function pathOf(argument: ts.Expression): string | undefined {
  * package's `examples/output/` folder.
  */
 export function writtenOutputs(source: string, testFile: string): Set<string> {
+  // Parsing is slow, and most test files hold neither of the calls that can name an output.
+  if (!/checkExampleOutput|defineBookExamples/.test(source)) return new Set();
   const pkg = /^packages\/([\w-]+)\//.exec(testFile)?.[1];
   const file = ts.createSourceFile(testFile, source, ts.ScriptTarget.Latest, true);
   const names = new Set<string>();

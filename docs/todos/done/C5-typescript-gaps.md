@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [SDK references, TypeScript gap report](../../plans/sdk-references.md#typescript-gap-report-added-2026-11-18) |
 | Round / milestone | M2c (added 2026-11-18) |
-| Depends on | [S8b](../done/S8b-copilot-reference.md) |
+| Depends on | S8b |
 | Size | M |
 
 ## Goal

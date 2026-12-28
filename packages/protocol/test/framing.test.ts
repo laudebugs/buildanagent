@@ -159,7 +159,7 @@ test("decode accepts a request, a notification, a result and an error with a nul
   }
 });
 
-test("the error codes are the standard ones and our four server codes", () => {
+test("the error codes are the standard ones and our five server codes", () => {
   assert.deepEqual(ErrorCodes, {
     ParseError: -32700,
     InvalidRequest: -32600,
@@ -170,6 +170,7 @@ test("the error codes are the standard ones and our four server codes", () => {
     SessionLocked: -32002,
     NotOptedIn: -32003,
     IdentityMismatch: -32004,
+    UnlockRefused: -32005,
   });
 });
 

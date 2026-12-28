@@ -8,7 +8,7 @@
 | Status | `ready` |
 | Plan | [Build harness §4, Stage 7](../../plans/build-harness.md#47-stage-7-adds-telemetry-completion-checks-evals-and-ablation) |
 | Round / milestone | Round N (build harness), deferred with M7b |
-| Depends on | [N38](N38-seed-suite-baseline.md), [W12](W12-coding-agent-eval-tasks.md), [A17](A17-eval-tasks-graders.md), [A19](A19-owner-eval-inputs.md) |
+| Depends on | N38, W12, A17, A19 |
 | Size | M |
 
 ## Goal

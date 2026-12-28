@@ -17,6 +17,7 @@ export const CONFIG = {
   blocksFromExamples: true,
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
+    YES: "a check's verdict",
     AIChatAgent: "Cloudflare's @cloudflare/ai-chat class",
     AI_GATEWAY_API_KEY: "an environment variable",
     ANTHROPIC_API_KEY: "an environment variable",
@@ -42,11 +43,15 @@ export const CONFIG = {
     begin: "an EffectStore method",
     claim: "a PlanLedger method",
     createAnthropic: "a function of @ai-sdk/anthropic",
+    continueRun: "a function of @buildanagent/sdk",
+    createHarness: "a function of @buildanagent/harness",
     execute: "an AI SDK tool's method",
     get: "an EffectStore and Spend method",
     getModel: "a Think method",
+    hasKey: "an ApprovalSigner method",
     load: "a KeyStore method",
     put: "a PendingStore method",
+    run: "a function of @buildanagent/sdk",
     settle: "an EffectStore method",
     take: "a PendingStore method",
     takeOver: "an EffectStore method",

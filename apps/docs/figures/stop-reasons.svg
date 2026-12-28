@@ -50,8 +50,9 @@ svg{--font-code:"Manual Code",ui-monospace, "SF Mono", Menlo, Consolas, monospac
 <text x="58" y="252.1" text-anchor="middle" class="fig-text">paused for</text>
 <text x="58" y="268.3" text-anchor="middle" class="fig-text">a person</text>
 <rect x="124" y="228" width="188" height="56" rx="4" class="fig-paper"/>
-<text x="218" y="252.1" text-anchor="middle" class="fig-text">awaiting_approval,</text>
-<text x="218" y="268.3" text-anchor="middle" class="fig-text">clarification_requested</text>
+<text x="218" y="244" text-anchor="middle" class="fig-text">awaiting_approval,</text>
+<text x="218" y="260.2" text-anchor="middle" class="fig-text">awaiting_handoff,</text>
+<text x="218" y="276.4" text-anchor="middle" class="fig-text">clarification_requested</text>
 <path d="M108 256 L117.37 256" class="fig-line"/>
 <path d="M124 256 L116.63 252.88 L116.63 259.12 Z" class="fig-head"/>
 </svg>

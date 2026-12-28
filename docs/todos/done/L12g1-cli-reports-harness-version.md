@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (found while writing the L12g protocol and CLI pages) |
 | Round / milestone | Round L (publish and docs, added 2026-11-26) |
-| Depends on | [L12g](../done/L12g-docs-protocol-cli-pages.md) |
+| Depends on | L12g |
 | Size | S (one sitting) |
 
 ## Goal

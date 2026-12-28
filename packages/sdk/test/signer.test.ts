@@ -63,6 +63,7 @@ test("the SDK's pause types are the safety package's types, unchanged", () => {
   expectTypeOf<sdk.SignedPendingRequest>().toEqualTypeOf<safety.SignedPendingRequest>();
   expectTypeOf<sdk.Resolution>().toEqualTypeOf<safety.Resolution>();
   expectTypeOf<sdk.ApprovalSigner>().toEqualTypeOf<safety.ApprovalSigner>();
+  expectTypeOf<sdk.SignatureVerifier>().toEqualTypeOf<safety.SignatureVerifier>();
   expectTypeOf<sdk.HmacSignerOptions>().toEqualTypeOf<safety.HmacSignerOptions>();
   expectTypeOf<sdk.SignPendingOptions>().toEqualTypeOf<safety.SignPendingOptions>();
   expectTypeOf(sdk.hmacSigner).toEqualTypeOf(safety.hmacSigner);
@@ -79,7 +80,8 @@ test("no SDK source outside the vendored folder defines a signer, an input hash 
   const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
     (file) => file.endsWith(".ts") && !file.startsWith("vendor"),
   );
-  const names = "hmacSigner|ephemeralSigner|canonicalInputHash|ApprovalSigner|SignedPendingRequest|Resolution";
+  const names =
+    "hmacSigner|ephemeralSigner|canonicalInputHash|ApprovalSigner|SignatureVerifier|SignedPendingRequest|Resolution";
   const definitions = new RegExp(`((function|class|interface)\\s+(${names})\\b)|((type|const|let)\\s+(${names})\\s*=)`);
   for (const file of files) {
     assert.doesNotMatch(readFileSync(new URL(file, src), "utf8"), definitions, `src/${file} defines its own`);

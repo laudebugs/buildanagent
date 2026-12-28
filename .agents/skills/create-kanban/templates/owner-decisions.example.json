@@ -1,0 +1,19 @@
+{
+  "about": "Decisions that only the owner can make or answer. The todo board shows the open ones with an answer box. To answer: set \"answer\" to your choice (an option or your own words), set \"status\" to \"answered\" and \"answeredOn\" to the date, or paste the answers that the board copies for you. Do not renumber ids.",
+  "updated": "2026-01-01",
+  "decisions": [
+    {
+      "id": "Q-001",
+      "status": "open",
+      "asked": "2026-01-01",
+      "askedBy": "Claude",
+      "affects": ["T2"],
+      "question": "Sample, delete it when you add your own: which database should the first release use?",
+      "why": "T2 needs a storage layer, and switching later costs a migration.",
+      "options": ["SQLite, one file, no server", "PostgreSQL, a server to run"],
+      "recommendation": "SQLite for the first release; move when there is a second writer.",
+      "answer": "",
+      "answeredOn": ""
+    }
+  ]
+}

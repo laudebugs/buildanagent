@@ -51,6 +51,10 @@ const SKIP_RULES = [
   },
   { test: (file) => file.startsWith(".agents/skills/anatomy/"), reason: "a vendored skill, not ours to fix" },
   {
+    test: (file) => file.startsWith(".agents/skills/create-kanban/templates/"),
+    reason: "a template copied into a project's docs/todos/ folder; its relative links resolve at the destination",
+  },
+  {
     test: (file) => file.startsWith("apps/docs/src/content/"),
     reason: "site routes; starlight-links-validator already checks these pages",
   },

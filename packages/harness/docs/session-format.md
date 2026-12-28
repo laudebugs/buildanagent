@@ -1,6 +1,6 @@
 # The session file format
 
-A session is a JSONL file of typed entries, one JSON object per line, and your own tools can read it without the harness. Three things in it are stable: the six base fields every entry carries, the entry type names, and `formatVersion`. Every other field is documented below but may change, and a change ships with a `formatVersion` bump and a migration (see [How the format changes](#how-the-format-changes)). The entry types are defined in [`@buildanagent/protocol`](../../protocol/src/entries.ts), and the [JSON Schema](../../protocol/schema/session-entry.schema.json) checks one line of any of them.
+A session is a JSONL file of typed entries, one JSON object per line, and your own tools can read it without the harness. Three things in it are stable: the six base fields every entry carries, the entry type names, and `formatVersion`. Every other field is documented below but may change. A change to an existing field ships with a `formatVersion` bump and a migration. A release may add an entry type, an optional field or a new value of a field without a bump (see [How the format changes](#how-the-format-changes)). The entry types are defined in [`@buildanagent/protocol`](../../protocol/src/entries.ts), and the [JSON Schema](../../protocol/schema/session-entry.schema.json) checks one line of any of them.
 
 ## Where the files are
 
@@ -18,7 +18,7 @@ A session is a JSONL file of typed entries, one JSON object per line, and your o
 | `parentId` | string or `null` | The entry this one follows, or `null` for the first entry. |
 | `seq` | integer | The position in the file, from 0 and rising by 1. |
 | `timestamp` | string | When the entry was written, as an ISO 8601 date and time with a zone. |
-| `type` | string | The entry type name, one of the twenty-one below. |
+| `type` | string | The entry type name, one of the twenty-two below. |
 | `origin` | string | Who produced the content: `user`, `operator`, `model`, `tool` or `harness`. |
 
 The log is an append-only tree: `parentId` links an entry to the entry it follows, and a branch is a second entry with the same parent. The entries a session sees are the path from the root to its HEAD, and a `checkout` entry moves HEAD.
@@ -37,7 +37,7 @@ The first entry of every file, and the only one that may be first. It says what 
 | `harnessVersion` | string | The harness version that wrote the file. |
 | `sdkVersion` | string | The SDK version that ran the loop. |
 | `defaultsHash` | string | The SDK's `DEFAULTS_HASH` for the run. |
-| `capabilities` | string[] | The SDK's capability strings. |
+| `capabilities` | string[] | The SDK's capability strings that a session has too. `interactive_handoff_v1` is left out, because a session can't wait for a handoff yet. |
 | `ablationHash` | string | A hash of the ablation switches the session ran with. |
 | `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. |
 | `spawn` | object, optional | `{ spawningCallId }` or `{ stepId }`, never both: the tool call or workflow step that started a subagent's log. A spawned log does not continue its parent's. |
@@ -86,9 +86,28 @@ What a tool call returned to the model.
 | `tool` | string | The tool's name. |
 | `content` | array | Text blocks and image blocks, in the shapes of `message_block`. |
 | `isError` | boolean | Whether the call failed. |
+| `outcome` | string, optional | What the call did: `applied`, `not_applied`, `compensated`, `partial` or `unknown`. |
 | `details` | any, optional | Data for the host, not sent to the model. |
 | `spill` | object, optional | `{ path, bytes }`: where the full output went when it was too large to keep in the entry. |
 | `trust` | `"trusted"` or `"untrusted"` | Whether the output may carry instructions an attacker wrote. |
+
+Read `outcome` to learn whether a tool's action was done. `applied` means done, and `not_applied` and `compensated` mean not done, because a compensated action was undone. Treat `partial` and `unknown` as unknown. An entry without the field can't tell you, and it lacks the field for one of these reasons:
+
+- The call never ran, for example because it was denied or its input was invalid.
+- A read-only call threw or was cut off.
+- An older version of the harness wrote the entry.
+- The tool returned no outcome. A command that a sandbox escalation ran again returns only text, so it has none. A client that runs a tool can't report an outcome either, so a call that succeeded on a client has none.
+
+The harness fills the field in and never reads it from text, so a web page can't set it. The value is the kind of the write outcome the tool returned. A call that started and got no result from its tool gets `unknown` when the tool declares a write or the registry no longer has it. That happens when the tool threw or a crash cut the call off. A client's write also gets `unknown` when the client, once it was sent `tool/call`, closed, answered with an error, or sent something that isn't a tool result. A sandbox escalation's rerun follows the same rule, for the tool its command ran for.
+
+A tool can report `applied` and also ask the person a question. The outcome then stands in the question's `approval_requested` entry, so it stays on record if nobody answers. After the answer, or after a crash that the next turn repairs, the call's `tool_result` holds it too, unless the call ran again. A question that can't be signed is never asked, and the outcome goes on the error result.
+
+A call runs again when its question can no longer be checked, for example because the signing key is gone, and a person then allows it anew. The `tool_result` holds the outcome of the last run, with one exception. If an earlier run reported `applied` and the last one reports `not_applied` or `compensated`, the `tool_result` says `unknown`. The shop may have refused the second order as a duplicate of the first, for example. The earlier `applied` stays in the `approval_requested` entry.
+
+A call that is denied before it ever ran has no outcome: its denial is in `permission_decision`, or in `approval_resolved` when a person denied it. Two cases differ:
+
+- **The call had run and asked a question.** If the harness has to ask for it again and a person denies that, the call keeps the outcome of its last run, such as `applied`.
+- **A crash came before the result of a model's call was written.** The repair can't tell whether the call started, so a write gets `unknown`, even if the log holds its denial.
 
 ### `code_call`
 
@@ -134,7 +153,7 @@ A run ended.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `runId` | string | The run that ended. |
-| `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval` or `clarification_requested`. |
+| `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval`, `awaiting_handoff` or `clarification_requested`. No turn ends `awaiting_handoff` yet. |
 | `steps` | integer | How many model steps the run took. |
 
 ### `checkout`
@@ -230,8 +249,10 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, question?, reason?, keyId, signature, createdAt }`, with `kind` either `approval` or `clarification`. |
+| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, outcome?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. Only a handoff may have `outcome`, the kind of the outcome its tool reported before it handed off. No turn writes one yet. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
+| `outcome` | string, optional | What the call had done when it asked: the kind of the outcome its tool returned with a question to the person, with the values of [`tool_result`](#tool_result)'s `outcome`. A call that waits for an approval before its first run has none. |
+| `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint?, warnings? }`. Present when the harness has an `approvalCard` function. |
 
 ### `approval_resolved`
 
@@ -239,11 +260,20 @@ A person's answer to a pending request, written before the run that applies it s
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `resolution` | object | `{ requestId, decision, reason?, by? }` with `decision` either `allow` or `deny`, or `{ requestId, answer, by? }` for a clarification. |
+| `resolution` | object | `{ requestId, decision, reason?, by? }` with `decision` either `allow` or `deny`, `{ requestId, answer, by? }` for a clarification, or `{ requestId, report, by? }` for a handoff, with `report` either `finished` or `cancelled`. |
 | `sticky` | `"run"` or `"session"`, optional | Set on an allow that also covers the same call later. |
 | `allowance` | object, optional | What a sticky allowance matches: `{ tool, inputHash?, commandPrefix?, policyVersion? }`. |
 | `groupId` | string, optional | Set when one answer covered several requests of one step that share a tool and an input. |
 | `quorum` | `"pending"`, optional | Set on an answer that a quorum still waits on, which no run has been given yet. |
+
+### `denial_lockout_unlocked`
+
+An owner unlocked a case that a person had denied too many times in a row. Its count of denials starts over from here, and `timestamp` says when.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `caseId` | string | The case: the tool's canonical name, unless the host names its cases itself. |
+| `by` | string | The id of the owner who unlocked it. |
 
 ### `shadow_call`
 
@@ -266,7 +296,20 @@ A record the product owns. It sits outside the stable surface, and the harness n
 
 ## How the format changes
 
-`formatVersion` is in the `session_header`, and the current value is 1. A reader that meets another value refuses the file, so no tool misreads a newer one. A change to any field outside the stable surface, or any new field a reader must understand, bumps `formatVersion`, and the same release ships a migration that takes a file from the old version to the new one. `migrateSession()` writes the result as a new file, reads it back, and only then moves the pointer, so the old file stays as it was.
+`formatVersion` is in the `session_header`, and the current value is 1. A reader that meets another value refuses the file, so no tool misreads a newer one.
+
+**The version stays when a release only adds.** A new entry type, a new optional field or a new value in an existing field leaves it at 1. Such a log can still reach an older version of the packages, which then does one of these things:
+
+- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`.
+- It loads a log that holds a field it doesn't know, and ignores the field.
+- It runs nothing when you approve a request whose approval card holds a field it doesn't know, such as `warnings`. The check of the card refuses it.
+- It shows an ordinary approval for a request whose `kind` it doesn't know, such as `handoff`. Allowing that approval could start the call again.
+
+So update every buildanagent package together, before a new value or field can reach a session that an older version opens.
+
+**The version goes up when an existing field changes.** An older version would misread a field outside the stable surface that was renamed, removed or given another form or meaning. A new value beside the old ones is no such change. The same release ships a migration that takes a file from the old version to the new one. `migrateSession()` writes the result as a new file, reads it back, and only then moves the pointer, so the old file stays as it was.
+
+The JSON Schema is stricter than the packages: it refuses any field it doesn't list. Validate a log with the schema of the version that wrote it, or a later one.
 
 A tool of your own should read a line as JSON, check `type` against the names above, and ignore a field it does not know. It can rely on the base fields, the type names and `formatVersion` staying as they are. It should not rely on any other field name or value staying as it is across a version bump.
 
@@ -290,7 +333,7 @@ Nothing in a session file changes when a memory record is deleted. The memory ex
 
 `purgeSession({ store, index, key, lock, marks })` from `@buildanagent/harness/session` removes the marked content, much as a migration rewrites a file:
 
-- **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
+- **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. The `outcome` of a `tool_result` or an `approval_requested` entry stays, because it holds no content. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
 - **In what order.** Each new file is read back and checked before the pointer moves to the new current file, and the session's old files are deleted only after that. A crash leaves the session readable from the old files or the new. When the session's first file was rewritten, its purged copy is then written under the session's id again, replacing the copy an earlier purge wrote there, because a listing finds a session by its first file. A crash just before that write leaves a session that opens but is missing from the listing until its next purge.
 - **Which files are the session's.** A session's own files run from its current file to its first file, or to that file's `~o` copy, and then through the `~q` copies above it. Every file past those belongs to the session it was forked from. A purge deletes only the session's own files, and the retention purge gives each session the same files, so a purged fork never takes its parent's current file.
 - **Forks.** A fork that continues one of the old files must be purged first, or the purge throws `session_conflict` before it writes anything. A fork's purge copies the part of the parent it continues into its own new files and leaves the parent's file for the parent's own purge.

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { readFileSync } from "node:fs";
+import { signPending } from "@buildanagent/agent-safety";
 import { createModel } from "@buildanagent/gateway";
 import {
   type Context,
@@ -320,6 +321,41 @@ const forged = (id: string, callId: string, tool: string) => ({
   keyId: "test-fixed-key",
   signature: "forged",
   createdAt: "2026-11-20T00:00:00.000Z",
+});
+
+// The real loop resumes a handoff (handoff.test.ts). The reference loop can't, so it must refuse to touch one.
+test("the reference loop refuses a waiting handoff, answered or not, and its call never runs", async () => {
+  const { adapter, seen, options } = setup([], { signer: testSigner() });
+  const input = { reason: "r" };
+  const handoff = await signPending(
+    {
+      kind: "handoff",
+      callId: "c1",
+      tool: "escalate",
+      input,
+      handoff: { site: "https://bank.example", obstacle: "login", partition: "auth" },
+    },
+    testSigner(),
+    { generateId: () => "r1" },
+  );
+  const finished: Resolution = { requestId: "r1", report: "finished" };
+  const allowed: Resolution = { requestId: "r1", decision: "allow" };
+  const { handoff: _handoff, ...rest } = handoff;
+  const turned = [
+    { ...handoff, kind: "approval" as const },
+    { ...rest, kind: "approval" as const, outcome: "applied" as const },
+  ];
+  for (const request of [handoff, ...turned]) {
+    const context = pausedContext([call("escalate", input, "c1")], [request], { r1: input });
+    for (const resolutions of [[], [finished], [allowed]]) {
+      await assert.rejects(referenceContinue(context, { ...withoutApp(options), resolutions }).result, {
+        code: "invalid_run_options",
+        message: /handoff/,
+      });
+    }
+  }
+  assert.deepEqual(seen.escalations, []);
+  assert.equal(adapter.calls.length, 0);
 });
 
 describe("the reference loop resumes as the real loop does", () => {

@@ -19,6 +19,12 @@ describe("parseArgs", () => {
     assert.equal(flags.budgetUsd, 2);
   });
 
+  test("--allow-unlock is a switch, off unless given, and takes no value", () => {
+    assert.equal(parseArgs(["rpc"]).flags.allowUnlock, false);
+    assert.equal(parseArgs(["rpc", "--allow-unlock"]).flags.allowUnlock, true);
+    assert.throws(() => parseArgs(["rpc", "--allow-unlock=ada"]), /unknown flag/);
+  });
+
   test("an unknown flag, a missing value and a budget that is not positive are usage errors", () => {
     assert.throws(() => parseArgs(["--nope"]), /unknown flag "--nope"/);
     assert.throws(() => parseArgs(["--model"]), /--model needs a value/);
@@ -177,6 +183,17 @@ describe("groupRequests", () => {
       ["r2", "r4"],
       ["r3"],
     ]);
+  });
+
+  test("the same call with a different approval card keeps its own group", () => {
+    const carded = (id: string, cardHash?: string) =>
+      ({
+        method: "approval/request",
+        params: { request: { id, kind: "approval", tool: "refund", inputHash: "same", cardHash } },
+      }) as never;
+    const requests = [carded("r1", "49.90"), carded("r2", "4999"), carded("r3", "49.90"), carded("r4")];
+    const inputs = new Map(["r1", "r2", "r3", "r4"].map((id) => [id, { order: "o1" }] as const));
+    assert.deepEqual(ids(groupRequests(requests, inputs)), [["r1", "r3"], ["r2"], ["r4"]]);
   });
 
   test("a line break inside $(...) keeps its own group and its own displayed line", () => {

@@ -1,6 +1,6 @@
 /**
  * `@buildanagent/harness/testing`: test doubles and conformance suites for the harness's portable seams. Exports
- * `fakeSandbox()`, standalone suites for the seven harness seams, and the eight-seam portability suite
+ * `fakeSandbox()`, standalone suites for the eight harness seams, and the eight-seam portability suite
  * (`runPortabilityConformance()`).
  *
  * @module @buildanagent/harness/testing
@@ -31,6 +31,14 @@ export {
   keyStoreConformanceCases,
   runKeyStoreConformance,
 } from "./key-store-conformance.js";
+export {
+  type LeaseStoreCase,
+  type LeaseStoreConformanceReport,
+  type LeaseStoreFactory,
+  type LeaseStoreUnderTest,
+  leaseStoreConformanceCases,
+  runLeaseStoreConformance,
+} from "./lease-store-conformance.js";
 export {
   type LockCase,
   type LockConformanceReport,

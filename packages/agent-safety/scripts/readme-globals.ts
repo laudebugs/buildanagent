@@ -9,8 +9,10 @@ import type * as chat from "@cloudflare/ai-chat";
 import type * as ai from "ai";
 
 declare global {
+  type Ed25519KeyRing = safety.Ed25519KeyRing;
   type EffectScope = safety.EffectScope;
   type EffectStore = safety.EffectStore;
+  type HandoffDetails = safety.HandoffDetails;
   type GuardableProvider = cost.GuardableProvider;
   // The types the examples that the README shows a function of declare beside it.
   type Order = { id: string; customerEmail: string; refundableCents: number; refundedCents: number };
@@ -22,15 +24,20 @@ declare global {
   };
   type PlanFields = safety.PlanFields;
   type Recheck = safety.Recheck;
+  type ReceiptStepFields = safety.ReceiptStepFields;
   type RefundInput = { orderId: string; amountCents: number };
   type UIMessage = ai.UIMessage;
   type WriteOutcome = safety.WriteOutcome;
 
   const AIChatAgent: typeof chat.AIChatAgent;
+  const assertCardMatchesSource: typeof safety.assertCardMatchesSource;
+  const buildCanonicalApprovalCard: typeof safety.buildCanonicalApprovalCard;
   const budgetRefusal: typeof cost.budgetRefusal;
   const canonicalInputHash: typeof safety.canonicalInputHash;
   const checkModelRoutes: typeof safety.checkModelRoutes;
   const costGuard: typeof cost.costGuard;
+  const ed25519Signer: typeof safety.ed25519Signer;
+  const ed25519Verifier: typeof safety.ed25519Verifier;
   const explicitProvider: typeof byok.explicitProvider;
   const generateText: typeof ai.generateText;
   const guardedProvider: typeof cost.guardedProvider;
@@ -42,13 +49,20 @@ declare global {
   const parseKeyRing: typeof safety.parseKeyRing;
   const planCard: typeof safety.planCard;
   const planWriteOutcome: typeof safety.planWriteOutcome;
+  const receiptHash: typeof safety.receiptHash;
   const repairInterruptedWrite: typeof aiEntry.repairInterruptedWrite;
   const runPlan: typeof safety.runPlan;
   const settleDeniedApprovals: typeof aiEntry.settleDeniedApprovals;
+  const signLease: typeof safety.signLease;
+  const signPending: typeof safety.signPending;
   const signPlan: typeof safety.signPlan;
   const signedToolApproval: typeof aiEntry.signedToolApproval;
+  const signReceipt: typeof safety.signReceipt;
   const tool: typeof ai.tool;
+  const verifyLease: typeof safety.verifyLease;
   const verifyPlanBeforeStep: typeof safety.verifyPlanBeforeStep;
+  const verifyReceipt: typeof safety.verifyReceipt;
+  const verifyReceiptSeries: typeof safety.verifyReceiptSeries;
   const writeOutcome: typeof safety.writeOutcome;
 
   const APPROVAL_TTL_MS: number;
@@ -63,6 +77,7 @@ declare global {
   const deniedCallIds: ReadonlySet<string>;
   const env: { readonly APPROVAL_KEYS: string };
   const gatewayURL: string;
+  const ring: safety.Ed25519KeyRing;
   const input: { readonly orderId: string; readonly amountCents: number };
   const inputSchema: ai.FlexibleSchema<{ orderId: string; amountCents: number }>;
   const issueRefund: (input: { orderId: string; amountCents: number }) => Promise<safety.WriteOutcome>;
@@ -73,8 +88,12 @@ declare global {
   const plan: safety.PlanFields;
   const prompt: string;
   const provider: cost.GuardableProvider;
+  const purchaseSteps: safety.ReceiptStepFields[];
   const readState: Parameters<typeof safety.runPlan>[0]["readState"];
   const readValues: Parameters<typeof safety.runPlan>[0]["readState"];
+  const receipt: safety.SignedReceipt;
+  const receiptSigner: safety.ApprovalSigner;
+  const receiptVerifier: safety.SignatureVerifier;
   const recheck: Recheck;
   const refund: ai.Tool;
   const runRefund: (input: unknown) => Promise<void>;

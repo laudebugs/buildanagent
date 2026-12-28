@@ -22,6 +22,7 @@ export const CONFIG = {
     NotOptedIn: "an ErrorCodes code",
     ParseError: "an ErrorCodes code",
     QueueFull: "an ErrorCodes code",
+    UnlockRefused: "an ErrorCodes code",
     ReadBuffer: "a class of @modelcontextprotocol/client",
     SessionLocked: "an ErrorCodes code",
     end: "a JsonlFramer method",

@@ -8,6 +8,8 @@ import { CliError } from "./errors.js";
 export interface Flags {
   readonly json: boolean;
   readonly force: boolean;
+  /** For `rpc`: whoever holds the streams may unlock a tool. */
+  readonly allowUnlock: boolean;
   readonly help: boolean;
   readonly model?: string;
   readonly stateDir?: string;
@@ -21,9 +23,10 @@ export interface ParsedArgs {
   readonly flags: Flags;
 }
 
-const BOOLEAN_FLAGS: Readonly<Record<string, "json" | "force" | "help">> = {
+const BOOLEAN_FLAGS: Readonly<Record<string, "json" | "force" | "allowUnlock" | "help">> = {
   "--json": "json",
   "--force": "force",
+  "--allow-unlock": "allowUnlock",
   "--help": "help",
   "-h": "help",
 };
@@ -80,7 +83,7 @@ function readFlag(flags: MutableFlags, word: string, next: string | undefined): 
  */
 export function parseArgs(argv: readonly string[]): ParsedArgs {
   const positionals: string[] = [];
-  const flags: MutableFlags = { json: false, force: false, help: false };
+  const flags: MutableFlags = { json: false, force: false, allowUnlock: false, help: false };
   let at = 0;
   while (at < argv.length) {
     const word = argv[at] as string;

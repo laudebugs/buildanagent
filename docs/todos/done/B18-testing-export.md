@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build SDK §4, Stage 4](../../plans/build-sdk.md#44-stage-4-ships-telemetry-the-testing-exports-the-capstone-and-the-docs-checks) |
 | Round / milestone | Round B (build SDK), M5 |
-| Depends on | [B8](../done/B8-anthropic-adapter.md), [B9](../done/B9-openai-chat-adapter.md), [B15b](../done/B15b-continue-run.md) |
+| Depends on | B8, B9, B15b |
 | Size | M |
 
 ## Goal

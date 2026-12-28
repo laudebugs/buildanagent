@@ -1,5 +1,178 @@
 # @buildanagent/cli
 
+## 0.1.0-alpha.63
+
+### Patch Changes
+
+- Updated dependencies [9468ea2]
+- Updated dependencies [9468ea2]
+  - @buildanagent/sdk@0.1.0-alpha.63
+  - @buildanagent/harness@0.1.0-alpha.63
+  - @buildanagent/protocol@0.1.0-alpha.63
+  - @buildanagent/gateway@0.1.0-alpha.63
+
+## 0.1.0-alpha.62
+
+### Patch Changes
+
+- Updated dependencies [6a46cce]
+- Updated dependencies [6a46cce]
+  - @buildanagent/sdk@0.1.0-alpha.62
+  - @buildanagent/harness@0.1.0-alpha.62
+  - @buildanagent/protocol@0.1.0-alpha.62
+  - @buildanagent/gateway@0.1.0-alpha.62
+
+## 0.1.0-alpha.61
+
+### Patch Changes
+
+- Updated dependencies [ec26ce6]
+- Updated dependencies [ec26ce6]
+  - @buildanagent/harness@0.1.0-alpha.61
+  - @buildanagent/protocol@0.1.0-alpha.61
+  - @buildanagent/gateway@0.1.0-alpha.61
+  - @buildanagent/sdk@0.1.0-alpha.61
+
+## 0.1.0-alpha.60
+
+### Patch Changes
+
+- Updated dependencies [dea9bce]
+  - @buildanagent/harness@0.1.0-alpha.60
+  - @buildanagent/gateway@0.1.0-alpha.60
+  - @buildanagent/protocol@0.1.0-alpha.60
+  - @buildanagent/sdk@0.1.0-alpha.60
+
+## 0.1.0-alpha.59
+
+### Minor Changes
+
+- 72bb4ec: Breaking Changes: `SignedPendingRequest.kind` gains `"handoff"`, and `Resolution` gains `{ requestId, report, by? }` with `report` either `"finished"` or `"cancelled"`. Code that switches over either type needs a new case.
+  
+  New: `signPending()` signs a third kind of request, the handoff, for a step in the browser that only a person can do, such as a login at a bank. Its `handoff` field, of type `HandoffDetails`, holds the `https` site, a short name for what is in the way, the browser profile and an optional `https` address to open in the person's own browser. The signature covers all four. `signPending()` stores both addresses in their coded form, so a lookalike host name shows. It refuses a `question`, a `reason` or a `card` on a handoff.
+  
+  `verifyResolution()` accepts only `finished` or `cancelled` for a handoff. Requests signed before still verify.
+  
+  Nothing pauses with a handoff yet. Until the SDK can resume one, `continueRun()` throws `invalid_run_options` for a context that holds one, and `signedToolApproval()` denies the call.
+  
+  Update all your buildanagent packages together. An older version opens a session with a handoff, shows an ordinary approval in its place, and allowing it could start the call again. The session log keeps `formatVersion` 1.
+
+### Patch Changes
+
+- Updated dependencies [72bb4ec]
+  - @buildanagent/sdk@0.1.0-alpha.59
+  - @buildanagent/protocol@0.1.0-alpha.59
+  - @buildanagent/harness@0.1.0-alpha.59
+  - @buildanagent/gateway@0.1.0-alpha.59
+
+## 0.1.0-alpha.58
+
+### Minor Changes
+
+- f832767: Breaking Changes: `SafetyErrorCode` gains `card_source_mismatch`, so an exhaustive `switch` needs a new case.
+  
+  New: an approval card can hold `warnings`, a list of up to 10 warnings from the seller, such as "Final Sale", of 200 characters each. The card's hash covers them, so an approval no longer fits once a warning was added, dropped, reworded or moved. A card without warnings keeps its hash, so stored requests still verify.
+  
+  New: `assertCardMatchesSource(card, { amount, currency, warnings })` in `@buildanagent/agent-safety` throws `card_source_mismatch` when the card lacks a warning of its source or shows another price. Call it in your `approvalCard` function, where an error denies the call and nobody is asked. All three values are required, so it can't check a call without a price.
+  
+  New: the CLI prints each warning directly above "Allow?".
+  
+  Update all your buildanagent packages together. An older client asks for the approval without showing the warnings, and the person can still approve. An older harness or SDK runs nothing when you approve a request whose card has warnings, because it knows only its own list of fields. The session log keeps `formatVersion` 1.
+  
+  The words and punctuation of a warning must match. Capitals, extra spaces and how an accented letter is stored make no difference. Capitals follow no language's own rules, so the Turkish `ı` counts as `i`, and `İ` does not.
+  
+  Changed: the CLI also prints blank characters such as U+2800 and U+3164, and the rest of the invisible characters that an approval card refuses, as escapes.
+
+### Patch Changes
+
+- Updated dependencies [f832767]
+  - @buildanagent/sdk@0.1.0-alpha.58
+  - @buildanagent/protocol@0.1.0-alpha.58
+  - @buildanagent/harness@0.1.0-alpha.58
+  - @buildanagent/gateway@0.1.0-alpha.58
+
+## 0.1.0-alpha.57
+
+### Patch Changes
+
+- Updated dependencies [750295e]
+  - @buildanagent/sdk@0.1.0-alpha.57
+  - @buildanagent/harness@0.1.0-alpha.57
+  - @buildanagent/protocol@0.1.0-alpha.57
+  - @buildanagent/gateway@0.1.0-alpha.57
+
+## 0.1.0-alpha.56
+
+### Patch Changes
+
+- Updated dependencies [9405def]
+  - @buildanagent/sdk@0.1.0-alpha.56
+  - @buildanagent/harness@0.1.0-alpha.56
+  - @buildanagent/protocol@0.1.0-alpha.56
+  - @buildanagent/gateway@0.1.0-alpha.56
+
+## 0.1.0-alpha.55
+
+### Minor Changes
+
+- a8ebfe8: New: an opt-in denial lockout. An app that names its owners in `createApprovals(harness, { lockoutOwners })` locks a tool after three denials in a row by a person. An app without the list, or with an empty one, has no lockout: nothing ever locks and `resolve()` applies every answer. The CLI names you as the owner, so `chat`, `resume` and `rpc` have the lockout on.
+  
+  While a tool is locked, `Approvals.resolve()` applies no answer to its requests, a denial included. It never throws for a lock: its result's new `locked` list holds the request, the case and the code `APPROVAL_DENIAL_FLOOD` for each answer left out. The other answers are applied.
+  
+  A session whose turn waits on a locked tool takes no new turn. It is freed when an owner unlocks the tool with the new `Approvals.unlockDenialLockout()`, when you raise `maxConsecutiveDenials`, or when you turn the lockout off. To turn it off, remove `lockoutOwners`, and `maxConsecutiveDenials` if you set it.
+  
+  `createApprovals()` throws `invalid_permission_config` for a `lockoutOwners` that isn't an array, for an empty id in it, or for a limit set without owners. `denialCaseId` narrows what is counted. The count comes from the session log, so it holds after a restart, and an app that sets the list later starts with the denials already there.
+  
+  Breaking Changes: several public types grew, so an exhaustive `switch` needs a new case and a hand-written `Approvals` needs a new method and a `locked` list:
+  
+  - `SessionEntry` and `SESSION_ENTRY_TYPES` gain `denial_lockout_unlocked`, `{ caseId, by }`, and `approval_requested` gains an optional `card`. `formatVersion` stays 1, and an earlier `parseEntry()` refuses a log that holds the new entry.
+  - `RejectionCause` gains `card_mismatch`, so the SDK's `ResolutionRejectionCause` and the `ai` adapter's `ApprovalRejectionCause` do too.
+  - `SafetyErrorCode` gains `invalid_card`, `unsafe_card_text` and `unsafe_card_padding`, and `HarnessErrorCode` gains `unlock_refused` and `approver_name_reserved`.
+  - `ClientCommand`, `CLIENT_METHODS` and `ClientResultMap` gain `approval/unlock`, `HarnessEvent` gains `denial_lockout`, and `ErrorCodes` gains `UnlockRefused` (-32005).
+  - `Approvals` gains `unlockDenialLockout()`, and `resolve()` returns the new `ResolveResult`.
+  
+  Changed: an answer signed `by: "policy"`, the harness's own name, is now refused.
+  
+  New: `buildCanonicalApprovalCard()` builds an approval card from a closed set of checked fields, with no place for text the model wrote. Each card needs `action` and `merchantOrTarget`, and `amount` and `currency` come together. `assertSafeCardText()` refuses bidi controls, control characters, invisible characters and extra spaces, and accepts every emoji on Unicode 17's lists. Pass the card to `signPending()` and `verifyResolution()` as `card`. A card that changed since the approval is refused with `card_mismatch`, and so is a card for a request signed without one. The amounts 49.9 and 49.90 give the same card hash. A field takes at most 200 characters, and an address 2,048.
+  
+  New: `approvalCard` on `run()`, `continueRun()` and `createHarness()` builds a card for each call that needs approval. The request signs the card's hash, and the card is built and compared again right before the approved call runs, one approved call at a time.
+  
+  In the harness, a sticky allowance covers a later call only while its card is the same, checked again right before the call runs.
+  
+  If the `approvalCard` function throws or returns a bad card, the call is denied and nobody is asked. It may return `undefined` for a call that needs no card, so return a card for every tool that spends or sends. Without `approvalCard`, a request signs the same bytes as before, so stored pauses still verify. A validator built from the earlier JSON Schemas refuses `cardHash` and `card`, so rebuild it from the published schemas.
+  
+  Changed: a sticky allowance, with or without a card, now covers a later call only once the log shows that its own call ran.
+  
+  New: an `allow` from `beforeToolCall` may carry `confirm`, a function the run calls right before that one call. It returns nothing to let the call run, or a `ConfirmAsk` to ask a person instead, and no gate is asked again. A `confirm` that throws denies the call. A step with a `confirm` runs its calls one at a time.
+  
+  Changed defaults: when `blockingApprovals()` blocks a call because its card changed, the model reads that it can call again to ask for a new approval. A call whose card can't be built has its own text too. `DEFAULTS_HASH` changes with them.
+  
+  New: over the protocol, where the app names owners, a `denial_lockout` event tells every watching client that an answer was not applied because its tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends. `approval/request` and `initialize` carry each request's card as an optional `card`, and `approval/list` as `pendingCards`.
+  
+  New: `buildanagent rpc --allow-unlock` accepts `approval/unlock`, and the log records the unlock under `local`. Any program that holds the streams can then unlock a tool in the sessions it created or opened. The flag is off by default and grants nothing else. What the client sends behind an unlock is handled after it, and the limit of 128 unanswered commands covers the commands that wait.
+  
+  New: one answer to an `approval/request` may cover several waiting requests for the same tool, input and card, and counts as one. `ResolveOptions.group` takes `"named"` for the same purpose.
+  
+  New: when you answer about a tool you have denied three times in a row, `buildanagent chat` and `resume` offer to unlock it. One answer to several identical calls now counts once, and a tool whose `approvalReuse` forbids grouping is asked about call by call.
+
+### Patch Changes
+
+- Updated dependencies [a8ebfe8]
+  - @buildanagent/sdk@0.1.0-alpha.55
+  - @buildanagent/protocol@0.1.0-alpha.55
+  - @buildanagent/harness@0.1.0-alpha.55
+  - @buildanagent/gateway@0.1.0-alpha.55
+
+## 0.1.0-alpha.54
+
+### Patch Changes
+
+- Updated dependencies [a532a54]
+  - @buildanagent/harness@0.1.0-alpha.54
+  - @buildanagent/sdk@0.1.0-alpha.54
+  - @buildanagent/protocol@0.1.0-alpha.54
+  - @buildanagent/gateway@0.1.0-alpha.54
+
 ## 0.1.0-alpha.53
 
 ### Patch Changes

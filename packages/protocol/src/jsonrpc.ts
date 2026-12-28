@@ -6,7 +6,7 @@
 import { ProtocolError } from "./errors.js";
 import type { Id, ProtocolMessage } from "./messages.js";
 
-/** The JSON-RPC error codes the protocol uses: the standard ones, and four of its own in the server-error range. */
+/** The JSON-RPC error codes the protocol uses: the standard ones, and five of its own in the server-error range. */
 export const ErrorCodes = {
   ParseError: -32700,
   InvalidRequest: -32600,
@@ -24,6 +24,8 @@ export const ErrorCodes = {
    * user's sessions, or an answer whose `by` names someone else.
    */
   IdentityMismatch: -32004,
+  /** The connection may not unlock a tool, because the host has not given it an owner's id. */
+  UnlockRefused: -32005,
 } as const;
 
 /** The methods a client may call. `$/cancelRequest` is a notification, and the others are requests. */
@@ -37,6 +39,7 @@ export const CLIENT_METHODS = [
   "turn/followUp",
   "turn/interrupt",
   "approval/list",
+  "approval/unlock",
   "session/checkout",
   "session/fork",
   "$/cancelRequest",

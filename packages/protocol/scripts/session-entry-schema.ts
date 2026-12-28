@@ -19,20 +19,49 @@ export const ContentBlock = z.discriminatedUnion("type", [
 ]);
 export const ModelContent = z.discriminatedUnion("type", [TextBlock, ImageBlock]);
 
+/** The kind of a tool's write outcome, which `tool_result` and `approval_requested` store. */
+const OutcomeKind = z.enum(["applied", "not_applied", "compensated", "partial", "unknown"]);
+
+/** Where a person takes over the browser. As elsewhere, only `verifyResolution()` checks what the text may say. */
+const HandoffDetails = z.strictObject({
+  site: z.string(),
+  obstacle: z.string(),
+  partition: z.enum(["public", "auth"]),
+  externalUrl: z.string().optional(),
+});
+
 /** The SDK's signed pending request, which `approval_requested` stores and the protocol's messages carry. */
 export const SignedPendingRequest = z.strictObject({
   id: z.string(),
-  kind: z.enum(["approval", "clarification"]),
+  kind: z.enum(["approval", "clarification", "handoff"]),
   callId: z.string(),
   tool: z.string(),
   inputHash: z.string(),
   policyVersion: z.string().optional(),
   appHash: z.string().optional(),
+  cardHash: z.string().optional(),
+  handoff: HandoffDetails.optional(),
+  outcome: OutcomeKind.optional(),
   question: z.string().optional(),
   reason: z.string().optional(),
   keyId: z.string(),
   signature: z.string(),
   createdAt: z.string(),
+});
+
+/** The card a request is bound to: the safety package's closed set of fields, and the coded address it adds. */
+export const ApprovalCard = z.strictObject({
+  action: z.string(),
+  merchantOrTarget: z.string(),
+  amount: z.string().optional(),
+  currency: z.string().optional(),
+  targetUrl: z.string().optional(),
+  codedTargetUrl: z.string().optional(),
+  artifactSha256: z.string().optional(),
+  stateFingerprint: z.string().optional(),
+  // Typed as read-only, as the card is. zod's readonly() would also write JSON Schema's `readOnly`, which means that
+  // only a server may set the value.
+  warnings: (z.array(z.string()) as z.ZodType<readonly string[]>).optional(),
 });
 
 /** A person's answer to a pending request. */
@@ -44,6 +73,11 @@ export const Resolution = z.union([
     by: z.string().optional(),
   }),
   z.strictObject({ requestId: z.string(), answer: z.string(), by: z.string().optional() }),
+  z.strictObject({
+    requestId: z.string(),
+    report: z.enum(["finished", "cancelled"]),
+    by: z.string().optional(),
+  }),
 ]);
 
 const ModelRef = z.strictObject({ api: z.string(), provider: z.string(), id: z.string() });
@@ -116,6 +150,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     tool: z.string(),
     content: z.array(ModelContent),
     isError: z.boolean(),
+    outcome: OutcomeKind.optional(),
     details: z.unknown().optional(),
     spill: z.strictObject({ path: z.string(), bytes: z.number().int().min(0) }).optional(),
     trust: z.enum(["trusted", "untrusted"]),
@@ -153,6 +188,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
       "error",
       "stopped",
       "awaiting_approval",
+      "awaiting_handoff",
       "clarification_requested",
     ]),
     steps: z.number().int().min(0),
@@ -203,7 +239,12 @@ export const SessionEntry = z.discriminatedUnion("type", [
     spawningCallId: z.string().optional(),
     stepId: z.string().optional(),
   }),
-  entry("approval_requested", { request: SignedPendingRequest, input: z.unknown() }),
+  entry("approval_requested", {
+    request: SignedPendingRequest,
+    input: z.unknown(),
+    outcome: OutcomeKind.optional(),
+    card: ApprovalCard.optional(),
+  }),
   entry("approval_resolved", {
     resolution: Resolution,
     sticky: z.enum(["run", "session"]).optional(),
@@ -213,11 +254,13 @@ export const SessionEntry = z.discriminatedUnion("type", [
         inputHash: z.string().optional(),
         commandPrefix: z.array(z.string()).optional(),
         policyVersion: z.string().optional(),
+        cardHash: z.string().optional(),
       })
       .optional(),
     groupId: z.string().optional(),
     quorum: z.literal("pending").optional(),
   }),
+  entry("denial_lockout_unlocked", { caseId: z.string(), by: z.string() }),
   entry("shadow_call", { callId: z.string(), tool: z.string(), inputHash: z.string() }),
   entry("product_record", { name: z.string(), data: z.unknown() }),
 ]);

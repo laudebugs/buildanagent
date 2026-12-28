@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build SDK §4, Stage 3](../../plans/build-sdk.md#43-stage-3-builds-the-loop-its-tools-hooks-budget-and-signed-pauses) |
 | Round / milestone | Round B (build SDK), M5 |
-| Depends on | [B11](../done/B11-loop-core.md), [B4](../done/B4-gateway-runtime.md), [B8](../done/B8-anthropic-adapter.md), [B9](../done/B9-openai-chat-adapter.md) |
+| Depends on | B11, B4, B8, B9 |
 | Size | L |
 
 ## Goal

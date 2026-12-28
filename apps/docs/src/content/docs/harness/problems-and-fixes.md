@@ -111,6 +111,14 @@ If the writer died on the same host, you need not remove anything: its lock beco
 
 **Fix.** Narrow the allow rule with `paths` or a `commandPrefix`, or remove it and let the callback decide. Deny rules, hooks and a callback with no allow rules start without error.
 
+### `createApprovals()` throws `invalid_permission_config`
+
+**You see.** `createApprovals()` throws a `HarnessError` with the code [`invalid_permission_config`](/reference/error-codes/harness/#invalid_permission_config). The message is one of four. Two are `lockoutOwners must be an array of owner ids` and `every id in lockoutOwners must be a non-empty string`. The others start with `maxConsecutiveDenials does nothing without lockoutOwners` or with `maxConsecutiveDenials must be a whole number of at least 1`.
+
+**Cause.** `lockoutOwners` is one name instead of an array, or an owner's id is empty or not a string, often because the setting that holds it is missing. Or the app sets how many denials lock a tool but names nobody who may unlock it. Or that number is not a whole number of at least 1.
+
+**Fix.** Pass an array with the id of at least one real owner in `lockoutOwners`. Give `maxConsecutiveDenials` a whole number of at least 1. If you want no lockout, remove both options.
+
 ### Answering an approval throws `approval_unavailable`
 
 **You see.** `resolve()` on the object that `createApprovals()` returns throws a `HarnessError` with the code [`approval_unavailable`](/reference/error-codes/harness/#approval_unavailable) and the message `the harness has no signer, so no approval can be checked`.

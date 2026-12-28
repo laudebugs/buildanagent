@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [CI §3h](../../plans/ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26) |
 | Round / milestone | Round X (CI) |
-| Depends on | [X14](../done/X14-harness-unresolved-bun-failures.md) |
+| Depends on | X14 |
 | Size | M (a few hours) |
 
 ## Goal

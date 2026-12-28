@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build harness §4, Stage 6](../../plans/build-harness.md#46-stage-6-puts-the-protocol-its-transports-and-the-cli-over-the-harness) |
 | Round / milestone | Round N (build harness), M6 |
-| Depends on | [N29](../done/N29-stdio-transport.md), [N30](../done/N30-cli.md) |
+| Depends on | N29, N30 |
 | Size | M |
 
 ## Goal

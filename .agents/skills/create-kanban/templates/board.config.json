@@ -1,0 +1,31 @@
+{
+  "projectName": "My project",
+  "tracks": [
+    { "prefix": "T", "label": "Engineering" },
+    { "prefix": "D", "label": "Design" }
+  ],
+  "mainBranch": "main",
+  "claimBranchPrefix": "todo/",
+  "ownerLabel": "the owner",
+  "ownerDecisions": true,
+  "managerName": "",
+  "sessionNames": [],
+  "storageKey": "my-project-board-answers-v1",
+  "theme": {
+    "light": { "primary": "#2457c5", "onPrimary": "#ffffff", "accent": "#b45309", "success": "#15803d", "error": "#b91c1c", "surface": "#f6f7f9", "card": "#ffffff", "text": "#1b1f26" },
+    "dark": { "primary": "#8ab4ff", "onPrimary": "#0b1b3a", "accent": "#f5b36b", "success": "#6fd08c", "error": "#ff8a80", "surface": "#14161a", "card": "#1c1f25", "text": "#e6e8ec" },
+    "modeSwitch": { "kind": "attribute", "name": "data-board-mode", "light": "light", "dark": "dark" },
+    "fonts": { "body": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "mono": "ui-monospace, Menlo, Consolas, monospace", "files": [] },
+    "type": { "base": "16px", "lineHeight": "1.5" },
+    "radius": "12px",
+    "density": "default",
+    "components": {
+      "button": { "height": "44px", "radius": "999px", "paddingX": "1.25rem", "weight": "600" },
+      "chip": { "radius": "8px", "height": "0px", "paddingX": ".55rem" },
+      "card": { "radius": "16px", "border": "1px solid var(--outline-variant)", "shadow": "none", "padding": ".9rem 1.1rem" },
+      "input": { "radius": "8px", "border": "1px solid var(--outline)" },
+      "tab": { "style": "underline" },
+      "focus": { "width": "3px", "offset": "2px" }
+    }
+  }
+}

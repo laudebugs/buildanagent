@@ -5,7 +5,13 @@
  * with a migration that writes a new file. The JSON Schema of the union is `schema/session-entry.schema.json`.
  */
 import type { AssistantMessage, ContentBlock, Cost, ModelContent, ModelRef, Usage } from "@buildanagent/gateway";
-import type { Resolution, RunResult, SignedPendingRequest } from "@buildanagent/sdk";
+import type {
+  CanonicalApprovalCard,
+  Resolution,
+  RunResult,
+  SignedPendingRequest,
+  WriteOutcome,
+} from "@buildanagent/sdk";
 import { ProtocolError } from "./errors.js";
 
 /** The format version of every entry this package writes and reads. A session file's header carries it. */
@@ -101,6 +107,13 @@ export interface ToolResultEntry {
   tool: string;
   content: ModelContent[];
   isError: boolean;
+  /**
+   * What the call did. The harness sets it from the write outcome the tool returned, and never from text. It is
+   * `unknown` for a write that threw, that a crash cut off, or whose client closed, answered with an error or sent
+   * something that is not a tool result. To learn whether the action was done, read `applied` as done, `not_applied`
+   * and `compensated` as not done, and `partial` and `unknown` as unknown. Without the field, the log can't tell.
+   */
+  outcome?: WriteOutcome["kind"];
   details?: unknown;
   /** Where the full output went when it was too large to keep in the entry. */
   spill?: { path: string; bytes: number };
@@ -283,6 +296,15 @@ export interface ApprovalRequestedEntry {
   type: "approval_requested";
   request: SignedPendingRequest;
   input: unknown;
+  /**
+   * What the call had done when it asked: the kind of the outcome its tool returned with a question to the person. The
+   * call's `tool_result` holds it too, unless the call runs again. Then the last run's outcome counts, but
+   * `not_applied` or `compensated` after an earlier `applied` gives `unknown`. An approval of a call that has not run
+   * has none.
+   */
+  outcome?: WriteOutcome["kind"];
+  /** The card the request is bound to, which the approver is shown. Present when the harness builds cards. */
+  card?: CanonicalApprovalCard;
 }
 
 /** A person's answer to a pending request, written before the run that applies it starts. */
@@ -292,12 +314,35 @@ export interface ApprovalResolvedEntry {
   resolution: Resolution;
   /** Set on an allow that also covers the same call later: for this run (the turn and its resumes) or this session. */
   sticky?: "run" | "session";
-  /** What a sticky allowance matches: the tool and the call's input hash, or a command prefix for a shell tool. */
-  allowance?: { tool: string; inputHash?: string; commandPrefix?: string[]; policyVersion?: string };
-  /** Set when one answer covered several requests of one step that share a tool and an input. */
+  /**
+   * What a sticky allowance matches: the tool and the call's input hash, or a command prefix for a shell tool.
+   * `cardHash` is the hash of the card the person approved, and a later call must show the same card, or none when it
+   * is left out.
+   */
+  allowance?: {
+    tool: string;
+    inputHash?: string;
+    commandPrefix?: string[];
+    policyVersion?: string;
+    cardHash?: string;
+  };
+  /** Set when one answer covered several requests of one step that share a tool, an input and a card. */
   groupId?: string;
   /** Set on an answer that a quorum still waits on, which no run has been given yet. */
   quorum?: "pending";
+}
+
+/**
+ * An owner unlocked a case that a person had denied too many times in a row, so its requests can be answered again and
+ * its count of denials starts over. `timestamp` says when.
+ */
+export interface DenialLockoutUnlockedEntry {
+  /** The entry type name. @stable */
+  type: "denial_lockout_unlocked";
+  /** The case that was unlocked: the tool's canonical name, unless the host names its cases itself. */
+  caseId: string;
+  /** The id of the owner who unlocked it, as the host authenticated them. */
+  by: string;
 }
 
 /** A call that shadow mode recorded and did not run. */
@@ -339,6 +384,7 @@ export type SessionEntry = EntryBase &
     | SubagentLinkEntry
     | ApprovalRequestedEntry
     | ApprovalResolvedEntry
+    | DenialLockoutUnlockedEntry
     | ShadowCallEntry
     | ProductRecordEntry
   );
@@ -364,6 +410,7 @@ export const SESSION_ENTRY_TYPES = [
   "subagent_link",
   "approval_requested",
   "approval_resolved",
+  "denial_lockout_unlocked",
   "shadow_call",
   "product_record",
 ] as const satisfies readonly SessionEntry["type"][];

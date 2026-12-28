@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan §5, BK18](../../plans/build-book.md#bk18-an-occasional-live-run-compares-real-flows-with-the-mock-transcripts-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T27](../done/T27-book-live-run.md) |
+| Depends on | T27 |
 | Size | S |
 
 ## Goal

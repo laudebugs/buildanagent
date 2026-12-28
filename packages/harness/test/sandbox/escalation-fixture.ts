@@ -2,7 +2,7 @@
 // Its `run` tool runs a command, and the pipeline allows `run`, so a rerun's fresh decision lets it start unless a test
 // adds a deny rule. The fake sandbox runs no program: `net-probe <host>` reaches a host only if the policy allows it.
 import { createModel, type Model } from "@buildanagent/gateway";
-import { createPermissionPipeline, type Rule } from "@buildanagent/harness/permissions";
+import { createPermissionPipeline, type PermissionHook, type Rule } from "@buildanagent/harness/permissions";
 import type { SandboxPolicy } from "@buildanagent/harness/sandbox";
 import { createHarness } from "@buildanagent/harness/server";
 import { createApprovals, type QuorumPolicy } from "@buildanagent/harness/session";
@@ -37,8 +37,12 @@ export interface EscalationHarnessOptions {
   /** Deny rules, such as one written after a pause. */
   readonly deny?: readonly Rule[];
   readonly quorum?: QuorumPolicy;
+  /** Hooks of the pipeline, for a test that looks at what a decision is given. */
+  readonly hooks?: readonly PermissionHook[];
   /** What the scripted model answers, for a test that runs a turn. */
   readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
+  /** Declares the `run` tool a write, as the built-in `bash` is. */
+  readonly runWrites?: boolean;
   /** What the `run` tool does when the model calls it. Default: an error, because no test should reach it. */
   readonly onRun?: (input: { command: string[] }) => Promise<ToolResult<unknown>>;
 }
@@ -53,6 +57,7 @@ export async function escalationHarness(options: EscalationHarnessOptions = {}) 
       name: "run",
       description: "Runs a command in the sandbox.",
       inputSchema: RUN_SCHEMA,
+      ...(options.runWrites === true ? { effect: { kind: "write" as const } } : {}),
       async execute(input: { command: string[] }) {
         if (options.onRun === undefined) throw new Error("the run tool has no runner in this test");
         return options.onRun(input);
@@ -66,6 +71,7 @@ export async function escalationHarness(options: EscalationHarnessOptions = {}) 
       mode: "default",
       interactive: true,
       policyVersion: "p1",
+      ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
       deny: [...(options.deny ?? [])],
       allow: [{ tool: "run" }],
     },

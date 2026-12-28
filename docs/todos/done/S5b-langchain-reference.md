@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [SDK references §4 S5](../../plans/sdk-references.md#s5-langchain-added-2026-11-18) |
 | Round / milestone | Round S (SDK references), M2b |
-| Depends on | [S5a](../done/S5a-langchain-verify.md) |
+| Depends on | S5a |
 | Size | M |
 
 ## Goal

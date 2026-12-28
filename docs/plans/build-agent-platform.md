@@ -90,7 +90,7 @@ The third check answers the strongest warning in the research. In the Darwin Gö
 
 ### PF5. One safety package inside every generated agent (proposed)
 
-Generated agents import one versioned package, planned as `@buildanagent/agent-safety`, instead of receiving fresh safety code from each generation. It provides three things. First, signed approvals: it signs each pause with the package's own `hmacSigner()`, which [E3](../todos/done/E3-signed-approvals-third-party.md) builds under [ADR 0043](../decisions/0043-standalone-safety-core.md) (accepted), and wraps the target SDK's own gate, `needsApproval` in Cloudflare `agents` and `toolApproval` in the AI SDK ([Vercel AI SDK skill](../../.agents/skills/vercel-ai-sdk/SKILL.md)). Second, idempotency keys: every outward write carries a key persisted before the call and scoped to `(tenant, session, branch, tool_call_id)` ([server rollback report][sr]). Third, typed outcomes: each write reports one of the five outcome kinds that [SG3](close-sdk-gaps.md#sg3-a-write-reports-one-of-five-outcomes-and-unknown-is-never-retried-with-a-fresh-key-accepted) defines: `applied`, `not_applied`, `compensated`, `partial` or `unknown` ([server rollback report][sr-out]). *(Revised in plan review 2, 2026-11-19: ADR 0043 is accepted, the signer comes from E3 rather than the SDK's B15, and SG3 adds `applied` to the four failure kinds.)* No platform in U12's survey documents signed approvals or side-effect undo ([agent-building platforms report][abp-appr]), so the package carries two of the platform's five openings.
+Generated agents import one versioned package, planned as `@buildanagent/agent-safety`, instead of receiving fresh safety code from each generation. It provides three things. First, signed approvals: it signs each pause with the package's own `hmacSigner()`, which `E3` builds under [ADR 0043](../decisions/0043-standalone-safety-core.md) (accepted), and wraps the target SDK's own gate, `needsApproval` in Cloudflare `agents` and `toolApproval` in the AI SDK ([Vercel AI SDK skill](../../.agents/skills/vercel-ai-sdk/SKILL.md)). Second, idempotency keys: every outward write carries a key persisted before the call and scoped to `(tenant, session, branch, tool_call_id)` ([server rollback report][sr]). Third, typed outcomes: each write reports one of the five outcome kinds that [SG3](close-sdk-gaps.md#sg3-a-write-reports-one-of-five-outcomes-and-unknown-is-never-retried-with-a-fresh-key-accepted) defines: `applied`, `not_applied`, `compensated`, `partial` or `unknown` ([server rollback report][sr-out]). *(Revised in plan review 2, 2026-11-19: ADR 0043 is accepted, the signer comes from E3 rather than the SDK's B15, and SG3 adds `applied` to the four failure kinds.)* No platform in U12's survey documents signed approvals or side-effect undo ([agent-building platforms report][abp-appr]), so the package carries two of the platform's five openings.
 
 ### PF6. Users connect their own clouds with scoped, expiring credentials (accepted, ADR 0040)
 
@@ -180,34 +180,34 @@ Round F splits by what it needs. Stage F-a needs only the SDK workspace and runs
 
 | Todo | Delivers | Depends on | Size |
 | --- | --- | --- | --- |
-| [F1](../todos/ready/F1-platform-tenancy.md) | `@buildanagent/platform` package, the tenant model and per-tenant key encryption | B1 | M |
-| [F2](../todos/ready/F2-github-sign-in.md) | GitHub sign-in and sessions | F1 | S |
-| [F3](../todos/ready/F3-gate-type-check-and-mock-tests.md) | The gate's type-check and mock-model checks, with the verify runners factored out | B1 | M |
-| [F4](../todos/ready/F4-hidden-grader-evals.md) | Hidden-grader eval runner and signed gate reports | F3 | M |
-| [F5](../todos/ready/F5-agent-safety-package.md) | `@buildanagent/agent-safety` with adapters for `agents` 0.33.0 and `ai` 7.0.162 (scope moved to Round E, [close-sdk-gaps plan](close-sdk-gaps.md); revised 2026-11-18) | E7 | M |
-| [F6](../todos/ready/F6-generation-templates.md) | Generation templates for Cloudflare `agents` and the AI SDK | F3, F5 | M |
-| [F7](../todos/ready/F7-cloudflare-connection-and-deploy.md) | Cloudflare connection and deploy adapter | F1, F4 | M |
-| [F8](../todos/ready/F8-vercel-connection-and-deploy.md) | Vercel connection and deploy adapter | F1, F4 | M |
-| [F9](../todos/ready/F9-byok.md) | BYOK through the user's AI Gateway, the encrypted-key fallback, and a no-fallback test | F1, F7 | M |
-| [F13](../todos/ready/F13-quotas-and-metering.md) | Per-tenant quotas and metering | F1 | M |
-| [F14](../todos/ready/F14-audit-log-and-retention.md) | Audit log, export and retention | F1 | S |
+| `F1` | `@buildanagent/platform` package, the tenant model and per-tenant key encryption | B1 | M |
+| `F2` | GitHub sign-in and sessions | F1 | S |
+| `F3` | The gate's type-check and mock-model checks, with the verify runners factored out | B1 | M |
+| `F4` | Hidden-grader eval runner and signed gate reports | F3 | M |
+| `F5` | `@buildanagent/agent-safety` with adapters for `agents` 0.33.0 and `ai` 7.0.162 (scope moved to Round E, [close-sdk-gaps plan](close-sdk-gaps.md); revised 2026-11-18) | E7 | M |
+| `F6` | Generation templates for Cloudflare `agents` and the AI SDK | F3, F5 | M |
+| `F7` | Cloudflare connection and deploy adapter | F1, F4 | M |
+| `F8` | Vercel connection and deploy adapter | F1, F4 | M |
+| `F9` | BYOK through the user's AI Gateway, the encrypted-key fallback, and a no-fallback test | F1, F7 | M |
+| `F13` | Per-tenant quotas and metering | F1 | M |
+| `F14` | Audit log, export and retention | F1 | S |
 
 ### 5.2 Stage F-b connects the engine and ships M8
 
 | Todo | Delivers | Depends on | Size |
 | --- | --- | --- | --- |
-| [F10](../todos/ready/F10-platform-github-app.md) | The public GitHub App and per-tenant installations | W3, F1 | M |
-| [F11](../todos/ready/F11-generated-code-isolation.md) | The generated-code sandbox profile and MCP-config rule | N43, N46b, N47b | M |
-| [F12](../todos/ready/F12-build-agent-task.md) | The `build-agent` task type on the coding agent's runner, per tenant | W4, W5, F6, F10, F11 | L |
-| [F15](../todos/ready/F15-security-review.md) | Security review and abuse tests before sign-ups open | F12, F9, F13, F14 | M |
-| [F16](../todos/ready/F16-platform-v1-end-to-end.md) | M8 end to end: describe, build, gate and deploy to Cloudflare and Vercel | F15, F7, F8, F2 | M |
+| `F10` | The public GitHub App and per-tenant installations | W3, F1 | M |
+| `F11` | The generated-code sandbox profile and MCP-config rule | N43, N46b, N47b | M |
+| `F12` | The `build-agent` task type on the coding agent's runner, per tenant | W4, W5, F6, F10, F11 | L |
+| `F15` | Security review and abuse tests before sign-ups open | F12, F9, F13, F14 | M |
+| `F16` | M8 end to end: describe, build, gate and deploy to Cloudflare and Vercel | F15, F7, F8, F2 | M |
 
 ### 5.3 Stage F-c is M9: AWS and our own SDK
 
 | Todo | Delivers | Depends on | Size |
 | --- | --- | --- | --- |
-| [F17](../todos/ready/F17-aws-connection-and-deploy.md) | AWS connection by cross-account role and deploy adapter | F16, N47a | M |
-| [F18](../todos/ready/F18-our-sdk-as-default-target.md) | Our SDK and harness as the default generation target on all three clouds | F16, B20, N45 | L |
+| `F17` | AWS connection by cross-account role and deploy adapter | F16, N47a | M |
+| `F18` | Our SDK and harness as the default generation target on all three clouds | F16, B20, N45 | L |
 
 ## 6. Every test runs offline, and the end-to-end test proves no tenant credential reaches a sandbox
 

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Agent skills §3](../../plans/agent-skills.md#3-what-each-skill-contains) |
 | Round / milestone | Round K (skills), M2 |
-| Depends on | [K1](../done/K1-skills-folder.md) |
+| Depends on | K1 |
 | Size | L |
 
 ## Goal

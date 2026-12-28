@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4](../../plans/build-guides.md#4-research-questions) |
 | Round / milestone | Round G (build guides), M3 |
-| Depends on | [G2a](../done/G2a-research-harness.md) |
+| Depends on | G2a |
 | Size | L |
 
 ## Goal

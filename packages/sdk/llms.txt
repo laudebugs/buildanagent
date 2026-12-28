@@ -33,6 +33,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
   - [Observers watch without changing anything](README.md#observers-watch-without-changing-anything)
 - [A gate that asks ends the run with a signed pending request](README.md#a-gate-that-asks-ends-the-run-with-a-signed-pending-request)
   - [Resume a pause with `continueRun()` and a resolution for each request](README.md#resume-a-pause-with-continuerun-and-a-resolution-for-each-request)
+  - [`approvalCard` binds what the person saw to the request](README.md#approvalcard-binds-what-the-person-saw-to-the-request)
+  - [A tool can hand the browser to a person](README.md#a-tool-can-hand-the-browser-to-a-person)
   - [`blockingApprovals()` answers inside the run, where the person waits with the process](README.md#blockingapprovals-answers-inside-the-run-where-the-person-waits-with-the-process)
   - [Pass `hmacSigner()` wherever a pause may resume in another process](README.md#pass-hmacsigner-wherever-a-pause-may-resume-in-another-process)
   - [Sign a pause outside a run with `createPendingRequest()`](README.md#sign-a-pause-outside-a-run-with-creatependingrequest)
@@ -84,24 +86,30 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type AgentEvent`: One event of a run.
 - `type AgentEventBody`: The body of each event, without the fields of `EventBase`.
 - `type AppFor`: What `run()` and `continueRun()` require of `app`, from the tools' declared types alone: nothing when no tool declares one, and otherwise an `app` that has every declared type at once, so a typed tool beside an untyped one still needs it, and `null` or another type is refused.
+- `type ApprovalCardBuilder`: Builds the card a person sees for one call, with `buildCanonicalApprovalCard()` from the safety package.
+- `interface ApprovalCardCall`: The call an `approvalCard` function describes.
 - `interface ApprovalDetails`: What a blocking approval handler receives besides the request: the input it signs, and the run's abort signal.
 - `type ApprovalHandler`: Answers one approval request while the run waits: return `{ requestId: request.id, decision }`.
 - `interface ApprovalSigner`: Signs and verifies the payload of a pending request.
 - `interface AwaitingApprovalResult`: A run that paused because a `beforeToolCall` gate returned `ask`.
+- `interface AwaitingHandoffResult`: A run that paused because a tool returned a `pause` of kind `handoff`: a person must take over the browser, for example to sign in.
 - `blockingApprovals()`: Answers approvals inside the run, for a host where the person answers while the process waits, such as a terminal.
 - `interface BudgetResult`: A run that ended before a model call because that call could have taken the spend past `budgetUsd`.
 - `type CallOptions`: The options of one model call, without the abort signal, which the run supplies, and without `includeRaw`, which the run's own `includeRaw` sets.
+- `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `CAPABILITIES`: The SDK's capability strings, in the order the README lists them.
-- `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for an approval.
+- `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for an approval or a handoff.
 - `clarificationTool()`: Defines a tool the model calls to ask the user a question.
 - `interface ClarificationToolOptions`: The options of `clarificationTool()`.
 - `composeInterceptors()`: Joins interceptor objects into one.
+- `interface ConfirmAsk`: What an allow's `confirm` returns to hold the call back for a person: an `ask` that can't replace the input.
+- `type ConfirmDecision`: What an allow's `confirm` returns to stop the call: an `ask`, or a `deny` whose `reason` the model reads.
 - `interface Context`: A run's conversation as plain JSON: the system prompt, every message so far and, for a run that paused, the signed requests it waits on.
 - `interface ContextEvent`: What `transformContext` receives: the conversation as it stands before the model call.
 - `interface ContinueOptions`: What `continueRun()` takes besides the shared options: the answers to a paused context's requests.
 - `continueRun()`: Goes on with a conversation from a result's `context`, or one you rebuilt from your own store.
-- `createPendingRequest()`: Signs an approval request for a tool call outside a run, such as a call your own code wants to make, with the payload a run writes when a gate returns `ask`: for the same fields, id and signer, the two requests and their signatures are identical, an `appHash` included when `fields.app` is the run's `app`.
+- `createPendingRequest()`: Signs an approval request for a tool call outside a run, such as a call your own code wants to make, with the payload a run writes when a gate returns `ask`: for the same fields, id and signer, the two requests and their signatures are identical, an `appHash` included when `fields.app` is the run's `app`, and a `cardHash` when `fields.card` is the run's card.
 - `DEFAULT_PROGRESS`: The defaults, provisional until recorded runs retune them.
 - `DEFAULTS_HASH`: A hash of every default value, built-in prompt and tool description this SDK release uses: 64 lowercase hex digits, the SHA-256 of their canonical JSON.
 - `defineTool()`: Defines a tool.
@@ -113,6 +121,9 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ErrorResult`: A run that ended because a model call failed, or because an interceptor failed while the run fails closed.
 - `interface EventBase`: The fields every event carries.
 - `type GateDecision`: What `beforeToolCall` decides.
+- `type HandoffCheck`: Finds out what happened after a person says that they finished a handoff, for example by asking the shop whether the order is paid.
+- `interface HandoffCheckDetails`: What a `checkHandoff` function receives besides the request.
+- `interface HandoffDetails`: Where a person takes over, and what they do there.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
 - `interface HookEventBase`: The fields every hook event carries.
@@ -139,7 +150,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `projectCallCost`: re-exported from `@buildanagent/gateway`.
 - `type Recheck`: Runs current policy for an approved call just before it runs, after its pending request has verified.
 - `type RejectionCause`: Why `verifyResolution()` refused.
-- `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification.
+- `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification, and a report for a handoff.
 - `type ResolutionCheck`: What `verifyResolution()` returns: the resolution, once every check passed, or why it refused.
 - `type ResolutionRejectionCause`: Why `continueRun()` refused a resolution or a stored request: one of `verifyResolution()`'s causes, `replayed` when two resolutions name one request, or `error` when the check itself threw, such as a signer whose `verify()` threw.
 - `interface ResultBase`: The fields every run result carries.
@@ -158,7 +169,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `SDK_VERSION`: The version of `@buildanagent/sdk` in use, such as `0.1.0-alpha.13`.
 - `class SdkError`: Thrown for a mistake in how the SDK is called.
 - `type SdkErrorCode`: Why an `SdkError` was thrown.
-- `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
+- `interface SignatureVerifier`: The part of a signer that checks signatures.
+- `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a person can do.
 - `interface SignPendingOptions`: Where `signPending()` takes its request id and time from.
 - `interface StepEvent`: What `shouldStop` receives, after a step's tool calls have their results.
 - `type StopDecision`: What `shouldStop` decides.

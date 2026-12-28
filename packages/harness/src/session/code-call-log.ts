@@ -5,14 +5,14 @@
  * with a request, no final answer and no such mark still waits for a person.
  */
 import type { CodeCallEntry, SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
-import type { PendingApproval } from "./rebuild.js";
+import { type PendingApproval, pendingOf } from "./rebuild.js";
 
 /** One code call as the log records it. */
 export interface CodeCallRecord {
   readonly call: CodeCallEntry & { readonly id: string };
   /** The call's `tool_result` entry, once it has one. */
   readonly result?: SessionEntry & ToolResultEntry;
-  /** The call's latest signed request and the input it signs, when it asked for a person. */
+  /** The call's latest signed request, the input it signs and its card, when it asked for a person. */
   readonly requested?: PendingApproval;
   /**
    * True once a person's answer to the call's request is final: an answer that no quorum still waits on, or the
@@ -48,7 +48,7 @@ function foldApproval(calls: Map<string, Draft>, callOfRequest: Map<string, stri
   if (entry.type === "approval_requested") {
     const asked = calls.get(entry.request.callId);
     if (asked === undefined) return;
-    asked.requested = { request: entry.request, input: entry.input };
+    asked.requested = pendingOf(entry);
     asked.answered = false;
     asked.personAllowed = false;
     callOfRequest.set(entry.request.id, entry.request.callId);

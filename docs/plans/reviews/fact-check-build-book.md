@@ -1641,4 +1641,16 @@ Eight blurbs, checked on 2026-11-23 against each paper's arXiv or PMC page and i
 | refactor/codemirror-ts-project-2 | The editor bundles 19 npm packages under MIT and Apache-2.0, `@laudebugs/codemirror-ts` 0.13.1 (MIT) among them and `@typescript/vfs` no longer | BK25 | ✅ | `THIRD-PARTY-NOTICES.md` table, counted; the package's `package.json` licence at 0.13.1; `apps/manual/package.json` and the lockfile |
 | refactor/codemirror-ts-project-3 | Because the editor loads ambient types before an example, the types pack is read in that order too; without that, the OpenAI Agents harness's editor reported a fetched response's `json()` as missing | BK25 | ✅ | `source-pack.ts` (`typesPack`); `test/playground-pack-real.test.ts`, which failed on that harness before the change and passes on all five after it |
 
-**Totals:** 994 claims: 855 ✅, 110 ✏️, 29 ⚠️.
+## T96: the highlighter's time limit
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| T96-1 | `highlightLines()` asks for `scopeName` explanations and passes no `tokenizeTimeLimit`; both markdown plugins and `apps/site` highlight through it | T96 | ✅ | `apps/manual/src/markdown/highlight.ts`, `rehype-code-kinds.ts`, `remark-book-directives.ts`; `apps/site/astro.config.mjs` |
+| T96-2 | Shiki gives each of its two reads of a line 500 ms by default and never looks at `stoppedEarly` | T96 | ✅ | `@shikijs/primitive` 4.6.0 `dist/index.mjs`, `_tokenizeWithTheme()` |
+| T96-3 | A stall in the first read throws a `TypeError`, and `tokenizeTimeLimit: 0` or `30000` prevents it | T96 | ✅ | Run on 2026-12-25 with a 1 s jump at each clock read in turn, Shiki 4.6.0 |
+| T96-4 | A stall in the second read leaves its own line correct and changes later ones | T96 | ✏️ | The same run. Corrected: the first draft said a stall drops the scopes of the rest of its own line. Only a line with a single token loses its scopes without a crash; a stall at every read makes the whole listing plain |
+| T96-5 | The limit is checked only between matches, and the grammar engine has its own guard against endless loops | T96 | ✅ | `@shikijs/vscode-textmate` `dist/index.js`, `_tokenizeString()`: the `timeLimit` check and the four "Grammar is in an endless loop" messages |
+| T96-6 | The docs site highlights without an explanation or a `tokenizeTimeLimit`, and a transformer's `preprocess` hook receives the options object that the plugin passes on | T96 | ✅ | `@expressive-code/plugin-shiki` 0.44.4 `dist/index.js`, `runPreprocessHook()` and the `codeToTokensBase()` call; read, not run |
+| T96-7 | The manual's and the site's build workflows stop after 15 minutes, and `ci.yml` after 20 | T96 | ✅ | `timeout-minutes` in `book-build.yml`, `site-build.yml` and `ci.yml` |
+
+**Totals:** 1001 claims: 861 ✅, 111 ✏️, 29 ⚠️.

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build SDK §4, Stage 3](../../plans/build-sdk.md#43-stage-3-builds-the-loop-its-tools-hooks-budget-and-signed-pauses) |
 | Round / milestone | Round B (build SDK), M5 |
-| Depends on | [B13](../done/B13-interceptors-observers.md), [E3](../done/E3-signed-approvals-third-party.md) |
+| Depends on | B13, E3 |
 | Size | M |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U8](../../plans/build-guides.md#u8-copilot-diff-review-and-confirm-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U4](U4-undo-agent-edits.md) |
+| Depends on | U4 |
 | Size | S |
 
 ## Goal

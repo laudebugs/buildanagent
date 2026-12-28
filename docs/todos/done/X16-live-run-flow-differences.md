@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan §5, BK18](../../plans/build-book.md#bk18-an-occasional-live-run-compares-real-flows-with-the-mock-transcripts-accepted) and [CI plan §4](../../plans/ci.md#4-todos) |
 | Round / milestone | Round X (CI) |
-| Depends on | [T64](../done/T64-live-run-triage-prompts.md), [T65](../done/T65-live-run-our-packages.md) |
+| Depends on | T64, T65 |
 | Size | M (a few hours) |
 
 ## Goal

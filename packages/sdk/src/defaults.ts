@@ -86,13 +86,57 @@ export const SDK_DEFAULTS = deepFreeze({
     /** The reason a request carries when `continueRun()` asks again for a call whose earlier request failed its check. */
     reissuedReason: "The earlier request for this call could not be verified, so it needs a new answer.",
     gateFailed: 'Tool call "{tool}" was not run, because its permission check failed.',
-    /** A blocking approval that failed: `{why}` is `handlerFailed` or `unverified`. */
+    /** A blocking approval that failed: `{why}` is `handlerFailed` or `unverified`. A changed card has its own text. */
     refused: 'Tool call "{tool}" was not run, because {why}.',
     handlerFailed: "its approval handler failed",
     unverified: "its approval could not be verified",
+    cardChanged:
+      'Tool call "{tool}" was not run, because what it would do changed while it waited for approval. Call it again ' +
+      "to ask for a new approval.",
     abortedWhileWaiting: 'Tool call "{tool}" was not run, because the run was aborted while it waited for approval.',
     unsigned: 'Tool call "{tool}" needs approval, but its approval request could not be signed, so it was not run.',
+    /** For a question, whose tool already ran, so the text must not say that the call was not run. */
+    unsignedQuestion:
+      'Tool "{tool}" asked the user a question, but its request could not be signed, so nobody was asked. Check ' +
+      "what the call already did before you try again.",
+    cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
     resultWithheld: 'Tool call "{tool}" ran, but its result was withheld, because its result check failed.',
+  },
+  /** The text the model reads for a call that handed the browser to a person, by what came of it. */
+  handoffs: {
+    confirmed:
+      'The person finished the step "{obstacle}" at {site}, and the app confirmed it. The "{tool}" call was not run ' +
+      "again.",
+    not_done:
+      'The person said that the step "{obstacle}" at {site} is finished, but the app found that it was not done.',
+    unknown:
+      'The person said that the step "{obstacle}" at {site} is finished, but nobody confirmed it. Do not say that it ' +
+      "succeeded or failed. Check before you try again.",
+    cancelled:
+      'The person cancelled the step "{obstacle}" at {site}. What they did before that is not known. Do not assume ' +
+      "that nothing happened.",
+    /** The tool ran before it handed off, so the text must not say that the call was not run. */
+    unsigned:
+      'Tool "{tool}" asked a person to take over, but its request could not be signed, so nobody was asked. Check ' +
+      "what the call already did before you try again.",
+  },
+  /**
+   * What the model reads first about a call whose tool reported an outcome and then asked for a person. The request
+   * keeps only the outcome's kind, so these texts stand in for the outcome's own.
+   */
+  reportedOutcomes: {
+    /** Says that the report is older than what the person did, which may have changed everything. */
+    beforePerson: 'Before the person took over, the "{tool}" call reported that {outcome}',
+    /** For a request that could not be signed, so nobody took over. */
+    nobodyAsked: 'The "{tool}" call reported that {outcome}',
+    /** The `{outcome}` of both texts, by its kind. */
+    kinds: {
+      applied: "it had taken effect. Do not run it again for the same request.",
+      not_applied: "it had not taken effect.",
+      compensated: "it had taken effect and had then been undone.",
+      partial: "it had only partly taken effect, and the rest could not be undone. Do not present it as a success.",
+      unknown: "nobody knew whether it had taken effect. Check its current status before any retry.",
+    },
   },
   /** The built-in tools' descriptions and results. */
   tools: {
@@ -122,7 +166,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "1a5120b72e65ecc26d78fc9a23b19f3914a5d9f836e1e663d1524b4497c8a044";
+export const DEFAULTS_HASH = "412b7c3b3c2422f876a212abcba69f763dfc3b83a8d81b74063d6cff801cf151";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

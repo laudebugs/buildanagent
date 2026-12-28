@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan](../../plans/build-book.md) (Round T, the manual's reading experience) |
 | Round / milestone | Round T (the manual) |
-| Depends on | [T68](../done/T68-manual-sticky-header.md), [T80a](../done/T80a-playground-panel.md), [T88](../done/T88-manual-popup-takes-focus.md) |
+| Depends on | T68, T80a, T88 |
 | Size | M |
 
 ## Goal

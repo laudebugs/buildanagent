@@ -9,6 +9,7 @@
  * ambient context that Workers and other runtimes may not carry across `await`.
  */
 import { type AssistantMessage, totalInput, type Usage } from "@buildanagent/gateway";
+import { messageOf } from "../errors.js";
 import type { AgentEvent } from "../events.js";
 import type { Observer } from "../hooks.js";
 import { GEN_AI_ATTRIBUTES as A, GEN_AI_OPERATIONS } from "./attributes.js";
@@ -352,7 +353,7 @@ class Projection {
   abandon(runId: string, error: unknown): void {
     const spans = this.#runs.get(runId);
     if (spans === undefined) return;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = messageOf(error);
     this.#close(runId, spans, undefined, () => {
       failed(spans.agent, message, this.#captureContent, errorTypeOf(error));
     });

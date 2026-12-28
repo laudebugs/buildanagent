@@ -1,5 +1,264 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.63
+
+### Patch Changes
+
+- Updated dependencies [9468ea2]
+- Updated dependencies [9468ea2]
+  - @buildanagent/agent-safety@0.1.0-alpha.63
+  - @buildanagent/sdk@0.1.0-alpha.63
+  - @buildanagent/protocol@0.1.0-alpha.63
+  - @buildanagent/gateway@0.1.0-alpha.63
+
+## 0.1.0-alpha.62
+
+### Minor Changes
+
+- 6a46cce: Breaking Changes: `RunResult` has a tenth stop reason, `awaiting_handoff`, and a tool result's `pause` a second kind, `handoff`. Code that switches over every stop reason, or reads `pause.question` without checking `pause.kind`, needs a new case. `DEFAULTS_HASH` changes, because the texts for a handoff are new.
+  
+  A tool can now stop a run so that a person takes over the browser, for example to sign in. It returns `pause: { kind: "handoff", handoff: { site, obstacle, partition } }`, and the run ends `awaiting_handoff` with a signed request. The person reports `finished` or `cancelled`.
+  
+  A person's word alone never counts as proof. Pass the new `checkHandoff` option to `continueRun()`: it gets the request and the call's input, and answers `"confirmed"`, `"not_done"` or `"unknown"`. Without it the model reads that the result is unknown. The tool never runs again to find out.
+  
+  A handoff reaches the person whatever the tool reported with it. If the tool reported a write outcome first, such as a placed order, the request signs its kind in the new `outcome` field, and the model reads that before anything else. In agent-safety, `signPending()` takes `outcome` for a handoff. A handoff signed by an earlier alpha no longer verifies.
+  
+  An answer that doesn't fit leaves the handoff waiting, and a request that changed ends the run with `request_unverified`. A harness session can't wait for a handoff yet, so its tool gets an error result. The SDK's new capability is `interactive_handoff_v1`. A harness server and a session header leave it out until a session can wait for a handoff.
+  
+  A question or a handoff that can't be signed now keeps the outcome that its tool reported. For such a question the model no longer reads that the call was not run, because the tool did run. A `pause` of an unknown kind throws `invalid_tool_result`, or `invalid_hook_result` when a hook returned it.
+
+### Patch Changes
+
+- Updated dependencies [6a46cce]
+- Updated dependencies [6a46cce]
+  - @buildanagent/sdk@0.1.0-alpha.62
+  - @buildanagent/agent-safety@0.1.0-alpha.62
+  - @buildanagent/protocol@0.1.0-alpha.62
+  - @buildanagent/gateway@0.1.0-alpha.62
+
+## 0.1.0-alpha.61
+
+### Minor Changes
+
+- ec26ce6: New: a `tool_result` entry in the session log has an optional `outcome`, so a program can read what a call did without parsing text. It holds the kind of the write outcome the tool returned: `applied`, `not_applied`, `compensated`, `partial` or `unknown`. A write gets `unknown` when it threw, when a crash cut it off, or when the client that runs the tool closed, answered with an error, or sent something that is not a tool result. The rerun of a sandbox escalation follows the same rule. The harness fills the field in and never reads it from text. A client that runs a tool can't report an outcome yet.
+  
+  When a tool returns an outcome and also asks the person a question, the question's `approval_requested` entry has the same optional `outcome`. The call's `tool_result` gets it once the question is answered, unless the call has to run again. Then the last run's outcome counts, with one exception: `not_applied` or `compensated` after an earlier `applied` gives `unknown`.
+  
+  Read `applied` as done, `not_applied` and `compensated` as not done, and `partial` and `unknown` as unknown. An entry without the field can't tell you: its tool returned no outcome, its call never ran, a read-only call failed, or an older version wrote it.
+  
+  The session log keeps `formatVersion` 1. Older versions of the packages load such a log and ignore the field. The JSON Schemas refuse fields they don't list, so validate a new log, or an `entry_appended` message, with the schema of this release.
+
+### Patch Changes
+
+- ec26ce6: Fixed: a client's answer to `tool/call` whose content holds something other than text and images ended the turn with an error. The model now gets an error result and the turn goes on, as for any other answer that is not a tool result.
+- Updated dependencies [ec26ce6]
+  - @buildanagent/protocol@0.1.0-alpha.61
+  - @buildanagent/agent-safety@0.1.0-alpha.61
+  - @buildanagent/gateway@0.1.0-alpha.61
+  - @buildanagent/sdk@0.1.0-alpha.61
+
+## 0.1.0-alpha.60
+
+### Minor Changes
+
+- dea9bce: New: `createCheckRunner()` in `@buildanagent/harness/permissions/node` runs a check, a small program of yours that judges one call, in a Node process of its own. The check has no network, no database modules, no other programs and no files outside its folder. It answers `YES`, `NO` or `CANNOT_ASSESS` with a reason, and the runner says when the check is broken or its folder has changed.
+  
+  The wall stops accidents and not hostile code, so run only checks you trust. It needs Node 22.19 or later, and `createCheckRunner()` throws where the wall doesn't hold. An answer counts only when nothing in the check is still running. A check that never ends is stopped at its time limit, or soon after your app ends. It also works in the main process of an Electron app that keeps the `RunAsNode` fuse on. The pipeline doesn't use checks yet.
+
+### Patch Changes
+
+- @buildanagent/agent-safety@0.1.0-alpha.60
+  - @buildanagent/gateway@0.1.0-alpha.60
+  - @buildanagent/protocol@0.1.0-alpha.60
+  - @buildanagent/sdk@0.1.0-alpha.60
+
+## 0.1.0-alpha.59
+
+### Minor Changes
+
+- 72bb4ec: Breaking Changes: `SignedPendingRequest.kind` gains `"handoff"`, and `Resolution` gains `{ requestId, report, by? }` with `report` either `"finished"` or `"cancelled"`. Code that switches over either type needs a new case.
+  
+  New: `signPending()` signs a third kind of request, the handoff, for a step in the browser that only a person can do, such as a login at a bank. Its `handoff` field, of type `HandoffDetails`, holds the `https` site, a short name for what is in the way, the browser profile and an optional `https` address to open in the person's own browser. The signature covers all four. `signPending()` stores both addresses in their coded form, so a lookalike host name shows. It refuses a `question`, a `reason` or a `card` on a handoff.
+  
+  `verifyResolution()` accepts only `finished` or `cancelled` for a handoff. Requests signed before still verify.
+  
+  Nothing pauses with a handoff yet. Until the SDK can resume one, `continueRun()` throws `invalid_run_options` for a context that holds one, and `signedToolApproval()` denies the call.
+  
+  Update all your buildanagent packages together. An older version opens a session with a handoff, shows an ordinary approval in its place, and allowing it could start the call again. The session log keeps `formatVersion` 1.
+
+### Patch Changes
+
+- Updated dependencies [72bb4ec]
+  - @buildanagent/agent-safety@0.1.0-alpha.59
+  - @buildanagent/sdk@0.1.0-alpha.59
+  - @buildanagent/protocol@0.1.0-alpha.59
+  - @buildanagent/gateway@0.1.0-alpha.59
+
+## 0.1.0-alpha.58
+
+### Minor Changes
+
+- f832767: Breaking Changes: `SafetyErrorCode` gains `card_source_mismatch`, so an exhaustive `switch` needs a new case.
+  
+  New: an approval card can hold `warnings`, a list of up to 10 warnings from the seller, such as "Final Sale", of 200 characters each. The card's hash covers them, so an approval no longer fits once a warning was added, dropped, reworded or moved. A card without warnings keeps its hash, so stored requests still verify.
+  
+  New: `assertCardMatchesSource(card, { amount, currency, warnings })` in `@buildanagent/agent-safety` throws `card_source_mismatch` when the card lacks a warning of its source or shows another price. Call it in your `approvalCard` function, where an error denies the call and nobody is asked. All three values are required, so it can't check a call without a price.
+  
+  New: the CLI prints each warning directly above "Allow?".
+  
+  Update all your buildanagent packages together. An older client asks for the approval without showing the warnings, and the person can still approve. An older harness or SDK runs nothing when you approve a request whose card has warnings, because it knows only its own list of fields. The session log keeps `formatVersion` 1.
+  
+  The words and punctuation of a warning must match. Capitals, extra spaces and how an accented letter is stored make no difference. Capitals follow no language's own rules, so the Turkish `ı` counts as `i`, and `İ` does not.
+  
+  Changed: the CLI also prints blank characters such as U+2800 and U+3164, and the rest of the invisible characters that an approval card refuses, as escapes.
+
+### Patch Changes
+
+- Updated dependencies [f832767]
+  - @buildanagent/agent-safety@0.1.0-alpha.58
+  - @buildanagent/sdk@0.1.0-alpha.58
+  - @buildanagent/protocol@0.1.0-alpha.58
+  - @buildanagent/gateway@0.1.0-alpha.58
+
+## 0.1.0-alpha.57
+
+### Minor Changes
+
+- 750295e: Add Ed25519 keys for signed leases, so a program can check a lease without being able to sign one.
+  
+  `ed25519Signer()` signs with one private key and checks with several public ones. `ed25519Verifier()` holds public keys alone and has no `sign()`. Pass either as the `signer` of `verifyLease()` or of the harness's `leases` setting, whose type is now the new `SignatureVerifier`. The SDK exports that type too. Private keys are in PKCS#8 form and public keys are 32 raw bytes. Both functions read every key at once and reject with `invalid_key_ring` for a weak key or for a public key that is not a point on the curve. `ed25519Signer()` also rejects a private key that belongs to another public key.
+  
+  Approvals keep their secret keys. `ApprovalSigner` gains an optional `algorithm`, and approvals refuse a signer marked `"Ed25519"`:
+  
+  - `run()` and `continueRun()` throw `invalid_run_options`, and `createHarness()` throws `invalid_permission_config`. A turn or an approval on a copied harness throws it too.
+  - `signedToolApproval()` and `signPending()` throw `invalid_pending`, and `runPlan()` and `signPlan()` throw `invalid_plan`.
+  - `verifyResolution()` returns `signature_invalid`, and `verifyPlanBeforeStep()` returns `tampered`.
+  
+  A signer without an `algorithm` works as before. If you move leases to Ed25519 keys, sign the older ones again: the pipeline ignores a lease that names a key id it doesn't hold. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names, on the hosts it names.
+
+### Patch Changes
+
+- Updated dependencies [750295e]
+  - @buildanagent/agent-safety@0.1.0-alpha.57
+  - @buildanagent/sdk@0.1.0-alpha.57
+  - @buildanagent/protocol@0.1.0-alpha.57
+  - @buildanagent/gateway@0.1.0-alpha.57
+
+## 0.1.0-alpha.56
+
+### Minor Changes
+
+- 9405def: Breaking Changes: the `confirm` of a gate's `allow` returns the new type `ConfirmDecision`, which is a `ConfirmAsk` or `{ decision: "deny", reason }`. Code that reads `policyVersion` from what a `confirm` returned, or types that value as `ConfirmAsk`, stops compiling. To migrate, check `decision` before you read `policyVersion`, and pass a deny on as you got it. A `confirm` that returns only asks needs no change.
+  
+  Fixed: a signed lease is now checked again right before each call it covers. The harness decides every call of a step before the first one runs, so an earlier call could raise a price past a lease's cap and the covered call still ran. A lease that expired or was revoked in the meantime let the call run too.
+  
+  The gate of `createPermissionPipeline()` decides the call a second time with the whole pipeline. If the lease no longer covers the call, the remaining rules and the mode decide. The lease then gets its count back, and a call never takes a second count. The log holds a `permission_decision` entry for each decision.
+  
+  Changed, where leases are on: a step with a call that a lease covers runs its calls one at a time. `unitPrice` and `checkVerdicts` run twice for such a call, and so do your permission hooks and `webAccess` functions. Your `hostCallback` is called when nothing else settles the second decision, even though the lease settled the first.
+  
+  New: a deny from `confirm` blocks the call. The model reads the reason, and no `hook_error` is sent.
+  
+  If your own gate wraps the pipeline's gate, return its `confirm` with the allow. Without it, the call isn't checked again.
+  
+  Fixed: a decision that can't be written to the session's log gives back what a lease counted for it, because the call doesn't run.
+  
+  Changed: in a gate that `composeInterceptors()` joined, every `confirm` runs even when an earlier one has asked, and a refusal beats an ask. Until now, the first ask ended the check, so a later `confirm` was never called. A `confirm` that throws after an earlier ask denies the call.
+
+### Patch Changes
+
+- Updated dependencies [9405def]
+  - @buildanagent/sdk@0.1.0-alpha.56
+  - @buildanagent/protocol@0.1.0-alpha.56
+  - @buildanagent/agent-safety@0.1.0-alpha.56
+  - @buildanagent/gateway@0.1.0-alpha.56
+
+## 0.1.0-alpha.55
+
+### Minor Changes
+
+- a8ebfe8: New: an opt-in denial lockout. An app that names its owners in `createApprovals(harness, { lockoutOwners })` locks a tool after three denials in a row by a person. An app without the list, or with an empty one, has no lockout: nothing ever locks and `resolve()` applies every answer. The CLI names you as the owner, so `chat`, `resume` and `rpc` have the lockout on.
+  
+  While a tool is locked, `Approvals.resolve()` applies no answer to its requests, a denial included. It never throws for a lock: its result's new `locked` list holds the request, the case and the code `APPROVAL_DENIAL_FLOOD` for each answer left out. The other answers are applied.
+  
+  A session whose turn waits on a locked tool takes no new turn. It is freed when an owner unlocks the tool with the new `Approvals.unlockDenialLockout()`, when you raise `maxConsecutiveDenials`, or when you turn the lockout off. To turn it off, remove `lockoutOwners`, and `maxConsecutiveDenials` if you set it.
+  
+  `createApprovals()` throws `invalid_permission_config` for a `lockoutOwners` that isn't an array, for an empty id in it, or for a limit set without owners. `denialCaseId` narrows what is counted. The count comes from the session log, so it holds after a restart, and an app that sets the list later starts with the denials already there.
+  
+  Breaking Changes: several public types grew, so an exhaustive `switch` needs a new case and a hand-written `Approvals` needs a new method and a `locked` list:
+  
+  - `SessionEntry` and `SESSION_ENTRY_TYPES` gain `denial_lockout_unlocked`, `{ caseId, by }`, and `approval_requested` gains an optional `card`. `formatVersion` stays 1, and an earlier `parseEntry()` refuses a log that holds the new entry.
+  - `RejectionCause` gains `card_mismatch`, so the SDK's `ResolutionRejectionCause` and the `ai` adapter's `ApprovalRejectionCause` do too.
+  - `SafetyErrorCode` gains `invalid_card`, `unsafe_card_text` and `unsafe_card_padding`, and `HarnessErrorCode` gains `unlock_refused` and `approver_name_reserved`.
+  - `ClientCommand`, `CLIENT_METHODS` and `ClientResultMap` gain `approval/unlock`, `HarnessEvent` gains `denial_lockout`, and `ErrorCodes` gains `UnlockRefused` (-32005).
+  - `Approvals` gains `unlockDenialLockout()`, and `resolve()` returns the new `ResolveResult`.
+  
+  Changed: an answer signed `by: "policy"`, the harness's own name, is now refused.
+  
+  New: `buildCanonicalApprovalCard()` builds an approval card from a closed set of checked fields, with no place for text the model wrote. Each card needs `action` and `merchantOrTarget`, and `amount` and `currency` come together. `assertSafeCardText()` refuses bidi controls, control characters, invisible characters and extra spaces, and accepts every emoji on Unicode 17's lists. Pass the card to `signPending()` and `verifyResolution()` as `card`. A card that changed since the approval is refused with `card_mismatch`, and so is a card for a request signed without one. The amounts 49.9 and 49.90 give the same card hash. A field takes at most 200 characters, and an address 2,048.
+  
+  New: `approvalCard` on `run()`, `continueRun()` and `createHarness()` builds a card for each call that needs approval. The request signs the card's hash, and the card is built and compared again right before the approved call runs, one approved call at a time.
+  
+  In the harness, a sticky allowance covers a later call only while its card is the same, checked again right before the call runs.
+  
+  If the `approvalCard` function throws or returns a bad card, the call is denied and nobody is asked. It may return `undefined` for a call that needs no card, so return a card for every tool that spends or sends. Without `approvalCard`, a request signs the same bytes as before, so stored pauses still verify. A validator built from the earlier JSON Schemas refuses `cardHash` and `card`, so rebuild it from the published schemas.
+  
+  Changed: a sticky allowance, with or without a card, now covers a later call only once the log shows that its own call ran.
+  
+  New: an `allow` from `beforeToolCall` may carry `confirm`, a function the run calls right before that one call. It returns nothing to let the call run, or a `ConfirmAsk` to ask a person instead, and no gate is asked again. A `confirm` that throws denies the call. A step with a `confirm` runs its calls one at a time.
+  
+  Changed defaults: when `blockingApprovals()` blocks a call because its card changed, the model reads that it can call again to ask for a new approval. A call whose card can't be built has its own text too. `DEFAULTS_HASH` changes with them.
+  
+  New: over the protocol, where the app names owners, a `denial_lockout` event tells every watching client that an answer was not applied because its tool is locked, and `approval/unlock` unlocks it. The owner is the user the host bound the connection to, never a value the client sends. `approval/request` and `initialize` carry each request's card as an optional `card`, and `approval/list` as `pendingCards`.
+  
+  New: `buildanagent rpc --allow-unlock` accepts `approval/unlock`, and the log records the unlock under `local`. Any program that holds the streams can then unlock a tool in the sessions it created or opened. The flag is off by default and grants nothing else. What the client sends behind an unlock is handled after it, and the limit of 128 unanswered commands covers the commands that wait.
+  
+  New: one answer to an `approval/request` may cover several waiting requests for the same tool, input and card, and counts as one. `ResolveOptions.group` takes `"named"` for the same purpose.
+  
+  New: when you answer about a tool you have denied three times in a row, `buildanagent chat` and `resume` offer to unlock it. One answer to several identical calls now counts once, and a tool whose `approvalReuse` forbids grouping is asked about call by call.
+
+### Patch Changes
+
+- Updated dependencies [a8ebfe8]
+  - @buildanagent/agent-safety@0.1.0-alpha.55
+  - @buildanagent/sdk@0.1.0-alpha.55
+  - @buildanagent/protocol@0.1.0-alpha.55
+  - @buildanagent/gateway@0.1.0-alpha.55
+
+## 0.1.0-alpha.54
+
+### Minor Changes
+
+- a532a54: Add web rules and signed capability leases. Leases are off by default, so a pipeline you already have decides as before.
+  
+  In `@buildanagent/harness/permissions`, a `Rule` can now match `hosts`, `urlPatterns`, `methods` and a browser `partition`.
+  
+  - The pipeline reads them only from the new `webAccess` functions, one for each tool. When the function doesn't give a value that a rule names, an allow rule never matches, and a deny or ask rule counts that condition as met.
+  - A deny or ask pattern covers `http` and `https` alike, and odd spellings of an address don't escape it: it ignores letter case, a slash at the end, and a `;x`, dots, spaces or control characters after a segment name. When it has a query, it applies when the address has every part it names, in any order. `name` and `name=` are the same part, and a `;` may stand for `&`.
+  - With nothing after the host, a deny or ask pattern covers the whole site, and an allow pattern only the home page. An allow pattern never covers a path that servers read in different ways.
+  - When the addresses of one call hold more than 65,536 characters together, or take too much work to compare, every deny and ask rule for any of their hosts applies. No lease and no allow rule with a web condition then approves the call.
+  - An empty list of hosts, patterns or methods throws `PermissionConfigError`.
+  
+  `signLease()` and `verifyLease()` in `@buildanagent/agent-safety` sign and check a lease: an owner's permission for an agent to make some calls without asking, on named hosts, within limits and until a set time.
+  
+  - Each limit must be set or be `"unlimited"`, and a host or method that no call can have is refused. The price cap is for one unit and the daily limit counts calls, so a lease caps neither quantity nor total spend.
+  - The pipeline uses the leases in its new `leases` setting only when `leasesEnabled` is `true`. A lease allows a covered call before ask rules, the mode, allow rules and `hostCallback` are looked at. Hooks, deny rules and `read_only` mode still win.
+  - When several active leases cover a call, all of them must approve it, and each counts the call once.
+  - A lease that can't be used, such as an expired one or one whose store fails, approves nothing, so the remaining rules and the mode decide.
+  - The optional `onError` in `leases` hears when the lease store, `unitPrice` or `checkVerdicts` fails, once for each decision.
+  - A lease changed after it was signed, even by taking out a limit or the signature, refuses every tool it names on the hosts it names. The signer's `hasKey()` must confirm the key, and at least one tool and one host must still be readable.
+  
+  `fileLeaseStore()` in the new `@buildanagent/harness/permissions/node` keeps daily counts and revocations in a folder that several processes can share, and deletes a lease's counts once it has expired. A `PolicyInput` can now carry a `sessionScope`, which the harness's own turns set, so a lease recognises a call it has counted. `memoryLeaseStore()` is for tests, and `runLeaseStoreConformance()` in `@buildanagent/harness/testing` checks a store of your own.
+  
+  `@buildanagent/agent-safety` also exports `parseHostPattern()`, `canonicalHost()` and `parseHttpMethod()`, which read the hosts and methods in rules and leases. `ApprovalSigner`, which the SDK also exports, gains an optional `hasKey()`, and `SafetyErrorCode` gains `invalid_lease`.
+
+### Patch Changes
+
+- Updated dependencies [a532a54]
+  - @buildanagent/agent-safety@0.1.0-alpha.54
+  - @buildanagent/sdk@0.1.0-alpha.54
+  - @buildanagent/protocol@0.1.0-alpha.54
+  - @buildanagent/gateway@0.1.0-alpha.54
+
 ## 0.1.0-alpha.53
 
 ### Patch Changes

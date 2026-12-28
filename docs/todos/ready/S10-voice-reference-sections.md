@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [SDK references §5](../../plans/sdk-references.md#5-todos) |
 | Round / milestone | Round S (SDK references), M2e (added 2026-11-19) |
-| Depends on | [U20](../done/U20-research-voice-and-realtime.md) |
+| Depends on | U20 |
 | Size | M |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [Agent skills §4](../../plans/agent-skills.md#4-todos) |
 | Round / milestone | M2d (added 2026-11-18) |
-| Depends on | [C6](C6-comparison-strands.md) |
+| Depends on | C6 |
 | Size | S |
 
 ## Goal

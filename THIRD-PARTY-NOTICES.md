@@ -22,6 +22,52 @@ The rows below come from each mirror's `_manifest.json` (repository, tag, commit
 
 [`packages/harness/src/context/summary-template.ts`](packages/harness/src/context/summary-template.ts) holds the system prompt and the section template that [earendil-works/pi](https://github.com/earendil-works/pi) `v1.5.2` sends in its compaction call, copied from the text a recorded run of that release sent ([`verify/pi/results/transcripts/06-compaction.json`](verify/pi/results/transcripts/06-compaction.json)). Pi's licence is MIT, copyright 2025 Mario Zechner. The file's header comment keeps that notice, and Pi's unchanged [LICENSE](docs/reference/pi/source/LICENSE) is mirrored under `docs/reference/pi/`. The file adds the conversation wrapper, the focus line and our own message rendering.
 
+## Approval cards carry Unicode character data, under the Unicode License V3
+
+Two files of the safety package hold data from the Unicode Character Database, and the SDK carries a copy of both. [`emoji-sequences.ts`](packages/agent-safety/src/emoji-sequences.ts) lists the emoji sequences of Unicode 17.0.0 that hold an invisible character; [`generate-emoji-sequences.mjs`](packages/agent-safety/scripts/generate-emoji-sequences.mjs) writes it from the two source files it pins by SHA-256. [`card-joiners.ts`](packages/agent-safety/src/card-joiners.ts) holds joining types and viramas from Unicode 13. The licence asks for this notice:
+
+```text
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
+
 ## The anatomy skill is vendored at one upstream commit, under its MIT licence
 
 [`.agents/skills/anatomy/`](.agents/skills/anatomy/) is a copy of [wheresryan22/anatomy](https://github.com/wheresryan22/anatomy) at commit `1482e8469b0a9e0d8cc18ea2740a01423d29ae80` (2026-10-18), fetched as that commit's tarball on 2026-11-19. The owner approved vendoring it on 2026-11-19. Its licence is MIT, copyright 2026 Ryan, and its unchanged [LICENSE](.agents/skills/anatomy/LICENSE) sits beside the files; the repository has no NOTICE file at that commit, so none is copied. Every copied file is byte-identical to the tarball's, `SKILL.md` and the kit, audit and line check included. Four kinds of upstream file are left out:
@@ -74,6 +120,8 @@ Only Bitter's licence names a Reserved Font Name, and the next paragraphs say wh
 Instrument Serif and Literata keep their names. Neither licence reserves a font name, and neither folder in google/fonts carries a `TRADEMARKS.md`. Literata's name table includes the notice "Literata is a trademark of Google Inc.", which the subsets keep unchanged. The owner chose to keep the Literata name on 2026-11-19.
 
 The four families of the reading settings, Atkinson Hyperlegible, Space Grotesk, Inter and Bitter, keep their names too. None of their folders in google/fonts carries a `TRADEMARKS.md`. Bitter's licence reserves the name "Bitter Pro", which the OFL bars a modified version from using. The book serves the family as Bitter, so it does not use the reserved name. "BitterPro" survives in the subsets only in the copyright notice's URL, `https://github.com/solmatas/BitterPro`, which the OFL requires them to keep. A test checks that no other name record names Bitter Pro. As Literata's do, two name tables carry a trademark notice, which the subsets keep unchanged: "Inter UI and Inter is a trademark of rsms." and "Bitter is a trademark of Sol Matas (www.solmatas.com)." Neither family's licence reserves that name, so the book keeps the names Inter and Bitter as it kept Literata's; as of 2026-11-23 the owner has not ruled on these two.
+
+The website at `apps/site/` serves all seven of the book's families, so that its reading settings offer the manual's four typeface pairings. [`apps/site/public/fonts/`](apps/site/public/fonts/) holds a byte-for-byte copy of each family's folder, with its licence files (and `TRADEMARKS.md` for Manual Code). The font test in `apps/site/test/landing.test.ts` checks every file against the book's. Everything above about each family applies to the copies unchanged.
 
 The docs site serves two of the book's families. [`apps/docs/public/fonts/`](apps/docs/public/fonts/) holds a byte-for-byte copy of the book's Instrument Serif and Manual Code folders, licence files and `TRADEMARKS.md` included, which `pnpm --filter @buildanagent/docs tokens` writes and a docs test checks. The docs set their body text in IBM Plex Sans, not in Inter or Literata, so they carry neither of those. Everything above about Instrument Serif and Manual Code applies to that copy unchanged. The docs' third family has its own section below.
 

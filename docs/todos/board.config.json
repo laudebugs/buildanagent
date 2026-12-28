@@ -1,0 +1,29 @@
+{
+  "projectName": "buildanagent",
+  "idPattern": "[A-Z]\\d{1,3}[a-z]?\\d?",
+  "mainBranch": "main",
+  "claimBranchPrefix": "todo/",
+  "ownerLabel": "the owner",
+  "tracks": [
+    { "prefix": "Z", "label": "Security & Browser Boundary" },
+    { "prefix": "B", "label": "SDK & Gateway" },
+    { "prefix": "N", "label": "Agent Harness" },
+    { "prefix": "E", "label": "SDK Gaps & Safety" },
+    { "prefix": "W", "label": "Coding Agent" },
+    { "prefix": "F", "label": "Agent Platform" },
+    { "prefix": "L", "label": "Publish & Docs" },
+    { "prefix": "T", "label": "Manual & Textbook" },
+    { "prefix": "J", "label": "Book Reader Notes" },
+    { "prefix": "Q", "label": "Code Quality" },
+    { "prefix": "X", "label": "CI & Release" },
+    { "prefix": "U", "label": "Research" },
+    { "prefix": "A", "label": "Triage Agent (Deferred)" },
+    { "prefix": "S", "label": "SDK References" },
+    { "prefix": "C", "label": "SDK Comparison" },
+    { "prefix": "K", "label": "Agent Skills" },
+    { "prefix": "H", "label": "Hacker News Research" },
+    { "prefix": "R", "label": "Re-verification" },
+    { "prefix": "G", "label": "Build Guides" },
+    { "prefix": "P", "label": "Implementation Plans" }
+  ]
+}

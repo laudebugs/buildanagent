@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U17](../../plans/build-guides.md#u17-source-update-for-the-main-report-added-2026-11-19) |
 | Round / milestone | Research (added 2026-11-19) |
-| Depends on | [R1](R1-reverify-secondary.md) |
+| Depends on | R1 |
 | Size | S |
 
 ## Goal

@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, added 2026-11-23) |
-| Depends on | [L12d](../done/L12d-docs-figure-pipeline.md), [L12f](../done/L12f-docs-api-reference-four-packages.md) |
+| Depends on | L12d, L12f |
 | Size | M (split the transcripts from the pages if the pull request grows past one review) |
 
 ## Goal

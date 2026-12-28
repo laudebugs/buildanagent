@@ -9,6 +9,7 @@
 import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
+import type { RegisteredTool } from "../tools/types.js";
 import { crashedResumes } from "./rebuild.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -19,14 +20,16 @@ export type WriteEntry = (origin: "harness" | "model" | "tool", body: Body) => P
 
 const READ_ONLY_TEXT = "The tool call was interrupted before a result was recorded.";
 
+const WRITE_REASON = "WRITE_INTERRUPTED";
+
 /** The result of a call that may have taken effect: `unknown`, to be checked before any retry. */
-function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isError" | "details"> {
+function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isError" | "outcome" | "details"> {
   const rendered = renderOutcome(
     writeOutcome({
       kind: "unknown",
       operation: tool,
       retry: "reconcile_first",
-      reason: "WRITE_INTERRUPTED",
+      reason: WRITE_REASON,
       currentState: "The call stopped before it recorded a result, so it may have taken effect.",
       next: "Check whether it took effect before you do anything else, and tell the user if you cannot.",
     }),
@@ -37,8 +40,17 @@ function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isEr
       { type: "text", text: JSON.stringify({ outcome: rendered.payload }) },
     ],
     isError: rendered.isError,
+    outcome: "unknown",
     details: { outcome: rendered.payload },
   };
+}
+
+/**
+ * Whether a call that started may have changed something: the tool is a write, or the registry no longer has it, so it
+ * may have been one.
+ */
+export function mayHaveWritten(tool: RegisteredTool | undefined): boolean {
+  return tool === undefined || tool.definition.effect?.kind === "write";
 }
 
 /**
@@ -48,14 +60,61 @@ function interruptedWrite(tool: string): Pick<ToolResultEntry, "content" | "isEr
 export function interruptedResult<H>(
   harness: Harness<H>,
   name: string,
-): Pick<ToolResultEntry, "content" | "isError" | "details" | "trust"> {
+): Pick<ToolResultEntry, "content" | "isError" | "outcome" | "details" | "trust"> {
   const tool = harness.registry.get(name);
-  // A tool the registry no longer has may have been a write, so its call is as uncertain as a write's.
-  const mayHaveWritten = tool === undefined || tool.definition.effect?.kind === "write";
   return {
-    ...(mayHaveWritten ? interruptedWrite(name) : { content: [{ type: "text", text: READ_ONLY_TEXT }], isError: true }),
+    ...(mayHaveWritten(tool)
+      ? interruptedWrite(name)
+      : { content: [{ type: "text", text: READ_ONLY_TEXT }], isError: true }),
     trust: tool?.outputTrust ?? "untrusted",
   };
+}
+
+/** Whether a result is one that `interruptedResult()` gave, so the log can't say whether its call ran. */
+export function isInterruptedResult({ content, details }: Pick<ToolResultEntry, "content" | "details">): boolean {
+  const [first] = content;
+  if (first?.type === "text" && first.text === READ_ONLY_TEXT) return true;
+  const { outcome } = (details ?? {}) as { outcome?: { reason?: unknown } | null };
+  return outcome?.reason === WRITE_REASON;
+}
+
+type OutcomeKind = NonNullable<ToolResultEntry["outcome"]>;
+
+/** What the runs of one call did. A call runs again when its question can't be checked and a person allows it anew. */
+export interface CallRuns {
+  /** The outcome of the latest run, or `undefined` when it gave none. */
+  readonly latest: OutcomeKind | undefined;
+  /** Whether a run before the current turn reported `applied`. */
+  readonly appliedEarlier: boolean;
+}
+
+/**
+ * The outcome of a call for its `tool_result`: that of its latest run. When an earlier run applied, a later one that
+ * did nothing or undid its own work, such as a duplicate the shop refused, doesn't show what became of the first, so
+ * the outcome is `unknown`.
+ */
+export function outcomeOfRuns({ latest, appliedEarlier }: CallRuns): OutcomeKind | undefined {
+  const saysNotDone = latest === "not_applied" || latest === "compensated";
+  return appliedEarlier && saysNotDone ? "unknown" : latest;
+}
+
+/**
+ * What the runs of each call that asked the person a question did, by call id, for the calls with no result yet. A call
+ * whose person let it run again before a crash has no latest outcome, because that run may have done something else.
+ */
+export function askedCallRuns(path: readonly SessionEntry[]): Map<string, CallRuns> {
+  const crashed = crashedResumes(path);
+  const runs = new Map<string, CallRuns>();
+  for (const entry of path) {
+    if (entry.type === "tool_result") runs.delete(entry.callId);
+    if (entry.type !== "approval_requested") continue;
+    const { request, outcome } = entry;
+    runs.set(request.callId, {
+      latest: crashed.has(request.id) ? undefined : outcome,
+      appliedEarlier: outcome === "applied" || runs.get(request.callId)?.appliedEarlier === true,
+    });
+  }
+  return runs;
 }
 
 /** Ends each assistant message that has blocks and no end, so its calls are part of the context. */
@@ -132,13 +191,17 @@ export async function settleOpenCalls<H>(
 ): Promise<boolean> {
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
+  const asked = askedCallRuns(path);
   const dangling = await endDanglingMessages(path, harness, write);
   for (const call of calls) {
+    const runs = asked.get(call.callId);
+    const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,
       tool: call.name,
       ...interruptedResult(harness, call.name),
+      ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }
   const closed = closeTurns ? await closeTurn(path, write, dangling) : false;

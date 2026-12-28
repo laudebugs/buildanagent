@@ -31,11 +31,18 @@ A host that runs calls for more than one caller can bind a request to the caller
 
 - `malformed`: the stored request is not a well-formed pending request.
 - `unknown_request`: the answer names another request.
-- `signature_invalid`: the signature is wrong, or its key id is not in the signer's ring.
+- `signature_invalid`: the signature is wrong, its key id is not in the signer's ring, or the signer uses Ed25519.
 - `app_mismatch`: the request is bound to the caller's data, and the host passed none or other data.
 - `call_mismatch`: the call id or tool differs from the call about to run.
 - `input_changed`: the call's input differs from the input that was signed.
+- `card_mismatch`: the request is bound to an approval card and the host passed none or one that differs, or the host passed a card for a request signed without one.
 - `resolution_mismatch`: the answer does not fit the request's kind.
+
+A request can also ask a person to take over the browser, for example to log in at a bank. Its kind is `handoff`, its signature covers the site and what is in the way, and the only answers that fit are finished and cancelled. A tool in an SDK run pauses with one, and your app's `checkHandoff` function then says what really happened. A harness session can't wait for one yet, so its tool gets an error. An older version of the packages shows a handoff as an ordinary approval, so update every package together.
+
+A host can also bind the request to the card the person saw. `buildCanonicalApprovalCard()` builds it from a closed set of fields, with no room for text the model wrote, and refuses hidden characters and extra spaces. Pass it as `card` to `signPending()`, and pass the card you build again right before the call to `verifyResolution()`.
+
+A card can also show up to 10 warnings from the seller, such as "Final Sale". Before you show the card, call `assertCardMatchesSource()` with the card and the shop's own amount, currency and warnings. It throws when the card lacks a warning or shows another price, and you then show that card to nobody. A client from an older version doesn't show the warnings, so update every buildanagent package together.
 
 A passing check says the stored request is authentic and that the call matches it. It does not say that the person gave the answer, that the pending request is unused, or that today's policy still allows the call. Check the policy separately, right before the call runs.
 
@@ -48,6 +55,8 @@ A passing check says the stored request is authentic and that the call matches i
 The ring decides which process can check a signature. `ephemeralSigner()` makes a random key that lives only in the current process, so no other process can verify what it signs. On Cloudflare, AWS Lambda or Vercel, the process that paused may be gone before the person answers, and an ephemeral pending request then fails closed.
 
 On those hosts, keep a key ring in the platform's secret store and read it with `parseKeyRing()`, which takes JSON text such as `{"current":"2026-11","keys":{"2026-11":"<key>"}}` with each key as unpadded base64url. Pass the result to `hmacSigner()`. To rotate, add a new key and make it current, and remove the old one once no unanswered pending request names it.
+
+Approvals need a secret key. `ed25519Signer()`, whose public keys can be shared, is for [leases](/harness/permissions/#a-lease-allows-some-calls-in-advance). Approvals refuse it, because anyone with a public key could test guesses of the private data that a request signs.
 
 For tests, `testSigner()` from `@buildanagent/agent-safety/testing` signs with a fixed, published key, so anyone can forge its signatures. Never use it outside tests.
 

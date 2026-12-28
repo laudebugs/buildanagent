@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U3](../../plans/build-guides.md#u3-hashbrown-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U2](U2-vercel-ui-sdk.md) |
+| Depends on | U2 |
 | Size | S |
 
 ## Goal

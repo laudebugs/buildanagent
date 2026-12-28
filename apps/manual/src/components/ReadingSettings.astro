@@ -14,8 +14,16 @@ import { pairingOptions, sizeOptions } from "./reading-options.js";
 // The button and the panel render hidden. Without JavaScript, or in a browser without the popover API or the early
 // script's API, the button stays hidden and the page shows the default pairing and size. The panel's ids, values and
 // names come from book-tokens.json through reading-options.ts, so the script holds no list of its own.
+//
+// `publicDir` is the folder that serves the pairings' font files, where the panel measures their size. The book's own
+// pages leave it out; a site that serves copies of the files passes its own.
+interface Props {
+  readonly publicDir?: string;
+}
+
+const { publicDir = bookPublicDir() } = Astro.props;
 const book = tokens as unknown as BookTokens;
-const pairings = pairingOptions(book, bookPublicDir());
+const pairings = pairingOptions(book, publicDir);
 const sizes = sizeOptions(book);
 ---
 

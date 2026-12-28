@@ -451,7 +451,7 @@ describe("HD1: per-block playback keeps everything per-delta keeps that playback
 });
 
 describe("initialize reports the SDK's capability list", () => {
-  test("a dispatcher over the triage harness answers initialize with CAPABILITIES, and the header records them", async () => {
+  test("a dispatcher over the triage harness answers initialize with what a session can do, and the header records it", async () => {
     const files = filesAt(fresh());
     const harness = triageHarness({
       model: recordedModel([]).model,
@@ -465,10 +465,13 @@ describe("initialize reports the SDK's capability list", () => {
       capabilities: [],
     });
     client.close();
-    assert.deepEqual(answer.capabilities, [...CAPABILITIES]);
+    // A session can't wait for a handoff yet, so neither place claims it.
+    const inSession = CAPABILITIES.filter((name) => name !== "interactive_handoff_v1");
+    assert.equal(inSession.length, CAPABILITIES.length - 1);
+    assert.deepEqual(answer.capabilities, inSession);
     assert.ok(CAPABILITIES.every((name) => /^[a-z_]+_v\d+$/.test(name)));
     const [header] = (await recording("approved")).entries;
     assert.ok(header?.type === "session_header");
-    assert.deepEqual(header.capabilities, [...CAPABILITIES]);
+    assert.deepEqual(header.capabilities, inSession);
   });
 });

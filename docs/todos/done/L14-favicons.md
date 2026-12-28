@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) |
 | Round / milestone | Round L (publish and docs, added 2026-11-23) |
-| Depends on | [L13](../done/L13-landing-page.md) |
+| Depends on | L13 |
 | Size | S (one sitting) |
 
 ## Goal

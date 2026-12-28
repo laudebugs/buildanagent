@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan BK8](../../plans/build-book.md#bk8-code-from-verify-now-our-own-sdk-as-its-todos-land-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T21](T21-chapter-tools-at-scale.md), [N11](N11-tool-registry.md), [N21](N21-builtin-tools.md), [N22](N22-in-process-extensions.md), [N23](N23-skills-context-files.md), [N24](N24-mcp-stdio.md) |
+| Depends on | T21, N11, N21, N22, N23, N24 |
 | Size | M |
 
 ## Goal

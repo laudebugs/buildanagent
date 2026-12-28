@@ -16,14 +16,14 @@ All six buildanagent packages share one version, and the harness depends on that
 
 The AWS SDK clients are optional peers, so a host off AWS never installs them. Each AWS subpath needs only its own client, at the release its tests run against: `./aws/dynamodb` needs `@aws-sdk/client-dynamodb`, `./aws/scheduler` needs `@aws-sdk/client-scheduler` and `./aws/secrets-manager` needs `@aws-sdk/client-secrets-manager`, each 3.1169.0.
 
-## The session log holds twenty-one entry types
+## The session log holds twenty-two entry types
 
 `@buildanagent/harness/session` re-exports the entry union from `@buildanagent/protocol`, where the [stable fields and the JSON Schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md#a-session-file-is-a-list-of-entries-one-per-line) are documented. Every entry carries `id`, `parentId`, `seq`, `timestamp`, `type` and `origin`. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md) lists every field of every type and says which are stable, and a test checks it against the JSON Schema. The types, in the order of the union:
 
 - `session_header`: the first entry of a file, with the format, harness and SDK versions, the defaults hash, the capabilities, the ablation hash and, optionally, the parent session and the product.
 - `turn_start`: a run began, with the frozen system prompt.
 - `message_block` and `message_end`: one content block of a message, and the close of the message with its model and stop reason.
-- `tool_result`: what a tool returned, with whether its output is trusted.
+- `tool_result`: what a tool returned, with whether its output is trusted and, when known, what the call did.
 - `code_call`: a tool call that the host's own code made with `invokeTool()`, with no model step, and the earlier code call it undoes, if any.
 - `permission_decision`: the permission pipeline's verdict on one call.
 - `usage`: the tokens and cost of a model call, a summary or a judge call.
@@ -34,7 +34,8 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `completion_check`: the commands that checked a finished task, and whether they passed.
 - `skill_loaded` and `extension_loaded`: a skill or an extension entered the session.
 - `subagent_link`: a child session exists, and which call or step started it.
-- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request and the input it would run with), and the person's answer.
+- `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer. A request that holds a tool's question also says what the call had done by then, when the tool reported it.
+- `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `product_record`: a record the product owns, under a namespaced name.
 
@@ -105,7 +106,7 @@ const rerun = await machine.resolve(session, { requestId, decision: "allow", by:
 
 Every move follows `ESCALATION_TRANSITIONS`, a table of the states `sandboxed`, `denied`, `requested`, `approved`, `rerun` and `done` and the events between them. A result's `status` and the state `denied` are different things: `status` is how the call ended, and `states` is the path it took. `nextEscalationState()` throws `invalid_escalation` for an edge the table does not list. Only a verified allow leads from `requested` to `approved`, and `rerun` leads only to `done`. Each result's `states` lists the states its call passed through.
 
-A rerun runs at most once, even across a crash. It *starts* once the log holds the pipeline's fresh decision after a final allow, the last entry before the rerun runs. To *settle* an escalation is to write the result it lacks. The next `resolve()`, or `run()` that asks, settles each escalation a crash left open. A rerun that started may have run, so it is settled as such and never run again. An answer whose rerun never started is settled as never run. The result is a `tool_result` with the tool `sandbox.escalation`. The rerun's output, and any sentence that quotes a backend's denial, an error's message or an approver's reason, is marked `untrusted`; only the harness's own fixed sentences, such as a crash's settlement, are marked `trusted`. The model never reads the result, because the rebuilt context leaves out each result whose call id is an escalation's; a result the model's own call got stays, even for a call to a tool it named `sandbox.escalation`. The host gets the command's output from `resolve()`. The log keeps at most 4,096 characters of each of the rerun's output streams, and `resolve()` returns all of it.
+A rerun runs at most once, even across a crash. It *starts* once the log holds the pipeline's fresh decision after a final allow, the last entry before the rerun runs. To *settle* an escalation is to write the result it lacks. The next `resolve()`, or `run()` that asks, settles each escalation a crash left open. A rerun that started may have run, so it is settled as such and never run again. An answer whose rerun never started is settled as never run. The result is a `tool_result` with the tool `sandbox.escalation`. Its `outcome` is `unknown` when the rerun threw or a crash cut it off, if the command ran for a tool that declares a write or that the registry doesn't have. The rerun's output, and any sentence that quotes a backend's denial, an error's message or an approver's reason, is marked `untrusted`; only the harness's own fixed sentences, such as a crash's settlement, are marked `trusted`. The model never reads the result, because the rebuilt context leaves out each result whose call id is an escalation's; a result the model's own call got stays, even for a call to a tool it named `sandbox.escalation`. The host gets the command's output from `resolve()`. The log keeps at most 4,096 characters of each of the rerun's output streams, and `resolve()` returns all of it.
 
 `approvals.pending()` and `approvals.resolve()` don't see an escalation: `machine.pending(session)` lists the ones that wait. It asks the quorum policy about each with the answers written so far and leaves out one the policy says has expired. Listing writes nothing, so an expired escalation stays in the log until it is answered, and `resolve()` then writes the policy's denial and runs nothing. A `granular` policy takes `granular`, a list of rules of the form `{ kind?, tool?, escalate }`. The first rule that matches the denial's kind and the tool decides, and a denial no rule matches goes back with no request. `escalation()` throws `invalid_escalation` for rules given with another policy, for a `granular` policy with none, and for approvals that `createApprovals()` did not make. A policy that can ask also needs a harness with a signer and a permission pipeline: without the signer it throws `approval_unavailable`, and without the pipeline `invalid_escalation`.
 
@@ -582,7 +583,7 @@ Each tool's contract:
 
 ## One pipeline decides every tool call, and a call no rule settles is denied when nobody can answer
 
-`@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
+`@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, leases, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
 
 - **No match.** With no host callback, a call that no rule settles asks when `interactive` is `true` and is denied when it is `false`.
 - **Hooks.** A hook returns a deny, an ask or nothing, and its type has no allow. A hook that returns an allow, or anything else, denies the call. A hook's ask stands unless a deny rule matches later, and a hook that throws denies. A classifier belongs in a hook, which can only restrict, or in the host callback, whose allows carry `by: "classifier:<id>"` in the log.
@@ -591,9 +592,133 @@ Each tool's contract:
 - **Shell parsing fails closed.** A command with a substitution, or an `$'...'` word with an escape, is never allowed by a rule, because its parts can't all be read. An allow rule with a `commandPrefix` does not cover a redirection to or from a file, only a copy of one stream to another and a redirect to `/dev/null`. A command nested deeper than three levels, or carried in a field the parser doesn't know, counts as a match for every deny and ask rule that has a `commandPrefix` for the tool.
 - **What it does not read.** The parser does not decode escapes or follow aliases, functions, variables, here-documents or a script the command writes first, and a deny or ask rule does not read a redirection's target as a path. Run untrusted commands in a sandbox as well.
 - **Modes.** `default` adds nothing. `accept_edits` allows `editTools` (default `write`, `edit`, `multi_edit`, `apply_patch`). `read_only` allows `readOnlyTools` (default `read`, `grep`, `glob`) and denies every other tool, whatever allow rules, ask rules and hooks' asks say, because an approval must not widen a limit. `bypass` allows whatever no hook, deny rule or ask rule stopped. `shadow` allows the same calls and skips asks, because nothing runs. `pipeline.shadowWrapper(session)` gives `registry.definitions()` a wrapper that writes a `shadow_call` entry and returns a fixed result in place of each tool's `execute`, and a pipeline in `shadow` mode refuses every call until that wrapper has been taken.
-- **A shadowed callback is a startup error.** An allow rule with no `paths` and no `commandPrefix`, for a registered tool, throws `PermissionConfigError` while a host callback is set, because the callback could never decide a call to that tool. Deny rules, hooks and a host callback with no allow rules start cleanly. A tool registered later is checked when a call reaches the rule, and the call is refused and logged.
+- **A shadowed callback is a startup error.** An allow rule with no `paths`, no `commandPrefix` and no web condition, for a registered tool, throws `PermissionConfigError` while a host callback is set, because the callback could never decide a call to that tool. Deny rules, hooks and a host callback with no allow rules start cleanly. A tool registered later is checked when a call reaches the rule, and the call is refused and logged.
 - **Every decision is logged.** Each `decide()` appends one `permission_decision` entry, allows included, with the decision, the rule, who decided, the `policyVersion` and the hash of the input. The pipeline fails closed: an entry that can't be written rejects the decision and the gate denies the call, and an input with no canonical form is denied.
 - **Default ask rules.** `defaultAskRules` asks for a change to a test file and to a hook, CI configuration or a rules file, and for `git rm`. They match by path, so they ask for every change to such a file and can't tell a deleted test from an edited one; a hook can.
+
+## Web rules match a call's host, URL, method and partition
+
+A rule can also name where a call goes on the web, with `hosts`, `urlPatterns`, `methods` and `partition`. The pipeline never guesses these from a call's input. You give a `webAccess` function for each tool, and it returns the URLs, the method and the browser partition, `public` or `auth`, that the call really uses. The pipeline trusts that answer.
+
+`public` is a browser with no sign-in, and `auth` a signed-in one. The config's `webAccess` maps each tool's name or alias to its function:
+
+```ts
+import type { PermissionConfig } from "@buildanagent/harness/permissions";
+const webAccess: PermissionConfig["webAccess"] = {
+  browse: (call) => ({ urls: [(call.input as { url: string }).url], method: "GET", partition: "public" }),
+  read: () => "not_web",
+};
+```
+
+A rule's `hosts`, `urlPatterns`, `methods` and `partition` are its web conditions.
+
+- **A missing value never grants a permission.** When a tool has no function, or the function throws or leaves a value out, an allow rule that names the value doesn't match. A deny or ask rule that names it counts that condition as met, and its other conditions still apply.
+- **Mark the tools that never use the web.** A function that returns `"not_web"` takes its tool out of every web condition. Without that, a deny rule for every tool, such as `{ tool: "*", hosts: ["evil.test"] }`, also denies `read`.
+- **Hosts.** `www.shop.example` matches that host alone. `*.shop.example` matches `shop.example` and every host below it. Letter case, a trailing dot, user info and writing the name in Unicode or punycode make no difference, and `www.shop.example.evil.test` never matches.
+- **Ports and schemes.** An allow rule covers `http` and `https` on their default ports, so write another port out, as in `www.shop.example:8443`. A deny or ask rule covers its host on every port, even when written with one, and its `hosts` also cover every scheme.
+- **URL patterns.** A pattern is a full URL such as `https://www.shop.example/products/*`. The host is written as in `hosts`, so it may start with `*.`. After the host, a `*` matches any text, slashes included. An allow pattern for `/products/*` therefore also covers `/products/1/delete`.
+- **A pattern with no path.** In a deny or ask rule, `https://www.shop.example` covers the whole site. In an allow rule it covers only the home page. With a slash or a query after the host, it covers only the home page in every rule, so `https://www.shop.example/` stops nothing else.
+- **A pattern's scheme.** An allow pattern matches its own scheme alone. A deny or ask pattern for `http` or `https` covers both, so a page blocked over one is blocked over the other.
+- **Odd spellings lose a permission.** An allow pattern must match the query too. It never covers a path that servers read in different ways: one with an encoded slash, with a segment that starts with `..;`, or that still holds an encoded dot, slash or percent sign once decoded.
+- **Odd spellings don't escape a refusal.** A deny or ask pattern with no query matches an address with any query. With or without one, it matches however the path is encoded. Repeated slashes, dot segments, the letter case of the path and a `;x` after a segment name make no difference. Neither does a slash at the end, so `/admin/*` and `/admin/` also cover `/admin`. The rule about a final slash applies after a star too, so `/admin*/*` covers `/administrator`. The letter case of a query makes no difference either.
+- **Endings that servers drop.** Some servers ignore dots, spaces and control characters at the end of a segment. So a deny or ask pattern for `/admin/*` also covers `/admin./users`, `/admin%20/users` and `/admin%00/users`.
+- **The parts of a query.** A deny or ask pattern with a query applies when the address has every part the pattern names, in any order and among any others. So `/api?a=1&b=2` also covers `/api?b=2&c=3&a=1`. A part named twice must be there twice, and a part that is only `*` is any one part. So `/api?*` needs a query, while `/api*` covers both `/api` and `/api?a=1`.
+- **Other ways to write a part.** In a deny or ask pattern, `?delete` and `?delete=` are the same part, and `?delete=*` covers any value or none. In the same way, `?del*=` covers `?delete` and `?delete=` but not `?delete=1`, and `?del*=*` covers any value. A `;` in a query may also stand for `&`, so `?a=1` covers `?x=2;a=1`. An encoded `;` or `&` stays in its value.
+- **Every URL counts.** An allow rule needs all of a call's URLs to match, and a deny or ask rule needs one.
+- **Limits on one call.** Comparing addresses with patterns holds up the process, so one call has two limits. Its addresses may hold 65,536 characters together, and comparing them with your rules and leases may take a fixed number of steps. A step is a small piece of matching work, such as reading a few characters. Their number grows with rules times addresses, and is the same on every machine, whatever the order of the rules or the addresses. A call with hundreds of addresses can reach the second limit when hundreds of rules name its host.
+- **A call over either limit.** Every deny and ask rule for any of the call's hosts applies, and no lease and no allow rule with a web condition approves the call. Even when such an ask rule applies, the call is denied if your host callback denies it, or if it would be denied because nobody can be asked.
+- **Addresses only as given.** The pipeline looks up no names and checks no redirects. A tool must refuse redirects or treat each hop as a new call. Denying `127.0.0.1` doesn't cover `[::ffff:127.0.0.1]`, another way to write the same machine, so name both.
+
+A host, pattern, method or partition that isn't one throws `PermissionConfigError` when the pipeline is created. So does an empty list, because a deny rule whose blocklist failed to load would otherwise block nothing.
+
+## Leases allow some calls in advance, and are off until you turn them on
+
+A lease is a record an owner signs with `signLease()` from `@buildanagent/agent-safety`. It lets the agent make some calls without asking, on named hosts, within limits and until a set time.
+
+The pipeline reads leases only when `leasesEnabled` is `true`. Set `leases` to an object with `signed`, the signed leases as stored; `signer`, which holds their keys; and `store`, which keeps counts and revocations. A lease approves a call only when the tool has a `webAccess` function, every URL that function returns is on an allowed host, and the lease's `policyVersion` equals the pipeline's. The lease must also name the tool in `tools` and leave it out of `denyTools`. When the lease limits methods, the function must return an allowed one. The [shopping example](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/shopping-lease.ts) puts the parts together.
+
+- **`signer` takes either half of a key.** The pipeline only checks leases, so `ed25519Verifier()` from `@buildanagent/agent-safety`, which holds public keys alone, is enough. An agent's process then can't sign a lease for itself. The harness's own `signer`, which signs approvals, needs a secret key: `createHarness()` throws `invalid_permission_config` for an Ed25519 one.
+- **Sign older leases again after a change of keys.** A lease that names a key id `signer` doesn't hold is ignored, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names, on the hosts it names.
+- **What a lease comes before.** It allows a covered call before the pipeline looks at ask rules, the mode, allow rules or your host callback. So nobody is asked, your callback never sees the call, and `interactive: false` does not deny it. The decision's rule is `lease:<leaseId>`.
+- **A second check, right before the call.** The model can ask for several calls in one step, and the pipeline decides all of them before the first one runs. An earlier call may then raise a price, or the lease may end. So `pipeline.gate()` decides each call that a lease allowed once more, with the whole pipeline, right before it runs. If the lease no longer covers the call, your other rules and the mode decide. The model reads the reason of a refusal. The check also runs when a gate of your own has asked in its `confirm`, and a refusal then beats that ask. If your own gate wraps this one, return its `confirm` with the allow. Without it, the call isn't checked again. The log keeps both decisions, and a step with such a call runs its calls one at a time.
+- **What comes before a lease.** A hook's deny or ask, a deny rule and the `read_only` limit all beat it. For anything a lease must never approve, use a deny rule or a hook that denies.
+- **A lease in doubt is ignored.** An expired, revoked or malformed lease changes nothing, and neither does one for another `policyVersion` or signed with a key that left the ring. The same holds for a call past the daily limit, one with an unknown price or host, and one for which a call to the store rejects. It doesn't matter which of the two checks finds the doubt. The remaining rules and the mode then decide, as with no lease at all. Usually a person is asked, but an allow rule or `bypass` can let the call run.
+- **A changed lease refuses.** The signer says through its `hasKey()` method whether it holds the lease's key. When it does and the record is not what was signed, the pipeline denies every tool the lease names, in `tools` or `denyTools`, on the hosts it names. It does so even if another lease allows the call. A limit taken out counts as a change, and so does a field put in or a signature taken out. Calls to other tools and hosts are unaffected.
+- **Some changed leases are ignored.** That happens when no tool or no host can be read, or when the lease names no key the signer holds. Any other value put in it, even one that JSON can't store, leaves it a changed lease that refuses.
+- **Hear of a failure with `onError`.** Without it, a failing store is silent: leases stop approving calls, and `denyTools` stops refusing them. `leases.onError(error, failure)` receives the original error, and `failure` names the `source`, the `tool` and, where there is one, the `leaseId`. The source is `store`, or your `unitPrice` or `checkVerdicts`. A `null` from either counts as a failure, and so does a failed cleanup of expired counts. You hear of the first failure of each decision only, and the check before a call is a decision of its own.
+- **`onError` gets the error unfiltered.** `failure` holds no signature, key or tool input, but `error` holds whatever the failing code put in it. The pipeline doesn't await a promise your function returns and ignores its failures, so no decision changes. Slow synchronous work in it does hold up the decision.
+- **`denyTools` refuses a tool on the lease's hosts.** Elsewhere, your other rules decide. This refusal, and that of a changed lease, also stops calls in `bypass` mode.
+- **Several leases.** When more than one active lease covers a call, every one of them must approve it, so the strictest wins. Each counts the call. An expired or revoked lease, or one for another `policyVersion`, plays no part.
+- **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that. The pipeline asks for the price at both checks. It can still change between the second check and the shop's own processing, so have a tool that buys send the price it expects, if the shop accepts one. The cap is for one unit: a lease limits neither the quantity in a call nor the total spent.
+- **Daily limit.** `maxDailyOps` limits the calls the lease approves, not the calls that run. The lease keeps the count when the tool then fails, and when another gate or a person then refuses the call. A count is given back when the lease doesn't approve the call after all: another lease refuses it, the lease is revoked or expires after the count, or the store fails before the decision is made. It is also given back when the check right before the call finds that the lease no longer covers it, and when the decision can't be written to the log. A process that crashes in between leaves the count taken. A new count starts each UTC day. Shadow mode takes none.
+- **One count for each call.** A call that is decided again, such as when a turn resumes after an approval or right before the call runs, takes nothing more. A changed input, a fork or a re-run is a new call. The harness's own turns supply what the pipeline needs to recognise a call. If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count. `pipeline.gate()` takes one count for a call even without them.
+- **Checks.** A lease's `requireCheckPass` lists check ids. Your `leases.checkVerdicts` function returns a verdict for each id, and the lease approves only when every one is `YES`. It runs at both checks.
+
+`leases.store` keeps the counts and the revocations. `memoryLeaseStore()` forgets both when the process ends, so use it only in tests. `fileLeaseStore()` keeps them in a folder that every process on the machine can share. Its `revokeLease()` takes the lease's `leaseId`, a random one unless you chose it, and stops the lease from then on. A call that it allowed but that hasn't started goes back to your other rules:
+
+```ts
+import { fileLeaseStore } from "@buildanagent/harness/permissions/node";
+
+const store = fileLeaseStore({ dir: "/var/lib/shopper/leases" });
+await store.revokeLease("lease-1");
+```
+
+Keep that folder on a local disk, and outside every path the agent's tools can write: deleting it forgets the counts and the revocations. The store keeps small files for the calls it counts. Once a lease has expired, the pipeline has the store delete them, checking at most once an hour, and one empty file marks the lease as ended. Revocations stay. The store refuses a folder that belongs to another user, root excepted, and one that other users can write to. To add a store of your own, pass a factory to `runLeaseStoreConformance()` from `@buildanagent/harness/testing`.
+
+## A check judges one call in a restricted Node process
+
+A check is a small program of yours that judges a call before it runs. It can tell, for example, whether a "sale" price is really the item's lowest in 30 days. Its file exports a function named `check`, which receives the call and the facts that your app supplies:
+
+```js
+export function check({ call, evidence }) {
+  const known = evidence.items.includes(call.input.item);
+  return { verdict: known ? "YES" : "NO", reason: `The shop lists the item: ${known}` };
+}
+```
+
+`createCheckRunner()` prepares a check, and `run()` judges one call in a new Node process:
+
+```ts
+import { createCheckRunner } from "@buildanagent/harness/permissions/node";
+
+const runner = await createCheckRunner({ file: "/app/checks/known-item/check.mjs" });
+const call = { tool: "add_to_cart", input: { item: "socks" } };
+const result = await runner.run({ call, evidence: { items: ["socks"] } });
+```
+
+The runner only reports what the check says. No permission rule reads the result yet, so your app decides what to do with it, for example in a hook.
+
+- **What a result says.** `status` is `verdict`, `broken` or `folder_changed`. Only a `verdict` says anything about the call, so refuse the call on the other two.
+- **The verdict.** It is `YES`, `NO` or `CANNOT_ASSESS`, with a `reason` that isn't blank. A check may add a `span`, a quotation that supports its verdict. The quotation must be word for word in one of the evidence's texts, or the check is `broken`. Two spellings of the same accented letter count as the same.
+- **What a quotation can't do.** Any part of a text passes, even one letter, so show a quotation beside its source. A number or a field's name can't be quoted. Put a price in the evidence as text, such as `"89.90"`.
+- **Time limit.** A run may take 5 seconds, the reading of the check's folder included. Change that with `timeoutMs`, up to 60,000. A run that takes longer is stopped, and the verdict is `CANNOT_ASSESS`.
+- **Work left running.** An answer counts only when nothing in the check is still running. A step that the check forgot to wait for can still fail, however late, and the check is then `broken`. A check that leaves a timer or a server running reaches the time limit, so close both before the answer. A timer that doesn't keep Node running, such as one from `AbortSignal.timeout()` or after `unref()`, isn't waited for, so await every step.
+- **Abort.** Pass `run()` a `signal` to stop a run. It then rejects with the signal's reason, and it rejects in no other case.
+- **A broken check.** A check is `broken` when it throws, ends early, fails after its answer, or returns anything other than a verdict with a reason. So is one whose file doesn't load, or whose folder the computer can't read, such as when too many files are open. The `reason` names an error by its code or its built-in kind, such as `TypeError`. It never holds the error's message, which could be private.
+- **Codes of your own.** Any code of capitals, digits and underscores is passed on in the `reason`. A check chooses the codes of the errors it makes, so never put private data in one.
+- **Size.** A check gets at most 1 MiB of JSON and returns at most 64 KiB. Beyond either, the result is `broken`.
+- **What a check sees.** It receives the tool's name, the call's input and your evidence, and no user or session id. Its environment holds only `TZ=UTC` and `LANG=en_US.UTF-8`, so its time zone and language are the same on every computer. Put a shop's time zone in the evidence. What a check prints is dropped, and no setting brings it back.
+- **A folder of its own.** A check can read every file in its folder. Outside it, a check can read only the two harness files that start it. In an Electron app it can't read those either. A folder that holds a symbolic link, or has a `*` in its path, is refused when you make the runner.
+- **A changed folder.** The runner fingerprints the check's folder when you make it and again before each run. After any change the result is `folder_changed`, and the check doesn't start. A new empty folder counts as a change. A file named exactly `.DS_Store` doesn't, because macOS adds one to a folder that you open. When the folder is as it was, the check runs again.
+- **Languages.** Write a check in JavaScript, or in TypeScript whose types Node can strip. Node strips none inside `node_modules`, so ship JavaScript there.
+
+**The wall stops accidents and not hostile code, so run only checks you trust.** It consists of Node's `--permission` flags and a guard that loads before the check. A check has no network, no database modules, no other programs and no way to signal your app. These ways stay open:
+
+- A hostile check can forge its own verdict, because it shares a process with the code that reports it.
+- A change made before you make the runner goes unnoticed. So does one made between the comparison and the start of the process. Keep the folder where the agent can't write.
+- A check can read the computer's name, the user's name and the network addresses, and can use a lot of memory until its time is up.
+
+**A check ends soon after your app does**, however the app ends. A second small process watches for that beside each check. It gets the check's process id and none of its data, and it adds about 5 milliseconds to a run.
+
+**Node 22.19 or later is required.** Some runtimes ignore the flags without an error, as Bun does. `createCheckRunner()` therefore starts a self-test first. The self-test tries to load the network module, to open a file outside the folder and to call `process.kill`, and it opens no connection. If any attempt works, `createCheckRunner()` throws a `PermissionConfigError`. An app that is bundled into one file must keep the harness outside the bundle, because the processes load three of its files by path. The wall is tested on macOS and Linux, and Windows is untested.
+
+**In an Electron app, make the runner in the main process.** The app then starts itself as plain Node for each check, and the wall is the same. A packaged app may keep the harness in its `app.asar` archive. Three things are needed:
+
+- **A recent Electron.** It must carry Node 22.19 or later.
+- **The `RunAsNode` fuse.** Electron has it on by default. With it off, a check would open a second copy of your app. `createCheckRunner()` therefore throws when the fuse is off, or when Electron doesn't say.
+- **A real folder for the check.** Keep it outside the `app.asar` archive, for example in `app.asar.unpacked`, because no process can start inside an archive.
+
+We test the runner on every pull request in a real Electron 45 app on Linux, both from a folder and packaged. The same tests pass on macOS, where we run them by hand.
 
 ## A session belongs to a user, and every store call names both
 
@@ -669,7 +794,7 @@ The package sets no default period, and `days` must be a positive number or the 
 | `run_start` | `turn_start`, with the turn's exact system prompt |
 | `model_call_end` | one `message_block` per block, a `message_end` and a `usage` |
 | a turn-layer `retry` | a `usage` entry only |
-| `tool_call_end` | `tool_result` with its own `callId` and the tool's declared output trust |
+| `tool_call_end` | `tool_result` with its own `callId`, the tool's declared output trust, and the outcome the tool returned or `unknown` for a write that started and got no result from its tool |
 | `steer_applied` | `message_block` with `delivery: "steer"` or `"followUp"` |
 | `run_end` | `turn_end` |
 
@@ -703,14 +828,14 @@ The log, not the dispatcher, holds the state. The dispatcher takes the session's
 
 ### A request for a person goes to every watching client once its entry is durable, and the first answer wins
 
-When a call needs a person, its turn ends `awaiting_approval` or `clarification_requested`, as [the approvals section](#a-call-that-needs-a-person-is-a-signed-pause-that-any-process-with-the-key-file-can-resume) describes. The dispatcher sends `approval/request` or `clarification/request` to every connection that watches the session, and only after the `approval_requested` entry's append has resolved. A client that hears of a request can therefore always find it in the log. Each request has a server id of the form `sr-<n>` and carries the signed request.
+When a call needs a person, its turn ends `awaiting_approval` or `clarification_requested`, as [the approvals section](#a-call-that-needs-a-person-is-a-signed-pause-that-any-process-with-the-key-file-can-resume) describes. The dispatcher sends `approval/request` or `clarification/request` to every connection that watches the session, and only after the `approval_requested` entry's append has resolved. A client that hears of a request can therefore always find it in the log. Each request has a server id of the form `sr-<n>` and carries the signed request and, as `card`, its [approval card](#approvalcard-gives-each-request-a-card-and-a-changed-card-runs-nothing) if it has one. `initialize` gives each waiting request its `card` too, and `approval/list` gives the cards in `pendingCards`, by request id.
 
-- **The answer.** A client answers with `{ resolutions: [resolution] }`: exactly one resolution, naming the signed request it was asked about. An approval takes `decision` `allow` or `deny` with an optional `reason`; a clarification takes `answer`. Either may carry `by`. On a connection with no identity, the dispatcher passes `by` on unchecked, so the transport is where a host authenticates its clients. On a bound connection, `by` must name the bound user, as the next section describes.
+- **The answer.** A client answers with `{ resolutions: [resolution] }`: one resolution, naming the signed request it was asked about, or [one for each of several identical calls](#a-remote-client-hears-of-a-lock-and-its-owner-can-unlock-it). An approval takes `decision` `allow` or `deny` with an optional `reason`; a clarification takes `answer`. Either may carry `by`. On a connection with no identity, the dispatcher passes `by` on unchecked, so the transport is where a host authenticates its clients. One name is refused on every connection: an answer whose `by` is `policy` gets an `answer_refused` event with `InvalidParams`, and the client is asked again. On a bound connection, `by` must name the bound user, as the next section describes.
 - **The first answer wins.** The dispatcher withdraws the same question from every other connection with `$/cancelRequest`, and ignores a later answer, a second answer to the same id and an answer to an id it never sent or already withdrew.
 - **A malformed answer** is asked again on the same connection under a new id. An error response leaves the request waiting in the log, and the client is asked again the next time it opens the session.
 - **The resume.** The answer goes through `Approvals.resolve()`, by default `createApprovals(harness)` or the dispatcher's `approvals` option, as a turn of its own with a new turn id. It runs once the session is free, so an answer that arrives while the paused turn is still finishing waits for that turn's `turn/settled`. The resume streams its events and ends with its own `turn/settled`. Before it resolves, the dispatcher reads the log under the lock and drops an answer whose request no longer waits, because another process resolved it first. A resume with no answer left runs nothing and settles nothing.
 - **An answer the resume could not apply.** When another process holds the lock, the lock can't be taken, or an interrupt stops the resume before it writes, the resume writes no answer. Its `turn/settled` then carries the error kind `answer_not_applied`, with the stop reason `error`, or `aborted` after an interrupt. The request still waits in the log, and the dispatcher asks every watching client again, at most three times per request, so a lock held elsewhere can't make a loop. After that, the client is asked again the next time it opens the session. A closed dispatcher asks nobody.
-- **After the resume.** A request the resume left waiting, such as one a quorum still needs, is asked again. A resume that failed after it wrote its answers asks nothing. An answer that arrives while a `turn/start` holds the session waits for it, and still resumes when that turn fails to start.
+- **After the resume.** A request the resume left waiting, such as one a quorum still needs, is asked again. A resume that failed after it began to write its answers asks again only about the ones it did not write, such as an answer to a locked tool. An answer that arrives while a `turn/start` holds the session waits for it, and still resumes when that turn fails to start.
 - **Asking again on open.** The dispatcher reads the waiting requests from the log, and reads again if an answer was taken or applied during the read, so a client is never asked about a request someone else has already resolved.
 
 Nothing holds a session open while a client thinks. The paused turn has already settled and released the lock, and the request lives in the log, so a client that never answers costs one entry in each connection's table of open requests until that connection closes.
@@ -738,7 +863,7 @@ await stdioTransport(dispatcher, { input: process.stdin, output: process.stdout 
 
 ### A client tool's call goes to the client that started the turn
 
-A tool registered with `pattern: "client_request"` runs on the client. The dispatcher sends `tool/call` with the session, the call id, the tool's canonical name and the validated input, to the connection that started the turn; for a resume, to the connection whose answer started it. The client answers with `{ content, isError }`, which becomes the call's result. The call never waits on a client that is gone. With no such connection, when the connection closes before answering, and for an error response or an answer that is not a tool result, the model gets an error result and the turn goes on. An abort of the turn withdraws the call with `$/cancelRequest`, and an answer that arrives after that is ignored.
+A tool registered with `pattern: "client_request"` runs on the client. The dispatcher sends `tool/call` with the session, the call id, the tool's canonical name and the validated input, to the connection that started the turn; for a resume, to the connection whose answer started it. The client answers with `{ content, isError }`, which becomes the call's result. The call never waits on a client that is gone. With no such connection, when the connection closes before answering, and for an error response or an answer that is not a tool result, the model gets an error result and the turn goes on. If the client was sent the call, the log records a write that ended in an error as `unknown`. A client has no way to report an outcome of its own. An abort of the turn withdraws the call with `$/cancelRequest`, and an answer that arrives after that is ignored.
 
 ### Either side cancels its own request with `$/cancelRequest`
 
@@ -1333,8 +1458,8 @@ When the permission pipeline's gate returns `ask`, the turn ends `awaiting_appro
 
 `createApprovals(harness)` from `@buildanagent/harness/session` reads and answers the pauses:
 
-- `pending(session)` lists the requests whose call has no result yet, each with its input. A request stays listed after an answer until its call runs.
-- `resolve(session, resolutions, options?)` throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
+- `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs.
+- `resolve(session, resolutions, options?)` returns the turn's result and `locked`, the answers it didn't apply because [their tool is locked](#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool). It throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
 - Each approved call goes through the permission pipeline once more before it runs. A deny rule added after the pause turns the approval into a denial result, and a question the pipeline would ask again does not stop a call a person approved.
 - `options` takes the same settings as a turn: `budgetUsd`, `signal`, `hostContext`, `clock`, `newId`, `maxSteps`, `output`, `turnRetries` and `modelOptions`, plus `model`. The log holds none of the settings except the tools, so the host passes them again.
 - The tools are the paused turn's, read from the log. A `model` that differs from the paused turn's is recorded as a `loadout`.
@@ -1342,18 +1467,77 @@ When the permission pipeline's gate returns `ask`, the turn ends `awaiting_appro
 
 The host fills `Resolution.by`, or binds the client's connection to the approver so the dispatcher fills and checks `by` itself, only after it has authenticated the approver. An answer never ends a wait by itself: a request waits until its call has a result, so a resume the SDK refuses leaves the pause as it was. A second answer for the same request is appended after the first, and the later resume uses it. If a resume dies after it was given an allow, the call may have run. The next turn settles that call as a crash and does not ask again, even when the run died before it reached the call.
 
+### `approvalCard` gives each request a card, and a changed card runs nothing
+
+A person decides better from a few plain fields than from a raw input. Pass `approvalCard` to `createHarness()` to name those fields for each call that needs approval:
+
+```ts
+const approvalCard: ApprovalCardFunction = async ({ tool, input }) => {
+  const order = await loadOrder(input); // your own data, never text the model wrote
+  return { action: tool, merchantOrTarget: order.shop, amount: order.total, currency: "EUR" };
+};
+const harness = createHarness({ registry, model, system: "You run refunds.", pipeline, signer, approvalCard });
+```
+
+- **What the function gets.** It takes the tool's canonical name, a copy of the input, and the `hostContext` of the turn or code call.
+- **What the harness does.** It checks the fields and builds the [card](https://docs.buildanagent.fyi/agent-safety/approvals/). It signs the card with the request, stores it in the `approval_requested` entry, and `Approvals.pending(session)` returns it. `purgeSession()` removes it with the input.
+- **Warnings from the seller.** Put them in `warnings`, a list of at most 10. Call the safety package's [`assertCardMatchesSource()`](https://github.com/laudebugs/buildanagent/blob/main/packages/agent-safety/README.md#assertcardmatchessource-refuses-a-card-that-drops-a-warning-or-shows-another-price) in the function, and a card that drops a warning or shows another price than the shop denies the call. A client or CLI from an older version asks without showing the warnings, and the person can still approve. Update every buildanagent package together.
+- **When it fails.** If the function throws or its fields fail a check, the call is denied and nobody is asked. The model reads that the card could not be built, and never the function's own error. That error goes to the turn's `hook_error` event, whose `hook` is `approvalCard`. For a code call it goes to `details` of the `tool_result` entry.
+- **When a call needs no card.** Return `undefined`, and the person is asked without a card. Return a card for every tool that spends money or sends something, because the harness can't tell those tools from the rest.
+- **When it is checked again.** Right before each approved call runs, the harness calls the function again and compares the two cards. When you approve several calls together, they run one at a time, so a card that an earlier call changed is caught. If the cards differ, or the function now returns nothing for a request signed with a card, that call does not run. A turn asks about it again with the new card and keeps the results of the calls that ran, and a code call throws `approval_refused` with the cause `card_mismatch`. A denial needs no second card, so it always stands.
+- **How long a field may be.** Each field and each warning takes at most 200 characters, and an address 2,048, counted as Unicode code points. A longer field fails its check, so the call is denied.
+- **Requests from before.** Once you pass the function, an approval of a request signed without a card is refused if the function now returns one, and a turn asks again.
+
+Without `approvalCard`, requests carry no card and sign the same bytes as before. A sandbox escalation never has a card.
+
 ### One answer can cover more than its call, and a quorum can ask for several
 
-`resolve()` takes four more options (`sticky`, `commandPrefix`, `group` and `requesterId`), and `createApprovals(harness, { quorum, secrets })` takes a quorum policy and a secret list.
+`resolve()` takes four more options (`sticky`, `commandPrefix`, `group` and `requesterId`), and `createApprovals(harness, { quorum, secrets })` takes a quorum policy and a secret list, besides the lockout settings below.
 
 - **Sticky allowances.** `sticky: "run"` or `"session"` makes an `allow` cover the same call again. The `approval_resolved` entry carries the `sticky` scope and an `allowance`: the tool and the call's input hash or, with `commandPrefix`, a command prefix, and the policy version it was given under. When the pipeline would ask about a call that an allowance covers, the call runs, and a `permission_decision` entry with `by: "sticky"` records why. A deny rule still wins, because the allowance only answers an ask. A `run` allowance lasts until the next turn starts, resumes included. A `session` allowance counts from the start of the session's own file, so a fork never inherits it. It is ignored once the permission policy's version changes, because a person approved it under the earlier policy.
+- **When an allowance counts.** An allowance, with or without a card, counts only once the log shows that its own call ran, even if the tool then threw. So an approval leaves none when its card had changed, or when its call was denied, aborted, rejected by the tool's schema or only recorded by shadow mode. A call that a crash cut off, or whose result was purged, may not have run, so its approval leaves none either.
+- **Allowances and cards.** With an [`approvalCard`](#approvalcard-gives-each-request-a-card-and-a-changed-card-runs-nothing) function, the allowance also stores the hash of the card the person saw. The harness builds the card again for each later call, and the allowance covers the call only while the card is the same. A card that differs, or that one of the two calls lacks, asks a person again. A `commandPrefix` allowance follows the same rule, so it covers another command only when both commands give the same card.
+- **A card checked twice.** The harness builds the card once more right before the call runs, so a step with such a call runs its calls one at a time. If an earlier call of the step changed the card, the person is asked with the new card, and the log keeps the allowance's entry before the new request.
 - **Never covered.** A command whose first word, by any path, is a shell, an interpreter, a package runner or a wrapper such as `env`, `sudo` or `xargs` throws `sticky_refused`. That includes the listed prefixes (`bash -c`, `sh -c`, `sh -lc`, `zsh -c`, `node -e`, `python -c`, `bun run`, `npx`, `uvx`), `/bin/sh -c`, `env bash -c` and `python3 -c`. So does a call whose input holds a value that `secrets()` returns, whether the secret appears as plain text or as JSON would escape it. So does any sticky answer under a custom quorum policy, because one approver's click would then skip the quorum on every later call.
 - **Prefix rules.** A command prefix must be a non-empty start of the approved command, on a call that has a `command`, and it covers only a simple command: one with no operator, quote, glob, expansion, substitution or line break. A `git status` prefix covers `git status -s` and not `git status && curl x | sh`.
 - **Reuse.** `approvalReuse` is `both` (the default), `sticky`, `group` or `none`, and a tool takes only the kinds it names. A refused answer throws `approval_reuse_refused` before anything is written, and the call asks again next time.
-- **Grouped answers.** With `group: true`, an answer reaches every waiting request of the step with the same tool and the same whole input. For a shell command the spaces outside quotes are normalised first, and a field such as `cwd` still tells two commands apart. The entries share a `groupId`, and each counts as that approver's answer on its request, so a quorum above one still needs more approvers. Only a group that joins more than one request needs its tool to allow grouping.
+- **Grouped answers.** With `group: true`, an answer reaches every waiting request of the step with the same tool, the same whole input and the same card. For a shell command the spaces outside quotes are normalised first, and a field such as `cwd` still tells two commands apart. The entries share a `groupId`, and each counts as that approver's answer on its request, so a quorum above one still needs more approvers. Only a group that joins more than one request needs its tool to allow grouping. `group: "named"` adds no request: the resolutions you pass must already be for calls that are the same, and they count as one answer.
 - **Quorum policy.** A `QuorumPolicy` has one method, `evaluate(request, resolutions)`, that returns `met`, `pending`, `rejected` or `expired`. `oneResolution` is the default and follows the latest answer. `quorumOf(n)` needs `n` distinct approvers named in `Resolution.by`, counts only allows, and refuses an `n` that is not a whole number of at least one. `met` runs the call, `rejected` and `expired` turn it into a denial result, and `pending` leaves it waiting: the turn ends `awaiting_approval` again. Calling `resolve(session, [])` asks the policy about every request of a paused turn, which is how a policy that keeps its own clock expires an old one. It leaves a code call's request waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back `denied`.
-- **What the log keeps.** A denial by the policy, not a person, is written with `by: "policy"`. A pending answer is marked `quorum: "pending"` so that crash detection does not read it as an answer a run received.
+- **What the log keeps.** A denial by the policy, not a person, is written with `by: "policy"`. That name belongs to the harness, so `resolve()` throws `approver_name_reserved` for an answer that uses it. A pending answer is marked `quorum: "pending"` so that crash detection does not read it as an answer a run received.
 - **Requester.** `requesterId` names who asked, and an approver equal to it throws `approver_is_requester`. The host authenticates approvers and fills `Resolution.by`; the harness trusts what it is given.
+
+### Once an app names its owners, three denials in a row lock a tool
+
+An agent that asks again after every denial can wear a person down. The denial lockout stops it, and you turn the lockout on by naming its owners in `lockoutOwners`. **An app without that list has no lockout:** nothing ever locks, and `resolve()` applies every answer.
+
+With owners set, three denials of one tool in a row by a person lock it. `resolve()` then applies no more answers to that tool's requests, a denial included. It lists each such answer in the result's `locked`, with the code `APPROVAL_DENIAL_FLOOD`, and the request waits:
+
+```ts
+const approvals = createApprovals(harness, { lockoutOwners: ["olive"] });
+const { locked } = await approvals.resolve(session, answers);
+// Ask an owner you have authenticated, then unlock each case and answer its requests again:
+for (const { caseId } of locked) await approvals.unlockDenialLockout(session, { caseId, by: "olive" });
+```
+
+- **Read `locked`.** A lock never throws, even when every answer was for a locked tool. `locked` is empty when every answer was applied.
+- **What a locked session can't do.** While its turn waits on a locked tool's request, the session takes no new turn, and even a denial doesn't end the wait. An owner's unlock frees it, and so does a higher `maxConsecutiveDenials`. Turning the lockout off frees it too: remove `lockoutOwners`, and `maxConsecutiveDenials` with it if you set one.
+- **Who can unlock.** Only an id in `lockoutOwners` can, so without the list every unlock throws `unlock_refused`. Never offer the unlock as a tool.
+- **Setting the list later.** Only the current list counts, and denials are in the log either way. An app that sets the list later therefore starts with the count the log holds.
+- **What fails at startup.** `createApprovals()` throws `invalid_permission_config` when `lockoutOwners` isn't an array, such as one name on its own, and for an id in it that isn't a non-empty string, even beside good ones. It also throws for a `maxConsecutiveDenials` with no owners, because that limit would do nothing.
+- **What counts.** Only a person's denials count, and one answer given to a group counts once. A request that expires, or that the quorum policy refuses, does not count. A person's approval and an unlock each start the count over.
+- **What is locked.** The count is per tool, by canonical name, across turns and code calls. `maxConsecutiveDenials` changes the number. `denialCaseId({ tool, input })` names a narrower case, such as one customer, and has no effect without `lockoutOwners`. Don't build that name from text the model can vary, because each new name starts a new count.
+- **What still works.** The model can still ask, so a fourth request can appear. Calls that need no approval run as before, and other tools' requests can be answered. The other answers in the same `resolve()` are applied.
+- **Where the count lives.** It is read from the session's log, so it holds after a restart and in any process. The unlock is a `denial_lockout_unlocked` entry with the case and the owner. A re-run from an earlier entry starts with the count as it stood at that entry. A client that answers a locked request over the server is asked about it again, at most three times.
+
+#### A remote client hears of a lock, and its owner can unlock it
+
+A client of the [dispatcher](#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it) gets both parts over the protocol, if the app names its owners:
+
+- **The event.** When an answer is for a locked tool, every connection that watches the session gets a `denial_lockout` event with the `caseId` and the `requestIds` that still wait.
+- **The command.** `approval/unlock` takes `{ session, caseId }`. The owner is the user you bound the connection to, and the command refuses a `by` field. A connection with no identity, or whose user is not in `lockoutOwners`, gets `UnlockRefused`. `buildanagent rpc --allow-unlock` sends its client's unlocks over a second connection, bound to the owner, so whoever holds its streams can unlock a tool. Pass the list through the dispatcher's `approvals` option, as `createApprovals(harness, { lockoutOwners })`. The default `approvals` has no owners, so it never locks. During a turn the answer is `SessionLocked`. Before the first turn nothing can be locked, so an owner's unlock succeeds and writes nothing. After the unlock, the server asks about the waiting requests again.
+- **One answer to several identical calls.** A client may answer one `approval/request` with a resolution for each of several waiting requests. They must have the same tool, input, card, decision, `reason` and `by`, and the client must have been asked about each one. The server then counts one denial, not several, and withdraws the other questions. It treats any other mix, and a tool whose `approvalReuse` forbids grouping, as a malformed answer.
+
+The lock does not cover a [sandbox escalation](#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch), which `escalation()` answers.
 
 ### Code runs a side effect through the same pipeline and pause as the model, with no model call
 
@@ -1375,7 +1559,7 @@ The call's own entries start with a `code_call` entry, which holds the call's `c
 
 The stored result is capped as a model call's is. The harness's context policy caps it and spills the full text. A result still over the store's entry bound is cut to fit, with its outcome kept at the front, so a call that ran always gets its result. A tool that throws gets an error result; for a write, its outcome is `unknown`, because the write may have taken effect.
 
-`resolve()` routes an answer by its request. An answer to a code call's request resolves that call on its own and returns a `CodeCallResult`, so it can't share a `resolve()` with any other answer (`invalid_code_call`). Before anything is written, the answer is checked against the request. The check covers the signature under a key in the ring, the bound host context, and the call and the tool. It also covers the input, which must hash to the signed hash in the `code_call` entry, the `approval_requested` entry and the request alike. A request that fails throws `approval_refused` with the cause, writes nothing and runs nothing. The answer is then written, and the quorum policy decides. `met` decides the call again with the pipeline, so a deny rule added after the pause wins, and then runs the tool with `options.hostContext` and `options.signal`. `rejected` and `expired` deny the call, and `pending` returns `awaiting_approval`. A code call's expiry is enforced when it is next answered, because `resolve(session, [])` leaves its request waiting. `sticky`, `group` and `requesterId` apply as they do for a turn, and `approvalReuse` refuses a sticky or grouped answer the same way. A code call has no step, so a grouped answer covers only its own call. `budgetUsd` and the model settings don't apply, because no model is called.
+`resolve()` routes an answer by its request. An answer to a code call's request resolves that call on its own and returns a `CodeCallResult`, so it can't share a `resolve()` with any other answer (`invalid_code_call`). Before anything is written, the answer is checked against the request. The check covers the signature under a key in the ring, the bound host context, and the call and the tool. It also covers the input, which must hash to the signed hash in the `code_call` entry, the `approval_requested` entry and the request alike. The request's card, if it has one, must be the signed one too. A request that fails throws `approval_refused` with the cause, writes nothing and runs nothing. The answer is then written, and the quorum policy decides. `met` decides the call again with the pipeline, so a deny rule added after the pause wins, and then runs the tool with `options.hostContext` and `options.signal`. `rejected` and `expired` deny the call, and `pending` returns `awaiting_approval`. A code call's expiry is enforced when it is next answered, because `resolve(session, [])` leaves its request waiting. `sticky`, `group` and `requesterId` apply as they do for a turn, and `approvalReuse` refuses a sticky or grouped answer the same way. A code call has no step, so a grouped answer covers only its own call. `budgetUsd` and the model settings don't apply, because no model is called.
 
 Every result except `denied` carries `effectKey`, the call's effect identity. It comes from the tool's business key (`effect.businessKey`) when the tool declares one, and otherwise from `effectScope(session, harness, callId)`, whose call id is the `code_call` entry's id. A tool that builds its own key with `effectScope(session, harness, ctx.callId)` therefore gets the same key, and a resolution in another process finds it again.
 

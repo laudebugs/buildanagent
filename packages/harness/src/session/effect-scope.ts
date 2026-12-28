@@ -1,6 +1,7 @@
 /** The scope of a write: who it acts for, in which session and branch, and which tool call asked for it. */
 import type { EffectScope } from "@buildanagent/agent-safety";
 import type { Harness } from "../harness.js";
+import type { SessionScope } from "../permissions/types.js";
 import type { Session } from "./session.js";
 
 /**
@@ -11,4 +12,14 @@ import type { Session } from "./session.js";
  */
 export function effectScope(session: Session, harness: Pick<Harness, "tenant">, toolCallId: string): EffectScope {
   return { tenant: harness.tenant, session: session.key.sessionId, branch: session.branch(), toolCallId };
+}
+
+/** The session and branch the permission pipeline decides a call in, so a lease counts each call once. */
+export function sessionScope(session: Session, harness: Pick<Harness, "tenant">): SessionScope {
+  return {
+    tenant: harness.tenant,
+    userId: session.key.userId,
+    sessionId: session.key.sessionId,
+    branch: session.branch(),
+  };
 }

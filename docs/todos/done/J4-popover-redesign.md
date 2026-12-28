@@ -8,7 +8,7 @@
 | Status | `done` |
 | Plan | [Book plan BK24](../../plans/build-book.md#bk24-a-readers-notes-stay-in-their-browser-proposed) |
 | Round / milestone | Round T (textbook), notes follow-up |
-| Depends on | [J3](../done/J3-note-dot-marker.md) |
+| Depends on | J3 |
 | Size | L |
 
 ## Goal

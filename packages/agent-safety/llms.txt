@@ -24,6 +24,14 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Keep pending requests where the resume can find them](README.md#keep-pending-requests-where-the-resume-can-find-them)
 - [On Cloudflare, settle denied approvals before the next turn](README.md#on-cloudflare-settle-denied-approvals-before-the-next-turn)
 - [Sign and verify a pause without an SDK](README.md#sign-and-verify-a-pause-without-an-sdk)
+- [An approval card shows checked facts and no model text](README.md#an-approval-card-shows-checked-facts-and-no-model-text)
+  - [`assertCardMatchesSource()` refuses a card that drops a warning or shows another price](README.md#assertcardmatchessource-refuses-a-card-that-drops-a-warning-or-shows-another-price)
+- [A handoff asks a person to take over the browser](README.md#a-handoff-asks-a-person-to-take-over-the-browser)
+- [A signed lease lets an owner allow some calls in advance](README.md#a-signed-lease-lets-an-owner-allow-some-calls-in-advance)
+  - [Ed25519 keys let a program check a lease without being able to sign one](README.md#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one)
+- [A signed receipt shows what an agent did and why](README.md#a-signed-receipt-shows-what-an-agent-did-and-why)
+  - [`verifyReceipt()` says what is wrong](README.md#verifyreceipt-says-what-is-wrong)
+  - [`verifyReceiptSeries()` finds missing receipts](README.md#verifyreceiptseries-finds-missing-receipts)
 - [One signed approval covers a whole plan whose pivot can't be undone](README.md#one-signed-approval-covers-a-whole-plan-whose-pivot-cant-be-undone)
 - [Classify every step as compensable, the pivot, or retryable](README.md#classify-every-step-as-compensable-the-pivot-or-retryable)
 - [List in `state` every value the plan's inputs were computed from](README.md#list-in-state-every-value-the-plans-inputs-were-computed-from)
@@ -55,9 +63,18 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 - `ALLOWED_RETRIES`: The retry rules each kind allows, as `AllowedRetry` lists them.
 - `interface AllowedRetry`: The retry rules each outcome kind allows.
+- `interface ApprovalCardFields`: What a host passes to `buildCanonicalApprovalCard()`.
 - `interface ApprovalSigner`: Signs and verifies the payload of a pending request.
+- `assertCardMatchesSource()`: Checks a card against what its source says, and throws when a person would read something else on the card.
+- `assertSafeCardText()`: Throws a `SafetyError`, code `unsafe_card_text`, when `text` holds a character that can hide or reorder what a person reads: a bidi control, a control character (U+0000 to U+001F, U+007F to U+009F), a line or paragraph separator, a lone surrogate, or a character that shows as nothing or as a wide blank.
+- `buildCanonicalApprovalCard()`: Builds the card a person reads before they approve a call.
+- `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
+- `canonicalHost()`: A host as DNS would look it up: lower case, in punycode and with no trailing dot.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
+- `interface CapabilityLease`: A time-limited, revocable permission for an agent to make certain calls without asking.
+- `interface CardSource`: What the source of a card says, for `assertCardMatchesSource()`.
 - `checkModelRoutes()`: Checks the model routes a deploy configures and reports every problem, so a deploy gate can fail on any of them.
+- `interface ClaimedLease`: The tools and hosts a changed lease names.
 - `CLOUDFLARE_AI_GATEWAY_HOST`: The host of Cloudflare AI Gateway's provider endpoints, as in `https://gateway.ai.cloudflare.com/v1/…`.
 - `CLOUDFLARE_GATEWAY_TOKEN_HEADER`: The header that carries the token of a Cloudflare AI Gateway with authentication turned on.
 - `CLOUDFLARE_NO_WHOLESALE_HEADER`: The header that tells Cloudflare AI Gateway never to bill a request to Cloudflare's own credentials.
@@ -65,6 +82,9 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `CREDENTIAL_HEADERS`: Headers that carry a credential for some model provider or gateway.
 - `type CredentialHeader`: The header that carries a provider's key: `x-api-key` for Anthropic, `authorization` for OpenAI.
 - `DEFAULT_RETRY`: The retry rule each kind gets when the tool sets none: a rejected write may run again with the same key, an undone one only as a new operation, a partial one goes to a person, and an unknown one is checked first.
+- `interface Ed25519KeyRing`: The keys of `ed25519Signer()`: one private key that signs, and every public key it may verify with.
+- `ed25519Signer()`: A signer over an Ed25519 key ring, for leases and receipts: it signs with `privateKey` and verifies with any key in `publicKeys`.
+- `ed25519Verifier()`: A verifier over public keys alone, for a program that checks leases or receipts and must not be able to sign one.
 - `type EffectClaim`: What `begin()` and `takeOver()` return: `"started"` if the caller now holds the record, or the record that won.
 - `effectKey()`: Returns the effect key of a write, as 64 lowercase hex digits.
 - `interface EffectRecord`: One write's entry in the effects ledger.
@@ -76,11 +96,17 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `ephemeralSigner()`: A signer whose key is random and lives only in this process: every call in one process returns the same signer, and no other process can verify what it signs.
 - `guardedWrite()`: Runs a write at most once per effect key.
 - `interface GuardedWriteOptions`: The options of `guardedWrite()`.
+- `interface HandoffDetails`: Where a person takes over, and what they do there.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
+- `interface HostPattern`: A host that a rule or a lease names, such as `*.example.com:8443`, in the form the matchers compare.
 - `isSafetyError()`: True for a `SafetyError`, including one from another copy of the package.
 - `interface KeyRing`: A key ring: every key a signer may verify with, by id, and the id of the key that signs.
 - `interface KeyStore`: A host's key ring store.
+- `type LeaseCheck`: What `verifyLease()` returns: a copy of the lease once every check passed, or why it refused.
+- `type LeaseFields`: The fields of a lease its owner chooses.
+- `type LeaseRejectionCause`: Why `verifyLease()` refused.
+- `interface LeaseScope`: What a lease covers, and the limits on each call it approves.
 - `lintPlan()`: Checks the order of a plan's steps: every compensable step comes before the pivot, a plan has at most one pivot, and every retryable step comes after it, so a plan without a pivot holds compensable steps only.
 - `memoryEffectStore()`: An `EffectStore` in this process's memory, for tests and single-process hosts.
 - `memoryPendingStore()`: A `PendingStore` in this process's memory, for tests and single-process hosts.
@@ -98,6 +124,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface OutcomeFields`: The fields every write outcome carries, whatever its kind.
 - `type OutcomeKind`: What a write did.
 - `type OutcomePayload`: The structured half of a rendered outcome: the outcome's own fields, as plain JSON.
+- `parseHostPattern()`: Reads a host pattern: a host with an optional leading `*.` and an optional port.
+- `parseHttpMethod`: An HTTP method in upper case, or `undefined` when the value isn't one.
 - `parseKeyRing()`: Reads a key ring from JSON text such as a secret's value: `{"current":"2026-11","keys":{"2026-11":"<key>"}}`, where each key is base64url without padding.
 - `interface PendingCall`: The call a host is about to run, which a pending request must match before it runs.
 - `interface PendingFields`: The fields `signPending()` signs and stores, with the call's input in place of its hash.
@@ -119,30 +147,52 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface PlanStepImpl`: One signed step as the host runs it: the step, its exact input and the calls that perform and undo it.
 - `interface PlanStepInit`: A step as the host plans it, with its input in place of the input's hash.
 - `planWriteOutcome()`: The write outcome a plan outcome stands for, in the five kinds the model already reads: `completed` is `applied`, `failed_compensated` is `compensated`, `failed_needs_human` is `partial`, `pending` is `unknown`, and the three statuses that mean no step ran are `not_applied`.
+- `type ReceiptCheck`: What `verifyReceipt()` returns: a copy of the receipt and its `receiptHash()` once every check passed, or the first cause it found.
+- `type ReceiptContent`: A text or a picture of a message or a result.
+- `interface ReceiptFields`: What you pass to `signReceipt()`: one turn, or one call that the app's own code made.
+- `receiptHash()`: Hashes a whole receipt, its signature included, as 64 lowercase hex digits.
+- `type ReceiptRejectionCause`: Why `verifyReceipt()` refused.
+- `type ReceiptSeriesCheck`: What `verifyReceiptSeries()` returns: that the series is whole, or every problem in it, in the list's order.
+- `type ReceiptSeriesProblem`: What is wrong with a series.
+- `type ReceiptStep`: A step of a signed receipt.
+- `type ReceiptStepFields`: One of a receipt's seven steps, as you pass it to `signReceipt()`.
 - `type Recheck`: Runs current policy for an approved call just before it runs, after its pending request has verified.
 - `type RejectionCause`: Why `verifyResolution()` refused.
 - `interface RenderedOutcome`: A write outcome as the model reads it.
 - `renderOutcome()`: Renders a write outcome for the model: sentences that name what happened, what to do next and what not to do, the outcome's fields as a JSON payload, and whether the provider's error flag should be set.
 - `renderPlanOutcome()`: Renders a plan outcome for the model: `planWriteOutcome()` through `renderOutcome()`.
-- `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification.
+- `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification, and a report for a handoff.
 - `type ResolutionCheck`: What `verifyResolution()` returns: the resolution, once every check passed, or why it refused.
 - `type Retry`: When the same write may run again.
 - `runPlan()`: Runs the approved plan, in order, and reports what is true afterwards.
 - `interface RunPlanOptions`: The options of `runPlan()`.
 - `class SafetyError`: Thrown for a mistake in how the safety package is called, and, as its subclass `BudgetExceeded`, for a model call refused under a USD cap.
 - `type SafetyErrorCode`: Why a `SafetyError` was thrown.
-- `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, or a question about it.
+- `interface SignatureVerifier`: The part of a signer that checks signatures.
+- `interface SignedCapabilityLease`: A lease with its signature.
+- `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a person can do.
+- `interface SignedReceipt`: A signed receipt.
 - `signerFromKeyStore()`: Loads the ring from `store` and returns `hmacSigner()` over it.
+- `signLease()`: Signs a lease with the signer's current key, and returns the record to store.
+- `interface SignLeaseOptions`: Where `signLease()` takes its lease id and time from.
 - `signPending()`: Signs a pending request for a tool call.
 - `interface SignPendingOptions`: Where `signPending()` takes its request id and time from.
 - `signPlan()`: Signs a plan approval.
 - `interface SignPlanOptions`: Where `signPlan()` takes its plan id and time from.
+- `signReceipt()`: Builds and signs the receipt of one turn, or of one call that the app's own code made.
+- `interface SignReceiptOptions`: Where `signReceipt()` takes its receipt id and time from.
 - `stateHash()`: Hashes the values a plan was computed from: the SHA-256 of the canonical JSON (RFC 8785) of each value with its source and key, in order, under a fixed tag, as 64 lowercase hex digits.
 - `interface StateRead`: A value the plan was computed from: where to read it, and under which key.
 - `interface StateValue`: A value the plan read, with where it was read from.
 - `type StepClass`: How a step behaves if the plan fails.
+- `verifyLease()`: Checks a stored lease, failing closed: its signature must verify under a key the signer holds, the record must be well formed with no unknown field, and it must not have expired.
+- `interface VerifyLeaseOptions`: The options of `verifyLease()`.
 - `verifyPlanBeforeStep()`: Checks a plan approval before one of its steps runs, failing closed.
 - `interface VerifyPlanStepOptions`: The options of `verifyPlanBeforeStep()`.
+- `verifyReceipt()`: Checks a stored receipt with a public key and nothing else.
+- `interface VerifyReceiptOptions`: The options of `verifyReceipt()`.
+- `verifyReceiptSeries()`: Checks each receipt of one session with `verifyReceipt()`, and that none is missing between them.
+- `interface VerifyReceiptSeriesOptions`: The options of `verifyReceiptSeries()`.
 - `verifyResolution()`: Checks a resolution against its stored pending request before the call runs, failing closed.
 - `interface VerifyResolutionOptions`: The options of `verifyResolution()`.
 - `type WriteDedupe`: How a retry can find out what an earlier attempt of the write did.

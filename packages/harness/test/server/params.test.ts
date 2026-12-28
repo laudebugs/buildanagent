@@ -36,6 +36,11 @@ const CASES: Record<CommandMethod, { readonly valid: unknown; readonly invalid: 
   "turn/followUp": { valid: { session: "s", input }, invalid: { session: "s", input: [{ type: "nope" }] } },
   "turn/interrupt": { valid: { session: "s", reason: "stop" }, invalid: { session: 1 } },
   "approval/list": { valid: { session: "s" }, invalid: {} },
+  // A client can't name the owner: the server knows who is on the connection.
+  "approval/unlock": {
+    valid: { session: "s", caseId: "refund" },
+    invalid: { session: "s", caseId: "refund", by: "ada" },
+  },
   "session/checkout": { valid: { session: "s", entryId: "e" }, invalid: { session: "s" } },
   "session/fork": { valid: { session: "s", entryId: "e" }, invalid: { session: "s", entryId: "e", extra: true } },
 };

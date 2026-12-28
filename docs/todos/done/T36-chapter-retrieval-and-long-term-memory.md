@@ -8,7 +8,7 @@
 | Status | `done` |
 | Plan | [Book plan §4.2](../../plans/build-book.md#42-part-ii-in-depth-for-experienced-builders) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [U18](../done/U18-research-retrieval-and-long-term-memory.md), [T5](../done/T5-book-interactive-listings.md), [T6](../done/T6-book-flat-figures.md), [T26](../done/T26-book-checked-inline-code.md), [T41](../done/T41-example-retrieval.md), [T43](../done/T43-example-store-recall-expire.md), [T44](../done/T44-example-context-memory.md) |
+| Depends on | U18, T5, T6, T26, T41, T43, T44 |
 | Size | M |
 
 ## Goal

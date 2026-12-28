@@ -3,6 +3,7 @@
 import type { Message } from "@buildanagent/gateway";
 import {
   type AgentEvent,
+  type CanonicalApprovalCard,
   type Context,
   defineTool,
   hmacSigner,
@@ -75,6 +76,7 @@ export function contextFromLog(system: string, input: string, events: readonly A
   const messages: Message[] = [{ role: "user", content: [{ type: "text", text: input }] }];
   const pending: SignedPendingRequest[] = [];
   const pendingInputs: Record<string, unknown> = {};
+  const pendingCards: Record<string, CanonicalApprovalCard> = {};
   for (const event of events) {
     if (event.type === "model_call_end") messages.push(event.message);
     if (event.type === "tool_call_end") {
@@ -84,9 +86,11 @@ export function contextFromLog(system: string, input: string, events: readonly A
     if (event.type === "approval_request") {
       pending.push(event.request);
       pendingInputs[event.request.id] = event.input;
+      if (event.card !== undefined) pendingCards[event.request.id] = event.card;
     }
   }
-  return { system, messages, pending, pendingInputs };
+  const cards = Object.keys(pendingCards).length === 0 ? {} : { pendingCards };
+  return { system, messages, pending, pendingInputs, ...cards };
 }
 
 /** A copy of `value` through JSON, as a store and a second process would see it. */
@@ -106,7 +110,7 @@ export function toolTexts(messages: readonly Message[]): Record<string, string> 
 
 /** The pending requests of a paused result, or a failed assertion. */
 export function pendingOf(result: RunResult): readonly SignedPendingRequest[] {
-  if (result.stopReason !== "awaiting_approval" && result.stopReason !== "clarification_requested") {
+  if (!("pending" in result)) {
     throw new Error(`expected a paused run, got ${result.stopReason}`);
   }
   return result.pending;

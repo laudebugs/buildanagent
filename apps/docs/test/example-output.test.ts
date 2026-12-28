@@ -105,9 +105,11 @@ test("every committed output file is shown on a page", () => {
 });
 
 test("every committed output file is written by a test of its package that always runs", () => {
-  for (const file of committedOutputs()) {
-    const written = writtenBy(packageOf(file) ?? "");
-    assert.ok(written.has(fileName(file)), `no test of its package always writes ${file}`);
+  // Reading a package's tests is slow, so read them once for all its output files.
+  for (const [name, files] of Map.groupBy(committedOutputs(), packageOf)) {
+    assert.ok(name !== undefined, `${files.join(", ")} is in no package`);
+    const written = writtenBy(name);
+    for (const file of files) assert.ok(written.has(fileName(file)), `no test of its package always writes ${file}`);
   }
 });
 
@@ -178,8 +180,9 @@ test("a path into another package's output folder writes nothing", () => {
 });
 
 test("a stray string that holds an output's name writes nothing", () => {
+  // The call makes the parser read the source; its path is a variable, so it counts for nothing.
   const source =
-    'const name = "quick-start"; const path = "../examples/output/quick-start.txt"; test("quick-start", f);';
+    'const name = "quick-start"; const path = "../examples/output/quick-start.txt"; test("quick-start", () => { checkExampleOutput(path, text); });';
   assert.deepEqual(written(source), []);
 });
 

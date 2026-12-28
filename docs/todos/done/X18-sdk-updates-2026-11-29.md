@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [CI §3c](../../plans/ci.md#3c-weekly-sdk-updates-added-2026-11-19) |
 | Round / milestone | Round X (CI) |
-| Depends on | [X17](../done/X17-sdk-updates-peer-suffixes.md) |
+| Depends on | X17 |
 | Size | M (a few hours) |
 
 ## Goal

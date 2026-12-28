@@ -8,7 +8,7 @@
 | Status | `done` |
 | Plan | [Close SDK gaps §4](../../plans/close-sdk-gaps.md#4-round-e-and-its-todos) |
 | Round / milestone | Round E (close the SDK gaps), M5e |
-| Depends on | [E1](../done/E1-safety-core-outcomes.md), [B5](../done/B5-usage-cost-catalog.md) |
+| Depends on | E1, B5 |
 | Size | M |
 
 ## Goal

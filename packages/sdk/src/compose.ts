@@ -6,6 +6,7 @@ import type { Message, ModelContext } from "@buildanagent/gateway";
 import { SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
 import {
+  checkConfirmDecision,
   checkDecision,
   checkMessages,
   checkModelPatch,
@@ -15,6 +16,7 @@ import {
   isModelCallStop,
 } from "./hook-checks.js";
 import type {
+  ConfirmAsk,
   GateDecision,
   Interceptors,
   ModelCallEvent,
@@ -97,17 +99,43 @@ const gate =
   async (e) => {
     let input = e.input;
     let asked: GateDecision | undefined;
+    const confirms: Confirm[] = [];
     for (const hook of hooks) {
       const decision = checkDecision(await hook({ ...e, input }));
       if (decision.decision === "deny") return decision;
       if (decision.decision === "ask") asked ??= decision;
+      else confirms.push(...confirmsOf(decision));
       if (decision.input !== undefined) input = decision.input;
     }
     const replaced = input === e.input ? {} : { input };
     // An ask carries the input the later gates saw, so the pause is signed over the input the call would run with.
     if (asked !== undefined) return { ...asked, ...replaced };
-    return { decision: "allow", ...replaced };
+    return { decision: "allow", ...replaced, ...confirmAll(confirms) };
   };
+
+type Allow = Extract<GateDecision, { decision: "allow" }>;
+type Confirm = NonNullable<Allow["confirm"]>;
+
+const confirmsOf = ({ confirm }: Allow): readonly Confirm[] => (confirm === undefined ? [] : [confirm]);
+
+/**
+ * One `confirm` that asks each of `confirms` in turn, by the rule the gates follow: the first deny ends the check, and
+ * an ask is held until the rest have answered, so that a person is never asked about a call that a later one refuses.
+ */
+function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
+  if (confirms.length === 0) return {};
+  return {
+    async confirm() {
+      let asked: ConfirmAsk | undefined;
+      for (const confirm of confirms) {
+        const decision = checkConfirmDecision(await confirm());
+        if (decision?.decision === "deny") return decision;
+        asked ??= decision;
+      }
+      return asked;
+    },
+  };
+}
 
 /** Applies the patches in order: each hook sees the result with the earlier patches applied. */
 const afterTool =
@@ -151,7 +179,9 @@ const stop =
  * - `afterModelCall`: each hook sees the message the one before returned.
  * - `beforeToolCall`: the strictest decision wins. The first `deny` ends the check, an `ask` beats `allow`, and an
  *   input one gate replaces is the input the next gate sees. When a gate asks, the `ask` carries the last
- *   replacement, so the pending request is signed over the input the call would run with.
+ *   replacement, so the pending request is signed over the input the call would run with. When every gate allows, each
+ *   one's `confirm` is called in order right before the call runs, even when an earlier one has asked. The first `deny`
+ *   ends that check too, a `confirm` that throws denies the call, and of several asks the first is shown.
  * - `afterToolCall`: the patches are applied in order, each hook seeing the result so far.
  * - `shouldStop`: the first `stop` wins; failing that, the first `continue`.
  *

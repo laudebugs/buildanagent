@@ -22,7 +22,7 @@ The packages stay at 0.x, so a change that breaks the API is a `minor` bump, nev
 
 ## The six packages are versioned, and the harnesses never are
 
-The gateway and the SDK dropped `private` in todo L4a, and agent-safety, the protocol, the harness and the CLI dropped it in todo L11. So `pnpm changeset` offers all six, and `pnpm changeset version` moves each one off 0.0.0 once a changeset is pending. `privatePackages` in `config.json` still tells Changesets to skip private packages. That setting skips the harnesses under `verify/` and the private textbook app, `@buildanagent/manual`, the private `@buildanagent/evals` package, and the private apps and packages the plans add. A changeset that names only such a package is never consumed, so the gate doesn't accept one. The harnesses are also listed in `ignore`, so they are never versioned.
+The gateway and the SDK dropped `private` in todo L4a, and agent-safety, the protocol, the harness and the CLI dropped it in todo L11. So `pnpm changeset` offers all six, and `pnpm changeset version` moves each one off 0.0.0 once a changeset is pending. `privatePackages` in `config.json` still tells Changesets to skip private packages. That setting skips the harnesses under `verify/` and the private textbook app, `@buildanagent/manual`, the private `@buildanagent/evals` package, `@buildanagent/browser-boundary` until todo `Z4b5` publishes it ([ADR 0066](../docs/decisions/0066-publish-browser-boundary-as-seventh-package.md)), and the private apps and packages the plans add. A changeset that names only such a package is never consumed, so the gate doesn't accept one. The harnesses are also listed in `ignore`, so they are never versioned.
 
 ## Each merged Version packages pull request publishes an alpha
 

@@ -5,6 +5,8 @@ import { inspect } from "node:util";
 import {
   type ApprovalSigner,
   canonicalInputHash,
+  ed25519Signer,
+  ed25519Verifier,
   ephemeralSigner,
   hmacSigner,
   isSafetyError,
@@ -15,7 +17,9 @@ import {
   type Resolution,
   type SignedPendingRequest,
   signerFromKeyStore,
+  signLease,
   signPending,
+  verifyLease,
   verifyResolution,
 } from "@buildanagent/agent-safety";
 import { TEST_KEY_ID, testSigner } from "@buildanagent/agent-safety/testing";
@@ -58,6 +62,28 @@ test("an hmac signer verifies its own signature and nothing else", async () => {
   assert.equal(await signer.verify("b", PAYLOAD, signature), false, "an unknown key id fails");
   const flipped = `${signature.slice(0, 5)}${signature[5] === "A" ? "B" : "A"}${signature.slice(6)}`;
   assert.equal(await signer.verify("a", PAYLOAD, flipped), false, "a tampered signature fails");
+});
+
+test("a clock that gives no valid time is refused before anything is signed", async () => {
+  let signatures = 0;
+  const signer = testSigner();
+  const counting: ApprovalSigner = {
+    keyId: signer.keyId,
+    sign: (payload) => {
+      signatures += 1;
+      return signer.sign(payload);
+    },
+    verify: (...args) => signer.verify(...args),
+  };
+  await assert.rejects(
+    signPending({ kind: "approval", ...CALL }, counting, { now: () => new Date("no date") }),
+    (error: unknown) => {
+      assertSafetyError("invalid_pending")(error);
+      assert.match((error as Error).message, /now\(\) must return a valid time/);
+      return true;
+    },
+  );
+  assert.equal(signatures, 0);
 });
 
 test("a malformed signature, key id or payload resolves to false instead of throwing", async () => {
@@ -143,7 +169,7 @@ test("no signer exposes its key through JSON, inspection or its own properties",
       assert.ok(!text.includes(key.join(",")), "key bytes are visible");
     }
   }
-  assert.deepEqual(Object.keys(signer).sort(), ["keyId", "sign", "verify"]);
+  assert.deepEqual(Object.keys(signer).sort(), ["hasKey", "keyId", "sign", "verify"]);
   assert.ok(Object.isFrozen(signer));
 });
 
@@ -481,5 +507,49 @@ test("signPending refuses an app with no canonical JSON form", async () => {
   await assert.rejects(
     signPending({ kind: "approval", ...CALL, app: { signedInAt: new Date(0) } }, testSigner(), FIXED),
     assertSafetyError("invalid_input"),
+  );
+});
+
+// RFC 8032's SHA(abc) test key, whose public half has its sign bit set.
+const ED25519_PUBLIC_HEX = "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf";
+const ED25519_PRIVATE_HEX =
+  "302e020100300506032b657004220420833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42";
+
+test("a whole lease signs and verifies with Ed25519 keys passed as Buffers", async () => {
+  const publicKeys = { a: Buffer.from(ED25519_PUBLIC_HEX, "hex") };
+  const signer = await ed25519Signer({ publicKeys, current: "a", privateKey: Buffer.from(ED25519_PRIVATE_HEX, "hex") });
+  const scope = {
+    tools: ["add_to_cart"],
+    allowedHosts: ["www.shop.example"],
+    allowedMethods: ["POST"],
+    maxUnitPriceUsd: 50,
+    maxDailyOps: 3,
+  } as const;
+  const lease = await signLease({ scope, expiresAt: "2026-11-20T12:00:00.000Z", policyVersion: "p1" }, signer, FIXED);
+  for (const half of [signer, await ed25519Verifier(publicKeys)]) {
+    const options = { signer: half, now: FIXED.now };
+    assert.equal((await verifyLease(lease, options)).ok, true);
+    const changed = { ...lease, scope: { ...scope, maxUnitPriceUsd: 5000 } };
+    const check = await verifyLease(changed, options);
+    assert.equal(check.ok ? "ok" : check.cause, "invalid_signature");
+  }
+  assert.equal(hex(publicKeys.a), ED25519_PUBLIC_HEX);
+});
+
+test("keys passed as Buffers, whose slice() shares memory, are left unchanged and still verify", async () => {
+  const publicKeys = { a: Buffer.from(ED25519_PUBLIC_HEX, "hex") };
+  const privateKey = Buffer.from(ED25519_PRIVATE_HEX, "hex");
+  const secret = Buffer.alloc(32, 0xa1);
+  const signer = await ed25519Signer({ publicKeys, current: "a", privateKey });
+  const signature = await signer.sign(PAYLOAD);
+  assert.equal(await (await ed25519Verifier(publicKeys)).verify("a", PAYLOAD, signature), true);
+  const mac = hmacSigner({ keys: { a: secret }, current: "a" });
+  assert.equal(
+    await mac.sign(Buffer.from(PAYLOAD)),
+    await hmacSigner({ keys: { a: KEY_A }, current: "a" }).sign(PAYLOAD),
+  );
+  assert.deepEqual(
+    [hex(publicKeys.a), hex(privateKey), hex(secret)],
+    [ED25519_PUBLIC_HEX, ED25519_PRIVATE_HEX, "a1".repeat(32)],
   );
 });

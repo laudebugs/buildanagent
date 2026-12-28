@@ -19,7 +19,7 @@ The signed request and the stored context are what you keep while the person dec
 
 ## A resolution resumes the run
 
-A person answers each request with a resolution: `allow` or `deny` for an approval, or an answer for a question. `continueRun()` checks the answer against the signature before the call runs. A verified `allow` runs the call once, with the input the request signs. A request that fails its check runs nothing.
+A person answers each request with a resolution: `allow` or `deny` for an approval, an answer for a question, or `finished` or `cancelled` for a browser step that a tool handed over. `continueRun()` checks the answer against the signature before the call runs. A verified `allow` runs the call once, with the input the request signs. A request that fails its check runs nothing.
 
 A request is meant to be answered once, but the SDK cannot see your other processes. Single use is your store's job: mark a request used before you resume it.
 

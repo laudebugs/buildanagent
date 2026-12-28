@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4d, U2](../../plans/build-guides.md#u2-vercel-labs-ui-sdk-added-2026-11-18) |
 | Round / milestone | Research (added 2026-11-18) |
-| Depends on | [U1](U1-agent-ui-research.md) |
+| Depends on | U1 |
 | Size | S |
 
 ## Goal

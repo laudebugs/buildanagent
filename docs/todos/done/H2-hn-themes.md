@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build guides §4b](../../plans/build-guides.md#4b-practitioner-research-from-hacker-news-round-h-added-2026-11-18) |
 | Round / milestone | Round H (practitioner research), before the guides |
-| Depends on | [H1](../done/H1-hn-corpus.md) |
+| Depends on | H1 |
 | Size | L |
 
 ## Goal

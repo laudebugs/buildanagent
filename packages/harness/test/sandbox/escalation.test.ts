@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isHarnessError } from "@buildanagent/harness";
+import type { PermissionHook, PolicyContext, ToolCall } from "@buildanagent/harness/permissions";
 import * as sandboxModule from "@buildanagent/harness/sandbox";
 import {
   ESCALATION_EVENTS,
@@ -23,7 +24,7 @@ import {
   type SandboxDenial,
   type SandboxPolicy,
 } from "@buildanagent/harness/sandbox";
-import { createHarness } from "@buildanagent/harness/server";
+import { createHarness, type Harness } from "@buildanagent/harness/server";
 import {
   createApprovals,
   oneResolution,
@@ -347,6 +348,25 @@ describe("under on-request", () => {
     await session.close();
   });
 
+  test("the rerun is decided in its session and branch, under an id the log holds, so a lease can count it", async () => {
+    const seen: { call: ToolCall; ctx: PolicyContext }[] = [];
+    const hook: PermissionHook = async (call, ctx) => {
+      seen.push({ call, ctx });
+      return undefined;
+    };
+    const { asked, session, machine, spy } = await paused(memoryBackend(), { hooks: [hook] });
+    expectStatus(await machine.resolve(session, allow(asked.pending.id), resolveWith(spy.client)), "ran");
+    assert.equal(seen.length, 1);
+    const [{ call, ctx }] = seen as [(typeof seen)[number]];
+    assert.deepEqual(ctx.sessionScope, { tenant: "local", ...KEY, branch: session.branch() });
+    const requested = ctx.entries.filter((entry) => entry.type === "approval_requested");
+    assert.deepEqual(
+      requested.map((entry) => entry.request.callId),
+      [call.callId],
+    );
+    await session.close();
+  });
+
   test("the widened policy lasts for the one rerun: the same command asks again afterwards", async () => {
     const backend = memoryBackend();
     const { asked, session, machine, spy, client } = await paused(backend);
@@ -404,6 +424,17 @@ describe("under on-request", () => {
     assert.ok(last?.type === "tool_result" && last.callId === asked.escalationId);
     assert.match(JSON.stringify(last.content), /The rerun failed: the backend said/);
     assert.equal(last.trust, "untrusted");
+    await session.close();
+  });
+
+  test("an answer signed with the name the harness keeps for itself is refused, and the escalation still waits", async () => {
+    const { asked, session, machine, spy, client } = await paused(memoryBackend());
+    for (const decision of ["allow", "deny"] as const) {
+      const answer = { requestId: asked.pending.id, decision, by: "policy" };
+      await rejectsWith(machine.resolve(session, answer, resolveWith(spy.client)), "approver_name_reserved");
+    }
+    assert.equal(client.execs.length, 1);
+    assert.equal((await machine.pending(session)).length, 1);
     await session.close();
   });
 
@@ -914,25 +945,120 @@ describe("an abort", () => {
   });
 });
 
-describe("a crash", () => {
-  /** A store that refuses the first append holding an entry of `type`, as a crash before that entry was durable would. */
-  function crashingOn(store: SessionStore, type: SessionEntry["type"]): SessionStore {
-    let failing = true;
-    return new Proxy(store, {
-      get(target, property) {
-        const value = Reflect.get(target, property);
-        if (property !== "append") return typeof value === "function" ? value.bind(target) : value;
-        return (async (key, entries, options) => {
-          if (failing && entries.some((entry) => entry.type === type)) {
-            failing = false;
-            throw new Error("the disk is full");
-          }
-          return target.append(key, entries, options);
-        }) satisfies SessionStore["append"];
-      },
-    });
+/** A store that refuses the first append holding an entry of `type`, as a crash before that entry was durable would. */
+function crashingOn(store: SessionStore, type: SessionEntry["type"]): SessionStore {
+  let failing = true;
+  return new Proxy(store, {
+    get(target, property) {
+      const value = Reflect.get(target, property);
+      if (property !== "append") return typeof value === "function" ? value.bind(target) : value;
+      return (async (key, entries, options) => {
+        if (failing && entries.some((entry) => entry.type === type)) {
+          failing = false;
+          throw new Error("the disk is full");
+        }
+        return target.append(key, entries, options);
+      }) satisfies SessionStore["append"];
+    },
+  });
+}
+
+describe("the outcome of a rerun", () => {
+  const failing = (client: SandboxClient): SandboxClient => ({
+    ...client,
+    provision: () => Promise.reject(new Error("the backend stopped")),
+  });
+
+  /** The log's only tool result, which is the escalation's. */
+  async function resultOf(backend: Backend) {
+    const results = (await entriesOf(backend)).flatMap((entry) => (entry.type === "tool_result" ? [entry] : []));
+    assert.equal(results.length, 1);
+    return results[0] as (typeof results)[number];
   }
 
+  /** Allows a denied command of the `run` tool whose rerun's backend fails, and returns the result in the log. */
+  async function failedRerun(runWrites: boolean) {
+    const backend = memoryBackend();
+    const { asked, session, machine, client } = await paused(backend, { runWrites });
+    await assert.rejects(
+      machine.resolve(session, allow(asked.pending.id), resolveWith(failing(client))),
+      /the backend stopped/,
+    );
+    await session.close();
+    return resultOf(backend);
+  }
+
+  /** The same harness after its host took the `run` tool out of the registry. */
+  const withoutTools = ({ model, system, pipeline, signer }: Harness) =>
+    createHarness({
+      registry: createToolRegistry(),
+      model,
+      system,
+      ...(pipeline === undefined ? {} : { pipeline }),
+      ...(signer === undefined ? {} : { signer }),
+    });
+
+  /**
+   * Allows a denied command, loses the entry of type `lost` in a crash, and returns the result that the next answer
+   * settles the escalation with, on the harness that `after` gives.
+   */
+  async function crashedRerun(
+    runWrites: boolean,
+    lost: SessionEntry["type"] = "tool_result",
+    after = (harness: Harness) => harness,
+  ) {
+    const backend = memoryBackend();
+    const { asked, session, machine, client, harness } = await paused(backend, { runWrites });
+    await session.close();
+    const crashed = await open(backend, crashingOn(backend.store, lost));
+    await assert.rejects(machine.resolve(crashed, allow(asked.pending.id), resolveWith(client)));
+    await crashed.close();
+    const reopened = await open(backend);
+    const later = escalation({ approvalPolicy: "on-request", approvals: createApprovals(after(harness)) });
+    await rejectsWith(later.resolve(reopened, allow(asked.pending.id), resolveWith(client)), "approval_not_pending");
+    await reopened.close();
+    return resultOf(backend);
+  }
+
+  test("is unknown for a write whose rerun throws, and missing for a read-only tool", async () => {
+    assert.equal((await failedRerun(true)).outcome, "unknown");
+    assert.ok(!("outcome" in (await failedRerun(false))));
+  });
+
+  test("is unknown for a write whose rerun a crash cut off, and missing for a read-only tool", async () => {
+    assert.equal((await crashedRerun(true)).outcome, "unknown");
+    assert.ok(!("outcome" in (await crashedRerun(false))));
+  });
+
+  test("is unknown for a crashed rerun of a tool the registry no longer has, because it may have been a write", async () => {
+    assert.equal((await crashedRerun(false, "tool_result", withoutTools)).outcome, "unknown");
+  });
+
+  test("is missing for a write whose rerun never started", async () => {
+    const result = await crashedRerun(true, "permission_decision");
+    assert.match(JSON.stringify(result.content), /never ran/);
+    assert.ok(!("outcome" in result));
+  });
+
+  test("is missing for a write whose rerun finished, because a command returns only text", async () => {
+    const backend = memoryBackend();
+    const { asked, session, machine, client } = await paused(backend, { runWrites: true });
+    expectStatus(await machine.resolve(session, allow(asked.pending.id), resolveWith(client)), "ran");
+    await session.close();
+    assert.ok(!("outcome" in (await resultOf(backend))));
+  });
+
+  test("is missing for a write whose rerun a person denied", async () => {
+    const backend = memoryBackend();
+    const { asked, session, machine, client } = await paused(backend, { runWrites: true });
+    const deny = { requestId: asked.pending.id, decision: "deny" as const, by: "ada" };
+    expectStatus(await machine.resolve(session, deny, resolveWith(client)), "denied");
+    await session.close();
+    assert.ok(!("outcome" in (await resultOf(backend))));
+  });
+});
+
+describe("a crash", () => {
   const resultOf = async (backend: Backend, id: string) =>
     (await entriesOf(backend)).filter((entry) => entry.type === "tool_result" && entry.callId === id);
 

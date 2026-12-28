@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Publish and docs §4](../../plans/publish-and-docs.md#4-round-l-and-its-todos) (the L12 docs redesign) |
 | Round / milestone | Round L (publish and docs, added 2026-11-24) |
-| Depends on | [L12a](L12a-docs-theme-foundation.md) |
+| Depends on | L12a |
 | Size | S |
 
 > Superseded by [L12s](L12s-docs-body-font-plex.md): the owner replaced Inter with IBM Plex Sans on 2026-11-24.

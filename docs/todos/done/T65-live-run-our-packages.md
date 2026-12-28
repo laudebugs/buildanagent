@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan §5, BK18](../../plans/build-book.md#bk18-an-occasional-live-run-compares-real-flows-with-the-mock-transcripts-accepted) |
 | Round / milestone | Round T (textbook), MT |
-| Depends on | [T27](../done/T27-book-live-run.md), [T49](../done/T49-book-http-mock-transcripts.md), [T61](../done/T61-chapter-testing-offline-and-a-first-agent-on-our-packages.md), [T64](../done/T64-live-run-triage-prompts.md) |
+| Depends on | T27, T49, T61, T64 |
 | Size | M |
 
 ## Goal

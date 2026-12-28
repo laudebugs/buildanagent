@@ -12,11 +12,13 @@ import {
   type Sleep,
 } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
+import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudgetOption } from "./budget.js";
 import { CAPABILITIES } from "./capabilities.js";
 import { DEFAULTS_HASH, SDK_DEFAULTS } from "./defaults.js";
-import { RunStoppedError, SdkError } from "./errors.js";
+import { messageOf, RunStoppedError, SdkError } from "./errors.js";
 import type { AgentEvent, AgentEventBody } from "./events.js";
+import type { HandoffCheck } from "./handoffs.js";
 import type { CallOptions, Interceptors, Observer } from "./hooks.js";
 import { type LoopSetup, runLoop } from "./loop.js";
 import { ObserverBus } from "./observers.js";
@@ -30,7 +32,7 @@ import { preparedSchemaOf } from "./tools/define.js";
 import type { AnyTool } from "./tools/pipeline.js";
 import type { ToolContext, ToolDefinition } from "./tools/types.js";
 import type { Recheck, Resolution } from "./vendor/agent-safety/pending.js";
-import { type ApprovalSigner, ephemeralSigner } from "./vendor/agent-safety/signer.js";
+import { type ApprovalSigner, ephemeralSigner, isEd25519 } from "./vendor/agent-safety/signer.js";
 import { SDK_VERSION } from "./version.js";
 
 /** The longest delay `setTimeout` accepts; a larger one fires at once on Node and workerd alike. */
@@ -197,18 +199,41 @@ export interface RunOptions<S = unknown, A = unknown> {
    * Signs the pending request a run writes when a `beforeToolCall` gate returns `ask`. The default,
    * `ephemeralSigner()`, holds a random key that lives only in this process, so only this process can verify its
    * pauses: on a serverless host, or anywhere a pause may resume in another process, pass `hmacSigner()` over a key
-   * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead.
+   * ring you keep. A pause that can't be signed is never written unsigned; its call is blocked instead. A run given a
+   * signer marked `"Ed25519"` throws an `SdkError` with code `invalid_run_options`.
    */
   readonly signer?: ApprovalSigner;
+  /**
+   * Builds the card a person sees for a call that needs approval. The run binds the card's hash into the signed request
+   * and returns the card in `context.pendingCards` and on the `approval_request` event. A function that throws or
+   * returns something other than a card denies the call: nobody is asked, the model reads that the card could not be
+   * built, and a `hook_error` event carries the error. A function that returns `undefined` leaves that request without
+   * a card, so return one for every tool that spends or sends something. When `continueRun()` or `blockingApprovals()`
+   * gets an approval, the run calls the function again. If the card then differs from the signed one, the approval is
+   * refused with the cause `card_mismatch`, and so is an approval signed without a card. Without this option a request
+   * has no card. An approval of a request that has one is refused without this option, and when the function returns no
+   * card.
+   */
+  readonly approvalCard?: ApprovalCardBuilder;
+  /**
+   * Says what really happened when a person reports a handoff finished, because their word alone proves nothing.
+   * `continueRun()` calls it once for each such report, with the signed request and the call's input, one at a time in
+   * model order. Answer `"confirmed"`, `"not_done"` or `"unknown"`, and the model reads a fixed text for it. Without
+   * this option the result is `"unknown"`, and so it is when the function throws or answers anything else, which also
+   * emits `hook_error`. The tool never runs again to find out, and a cancelled handoff doesn't call the function. The
+   * run sets no time limit, so set your own and pass `signal` on. An aborted run records `"unknown"` without waiting,
+   * and that answers the handoff for good.
+   */
+  readonly checkHandoff?: HandoffCheck;
 }
 
 /** What `continueRun()` takes besides the shared options: the answers to a paused context's requests. */
 export interface ContinueOptions<S = unknown, A = unknown> extends RunOptions<S, A> {
   /**
    * A person's answer to each pending request of the context: `{ requestId, decision: "allow" | "deny" }` for an
-   * approval, `{ requestId, answer }` for a question. Each is checked against its request and the input
-   * `context.pendingInputs` holds for it, with the run's `signer`, before anything runs. A request no resolution
-   * names still waits, and the run ends paused again without a model call.
+   * approval, `{ requestId, answer }` for a question, `{ requestId, report: "finished" | "cancelled" }` for a handoff.
+   * Each is checked against its request and the input `context.pendingInputs` holds for it, with the run's `signer`,
+   * before anything runs. A request no resolution names still waits, and the run ends paused again without a model call.
    */
   readonly resolutions?: readonly Resolution[];
   /**
@@ -271,10 +296,6 @@ export interface Run<S = unknown> extends AsyncIterable<AgentEvent> {
    * policy that stops it, its output tool, an abort or `maxSteps`. The receipt works as for `steer()`.
    */
   followUp(message: string | readonly ContentBlock[]): Promise<DeliveryReceipt>;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function checkObserver(observer: unknown): void {
@@ -507,6 +528,24 @@ function appOf(options: RunOptions<unknown>): { app?: unknown } {
   return { app };
 }
 
+/** Checks `approvalCard`. Returns it as a field to spread, or nothing when absent. */
+function approvalCardOf({ approvalCard }: RunOptions<unknown>): { approvalCard?: ApprovalCardBuilder } {
+  if (approvalCard === undefined) return {};
+  if (typeof approvalCard !== "function") {
+    throw new SdkError("invalid_run_options", "approvalCard must be a function that builds a card for a call");
+  }
+  return { approvalCard };
+}
+
+/** Checks `checkHandoff`. Returns it as a field to spread, or nothing when absent. */
+function checkHandoffOf({ checkHandoff }: RunOptions<unknown>): { checkHandoff?: HandoffCheck } {
+  if (checkHandoff === undefined) return {};
+  if (typeof checkHandoff !== "function") {
+    throw new SdkError("invalid_run_options", "checkHandoff must be a function that says what happened in a handoff");
+  }
+  return { checkHandoff };
+}
+
 /** Checks `parentRun`: both ids are non-empty strings. Returns it as a field to spread, or nothing when absent. */
 function parentRunOf(options: RunOptions<unknown>): { parentRun?: ParentRun } {
   const { parentRun } = options;
@@ -571,6 +610,25 @@ function includeRawOf(options: RunOptions<unknown>): boolean {
   return includeRaw;
 }
 
+/** The run's signer, or the process's own by default. */
+function signerOf(options: Pick<RunOptions<unknown>, "signer">): ApprovalSigner {
+  const signer = options.signer ?? ephemeralSigner();
+  if (!isSigner(signer)) {
+    throw new SdkError(
+      "invalid_run_options",
+      "signer must be an ApprovalSigner, such as hmacSigner() or ephemeralSigner()",
+    );
+  }
+  // Signing would refuse it too, but only once a call asks, and that call would then be blocked with nobody asked.
+  if (isEd25519(signer)) {
+    throw new SdkError(
+      "invalid_run_options",
+      "signer uses Ed25519, which approvals refuse; pass a signer with a secret key, such as hmacSigner()",
+    );
+  }
+  return signer;
+}
+
 function setupOf(
   options: RunOptions<unknown>,
   context: Context,
@@ -586,13 +644,7 @@ function setupOf(
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
     throw new SdkError("invalid_run_options", `maxSteps must be a positive integer, got ${maxSteps}`);
   }
-  const signer = options.signer ?? ephemeralSigner();
-  if (!isSigner(signer)) {
-    throw new SdkError(
-      "invalid_run_options",
-      "signer must be an ApprovalSigner, such as hmacSigner() or ephemeralSigner()",
-    );
-  }
+  const signer = signerOf(options);
   const retries = turnRetriesOf(options);
   const includeRaw = includeRawOf(options);
   const budgetUsd = checkBudgetOption(options.budgetUsd);
@@ -623,6 +675,8 @@ function setupOf(
     maxDepth,
     ...parentRunOf(options),
     ...appOf(options),
+    ...approvalCardOf(options),
+    ...checkHandoffOf(options),
     modelOptions: options.modelOptions ?? {},
     includeRaw,
     interceptors: checkInterceptors(options.interceptors ?? {}),
@@ -675,13 +729,17 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
  * verified with the run's `signer` against its call and its input in `context.pendingInputs`, then:
  *
  * - a verified `allow` runs the call once, with the input its request signs and without `beforeToolCall`, after
- *   `recheck` allows it;
+ *   `recheck` allows it and, with `approvalCard`, once its card is built again and matches the signed one;
  * - a verified `deny` gives the model an error result with the reason, and a verified `answer` reaches the model as
  *   the call's result;
+ * - a verified `cancelled` report, or what `checkHandoff` found after a `finished` one, reaches the model as the call's
+ *   result, and the call never runs again;
  * - a request no resolution names still waits;
- * - a request or resolution that fails its check runs nothing, emits `resolution_rejected`, and the call asks again
- *   with a new approval request: the gate is asked as for a new call, and the call pauses even when the gate allows
- *   it. A call to a tool the model isn't sent by default gets the unknown-tool error result instead.
+ * - a handoff whose answer doesn't fit still waits, and one that changed ends the run with the error
+ *   `request_unverified`, before any call runs;
+ * - any other request or resolution that fails its check runs nothing, emits `resolution_rejected`, and the call asks
+ *   again with a new approval request: the gate is asked as for a new call, and the call pauses even when the gate
+ *   allows it. A call to a tool the model isn't sent by default gets the unknown-tool error result instead.
  *
  * Settling the requests is not a step. When a call still waits, the run ends paused again without a model call, and
  * when none does and an approved call's result sets `terminate`, the run ends `done` without one.

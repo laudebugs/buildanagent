@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build SDK §4.6](../../plans/build-sdk.md#46-trusted-app-data-for-tools-from-the-books-chapter-3-added-2026-11-19) |
 | Round / milestone | Round B (build SDK), M5 |
-| Depends on | [B10](B10-tool-runtime.md), [B11](B11-loop-core.md) |
+| Depends on | B10, B11 |
 | Size | M |
 
 ## Goal

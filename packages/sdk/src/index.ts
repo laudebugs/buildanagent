@@ -4,14 +4,16 @@
  * outcomes) and the hooks: six interceptors that can change a run and observers that only watch it. The loop also
  * holds the run's guards: a USD budget checked before each call, progress detection and a depth cap. A caller can
  * steer a running agent or queue a follow-up, both applied at step boundaries. A gate that asks for a person, or a
- * tool that asks the user a question, ends the run with a signed pending request, which `continueRun()` resumes with
- * resolutions, in this process or another; `blockingApprovals()` answers approvals inside the run instead. The
- * signers, the input hash, the pending record and its check are the safety package's, re-exported unchanged.
+ * tool that asks the user a question or to take over the browser, ends the run with a signed pending request, which
+ * `continueRun()` resumes with resolutions, in this process or another; `blockingApprovals()` answers approvals inside
+ * the run instead. The signers, the input hash, the pending record and its check are the safety package's, re-exported
+ * unchanged.
  *
  * @module @buildanagent/sdk
  */
 // Re-exported so a caller that calls `Model.complete()` outside the loop projects a cost with the loop's own formula.
 export { projectCallCost } from "@buildanagent/gateway";
+export type { ApprovalCardBuilder, ApprovalCardCall } from "./approval-cards.js";
 export { CAPABILITIES } from "./capabilities.js";
 export { composeInterceptors } from "./compose.js";
 export { DEFAULTS_HASH } from "./defaults.js";
@@ -25,8 +27,11 @@ export {
   type ResolutionRejectionCause,
   type WarningCode,
 } from "./events.js";
+export type { HandoffCheck, HandoffCheckDetails } from "./handoffs.js";
 export type {
   CallOptions,
+  ConfirmAsk,
+  ConfirmDecision,
   ContextEvent,
   GateDecision,
   HookEventBase,
@@ -54,6 +59,7 @@ export {
 export { DEFAULT_PROGRESS, type ProgressPolicy } from "./progress.js";
 export type {
   AwaitingApprovalResult,
+  AwaitingHandoffResult,
   BudgetResult,
   ClarificationRequestedResult,
   Context,
@@ -100,7 +106,9 @@ export type {
   ToolResult,
   ToolSchema,
 } from "./tools/types.js";
+export type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 export { isSafetyError, SafetyError, type SafetyErrorCode } from "./vendor/agent-safety/errors.js";
+export type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
 export { canonicalInputHash } from "./vendor/agent-safety/hash.js";
 export type { WriteOutcome } from "./vendor/agent-safety/outcome.js";
 export {
@@ -119,6 +127,7 @@ export {
   ephemeralSigner,
   type HmacSignerOptions,
   hmacSigner,
+  type SignatureVerifier,
 } from "./vendor/agent-safety/signer.js";
 export { SDK_VERSION } from "./version.js";
 

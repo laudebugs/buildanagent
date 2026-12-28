@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan BK25](../../plans/build-book.md#bk25-the-manual-offers-a-playground-that-runs-a-listings-example-in-a-sandboxed-iframe-accepted-for-the-playground-and-layout-a-the-rest-is-open) |
 | Round / milestone | Round T (textbook), added 2026-12-01 |
-| Depends on | [T90c](../done/T90c-playground-script-only-checks-in-our-sdk.md) |
+| Depends on | T90c |
 | Size | S |
 
 ## Goal

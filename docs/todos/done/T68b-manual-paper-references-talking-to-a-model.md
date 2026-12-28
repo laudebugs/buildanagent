@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build the book §2, BK6](../../plans/build-book.md#bk6-a-source-register-tied-to-our-fact-checks-with-citations-that-fail-the-build-proposed) |
 | Round / milestone | Round T (the book), added 2026-11-23 |
-| Depends on | [T68a](../done/T68a-manual-paper-references-tooling.md) |
+| Depends on | T68a |
 | Size | S (nine register entries and two chapters) |
 
 ## Goal

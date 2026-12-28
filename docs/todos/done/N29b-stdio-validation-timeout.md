@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Build harness §6.4](../../plans/build-harness.md#64-the-owner-answered-n29s-five-questions-on-2026-11-22) |
 | Round / milestone | Round N (build harness), M6 |
-| Depends on | [N29](../done/N29-stdio-transport.md), [N30](../done/N30-cli.md) |
+| Depends on | N29, N30 |
 | Size | M |
 
 ## Goal

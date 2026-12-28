@@ -6,7 +6,7 @@
 | Status | `ready` |
 | Plan | [SDK references §4, S9](../../plans/sdk-references.md#s9-strands-agents-added-2026-11-18) |
 | Round / milestone | M2d (added 2026-11-18) |
-| Depends on | [S9a](S9a-strands-verify.md) |
+| Depends on | S9a |
 | Size | M |
 
 ## Goal

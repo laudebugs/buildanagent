@@ -6,7 +6,7 @@
 | Status | `done` |
 | Plan | [Book plan](../../plans/build-book.md) (Round T, the manual's reading experience; BK24) |
 | Round / milestone | Round T (the manual) |
-| Depends on | [T70](../done/T70-manual-reading-settings-ui.md) |
+| Depends on | T70 |
 | Size | L |
 
 ## Goal
