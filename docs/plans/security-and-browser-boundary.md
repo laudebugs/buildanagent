@@ -1,10 +1,10 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. `Z13` is done: a lease is checked again right before each call it covers. `Z3a` is done: a runner for check programs in a restricted Node process. `Z7a` is done: an Ed25519 signer for leases, which receipts will use too, and a half that can only check. `Z3c` is done: warnings on the approval card, and a check of the card against its source. `Z4a1` is done: a signed handoff request. `Z4a2` is done: a tool in an SDK run pauses with one, and the app's `checkHandoff` function says what happened. Harness sessions can't pause with one until `Z4a3`. `Z4b1` is done: the contract for browser shells, a fake shell and a conformance suite, in a package that `Z4b5` publishes. `Z7c1` is done: the logged `tool_result` holds what the call did, when that is known. `Z7b1` is done: a signed receipt and its offline checks, which the harness doesn't write yet. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the main choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`. On 2026-12-27 the owner added `Z7c5` and `Z4b4`, and split the publishing of the browser package off as `Z4b5`. The split todos list the choices that are still open.
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. `Z13` is done: a lease is checked again right before each call it covers. `Z3a` is done: a runner for check programs in a restricted Node process. `Z3b` is done: `createChecks()` lets checks judge a call before it runs, and a check that can't decide asks a person. `Z7a` is done: an Ed25519 signer for leases, which receipts will use too, and a half that can only check. `Z3c` is done: warnings on the approval card, and a check of the card against its source. `Z4a1` is done: a signed handoff request. `Z4a2` is done: a tool in an SDK run pauses with one, and the app's `checkHandoff` function says what happened. Harness sessions can't pause with one until `Z4a3`. `Z4b1` is done: the contract for browser shells, a fake shell and a conformance suite, in a package that `Z4b5` publishes. `Z7c1` is done: the logged `tool_result` holds what the call did, when that is known. `Z7b1` is done: a signed receipt and its offline checks, which the harness doesn't write yet. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the main choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`. On 2026-12-27 the owner added `Z7c5` and `Z4b4`, and split the publishing of the browser package off as `Z4b5`. On 2026-12-28 the owner added `Z14`, a second decision after a blocking approval. The split todos list the choices that are still open.
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) · [0066](../decisions/0066-publish-browser-boundary-as-seventh-package.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z14`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
 
 ## 1. Goal and non-goals
 
@@ -79,6 +79,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z3a` | Runner for a check program in a restricted Node process, with a module guard and escape tests | `Z1` | M |
 | `Z3b` | Checks in the permission pipeline: the app's list, one run for hook and lease, `CANNOT_ASSESS` asks for an approval | `Z1`, `Z2`, `Z3a`, `Z13` | M |
 | `Z3c` | Signed warnings on the approval card, and a comparison of the card with its source | `Z2` | M |
+| `Z14` | Decide a call again after an answer to `blockingApprovals()` | `Z13`, `Z3b` | M |
 | `Z9` | Lease store in a Cloudflare Durable Object | `Z1` | M |
 | `Z10` | Lease store in a DynamoDB table | `Z1` | M |
 | `Z11` | Lease store in Postgres | `Z1` | M |
@@ -128,6 +129,7 @@ Z1 ────────────► Z3a, Z4b1, Z7a, Z9, Z10, Z11
 Z2 ────────────► Z3c, Z4a1, Z7c1, Z12
 Z1, Z2 ────────► Z13
 Z1, Z2, Z3a, Z13 ► Z3b
+Z13, Z3b ──────► Z14
 Z4a1 ──────────► Z4a2 ──► Z4a3
 Z4b1 ──────────► Z4b2, Z4b5
 Z4a3, Z4b2 ────► Z4b3 ──► Z4b4, Z4c1

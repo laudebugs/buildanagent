@@ -1,27 +1,24 @@
 // A shopping agent that browses one shop freely and asks before it changes the cart, until the owner signs a lease that
-// lets it add cheap items on its own. The lease store is a folder, so the daily count survives a restart.
+// lets it add cheap items on its own. A check still judges each item, whatever the lease says. The lease store is a
+// folder, so the daily count survives a restart.
 import { type ApprovalSigner, type SignedCapabilityLease, signLease } from "@buildanagent/agent-safety";
 import {
+  type Checks,
   createPermissionPipeline,
   type LeaseStore,
   type PermissionPipeline,
   type ToolCall,
   type UnitPrice,
 } from "@buildanagent/harness/permissions";
-import { createToolRegistry } from "@buildanagent/harness/tools";
+import type { ToolRegistry } from "@buildanagent/harness/tools";
+import { listingOf } from "./shopping-checks.js";
 
 const SHOP = "https://www.shop.example";
 
-/** The shop's own price list, in US dollars. A real host asks the shop, and never reads a price the model wrote. */
-const PRICES = new Map([
-  ["socks", 9],
-  ["coat", 240],
-]);
-
 /** The listed price of the item a call names, or `undefined` for an item the shop doesn't list. */
 function priceOf(call: ToolCall): UnitPrice | undefined {
-  const amount = PRICES.get((call.input as { item: string }).item);
-  return amount === undefined ? undefined : { amount, currency: "USD" };
+  const listing = listingOf(call);
+  return listing === undefined ? undefined : { amount: listing.price, currency: "USD" };
 }
 
 // #region lease
@@ -34,6 +31,7 @@ export function signCartLease(signer: ApprovalSigner, expiresAt: string, now: ()
     allowedMethods: ["POST"],
     maxUnitPriceUsd: 50,
     maxDailyOps: 3,
+    requireCheckPass: ["real-sale"],
   };
   return signLease({ scope, expiresAt, policyVersion: "shop-1" }, signer, { now });
 }
@@ -49,12 +47,13 @@ export interface LeaseSetup {
 
 // #region pipeline
 /** The shop's rules. `webAccess` says what each tool really requests, and `leases` holds what the owner signed. */
-export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
+export function shoppingPipeline(leases: LeaseSetup, checks: Checks, registry: ToolRegistry): PermissionPipeline {
   return createPermissionPipeline(
     {
       mode: "default",
       interactive: true,
       policyVersion: "shop-1",
+      hooks: [checks.hook],
       webAccess: {
         browse: (call) => ({ urls: [(call.input as { url: string }).url], method: "GET", partition: "public" }),
         add_to_cart: () => ({ urls: [`${SHOP}/cart`], method: "POST", partition: "auth" }),
@@ -63,9 +62,9 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
       allow: [{ tool: "browse", hosts: ["*.shop.example"], methods: ["GET"], partition: "public" }],
       ask: [{ tool: "add_to_cart", reason: "The agent wants to change your cart." }],
       leasesEnabled: true,
-      leases: { ...leases, unitPrice: priceOf },
+      leases: { ...leases, unitPrice: priceOf, checkVerdicts: checks.checkVerdicts },
     },
-    createToolRegistry(),
+    registry,
   );
 }
 // #endregion

@@ -116,6 +116,7 @@ class Pipeline implements PermissionPipeline {
     let ctx: PolicyContext;
     let settled: Decision | LeaseApproval;
     try {
+      // A new object for each decision, because `createChecks()` keeps the results of a decision under it.
       ctx = { ...(await readInput()), mode, policyVersion };
       settled =
         hashed.error === undefined

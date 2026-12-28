@@ -72,3 +72,29 @@ describe("fails the page", () => {
   test("showing one figure twice", () =>
     rejects(`::figure[A]{id="run-loop" ${ALT}}\n\n::figure[B]{id="run-loop" ${ALT}}`, /shown twice/));
 });
+
+describe("with another app's figures", () => {
+  // The site's blog passes its own registry and files, and the plugin must read them instead of the docs'.
+  const blog = { isFigureId: (id: string) => id === "runtime-homes", svgOf: (id: string) => `/blog/${id}.svg` };
+  let renderBlog: (markdown: string) => Promise<string>;
+
+  beforeAll(async () => {
+    const processor = await createMarkdownProcessor({
+      remarkPlugins: [remarkDirective, () => figureDirective(blog)],
+      syntaxHighlight: false,
+    });
+    const fileURL = new URL("file:///site/src/pages/blog/post.md");
+    renderBlog = async (markdown) => (await processor.render(markdown, { fileURL })).code;
+  });
+
+  test("refuses an id that only the docs register", async () => {
+    await assert.rejects(
+      renderBlog(`::figure[Caption]{id="run-loop" ${ALT}}`),
+      /no registered figure has the id "run-loop"/,
+    );
+  });
+
+  test("reads the SVG from the file its source names", async () => {
+    await assert.rejects(renderBlog(`::figure[Caption]{id="runtime-homes" ${ALT}}`), /\/blog\/runtime-homes\.svg/);
+  });
+});

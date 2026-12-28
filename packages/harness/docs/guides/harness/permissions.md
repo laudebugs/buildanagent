@@ -76,16 +76,17 @@ An allow rule with a `commandPrefix` never covers a command that hides commands 
 
 A rule can name `hosts`, `urlPatterns`, `methods` and a `partition`, which is `public` for a browser with no sign-in and `auth` for a signed-in one. The pipeline does not guess these from a call's input. Your `webAccess` functions, one for each tool, say which URLs a call requests, and the pipeline trusts them.
 
-This shopping agent browses one shop freely and asks before it changes the cart. `leases` is explained in the next section:
+This shopping agent browses one shop freely and asks before it changes the cart. The next two sections explain `leases` and `checks`:
 
 ```ts title="shopping-lease.ts"
 /** The shop's rules. `webAccess` says what each tool really requests, and `leases` holds what the owner signed. */
-export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
+export function shoppingPipeline(leases: LeaseSetup, checks: Checks, registry: ToolRegistry): PermissionPipeline {
   return createPermissionPipeline(
     {
       mode: "default",
       interactive: true,
       policyVersion: "shop-1",
+      hooks: [checks.hook],
       webAccess: {
         browse: (call) => ({ urls: [(call.input as { url: string }).url], method: "GET", partition: "public" }),
         add_to_cart: () => ({ urls: [`${SHOP}/cart`], method: "POST", partition: "auth" }),
@@ -94,9 +95,9 @@ export function shoppingPipeline(leases: LeaseSetup): PermissionPipeline {
       allow: [{ tool: "browse", hosts: ["*.shop.example"], methods: ["GET"], partition: "public" }],
       ask: [{ tool: "add_to_cart", reason: "The agent wants to change your cart." }],
       leasesEnabled: true,
-      leases: { ...leases, unitPrice: priceOf },
+      leases: { ...leases, unitPrice: priceOf, checkVerdicts: checks.checkVerdicts },
     },
-    createToolRegistry(),
+    registry,
   );
 }
 ```
@@ -133,6 +134,7 @@ export function signCartLease(signer: ApprovalSigner, expiresAt: string, now: ()
     allowedMethods: ["POST"],
     maxUnitPriceUsd: 50,
     maxDailyOps: 3,
+    requireCheckPass: ["real-sale"],
   };
   return signLease({ scope, expiresAt, policyVersion: "shop-1" }, signer, { now });
 }
@@ -176,6 +178,71 @@ The price comes from your `unitPrice` function. Read it from the shop or your ow
 A lease store keeps the daily counts and the revocations. `fileLeaseStore()` from `@buildanagent/harness/permissions/node` keeps them in a folder, so they survive a restart, and its `revokeLease()` stops a lease from then on. A call that the lease allowed but that hasn't started goes back to your other rules. After a lease expires, the store deletes its counts and keeps its revocation. `memoryLeaseStore()` forgets them when the process ends, so use it only in tests.
 
 Give `fileLeaseStore()` an absolute path to a folder on a local disk, which only you can write to and the agent's tools cannot. Deleting that folder forgets the counts and the revocations.
+
+## A check judges a call before it runs
+
+A check is a small program of yours that judges one call, such as "is this sale real?". It answers `YES`, `NO` or `CANNOT_ASSESS`, which means that it can't decide. This one compares a price with the item's lowest of the last 30 days:
+
+```ts title="check.ts"
+interface Listing {
+  readonly price: number;
+  readonly lowestIn30Days?: number;
+  readonly banner: string;
+}
+
+/** Refuses a price above the item's lowest of the last 30 days, and can't decide without that history. */
+export function check({ evidence }: { evidence: Listing }) {
+  const { price, lowestIn30Days, banner } = evidence;
+  if (lowestIn30Days === undefined) {
+    return { verdict: "CANNOT_ASSESS", reason: "The shop gives no price history.", span: banner };
+  }
+  return price > lowestIn30Days
+    ? { verdict: "NO", reason: `The price ${price} is above the 30-day low of ${lowestIn30Days}.` }
+    : { verdict: "YES", reason: "The price is the lowest in 30 days." };
+}
+```
+
+`createChecks()` takes your list of checks and starts them. Your `evidence` function supplies the facts they judge by. Read those from the shop or your own records, never from what the model wrote:
+
+```ts title="shopping-checks.ts"
+/** Starts the shop's one check. Its evidence comes from the shop's listing, never from the call's input. */
+export function saleChecks(registry: ToolRegistry): Promise<Checks> {
+  const file = fileURLToPath(new URL("./checks/real-sale/check.ts", import.meta.url));
+  return createChecks({
+    checks: [{ id: "real-sale", file, tools: ["add_to_cart"] }],
+    createRunner: createCheckRunner,
+    // An item the shop doesn't list has no price history either, so the check can't decide and a person is asked.
+    evidence: (call) => listingOf(call) ?? {},
+    registry,
+  });
+}
+```
+
+Give the result to the pipeline in two places, as the shopping agent above does: `checks.hook` first in `hooks`, and `checks.checkVerdicts` in `leases`. Each answer then has one effect:
+
+- **`NO`** refuses the call, even when a lease covers it. A check that is broken, or whose folder changed after startup, refuses it too.
+- **`CANNOT_ASSESS`** asks a person, even when a lease covers the call. A check that runs out of time counts as one that can't decide.
+- **`YES`** leaves the call to your other rules. A lease can demand it with `requireCheckPass`, a list of check ids.
+
+The question to the person names the check and gives its reason. If the check quotes the page in `span`, the quotation comes last, labelled as text from the page. Double quotation marks in it, and marks that look like them, become `'`, so that our own marks show where it ends. Two single quotes in a row can still look like a double one.
+
+A reason and a quotation are both cut at 200 characters and marked as cut. One with hidden characters is left out, and a sentence says so. Quote a page only in `span`, because a reason isn't labelled as page text.
+
+When an approval resumes a paused turn or a paused call of your own code, the checks run once more. If one then can't decide, the person's answer counts and the call runs. An earlier answer for the session counts in the same way. A `NO` still refuses the call.
+
+Register your tools before you call `createChecks()`. It throws `invalid_permission_config` for a tool name it doesn't find, because a misspelled name would switch the check off without a word.
+
+Know these limits:
+
+- **Several calls in one step.** The checks judge all of them before the first one runs, and only a call that a lease allowed is judged again right before it runs. So when an earlier call changes a price, the checks of a later one don't notice.
+- **Approvals inside a run.** With the SDK's `blockingApprovals()`, the run waits for the person, and the checks don't run again after the answer.
+- **Another hook's question.** When another hook asks first, the person sees that question and not the check's.
+- **An aborted turn.** Aborting a turn doesn't stop a check that is running. It ends by itself or at its time limit.
+- **Your `evidence` function.** Nothing limits how long it may take, so set a time limit of your own.
+
+You have nothing to close: no process of a check runs between calls, and one still running when your app ends is stopped soon after.
+
+Each check runs in its own Node process, with no network and no files outside its folder. That wall stops accidents and not hostile code, so run only checks you trust, and keep their files where the agent can't write.
 
 ## An ask becomes a signed pause that any process can resume
 
