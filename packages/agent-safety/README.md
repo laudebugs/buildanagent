@@ -461,7 +461,7 @@ A receipt proves that the holder of the private key wrote it and that nobody cha
 | `wrong_step` | `step` names a step, and `problem` says that it is `missing`, `misplaced` or `changed` |
 | `invalid_signature` | One of the receipt's own fields was changed, or the signature is forged |
 | `unknown_key` | The signature didn't verify, and the verifier doesn't hold the key that the receipt names, or has no `hasKey()` to say |
-| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so please update the package and check again |
+| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so update the package and check again |
 | `malformed` | The record isn't a receipt |
 | `signer_failed` | The verifier threw an error |
 

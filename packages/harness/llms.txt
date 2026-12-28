@@ -7,7 +7,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 ## Docs
 
 - [Install the alpha with `pnpm add @buildanagent/harness@alpha`](README.md#install-the-alpha-with-pnpm-add-buildanagentharnessalpha)
-- [The session log holds twenty-four entry types](README.md#the-session-log-holds-twenty-four-entry-types)
+- [The session log holds twenty-five entry types](README.md#the-session-log-holds-twenty-five-entry-types)
 - [A sandbox says what it stops, and the host decides what it may touch](README.md#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch)
 - [A denied command becomes a signed request, and an approved one reruns once](README.md#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once)
 - [The srt backend confines each command with Anthropic's OS sandbox](README.md#the-srt-backend-confines-each-command-with-anthropics-os-sandbox)
@@ -211,6 +211,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `quorumOf()`: A policy that needs `needed` allows from distinct approvers, named by `Resolution.by`.
 - `interface QuorumPolicy`: Decides when a request has enough answers.
 - `type QuorumVerdict`: What a quorum policy says about one request: its answers are enough, not yet, a refusal, or too old.
+- `ReceiptDataEntry`: re-exported from `@buildanagent/protocol`.
 - `ReceiptsSwitchedEntry`: re-exported from `@buildanagent/protocol`.
 - `ReceiptWrittenEntry`: re-exported from `@buildanagent/protocol`.
 - `rerunFrom()`: Re-runs from an entry: HEAD moves to `entryId` with a `checkout` entry, and a new turn follows it as a new branch of the same log.
