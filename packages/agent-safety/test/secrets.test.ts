@@ -39,6 +39,51 @@ test("the longest secret goes first, and an empty one is ignored", () => {
   assert.deepEqual(secretForms(["", ""]), []);
 });
 
+/** A secret as the runtime's own URL code writes it, so the test follows whatever the runtime does. */
+function inUrl(write: (url: URL) => void): string {
+  const url = new URL("https://shop.example/");
+  write(url);
+  return url.href;
+}
+
+test("a secret is found in every way that a URL spells it", () => {
+  const odd = "p@ss wörd/+1!'(x)^y&z=\"#?{}";
+  const spellings = [
+    inUrl((url) => url.searchParams.set("q", odd)),
+    inUrl((url) => {
+      url.search = `?q=${odd}`;
+    }),
+    inUrl((url) => {
+      url.pathname = `/q/${odd}`;
+    }),
+    `https://shop.example/?q=${encodeURIComponent(odd)}`,
+    `https://shop.example/?q=${encodeURIComponent(odd).replaceAll("%20", "+")}`,
+  ];
+  for (const spelling of spellings) {
+    const lowerHex = spelling.replace(/%[0-9A-F]{2}/g, (escaped) => escaped.toLowerCase());
+    for (const url of [spelling, lowerHex]) {
+      assert.match(scrubString(url, [odd]), /^https:\/\/shop\.example\/(\?q=|q\/)\[REDACTED\]$/, url);
+    }
+  }
+});
+
+test("a backslash that a path turns into a slash hides no secret", () => {
+  const url = inUrl((shop) => {
+    shop.pathname = "/q/domain\\user-key";
+  });
+  assert.equal(scrubString(url, ["domain\\user-key"]), `https://shop.example/q/${REDACTED}`);
+});
+
+test("overlapping secrets are removed together, and neighbours each get their mark", () => {
+  assert.equal(scrubString("x abcdefghi y", ["abcdef", "defghi"]), `x ${REDACTED} y`);
+  assert.equal(scrubString("x ababa y", ["aba"]), `x ${REDACTED} y`);
+  assert.equal(scrubString("onetwo", ["one", "two"]), REDACTED + REDACTED);
+});
+
+test("a secret never matches inside the mark of another", () => {
+  assert.equal(scrubString("key-12345", ["key-12345", "RED"]), REDACTED);
+});
+
 test("a cut text loses the start of a secret at its end", () => {
   assert.equal(scrubCutString(`page ${SECRET.slice(0, 12)}`, [SECRET]), "page ");
   assert.equal(scrubString(`page ${SECRET.slice(0, 12)}`, [SECRET]), `page ${SECRET.slice(0, 12)}`);

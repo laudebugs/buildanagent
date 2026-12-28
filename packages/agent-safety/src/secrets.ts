@@ -1,6 +1,6 @@
 /**
  * `@buildanagent/agent-safety/secrets`: removes known secrets from text and from plain values, before a log, a model
- * or a person reads them. It finds a secret as written, percent-encoded, escaped inside JSON and in base64. It can't
+ * or a person reads them. It finds a secret as written, inside a URL, escaped inside JSON and in base64. It can't
  * find a secret that nobody named, so it is a net under a boundary that keeps secrets away. It is pure and portable.
  *
  * @module @buildanagent/agent-safety/secrets
@@ -41,19 +41,57 @@ function base64Forms(text: string): string[] {
   return [...found];
 }
 
+// The characters that each part of a URL holds unescaped. JavaScript's own functions fix the first two, and the URL
+// standard the others: it escapes every control character, the space and every byte past ASCII. It added `^` to what
+// a path escapes later than the rest, so both kinds of path are in use.
+const UNESCAPED_IN_COMPONENT = /[A-Za-z0-9\-_.!~*'()]/;
+const UNESCAPED_IN_FORM = /[A-Za-z0-9*\-._ ]/;
+const UNESCAPED_IN_QUERY = /[^\0- "#<>'\x7f-\xff]/;
+const UNESCAPED_IN_PATH = /[^\0- "#<>?^`{}\x7f-\xff]/;
+const UNESCAPED_IN_OLDER_PATH = /[^\0- "#<>?`{}\x7f-\xff]/;
+
+/** `text` with every byte percent-encoded that `unescaped` doesn't match. */
+function percentEncode(text: string, unescaped: RegExp): string {
+  let encoded = "";
+  for (const byte of new TextEncoder().encode(text)) {
+    const character = String.fromCharCode(byte);
+    const hex = byte.toString(16).toUpperCase().padStart(2, "0");
+    encoded += unescaped.test(character) ? character : `%${hex}`;
+  }
+  return encoded;
+}
+
 /**
- * The forms a secret takes when something copies it: as written, percent-encoded, escaped inside JSON, and base64
- * (which is how a Basic authorization header carries one). Longest first, so a secret that contains another is removed
- * whole.
+ * How a secret reads inside a URL: as `encodeURIComponent()` writes it, as `URLSearchParams` does, and as `URL` keeps it
+ * in a query and in a path. A space can be `%20` or `+`, and the hex digits can be lower case.
+ */
+function urlForms(secret: string): string[] {
+  const component = percentEncode(secret, UNESCAPED_IN_COMPONENT);
+  // A URL parser reads a backslash in a path as a slash.
+  const asPath = secret.replaceAll("\\", "/");
+  const forms = [
+    component,
+    component.replaceAll("%20", "+"),
+    percentEncode(secret, UNESCAPED_IN_FORM).replaceAll(" ", "+"),
+    percentEncode(secret, UNESCAPED_IN_QUERY),
+    percentEncode(asPath, UNESCAPED_IN_PATH),
+    percentEncode(asPath, UNESCAPED_IN_OLDER_PATH),
+  ];
+  return forms.flatMap((form) => [form, form.replace(/%[0-9A-F]{2}/g, (escaped) => escaped.toLowerCase())]);
+}
+
+/**
+ * The forms a secret takes when something copies it: as written, as each part of a URL holds it, escaped inside JSON,
+ * and base64 (which is how a Basic authorization header carries one). Longest first, so that a reader who takes the
+ * first match takes the longest.
  */
 export function secretForms(secrets: readonly string[]): string[] {
   const found = new Set<string>();
   for (const secret of secrets) {
     if (secret === "") continue;
     found.add(secret);
-    found.add(encodeURIComponent(secret));
     found.add(JSON.stringify(secret).slice(1, -1));
-    for (const form of base64Forms(secret)) found.add(form);
+    for (const form of [...urlForms(secret), ...base64Forms(secret)]) found.add(form);
   }
   found.delete("");
   return [...found].sort((a, b) => b.length - a.length);
@@ -77,12 +115,39 @@ export function headerSecretParts(values: readonly string[]): string[] {
   return [...found];
 }
 
-function scrubText(text: string, patterns: readonly string[]): string {
-  let result = text;
+/** Where a text holds something to remove. `end` is the first place after it. */
+interface Span {
+  readonly start: number;
+  end: number;
+}
+
+/** Every place where `text` holds one of `patterns`, in order, with overlapping ones joined. */
+function matchedSpans(text: string, patterns: readonly string[]): readonly Span[] {
+  const matches: Span[] = [];
   for (const pattern of patterns) {
-    if (result.includes(pattern)) result = result.replaceAll(pattern, REDACTED);
+    for (let start = text.indexOf(pattern); start >= 0; start = text.indexOf(pattern, start + 1)) {
+      matches.push({ start, end: start + pattern.length });
+    }
   }
-  return result;
+  matches.sort((a, b) => a.start - b.start);
+  const joined: Span[] = [];
+  for (const match of matches) {
+    const last = joined.at(-1);
+    if (last !== undefined && match.start < last.end) last.end = Math.max(last.end, match.end);
+    else joined.push(match);
+  }
+  return joined;
+}
+
+function scrubText(text: string, patterns: readonly string[]): string {
+  const spans = matchedSpans(text, patterns);
+  let result = "";
+  let keptUntil = 0;
+  for (const { start, end } of spans) {
+    result += text.slice(keptUntil, start) + REDACTED;
+    keptUntil = end;
+  }
+  return result + text.slice(keptUntil);
 }
 
 /** `text` with every form of each secret replaced, for a host-side tool that returns text it fetched. */

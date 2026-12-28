@@ -13,7 +13,7 @@ const STRUCTURAL = new Set(["type", "id", "parentId", "seq", "timestamp", "origi
 
 /**
  * Returns a copy of `entry` with every secret replaced by `[REDACTED]`, in every string value and every key, at any
- * depth. A secret is also removed when it appears percent-encoded, JSON-escaped or in base64. The entry's `type`, `id`,
+ * depth. A secret is also removed when it is spelled as in a URL, JSON-escaped or in base64. The entry's `type`, `id`,
  * `parentId`, `seq`, `timestamp`, `origin` and `formatVersion` are kept as they are. An empty secret is ignored, and a
  * short one redacts every place it occurs, so pass real credentials. The input is not changed.
  */

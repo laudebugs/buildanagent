@@ -50,6 +50,16 @@ test("a copy of the secret is removed too: percent-encoded, JSON-escaped and in 
   for (const form of forms.slice(0, 5)) assert.ok(!scrubbed.includes(form), `${form} was left`);
 });
 
+test("a secret inside an address is removed, however the address spells it", () => {
+  const passphrase = "correct horse/battery+1!";
+  const asForm = new URL("https://shop.example/");
+  asForm.searchParams.set("q", passphrase);
+  const addresses = [asForm.href, new URL(`https://shop.example/?q=${passphrase}`).href];
+  addresses.push(...addresses.map((address) => address.replaceAll(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase())));
+  const { content } = scrubSecrets(entry({ content: addresses }), [passphrase]) as unknown as { content: string[] };
+  assert.deepEqual(new Set(content), new Set([`https://shop.example/?q=${REDACTED}`]));
+});
+
 test("a secret inside a Basic authorization header is removed, whatever the prefix and suffix", () => {
   const cases = ["user:", "x-access-token:", "a:", "longer-user-name:"].flatMap((prefix) =>
     [

@@ -249,7 +249,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `scrubCutString()`: `text`, the start of a longer text that was cut, with every form of each secret replaced and any start of one left at its end removed, so a secret that the cut split leaks none of its first characters.
 - `scrubString()`: `text` with every form of each secret replaced, for a host-side tool that returns text it fetched.
 - `scrubValue()`: A copy of a plain value, such as parsed JSON, with every form of each secret replaced in every string and every key, at any depth.
-- `secretForms()`: The forms a secret takes when something copies it: as written, percent-encoded, escaped inside JSON, and base64 (which is how a Basic authorization header carries one).
+- `secretForms()`: The forms a secret takes when something copies it: as written, as each part of a URL holds it, escaped inside JSON, and base64 (which is how a Basic authorization header carries one).
 
 ## Exports from `@buildanagent/agent-safety/stores/cloudflare`
 
