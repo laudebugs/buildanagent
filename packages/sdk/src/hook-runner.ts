@@ -123,8 +123,8 @@ export interface HookRunnerSetup {
   readonly nextId: () => string;
 }
 
-/** The decision of a gate that asks for a person. */
 type AllowDecision = Extract<GateDecision, { decision: "allow" }>;
+/** The decision of a gate that asks for a person. */
 type AskDecision = Extract<GateDecision, { decision: "ask" }>;
 
 /** A call whose signed request waits for the handler of `blockingApprovals()`. */
