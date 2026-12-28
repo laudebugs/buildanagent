@@ -359,7 +359,7 @@ type ClientCommand =
   | { jsonrpc: "2.0"; id: number | string; method: "turn/start"; params: { session: string; input: UserMessage }; trace?: string }
   | { jsonrpc: "2.0"; id: number | string; method: "turn/steer" | "turn/interrupt"; params: { session: string } }
   | { jsonrpc: "2.0"; method: "$/cancelRequest"; params: { id: number | string } };
-type ServerRequest = { jsonrpc: "2.0"; id: string; method: "approval/request" | "clarification/request" | "tool/call"; params: unknown };
+type ServerRequest = { jsonrpc: "2.0"; id: string; method: "approval/request" | "clarification/request" | "handoff/request" | "tool/call"; params: unknown };
 
 // Evals (§10; harness decision 18)
 interface EvalRow { task: string; passAt1: number; passHatK: number; costUsd: number; tokens: Usage;

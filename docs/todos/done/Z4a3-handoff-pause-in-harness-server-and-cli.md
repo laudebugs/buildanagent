@@ -10,7 +10,7 @@
 | Branch | `todo/Z4a3-handoff-pause-in-harness-server-and-cli` |
 | PR title | `feat(harness): carry the handoff pause through sessions, the server and the CLI` |
 | Size | M (200-400) |
-| PR | — |
+| PR | [#625](https://github.com/laudebugs/buildanagent/pull/625) |
 
 **Dependency note:** `Z4a2` adds the pause to the SDK and the log types.
 
@@ -143,13 +143,19 @@ A session can now wait while a person takes over the browser. Any process can ta
 
 **Older bugs fixed on the way**, each in a commit of its own:
 
-- With `quorumOf(2)`, an answer that didn't fit its request, such as a text for an approval, counted as one of the two approvers. One `allow` then ran the call. `resolve()` now refuses every unfit answer before it writes, and ignores one that an older log holds. Code calls and sandbox escalations already refused such answers.
+- With `quorumOf(2)`, an answer that didn't fit its request, such as a text for an approval, counted as one of the two approvers. One `allow` then ran the call. `resolve()` now refuses every unfit answer before it writes, and ignores one that an older log holds. An answer with two of a decision, a text and a report is unfit too, for code calls and sandbox escalations as well.
+- A grouped `allow` was written as the answer to a question of an identical call. An approval and a question are now never one group.
 - `resume` reported a stored question as `[awaiting_approval]` when nobody answered it. It now says `[clarification_requested]`.
 
 **Choices by the builder, which the owner was not asked about:**
 
 - `checkHandoff` has the SDK's type, so the host context arrives as `app`.
-- The refusal uses the existing code `approval_refused`.
+- The refusal uses the existing code `approval_refused`. `resolve()` now throws it for an unfit answer to an approval or a question too, not only to a handoff. The changeset `unfit-answers.md` says so.
+- A handoff never expires.
+- A denial lockout doesn't hold back a handoff that its tool already asked for, so a report still counts while the tool is locked.
+- `resume` reports `clarification_requested` for a stored question that nobody answered.
+- The request's kind decides whether whoever asked may answer it, never the answer's fields.
+- A grouped text covers only questions with the same call and the same wording.
 - An "allow for this session" still counts after its call handed off, because the handoff shows that the call ran.
 - The CLI doesn't show the browser partition. Its session view says `waited for a person at <site>: <step>`.
 - With `--json`, `run` prints no extra line for the site, because the `approval_requested` event already holds it.
@@ -158,7 +164,7 @@ A session can now wait while a person takes over the browser. Any process can ta
 
 **Changed from the target files:** `session/sticky.ts` and `session/denial-lockout.ts` changed too. `sandbox/escalation.ts` needed no change, because it already refuses a report, and a test now holds that. In the CLI, `host.ts`, `options.ts`, `cli.ts` and `live.ts` changed too.
 
-**Tests:** 22 session cases, 14 server cases and 12 CLI cases, one of the session cases with a real second process. One more covers telemetry, one an escalation, one the CLI's escaping and one the resumed question. Seven in `quorum.test.ts` cover the quorum bug, each on both stores. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail.
+**Tests:** 26 session cases, 14 server cases and 12 CLI cases, one of the session cases with a real second process. Two more cover escalations, one telemetry, one the CLI's escaping and one the resumed question. Fourteen in `quorum.test.ts` cover the quorum bug and answers of two kinds, and one in `grouped.test.ts` covers questions, each on both stores. Another in `requests.test.ts` sends an approval a report. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail, and the cases that the review added failed before their fix.
 
 **Limits:**
 
