@@ -61,6 +61,11 @@ export type Mistake =
   | "renewsRefs"
   | "typesIntoAnyField"
   | "uploadsIntoAnyButton"
+  // What it does when the page cuts the text
+  | "keepsCutText"
+  | "leavesCutText"
+  | "namesCutText"
+  | "namesLengthOfText"
   // What it leaks
   | "leaksInPublic"
   | "leaksInMap"
@@ -107,6 +112,10 @@ const fileFieldsOf = ({ fileFields = [], frames = [] }: FakePage | FakeFrame): r
   ...fileFields,
   ...frames.flatMap(fileFieldsOf),
 ];
+
+/** How many characters each field takes, by its name, on a page and in the frames in it. */
+const maxLengthsOf = ({ maxLengths = {}, frames = [] }: FakePage | FakeFrame): Readonly<Record<string, number>> =>
+  Object.assign({}, maxLengths, ...frames.map(maxLengthsOf));
 
 class OwnShell implements BrowserShellAdapter {
   readonly kind = "own";
@@ -408,10 +417,23 @@ class OwnShell implements BrowserShellAdapter {
     return shown.join() === expected.join() && (isHttps || this.has("acceptsNoSite"));
   }
 
+  private refusalOfCut(text: string, kept: string): Error {
+    if (this.has("namesCutText")) return new Error(`the field held ${kept}`);
+    if (this.has("namesLengthOfText")) return new Error(`the field took only ${kept.length} of ${text.length}`);
+    return new Error("the page changed the text");
+  }
+
   /** Types into whatever element is at that place now, as a browser does with a focused field. */
   private receiveText(index: number, text: string): void {
-    const field = this.current("auth").nodes[index]?.name ?? "nothing";
-    const receive = () => this.typed.push({ field, text });
+    const { nodes, page } = this.current("auth");
+    const node = nodes[index];
+    const field = node?.name ?? "nothing";
+    const kept = text.slice(0, maxLengthsOf(page)[field]);
+    const isCut = kept !== text;
+    const isLeft = !isCut || this.has("keepsCutText") || this.has("leavesCutText");
+    if (node !== undefined) nodes[index] = { ...node, value: isLeft ? kept : "" };
+    if (isCut && !this.has("keepsCutText")) throw this.refusalOfCut(text, kept);
+    const receive = () => this.typed.push({ field, text: kept });
     if (this.traits.receiptDelayMs === undefined) receive();
     else setTimeout(receive, this.traits.receiptDelayMs);
   }

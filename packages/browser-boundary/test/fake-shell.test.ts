@@ -106,6 +106,23 @@ test("a password goes only into a password field, and a file only to a marked bu
   assert.deepEqual(shell.uploaded, [{ field: "Resume", artifactPath: "/private/copies/resume.pdf" }]);
 });
 
+test("a field that cuts the text is empty after the fill, which rejects without the text or its length", async () => {
+  const { shell, target } = await openSignIn(SHOP, { maxLengths: { Password: PASSWORD.length - 1 } });
+  const { targetRef } = target("Password");
+  await assert.rejects(shell.blindInsertText({ ...target("Password"), text: PASSWORD }), {
+    message: `the page changed the text in ${targetRef}, so the field is empty again`,
+  });
+  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.equal(nodes.find(({ ref }) => ref === targetRef)?.value, "");
+  assert.deepEqual(shell.typed, []);
+});
+
+test("a field takes a text that is as long as it allows", async () => {
+  const { shell, target } = await openSignIn(SHOP, { maxLengths: { Password: PASSWORD.length } });
+  await shell.blindInsertText({ ...target("Password"), text: PASSWORD });
+  assert.deepEqual(shell.typed, [{ field: "Password", text: PASSWORD }]);
+});
+
 test("the name of a file field marks no element of another role", async () => {
   const { shell, target } = await openSignIn(SHOP, { fileFields: ["Sign in", "Password"] });
   for (const name of ["Sign in", "Password", "Resume"]) {

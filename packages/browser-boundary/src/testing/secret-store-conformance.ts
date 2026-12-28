@@ -76,8 +76,8 @@ const CHECKS: readonly (readonly [name: string, check: (store: SecretStore) => P
 
 /**
  * The password store cases, for a test runner of your choice. Each makes a store of its own with `factory`. They can't
- * see whether `siteOf()` asks the person or reads the password, or what an error holds when the store itself fails, so
- * check both yourself.
+ * see whether `siteOf()` asks the person or reads the password, what an error holds when the store itself fails, or
+ * whether the store closes its prompt when the signal aborts, so check these yourself.
  */
 export function secretStoreConformanceCases(factory: SecretStoreFactory): readonly SecretStoreCase[] {
   return CHECKS.map(([name, checkStore]) => ({ name, run: async () => checkStore(await factory(ENTRIES)) }));

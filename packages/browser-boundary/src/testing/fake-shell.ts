@@ -36,6 +36,12 @@ export interface FakePage {
    */
   readonly fileFields?: readonly string[];
   /**
+   * How many characters a text field takes, by its accessible name. The page cuts off the rest, as `maxlength` does it.
+   * A browser doesn't apply `maxlength` to a value that a script sets, so if you write `servePage()`, let the page cut
+   * the value in an `input` listener too.
+   */
+  readonly maxLengths?: Readonly<Record<string, number>>;
+  /**
    * True for a page that its server sends with `Content-Security-Policy: sandbox` without `allow-same-origin`. A
    * browser gives it no site, whatever its address says.
    */
@@ -64,7 +70,7 @@ export interface FakePage {
 }
 
 /** A frame inside a page or inside another frame, with elements of its own. */
-export interface FakeFrame extends Pick<FakePage, "url" | "nodes" | "fileFields" | "frames"> {
+export interface FakeFrame extends Pick<FakePage, "url" | "nodes" | "fileFields" | "maxLengths" | "frames"> {
   /**
    * True for a frame that is sandboxed without `allow-same-origin`, as `<iframe sandbox>` does it. A browser gives it
    * no site, whatever its address says, and none to the frames inside it.
@@ -87,7 +93,8 @@ export interface FakeShell extends BrowserShellAdapter {
   /** Adds a page, or replaces the one with the same address. */
   servePage(page: FakePage): void;
   /**
-   * Each text that was typed, with the accessible name of its field. The next snapshot holds it as the field's value.
+   * Each text that was typed and stayed whole, with the accessible name of its field. The next snapshot holds it as the
+   * field's value.
    */
   readonly typed: readonly { readonly field: string; readonly text: string }[];
   /** Each file that was uploaded, with the accessible name of its field. */
@@ -118,6 +125,8 @@ interface OpenDocument {
 
 interface OpenElement {
   readonly isFileField: boolean;
+  /** How many characters the field takes, or `undefined` when it takes any number. */
+  readonly maxLength: number | undefined;
   /** A fill replaces it with a copy that holds the text. */
   node: SnapshotNode;
 }
@@ -220,6 +229,10 @@ class ScriptedShell implements FakeShell {
     signal?.throwIfAborted();
     const field = this.elementFor(target);
     if (field.node.isPassword !== true) throw new Error(`${target.targetRef} is not a password field`);
+    if (text.slice(0, field.maxLength) !== text) {
+      field.node = { ...field.node, value: "" };
+      throw new Error(`the page changed the text in ${target.targetRef}, so the field is empty again`);
+    }
     field.node = { ...field.node, value: text };
     this.typed.push({ field: field.node.name, text });
   }
@@ -307,12 +320,13 @@ class ScriptedShell implements FakeShell {
 
   /** Gives a `ref` to each element of a page or a frame, and to those of every frame below it. */
   private openDocument(script: FakePage | FakeFrame, around?: OpenDocument): OpenDocument {
-    const { url, nodes = [], fileFields = [], frames = [] } = script;
+    const { url, nodes = [], fileFields = [], maxLengths = {}, frames = [] } = script;
     const isSandboxed = script.isSandboxed === true || around?.isSandboxed === true;
     const site = siteOf(url, isSandboxed, around);
     const frameSites = around === undefined ? [] : [...around.frameSites, site];
     const elements = nodes.map((node) => ({
       isFileField: node.role === "button" && fileFields.includes(node.name),
+      maxLength: maxLengths[node.name],
       node: { ref: this.nextRef(), ...node, ...(around === undefined ? {} : { frames: frameSites }) },
     }));
     const document: OpenDocument = { script, site, isSandboxed, frameSites, elements, frames: [] };

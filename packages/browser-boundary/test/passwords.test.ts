@@ -437,14 +437,14 @@ describe("passwordsTimeoutMs", () => {
       changeShell: (fake) => ({
         snapshotAccessibility: async (request) => {
           looks += 1;
-          if (looks === 1) await new Promise((resolve) => setTimeout(resolve, 30_000));
+          if (looks === 1) await new Promise((resolve) => setTimeout(resolve, 25_000));
           return fake.snapshotAccessibility(request);
         },
       }),
     });
     vi.useFakeTimers();
     const filled = fill();
-    await vi.advanceTimersByTimeAsync(70_000);
+    await vi.advanceTimersByTimeAsync(65_000);
     await filled;
     assert.equal(shell.typed.length, 1);
   });
@@ -504,10 +504,10 @@ describe("passwordsTimeoutMs", () => {
   });
 });
 
-describe("typingTimeoutMs", () => {
+describe("fillStepTimeoutMs", () => {
   test.each([
     ["30 seconds without the option", {}, 30_000],
-    ["the time that the app chose", { typingTimeoutMs: 45_000 }, 45_000],
+    ["the time that the app chose", { fillStepTimeoutMs: 45_000 }, 45_000],
   ])("ends a fill whose shell never answers after %s, and the next one starts", async (_what, options, limitMs) => {
     const begun: string[] = [];
     let shellSignal: AbortSignal | undefined;
@@ -548,14 +548,80 @@ describe("typingTimeoutMs", () => {
     assert.equal(nodes[0]?.name, "[REDACTED]");
   });
 
+  test.each([
+    ["first", 1, {}, 30_000, ["site of shop"]],
+    ["second", 2, { fillStepTimeoutMs: 45_000 }, 45_000, ["site of shop", "password of shop"]],
+  ])("ends a fill whose %s look at the page never ends, and the next one starts", async (...row) => {
+    const [, hungLook, options, limitMs, askedByThen] = row;
+    let looks = 0;
+    let shellSignal: AbortSignal | undefined;
+    const { shell, asked, fill } = await setUp({
+      options,
+      changeShell: (fake) => ({
+        snapshotAccessibility: (request) => {
+          looks += 1;
+          if (looks !== hungLook) return fake.snapshotAccessibility(request);
+          shellSignal = request.signal;
+          return new Promise(() => {});
+        },
+      }),
+    });
+    vi.useFakeTimers();
+    const refused = rejects(fill("Password"), "shell_failed");
+    const second = fill("Repeat password");
+    await vi.advanceTimersByTimeAsync(limitMs - 1);
+    assert.deepEqual([asked, shellSignal?.aborted], [askedByThen, false]);
+    await vi.advanceTimersByTimeAsync(1);
+    const { message, cause } = await refused;
+    assert.match(message, /Nothing was typed/);
+    assert.match(String(cause), new RegExp(`no answer within ${limitMs} ms`));
+    assert.equal(shellSignal?.aborted, true, "the shell never learns that it may stop");
+    await second;
+    assert.deepEqual(
+      shell.typed.map(({ field }) => field),
+      ["Repeat password"],
+    );
+    assert.equal(vi.getTimerCount(), 0);
+  });
+
+  test("gives each step the whole time", async () => {
+    const slowly = <T>(answer: () => Promise<T>) =>
+      new Promise<T>((resolve) => setTimeout(() => resolve(answer()), 20_000));
+    const { shell, fill } = await setUp({
+      changeShell: (fake) => ({
+        snapshotAccessibility: (request) => slowly(() => fake.snapshotAccessibility(request)),
+        blindInsertText: (request) => slowly(() => fake.blindInsertText(request)),
+      }),
+    });
+    vi.useFakeTimers();
+    const filled = fill();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await filled;
+    assert.equal(shell.typed.length, 1);
+  });
+
   test("can't be 0", () => {
-    const options = { shell: fakeShell(), sites: { public: [], auth: [] }, secrets: () => [], typingTimeoutMs: 0 };
+    const options = { shell: fakeShell(), sites: { public: [], auth: [] }, secrets: () => [], fillStepTimeoutMs: 0 };
     assert.throws(
       () => createBrowserBroker(options),
       (error) =>
-        isBrowserBoundaryError(error) && error.code === "invalid_timeout" && /^typingTimeoutMs/.test(error.message),
+        isBrowserBoundaryError(error) && error.code === "invalid_timeout" && /^fillStepTimeoutMs/.test(error.message),
     );
   });
+});
+
+test("a page that cuts the password keeps none of it, and the password stays hidden", async () => {
+  const page = { ...signInOf(SHOP), maxLengths: { Password: 20 } };
+  const { broker, shell, fill } = await setUp({ page });
+  const { message } = await rejects(fill(), "shell_failed");
+  assert.match(message, /^The browser failed, and it may have done part of what was asked\. Read the page/);
+  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.equal(nodes.find(({ name }) => name === "Password")?.value, "");
+  assert.deepEqual(shell.typed, []);
+  const echo = { url: `${SHOP}/welcome`, nodes: [{ role: "heading", name: PASSWORD }] };
+  shell.servePage(echo);
+  await broker.navigate({ partition: "auth", url: echo.url });
+  assert.equal((await broker.snapshotAccessibility({ partition: "auth" })).nodes[0]?.name, "[REDACTED]");
 });
 
 describe("two fills at once", () => {

@@ -64,11 +64,12 @@ export interface BrowserBrokerOptions {
    */
   readonly passwordsTimeoutMs?: number;
   /**
-   * How long the shell may take to type a password, as a whole number of milliseconds from 1 to 2147483647. The default
-   * is 30000. After that, the fill fails with `shell_failed`, its signal tells the shell to stop, and the next fill
-   * starts. The password may have reached the page all the same, or may reach it later.
+   * How long the shell may take for each step of a fill, as a whole number of milliseconds from 1 to 2147483647. The
+   * steps are the two looks at the page and the typing. The default is 30000. After that, the fill fails with
+   * `shell_failed`, its signal tells the shell to stop, and the next fill starts. After a look, nothing was typed.
+   * After the typing, the password may have reached the page all the same, or may reach it later.
    */
-  readonly typingTimeoutMs?: number;
+  readonly fillStepTimeoutMs?: number;
 }
 
 /** The password to fill in, and the field for it. */
@@ -142,9 +143,10 @@ export interface BrowserBroker {
    * frame, the site of that frame counts, and the page and every frame around the form must be on the `auth` list.
    *
    * The broker compares the sites again right before it types. Calls that come at once run one after the other, and one
-   * that is stopped holds up none of the others. A shell that doesn't answer within `typingTimeoutMs` fails the call
-   * with `shell_failed`, and nobody knows then whether the password reached the page. Once the password was read, the
-   * broker removes it from everything the agent reads, for as long as this broker lives.
+   * that is stopped holds up none of the others. A shell that takes longer than `fillStepTimeoutMs` to look at the page
+   * or to type fails the call with `shell_failed`. The message says whether nothing was typed or nobody knows. A page
+   * that changes the password as it is typed gets `shell_failed` too, and its field is empty then. Once the password
+   * was read, the broker removes it from everything the agent reads, for as long as this broker lives.
    */
   readonly fillPassword: (fill: PasswordFill) => Promise<void>;
   /**
@@ -242,11 +244,14 @@ const otherSite = () =>
 
 const DEFAULT_SECRETS_TIMEOUT_MS = 5_000;
 const DEFAULT_PASSWORDS_TIMEOUT_MS = 60_000;
-const DEFAULT_TYPING_TIMEOUT_MS = 30_000;
+const DEFAULT_FILL_STEP_TIMEOUT_MS = 30_000;
 /** `setTimeout()` can't wait longer than this. It would fire at once. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-function checkTimeout(option: "secretsTimeoutMs" | "passwordsTimeoutMs" | "typingTimeoutMs", timeoutMs: number): void {
+function checkTimeout(
+  option: "secretsTimeoutMs" | "passwordsTimeoutMs" | "fillStepTimeoutMs",
+  timeoutMs: number,
+): void {
   if (Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS) return;
   const problem = `${option} must be a whole number from 1 to ${MAX_TIMEOUT_MS}`;
   throw new BrowserBoundaryError("invalid_timeout", problem);
@@ -305,7 +310,8 @@ const withTimeLimit = <T>(limitMs: number, stop: AbortSignal, work: Work<T>): Pr
   new SharedTimeLimit(limitMs).run(stop, work);
 
 const CLOSED = "This browser is closed to the agent.";
-const CLOSED_WHILE_TYPING = `${CLOSED} Nobody knows whether the password reached the page.`;
+const NOBODY_KNOWS_WHETHER_TYPED = "Nobody knows whether the password reached the page.";
+const CLOSED_WHILE_TYPING = `${CLOSED} ${NOBODY_KNOWS_WHETHER_TYPED}`;
 const CLOSED_WHILE_OPENING = `${CLOSED} Nobody knows whether the address opened in the person's own browser.`;
 
 /** The answer with the number of its step, when it has one. */
@@ -323,7 +329,7 @@ class ListedSitesBroker implements BrowserBroker {
   readonly #secretsTimeoutMs: number;
   readonly #passwords: SecretStore | undefined;
   readonly #passwordsTimeoutMs: number;
-  readonly #typingTimeoutMs: number;
+  readonly #fillStepTimeoutMs: number;
   /**
    * Every password that the store returned in time, also when it was not typed. A page can show one at any time later.
    */
@@ -346,15 +352,15 @@ class ListedSitesBroker implements BrowserBroker {
     secretsTimeoutMs = DEFAULT_SECRETS_TIMEOUT_MS,
     passwords,
     passwordsTimeoutMs = DEFAULT_PASSWORDS_TIMEOUT_MS,
-    typingTimeoutMs = DEFAULT_TYPING_TIMEOUT_MS,
+    fillStepTimeoutMs = DEFAULT_FILL_STEP_TIMEOUT_MS,
   }: BrowserBrokerOptions) {
     checkTimeout("secretsTimeoutMs", secretsTimeoutMs);
     checkTimeout("passwordsTimeoutMs", passwordsTimeoutMs);
-    checkTimeout("typingTimeoutMs", typingTimeoutMs);
+    checkTimeout("fillStepTimeoutMs", fillStepTimeoutMs);
     this.#secretsTimeoutMs = secretsTimeoutMs;
     this.#passwords = passwords;
     this.#passwordsTimeoutMs = passwordsTimeoutMs;
-    this.#typingTimeoutMs = typingTimeoutMs;
+    this.#fillStepTimeoutMs = fillStepTimeoutMs;
     this.#shell = shell;
     this.#sites = parseSites(sites);
     this.#secrets = secrets;
@@ -437,13 +443,13 @@ class ListedSitesBroker implements BrowserBroker {
         await this.#afterEarlierFills(stop, async () => {
           const storeLimit = new SharedTimeLimit(this.#passwordsTimeoutMs);
           const site = await storeLimit.run(stop, (storeSignal) => this.#siteOfPassword(handle, storeSignal));
-          await this.#requireFormOf(targetRef, site, stop);
+          await this.#requireFormInTime(targetRef, site, stop);
           const password = await storeLimit.run(stop, (storeSignal) =>
             this.#readAndRememberPassword(handle, site, storeSignal),
           );
           // The store can take long, so the page can be another one by now. Nothing may wait from here until the shell
           // types.
-          const sitesAround = await this.#requireFormOf(targetRef, site, stop);
+          const sitesAround = await this.#requireFormInTime(targetRef, site, stop);
           isTyping = true;
           await this.#type({ partition, targetRef, site, sitesAround, text: password }, stop);
         });
@@ -599,19 +605,25 @@ class ListedSitesBroker implements BrowserBroker {
     return answer;
   }
 
-  /** Lets the shell type, and stops waiting once `typingTimeoutMs` have passed. */
-  async #type(fill: Omit<BlindTextFill, "signal">, stop: AbortSignal): Promise<void> {
-    const type = (signal: AbortSignal) =>
-      this.#callShell(signal, () => this.#shell.blindInsertText({ ...fill, signal }));
+  /** Runs one step of a fill until `fillStepTimeoutMs` have passed. Then the agent reads `outcome`. */
+  async #fillStep<T>(stop: AbortSignal, outcome: string, step: Work<T>): Promise<T> {
     try {
-      await withTimeLimit(this.#typingTimeoutMs, stop, (signal) => answerUntilAborted(type, signal));
+      return await withTimeLimit(this.#fillStepTimeoutMs, stop, (signal) => answerUntilAborted(step, signal));
     } catch (error) {
       if (isBrowserBoundaryError(error)) throw error;
-      const message =
-        "The browser gave no answer in time. Nobody knows whether the password reached the page. " +
-        "Read the page before you go on.";
+      const message = `The browser gave no answer in time. ${outcome} Read the page before you go on.`;
       throw new BrowserBoundaryError("shell_failed", message, { cause: error });
     }
+  }
+
+  #type(fill: Omit<BlindTextFill, "signal">, stop: AbortSignal): Promise<void> {
+    return this.#fillStep(stop, NOBODY_KNOWS_WHETHER_TYPED, (signal) =>
+      this.#callShell(signal, () => this.#shell.blindInsertText({ ...fill, signal })),
+    );
+  }
+
+  #requireFormInTime(targetRef: string, site: string, stop: AbortSignal): Promise<readonly string[]> {
+    return this.#fillStep(stop, "Nothing was typed.", (signal) => this.#requireFormOf(targetRef, site, signal));
   }
 
   #siteOfPassword(handle: string, storeSignal: AbortSignal): Promise<string> {
@@ -825,7 +837,7 @@ class ListedSitesBroker implements BrowserBroker {
 /**
  * Puts a broker between an agent and a browser shell. Give the agent the broker, and never the shell. It throws
  * `invalid_sites` at once when a site isn't a host in the syntax of `BrowserSites`, and `invalid_timeout` when
- * `secretsTimeoutMs`, `passwordsTimeoutMs` or `typingTimeoutMs` is out of its range.
+ * `secretsTimeoutMs`, `passwordsTimeoutMs` or `fillStepTimeoutMs` is out of its range.
  *
  * Of what the agent may do, the broker checks only which sites open. Your app's permission rules must allow each call
  * as well.

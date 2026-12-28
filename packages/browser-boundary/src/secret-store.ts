@@ -18,7 +18,11 @@ export interface StoredPassword {
 /**
  * An app's store for the passwords of websites, each under a handle such as `shop`. The agent names a handle and never
  * reads what is behind it. A handle can be any text that the model wrote, so never make it part of a path or a command.
+ *
  * Both methods return `undefined` for a handle that the store doesn't know. No error of either holds a password.
+ *
+ * Both stop when their `signal` says so. A call whose signal has aborted before it starts asks nobody and rejects. When
+ * the signal aborts later, the call rejects and closes any prompt that it opened, if it can.
  */
 export interface SecretStore {
   /**
@@ -29,7 +33,7 @@ export interface SecretStore {
   /**
    * The password, with its site as the entry names it now. The store may ask the person first, for example for a
    * fingerprint. One time limit covers this answer and the one of `siteOf()`. The signal aborts when the broker stops
-   * waiting, and the broker ignores what comes later.
+   * waiting, for example because the person cancelled. The broker ignores what comes later.
    */
   readonly readPassword: (
     handle: string,

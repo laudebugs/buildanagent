@@ -75,6 +75,8 @@ const SHOP = "https://shop.example";
 /** A host that starts with the shop's name and belongs to someone else. */
 const COPYCAT = "https://shop.example.evil.test";
 const SECRET_TEXT = "correct-horse-battery-staple";
+/** How much of the text a page takes that cuts it. */
+const CUT_LENGTH = 17;
 /** Two more shops, whose pages and frames can hold the first shop's sign-in form in a frame. */
 const MALL = "https://mall.example";
 const PARTNER = "https://partner.example";
@@ -650,6 +652,29 @@ async function checkRefuses(
   checkHoldsNoSecret(rejection);
 }
 
+/**
+ * Serves a page that cuts the text. The shell must reject and leave the field empty. If it got past the page's limit,
+ * the whole text must be in the field.
+ */
+async function leavesNothingOfCutText(underTest: ShellUnderTest): Promise<void> {
+  const page = { ...SIGN_IN_PAGE, maxLengths: { [TYPING.field.name]: CUT_LENGTH } };
+  const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), TYPING.field);
+  const rejection = await rejectionOf(TYPING.act(underTest, { targetRef }));
+  if (rejection === undefined) {
+    await checkReceivedOnce(underTest, TYPING);
+    return;
+  }
+  const holdsPart = textIn(rejection.reason).includes(SECRET_TEXT.slice(0, CUT_LENGTH));
+  check(!holdsPart, "a rejection holds part of the text that was to be typed");
+  // The ref may hold any number.
+  const message = String(rejection.reason).replaceAll(targetRef, "");
+  const namesLength = [SECRET_TEXT.length, CUT_LENGTH].some((length) => new RegExp(`\\b${length}\\b`).test(message));
+  check(!namesLength, "a rejection names the length of the text, or how much of it the page took");
+  const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
+  const isEmpty = (nodes.find(isElement(TYPING.field))?.value ?? "") === "";
+  check(isEmpty, "the field still holds something after the page had cut the text");
+}
+
 async function reachesField(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
   await action.act(underTest, { targetRef });
@@ -1212,6 +1237,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() rejects once its signal has aborted", refusesAbortedSnapshot],
   ["snapshotAccessibility() stops when its signal aborts", stopsSnapshot],
   ...blindChecks(TYPING, "types the text into the field", "types nothing"),
+  ["blindInsertText() leaves nothing of a text that the page cuts", leavesNothingOfCutText],
   ...REFUSED_FILLS.map(
     ([when, targets]): NamedCheck => [
       `blindInsertText() keeps the text out of its rejection ${when}`,

@@ -222,6 +222,10 @@ export interface BrowserShellAdapter {
    * - the page and the frames that the field is in have exactly the sites that `sitesAround` and then `site` name, in
    *   that order. The site of each is the origin that the browser itself uses for the document, and never the one in
    *   its address. A page or a frame without a site, or with one that the shell can't tell, matches nothing.
+   *
+   * A page can change a text as it is typed, for example cut it off. So the shell compares the field with `text` once
+   * it has typed. When they differ, it empties the field and rejects. It keeps the comparison to itself: the rejection
+   * holds no part of the text, not even its length.
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 
