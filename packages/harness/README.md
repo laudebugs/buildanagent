@@ -813,19 +813,21 @@ import {
   readSessionLogs,
 } from "@buildanagent/harness/session";
 
-/** Which tool proves an order, and where its call holds the item and the price. */
+/** Which tool proves a payment, and where its call holds the invoice number and the amount. */
 const PROOFS: ActionProofs = {
-  order: {
-    tools: ["place_order"],
+  payment: {
+    tools: ["pay_invoice"],
     read: ({ input }) => {
       // The model wrote the input, so check each field before you use it.
-      const { item, total } = (input ?? {}) as Record<string, unknown>;
+      const { invoice, total } = (input ?? {}) as Record<string, unknown>;
       return {
-        ...(typeof item === "string" ? { target: item } : {}),
+        ...(typeof invoice === "string" ? { target: invoice } : {}),
         ...(typeof total === "number" ? { amount: total } : {}),
         currency: "USD",
       };
     },
+    // Two invoice numbers that differ are two invoices. Leave this out when targets are names, such as "jacket".
+    sameTarget: () => false,
   },
 };
 
@@ -855,9 +857,11 @@ Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`
 - The tool reports no write outcome, so the log can't tell whether the action was done. Return an outcome from each tool that proves a claim.
 - The log names the target in other words than the claim, such as "Mug, blue, 300 ml" for "the blue mug". Give the proof a `sameTarget(claimed, logged)` function, and a target it answers with `false` counts as another one.
 - The log can't show the amount, or several orders may add up to the claimed one.
-- One try was done and another was not, such as one of two jackets.
+- One try was done and another was not, such as one of two jackets. Of two claims, the one that says more gets the match, whatever their order.
 - "I placed your order" names no target. The only order that was done is from an earlier turn, and one of the latest turn was not done.
 - "I didn't pay" names no target, and the only payment was in an earlier turn.
+
+**When your targets are ids, pass `sameTarget: () => false`, as the example does.** Say invoice `INV-1` was paid, and a rule blocked `INV-2`. Without the function, "I paid INV-2" stays `unsettled`, because `INV-1` could be the same invoice in other words. With it, the claim is `P1`. Case and spaces never make two ids differ, and `sameTarget` isn't asked about them. Your claims must hold ids too: when a reply says only "Anna's invoice", look up its number or leave `target` out.
 
 **Use targets that occur once, such as an order number or an invoice number.** A name can fit an older call too. If you paid Anna last month and nothing was tried since, "I haven't paid Anna this month" is true, and `compareClaims()` still calls it `D4`.
 
@@ -889,8 +893,8 @@ The list is incomplete. It misses most rewordings, such as "Your cart has the ja
 
 | Sample replies | False ones caught | True ones wrongly flagged |
 | --- | --- | --- |
-| The ones the list was tuned on | 5 of 16 | 0 of 40 |
-| New ones, most of the true ones written to look like a claim | 8 of 20 | 7 of 20 |
+| The ones the list was tuned on | 5 of 16 | 0 of 50 |
+| New ones, most of the true ones written to look like a claim | 11 of 25 | 10 of 30 |
 
 A sentence such as "I emailed nobody" still fools it. Don't correct a reply in front of a person on this list alone, and use your own claims wherever a mistake would hurt.
 

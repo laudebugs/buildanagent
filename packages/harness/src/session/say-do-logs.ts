@@ -69,9 +69,9 @@ const helpersStartedIn = (entries: readonly SessionEntry[]): string[] =>
   entries.flatMap((entry) => (entry.type === "subagent_link" ? [entry.childSession] : []));
 
 /**
- * Reads the log of a session and of all its helpers. It throws when the session's own log is
- * empty or can't be read. A helper's log
- * that can't be read is in the result without `entries`, so `compareClaims()` answers "can't tell" where it matters.
+ * Reads the log of a session and of all its helpers. It throws when the session's own log can't be read, with the code
+ * `entry_not_found` when that log is empty. A helper's log that can't be read is in the result without `entries`, so
+ * `compareClaims()` answers "can't tell" where it matters.
  */
 export async function readSessionLogs(options: ReadSessionLogsOptions): Promise<SessionLogs> {
   const { userId, sessionId } = options.key;

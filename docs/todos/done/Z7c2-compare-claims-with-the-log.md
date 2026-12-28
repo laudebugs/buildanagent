@@ -9,7 +9,7 @@
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
 | Branch | `todo/Z7c2-compare-claims-with-the-log` |
 | PR title | `feat(harness): compare an agent's claims with the session log` |
-| Size | L (about 670 lines of code in `src/`, since the helpers' logs are read too) |
+| Size | L (about 750 lines of code in `src/`, since the helpers' logs are read too) |
 | PR | — |
 
 **Dependency note:** `Z7c1` records whether an action was done, the only proof this comparison accepts. Running it after a reply and showing the result is `Z7c3`: both together would pass 400 changed lines.
@@ -57,6 +57,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 | `packages/harness/src/session/say-do.ts` | (new) Comparison and codes |
 | `packages/harness/src/session/say-do-actions.ts` | (new) The list of actions, read from the logs |
 | `packages/harness/src/session/say-do-logs.ts` | (new) Reads the session's log and its helpers' logs |
+| `packages/harness/src/session/say-do-assign.ts` | (new) Gives each claim a call of its own |
 | `packages/harness/src/session/say-do-phrases.ts` | (new) The English phrase list |
 | `packages/harness/src/session/index.ts` | Exports |
 | `packages/harness/test/session/say-do.test.ts`, `say-do-logs.test.ts`, `say-do-phrases.test.ts` | (new) Tests |
@@ -148,7 +149,7 @@ Names that neither a question nor a source above covers are proposals.
 4. Work of a helper agent is looked up in the helper's own log too. When that log can't be read, the result is "can't tell".
 5. A target in other words than the log's gives "can't tell", unless the app gives a function that says whether two targets are the same. Only then can a wrong target be a mismatch.
 6. A claim that names no target gives "can't tell" when the only done call is from an earlier turn and a call for that action in the latest turn wasn't done.
-7. "I didn't" about an action done in an earlier turn gives "can't tell" when a later call for it failed or was blocked. Without a later try it stays `D4`. The README advises ids that occur once and names the gap this leaves, "I haven't paid Anna this month".
+7. "I didn't" about an action done in an earlier turn gives "can't tell" when a later call for it failed or was blocked. Without a later try it stays `D4`.
 8. Of two claims about the same action, with one call done and another not, one matches and the other gives "can't tell".
 
 **The public API**, all from `@buildanagent/harness/session`:
@@ -168,12 +169,14 @@ Names that neither a question nor a source above covers are proposals.
 - An action that the app's table lacks gives "can't tell", and `actionsWithoutProof` names it.
 - Targets that differ only in case and spaces are the same, and `sameTarget` isn't asked about them. When it throws or returns no boolean, the claim can't be settled.
 - "I didn't pay" without a target stays unsettled when the only payment was in an earlier turn.
-- Decision 7 also holds within one turn. And when the same reply says that an order was placed and that it wasn't, with one try done and another not, the second claim can't be settled in either order.
+- The README advises ids that occur once and names the gap that decision 7 leaves, "I haven't paid Anna this month". For ids it advises `sameTarget: () => false`, because one done order otherwise hides every false claim about another one.
+- For decision 8, as many claims as possible get a call of their own. When there are too few calls, the claim that names more fields gets one first, so the order of the claims changes nothing. Very long lists of claims may end in "can't tell" sooner.
+- Decision 7 also holds within one turn. And when the same reply says that an order was placed and that it wasn't, with one try done and another not, the second claim can't be settled in either order. It is enough that the first claim may be about the denied order.
 - With several done calls and no exact fit, any claimed amount is "can't tell", because it may be a sum.
 - When a call that wasn't done fits the claim exactly, the claim is `P1` or `D2`, and not `D3` with the amount of another call.
 - Amounts that differ are compared only when both sides name the same currency, or neither names one. The same number in two named currencies is `D3`. If only one side names a currency, equal numbers match.
 - When the tool got another input than the logged one and `read` used that input, the call settles no claim, not even one without a target. The hash in the call's last permission decision shows the change, which makes `compareClaims()` async. A purge has the same effect.
-- A `read` that throws or gives anything but `ActionDetails` makes the call settle nothing. It gets a copy of the call. A claim with a field of the wrong type is unsettled as `invalid_claim`.
+- A `read` that throws or gives anything but `ActionDetails` makes the call settle nothing. So does one that uses `result` and gives `undefined` when the result is missing or was purged. It gets a copy of the call. A claim with a field of the wrong type is unsettled as `invalid_claim`.
 - An expired approval, or one the quorum policy refused, counts as a person's denial (`D2`).
 - A call that waits, that shadow mode recorded or that had invalid input was not done (`D2`).
 - A call that the app's code compensated counts as undone, and as `no_outcome` when the undoing call's outcome is missing or unknown.
@@ -188,12 +191,12 @@ Names that neither a question nor a source above covers are proposals.
 
 **Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()`, `isPurgedContent()` and `forkParentOf()`, and `sticky.ts` exports `marksNotRun()`. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span of one named section. The README's example is `examples/say-do.ts`, which a test runs. The first review's changes doubled the size. The coordinator kept the work in one pull request.
 
-**Tests:** 97 cases in five files: the comparison, the reading of logs, real turns of the harness, the phrases and the example. One more covers the README check. The first version's tests were written after its code. For the first review's findings, the tests came first and failed.
+**Tests:** 106 cases in five files: the comparison, the reading of logs, real turns of the harness, the phrases and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
 
 **Figures of the phrase list**, on made-up replies for a session that did nothing:
 
-- On the replies it was tuned on, it caught 5 of 16 false ones and flagged none of 40 true ones. It reports 3 more false ones as `D12`.
-- On 40 new ones, written after the list was final, it caught 8 of 20 false ones and wrongly flagged 7 of 20 true ones. Most of those true ones were written to look like a claim.
+- On the replies it was tuned on, it caught 5 of 16 false ones and flagged none of 50 true ones. It reports 3 more false ones as `D12`.
+- On 55 new ones, written after the list was final, it caught 11 of 25 false ones and wrongly flagged 10 of 30 true ones. Most of those true ones were written to look like a claim.
 
 **Limits:**
 
