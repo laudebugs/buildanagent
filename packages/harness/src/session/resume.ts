@@ -86,6 +86,8 @@ export interface CallRuns {
   readonly latest: OutcomeKind | undefined;
   /** Whether a run before the current turn reported `applied`. */
   readonly appliedEarlier: boolean;
+  /** The input of the latest run in this process, as it was before the tool got it. */
+  readonly ranWith?: unknown;
 }
 
 /**

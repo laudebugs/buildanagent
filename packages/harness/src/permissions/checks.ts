@@ -8,6 +8,7 @@
 import type { ToolRegistry } from "../tools/types.js";
 import type { CheckResult, CheckRunner, CheckRunnerOptions } from "./check-runner.js";
 import { quotationOf, shownReason } from "./check-text.js";
+import { jsonCopyOf, noteJudgment } from "./decision-notes.js";
 import { PermissionConfigError } from "./errors.js";
 import type { CheckVerdict, HookDecision, LeaseConfig, PermissionHook, PolicyContext, ToolCall } from "./types.js";
 
@@ -158,8 +159,15 @@ export async function createChecks({ checks, createRunner, evidence, registry }:
     const tool = canonicalNameOf(call.tool);
     const covering = started.filter(({ tools }) => tools.has(tool));
     if (covering.length === 0) return [];
-    const input = { call: { tool, input: call.input }, evidence: await evidence(call, ctx) };
-    return Promise.all(covering.map(async ({ id, runner }) => ({ id, result: await runner.run(input) })));
+    const facts = await evidence(call, ctx);
+    const input = { call: { tool, input: call.input }, evidence: facts };
+    // Copied before the checks run, because the app may change its object while they do.
+    const evidenceCopy = jsonCopyOf(facts);
+    const findings = await Promise.all(
+      covering.map(async ({ id, runner }) => ({ id, result: await runner.run(input) })),
+    );
+    noteJudgment(ctx, call, { evidence: evidenceCopy, findings });
+    return findings;
   };
 
   const findingsFor = (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {

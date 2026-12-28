@@ -23,7 +23,8 @@ import { marksNotRun } from "./sticky.js";
 
 type StepOf<S extends ReceiptStepFields["step"]> = Extract<ReceiptStepFields, { step: S }>;
 type ItemOf<S extends "policy" | "check" | "approval" | "effect"> = StepOf<S>["calls"][number];
-type JudgedCheck = Extract<ItemOf<"check">, { checks: unknown }>["checks"][number];
+/** One check's entry in a receipt. */
+export type JudgedCheck = Extract<ItemOf<"check">, { checks: unknown }>["checks"][number];
 type PersonsAnswer = NonNullable<Extract<ItemOf<"approval">, { leaseId: string }>["answers"]>[number];
 
 /** What the process that handled a call knows about it and the log doesn't hold. */
@@ -41,7 +42,13 @@ export interface CallMemory {
    * What the checks of the last decision judged and found. Left out when no check ran, and `"lost"` when another
    * process made the decision.
    */
-  readonly checked?: { readonly evidence: unknown; readonly checks: readonly JudgedCheck[] } | "lost";
+  readonly checked?: CheckedCall | "lost";
+}
+
+/** What the checks of a decision were given, and what each found. */
+export interface CheckedCall {
+  readonly evidence: unknown;
+  readonly checks: readonly JudgedCheck[];
 }
 
 /** What a receipt needs besides the log. */

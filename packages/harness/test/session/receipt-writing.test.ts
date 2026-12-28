@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { type ApprovalSigner, receiptHash, type SignedReceipt } from "@buildanagent/agent-safety";
+import { createChecks, createPermissionPipeline } from "@buildanagent/harness/permissions";
+import type { CheckResult } from "@buildanagent/harness/permissions/node";
 import { createHarness, type Harness, type ReceiptSettings } from "@buildanagent/harness/server";
 import {
   createApprovals,
@@ -153,9 +155,81 @@ describe("at the end of a turn", () => {
         ["c1#2", "none"],
       ],
     );
-    const { session: single, harness: plain, all: allSingle } = await setUp(exporting());
-    await go(single, { ...plain, interceptors: changing.interceptors ?? {} });
-    assert.deepEqual(itemsOf(allSingle()[0], "policy")[0]?.input, { orderId: "o2" });
+    // The tool changes the object it was given, and the receipt still holds what it was given.
+    const { harness: plain } = await codeCallHarness({
+      steps: exporting(),
+      exportBytes: 100,
+      onExport: (input) => {
+        input.orderId = "changed by the tool";
+      },
+    });
+    const kept = receiptStore();
+    const other = await openSession({ ...memoryBackend(), key: KEY });
+    await go(other, { ...plain, interceptors: changing.interceptors ?? {}, receipts: kept.settings });
+    assert.deepEqual(itemsOf(kept.all()[0], "policy")[0]?.input, { orderId: "o2" });
+  });
+
+  test("the receipt holds the evidence and the verdicts of the last decision, with secrets blanked out", async () => {
+    const steps = [calls(["c1", "refund"]), say("Refunded.")];
+    const kept = receiptStore();
+    const { harness: plain } = await codeCallHarness({ steps });
+    const results: CheckResult[] = [
+      { status: "verdict", verdict: "CANNOT_ASSESS", reason: "No price yet." },
+      { status: "verdict", verdict: "YES", reason: "The total is pw-12345.", span: "pw-12345" },
+    ];
+    const evidence = { page: "Total: pw-12345", seen: 0 };
+    const { hook } = await createChecks({
+      checks: [{ id: "price", file: "/checks/price.mjs", tools: ["refund"] }],
+      createRunner: async () => ({ run: async () => results.shift() as CheckResult }),
+      evidence: () => {
+        evidence.seen += 1;
+        return evidence;
+      },
+      registry: plain.registry,
+    });
+    const pipeline = createPermissionPipeline(
+      { mode: "default", interactive: true, policyVersion: "p1", hooks: [hook], allow: [{ tool: "refund" }] },
+      plain.registry,
+    );
+    const receipts = { ...kept.settings, secrets: () => ["pw-12345"] };
+    const harness: Harness = { ...plain, pipeline, receipts };
+    const session = await openSession({ ...memoryBackend(), key: KEY });
+    await go(session, harness);
+    await answer(session, harness);
+    evidence.page = "changed later";
+    assert.deepEqual(kept.failures, []);
+    const [receipt] = kept.all();
+    assert.deepEqual(itemsOf(receipt, "evidence"), [
+      { callId: "c1", evidence: { page: "Total: [REDACTED]", seen: 2 } },
+    ]);
+    assert.deepEqual(itemsOf(receipt, "check"), [
+      {
+        callId: "c1",
+        checks: [{ id: "price", verdict: "YES", reason: "The total is [REDACTED].", span: "[REDACTED]" }],
+      },
+    ]);
+  });
+
+  test("a check without a verdict, and evidence with no JSON form, still give a receipt", async () => {
+    const kept = receiptStore();
+    const { harness: plain } = await codeCallHarness({ steps: exporting(), exportBytes: 100 });
+    const { hook } = await createChecks({
+      checks: [{ id: "price", file: "/checks/price.mjs", tools: ["export"] }],
+      createRunner: async () => ({ run: async () => ({ status: "broken", reason: "exit 1" }) }),
+      evidence: () => ({ total: 1n }),
+      registry: plain.registry,
+    });
+    const pipeline = createPermissionPipeline(
+      { mode: "bypass", interactive: true, policyVersion: "p1", hooks: [hook] },
+      plain.registry,
+    );
+    const session = await openSession({ ...memoryBackend(), key: KEY });
+    await go(session, { ...plain, pipeline, receipts: kept.settings });
+    assert.deepEqual(kept.failures, []);
+    const [receipt] = kept.all();
+    assert.deepEqual(itemsOf(receipt, "check")[0]?.checks, [{ id: "price", failure: "broken", reason: "exit 1" }]);
+    assert.match(String(itemsOf(receipt, "evidence")[0]?.evidence), /no JSON form/);
+    assert.equal(itemsOf(receipt, "effect")[0]?.status, "none");
   });
 
   test("a receipt after the app changed its key continues the series", async () => {

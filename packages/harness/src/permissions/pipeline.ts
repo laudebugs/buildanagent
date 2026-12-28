@@ -214,7 +214,7 @@ class Pipeline implements PermissionPipeline {
       policyVersion: ctx.policyVersion,
       inputHash,
     };
-    noteDecision(entry, { reason: decision.reason });
+    noteDecision(entry, decision.reason, ctx, call);
     await ctx.session.append(entry);
   }
 

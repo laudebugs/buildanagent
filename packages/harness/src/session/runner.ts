@@ -223,9 +223,9 @@ const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000
  */
 type CallOutcomes = Map<string, CallRuns>;
 
-/** Notes what the call's current run did, and keeps whether an earlier run applied. */
+/** Notes what the call's current run did, and keeps its input and whether an earlier run applied. */
 function noteRun(outcomes: CallOutcomes, callId: string, latest: CallRuns["latest"]): void {
-  outcomes.set(callId, { latest, appliedEarlier: outcomes.get(callId)?.appliedEarlier ?? false });
+  outcomes.set(callId, { appliedEarlier: false, ...outcomes.get(callId), latest });
 }
 
 /** The results `withUnknownOutcome()` marked. A mark outside the object changes nothing the model or a host reads. */
@@ -265,6 +265,15 @@ function wrapperOf<H>(
   };
 }
 
+/** A copy of a call's input, or the input itself when a hook put something in it that can't be copied. */
+function copyOf(input: unknown): unknown {
+  try {
+    return structuredClone(input);
+  } catch {
+    return input;
+  }
+}
+
 /**
  * `wrap` with each tool's `execute` noting in `outcomes` what the call did, and with a handoff turned into an error. A
  * call that runs again after a question of its own notes its latest run only.
@@ -278,7 +287,13 @@ function notingOutcomesAndRefusingHandoffs<H>(
     return {
       ...definition,
       async execute(input, ctx) {
-        noteRun(outcomes, ctx.callId, undefined);
+        // Copied before the tool runs, because a tool can change the object it is given.
+        outcomes.set(ctx.callId, {
+          appliedEarlier: false,
+          ...outcomes.get(ctx.callId),
+          latest: undefined,
+          ranWith: copyOf(input),
+        });
         try {
           const result = await definition.execute(input, ctx);
           // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
@@ -628,11 +643,11 @@ class EventRecorder {
   }
 
   /** What the log won't say about a call: whether its tool ran, and with which input. */
-  #noteOf({ callId, input }: Extract<AgentEvent, { type: "tool_call_end" }>): EntryNote {
+  #noteOf(callId: string): EntryNote {
     if (this.#sharedIds.has(callId)) return {};
-    const ran = this.#outcomes.has(callId);
-    const ranWith = input ?? this.#inputs.get(callId);
-    return ran && ranWith !== undefined ? { ran, input: ranWith } : { ran };
+    const runs = this.#outcomes.get(callId);
+    if (runs === undefined) return { ran: false };
+    return runs.ranWith === undefined ? { ran: true } : { ran: true, input: runs.ranWith };
   }
 
   #toolResult(event: Extract<AgentEvent, { type: "tool_call_end" }>): void {
@@ -640,7 +655,7 @@ class EventRecorder {
     const registered = this.#harness.registry.get(tool);
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
-    const note = this.#noteOf(event);
+    const note = this.#noteOf(event.callId);
     const outcome = this.#takeOutcome(event);
     const spill = this.#spillOf?.(event.callId);
     this.#queueNoted(
