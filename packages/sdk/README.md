@@ -374,7 +374,7 @@ const result: ToolResult = { content: [], pause: { kind: "handoff", handoff } };
 
 The run signs the request, emits `approval_request` and ends `awaiting_handoff` once the step's other calls have their results. When the step also asked a question, the run still stops once, with both requests in `pending`. When a call waits for an approval too, the run ends `awaiting_approval` instead. If the request can't be signed, for example because the site uses plain `http`, nobody is asked and the model reads an error.
 
-The handoff reaches the person whatever else the tool returned, a plain error included. When the tool also reported a write `outcome`, such as an order it placed before the login appeared, the request keeps the kind of that outcome in `outcome`. The kind is signed, so changing it makes the check fail, and the outcome's own texts stay out of the request.
+The handoff reaches the person whatever else the tool returned, a plain error included. It also does when an `afterToolCall` hook fails, and the model then never sees the tool's own result. When the tool also reported a write `outcome`, such as an order it placed before the login appeared, the request keeps the kind of that outcome in `outcome`. The kind is signed, so changing it makes the check fail, and the outcome's own texts stay out of the request.
 
 The person answers with the report `finished` or `cancelled`. Their word alone proves nothing, so pass `checkHandoff` to `continueRun()` and find out what really happened:
 
@@ -385,7 +385,7 @@ const answered = { resolutions: [{ requestId, report: "finished" as const }], ch
 const next = continueRun(await store.load(id), { model, tools, signer, ...answered });
 ```
 
-The function gets the signed request, the call's input, the run's `app` and a `signal`. It answers one word, and the model reads a fixed text for it, which names the obstacle and the site. If the tool had reported an outcome, the model reads that first, for example `The "checkout" call reported that it took effect. Do not run it again for the same request.`:
+The function gets the signed request, the call's input, the run's `app` and a `signal`. It answers one word, and the model reads a fixed text for it, which names the obstacle and the site. If the tool had reported an outcome, the model reads that first, for example `Before the person took over, the "checkout" call reported that it had taken effect. Do not run it again for the same request.`:
 
 | The person's report | What the function answers | What the model reads |
 | --- | --- | --- |
@@ -405,7 +405,7 @@ A handoff that fails its check on resume never asks again as an approval, becaus
 - **A request that changed while it waited** ends the run with `error.kind` `request_unverified`. Nothing runs, and `result.context` keeps the stored request.
 - **Other `app` data** ends the run with `error.kind` `app_mismatch`, and the handoff keeps waiting for the right caller.
 
-One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details and its `outcome`. That request fails its check and is asked again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
+One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details and its `outcome`. That request fails its check. If your app answers it with a report, the run ends with `request_unverified`. With any other answer, or none, it is asked again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
 
 Update every buildanagent package together. An older version shows a handoff as an ordinary approval, and allowing it could start the call again.
 

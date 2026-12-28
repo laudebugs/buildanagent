@@ -38,7 +38,7 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 - Add the app's handoff function to the harness's settings, as `approvalCard` is, and pass it to every turn and resume.
 - Add the server's request, its answer and the withdrawal when another client answered.
 - Show the site and what is in the way in the CLI, and ask finished or cancelled.
-- Let the server's `initialize` answer and the session header list `interactive_handoff_v1` again. `Z4a2` leaves it out of both, because a session can't wait for a handoff yet (the owner's decision, 2026-12-27).
+- Let the server's `initialize` answer and the session header list `interactive_handoff_v1` again. `Z4a2` leaves it out of both, because a session can't wait for a handoff yet. The owner decided that for the server on 2026-12-27; the header is the builder's choice.
 - Let a handoff that an `afterToolCall` hook adds pause the session too, and remove `session/handoffs.ts`.
 - Leave sticky allowances and the denial lockout as they are: neither covers a handoff.
 
