@@ -40,7 +40,7 @@ The figure draws an arrow only where no chain of arrows already leads. The arrow
 
 ## The browser boundary is not on npm yet
 
-`@buildanagent/browser-boundary` will be the seventh package. It holds the contract between an agent and a browser window, with a fake shell and a conformance suite for tests. It imports none of the other six.
+`@buildanagent/browser-boundary` will be the seventh package. It holds a broker that opens only the sites you list, and the contract between an agent and a browser window. A fake shell and a conformance suite serve its tests. Of the other six, it imports only agent-safety.
 
 Don't install it: npm has no release of it. No real shell exists so far, so the contract will change until one does. Its [README](https://github.com/laudebugs/buildanagent/blob/main/packages/browser-boundary/README.md) describes it.
 

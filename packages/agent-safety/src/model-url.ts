@@ -2,6 +2,7 @@
  * The rules a model provider's base URL must meet before a key may travel to it, shared by `egressGuard()`,
  * `explicitProvider()` and `checkModelRoutes()` so the three never disagree.
  */
+import { isLoopbackHost } from "./web-scope.js";
 
 /** The host of Cloudflare AI Gateway's provider endpoints, as in `https://gateway.ai.cloudflare.com/v1/…`. */
 export const CLOUDFLARE_AI_GATEWAY_HOST = "gateway.ai.cloudflare.com";
@@ -10,8 +11,6 @@ export const CLOUDFLARE_AI_GATEWAY_HOST = "gateway.ai.cloudflare.com";
 // own billed keys unless a team dashboard setting is off, and nothing a deploy produces records that setting, so the
 // package refuses the host outright (close-sdk-gaps SG4).
 const VERCEL_AI_GATEWAY_HOST = "ai-gateway.vercel.sh";
-
-const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
 
 /** Why a base URL was refused. */
 export type BaseUrlProblem = "invalid_base_url" | "vercel_ai_gateway";
@@ -54,7 +53,7 @@ export function parseModelBaseUrl(baseURL: unknown): ParsedBaseUrl {
   const hostname = url.hostname.toLowerCase();
   // DNS resolves `host.` to `host`, so a trailing dot would slip past every exact host comparison below.
   if (hostname.endsWith(".")) return refuse("the base URL's host must not end in a dot");
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.test(hostname))) {
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopbackHost(hostname))) {
     return refuse(`the base URL must use https (http only on a loopback host), not ${url.protocol}`);
   }
   if (url.username !== "" || url.password !== "") return refuse("the base URL must not carry a user name or password");

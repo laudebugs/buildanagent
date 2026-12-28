@@ -21,7 +21,9 @@ import "../plan-approval.test.js";
 import "../receipt-json.test.js";
 import "../receipt.test.js";
 import "../run-plan.test.js";
+import "../secrets.test.js";
 import "../stores/memory.test.js";
+import "../web-scope.test.js";
 import { runRegistered } from "./mini-vitest.js";
 
 // workerd loads a module Worker's handlers from its default export.

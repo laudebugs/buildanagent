@@ -316,6 +316,13 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     failsCase: "onVerifiedOriginChanged() stops calling a removed listener",
   },
   {
+    mistake: "names no obstacle when it is asked for no elements",
+    breakShell: changedSnapshot(({ obstacle, ...snapshot }, { maxNodes }) =>
+      maxNodes === 0 || obstacle === undefined ? snapshot : { ...snapshot, obstacle },
+    ),
+    failsCase: "snapshotAccessibility() names the obstacle when asked for no elements",
+  },
+  {
     mistake: "gives two elements one ref",
     breakShell: changedSnapshot((snapshot) => ({
       ...snapshot,
@@ -460,7 +467,86 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
 ];
 
-describe.each(BROKEN_SHELLS)("a shell that $mistake", ({ breakShell, failsCase }) => {
+const withoutObstacleUrl = <T extends NavigateResult | PageSnapshot>(answer: T): T =>
+  answer.obstacle === undefined ? answer : { ...answer, obstacle: { kind: answer.obstacle.kind } };
+
+/** Reports no address, and names in each snapshot the address it was last asked to open. */
+const trustsRequests = (shell: FakeShell): Partial<BrowserShellAdapter> => {
+  let requestedUrl = "";
+  return {
+    onVerifiedOriginChanged: () => () => {},
+    navigate: (target) => {
+      requestedUrl = target.url;
+      return shell.navigate(target);
+    },
+    setDrawerState: (state) => {
+      requestedUrl = state.url ?? requestedUrl;
+      return shell.setDrawerState(state);
+    },
+    snapshotAccessibility: async (options) => ({
+      ...(await shell.snapshotAccessibility(options)),
+      url: requestedUrl,
+    }),
+  };
+};
+
+/** Mistakes that reach the agent through the broker. Each case behind the broker must catch one. */
+const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
+  {
+    mistake: "returns the address it was asked for after a redirect",
+    breakShell: (shell) => ({
+      navigate: async (target: NavigateTarget) => ({ ...(await shell.navigate(target)), finalUrl: target.url }),
+    }),
+    failsCase: "navigate() behind the broker stops at a redirect to a site off the list",
+  },
+  {
+    mistake: "reports every status as 200",
+    breakShell: changedResult((result) => ({ ...result, status: 200 })),
+    failsCase: "navigate() behind the broker fails for a 403, and the page can still be read",
+  },
+  {
+    mistake: "takes the drawer's address for the page's own",
+    breakShell: trustsRequests,
+    failsCase: "setDrawerState() behind the broker shows the agent no page off the list",
+  },
+  {
+    mistake: "misses that a page moved by itself",
+    breakShell: trustsRequests,
+    failsCase:
+      "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back",
+  },
+  {
+    mistake: "doesn't mark a password field",
+    breakShell: changedSnapshot((snapshot) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map(({ isPassword: _ignored, ...node }) => node),
+    })),
+    failsCase: "snapshotAccessibility() behind the broker holds no known secret and no password",
+  },
+  {
+    mistake: "returns a cookie's value beside its name",
+    breakShell: () => ({ readSessionReadySignal: async () => ({ cookieNames: ["sid=opaque-session-value"] }) }),
+    failsCase: "readSessionReadySignal() behind the broker returns cookie names",
+  },
+  {
+    mistake: "names no address to open outside, neither with the page nor with a snapshot",
+    breakShell: (shell) => ({
+      ...changedResult(withoutObstacleUrl)(shell),
+      ...changedSnapshot(withoutObstacleUrl)(shell),
+    }),
+    failsCase: "openExternal() behind the broker opens a page's step while the page shows",
+  },
+];
+
+test("every case behind the broker has a broken shell that fails it", () => {
+  const cases = shellConformanceCases(factoryOf()).map(({ name }) => name);
+  assert.deepEqual(
+    cases.filter((name) => name.includes("behind the broker")).sort(),
+    BROKEN_BEHIND_BROKER.map(({ failsCase }) => failsCase).sort(),
+  );
+});
+
+describe.each([...BROKEN_SHELLS, ...BROKEN_BEHIND_BROKER])("a shell that $mistake", ({ breakShell, failsCase }) => {
   test(`fails "${failsCase}"`, async () => {
     const { failed } = await runOnFakeClock(factoryOf(breakShell));
     const names = failed.map(({ name }) => name);
@@ -509,6 +595,12 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   reportsRequestedAddress: ["onVerifiedOriginChanged() reports the address a redirect ends on"],
   dropsPort: ["onVerifiedOriginChanged() reports the address, the host, https and the profile"],
   keepsOneListener: ["onVerifiedOriginChanged() calls every listener, in the order of the changes"],
+  reportsLate: [
+    "navigate() reports its page before it resolves",
+    "setDrawerState() reports its page before it resolves",
+  ],
+  reportsOnlyChanges: ["onVerifiedOriginChanged() reports a page that loads again"],
+  reportsAfterStop: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
   reversesElements: ["snapshotAccessibility() lists the elements in the page's order"],
   emptiesCutSnapshot: ["snapshotAccessibility() cuts a long page and says so"],
   alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
@@ -541,11 +633,12 @@ describe.each(Object.entries(MISTAKES))("a shell that %s", (mistake, failsCases)
 
 const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
   "answers at once": {},
-  "takes 200 ms for each step and reports addresses late": { delayMs: 200, reportsLate: true },
+  "takes 200 ms for each step": { delayMs: 200 },
   "takes 1.7 seconds for each step": { delayMs: 1_700 },
   "lists a label before its field": { hasLabels: true },
   "shows a login box 50 ms after the page": { obstacleDelayMs: 50 },
   "sees typed text late": { receiptDelayMs: 40 },
+  "returns the address that the page has moved on to": { settlesBeforeReturn: true },
 };
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {

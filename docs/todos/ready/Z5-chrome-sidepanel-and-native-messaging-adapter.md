@@ -29,7 +29,7 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 **In scope:**
 
 - Implement Chrome Native Messaging framing (`uint32LE` length-prefixed UTF-8 JSON with 1 MB hard message ceiling) in `packages/browser-boundary/src/shells/chrome-native-messaging.ts`.
-- Implement `ChromeSidePanelAdapter` (`kind: "chrome-sidepanel"`) in `packages/browser-boundary/src/shells/chrome-sidepanel.ts` implementing the full `BrowserShellAdapter` contract: active-tab navigation within allowlisted hosts, `setDrawerState` (toggling/opening side-panel view), host-pushed `onVerifiedOriginChanged` from Chrome `tabs.onUpdated`, redacted accessibility snapshot capture, Trusted Side Panel approval cards (closed canonical fields), `blindUploadApprovedFile` (the broker's private copy, sent via `chrome.debugger` CDP `DOM.setFileInputFiles`), the obstacle field in the result of `navigate()`, `interactive_handoff_v1` user takeover prompts, and cookie-name-only `readSessionReadySignal()`.
+- Implement `ChromeSidePanelAdapter` (`kind: "chrome-sidepanel"`) in `packages/browser-boundary/src/shells/chrome-sidepanel.ts` implementing the full `BrowserShellAdapter` contract: active-tab navigation within allowlisted hosts, `setDrawerState` (toggling/opening side-panel view), host-pushed `onVerifiedOriginChanged` from Chrome `tabs.onUpdated` (a report of every load, a reload of the same address included, before the call that caused it resolves or rejects), redacted accessibility snapshot capture, Trusted Side Panel approval cards (closed canonical fields), `blindUploadApprovedFile` (the broker's private copy, sent via `chrome.debugger` CDP `DOM.setFileInputFiles`), the obstacle field in the result of `navigate()`, `interactive_handoff_v1` user takeover prompts, and cookie-name-only `readSessionReadySignal()`.
 - Provide a minimal reference MV3 extension manifest and side-panel bridge template (`packages/browser-boundary/examples/chrome-sidepanel/`) plus Native Messaging host manifest generator (macOS/Linux/Windows paths).
 - Run the shared `BrowserShellAdapter` conformance test suite against `ChromeSidePanelAdapter` over an in-memory duplex stream.
 
@@ -61,7 +61,7 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 | Input | Expected |
 | --- | --- |
 | Frame header claiming `> 1_048_576` bytes or `0` bytes | Rejected immediately before buffer allocation |
-| Extension attempts to navigate to `chrome://settings`, `file:///etc/passwd`, or `javascript:` | Refused with `DISALLOWED_SCHEME` |
+| Extension attempts to navigate to `chrome://settings`, `file:///etc/passwd`, or `javascript:` | Refused with `disallowed_scheme` |
 | Native manifest generator called with empty or non-`chrome-extension://` `allowed_origins` | Throws validation error |
 | Native Messaging peer disconnects mid-`interactive_handoff_v1` | Resolves as aborted/cancelled (never auto-approved) |
 | Extension response includes extra `cookieValues` or raw `Authorization` header | Stripped and logged as redaction violation before reaching planner |
