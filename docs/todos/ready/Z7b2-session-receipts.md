@@ -43,6 +43,7 @@ Give the owner a record of what the agent did outside, which stays readable when
 - Call ids are unique within a receipt, and this todo makes them so. A repeat becomes, for example, `call_0#2`, and a blank id gets one. A new id must not be another call's.
 - The approval step can say that an earlier answer covered the call: who gave it, when, the card shown, and whether it held for the run or the session.
 - An earlier answer that allowed a command prefix names it in `commandPrefix`, as the allowance in the log holds it.
+- The approval that a person gave for the run or the session also says so in `heldFor`, and names an allowed command prefix in `commandPrefix`.
 - The approval step can hold a lease and the person's later answers for the same call.
 - When a call has several permission decisions, the receipt holds the last one.
 - An empty list of messages, checks or answers is refused. Write `none`.
@@ -50,14 +51,19 @@ Give the owner a record of what the agent did outside, which stays readable when
 - `turnId` is the id of the run that began the turn.
 - A forked session starts a new series. The receipt doesn't say that the session was forked; the session log does.
 
+**What the owner decided on 2026-12-28, for this todo:**
+
+- If the app's store fails, the turn still succeeds, because the action has already happened. The app gets the error and the finished receipt, so it can store the receipt later.
+
 **Where the log and the format differ:**
 
+- A helper's `parent.callId` must be the id that the parent's receipt gives that call, so make it by the same rule, also when the helper's receipt is written first.
 - A permission decision with `by: "sticky"` names an `approval_resolved` entry in its rule, `sticky:<entry id>`. That entry holds the scope in `sticky`, the time and `by`. The card is on the `approval_requested` entry with the same request id (`packages/harness/src/session/sticky.ts`).
 - The format takes a time only as `toISOString()` writes it. Convert the log's times to that form.
 - One call can have several permission decisions, for example `ask` and then `allow` after the approval, and the format holds one. It holds the last (owner, 2026-12-28).
 - Signing replaces broken characters, and two broken call ids can then become the same. Make the ids unique after that replacement.
 
-The log holds no reason for a rule's decision, so this todo passes it on or leaves the field `reason` out.
+A permission decision in the log holds no reason. Take the policy item's `reason` from the harness when it has one, and otherwise leave the field out.
 
 ## Scope
 
@@ -86,7 +92,7 @@ The log holds no reason for a rule's decision, so this todo passes it on or leav
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [x] Get the owner's answers to the questions that had to be settled before the start.
 - [ ] Build a receipt from a scripted session.
 - [ ] Blank out secrets, with a test for each step that can hold one.
 - [ ] Handle a store that fails, and a turn that ends in a pause.
@@ -94,7 +100,7 @@ The log holds no reason for a rule's decision, so this todo passes it on or leav
 
 ## Edge cases (must be covered)
 
-The rows assume the recommended answers below and in `Z7b1`. Change them if the owner chooses otherwise.
+The rows follow the owner's answers above and the proposed default below. Change them if the owner chooses otherwise.
 
 | Input | Expected |
 | --- | --- |
@@ -106,7 +112,9 @@ The rows assume the recommended answers below and in `Z7b1`. Change them if the 
 | Two calls with the id `call_0`, and a third whose real id is `call_0#2` | Three different ids, and the third keeps its own |
 | A call with a blank id | It gets an id that no other call has |
 | A call that an earlier answer covered, for the run or the session | The approval step says who answered, when, and with which card |
+| A call that a person allows for the run or the session | The approval step holds `heldFor`, and `commandPrefix` when they allowed a prefix |
 | A command that an allowed prefix covered | The approval step also holds `commandPrefix`, with the words from the allowance |
+| A helper's receipt, written before the parent's, for a call whose id is relabelled | `parent.callId` is the id that the parent's receipt gives the call |
 | A purchase under a lease, and then the shop asks for a login | The approval step holds `leaseId` and the handoff in `answers` |
 | A call that a rule asked about and a person then approved | The policy step holds the last decision |
 | A log time in another form, such as one with an offset | The receipt holds it as `toISOString()` writes it |
@@ -114,7 +122,7 @@ The rows assume the recommended answers below and in `Z7b1`. Change them if the 
 | A known secret in a tool's result | Blanked out, and the receipt verifies |
 | The session is purged | The receipt still verifies and still holds the text |
 | The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say `lost` |
-| The app's store fails | As the owner chooses below |
+| The app's store fails | The turn succeeds, and the app gets the error and the finished receipt |
 
 ## Acceptance criteria
 
@@ -145,9 +153,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below.
-
-- **Before the start: what if the app's store fails?** The action has already happened. A: the turn still succeeds, and the app hears of the error and receives the finished receipt, so it can store it later. B: the turn fails, which would hide a purchase that was made. Recommendation: A.
+No question for the owner is open.
 
 **Proposed defaults, which the owner has not decided:**
 

@@ -104,7 +104,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner answered the first three questions on 2026-12-27; Context lists the answers. The builder then found 14 more choices, and the Implementation Record lists what the owner decided on each. No question for the owner is open.
+The owner answered the first three questions on 2026-12-27; Context lists the answers. The builder then found 14 more choices, and the Implementation Record lists what the owner decided and what the builder chose. No question for the owner is open.
 
 Names that neither a question nor a source above covers are proposals.
 
@@ -114,11 +114,11 @@ A receipt proves that the holder of the key wrote it and that nobody changed it 
 
 A program can now sign what an agent did in one turn, and anyone with the public key can check it later. The harness writes no receipts yet; `Z7b2` does that.
 
-**Owner decisions, 2026-12-27:**
+**Owner decisions, 2026-12-27 and 2026-12-28, before the build:**
 
-1. A receipt's own fields are `version`, `receiptId`, `sessionId`, `turnId`, `userId`, `createdAt`, `previousReceiptHash`, `keyId` and `signature`. `userId` is always there and says "none" when the app has no id for its user. It is personal data, and the app chooses which id it gives.
+1. A receipt says whose session it was. `userId` is always there and says "none" when the app has no id for its user. It is personal data, and the app chooses which id it gives.
 2. Each session has a series of its own. A helper agent's receipts name the session and the call or workflow step that started it, in `parent`.
-3. Each action of the app's own code gets a receipt. Its goal and reply say "none", and its `turnId` is the call's id.
+3. Each action of the app's own code gets a receipt. Its goal and reply say "none".
 4. The first receipt says `previousReceiptHash: null`.
 5. A step says `none` when it didn't happen, `lost` when a crash took its record, and, for an effect only, `not_reported` when the tool ran and didn't say what it did.
 6. The steps have fixed fields. `by` can name a person, which is personal data.
@@ -126,21 +126,23 @@ A program can now sign what an agent did in one turn, and anyone with the public
 8. A receipt holds a picture's type and SHA-256, and never the picture.
 9. A broken character is replaced by U+FFFD before signing.
 10. Private data is removed by deleting the whole receipt, which leaves a gap in the series.
-11. A receipt holds the time of signing, of each answer and of each effect, and the verifier checks their form only.
+11. A receipt holds the time of signing, of each answer and of each effect. The times come from the app's clock, so they prove nothing.
 12. `version` is 1. Any new field raises it, and an older verifier answers `unsupported_version`.
 13. Only a signer marked `Ed25519` may sign.
-14. The functions are `signReceipt()`, `receiptHash()`, `verifyReceipt()` and `verifyReceiptSeries()`, with the causes and types that the README lists.
+14. `signReceipt()` signs, `verifyReceipt()` checks one receipt and names what is wrong, and `verifyReceiptSeries()` lists every problem in a series.
 
-**Owner decisions, 2026-12-28, after two reviews:**
+**Owner decisions, 2026-12-28, after the reviews:**
 
 15. Call ids are unique within a receipt, and whoever writes it makes them so: a repeat becomes, for example, `call_0#2`, and a blank id gets one.
-16. The approval step can say that an earlier answer covered the call, with who gave it, when, the card shown, and whether it held for the run or the session.
-17. Empty lists of messages, checks and answers are refused, and so is an empty message. The error says to write `{ status: "none" }`.
+16. The approval step can say that an earlier answer covered the call, with who gave it, when, the card shown, and that it held for the session.
+17. An empty list, which could mean several things, is refused where a step should say "none".
 18. An effect can mark that the tool returned an error, as the log's `isError` does.
 19. `turnId` is the id of the run that began the turn, also when the turn stopped for an answer and went on in another run.
 20. A forked session starts a new series. The receipt doesn't say that the session was forked; the session log does.
 21. The approval step can hold a lease and the person's later answers for the same call.
 22. An earlier answer that allowed a command prefix names it in `commandPrefix`. The person may not have seen the command that ran.
+23. The approval that a person gave for later calls also says how long it holds, and for which commands.
+24. A changed reply is named, like every other changed step.
 
 The docs name two limits: a series check can't count the receipts that a gap hides, and spaces and key order aren't covered.
 
@@ -153,6 +155,13 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 
 **Choices by the builder, which the owner was not asked about:**
 
+- A receipt's own fields are `version`, `receiptId`, `sessionId`, `turnId`, `userId`, `createdAt`, `previousReceiptHash`, `lastStepHash`, `keyId` and `signature`. For a call by the app's own code, `turnId` is the call's id.
+- `receiptHash()` gives the hash that the next receipt names. The seven types `ReceiptFields`, `SignedReceipt`, `ReceiptStep`, `ReceiptCheck`, `ReceiptRejectionCause`, `ReceiptSeriesCheck` and `ReceiptSeriesProblem` came with the functions.
+- The verifier checks only the form of a time.
+- `lastStepHash` is the hash of the reply. The signature covers it with the receipt's other own fields.
+- An answer can hold for the run as well as for the session, because the session log stores both.
+- `commandPrefix` without `heldFor` is refused, and so are both on a refusal, because the session log never stores them that way.
+- An empty message is refused too. The error says to write `{ status: "none" }`, or to leave out a field that is optional.
 - An earlier answer is an answer of the kind `earlier_approval`, with `heldFor`. So a call can also hold what the person answered later, such as a handoff.
 - `isError` is `true` or left out, so there is one way to say that no error came back. An empty `result` stays allowed, because a tool can return nothing.
 - A receipt has a JSON writer of its own, `receipt-json.ts`, which writes the same text as `canonicalJson()` without calling itself. The shared writer stays as it was for leases and approvals. A check that runs out of stack or memory throws a `RangeError`, because that says nothing about the receipt.
@@ -167,11 +176,11 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 - A receipt must be about at least one call, and every middle step names the same calls in the same order.
 - The rules for a card and a handoff check only their fields and types. The stricter checks ran before a person saw them, and blanking a secret out could break those checks and cost a purchase its receipt.
 - The signature covers the key id too, so nobody can rename the key when a verifier holds one key under two ids.
-- When several steps changed, the verifier names the last of them, because only that one is certain. A changed reply gives `invalid_signature`: the signature covers the reply's hash directly, so the verifier can't tell it from a change to the receipt's own fields.
+- When several steps changed, the verifier names the last of them, because only that one is certain.
 - The series check reads the list in any order. A receipt with an unknown key leaves no gap when the next one names its hash.
-- Five type names beyond the seven that the owner approved are exported, because the approved ones refer to them or they type the options: `ReceiptContent`, `ReceiptStepFields`, `SignReceiptOptions`, `VerifyReceiptOptions` and `VerifyReceiptSeriesOptions`.
+- Five more type names are exported, because the seven above refer to them or they type the options: `ReceiptContent`, `ReceiptStepFields`, `SignReceiptOptions`, `VerifyReceiptOptions` and `VerifyReceiptSeriesOptions`.
 
-**Tests:** 45 cases in `receipt.test.ts` and five in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. One case adds an unknown field or entry at every level of a receipt. It was written after a review found that an entry without a name could stand after the seventh step. A pinned receipt holds the layout of version 1. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
+**Tests:** 47 cases in `receipt.test.ts` and five in `receipt-json.test.ts`, which also run in workerd, and one for the example. One changes each value of a sample in turn, and one adds and removes values everywhere. Undoing each of the first build's 33 safeguards made a test fail. The cases added on 2026-12-28 ran before the fixes and failed, apart from one that guards behaviour that was already right: the key id is read once. One case adds an unknown field or entry at every level of a receipt. It was written after a review found that an entry without a name could stand after the seventh step. A pinned receipt holds the layout of version 1. The format gained `lastStepHash` before its first release, so the pinned values changed once. A separate program in Python computed the same hashes from the written layout, and Node's own `crypto` accepted the signature.
 
 ## Definition of done
 
@@ -179,6 +188,6 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 - [x] Follows the applicable guidelines
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7b1`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7b1`) in the last work commit and added an **Implementation Record**
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

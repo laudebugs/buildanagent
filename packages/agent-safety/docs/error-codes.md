@@ -16,7 +16,7 @@
 **What happened.** The package could not hash a tool input or write a receipt's value as JSON, or a tool's context failed its schema.
 
 **Why.** Two things throw this code:
-- The input, or a value you pass to `signReceipt()`, has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a lone surrogate, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance.
+- The input, or a value you pass to `signReceipt()`, has no canonical JSON form. It holds `undefined`, `NaN` or an infinity, a hole in a sparse array, or a value that refers back to an object containing it. Or it holds a type JSON cannot carry, such as a `Date` or a class instance. An input with a lone surrogate has no such form either, but `signReceipt()` replaces the surrogate with U+FFFD.
 - A tool's context fails its `contextSchema` in the AI SDK adapter.
 
 **Fix.** For a value without a JSON form, the message gives the path of the bad value. Convert it to plain JSON, for example `date.toISOString()`, or drop it. For a context failure, pass a context the schema accepts; the schema's issues are on `cause`.
@@ -135,7 +135,8 @@
 - The seven steps are not `goal`, `policy`, `evidence`, `check`, `approval`, `effect` and `reply`, once each and in this order.
 - The steps between `goal` and `reply` don't name the same calls in the same order, name one call twice, or name none.
 - A picture holds its data. A receipt takes its `mediaType` and `sha256` only.
-- A list of messages, checks or answers is empty.
+- A list of messages, checks or answers, or a `commandPrefix`, is empty.
+- An approval holds a `commandPrefix` without `heldFor`, or a refusal holds either.
 - A time is not a UTC timestamp such as `2026-12-27T10:00:00.000Z`, or the `now` option returns no valid time.
 - The signer's `algorithm` is not `"Ed25519"`, or its key id or signature is blank.
 
