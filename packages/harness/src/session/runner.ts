@@ -40,7 +40,8 @@ import type { ContextFill, TurnContext } from "../context/types.js";
 import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
-import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import { markAnswered, markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import { answeredByOf } from "../permissions/sdk-links.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -786,15 +787,16 @@ function withStickyAllowances<H>(
     const covered = await recordSticky(event, policyVersion);
     if (covered === undefined) return decision;
     const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
-    if (harness.approvalCard === undefined) return allow;
+    const again = recheck === undefined ? {} : { recheck };
+    if (harness.approvalCard === undefined) return { ...allow, ...again };
     const ask = {
       decision: "ask" as const,
       ...(reason === undefined ? {} : { reason }),
       ...(policyVersion === undefined ? {} : { policyVersion }),
-      ...(recheck === undefined ? {} : { recheck }),
     };
     return {
       ...allow,
+      ...again,
       // An earlier call of the step may have changed the card since.
       async confirm() {
         try {
@@ -1098,14 +1100,18 @@ function recheckThrough<H>(
     await writer.settled();
     const decision = await harness.pipeline?.decide(
       { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
-      markNeedsPersonsYes(pending, {
-        session: { append: (entry) => writer.write("harness", entry) },
-        hostContext,
-        entries: await session.path(),
-        sessionScope: sessionScope(session, harness),
-      }),
+      markAnswered(
+        pending,
+        {
+          session: { append: (entry) => writer.write("harness", entry) },
+          hostContext,
+          entries: await session.path(),
+          sessionScope: sessionScope(session, harness),
+        },
+        answeredByOf(pending),
+      ),
     );
-    // A person approved the call, so a question the pipeline would ask again doesn't stop it; a deny does.
+    // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
     return decision?.decision === "deny" ? { deny: decision.reason } : "allow";
   };
 }

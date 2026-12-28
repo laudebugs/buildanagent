@@ -21,6 +21,7 @@ import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
+import { tellPersonAsked } from "./gate-links.js";
 import {
   checkConfirmDecision,
   checkDecision,
@@ -41,7 +42,7 @@ import type {
   ModelCallStop,
 } from "./hooks.js";
 import { type ApprovalHandler, blockingHandlerOf, signPause } from "./pauses.js";
-import { policyBlock } from "./recheck.js";
+import { type ApprovedCall, policyBlock } from "./recheck.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
 import {
@@ -363,6 +364,8 @@ export class HookRunner {
     if (guarded.status === "closed") return guarded.value;
     const decision = checkDecision(guarded.value);
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
+    // A gate that doesn't block is asked about a call that a person is asked about again, even when it allows the call.
+    if (!block) await tellPersonAsked([decision]);
     const outcome = gateOutcome(tool.name, decision);
     if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
     const { confirm } = decision;
@@ -518,9 +521,9 @@ export class HookRunner {
       const mustCheckCard = needsCardCheck(request, this.#setup);
       if (recheck === undefined && !mustCheckCard) return allowed;
       // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.
+      const approved = { call: { ...call, input }, request, by: textOf(resolution.by) };
       const beforeRun = async () => {
-        const refused =
-          recheck === undefined ? undefined : await this.recheck(recheck, request, { ...call, input }, definition);
+        const refused = recheck === undefined ? undefined : await this.recheck(recheck, approved, definition);
         if (refused !== undefined) return refused;
         if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
@@ -543,17 +546,17 @@ export class HookRunner {
    */
   async recheck(
     recheck: Recheck,
-    request: SignedPendingRequest,
-    call: ToolCall,
+    approved: ApprovedCall,
     tool: AnyTool,
   ): Promise<{ readonly blocked: ToolResult } | undefined> {
     const { signal } = this.#setup;
+    const { call, request } = approved;
     const onError = (error: unknown) => {
       if (isSdkError(error) && error.code === "invalid_hook_result") throw error;
       // After an abort the run may have ended, and nobody waits for this answer.
       if (!signal.aborted) this.#setup.send({ type: "hook_error", hook: "recheck", error: messageOf(error) });
     };
-    const reason = await unlessAborted(policyBlock(recheck, request, call.input, onError), signal);
+    const reason = await unlessAborted(policyBlock(recheck, approved, onError), signal);
     if (reason === undefined) return undefined;
     if (reason === ABORTED) return { blocked: notRun(call, tool, "run_aborted") };
     return { blocked: deniedByPolicy(call.name, reason, request.id) };

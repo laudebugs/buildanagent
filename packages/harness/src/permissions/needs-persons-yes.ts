@@ -18,6 +18,19 @@ export function markNeedsPersonsYes({ callId }: CallWithId, input: PolicyInput):
   return marked;
 }
 
+/**
+ * `input` as it is told of an answer that `by` gave: with the mark for `call`, unless a classifier answered. The app may
+ * let a classifier answer, but a limit that a person set, and a run in which nobody is asked, hold for its answers.
+ */
+export function markAnswered(call: CallWithId, input: PolicyInput, by: string | undefined): PolicyInput {
+  return isClassifier(by) ? input : markNeedsPersonsYes(call, input);
+}
+
+/** Whether the `by` of an answer names a classifier and not a person. */
+export function isClassifier(by: unknown): boolean {
+  return typeof by === "string" && by.trim().toLowerCase().startsWith("classifier:");
+}
+
 /** Whether `input` marks this call. The mark names its call, so a hook that reuses the input can't pass it to another. */
 export function needsPersonsYes({ callId }: CallWithId, input: PolicyInput): boolean {
   return (input as MarkedInput)[NEEDS_PERSONS_YES] === callId;

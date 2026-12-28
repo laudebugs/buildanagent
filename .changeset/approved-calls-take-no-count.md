@@ -2,4 +2,4 @@
 "@buildanagent/harness": patch
 ---
 
-Leave a lease's `maxDailyOps` alone when a person approved the call. A resumed turn, or a resumed call of your own code, decides an approved call again before it runs, and a lease that covered it by then took a count. The limit is for calls that a lease approves without a person.
+Changed: a call that a person was asked about no longer uses up a lease's `maxDailyOps`. The limit is for calls that a lease approves without a person. When a lease had counted a call and a gate of your own then asked about it, the lease now gets its count back at once, whether the person says yes or no. A call that a person approved takes no count when a resumed turn, or a resumed call of your own code, decides it again. If your answer's `by` starts with `classifier:`, no person approved the call, so the lease counts it.

@@ -924,9 +924,9 @@ async function runApproved(
     beforeRunOf: ({ callId }, tool) => {
       const verdict = verdictOf.get(callId);
       if (verdict === undefined || (recheck === undefined && verdict.cardCause === undefined)) return undefined;
-      const { call, request, cardCause } = verdict;
+      const { request, cardCause } = verdict;
       return async () => {
-        const refused = recheck === undefined ? undefined : await state.hooks.recheck(recheck, request, call, tool);
+        const refused = recheck === undefined ? undefined : await state.hooks.recheck(recheck, verdict, tool);
         if (refused !== undefined) return refused;
         const cause = await cardCause?.();
         if (cause === undefined) return undefined;

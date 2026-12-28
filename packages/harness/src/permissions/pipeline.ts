@@ -7,8 +7,9 @@ import { type ConfirmDecision, canonicalInputHash, type Recheck, type ToolCallEv
 import type { ToolRegistry } from "../tools/types.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
-import { markNeedsPersonsYes, needsPersonsYes } from "./needs-persons-yes.js";
+import { markAnswered, needsPersonsYes } from "./needs-persons-yes.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
+import { answeredByOf, withOnPersonAsked } from "./sdk-links.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
   Decision,
@@ -112,8 +113,8 @@ class Pipeline implements PermissionPipeline {
     readInput: () => Promise<PolicyInput>,
     earlier?: LeasedCall,
   ): Promise<RecordedDecision> {
-    const { mode, policyVersion, leases } = this.#config;
-    const runReportingFailure = failureReporter(leases, this.#namesOf(call.tool)[0] ?? call.tool);
+    const { mode, policyVersion } = this.#config;
+    const runReportingFailure = this.#failureReporterFor(call.tool);
     const hashed = await this.#hash(call.input);
     let ctx: PolicyContext;
     let settled: Decision | LeaseApproval;
@@ -174,34 +175,49 @@ class Pipeline implements PermissionPipeline {
     return {
       beforeToolCall: async (event) => {
         const { answer, leased } = await this.#decideForGate(event, context);
-        if (answer.decision !== "allow") return this.#withRecheck(answer, event, context);
-        if (leased === undefined) return answer;
+        if (answer.decision === "deny") return answer;
         let lastLeased: LeasedCall | undefined = leased;
-        return {
+        const giveBackCounts = async (): Promise<void> => {
+          const given = lastLeased;
+          lastLeased = undefined;
+          await given?.giveBack(this.#failureReporterFor(event.tool));
+        };
+        const recheck: Recheck = async (request, input) => {
+          // They are given back already, unless an app's own gate rebuilt this allow and lost its link to the SDK.
+          await giveBackCounts();
+          return this.#decideAfterAnswer({ ...event, input }, context, answeredByOf(request));
+        };
+        if (answer.decision === "ask" || leased === undefined) return { ...answer, recheck };
+        const allow = {
           ...answer,
-          // An earlier call of the step may have changed what the lease rests on, such as a price. A joined gate may call
-          // `confirm` again after a person's yes. Each call gives back the counts of the decision before it, so it needs
-          // the latest one.
-          confirm: async () => {
+          recheck,
+          // An earlier call of the step may have changed what the lease rests on, such as a price.
+          confirm: async (): Promise<ConfirmDecision | undefined> => {
             const second = await this.#decideForGate(event, context, lastLeased);
             lastLeased = second.leased;
-            return second.answer.decision === "allow" ? undefined : this.#withRecheck(second.answer, event, context);
+            return second.answer.decision === "allow" ? undefined : second.answer;
           },
         };
+        // The lease doesn't decide a call that a person is asked about, so it gives its counts back at once.
+        return withOnPersonAsked(allow, giveBackCounts);
       },
     };
   }
 
-  /** Lets an ask decide the call again after a person's yes, over the input they approved. Only a deny then stops it. */
-  #withRecheck(answer: ConfirmDecision, event: ToolCallEvent, context: GateContext): ConfirmDecision {
-    if (answer.decision === "deny") return answer;
-    const recheck: Recheck = async (_request, input) => {
-      const { answer: second } = await this.#decideForGate({ ...event, input }, async (approvedEvent) =>
-        markNeedsPersonsYes(approvedEvent, await context(approvedEvent)),
-      );
-      return second.decision === "deny" ? { deny: second.reason } : "allow";
-    };
-    return { ...answer, recheck };
+  /** Decides the call again after an answer allowed it, whichever gate asked. Only a deny then stops the call. */
+  async #decideAfterAnswer(
+    approvedEvent: ToolCallEvent,
+    context: GateContext,
+    answeredBy: string | undefined,
+  ): Promise<"allow" | { deny: string }> {
+    const { answer } = await this.#decideForGate(approvedEvent, async (event) =>
+      markAnswered(event, await context(event), answeredBy),
+    );
+    return answer.decision === "deny" ? { deny: answer.reason } : "allow";
+  }
+
+  #failureReporterFor(tool: string): RunReportingFailure {
+    return failureReporter(this.#config.leases, this.#namesOf(tool)[0] ?? tool);
   }
 
   /** Decides a call for `gate()`. A decision that throws has given back its counts, and refuses the call. */

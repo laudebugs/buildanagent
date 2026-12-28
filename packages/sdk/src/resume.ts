@@ -52,6 +52,8 @@ export type Verdict =
       readonly kind: "run";
       readonly call: ToolCall;
       readonly request: SignedPendingRequest;
+      /** Who allowed the call, or `undefined` when the answer names nobody. */
+      readonly by: string | undefined;
       /**
        * Why the card no longer lets the call run, or `undefined` when it does. Ask just before this call runs, because
        * an earlier call can change what the card shows. Left out for a call with no card to check.
@@ -353,7 +355,7 @@ async function verdictOf(
     return { kind: "result", call, result: denied(call.name, textOf(decision.reason), request.id, by) };
   }
   // The approved call runs with the input its request signs, never the transcript's arguments.
-  const approved = { kind: "run", call: { ...call, input }, request } as const;
+  const approved = { kind: "run", call: { ...call, input }, request, by } as const;
   if (!needsCardCheck(request, ctx)) return approved;
   const pendingCall: PendingCall = { callId: call.callId, tool: call.name, input };
   const cardCause = async () => (await rebuiltCardRejection(request, resolution, pendingCall, ctx))?.cause;

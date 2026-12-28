@@ -21,7 +21,14 @@ import {
   runTurn,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { type AgentEvent, blockingApprovals, composeInterceptors, type Interceptors, run } from "@buildanagent/sdk";
+import {
+  type AgentEvent,
+  blockingApprovals,
+  composeInterceptors,
+  continueRun,
+  type Interceptors,
+  run,
+} from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { base, call, recorder, tool } from "../permissions/helpers.js";
@@ -74,6 +81,8 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
     holds.set(key, holders);
     return holders;
   };
+  /** Each count that was given back, as its lease and its decision, in order. */
+  const undone: string[] = [];
   const store: LeaseStore = {
     ...memory,
     async reserveOperation(operation) {
@@ -84,6 +93,7 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
     },
     async undoReservation(operation) {
       await memory.undoReservation(operation);
+      undone.push(`${operation.leaseId} ${operation.decisionId}`);
       holdersOf(operation.leaseId, operation.callKey).delete(operation.decisionId);
     },
   };
@@ -124,6 +134,7 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
   return {
     leases,
     countedKeys,
+    undone,
     store,
     events,
     /** How many calls a lease counts now. */
@@ -134,10 +145,11 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], optio
     approvals,
     runs: () => runs,
     turn: async () => (await runTurn(session, harness, { input: "go on" })).stopReason,
-    /** Gives every waiting request the same answer. */
-    async answer(decision: "allow" | "deny", resolveOptions: ResolveOptions = {}) {
+    /** Gives every waiting request the same answer, in the name of `answeredBy`, or of nobody when it is `null`. */
+    async answer(decision: "allow" | "deny", resolveOptions: ResolveOptions = {}, answeredBy: string | null = by) {
       const waiting = await approvals.pending(session);
-      const answers = waiting.map(({ request }) => ({ requestId: request.id, decision, by }));
+      const named = answeredBy === null ? {} : { by: answeredBy };
+      const answers = waiting.map(({ request }) => ({ requestId: request.id, decision, ...named }));
       return approvals.resolve(session, answers, resolveOptions);
     },
     /** What the model reads as a call's result. */
@@ -904,24 +916,384 @@ describe("a call that a person approved takes no count of the lease that covers 
     assert.match(await resultOf("c1"), /The host refuses\./);
     await session.close();
   });
+});
 
-  test("while a count that the lease took by itself stays, when an app's own gate then asks", async () => {
-    const asks: Interceptors = { beforeToolCall: () => ({ decision: "ask", reason: "The app wants a person." }) };
-    for (const [interceptors, isBlocking] of [
-      [asks, false],
-      [composeInterceptors(asks, saysYes()), true],
-    ] as const) {
-      const { leases, turn, answer, runs, counted, session } = await shop([buys(1, ZARA), say("Added.")], {
-        interceptors,
+describe("a count that a lease took is given back as soon as a person is asked about the call anyway", () => {
+  const ONE_A_DAY = { scope: { maxDailyOps: 1 } } as const;
+  const atOnce: Interceptors = { beforeToolCall: () => ({ decision: "ask", reason: "The app wants a person." }) };
+  const inConfirm: Interceptors = {
+    beforeToolCall: () => ({ decision: "allow", confirm: () => ({ decision: "ask" }) }),
+  };
+  const asksAboutFirst = (gate: Interceptors): Interceptors => ({
+    beforeToolCall: (event) => (event.callId === "c1" ? gate.beforeToolCall?.(event) : undefined) ?? ALLOW,
+  });
+  const ALLOW = { decision: "allow" } as const;
+
+  for (const [asksWhen, gate] of [
+    ["at once", atOnce],
+    ["right before the call", inConfirm],
+  ] as const) {
+    const asks = asksAboutFirst(gate);
+    const steps = [buys(1, ZARA), say("Fine."), buys(2, ZARA), say("Added.")];
+
+    /** Runs the second call, which can use the day's one count. */
+    const buyAgain = async ({ turn, runs, counted, undone, session }: Awaited<ReturnType<typeof shop>>) => {
+      const before = runs();
+      assert.equal(await turn(), "done");
+      assert.deepEqual([runs(), counted()], [before + 1, 1]);
+      assert.equal(undone.length, new Set(undone).size, "each count is given back once");
+      await session.close();
+    };
+
+    for (const decision of ["allow", "deny"] as const) {
+      const approved = decision === "allow" ? 1 : 0;
+
+      test(`when a gate asks ${asksWhen} and blockingApprovals() waits for the ${decision}`, async () => {
+        const countsWhenAsked: number[] = [];
+        const answers = blockingApprovals(async (request) => {
+          countsWhenAsked.push(opened.counted());
+          return { requestId: request.id, decision, by };
+        });
+        const opened = await shop(steps, { interceptors: composeInterceptors(asks, answers) });
+        opened.leases.push(await leaseOf(ONE_A_DAY));
+        assert.equal(await opened.turn(), "done");
+        assert.deepEqual(countsWhenAsked, [0]);
+        assert.deepEqual([opened.runs(), opened.counted()], [approved, 0]);
+        await buyAgain(opened);
       });
-      leases.push(await leaseOf(ONE_A_DAY));
-      assert.equal(await turn(), isBlocking ? "done" : "awaiting_approval");
-      if (!isBlocking) await answer("allow");
-      assert.equal(runs(), 1);
-      assert.equal(counted(), 1);
+
+      test(`when a gate asks ${asksWhen} and the turn ends to wait for the ${decision}`, async () => {
+        const opened = await shop(steps, { interceptors: asks });
+        opened.leases.push(await leaseOf(ONE_A_DAY));
+        assert.equal(await opened.turn(), "awaiting_approval");
+        assert.equal(opened.counted(), 0);
+        await opened.answer(decision);
+        assert.deepEqual([opened.runs(), opened.counted()], [approved, 0]);
+        await buyAgain(opened);
+      });
+    }
+  }
+
+  test("also when a gate deeper in the app joined the pipeline's gate, without a harness", async () => {
+    const memory = memoryLeaseStore();
+    const registry = createToolRegistry();
+    const definition = tool("add_to_cart", () => {});
+    registry.register({ name: "add_to_cart", source: "builtin", definition });
+    const pipeline = createPermissionPipeline(
+      {
+        ...base,
+        webAccess: { add_to_cart: webOf },
+        ...leasing([await leaseOf(ONE_A_DAY)], { store: memory }),
+      },
+      registry,
+    );
+    const context = { session: recorder(), hostContext: undefined, entries: [] };
+    const steps = new ScriptedModel([buys(1, ZARA), say("No.")]);
+    const joined = composeInterceptors(
+      composeInterceptors(
+        pipeline.gate(() => context),
+        {},
+      ),
+      atOnce,
+    );
+    const answers = blockingApprovals(async (request) => ({ requestId: request.id, decision: "deny", by }));
+    await run({
+      model: createModel({ adapter: steps, id: "scripted-model", retries: 0 }) as Model,
+      system: "You shop.",
+      input: "go on",
+      tools: [definition],
+      interceptors: composeInterceptors(joined, answers),
+      signer,
+    }).result;
+    const next = call("add_to_cart", { web: { urls: [ZARA], method: "POST" } });
+    assert.equal((await pipeline.decide(next, context)).decision, "allow", "the day's one count is free");
+  });
+
+  test("also when a resumed run asks again about a call whose request no longer verifies", async () => {
+    const memory = memoryLeaseStore();
+    const definition = tool("add_to_cart", () => {});
+    const registry = createToolRegistry();
+    registry.register({ name: "add_to_cart", source: "builtin", definition });
+    const leases = leasing([await leaseOf(ONE_A_DAY)], { store: memory });
+    const pipeline = createPermissionPipeline({ ...base, webAccess: { add_to_cart: webOf }, ...leases }, registry);
+    const context = { session: recorder(), hostContext: undefined, entries: [] };
+    const modelOf = (steps: ConstructorParameters<typeof ScriptedModel>[0]) =>
+      createModel({ adapter: new ScriptedModel(steps), id: "scripted-model", retries: 0 }) as Model;
+    const shared = { tools: [definition], signer };
+    const first = { model: modelOf([buys(1, ZARA)]), system: "You shop.", input: "go on", interceptors: atOnce };
+    const paused = await run({ ...shared, ...first }).result;
+    assert.ok(paused.stopReason === "awaiting_approval");
+    const pending = paused.pending.map((request) => ({ ...request, callId: request.callId, tool: "read" }));
+    const resumed = await continueRun(
+      { ...paused.context, pending },
+      { ...shared, model: modelOf([]), interceptors: pipeline.gate(() => context) },
+    ).result;
+    assert.equal(resumed.stopReason, "awaiting_approval");
+    const next = call("add_to_cart", { web: { urls: [ZARA], method: "POST" } });
+    assert.equal((await pipeline.decide(next, context)).decision, "allow", "the day's one count is free");
+  });
+
+  test("and no order of calls lets the lease approve more than its limit", async () => {
+    type Kind = "covered" | "asked, yes" | "asked, no";
+    const kinds: Kind[] = ["covered", "asked, yes", "asked, no"];
+    const orders = kinds.flatMap((a) => kinds.flatMap((b) => kinds.flatMap((c) => kinds.map((d) => [a, b, c, d]))));
+    for (const order of orders) {
+      const kindOf = (callId: string) => order[Number(callId.slice(1)) - 1];
+      const asks: Interceptors = {
+        beforeToolCall: ({ callId }) => (kindOf(callId) === "covered" ? ALLOW : { decision: "ask" }),
+      };
+      // A covered call is asked about only when the limit is reached, and gets a no.
+      const answers = blockingApprovals(async ({ id, callId }) => ({
+        requestId: id,
+        decision: kindOf(callId) === "asked, yes" ? "allow" : "deny",
+        by,
+      }));
+      const { leases, turn, runs, counted, session } = await shop([buys(1, ...order.map(() => ZARA)), say("Fine.")], {
+        interceptors: composeInterceptors(asks, answers),
+      });
+      leases.push(await leaseOf({ scope: { maxDailyOps: 2 } }));
+      await turn();
+      const byLease = Math.min(2, order.filter((kind) => kind === "covered").length);
+      assert.equal(counted(), byLease, order.join("; "));
+      assert.equal(runs(), byLease + order.filter((kind) => kind === "asked, yes").length, order.join("; "));
       await session.close();
     }
   });
+
+  test("and a lease that is revoked while the person thinks stays revoked", async () => {
+    const interceptors = composeInterceptors(
+      asksAboutFirst(atOnce),
+      blockingApprovals(async (request) => {
+        await opened.store.revokeLease("lease-1");
+        return { requestId: request.id, decision: "allow", by };
+      }),
+    );
+    const opened = await shop([buys(1, ZARA), say("Added."), buys(2, ZARA), say("No.")], {
+      interceptors,
+      permissions: { interactive: false },
+    });
+    opened.leases.push(await leaseOf(ONE_A_DAY));
+    assert.equal(await opened.turn(), "done");
+    assert.deepEqual([opened.runs(), opened.counted()], [1, 0]);
+    assert.deepEqual(await opened.rulesFor("c1"), ["lease:lease-1", "no_match"]);
+    assert.equal(await opened.turn(), "done");
+    assert.equal(opened.runs(), 1, "the revoked lease covers no other call");
+    await opened.session.close();
+  });
+
+  test("and a count that the store can't give back stays, and onError hears", async () => {
+    const memory = memoryLeaseStore();
+    const failures: LeaseFailure[] = [];
+    const undoReservation = async () => {
+      throw new Error("down");
+    };
+    const { leases, turn, runs, session } = await shop([buys(1, ZARA), say("Fine."), buys(2, ZARA)], {
+      interceptors: asksAboutFirst(atOnce),
+      leaseConfig: { store: { ...memory, undoReservation }, onError: (_error, failure) => void failures.push(failure) },
+    });
+    leases.push(await leaseOf(ONE_A_DAY));
+    assert.equal(await turn(), "awaiting_approval");
+    assert.deepEqual(failures, [{ source: "store", tool: "add_to_cart", leaseId: "lease-1" }]);
+    assert.equal(runs(), 0);
+    await session.close();
+  });
+});
+
+describe("a classifier's allow isn't a person's yes", () => {
+  const classifier = "Classifier: prices";
+  const doubtful = (): Partial<PermissionConfig> => {
+    let isInDoubt = true;
+    const asksOnce = async () => {
+      if (!isInDoubt) return undefined;
+      isInDoubt = false;
+      return { decision: "ask", reason: "Is this right?" } as const;
+    };
+    return { hooks: [asksOnce] };
+  };
+  const answers = (answeredBy: string | null) =>
+    blockingApprovals(async (request) => ({
+      requestId: request.id,
+      decision: "allow",
+      ...(answeredBy === null ? {} : { by: answeredBy }),
+    }));
+  const buy = { tool: "add_to_cart", input: { web: { urls: [ZARA], method: "POST" } } };
+
+  /** Asks about one call in one way of waiting, and lets `answeredBy` allow it. */
+  async function askAndAllow(
+    wait: "blocking" | "resume" | "code",
+    answeredBy: string | null,
+    permissions: Partial<PermissionConfig> = {},
+  ) {
+    const opened = await shop([buys(1, ZARA), say("Fine.")], {
+      ...(wait === "blocking" ? { interceptors: answers(answeredBy) } : {}),
+      permissions: { ...doubtful(), ...permissions },
+    });
+    const isCovered = permissions.interactive !== false;
+    if (isCovered) opened.leases.push(await leaseOf({ scope: { maxDailyOps: 1 } }));
+    if (wait === "code") await opened.harness.invokeTool(opened.session, buy);
+    else await opened.turn();
+    if (wait !== "blocking") await opened.answer("allow", {}, answeredBy);
+    const { runs, counted, session } = opened;
+    await session.close();
+    return { runs: runs(), counted: counted() };
+  }
+
+  for (const wait of ["blocking", "resume", "code"] as const) {
+    test(`so the call takes a count of the lease that covers it: ${wait}`, async () => {
+      assert.deepEqual(await askAndAllow(wait, classifier), { runs: 1, counted: 1 });
+      assert.deepEqual(await askAndAllow(wait, "hook:prices"), { runs: 1, counted: 0 });
+      assert.deepEqual(await askAndAllow(wait, null), { runs: 1, counted: 0 }, "an answer that names nobody");
+    });
+
+    test(`so with interactive: false, a call that no rule covers then is refused: ${wait}`, async () => {
+      assert.equal((await askAndAllow(wait, classifier, { interactive: false })).runs, 0);
+      assert.equal((await askAndAllow(wait, by, { interactive: false })).runs, 1);
+    });
+  }
+});
+
+describe("every rule that allowed a call looks again after the yes to another gate's question", () => {
+  const RULE = { tool: "add_to_cart", hosts: ["www.zara.com"] } as const;
+  const APP_ASKS: Interceptors = {
+    beforeToolCall: ({ tool: name }) => ({ decision: name === "add_to_cart" ? "ask" : "allow" }),
+  };
+  /** A shop whose app asks about a purchase, and where `whileThinking` runs before the person says yes. */
+  async function askingShop(isBlocking: boolean, whileThinking: () => void, permissions: Partial<PermissionConfig>) {
+    const answers = blockingApprovals(async (request) => {
+      whileThinking();
+      return { requestId: request.id, decision: "allow", by };
+    });
+    const interceptors = isBlocking ? composeInterceptors(APP_ASKS, answers) : APP_ASKS;
+    const opened = await shop([buys(1, ZARA), say("Fine.")], { interceptors, permissions });
+    const buyAndAnswer = async () => {
+      await opened.turn();
+      if (isBlocking) return;
+      whileThinking();
+      await opened.answer("allow");
+    };
+    return { ...opened, buyAndAnswer };
+  }
+
+  test("an allow rule, the mode and the host callback", async () => {
+    const hostCallback = async () => ({ decision: "allow", reason: "The host allows." }) as const;
+    for (const isBlocking of [true, false]) {
+      for (const [rule, config] of [
+        ["allow[0]", { allow: [RULE] }],
+        ["mode:accept_edits", { mode: "accept_edits", editTools: ["add_to_cart"] }],
+        [undefined, { hostCallback, allow: [] }],
+      ] as const) {
+        const deny: Rule[] = [];
+        const forbid = () => void deny.push({ tool: "add_to_cart", reason: "The owner forbids this." });
+        const opened = await askingShop(isBlocking, forbid, { ...config, deny } as Partial<PermissionConfig>);
+        await opened.buyAndAnswer();
+        assert.equal(opened.runs(), 0);
+        assert.match(await opened.resultOf("c1"), /The owner forbids this\./);
+        assert.deepEqual(await opened.rulesFor("c1"), [rule, "deny[0]"]);
+        await opened.session.close();
+      }
+    }
+  });
+
+  test("an answer that a person gave for the session, with and without a card", async () => {
+    for (const cards of [{}, { approvalCard: () => ({ action: "buy", merchantOrTarget: "Example Shop" }) }]) {
+      const deny: Rule[] = [];
+      let appAsks = false;
+      const answers = blockingApprovals(async (request) => {
+        if (appAsks) deny.push({ tool: "add_to_cart", reason: "The owner forbids this." });
+        return { requestId: request.id, decision: "allow", by };
+      });
+      const gate: Interceptors = { beforeToolCall: () => ({ decision: appAsks ? "ask" : "allow" }) };
+      const opened = await shop([buys(1, ZARA), say("Added."), buys(2, ZARA), say("No.")], {
+        ...cards,
+        interceptors: gate,
+        permissions: { deny },
+      });
+      assert.equal(await opened.turn(), "awaiting_approval");
+      await opened.answer("allow", { sticky: "session" });
+      assert.equal(opened.runs(), 1);
+      appAsks = true;
+      const harness = { ...opened.harness, interceptors: composeInterceptors(gate, answers) };
+      await runTurn(opened.session, harness, { input: "go on" });
+      assert.equal(opened.runs(), 1);
+      assert.deepEqual(await opened.rulesFor("c2"), ["no_match", "sticky", "deny[0]"]);
+      await opened.session.close();
+    }
+  });
+
+  test("a lease, whose end while the person thinks doesn't undo the yes with interactive: false", async () => {
+    for (const isBlocking of [true, false]) {
+      let now = new Date(START);
+      const end = () => {
+        now = new Date(END);
+      };
+      const opened = await shop([buys(1, ZARA), say("Added.")], {
+        interceptors: isBlocking
+          ? composeInterceptors(
+              APP_ASKS,
+              blockingApprovals(async (request) => {
+                end();
+                return { requestId: request.id, decision: "allow", by };
+              }),
+            )
+          : APP_ASKS,
+        leaseConfig: { clock: () => now },
+        permissions: { interactive: false },
+      });
+      opened.leases.push(await leaseOf());
+      await opened.turn();
+      if (!isBlocking) {
+        end();
+        await opened.answer("allow");
+      }
+      assert.equal(opened.runs(), 1, `blocking: ${isBlocking}`);
+      assert.deepEqual(await opened.rulesFor("c1"), ["lease:lease-1", "no_match"]);
+      await opened.session.close();
+    }
+  });
+
+  test("and each judges the input that the person approved, not the model's", async () => {
+    const input = { web: { urls: [OFF_LEASE], method: "POST" } };
+    const replaces: Interceptors = { beforeToolCall: () => ({ decision: "ask", input }) };
+    const answers = blockingApprovals(async (request) => {
+      deny.push({ tool: "add_to_cart", hosts: ["other.example"], reason: "Not this shop." });
+      return { requestId: request.id, decision: "allow", by };
+    });
+    const deny: Rule[] = [];
+    for (const usesLease of [true, false]) {
+      deny.length = 0;
+      const pipelineFirst = await directShop({ deny, ...(usesLease ? {} : { allow: [RULE] }) }, usesLease);
+      const { runs } = await pipelineFirst.buy(composeInterceptors(pipelineFirst.gate, replaces, answers));
+      assert.equal(runs, 0);
+      assert.deepEqual(pipelineFirst.rules().at(-1), "deny[0]");
+    }
+  });
+
+  /** An app that uses `pipeline.gate()` with the SDK alone, and buys once. */
+  async function directShop(config: Partial<PermissionConfig>, usesLease: boolean) {
+    const registry = createToolRegistry();
+    let runs = 0;
+    const definition = tool("add_to_cart", () => {
+      runs += 1;
+    });
+    registry.register({ name: "add_to_cart", source: "builtin", definition });
+    const leases = usesLease ? leasing([await leaseOf()]) : {};
+    const pipeline = createPermissionPipeline(
+      { ...base, webAccess: { add_to_cart: webOf }, ...config, ...leases },
+      registry,
+    );
+    const session = recorder();
+    return {
+      gate: pipeline.gate(() => ({ session, hostContext: undefined, entries: [] })),
+      rules: () => session.entries.map((entry) => (entry.type === "permission_decision" ? entry.rule : undefined)),
+      async buy(interceptors: Interceptors) {
+        const adapter = new ScriptedModel([buys(1, ZARA), say("Fine.")]);
+        const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
+        const options = { model, system: "You shop.", input: "go on", tools: [definition], signer };
+        await run({ ...options, interceptors }).result;
+        return { runs };
+      },
+    };
+  }
 });
 
 describe("with interactive: false, a person's yes counts when no rule covers the call at the second look", () => {

@@ -21,7 +21,7 @@ import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
-import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import { markAnswered } from "../permissions/needs-persons-yes.js";
 import type { Decision, PolicyInput, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
 import { buildCard, currentCardHash } from "./approval-cards.js";
@@ -545,9 +545,9 @@ export async function finishCodeCall<H>(
   if (tool?.canonicalName !== call.tool || tool.pattern !== "in_process") {
     return deny(io, call, `The tool "${call.tool}" is no longer registered for code calls, so the call did not run.`);
   }
-  const markApproved = (input: PolicyInput) => markNeedsPersonsYes(call, input);
+  const markApproved = (input: PolicyInput) => markAnswered(call, input, forRun.by);
   const { decision } = await decide(harness, session, io, call, options.hostContext, markApproved);
-  // A person approved the call, so a question the pipeline would ask again doesn't stop it; a deny does.
+  // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
   if (decision.decision === "deny") return deny(io, call, decision.reason);
   return runTool(harness, io, tool, call, { ...options, effectKey: key });
 }

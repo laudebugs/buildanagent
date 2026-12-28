@@ -5,6 +5,7 @@
 import type { Message, ModelContext } from "@buildanagent/gateway";
 import { SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
+import { answeredByOf, passingPersonAsked, tellPersonAsked, withAnsweredBy } from "./gate-links.js";
 import {
   checkConfirmDecision,
   checkDecision,
@@ -108,12 +109,14 @@ const gate =
     }
     const replaced = input === e.input ? {} : { input };
     const asked = decisions.find((decision) => decision.decision === "ask");
-    // An ask carries the input the later gates saw, so the pause is signed over the input the call would run with.
-    if (asked !== undefined)
-      return { ...asked, ...replaced, ...recheckAll(decisions.flatMap((decision) => recheckOf(decision) ?? [])) };
+    const rechecks = recheckAll(decisions.flatMap((decision) => recheckOf(decision) ?? []));
+    if (asked !== undefined) {
+      await tellPersonAsked(decisions);
+      // An ask carries the input the later gates saw, so the pause is signed over the input the call would run with.
+      return { ...asked, ...replaced, ...rechecks };
+    }
     const allows = decisions as Allow[];
-    const rechecks = allows.flatMap((allow) => recheckOf(allow) ?? []);
-    return { decision: "allow", ...replaced, ...confirmAll(allows), ...recheckAll(rechecks) };
+    return { decision: "allow", ...replaced, ...confirmAll(allows), ...rechecks, ...passingPersonAsked(allows) };
   };
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -139,7 +142,9 @@ function confirmAll(allows: readonly Allow[]): Pick<Allow, "confirm"> {
         const recheck = decision === undefined ? recheckOf(allow) : (decision.recheck ?? allow.recheck);
         if (recheck !== undefined) rechecks.push(recheck);
       }
-      return asked === undefined ? undefined : { ...asked, ...recheckAll(rechecks) };
+      if (asked === undefined) return undefined;
+      await tellPersonAsked(allows);
+      return { ...asked, ...recheckAll(rechecks) };
     },
   };
 }
@@ -163,9 +168,10 @@ function recheckAll(rechecks: readonly Recheck[]): { readonly recheck?: Recheck 
   if (rechecks.length === 0) return {};
   return {
     async recheck(request, input) {
+      const by = answeredByOf(request);
       for (const recheck of rechecks) {
         // Each gets copies of its own, so that one can't change what the next one sees.
-        const answer = await recheck(structuredClone(request), structuredClone(input));
+        const answer = await recheck(withAnsweredBy(structuredClone(request), by), structuredClone(input));
         if (answer !== "allow") return answer;
       }
       return "allow";
