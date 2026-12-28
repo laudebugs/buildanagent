@@ -10,7 +10,7 @@
 | Branch | `todo/Z4b2-browser-broker-and-snapshot-scrubber` |
 | PR title | `feat(browser-boundary): add the broker and the snapshot scrubber` |
 | Size | M (200-400) |
-| PR | — |
+| PR | [#626](https://github.com/laudebugs/buildanagent/pull/626) |
 
 **Dependency note:** `Z4b1` supplies the contract, the fake shell and the conformance suite.
 
@@ -53,6 +53,16 @@ Later that day, the owner also decided:
 9. When the shell fails, the agent reads a fixed sentence, and the app gets the original error in `cause`. Our own messages name the blocked host and never the full address.
 10. The conformance suite gains cases that run behind the broker.
 
+After the first review, the owner also decided:
+
+11. The addresses in the result of `navigate()` are cleaned of known secrets, like a snapshot.
+12. An obstacle's address opens in the person's own browser only over `https`.
+13. When the broker is closed, every running call ends with an error, and nothing reaches the agent afterwards. For an address that was being opened, the error says that nobody knows whether it opened.
+14. Only an obstacle's address that the page shows now may open. Each navigate result and snapshot replaces the earlier addresses, and a new address report clears them.
+15. The missing spellings of a secret in a URL are added in agent-safety, so the session log gets them too.
+16. The error for a blocked page names the host, cleaned of known secrets, and says that the page chose the name.
+17. Ready-made browser tools for the agent get a todo of their own, `Z4b6`.
+
 ## Scope
 
 **In scope:**
@@ -81,7 +91,7 @@ Later that day, the owner also decided:
 | `packages/harness/src/tools/builtins/fetch.ts`, `src/sandbox/cloudflare/handler.ts`, `redact-stream.ts`, `src/sandbox/vercel/handle.ts`, `index.ts` | Imports from agent-safety |
 | `packages/browser-boundary/package.json` | The dependency on agent-safety |
 | `docs/decisions/0066-publish-browser-boundary-as-seventh-package.md` | It says that the package depends on no other one |
-| `.changeset/` | A changeset for agent-safety |
+| `.changeset/` | One changeset for agent-safety, and one for it and the harness |
 | `packages/browser-boundary/src/testing/conformance.ts` | Cases for a shell behind the broker |
 | `packages/browser-boundary/test/broker.test.ts`, `redactor.test.ts` | (new) Tests |
 
@@ -91,7 +101,7 @@ Later that day, the owner also decided:
 - [x] Move the code that removes secrets.
 - [x] Write the broker against the fake shell.
 - [x] Write the scrubber.
-- [x] Add tests, TSDoc, the README and a changeset (`pnpm changeset`) for agent-safety. The harness's users get nothing new, and the gate accepts none for a private package.
+- [x] Add tests, TSDoc, the README and a changeset (`pnpm changeset`) for agent-safety. The gate accepts none for a private package. A second one covers the harness too, because its session log now loses more spellings of a secret.
 
 ## Edge cases (must be covered)
 
@@ -147,18 +157,22 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 
 `createBrowserBroker()` puts a broker between the agent and a shell. The scrubber moved to `@buildanagent/agent-safety/secrets` in a commit of its own, and the harness imports it from there.
 
-**How a snapshot is tied to a checked address.** The broker compares three things with the list: the last address the shell reported, the snapshot's own `url`, and every address reported while the shell was reading. So a page that changes between the check and the snapshot gives an error, even when it has already changed back.
+**How a snapshot is tied to a checked address.** The agent gets a snapshot only if its profile may show every address it showed from before the read until after it. The broker therefore compares three things with the list: the address on screen when the read begins, each address reported during the read, and the snapshot's own `url`. The address on screen stays known while another page loads, because the old page is still visible then.
 
 **Choices by the builder, which the owner was not asked about:**
 
 - The six names in `./secrets`: `REDACTED`, `scrubString`, `scrubCutString`, `secretForms`, `headerSecretParts` and `scrubValue`. The harness used the first five internally, and `scrubValue` cleans a whole plain value.
 - `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal` and `close`. After `close()`, every call fails.
-- `secrets` may return a promise. An empty text in its list is ignored.
+- `secrets` may return a promise. An empty text in its list is ignored. `navigate()` asks for the secrets before it opens a page, and opens nothing when they can't be read. The code is `snapshot_not_cleaned` there too.
 - The class `BrowserBoundaryError`, its guard `isBrowserBoundaryError()`, and the codes `page_refused`, `snapshot_not_cleaned`, `invalid_login_signal`, `shell_failed`, `invalid_sites` and `broker_closed`.
 - An address with a scheme that may not open, or a profile that doesn't exist, gives `egress_host_blocked` too.
 - After an aborted `signal`, a call rejects with the signal's own reason and no `BrowserBoundaryError`.
-- The addresses in the result of `navigate()` come back uncleaned, because the decision names snapshots only. The README tells apps to clean them.
-- An obstacle's address may use `http`. The exact address is what the owner allowed, and only schemes such as `file:` stay shut.
+- A cleaned obstacle's address no longer matches the real one, so the agent can't open an address that held a secret.
+- The error for an address the agent asked for names its host as the agent wrote it. Only the error for a page on screen cleans the name, also of a secret in lower case, because a URL writes hosts so.
+- The error for a 403 names no host.
+- A report that can't be read counts as a page off the list. When it doesn't say which profile changed, both are hidden.
+- A path in a URL turns a backslash into a slash, so that spelling of a secret is found as well.
+- Two secrets that overlap in a text are replaced together, by one mark.
 - A site without a port covers only the scheme's own port, as in the harness's permission rules.
 - The broker copies the fields of the contract and drops any other. A broken answer from the shell is an error.
 - A `ref` that holds a secret is replaced like any other text, and then names no element.
@@ -170,9 +184,10 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 
 - `setDrawerState()` returns no status, so a 403 in the drawer goes unnoticed. A redirect there off the list shows only with the next snapshot.
 - The broker checks the address of the whole page. A snapshot can hold text from a frame of another site.
-- A secret that nobody named, or that a page splits over two elements, stays in the snapshot.
+- A secret that nobody named, or that a page splits over two elements, stays in the snapshot. So does one in another case or Unicode form, in some JSON escapes, or without the line break at its end.
+- When a shell reports an address late, the broker can't know of a move until then.
 
-**Tests:** The broker and the scrubber have over 100 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
+**Tests:** The broker and the scrubber have over 140 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
 
 The whole repo's tests have not run together on this branch. The suites of agent-safety and the browser package pass, and so do the related ones of the docs, the SDK and the gateway. In the harness's credential, tool, sandbox and Cloudflare tests, two fail on macOS: one compares a temporary folder's path, and the other finds a variable that macOS adds.
 

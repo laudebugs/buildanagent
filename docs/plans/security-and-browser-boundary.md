@@ -4,7 +4,7 @@
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) · [0066](../decisions/0066-publish-browser-boundary-as-seventh-package.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4b6`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
 
 ## 1. Goal and non-goals
 
@@ -55,10 +55,12 @@ On 2026-12-27 the owner settled the contract for shells:
 
 On 2026-12-28 the owner settled the broker:
 - **Addresses.** `auth` opens `https` only, and `public` opens `http` too. After a page off the list, the agent goes on once a listed site is back.
-- **Outside the app.** `openExternal()` opens a listed `https` site, or an obstacle's exact address while its page shows.
-- **Secrets.** The scrubber moves from the harness to agent-safety. The broker asks the app for the secrets before every snapshot, and shows nothing of a page it can't clean.
+- **Outside the app.** `openExternal()` opens a listed `https` site, or the exact `https` address of an obstacle that the page shows now.
+- **Secrets.** The scrubber moves from the harness to agent-safety, and finds more spellings of a secret, also for the session log. The broker asks the app for the secrets before every snapshot, and shows nothing of a page it can't clean. It cleans the addresses from `navigate()` too.
+- **Closing.** Every running call ends with an error, and nothing reaches the agent afterwards.
 - **A 403.** `navigate()` fails, and the agent may still read the page's text.
-- **Errors.** Codes are lower case. When a shell fails, the agent reads a fixed sentence, and the app gets the original error.
+- **Errors.** Codes are lower case. When a shell fails, the agent reads a fixed sentence, and the app gets the original error. The error for a blocked page names its host, cleaned of known secrets, and says that the page chose the name.
+- **Tools.** Ready-made browser tools for the agent are a todo of their own, `Z4b6`.
 
 ### SB4. Deterministic semantic verification and fail-closed abstention (Accepted, ADR 0065)
 
@@ -102,6 +104,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z4b3` | `SecretStore`, password fills bound to the exact site, login check, and the handoff at a named obstacle | `Z4a3`, `Z4b2` | M |
 | `Z4b4` | Clicking, scrolling and typing ordinary text, with an approval where the owner asks for one | `Z4b1`, `Z4b2`, `Z4b3` | M |
 | `Z4b5` | Publish `@buildanagent/browser-boundary` to npm as the seventh package | `Z4b1` | S |
+| `Z4b6` | Ready-made browser tools for the agent, such as "open page" and "look at page" | `Z4b3`, `Z4b4` | M |
 | `Z4c1` | Keychain store for site passwords (`@napi-rs/keyring`, optional) | `Z4b3` | S |
 | `Z4c2` | Uploads that match the approved card, from a private copy | `Z2`, `Z4b2` | M |
 | `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b3`, `Z4c2` | M |
@@ -138,6 +141,7 @@ Z1, Z2, Z3a, Z13 ► Z3b
 Z4a1 ──────────► Z4a2 ──► Z4a3
 Z4b1 ──────────► Z4b2, Z4b5
 Z4a3, Z4b2 ────► Z4b3 ──► Z4b4, Z4c1
+Z4b3, Z4b4 ────► Z4b6
 Z2, Z4b2 ──────► Z4c2
 Z4b3, Z4c2 ────► Z5, Z6
 Z6 ────────────► Z6b
