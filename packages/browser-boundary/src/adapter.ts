@@ -28,7 +28,7 @@ export interface NavigateTarget {
   readonly partition: BrowserPartition;
   /** The full address. */
   readonly url: string;
-  /** Stops the load when it aborts. Without it, the call for a page that never loads never settles. */
+  /** Stops the load when it aborts. Without it, the call for a page that never loads may never settle. */
   readonly signal?: AbortSignal;
 }
 
@@ -159,7 +159,10 @@ export interface BrowserShellAdapter {
   /** Opens a page in one profile, and resolves once it has loaded. */
   readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
 
-  /** Shows or hides the drawer, and opens `url` in it when the state names one. */
+  /**
+   * Shows or hides the drawer, and opens `url` in it when the state names one. With a `url`, it resolves once the page
+   * has loaded.
+   */
   readonly setDrawerState: (state: DrawerState) => Promise<void>;
 
   /**
@@ -187,7 +190,10 @@ export interface BrowserShellAdapter {
    */
   readonly blindUploadApprovedFile: (upload: ApprovedUpload) => Promise<void>;
 
-  /** Reads which cookies the `auth` profile holds for a host, such as `shop.example`. */
+  /**
+   * Reads which cookies the `auth` profile holds for a host, such as `shop.example`. `host` may carry a port, as
+   * `VerifiedOrigin.host` does. Cookies don't depend on it.
+   */
   readonly readSessionReadySignal: (
     host: string,
     options?: { readonly signal?: AbortSignal },

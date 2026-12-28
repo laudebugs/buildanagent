@@ -155,6 +155,23 @@ test("a page that asks for a cookie loads with 401 and no elements without it", 
   assert.equal((await open(orders.url)).status, 200);
 });
 
+test("a page refused for a missing cookie does not move by itself", async () => {
+  const last = { url: `${SHOP}/last` };
+  const orders = { url: `${SHOP}/orders`, needsCookie: "sid", movesTo: last.url };
+  const start = { url: `${SHOP}/start`, movesTo: orders.url };
+  // Nothing scripts where this page would move to, which matters only if it moves.
+  const deadEnd = { url: `${SHOP}/dead-end`, needsCookie: "sid", movesTo: `${SHOP}/unscripted` };
+  const shell = fakeShell({ pages: [start, orders, last, deadEnd] });
+  for (const [opened, endsOn] of [
+    [orders, orders],
+    [start, orders],
+    [deadEnd, deadEnd],
+  ] as const) {
+    await shell.navigate({ partition: "auth", url: opened.url });
+    assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, endsOn.url);
+  }
+});
+
 test("a cookie holds for every port of its host, as in a browser", async () => {
   const signIn = { ...CART, url: `${SHOP}:8443/sign-in`, cookies: { sid: "made-up" } };
   const orders = { url: `${SHOP}/orders`, needsCookie: "sid" };

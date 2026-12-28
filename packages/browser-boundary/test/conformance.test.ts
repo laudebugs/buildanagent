@@ -163,6 +163,14 @@ const deafMethods: readonly BrokenShell[] = [
     failsCase: "openExternal() opens nothing once its signal has aborted",
   },
   {
+    mistake: "finds no cookies for a host with a port",
+    breakShell: (shell) => ({
+      readSessionReadySignal: async (host, options) =>
+        host.includes(":") ? { cookieNames: [] } : shell.readSessionReadySignal(host, options),
+    }),
+    failsCase: "readSessionReadySignal() returns cookie names and no value",
+  },
+  {
     mistake: "reads cookie names although its signal has aborted",
     breakShell: (shell) => ({ readSessionReadySignal: (host) => shell.readSessionReadySignal(host) }),
     failsCase: "readSessionReadySignal() rejects once its signal has aborted",
@@ -575,7 +583,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       field: "neverLoads",
       forget: ({ neverLoads: _forgotten, ...page }) => page,
       cases: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
-      error: /servePage\(\) must honour neverLoads$/,
+      error: /it must wait for the load, and servePage\(\) must honour neverLoads$/,
     },
   ];
 

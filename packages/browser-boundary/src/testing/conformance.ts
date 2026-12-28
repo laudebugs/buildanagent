@@ -222,7 +222,8 @@ async function checkStopsLoading(
   const url = `${SHOP}/hangs`;
   await underTest.servePage({ url, neverLoads: true });
   const { wasRunning, rejection } = await abortAfter(QUIET_MS, (signal) => open(url, signal));
-  check(wasRunning, `${method} settled on a page that never loads: servePage() must honour neverLoads`);
+  const advice = "it must wait for the load, and servePage() must honour neverLoads";
+  check(wasRunning, `${method} settled on a page that never loads: ${advice}`);
   check(rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
 }
 
@@ -729,11 +730,15 @@ const REFUSED_FILLS: readonly (readonly [when: string, (signIn: PageSnapshot) =>
 
 async function returnsCookieNames(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
-  const signal = await underTest.shell.readSessionReadySignal("shop.example");
-  const fields = Object.keys(signal).join();
-  check(fields === "cookieNames", `the signal must hold only cookieNames, and it holds: ${fields}`);
-  // The names are compared exactly, so a name with its value attached fails too. The message repeats neither.
-  check([...signal.cookieNames].sort().join() === "sid,theme", "cookieNames is not the list of the site's names");
+  // Cookies don't depend on the port.
+  for (const host of ["shop.example", "shop.example:8443"]) {
+    const signal = await underTest.shell.readSessionReadySignal(host);
+    const fields = Object.keys(signal).join();
+    check(fields === "cookieNames", `the signal must hold only cookieNames, and it holds: ${fields}`);
+    // The names are compared exactly, so a name with its value attached fails too. The message repeats neither.
+    const isRight = [...signal.cookieNames].sort().join() === "sid,theme";
+    check(isRight, `for ${host}, cookieNames is not the list of the site's names`);
+  }
 }
 
 async function readsOneHost(underTest: ShellUnderTest): Promise<void> {

@@ -1,6 +1,6 @@
 /**
- * A browser shell with no browser, for tests: it serves scripted pages and records what it was asked to do. It keeps
- * the whole contract, so code that works with it relies on nothing a real shell lacks.
+ * A browser shell with no browser, for tests: it serves scripted pages and records what it did. It keeps the whole
+ * contract, so code that works with it relies on nothing a real shell lacks.
  */
 import type {
   ApprovedUpload,
@@ -223,24 +223,32 @@ class ScriptedShell implements FakeShell {
 
   /** Opens a page, and then each page it moves to by itself unless something else has opened in between. */
   private openWithMoves(partition: BrowserPartition, page: FakePage): OpenPage {
-    const moves = this.movesAfter(page);
+    const moves = this.movesAfter(this.asServed(partition, page));
     const first = this.open(partition, page);
     queueMicrotask(() => {
       let current = first;
       for (const next of moves) {
-        if (this.openPages.get(partition) !== current) return;
+        const isRefused = current.page.movesTo === undefined;
+        if (isRefused || this.openPages.get(partition) !== current) return;
         current = this.open(partition, next);
       }
     });
     return first;
   }
 
+  /** The page as the profile gets it: with status 401 and empty when it asks for a cookie the profile lacks. */
+  private asServed(partition: BrowserPartition, page: FakePage): FakePage {
+    const { needsCookie, url } = page;
+    const isRefused =
+      needsCookie !== undefined && !this.cookies[partition].get(new URL(url).hostname)?.has(needsCookie);
+    return isRefused ? { url, status: 401 } : page;
+  }
+
   /** Puts the page in the profile, stores its cookies there and reports the new address. */
   private open(partition: BrowserPartition, scripted: FakePage): OpenPage {
     const { host, hostname, protocol } = new URL(scripted.url);
     const names = this.cookies[partition].get(hostname) ?? new Set();
-    const isRefused = scripted.needsCookie !== undefined && !names.has(scripted.needsCookie);
-    const page: FakePage = isRefused ? { url: scripted.url, status: 401 } : scripted;
+    const page = this.asServed(partition, scripted);
     for (const name of Object.keys(page.cookies ?? {})) names.add(name);
     this.cookies[partition].set(hostname, names);
     const nodes = (page.nodes ?? []).map((node) => ({ ref: this.nextRef(), ...node }));
@@ -280,8 +288,8 @@ class ScriptedShell implements FakeShell {
 }
 
 /**
- * Makes a shell that opens the pages a test scripts, and records each text, file and outside address it was given. It
- * rejects for an address that no page is scripted for.
+ * Makes a shell that opens the pages a test scripts, and records each text it typed, each file it uploaded and
+ * each address it opened outside. It rejects for an address that no page is scripted for.
  */
 export function fakeShell(options: FakeShellOptions = {}): FakeShell {
   return new ScriptedShell(options);
