@@ -338,7 +338,8 @@ export interface PermissionPipeline {
    * is no person's, so a lease counts the call, and `interactive: false` refuses one that no rule covers.
    *
    * Join your own gate with this one in `composeInterceptors()`. If it wraps this one, return the whole answer: without
-   * its `confirm` and `recheck`, the call isn't checked again.
+   * its `confirm` and `recheck`, the call isn't checked again. If your gate wraps the `recheck`, pass it the request you
+   * got, not a copy. A copy loses who answered, so the yes no longer counts as a person's.
    */
   gate(context: (event: ToolCallEvent) => PolicyInput | Promise<PolicyInput>): Pick<Interceptors, "beforeToolCall">;
   /**
