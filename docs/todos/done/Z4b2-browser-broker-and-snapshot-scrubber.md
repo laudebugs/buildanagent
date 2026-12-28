@@ -48,9 +48,9 @@ Later that day, the owner also decided:
 4. After a page off the list, the agent may go on as soon as the profile shows a listed site again. Nothing of the other page reaches it.
 5. The agent may read the text of a page that answered 403. `navigate()` still fails, doesn't retry and calls no person.
 6. `http` opens only in `public`, and `auth` opens `https` only. `file:`, `data:` and similar addresses never open.
-7. `openExternal()` opens an `https` page of a site on either list. It also opens an obstacle's exact address, only while the page that reported it is showing.
+7. `openExternal()` opens an `https` page of a listed site. It also opens an obstacle's exact address, only while the page that reported it is showing.
 8. The login signal may be read only for sites on the `auth` list.
-9. When the shell fails, the agent reads a fixed sentence, and the app gets the original error in `cause`. Our own messages name the blocked host and never the full address.
+9. When the shell fails, the agent reads a fixed sentence, and the app gets the original error in `cause`.
 10. The conformance suite gains cases that run behind the broker.
 
 After the first review, the owner also decided:
@@ -165,6 +165,8 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal` and `close`. After `close()`, every call fails.
 - `secrets` may return a promise. An empty text in its list is ignored. `navigate()` asks for the secrets before it opens a page, and opens nothing when they can't be read. The code is `snapshot_not_cleaned` there too.
 - The class `BrowserBoundaryError`, its guard `isBrowserBoundaryError()`, and the codes `page_refused`, `snapshot_not_cleaned`, `invalid_login_signal`, `shell_failed`, `invalid_sites` and `broker_closed`.
+- For `openExternal()`, a site on either list counts as listed.
+- Our own messages never hold a full address.
 - An address with a scheme that may not open, or a profile that doesn't exist, gives `egress_host_blocked` too.
 - After an aborted `signal`, a call rejects with the signal's own reason and no `BrowserBoundaryError`.
 - A cleaned obstacle's address no longer matches the real one, so the agent can't open an address that held a secret.
@@ -172,7 +174,10 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - The error for a 403 names no host.
 - A report that can't be read counts as a page off the list. When it doesn't say which profile changed, both are hidden.
 - A path in a URL turns a backslash into a slash, so that spelling of a secret is found as well.
-- Two secrets that overlap in a text are replaced together, by one mark.
+- Two secrets that overlap in a text are replaced together, by one mark, in the session log too. Two places in the sandboxes still leave the end of the second one, and `N56` covers them.
+- The scrubber also finds what `encodeURI()` writes, and what `URL` writes in the query of an address such as `postgres:`.
+- If the page moves during a snapshot, the obstacle of that snapshot is ignored. So is the obstacle of a call that was stopped, and of one that began before a newer one the agent has read. While the drawer opens a page that the shell hasn't reported, no snapshot that has already begun counts either.
+- One conformance case has the name "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back". It said before that it tests `onVerifiedOriginChanged()`.
 - A site without a port covers only the scheme's own port, as in the harness's permission rules.
 - The broker copies the fields of the contract and drops any other. A broken answer from the shell is an error.
 - A `ref` that holds a secret is replaced like any other text, and then names no element.
@@ -187,7 +192,7 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - A secret that nobody named, or that a page splits over two elements, stays in the snapshot. So does one in another case or Unicode form, in some JSON escapes, or without the line break at its end.
 - When a shell reports an address late, the broker can't know of a move until then.
 
-**Tests:** The broker and the scrubber have over 140 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
+**Tests:** The broker and the scrubber have over 150 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
 
 The whole repo's tests have not run together on this branch. The suites of agent-safety and the browser package pass, and so do the related ones of the docs, the SDK and the gateway. In the harness's credential, tool, sandbox and Cloudflare tests, two fail on macOS: one compares a temporary folder's path, and the other finds a variable that macOS adds.
 
