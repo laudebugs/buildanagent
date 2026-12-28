@@ -6,7 +6,7 @@ interface Listing {
   readonly banner: string;
 }
 
-/** Refuses a "sale" price that is above the item's lowest price of the last 30 days. */
+/** Refuses a price above the item's lowest of the last 30 days, and can't decide without that history. */
 export function check({ evidence }: { evidence: Listing }) {
   const { price, lowestIn30Days, banner } = evidence;
   if (lowestIn30Days === undefined) {
