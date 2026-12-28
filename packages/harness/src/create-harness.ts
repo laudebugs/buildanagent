@@ -8,6 +8,7 @@ import { HarnessError } from "./errors.js";
 import type { ExtensionLoadedRecord } from "./extensions/types.js";
 import type { Harness, HarnessOptions } from "./harness.js";
 import { invokeCodeCall } from "./session/code-call.js";
+import { requireEd25519ReceiptSigner } from "./session/receipt-settings.js";
 import { HARNESS_VERSION } from "./version.js";
 
 function filterExtensionRecords(
@@ -52,13 +53,15 @@ function ablatedComponents<H>(options: HarnessOptions<H>) {
 
 /**
  * Creates a harness. `H` types the host context of each turn, so `runTurn()` checks it. Throws a `HarnessError`, code
- * `invalid_permission_config`, for a `signer` that uses Ed25519, because approvals need a secret key.
+ * `invalid_permission_config`, for a `signer` that uses Ed25519, because approvals need a secret key, and for a
+ * `receipts.signer` that doesn't, because a receipt must be checkable with a public key.
  */
 export function createHarness<H = unknown>(options: HarnessOptions<H>): Harness<H> {
   const ablation = options.ablation;
   if (ablation !== undefined) validateAblation(ablation);
   // A run would refuse it too, but a harness may be made long before its first turn.
   refuseEd25519Signer(options.signer);
+  requireEd25519ReceiptSigner(options.receipts);
   const sandbox = resolveSandboxTier(options as HarnessOptions<unknown>);
   const {
     extensionRecords: _origRecords,

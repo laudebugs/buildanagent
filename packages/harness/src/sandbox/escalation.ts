@@ -36,6 +36,8 @@ import {
   isEscalationRecord,
   waitingEscalations,
 } from "../session/escalation-log.js";
+import { rememberingPolicySession } from "../session/receipt-memory.js";
+import { recordingReceipts } from "../session/receipt-writer.js";
 import { mayHaveWritten } from "../session/resume.js";
 import { recordSessionStart } from "../session/runner.js";
 import type { Session } from "../session/session.js";
@@ -505,7 +507,9 @@ async function runCommand<H>(machine: Machine<H>, session: Session, call: Escala
   const record = recordOf(machine, call, denial);
   await hashable(record, "record");
   if (call.hostContext !== undefined) await hashable(call.hostContext, "host context");
-  return inCodeCallQueue(session, () => ask(machine, session, call, { record, widened, walk }));
+  return inCodeCallQueue(session, () =>
+    recordingReceipts(session, machine.harness, call, () => ask(machine, session, call, { record, widened, walk })),
+  );
 }
 
 /** What an answer resolves once it passed its checks: the escalation, its verified record and the rerun's policy. */
@@ -562,7 +566,9 @@ async function decideAgain<H>(machine: Machine<H>, io: Io, id: string, record: E
   return pipeline.decide(
     { callId: id, tool: record.tool, input: record.input, initiator: record.initiator },
     {
-      session: { append: (entry) => io.write("harness", entry) },
+      session: rememberingPolicySession(io.session, machine.harness.receipts !== undefined, (entry) =>
+        io.write("harness", entry),
+      ),
       hostContext,
       entries: await io.session.path(),
       sessionScope: sessionScope(io.session, machine.harness),
@@ -697,7 +703,11 @@ export function escalation<H = unknown>(options: EscalationOptions<H>): Escalati
     run: (session, call) => runCommand(machine, session, call),
     pending: (session) => pendingOf(machine, session),
     resolve(session, resolution, resolveOptions) {
-      return inCodeCallQueue(session, () => resolveQueued(machine, session, resolution, resolveOptions));
+      return inCodeCallQueue(session, () =>
+        recordingReceipts(session, harness, resolveOptions, () =>
+          resolveQueued(machine, session, resolution, resolveOptions),
+        ),
+      );
     },
   };
 }

@@ -27,6 +27,8 @@ export interface CodeCallHarnessOptions {
   /** Deny rules added before the fixture's own, such as one written after a pause. */
   readonly deny?: readonly Rule[];
   readonly tenant?: string;
+  /** The bytes of text that `export` returns. Default `EXPORT_BYTES`, which a turn's log can't hold. */
+  readonly exportBytes?: number;
   /** What the scripted model answers, for a test that runs a turn after its code calls. Default nothing. */
   readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
 }
@@ -75,7 +77,7 @@ export async function codeCallHarness(options: CodeCallHarnessOptions = {}) {
       async execute(input: Order, ctx) {
         runs.push(`export:${input.orderId}:${ctx.callId}`);
         return {
-          content: [{ type: "text", text: "e".repeat(EXPORT_BYTES) }],
+          content: [{ type: "text", text: "e".repeat(options.exportBytes ?? EXPORT_BYTES) }],
           outcome: writeOutcome({ kind: "applied", operation: "export", next: "Tell the user the export is ready" }),
         };
       },

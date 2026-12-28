@@ -18,12 +18,12 @@ A session is a JSONL file of typed entries, one JSON object per line, and your o
 | `parentId` | string or `null` | The entry this one follows, or `null` for the first entry. |
 | `seq` | integer | The position in the file, from 0 and rising by 1. |
 | `timestamp` | string | When the entry was written, as an ISO 8601 date and time with a zone. |
-| `type` | string | The entry type name, one of the twenty-two below. |
+| `type` | string | The entry type name, one of the twenty-four below. |
 | `origin` | string | Who produced the content: `user`, `operator`, `model`, `tool` or `harness`. |
 
 The log is an append-only tree: `parentId` links an entry to the entry it follows, and a branch is a second entry with the same parent. The entries a session sees are the path from the root to its HEAD, and a `checkout` entry moves HEAD.
 
-## Twenty-one entry types
+## Twenty-four entry types
 
 Each section lists the fields the type adds to the base. A field marked optional may be absent, and the others are always present. The types appear in the order of `SESSION_ENTRY_TYPES`.
 
@@ -39,7 +39,7 @@ The first entry of every file, and the only one that may be first. It says what 
 | `defaultsHash` | string | The SDK's `DEFAULTS_HASH` for the run. |
 | `capabilities` | string[] | The SDK's capability strings that a session has too. `interactive_handoff_v1` is left out, because a session can't wait for a handoff yet. |
 | `ablationHash` | string | A hash of the ablation switches the session ran with. |
-| `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. |
+| `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. A child's `parent` also has `sessionId`, the parent's own id, because a revert or a purge can move the parent's log to another file. |
 | `spawn` | object, optional | `{ spawningCallId }` or `{ stepId }`, never both: the tool call or workflow step that started a subagent's log. A spawned log does not continue its parent's. |
 | `product` | object, optional | `{ name, version, bundleHash }`: the product that owns the session. Outside the stable surface. |
 
@@ -284,6 +284,26 @@ A call that shadow mode recorded and did not run.
 | `callId` | string | The call. |
 | `tool` | string | The tool's name. |
 | `inputHash` | string | The hash of the input it would have run with. |
+
+### `receipts_switched`
+
+Receipts were switched on or off. The harness writes it when its `receipts` setting differs from the last such entry. A turn or a code call that began before receipts were on gets none.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `on` | boolean | Whether what begins after this entry gets a receipt. |
+
+### `receipt_written`
+
+A receipt was signed for a turn, a code call or a rerun outside the sandbox. The receipt itself is in the app's store, and the log holds only its id and its hash.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `turnId` | string | The receipt's `turnId`: the id of the run that began the turn, or the call's id. |
+| `lastEntryId` | string | The last entry the receipt covers. After a crash, the harness sees by it which receipt is missing. |
+| `receiptId` | string | The receipt's id. |
+| `hash` | string | The receipt's `receiptHash()`, which the session's next receipt names. |
+| `stored` | boolean | `false` when the app's store failed. The app got the receipt with the error, and may have stored it since. |
 
 ### `product_record`
 

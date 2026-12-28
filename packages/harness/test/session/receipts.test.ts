@@ -51,7 +51,7 @@ const RAN: CallMemory = { ran: true };
 const sourceOf = (registry: ToolRegistry, options: Partial<ReceiptSource> = {}): ReceiptSource => ({
   registry,
   secrets: [],
-  memoryOf: () => undefined,
+  memoryOf: () => ({ checked: "lost" }),
   ...options,
 });
 
@@ -480,7 +480,7 @@ describe("what the log alone can't say", () => {
     const checks = [{ id: "price", reason: "The total matches.", verdict: "YES" as const }];
     const memory = { ran: true, input: { item: "b" }, reason: "allowed", checked: { evidence: { total: 1 }, checks } };
     const madeBy = log.path.find((entry) => entry.type === "message_block" && entry.block.type === "tool_call")?.id;
-    const receipt = await log.receipt({ memoryOf: (entryId) => (entryId === madeBy ? memory : undefined) });
+    const receipt = await log.receipt({ memoryOf: ({ entryId }) => (entryId === madeBy ? memory : {}) });
     await assertVerifies(receipt);
     assert.deepEqual(itemsOf(receipt, "evidence")[0]?.evidence, { total: 1 });
     assert.deepEqual(itemsOf(receipt, "check")[0]?.checks, checks);
@@ -550,7 +550,7 @@ describe("secrets and content", () => {
     ]);
   });
 
-  test("the goal holds what the person sent while the turn ran, and not what the app wrote", async () => {
+  test("the goal holds what the person sent while the turn ran, and marks what the app wrote", async () => {
     const log = new Log();
     log.message("operator", [{ type: "text", text: "Scheduled." }], "input");
     log.add("harness", { type: "turn_start", runId: "run-1", mode: "run", system: "s" });
@@ -558,7 +558,10 @@ describe("secrets and content", () => {
     log.result("c1", applied);
     log.message("user", [{ type: "text", text: "In blue." }], "steer");
     log.end();
-    assert.deepEqual(stepOf(await log.receipt(), "goal").messages, [[{ type: "text", text: "In blue." }]]);
+    assert.deepEqual(stepOf(await log.receipt(), "goal").messages, [
+      [{ type: "text", text: "Scheduled.", writtenBy: "app" }],
+      [{ type: "text", text: "In blue." }],
+    ]);
   });
 });
 

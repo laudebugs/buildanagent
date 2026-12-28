@@ -138,6 +138,7 @@ export {
 export type {
   ReceiptContent,
   ReceiptFields,
+  ReceiptGoalContent,
   ReceiptStep,
   ReceiptStepFields,
   SignedReceipt,

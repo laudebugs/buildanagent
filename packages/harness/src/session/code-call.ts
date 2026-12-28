@@ -21,13 +21,15 @@ import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
-import type { Decision, PolicySession } from "../permissions/types.js";
+import type { Decision } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
 import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
 import { withoutHandoff } from "./handoffs.js";
+import { rememberingPolicySession } from "./receipt-memory.js";
+import { recordingReceipts } from "./receipt-writer.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
@@ -213,12 +215,10 @@ async function decide<H>(
   hostContext: H | undefined,
 ): Promise<{ decision: Decision; policyVersion: string | undefined }> {
   let policyVersion: string | undefined;
-  const policySession: PolicySession = {
-    append(entry) {
-      if (entry.type === "permission_decision") policyVersion = entry.policyVersion;
-      return io.write("harness", entry);
-    },
-  };
+  const policySession = rememberingPolicySession(session, harness.receipts !== undefined, (entry) => {
+    if (entry.type === "permission_decision") policyVersion = entry.policyVersion;
+    return io.write("harness", entry);
+  });
   // checkHarness() refused a harness without a pipeline before anything was written.
   const pipeline = harness.pipeline as NonNullable<Harness<H>["pipeline"]>;
   const decision = await pipeline.decide(
@@ -387,7 +387,9 @@ export async function invokeCodeCall<H>(
 ): Promise<CodeCallResult> {
   // Checked before the queue too, so an aborted call never waits behind another.
   call.signal?.throwIfAborted();
-  return inCodeCallQueue(session, () => invokeQueued(harness, session, call));
+  return inCodeCallQueue(session, () =>
+    recordingReceipts(session, harness, call, () => invokeQueued(harness, session, call)),
+  );
 }
 
 async function invokeQueued<H>(harness: Harness<H>, session: Session, call: CodeCall<H>): Promise<CodeCallResult> {

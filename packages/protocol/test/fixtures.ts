@@ -260,6 +260,16 @@ export const FIXTURES = [
   },
   { ...at("user"), type: "denial_lockout_unlocked", caseId: "refund", by: "ada" },
   { ...at("harness"), type: "shadow_call", callId: "c3", tool: "escalate", inputHash: "sha256:ghi" },
+  { ...at("harness"), type: "receipts_switched", on: true },
+  {
+    ...at("harness"),
+    type: "receipt_written",
+    turnId: "run-1",
+    lastEntryId: "e9",
+    receiptId: "receipt-1",
+    hash: "a".repeat(64),
+    stored: true,
+  },
   { ...at("harness"), type: "product_record", name: "triage.record", data: { category: "bug", priority: "high" } },
   {
     ...at("harness"),

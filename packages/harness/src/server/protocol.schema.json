@@ -1433,7 +1433,7 @@
     "SessionEntry": {
       "oneOf": [
         {
-          "$ref": "#/$defs/shape-2ca31167ed"
+          "$ref": "#/$defs/shape-62e1f6244c"
         },
         {
           "$ref": "#/$defs/shape-22fcb79a8f"
@@ -1496,11 +1496,17 @@
           "$ref": "#/$defs/shape-0ae3e72e7c"
         },
         {
+          "$ref": "#/$defs/shape-31a0ca5e44"
+        },
+        {
+          "$ref": "#/$defs/shape-ec543faa61"
+        },
+        {
           "$ref": "#/$defs/shape-e7970efd50"
         }
       ]
     },
-    "shape-2ca31167ed": {
+    "shape-62e1f6244c": {
       "type": "object",
       "properties": {
         "id": {
@@ -1551,6 +1557,9 @@
               "type": "string"
             },
             "entryId": {
+              "type": "string"
+            },
+            "sessionId": {
               "type": "string"
             }
           },
@@ -2654,6 +2663,88 @@
         }
       },
       "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "callId", "tool", "inputHash"],
+      "additionalProperties": false
+    },
+    "shape-31a0ca5e44": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/shape-f0ebe3aa93"
+        },
+        "parentId": {
+          "$ref": "#/$defs/shape-174e29b899"
+        },
+        "seq": {
+          "$ref": "#/$defs/shape-83f6485d0d"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/shape-4a251fc3b0"
+        },
+        "origin": {
+          "$ref": "#/$defs/shape-3a32340578"
+        },
+        "type": {
+          "type": "string",
+          "const": "receipts_switched"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "on"],
+      "additionalProperties": false
+    },
+    "shape-ec543faa61": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/shape-f0ebe3aa93"
+        },
+        "parentId": {
+          "$ref": "#/$defs/shape-174e29b899"
+        },
+        "seq": {
+          "$ref": "#/$defs/shape-83f6485d0d"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/shape-4a251fc3b0"
+        },
+        "origin": {
+          "$ref": "#/$defs/shape-3a32340578"
+        },
+        "type": {
+          "type": "string",
+          "const": "receipt_written"
+        },
+        "turnId": {
+          "type": "string"
+        },
+        "lastEntryId": {
+          "type": "string"
+        },
+        "receiptId": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "stored": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "parentId",
+        "seq",
+        "timestamp",
+        "origin",
+        "type",
+        "turnId",
+        "lastEntryId",
+        "receiptId",
+        "hash",
+        "stored"
+      ],
       "additionalProperties": false
     },
     "shape-e7970efd50": {

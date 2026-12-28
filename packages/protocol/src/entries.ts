@@ -60,8 +60,10 @@ export interface SessionHeaderEntry {
   /**
    * The session and entry this one was forked from, or, when `spawn` is present, the session and `subagent_link` entry
    * that started it. A forked session continues its parent's log up to that entry, and a spawned one does not.
+   * `session` names the file that the parent's log was in then, which a later revert or purge can replace. `sessionId` is
+   * the parent's own id, and only a spawned session has it.
    */
-  parent?: { session: string; entryId: string };
+  parent?: { session: string; entryId: string; sessionId?: string };
   /** Set on the log of a subagent or a workflow step: the tool call or the step that started it, never both. */
   spawn?: { spawningCallId: string; stepId?: never } | { stepId: string; spawningCallId?: never };
   /** The product that owns the session, when one does. Outside the stable surface. */
@@ -354,6 +356,31 @@ export interface ShadowCallEntry {
   inputHash: string;
 }
 
+/**
+ * Receipts were switched on or off. It says whether a turn or a code call that begins after this entry gets a receipt,
+ * so what ran before them gets none.
+ */
+export interface ReceiptsSwitchedEntry {
+  /** The entry type name. @stable */
+  type: "receipts_switched";
+  on: boolean;
+}
+
+/** A receipt was signed for a turn, a code call or a rerun outside the sandbox. The log doesn't hold the receipt. */
+export interface ReceiptWrittenEntry {
+  /** The entry type name. @stable */
+  type: "receipt_written";
+  /** The receipt's `turnId`. */
+  turnId: string;
+  /** The last entry the receipt covers, so a crash can't lead to a second receipt for the same turn. */
+  lastEntryId: string;
+  receiptId: string;
+  /** `receiptHash()` of the receipt, which the session's next receipt names. */
+  hash: string;
+  /** False when the app's store failed. The app then got the receipt with the error, and may have stored it since. */
+  stored: boolean;
+}
+
 /** A record that the product owns. `name` is namespaced, such as `triage.record`. Outside the stable surface. */
 export interface ProductRecordEntry {
   /** The entry type name. @stable */
@@ -386,6 +413,8 @@ export type SessionEntry = EntryBase &
     | ApprovalResolvedEntry
     | DenialLockoutUnlockedEntry
     | ShadowCallEntry
+    | ReceiptsSwitchedEntry
+    | ReceiptWrittenEntry
     | ProductRecordEntry
   );
 
@@ -412,6 +441,8 @@ export const SESSION_ENTRY_TYPES = [
   "approval_resolved",
   "denial_lockout_unlocked",
   "shadow_call",
+  "receipts_switched",
+  "receipt_written",
   "product_record",
 ] as const satisfies readonly SessionEntry["type"][];
 

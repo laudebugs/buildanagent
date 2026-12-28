@@ -68,8 +68,28 @@ function inheritedFrom(
   };
 }
 
+/** What the modules beside this one may read of a session and its users may not. */
+export interface SessionStorage {
+  readonly options: OpenSessionOptions;
+  /** Every entry of the current file, on every branch. */
+  readonly entries: readonly SessionEntry[];
+  /** The path to an entry in a parent file, through that file's own parents. */
+  ancestry(file: string, entryId: string): Promise<readonly SessionEntry[]>;
+}
+
+/** Reads a session's storage. The package doesn't export it. */
+export let storageOf: (session: Session) => SessionStorage;
+
 /** One session. Open it with `openSession()`. */
 export class Session {
+  static {
+    storageOf = (session) => ({
+      options: session.#options,
+      entries: session.#entries,
+      ancestry: (file, entryId) => session.#ancestry(file, entryId),
+    });
+  }
+
   readonly key: SessionKey;
   readonly #options: OpenSessionOptions;
   readonly #handle: LockHandle | undefined;
@@ -314,7 +334,7 @@ export class Session {
    */
   async #writeFile(
     file: string,
-    parent: { session: string; entryId: string } | undefined,
+    parent: SessionHeaderEntry["parent"],
     spawn?: SessionHeaderEntry["spawn"],
   ): Promise<void> {
     const header = this.#header();
@@ -384,7 +404,7 @@ export class Session {
     const sessionId = this.#newId();
     const linkId = this.#newId();
     const spawn = spawningCallId === undefined ? { stepId: stepId as string } : { spawningCallId };
-    await this.#writeFile(sessionId, { session: this.#file, entryId: linkId }, spawn);
+    await this.#writeFile(sessionId, { session: this.#file, entryId: linkId, sessionId: this.key.sessionId }, spawn);
     await this.append([
       {
         ...this.#base(),

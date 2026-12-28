@@ -517,6 +517,33 @@ test("signing refuses a step's content that has another shape", async () => {
   await refuses({ steps: withStep({ step: "check", calls: judged }) }, /verdict must/);
 });
 
+test("a goal can mark a text or picture that the app wrote, and nothing else can", async () => {
+  const text = { type: "text", text: "Every Monday, order milk" };
+  const picture = { type: "image", mediaType: "image/png", sha256: HASH };
+  const marked = { ...text, writtenBy: "app" };
+  const others = [{ ...picture, writtenBy: "app" }, text];
+  const messages = [[marked, ...others]];
+  const signed = await signReceipt({ ...FIELDS, steps: withStep({ step: "goal", messages }) }, signer);
+  const check = await verifyReceipt(signed, { verifier });
+  assert.ok(check.ok);
+  assert.deepEqual(check.receipt.steps[0], { step: "goal", messages, previousHash: null });
+
+  const goal = { step: "goal", messages: [[text, ...others]], previousHash: null };
+  const changed = { ...signed, steps: [goal, ...signed.steps.slice(1)] };
+  const refusal = await verifyReceipt(changed, { verifier });
+  assert.deepEqual(refusal, { ok: false, cause: "wrong_step", step: "goal", problem: "changed" });
+
+  await refuses(
+    { steps: withStep({ step: "goal", messages: [[{ ...text, writtenBy: "user" }]] }) },
+    /writtenBy must be one of "app"/,
+  );
+  const calls = [
+    { callId: "c1", outcome: "applied", result: [{ ...text, writtenBy: "app" }], at: AT },
+    { callId: "c2", ...NONE },
+  ];
+  await refuses({ steps: withStep({ step: "effect", calls }) }, /unknown field, "writtenBy"/);
+});
+
 test("an empty list is refused, and the error says to write none", async () => {
   const both = (item: object) => [
     { callId: "c1", ...item },

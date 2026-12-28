@@ -5,6 +5,7 @@
  */
 import type { SessionEntry } from "@buildanagent/protocol";
 import { canonicalInputHash } from "@buildanagent/sdk";
+import { ESCALATION_TOOL, escalationsOf } from "./escalation-log.js";
 
 export type EntryOf<T extends SessionEntry["type"]> = Extract<SessionEntry, { type: T }>;
 
@@ -19,10 +20,14 @@ export interface LoggedCall {
   readonly callId: string;
   readonly tool: string;
   readonly input: unknown;
+  /** When the call was made, as the log has it. */
+  readonly madeAt: string;
   readonly events: readonly CallEvent[];
   readonly result?: EntryOf<"tool_result">;
   /** True when shadow mode recorded the call in place of running it. */
   readonly shadowed: boolean;
+  /** For a rerun outside the sandbox, whether it started. Its result doesn't always say. */
+  readonly started?: boolean;
 }
 
 interface Draft extends LoggedCall {
@@ -34,7 +39,7 @@ interface Draft extends LoggedCall {
 }
 
 function madeCall(entry: SessionEntry): Draft | undefined {
-  const base = { entryId: entry.id, events: [], shadowed: false };
+  const base = { entryId: entry.id, madeAt: entry.timestamp, events: [], shadowed: false };
   if (entry.type === "code_call") {
     return { ...base, callId: entry.callId, tool: entry.tool, input: entry.input, messageId: entry.id };
   }
@@ -116,6 +121,33 @@ export async function callsIn(entries: readonly SessionEntry[], kind: "model" | 
   }
   const codeCalls = new Set(entries.flatMap((entry) => (entry.type === "code_call" ? [entry.id] : [])));
   return calls.filter((call) => codeCalls.has(call.entryId) === (kind === "code"));
+}
+
+/** A rerun outside the sandbox as a call, from its own entries. `undefined` when `entries` hold none with this id. */
+export function escalationIn(entries: readonly SessionEntry[], id: string): LoggedCall | undefined {
+  const record = escalationsOf(entries).get(id);
+  const asked = entries.find((entry) => entry.type === "approval_requested" && entry.request.callId === id);
+  if (record === undefined || asked === undefined) return undefined;
+  const requests = new Set<string>();
+  const events: CallEvent[] = [];
+  for (const entry of entries) {
+    if (entry.type === "approval_requested" && entry.request.callId === id) {
+      requests.add(entry.request.id);
+      events.push(entry);
+    } else if (entry.type === "approval_resolved" && requests.has(entry.resolution.requestId)) events.push(entry);
+    else if (entry.type === "permission_decision" && entry.callId === id) events.push(entry);
+  }
+  return {
+    entryId: asked.id,
+    callId: id,
+    tool: ESCALATION_TOOL,
+    input: record.requested.input,
+    madeAt: asked.timestamp,
+    events,
+    ...(record.result === undefined ? {} : { result: record.result }),
+    shadowed: false,
+    started: record.started,
+  };
 }
 
 const NAME_FOR_BLANK_ID = "call";

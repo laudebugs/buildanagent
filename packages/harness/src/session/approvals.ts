@@ -33,6 +33,7 @@ import {
   POLICY_APPROVER,
 } from "./denial-lockout.js";
 import { type PendingApproval, pendingApprovals } from "./rebuild.js";
+import { recordingReceipts } from "./receipt-writer.js";
 import { type ResolutionRecord, type ResumeOptions, resumeTurn, type TurnResult } from "./runner.js";
 import type { Session } from "./session.js";
 import { checkReuse, checkSticky, groupIdOf } from "./sticky.js";
@@ -351,7 +352,9 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
         }
         const only = resolutions[0] as Resolution;
         return inCodeCallQueue(session, () =>
-          resolveCodeCall(harness, session, { policy, lockout, settings }, only, options),
+          recordingReceipts(session, harness, options, () =>
+            resolveCodeCall(harness, session, { policy, lockout, settings }, only, options),
+          ),
         );
       }
       const waiting = pendingApprovals(path);

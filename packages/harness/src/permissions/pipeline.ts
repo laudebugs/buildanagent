@@ -3,8 +3,10 @@
  * leases, ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends
  * the decision, and the pipeline fails closed: anything it can't read or run is a denial.
  */
+import type { PermissionDecisionEntry } from "@buildanagent/protocol";
 import { type ConfirmDecision, canonicalInputHash, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
+import { noteDecision } from "./decision-notes.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
@@ -201,7 +203,7 @@ class Pipeline implements PermissionPipeline {
   }
 
   async #record(call: ToolCall, ctx: PolicyContext, decision: Decision, inputHash: string): Promise<void> {
-    await ctx.session.append({
+    const entry: PermissionDecisionEntry = {
       type: "permission_decision",
       callId: call.callId,
       tool: this.#registry.get(call.tool)?.canonicalName ?? call.tool,
@@ -210,7 +212,9 @@ class Pipeline implements PermissionPipeline {
       ...(decision.by === undefined ? {} : { by: decision.by }),
       policyVersion: ctx.policyVersion,
       inputHash,
-    });
+    };
+    noteDecision(entry, { reason: decision.reason });
+    await ctx.session.append(entry);
   }
 
   /** What the host's function for the tool says the call reaches on the web, compared with every rule for the tool. */

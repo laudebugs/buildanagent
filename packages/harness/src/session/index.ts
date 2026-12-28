@@ -25,6 +25,8 @@ export type {
   PermissionMode,
   ProductRecordEntry,
   ProtocolErrorCode,
+  ReceiptsSwitchedEntry,
+  ReceiptWrittenEntry,
   SandboxTier,
   SessionEntry,
   SessionHeaderEntry,

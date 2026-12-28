@@ -26,6 +26,12 @@ export type ReceiptContent =
   | { readonly type: "image"; readonly mediaType: string; readonly sha256: string };
 
 /**
+ * A text or a picture that the turn began with, or that a person sent while it ran. With `writtenBy`, the app wrote it,
+ * as for a task that it starts on a schedule. Without it, the person did.
+ */
+export type ReceiptGoalContent = ReceiptContent & { readonly writtenBy?: "app" };
+
+/**
  * What an approval decided and what else it covers. An "allow" can cover later calls too. Any other approval covers its
  * own call only.
  */
@@ -111,8 +117,8 @@ interface OfCall {
 export type ReceiptStepFields =
   | ({ readonly step: "goal" } & (
       | {
-          /** Each message that the person sent in this turn, in order, as its texts and pictures. */
-          readonly messages: readonly (readonly ReceiptContent[])[];
+          /** Each message that asked for something in this turn, in order, as its texts and pictures. */
+          readonly messages: readonly (readonly ReceiptGoalContent[])[];
         }
       | NoneOrLost
     ))
@@ -200,7 +206,10 @@ export interface ReceiptFields {
 
 /** A signed receipt. Store it as JSON. */
 export interface SignedReceipt extends Omit<ReceiptFields, "steps"> {
-  /** The version of the format. Any change to the fields raises it. */
+  /**
+   * The version of the format. It rises when a field that is there now changes. A new optional field keeps it, and an
+   * older version of this package then calls a receipt that has the field `malformed`.
+   */
   readonly version: 1;
   readonly receiptId: string;
   /** When the receipt was signed, by the app's clock, as a UTC timestamp. */
@@ -307,10 +316,13 @@ const hashOrNull = that(
 );
 const anyValue = that((value) => value !== undefined, "be there");
 
-const CONTENT = byWord("type", {
-  text: objectOf({ type: text, text }),
-  image: objectOf({ type: text, mediaType: name, sha256 }),
-});
+const contentWith = (optional: Rules): Rule =>
+  byWord("type", {
+    text: objectOf({ type: text, text }, optional),
+    image: objectOf({ type: text, mediaType: name, sha256 }, optional),
+  });
+const CONTENT = contentWith({});
+const GOAL_CONTENT = contentWith({ writtenBy: oneOf(["app"]) });
 
 // The harness checked a card and a handoff's addresses before anyone saw them. Blanking a secret out may break those
 // stricter rules, and refusing the receipt would then lose the record of a call that ran.
@@ -380,7 +392,7 @@ const stepOfCalls = (item: Rule): Rule => objectOf({ ...LATER_STEP, calls: listO
 const callOrMark = (content: Rules): Rule => contentOrMark({ callId: name }, objectOf({ callId: name, ...content }));
 
 const STEP_RULES: Readonly<Record<StepName, Rule>> = {
-  goal: stepOrMark(FIRST_STEP, { messages: filledListOf(filledListOf(CONTENT)) }),
+  goal: stepOrMark(FIRST_STEP, { messages: filledListOf(filledListOf(GOAL_CONTENT)) }),
   policy: stepOfCalls(
     contentOrMark(
       POLICY_CALL,
