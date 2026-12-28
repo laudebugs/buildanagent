@@ -1,6 +1,6 @@
 /**
- * How the runner starts Node from an Electron app. No Electron runs here: a stand-in for its `process` says what an app
- * would, and the programs that an app passes on as text run in this Node.
+ * How the runner starts Node from an Electron app. Unlike the tests in `electron/`, this one runs no Electron: a
+ * stand-in for its `process` says what an app would, and the programs that an app passes on as text run in this Node.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
