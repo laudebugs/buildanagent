@@ -42,6 +42,10 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 - With nested frames, the page and every frame around the form must be on the list.
 - Waiting for the password store has a limit of 60 seconds, which apps can change. After it, no password is typed.
 - Two fills at once run one after the other, and a stopped one holds up nothing.
+- When the shell never answers a fill, the broker stops waiting after 30 seconds, which apps can change. The agent reads that nobody knows whether the password reached the page, and the next fill gets its turn.
+- A stored password with a line break is refused with a clear error.
+- A very short password is allowed. The docs name the risk, and advise letting the person type it.
+- All known secrets are removed from the names of cookies that the agent reads. If the secrets can't be read, the agent gets an error instead.
 
 **What the contract still lacks for a form in a frame:**
 
@@ -102,6 +106,9 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 | A site in another spelling: a look-alike name, a dot at the end, or `:443` written out | A look-alike and a dot at the end count as other sites, as they do for a browser. `:443` is the same site, because a browser's address drops it |
 | A fill that is stopped while it runs | The call ends with the signal's reason, and the password stays among the secrets to clean |
 | Two fills at once | The second starts when the first has ended or was stopped, and its site is compared then |
+| The shell never answers | The fill ends after 30 seconds, and the next one starts |
+| The stored password ends in a line break | `secret_store_failed`, and nothing is typed |
+| A cookie's name holds a known secret | The agent reads `[REDACTED]` in its place |
 | The store doesn't answer within the limit, and answers later | Nothing is typed |
 
 ## Acceptance criteria
@@ -134,7 +141,7 @@ pnpm test
 
 ## Risks and open questions
 
-No question is open. The owner answered the last three on 2026-12-28. The answers about the handoff are in `Z4b7`.
+No question is open. The owner answered the last ones on 2026-12-28. The answers about the handoff are in `Z4b7`.
 
 Names that no source above covers are proposals.
 
@@ -154,7 +161,7 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - The codes `password_field_not_found`, `secret_not_found` and `secret_store_failed`. The todo named `secret_host_mismatch` and `auth_partition_required`.
 - The limit of 60 seconds starts with the first question to the store. The wait for an earlier fill doesn't count, and neither does the typing.
 - The form's own site doesn't have to be on the `auth` list when the form is in a frame. The owner's rule names the page and the frames around the form.
-- A fill without a `signal`, whose shell never answers, holds up the later ones until the broker closes. The owner's rule covers a stopped fill only.
+- The option for the shell's limit is `typingTimeoutMs`, and the error is `shell_failed`. The shell's signal aborts then. If the shell types later all the same, it still compares every site.
 - A host with a dot at the end is another site. The contract already compared origins exactly.
 - A stored site must be written as `URL.origin` writes it. The fill fails for one with a path, a slash at the end or `:443`, and the app reads why in `cause`.
 - `readPassword()` returns the site again, so an entry that changed after the first question is refused.
@@ -166,10 +173,10 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - An upload names the sites around its field as well. The owner has since set the rule for them, and `Z4c2` builds it.
 - The snapshot says with `isWithoutSite` that a page has no site of its own, and the agent reads that too.
 - When the shell's last report and its snapshot name different sites, the fill fails with `secret_host_mismatch`.
-- A filled password is cleaned out of cookie names too.
+- When the secrets can't be read, the names of cookies fail with `snapshot_not_cleaned`, before the shell is asked.
 - The agent can tell an unknown handle from a password of another site, because the codes differ.
 - `secretStoreConformanceCases()` lets an app test its own store.
-- `memorySecretStore()` throws at once for an empty password.
+- `memorySecretStore()` throws at once for an empty password, or one with a line break.
 - The broker asks nobody before it fills in a password. That is up to the app's permission rules, as for every other call.
 
 **Limits, which the README names:**
@@ -178,7 +185,7 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - The suite can't see a page that moves the focus after the check, a frame at `about:blank` or inside a sandboxed one, or a broken certificate.
 - No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 
-**Tests:** 83 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 128 cases now, and nine run behind the broker.
+**Tests:** 89 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 128 cases now, and nine run behind the broker.
 
 The whole repo's tests have not run together on this branch.
 

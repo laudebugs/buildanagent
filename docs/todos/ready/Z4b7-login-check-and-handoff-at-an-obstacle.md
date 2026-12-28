@@ -56,7 +56,7 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 - Turn a named obstacle into the signed handoff pause, and refuse every page read and action in that profile until the person answers, with no timeout.
 - Report a cancel from the SDK and the harness to the app, and let the broker supply the function for it.
 - Lock a profile again after a restart, for the handoffs that the app names.
-- After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown.
+- After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown. Compare the names of the cookies inside the broker, as the shell gives them. The names that `readSessionReadySignal()` returns are cleaned of known secrets since `Z4b3`, so a cleaned one could match the wrong name.
 - Add to the contract the method that shows a handoff.
 
 **Out of scope** (name the todo that covers it):
