@@ -30,6 +30,15 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 - A named obstacle hands the browser over. A plain 403 doesn't.
 - The person says finished or cancelled. The broker verifies a login itself, and a payment stays unknown until the shop confirms it.
 
+**What the owner decided on 2026-12-27:**
+
+- The broker sends the shell the password with its expected site, and the shell types nothing if the page's site has changed.
+- The shell returns cookie names only. The app says which name means signed in.
+- The shell itself refuses to type a password into a page that isn't https. The contract as built also refuses an expected site that isn't an https origin, which the owner was not asked about.
+- A password goes only into a password field.
+- A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
+- A fill takes a `signal`. After a stopped fill, nobody knows whether the text reached the page.
+
 ## Scope
 
 **In scope:**
@@ -62,7 +71,7 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 - [ ] Write the store and the fill, with the copycat test first.
 - [ ] Connect the obstacle to the pause and lock the page while it waits.
 - [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
-- [ ] Add tests, TSDoc and the README.
+- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -112,10 +121,11 @@ pnpm test
 The owner decides each question below.
 
 - **Before the start: what is "the exact site" of a password?** A: scheme, host and port together, only `https`, with no wildcard. A shop that signs in on a second host gets a second entry. B: the host alone, which would also fill on another port of that host. C: a host with its subdomains, which is less work and trusts every subdomain. Recommendation: A.
+- **Before the start: may a password go into a field inside a frame from another site?** The contract compares the site of the whole page. A page of `shop.example` can hold a frame from `evil.test` with a password field, and the check would pass. A: the frame's site must match as well. B: no fill inside any frame from another site, even one the password belongs to, which breaks sign-ins that a shop embeds from its login provider. Recommendation: A. `Z4c2` needs the same rule for uploads.
 
 Names that neither a question nor a source above covers are proposals.
 
-The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite tests that.
+The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite moves the page during a fill, but a shell that does the two steps apart can still pass by luck of timing. So each shell (`Z5`, `Z6`) must show in its own tests how it binds them.
 
 ## Definition of done
 
