@@ -18,7 +18,7 @@ export const CONFIG = {
   globals: "scripts/readme-globals.ts",
   alsoNames: ["../protocol", "../sdk", "../gateway", "../agent-safety"],
   blocksFromExamples: true,
-  publicCodes: SAY_DO_CODES,
+  publicCodes: { heading: "compareClaims()", codes: SAY_DO_CODES },
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
     ...Object.fromEntries(SAY_DO_CODES.map((code) => [code, "a code that compareClaims() returns"])),
