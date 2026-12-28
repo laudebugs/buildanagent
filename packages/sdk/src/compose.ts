@@ -5,7 +5,7 @@
 import type { Message, ModelContext } from "@buildanagent/gateway";
 import { SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
-import { answeredByOf, passingPersonAsked, tellPersonAsked, withAnsweredBy } from "./gate-links.js";
+import { answerOf, passingPersonAsked, tellPersonAsked, withAnswer } from "./gate-links.js";
 import {
   checkConfirmDecision,
   checkDecision,
@@ -168,10 +168,10 @@ function recheckAll(rechecks: readonly Recheck[]): { readonly recheck?: Recheck 
   if (rechecks.length === 0) return {};
   return {
     async recheck(request, input) {
-      const by = answeredByOf(request);
+      const given = answerOf(request);
       for (const recheck of rechecks) {
         // Each gets copies of its own, so that one can't change what the next one sees.
-        const answer = await recheck(withAnsweredBy(structuredClone(request), by), structuredClone(input));
+        const answer = await recheck(withAnswer(structuredClone(request), given), structuredClone(input));
         if (answer !== "allow") return answer;
       }
       return "allow";

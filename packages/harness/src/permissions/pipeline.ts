@@ -9,7 +9,7 @@ import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
 import { markAnswered, needsPersonsYes } from "./needs-persons-yes.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
-import { answeredByOf, withOnPersonAsked } from "./sdk-links.js";
+import { answerOf, type GivenAnswer, withOnPersonAsked } from "./sdk-links.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
   Decision,
@@ -185,7 +185,7 @@ class Pipeline implements PermissionPipeline {
         const recheck: Recheck = async (request, input) => {
           // They are given back already, unless an app's own gate rebuilt this allow and lost its link to the SDK.
           await giveBackCounts();
-          return this.#decideAfterAnswer({ ...event, input }, context, answeredByOf(request));
+          return this.#decideAfterAnswer({ ...event, input }, context, answerOf(request));
         };
         if (answer.decision === "ask" || leased === undefined) return { ...answer, recheck };
         const allow = {
@@ -208,12 +208,12 @@ class Pipeline implements PermissionPipeline {
   async #decideAfterAnswer(
     approvedEvent: ToolCallEvent,
     context: GateContext,
-    answeredBy: string | undefined,
+    answer: GivenAnswer | undefined,
   ): Promise<"allow" | { deny: string }> {
-    const { answer } = await this.#decideForGate(approvedEvent, async (event) =>
-      markAnswered(event, await context(event), answeredBy),
+    const second = await this.#decideForGate(approvedEvent, async (event) =>
+      markAnswered(event, await context(event), answer),
     );
-    return answer.decision === "deny" ? { deny: answer.reason } : "allow";
+    return second.answer.decision === "deny" ? { deny: second.answer.reason } : "allow";
   }
 
   #failureReporterFor(tool: string): RunReportingFailure {

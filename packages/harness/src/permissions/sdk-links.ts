@@ -1,6 +1,6 @@
 /**
- * What the SDK tells this package's gate besides the hooks' own arguments. Neither is public API: the symbols are
- * registered under names that the SDK's `gate-links.ts` holds too, because the packages share only public exports.
+ * What the SDK tells this package besides its public API. The symbols are registered under names that the SDK's
+ * `gate-links.ts` holds too, because the packages share only public exports.
  */
 import type { GateDecision, SignedPendingRequest } from "@buildanagent/sdk";
 
@@ -15,7 +15,12 @@ export function withOnPersonAsked(allow: Allow, onPersonAsked: () => Promise<voi
   return linked;
 }
 
-/** Who gave the answer that allowed the call, for the request that a `recheck` got. `undefined` when nobody is named. */
-export function answeredByOf(request: SignedPendingRequest): string | undefined {
-  return (request as { readonly [ANSWERED_BY]?: string })[ANSWERED_BY];
+/** The answer that allowed a call. `by` is `undefined` when it names nobody. */
+export interface GivenAnswer {
+  readonly by: string | undefined;
+}
+
+/** The answer that allowed the call, for the request that a `recheck` got. `undefined` for a copy that lost it. */
+export function answerOf(request: SignedPendingRequest): GivenAnswer | undefined {
+  return (request as { readonly [ANSWERED_BY]?: GivenAnswer })[ANSWERED_BY];
 }

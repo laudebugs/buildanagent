@@ -41,12 +41,12 @@ import type { ContextFill, TurnContext } from "../context/types.js";
 import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
-import { markAnswered, markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { answeredByOf } from "../permissions/sdk-links.js";
-import type { PolicySession } from "../permissions/types.js";
+import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
+import { hasPersonsYes } from "./persons-yes.js";
 import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
@@ -1089,7 +1089,9 @@ export interface ResumeOptions<H = unknown> extends RunSettings<H> {
   readonly clientTool?: ClientToolRunner;
 }
 
-/** The resume's policy check: the pipeline decides the call again, so a deny written after the pause wins. */
+/**
+ * The resume's policy check: the pipeline decides the call again, so a deny written after the pause wins.
+ */
 function recheckThrough<H>(
   session: Session,
   harness: Harness<H>,
@@ -1101,18 +1103,16 @@ function recheckThrough<H>(
     // The earlier results and decisions are queued first, so the pipeline reads a log that holds them.
     recorder.flush();
     await writer.settled();
+    const entries = await session.path();
+    const policy: PolicyInput = {
+      session: { append: (entry) => writer.write("harness", entry) },
+      hostContext,
+      entries,
+      sessionScope: sessionScope(session, harness),
+    };
     const decision = await harness.pipeline?.decide(
       { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
-      markAnswered(
-        pending,
-        {
-          session: { append: (entry) => writer.write("harness", entry) },
-          hostContext,
-          entries: await session.path(),
-          sessionScope: sessionScope(session, harness),
-        },
-        answeredByOf(pending),
-      ),
+      hasPersonsYes(entries, pending.id) ? markNeedsPersonsYes(pending, policy) : policy,
     );
     // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
     return decision?.decision === "deny" ? { deny: decision.reason } : "allow";

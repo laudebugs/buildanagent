@@ -17,6 +17,7 @@ import {
   type ApprovalsOptions,
   createApprovals,
   openSession,
+  quorumOf,
   type ResolveOptions,
   runTurn,
 } from "@buildanagent/harness/session";
@@ -1150,6 +1151,61 @@ describe("a classifier's allow isn't a person's yes", () => {
       assert.equal((await askAndAllow(wait, by, { interactive: false })).runs, 1);
     });
   }
+});
+
+describe("one yes of a person makes it a call that a person approved", () => {
+  const classifier = "classifier:prices";
+  const orders = { "the person first": [by, classifier], "the classifier first": [classifier, by] };
+  for (const [order, approvers] of Object.entries(orders)) {
+    for (const wait of ["turn", "code"] as const) {
+      test(`so the lease counts nothing, with ${order}, for a ${wait} call`, async () => {
+        const opened = await shop([buys(1, ZARA), say("Fine.")], { approvals: { quorum: quorumOf(2) } });
+        const input = { web: { urls: [ZARA], method: "POST" } };
+        if (wait === "turn") await opened.turn();
+        else await opened.harness.invokeTool(opened.session, { tool: "add_to_cart", input });
+        opened.leases.push(await leaseOf({ scope: { maxDailyOps: 1 } }));
+        for (const approver of approvers) await opened.answer("allow", {}, approver);
+        assert.deepEqual([opened.runs(), opened.counted()], [1, 0]);
+        await opened.session.close();
+      });
+    }
+  }
+
+  test("and two classifiers make none", async () => {
+    const opened = await shop([buys(1, ZARA), say("Fine.")], { approvals: { quorum: quorumOf(2) } });
+    await opened.turn();
+    opened.leases.push(await leaseOf({ scope: { maxDailyOps: 1 } }));
+    for (const approver of [classifier, "classifier:taste"]) await opened.answer("allow", {}, approver);
+    assert.deepEqual([opened.runs(), opened.counted()], [1, 1]);
+    await opened.session.close();
+  });
+});
+
+test("a request that an app's gate rebuilt for a recheck counts as no person's answer", async () => {
+  const { leases, harness, counted, session } = await shop([]);
+  leases.push(await leaseOf({ scope: { maxDailyOps: 1 } }));
+  const inner = composeInterceptors(
+    harness.pipeline?.gate(() => ({ session: recorder(), hostContext: undefined, entries: [] })) ?? {},
+    { beforeToolCall: () => ({ decision: "ask" }) },
+  );
+  const rebuilding: Interceptors = {
+    async beforeToolCall(event) {
+      const decision = await inner.beforeToolCall?.(event);
+      assert.ok(decision?.decision === "ask" && decision.recheck !== undefined);
+      const { recheck } = decision;
+      return { ...decision, recheck: (request, input) => recheck(structuredClone(request), input) };
+    },
+  };
+  const answers = blockingApprovals(({ id }) => ({ requestId: id, decision: "allow", by: "classifier:prices" }));
+  const model = createModel({
+    adapter: new ScriptedModel([buys(1, ZARA), say("Fine.")]),
+    id: "m",
+    retries: 0,
+  }) as Model;
+  const interceptors = composeInterceptors(rebuilding, answers);
+  await run({ model, system: "s", input: "go", tools: [tool("add_to_cart")], signer, interceptors }).result;
+  assert.equal(counted(), 1);
+  await session.close();
 });
 
 describe("every rule that allowed a call looks again after the yes to another gate's question", () => {

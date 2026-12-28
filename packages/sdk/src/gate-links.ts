@@ -8,12 +8,16 @@ import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** On an allow: what to call when a person is asked about the call anyway, because another gate asks. */
 const ON_PERSON_ASKED = Symbol.for("buildanagent.gate.onPersonAsked");
-/** On the request that a `recheck` gets: the `by` of the answer that allowed the call. */
+/** On the request that a `recheck` gets: the answer that allowed the call. */
 const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
 
 type OnPersonAsked = () => Promise<void>;
+/** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
+export interface GivenAnswer {
+  readonly by: string | undefined;
+}
 type LinkedDecision = GateDecision & { readonly [ON_PERSON_ASKED]?: OnPersonAsked };
-type LinkedRequest = SignedPendingRequest & { readonly [ANSWERED_BY]?: string };
+type LinkedRequest = SignedPendingRequest & { readonly [ANSWERED_BY]?: GivenAnswer };
 
 /** Tells every gate that allowed the call that a person is asked about it. */
 export async function tellPersonAsked(decisions: readonly GateDecision[]): Promise<void> {
@@ -26,13 +30,13 @@ export function passingPersonAsked(allows: readonly GateDecision[]): object {
   return { [ON_PERSON_ASKED]: () => tellPersonAsked(allows) };
 }
 
-/** `copy` with the name of whoever allowed the call. `structuredClone()` drops it, so each copy needs it again. */
-export function withAnsweredBy(copy: SignedPendingRequest, by: string | undefined): SignedPendingRequest {
+/** `copy` with the answer that allowed the call. `structuredClone()` drops it, so each copy needs it again. */
+export function withAnswer(copy: SignedPendingRequest, answer: GivenAnswer | undefined): SignedPendingRequest {
   // Not enumerable, so that the request a callback logs or stores is the one that was signed.
-  return Object.defineProperty(copy, ANSWERED_BY, { value: by });
+  return Object.defineProperty(copy, ANSWERED_BY, { value: answer });
 }
 
-/** Who answered `request`, or `undefined` when the answer named nobody. */
-export function answeredByOf(request: SignedPendingRequest): string | undefined {
+/** The answer that allowed the call of `request`, or `undefined` for a copy that lost it. */
+export function answerOf(request: SignedPendingRequest): GivenAnswer | undefined {
   return (request as LinkedRequest)[ANSWERED_BY];
 }

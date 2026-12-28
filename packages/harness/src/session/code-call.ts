@@ -21,13 +21,14 @@ import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
-import { markAnswered } from "../permissions/needs-persons-yes.js";
+import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
 import type { Decision, PolicyInput, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
 import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
+import { hasPersonsYes } from "./persons-yes.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
@@ -560,7 +561,8 @@ export async function finishCodeCall<H>(
   if (tool?.canonicalName !== call.tool || tool.pattern !== "in_process") {
     return deny(io, call, `The tool "${call.tool}" is no longer registered for code calls, so the call did not run.`);
   }
-  const markApproved = (input: PolicyInput) => markAnswered(call, input, forRun.by);
+  const isByPerson = hasPersonsYes(await session.path(), waiting.request.id);
+  const markApproved = (input: PolicyInput) => (isByPerson ? markNeedsPersonsYes(call, input) : input);
   const { decision } = await decide(harness, session, io, call, options.hostContext, markApproved);
   // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
   if (decision.decision === "deny") return deny(io, call, decision.reason);

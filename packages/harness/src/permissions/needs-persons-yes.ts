@@ -4,6 +4,7 @@
  * it takes no count, and a call that no rule covers isn't refused for want of a person. The mark is internal, because a
  * call that runs without that yes must be counted.
  */
+import type { GivenAnswer } from "./sdk-links.js";
 import type { PolicyInput, ToolCall } from "./types.js";
 
 /** The id of the marked call. A symbol, so that an app's pipeline that copies the input keeps it. */
@@ -19,11 +20,12 @@ export function markNeedsPersonsYes({ callId }: CallWithId, input: PolicyInput):
 }
 
 /**
- * `input` as it is told of an answer that `by` gave: with the mark for `call`, unless a classifier answered. The app may
- * let a classifier answer, but a limit that a person set, and a run in which nobody is asked, hold for its answers.
+ * `input` as it is told of the answer that allowed `call`: with the mark, unless a classifier answered. The app may let
+ * a classifier answer, but a limit that a person set, and a run in which nobody is asked, hold for its answers. They
+ * hold too when it isn't known that anybody answered, because an app's gate rebuilt the request.
  */
-export function markAnswered(call: CallWithId, input: PolicyInput, by: string | undefined): PolicyInput {
-  return isClassifier(by) ? input : markNeedsPersonsYes(call, input);
+export function markAnswered(call: CallWithId, input: PolicyInput, answer: GivenAnswer | undefined): PolicyInput {
+  return answer === undefined || isClassifier(answer.by) ? input : markNeedsPersonsYes(call, input);
 }
 
 /** Whether the `by` of an answer names a classifier and not a person. */
