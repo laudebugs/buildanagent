@@ -45,11 +45,16 @@ async function setUp(steps: Steps, receipts: Partial<ReceiptSettings> = {}) {
 const input = { orderId: "o1" };
 const go = (session: Session, harness: Harness) => runTurn(session, harness, { input: "Go." });
 
-async function answer(session: Session, harness: Harness, decision: "allow" | "deny" = "allow") {
+async function answer(
+  session: Session,
+  harness: Harness,
+  decision: "allow" | "deny" = "allow",
+  options: { sticky?: "session" } = {},
+) {
   const approvals = createApprovals(harness);
   const [pending] = await approvals.pending(session);
   assert.ok(pending !== undefined, "a call waits");
-  return approvals.resolve(session, [{ requestId: pending.request.id, decision, by: "ada" }]);
+  return approvals.resolve(session, [{ requestId: pending.request.id, decision, by: "ada" }], options);
 }
 
 const loadAll = async (backend: Backend, sessionId = KEY.sessionId): Promise<SessionEntry[]> => {
@@ -210,6 +215,34 @@ describe("at the end of a turn", () => {
     ]);
   });
 
+  test("a call that an earlier answer covers keeps the verdict that made the check ask", async () => {
+    const steps = [calls(["c1", "refund"]), say("Done."), calls(["c2", "refund"]), say("Done.")];
+    const kept = receiptStore();
+    const { harness: plain } = await codeCallHarness({ steps });
+    const { hook } = await createChecks({
+      checks: [{ id: "price", file: "/checks/price.mjs", tools: ["refund"] }],
+      createRunner: async () => ({
+        run: async () => ({ status: "verdict", verdict: "CANNOT_ASSESS", reason: "No price." }),
+      }),
+      evidence: () => "the page",
+      registry: plain.registry,
+    });
+    const pipeline = createPermissionPipeline(
+      { mode: "default", interactive: true, policyVersion: "p1", hooks: [hook], allow: [{ tool: "refund" }] },
+      plain.registry,
+    );
+    const harness: Harness = { ...plain, pipeline, receipts: kept.settings };
+    const session = await openSession({ ...memoryBackend(), key: KEY });
+    await go(session, harness);
+    await answer(session, harness, "allow", { sticky: "session" });
+    await go(session, harness);
+    assert.deepEqual(kept.failures, []);
+    assert.equal(kept.all().length, 2);
+    assert.deepEqual(itemsOf(kept.all()[1], "check"), [
+      { callId: "c2", checks: [{ id: "price", verdict: "CANNOT_ASSESS", reason: "No price." }] },
+    ]);
+  });
+
   test("a check without a verdict, and evidence with no JSON form, still give a receipt", async () => {
     const kept = receiptStore();
     const { harness: plain } = await codeCallHarness({ steps: exporting(), exportBytes: 100 });
@@ -307,6 +340,27 @@ describe("when something fails", () => {
     assert.equal(receipts.length, 1);
     assert.ok(!JSON.stringify(receipts[0]?.steps).includes('"o1"'));
     assert.equal(itemsOf(receipts[0], "check")[0]?.status, "none", "this process still knows what was checked");
+  });
+
+  test("two missing receipts are one failure in a turn, and join the series once the secrets can be read", async () => {
+    let isBroken = true;
+    const steps = [...exporting("c1"), ...exporting("c2"), say("Hello.")];
+    const { session, harness, all, failures } = await setUp(steps, {
+      secrets: () => {
+        if (isBroken) throw new Error("the vault is locked");
+        return [];
+      },
+    });
+    await go(session, harness);
+    await go(session, harness);
+    failures.length = 0;
+    // The turn's start and its end each look for what is missing, and each failure to read the secrets is one failure.
+    await go(session, harness);
+    assert.equal(failures.length, 2);
+    isBroken = false;
+    await go(session, harness);
+    assert.equal(all().length, 2);
+    await assertSeries(all());
   });
 
   test("a secrets function that returns something else stores nothing", async () => {
@@ -526,6 +580,37 @@ describe("which turns and calls count", () => {
     );
   });
 
+  test("a waiting turn that someone answers after it was left behind gets a receipt of what is new", async () => {
+    const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Hello."), say("Refunded.")];
+    const { session, harness, all } = await setUp(steps);
+    const { lastEntryId } = await go(session, harness);
+    const start = (await session.path()).find((entry) => entry.type === "message_block");
+    await rerunFrom(session, harness, start?.parentId ?? "", { input: "Never mind." });
+    await session.checkout(lastEntryId);
+    await answer(session, harness);
+    const receipts = all();
+    assert.equal(receipts.length, 2);
+    await assertSeries(receipts);
+    assert.equal(receipts[0]?.turnId, receipts[1]?.turnId);
+    assert.deepEqual(
+      itemsOf(receipts[1], "effect").map(({ callId }) => callId),
+      ["c2"],
+    );
+  });
+
+  test("a code call that a crash cut off gets its receipt when the next code call settles it", async () => {
+    const { session, harness, backend } = await setUp([]);
+    await harness.invokeTool(session, { tool: "export", input });
+    const crashed = await cutBefore(backend, (entry) => entry.type === "tool_result");
+    const next = await setUp([]);
+    const reopened = await openSession({ ...crashed, key: KEY });
+    await next.harness.invokeTool(reopened, { tool: "lookup", input });
+    assert.deepEqual(
+      next.all().map((receipt) => itemsOf(receipt, "effect")[0]?.outcome),
+      ["unknown"],
+    );
+  });
+
   test("a call by the app's own code gets a receipt when it ends", async () => {
     const { session, harness, all } = await setUp(exporting());
     const waiting = await harness.invokeTool(session, { tool: "refund", input });
@@ -669,6 +754,25 @@ describe("a helper's session", () => {
     for (const receipt of helpers) await assertSeries([receipt]);
   });
 
+  test("a code call made while a turn runs gets its receipt when the turn ends", async () => {
+    let storedDuring = -1;
+    const set = await withHelper(
+      async (_child, helper) => {
+        await helper.invokeTool(set.session, { tool: "cancel", input });
+        storedDuring = set.all().length;
+      },
+      [delegating("d1"), say("Done.")],
+    );
+    await go(set.session, set.harness);
+    assert.equal(storedDuring, 0);
+    assert.deepEqual(set.failures, []);
+    assert.deepEqual(
+      set.all().map((receipt) => itemsOf(receipt, "policy")[0]?.tool),
+      ["cancel", "delegate"],
+    );
+    await assertSeries(set.all());
+  });
+
   test("that outlives the turn writes its later receipts itself", async () => {
     const set = await withHelper((child, helper) => go(child, helper), [delegating("d1"), say("Done.")]);
     await go(set.session, set.harness);
@@ -723,6 +827,30 @@ describe("a helper's session", () => {
       next.all().map(({ sessionId }) => sessionId),
       [child, "s1"],
     );
+  });
+
+  test("that a crash cut off says that its reply is lost", async () => {
+    const set = await withHelper(
+      async (child, helper) => {
+        await go(child, helper);
+        await child.close();
+      },
+      [delegating("d1"), say("Done.")],
+    );
+    await go(set.session, set.harness);
+    const child = set.children[0]?.key.sessionId ?? "";
+    const crashed = await cutBefore(set.backend, (entry) => entry.type === "receipt_written");
+    const childLog = await loadAll(set.backend, child);
+    const end = childLog.findIndex((entry) => entry.type === "tool_result");
+    await crashed.store.append(
+      { userId: KEY.userId, sessionId: child },
+      childLog.slice(0, end + 1).map(({ seq: _seq, ...entry }) => entry),
+    );
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...crashed, key: KEY }), next.harness);
+    const reply = next.all()[0]?.steps[6];
+    assert.equal(next.all()[0]?.sessionId, child);
+    assert.equal(reply !== undefined && "status" in reply ? reply.status : reply, "lost");
   });
 
   test("writes at once when the parent's turn gets no receipt", async () => {
